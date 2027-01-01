@@ -2,8 +2,8 @@ import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
 import { backgroundTaskFingerprint } from './agent-session-subscriber-frame-fields'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
-import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import { commandDetailsAvailableEqual } from '../../../../../shared/agent-session/background-tasks/agent-session-command-details'
+import type { AgentSessionBackgroundTaskState } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
+import { commandDetailsAvailableEqual } from '#shared/agent-session/background-tasks/agent-session-command-details'
 
 /** A credited reader emits on a changed fence even when its projected state is unchanged. */
 function owesBackgroundTasks(

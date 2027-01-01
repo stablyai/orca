@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { executeDesktopBrowserBridgeRequest } from './desktop-browser-bridge-executor'
 import { DesktopBrowserBridgeHostFiles } from './desktop-browser-bridge-host-files'
@@ -21,7 +21,7 @@ function bridge() {
     .mockRejectedValue(new Error('unreachable'))
   const dispatcher = createDesktopBrowserBridgeRpcDispatcher(runtime)
   const tabCreate = vi
-    .spyOn(runtime, 'browserTabCreate')
+    .spyOn(runtime.parts.browser, 'browserTabCreate')
     .mockRejectedValue(new Error('unreachable'))
   const dispatch = vi.fn((method: string, params: Record<string, unknown>) =>
     dispatchDesktopBrowserBridgeRpc(dispatcher, method, params)

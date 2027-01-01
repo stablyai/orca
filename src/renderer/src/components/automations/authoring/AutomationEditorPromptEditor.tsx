@@ -6,7 +6,7 @@ import {
   syncContentOnMount,
   syncContentUpdate
 } from '@/components/editor/model-lifetime/buffer-text/monaco-content-sync'
-import { getModelText } from '@/components/editor/model-lifetime/buffer-text/monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { isMonacoFindWidgetOpen } from '@/components/editor/monaco/monaco-find-widget'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -16,7 +16,7 @@ import { cn } from '@/lib/class-names'
 import { buildAutomationPromptEditorOptions } from './automation-editor-prompt-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
-export const AUTOMATION_PROMPT_EDITOR_SLOT = 'automation-prompt-editor'
+const AUTOMATION_PROMPT_EDITOR_SLOT = 'automation-prompt-editor'
 
 export function getAutomationPromptEditorRoot(
   dialog: EventTarget | null | undefined

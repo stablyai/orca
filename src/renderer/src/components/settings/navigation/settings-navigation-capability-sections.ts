@@ -41,7 +41,8 @@ export function buildCapabilitySettingsSections(
     isLinearConnected,
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
-    showZcodeCliSetup = !isWebClient
+    showZcodeCliSetup = !isWebClient,
+    showAutomaticAccountSwitching
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -89,7 +90,10 @@ export function buildCapabilitySettingsSections(
         'Switch AI accounts and track provider usage.'
       ),
       icon: UserCog,
-      searchEntries: getAccountsPaneSearchEntries({ includeZcodeCliSetup: showZcodeCliSetup }),
+      searchEntries: getAccountsPaneSearchEntries({
+        includeZcodeCliSetup: showZcodeCliSetup,
+        includeAutomaticSwitching: showAutomaticAccountSwitching
+      }),
       group: 'capabilities'
     },
     {
@@ -160,7 +164,9 @@ export function buildSetupSettingsSections(
     defaultWorktreeHostAvailable = false,
     showUpdateDelay = true,
     showSettingsFile = false,
-    showRemoteServerUpdates = false
+    showRemoteServerUpdates = false,
+    showUpdatesHeading = true,
+    selfUpdatingServerLabel
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -216,10 +222,12 @@ export function buildSetupSettingsSections(
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
-        includeAutomaticUpdates: showDesktopOnlySettings,
+        includeAppUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
         includeSettingsFile: showSettingsFile,
-        includeRemoteServerUpdates: showRemoteServerUpdates
+        includeRemoteServerUpdates: showRemoteServerUpdates,
+        includeUpdatesHeading: showUpdatesHeading,
+        selfUpdatingServerLabel
       }),
       group: 'interface'
     },

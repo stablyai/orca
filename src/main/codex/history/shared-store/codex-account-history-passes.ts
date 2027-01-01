@@ -2,7 +2,7 @@ import type * as HistoryLinks from './codex-account-history-links'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname, join } from 'node:path'
 import { withSpan } from '../../../observability/tracer'
-import { normalizeRuntimePathForComparison as normalizeHome } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison as normalizeHome } from '#shared/file-access/cross-platform-path'
 import {
   getOrcaUserDataPath,
   getSystemCodexHomePath
@@ -95,6 +95,7 @@ export class CodexAccountHistoryPasses {
   private readonly lockFolderFailedAt = new Map<string, number>()
   private readonly busyRetries = new Map<string, ReturnType<typeof setTimeout>>()
   private activePasses = 0
+  private runningPass: { key: string; ended: Promise<void> } | null = null
   // Loaded on first importHistory call so profiles without an import folder skip the runner graph.
   private importsPromise: Promise<CodexHistoryImportRunner> | null = null
 
@@ -182,8 +183,11 @@ export class CodexAccountHistoryPasses {
         this.activePasses += 1
         this.startedPasses += 1
         try {
-          await this.runPass(key, accountHome, shared, { ...options, beforePass })
+          const ended = this.runPass(key, accountHome, shared, { ...options, beforePass })
+          this.runningPass = { key, ended }
+          await ended
         } finally {
+          this.runningPass = null
           this.activePasses -= 1
           // A refused pass can also have paused an in-flight heal.
           this.requestIndexHeal()
@@ -191,6 +195,13 @@ export class CodexAccountHistoryPasses {
       },
       options.beforePass
     )
+  }
+
+  /** Settles once the pass moving this home's files ends; one still queued isn't waited for. */
+  async whenRunningPassEnds(accountHome: string): Promise<void> {
+    if (this.runningPass?.key === normalizeHome(accountHome)) {
+      await this.runningPass.ended.catch(() => {})
+    }
   }
 
   /** Every home's pass in the background; once all settle, the move report from this listing. */

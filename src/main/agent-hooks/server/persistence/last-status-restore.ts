@@ -196,7 +196,8 @@ export class LastStatusRestore {
             seedClaudeSubagentRosterFromSnapshots(
               this.parts.state,
               resolvedPaneKey,
-              entry.payload.subagents
+              entry.payload.subagents,
+              rawEntry.claudeTeammateTasks
             )
           }
         }

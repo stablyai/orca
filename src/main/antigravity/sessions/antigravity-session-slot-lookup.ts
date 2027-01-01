@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { normalizeRuntimePathForComparison as normPath } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison as normPath } from '#shared/file-access/cross-platform-path'
 import * as agyPaths from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'

@@ -1,5 +1,5 @@
 import { ipcMain, Notification, type BrowserWindow } from 'electron'
-import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
+import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { translateMain } from '../../i18n/main-i18n'
 import { canHideToSystemTray } from '../../tray/system-tray'
 import { cancelPendingTrayClose, requestTrayClose } from './pending-tray-close'
@@ -240,6 +240,7 @@ export function installMainWindowCloseLifecycle(args: {
       }
       windowCloseConfirmed = false
       state.resumeBoundsPersistence()
+      focus.notifyQuitAborted()
     }
   })
   mainWindow.webContents.on('will-prevent-unload', () => {

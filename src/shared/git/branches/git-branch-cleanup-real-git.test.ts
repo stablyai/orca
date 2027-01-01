@@ -64,7 +64,7 @@ describe('branch cleanup with real Git', () => {
 
   // Git before 2.38 has no merge-tree --write-tree, so cherry-mark twins plus the exact-diff check is the only proof.
   const runGitWithoutMergeTree: GitBranchCleanupExec = (args, options) =>
-    args[0] === 'merge-tree'
+    args.includes('merge-tree')
       ? Promise.reject(new Error("error: unknown option `write-tree'"))
       : runGit(args, options)
   const proveWithoutMergeTree = () =>
@@ -219,6 +219,67 @@ describe('branch cleanup with real Git', () => {
         new GitCapabilityCache()
       )
     ).resolves.toBe(false)
+  })
+
+  it.each([
+    ['keeps a branch whose edit a merge driver would drop', false, runGit],
+    ['still finds a squashed branch when its file has a merge driver', true, runGit],
+    [
+      'keeps a branch when the merge drivers cannot be read',
+      false,
+      ((args, options) =>
+        args[0] === 'config'
+          ? Promise.reject(new Error('git timed out.'))
+          : runGit(args, options)) satisfies GitBranchCleanupExec
+    ]
+  ])('%s', async (_label, squashed, proofGit) => {
+    await writeFile(join(remote, '.gitattributes'), 'lines.txt merge=ours')
+    await git(remote, ['add', '.gitattributes'])
+    await commitLines(tenLines, 'lines')
+    await git(remote, ['config', 'merge.ours.driver', 'true'])
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(['branch', ...tenLines.slice(1)], 'branch edit')
+    await git(remote, ['checkout', '-q', 'main'])
+    const landed = squashed ? ['branch', ...tenLines.slice(1)] : tenLines
+    if (squashed) {
+      await commitLines(landed, 'squash')
+    }
+    await commitLines([...landed.slice(0, -1), 'main'], 'main edit')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        proofGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(squashed)
+  })
+
+  it.each([
+    ['keeps a branch whose removed line merge=union puts back', false],
+    ['still finds a squashed branch when merge=union kept entries from both sides', true]
+  ])('%s', async (_label, squashed) => {
+    await writeFile(join(remote, '.gitattributes'), 'lines.txt merge=union')
+    await git(remote, ['add', '.gitattributes'])
+    await commitLines(['# Changelog', 'login'], 'changelog')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(squashed ? ['# Changelog', 'login', 'search'] : ['# Changelog'], 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commitLines(['# Changelog', 'login', 'logout'], 'main entry')
+    if (squashed) {
+      await git(remote, ['merge', '-q', '--squash', 'feature'])
+      await git(remote, ['commit', '-qm', 'squash feature'])
+    }
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(squashed)
   })
 
   // Lines 3 and 10 start equal and their hunks have the same shape, so only context tells their diffs apart.
@@ -495,5 +556,29 @@ describe('branch cleanup with real Git', () => {
       )
     ).resolves.toBe(true)
     expect(injectedReplace).toBe(true)
+  })
+
+  it('deletes a squash-merged branch with more than twelve merges of the target', async () => {
+    await commitLines(tenLines, 'base lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commit(remote, 'feature')
+    for (let index = 0; index < 13; index += 1) {
+      await git(remote, ['checkout', '-q', 'main'])
+      await commitLines(edit({ 1: `main ${index}` }), `main edit ${index}`)
+      await git(remote, ['checkout', '-q', 'feature'])
+      await git(remote, ['merge', '-q', '--no-edit', 'main'])
+    }
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'squash feature'])
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(true)
   })
 })

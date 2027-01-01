@@ -1,35 +1,36 @@
 // An automation run's result as a note in its bot's Chat: the person sees it, the bot reads it later.
 
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
-import { hasAutomationSchedule } from '../../../shared/automation-event-triggers'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import {
   automationResultNoteBody,
   automationResultNoteClientMessageId,
   makeAutomationResultNote,
   type AutomationResultNote
-} from '../../../shared/bots/automations/bot-automation-result-note'
+} from '#shared/bots/automations/bot-automation-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { requireStructuredHost, type runtimeBotChats } from '../chats/bot-chat-session'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import { BOT_FAILURE_COPY } from '#shared/bots/core/bot-failure-copy'
 import type { BotRunResult } from './bot-run-results'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
-import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   cloudConversation,
   type ConnectorTurnFor
-} from '../../../shared/connectors/connector-cloud-contract'
-import { ANSWERED_TOGETHER_NOTICE } from '../../../shared/automations/history/automation-run-answered-together'
+} from '#shared/connectors/connector-cloud-contract'
+import { ANSWERED_TOGETHER_NOTICE } from '#shared/automations/history/automation-run-answered-together'
 import {
   hostNotSignedIn,
   serverSignInSteps,
   type OrcaSignInServer
-} from '../../../shared/bots/hosts/host-orca-sign-in'
+} from '#shared/bots/hosts/host-orca-sign-in'
 import type { BotRunUnavailable } from './bot-run-turn-watch'
 import type { ConversationKey } from '../../external-conversations/external-conversation-types'
 import { localReplyAccount } from '../../external-conversations/local-connector-replies'
@@ -55,6 +56,7 @@ export const BOT_RUN_RESULT_COPY = {
   unavailable: {
     removed:
       "This run's message was removed from the Chat before it was sent, so no result was sent.",
+    stopped: BOT_FAILURE_COPY.groupTurnInactive,
     edited: "This run's message was edited in the Chat before it was sent, so no result was sent.",
     shared: ANSWERED_TOGETHER_NOTICE,
     unattributed:
@@ -70,11 +72,12 @@ export type BotRunNoteDependencies = {
   homeOf(bot: Bot, target: AutomationBotTarget | undefined): BotHomeOf
 }
 
-/** A run in its own conversation leaves a note in the Chat, unless the bot is to react to it. */
+/** A run in its own conversation leaves a note in the Chat, unless the bot is to react to its words. */
 export function takesNote(
-  target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'>
+  target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'>,
+  words: string
 ): boolean {
-  return target.resultsTo === 'chat' && target.runsIn === 'new' && !target.letBotReact
+  return target.resultsTo === 'chat' && target.runsIn === 'new' && (!target.letBotReact || !words)
 }
 
 /** Finished notes go only where the target takes a note; couldn't-finish notes go to Home Chat for
@@ -84,10 +87,11 @@ export async function leave(
   deps: BotRunNoteDependencies,
   result: BotRunResult,
   outcome: AutomationResultNote['outcome'],
-  text: string
+  text: string,
+  resultWithPages?: string
 ): Promise<{ error?: string }> {
   const shouldLeave =
-    outcome === 'couldNotFinish' ? result.target.runsIn === 'new' : takesNote(result.target)
+    outcome === 'couldNotFinish' ? result.target.runsIn === 'new' : takesNote(result.target, text)
   if (!shouldLeave) {
     return {}
   }
@@ -95,7 +99,7 @@ export async function leave(
     await deps.noteToChat(
       result.bot,
       deps.homeOf(result.bot, result.automation.bot),
-      botRunResultNote(result, outcome, text)
+      botRunResultNote(result, outcome, text, resultWithPages)
     )
     return {}
   } catch (error) {
@@ -107,7 +111,8 @@ export async function leave(
 function botRunResultNote(
   { automation, bot, run, sessionId }: BotRunResult,
   outcome: AutomationResultNote['outcome'],
-  result: string
+  result: string,
+  resultWithPages?: string
 ): AutomationResultNote {
   return makeAutomationResultNote({
     automationId: automation.id,
@@ -118,6 +123,7 @@ function botRunResultNote(
     trigger: hasAutomationSchedule(automation) ? 'schedule' : 'event',
     outcome,
     result,
+    resultWithPages,
     at: Date.now()
   })
 }
@@ -157,7 +163,7 @@ export function runtimeReplyInThread(
     }
     const cloud = cloudConversation(conversation)
     return cloud
-      ? (runtime
+      ? (runtime.parts.bots
           .getConnectorCloud()
           ?.reply({ replyId, conversation: cloud, turnId: Date.now(), text, turnFor }) ?? null)
       : null

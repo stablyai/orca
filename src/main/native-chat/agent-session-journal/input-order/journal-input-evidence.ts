@@ -1,14 +1,14 @@
 import type { JournalInputEvidenceFacts } from './journal-input-facts-storage'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   refusedBeforeWrite,
   stoppedHistoryCandidate
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { classifyDispatchRejection } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { classifyDispatchRejection } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalInputPlaceStorage, JournalInputIndexStorage } from './journal-index-storage'
 import { JournalInputObservations } from './journal-input-observations'

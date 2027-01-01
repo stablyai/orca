@@ -1,9 +1,11 @@
 import * as z from 'zod'
 import {
   trimTypedEmail,
+  type AccountDeletionPreview,
   type AccountDeletionStartResult
-} from '../../../src/shared/orca-profiles/account-deletion'
-import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+} from '#shared/orca-profiles/account-deletion'
+import { normalizeAccountDeletionPreview } from '#shared/orca-profiles/account-deletion-preview'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { PhoneAccount } from './phone-account'
 import type { PhoneAccountStore, PhoneSession } from './phone-account-store'
 import type { ServiceAnswer } from './service-request'
@@ -20,21 +22,18 @@ export const noAccountDeletion: Deletion = {
   startDeletion: async () => ({ status: 'failed', error: OFF, errorCode: OFF })
 }
 
-// A reason or role from a newer service still counts as one that stops the deletion.
-const Preview = lazyZodSchema(() =>
-  z.object({
-    email: z.string().min(1),
-    blocked: z.boolean(),
-    blockerReason: z.enum(['team', 'catch_all']).nullable().catch('catch_all'),
-    teams: z.array(
-      z.object({ name: z.string().nullable(), role: z.enum(['owner', 'member']).catch('member') })
-    )
-  })
-)
 const Started = lazyZodSchema(() =>
   z.object({ status: z.enum(['deleting', 'started_with_problem']) })
 )
 const Refused = lazyZodSchema(() => z.object({ error: z.string() }))
+
+function previewOf({ status, body }: ServiceAnswer): AccountDeletionPreview | null {
+  try {
+    return status === 200 ? normalizeAccountDeletionPreview(body) : null
+  } catch {
+    return null
+  }
+}
 
 /** Why the service refused; undefined when it gave no answer, which may hide a deletion. */
 function refusalOf({ status, body }: ServiceAnswer): string | undefined {
@@ -84,11 +83,16 @@ export function phoneAccountDeletion(
     return again ? ask(signIn, email, accessToken) : answer
   }
 
-  async function run(signIn: string, email: string): Promise<AccountDeletionStartResult> {
+  async function run(
+    signIn: string,
+    email: string,
+    onStarted?: () => void
+  ): Promise<AccountDeletionStartResult> {
     const answer = await ask(signIn, email)
     const started = answer.status === 202 && Started.safeParse(answer.body).data
     if (started) {
       if (stillIn(signIn)) {
+        onStarted?.()
         await signOut(started.status === 'deleting')
       }
       return started
@@ -101,19 +105,22 @@ export function phoneAccountDeletion(
 
   return {
     previewDeletion: async () => {
+      await store.load()
       const answer = await ask(store.current.session?.phoneKey.publicKeyB64)
-      const preview = answer.status === 200 && Preview.safeParse(answer.body).data
+      const preview = previewOf(answer)
       return preview
         ? { status: 'ok', preview }
         : { status: 'failed', error: refusalOf(answer) ?? NO_ANSWER }
     },
-    startDeletion: async (typed) => {
+    startDeletion: async (typed, onStarted) => {
+      await store.load()
       const signIn = store.current.session?.phoneKey.publicKeyB64
       const email = trimTypedEmail(typed)
       if (!signIn || !email) {
         return { status: 'failed', error: NO_ANSWER }
       }
-      const result = running.get(signIn) ?? run(signIn, email).finally(() => running.delete(signIn))
+      const result =
+        running.get(signIn) ?? run(signIn, email, onStarted).finally(() => running.delete(signIn))
       running.set(signIn, result)
       return result
     }

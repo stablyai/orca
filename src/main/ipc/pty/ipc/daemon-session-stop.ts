@@ -1,15 +1,12 @@
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
+import { sleep } from '#shared/timers/sleep'
 
 // Poll beyond the daemon's 5s SIGTERM-to-SIGKILL ladder to avoid false refusal reports.
 // A window, not an attempt count: a wedged generation fails each listing only after the request timeout.
 export const POLL_WINDOW_MS = 6_500
 export const POLL_INTERVAL_MS = 100
-
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 type DaemonSessionListing = { sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }
 

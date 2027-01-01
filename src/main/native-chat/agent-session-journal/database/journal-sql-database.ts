@@ -1,7 +1,7 @@
 import { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../forks/journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
@@ -220,15 +220,18 @@ export class JournalSqlDatabase {
   }
 
   openSession(
-    { sessionId, workspaceId }: AgentSessionJournalIdentity,
+    { sessionId, workspaceId, agent }: AgentSessionJournalIdentity,
     savedAt = Date.now(),
-    recover?: JournalOpenRecovery,
+    recover?: JournalOpenRecovery | 'locked',
     signal?: AbortSignal
   ) {
     signal?.throwIfAborted()
     return this.serialize(sessionId, async () => {
       signal?.throwIfAborted()
       assertJournalChatReadable(this.readOnly)
+      if (recover === 'locked') {
+        return this.openSnapshot(sessionId)
+      }
       let epoch = await this.conversions.ensure(sessionId)
       if (epoch === null) {
         signal?.throwIfAborted()
@@ -259,21 +262,33 @@ export class JournalSqlDatabase {
       signal?.throwIfAborted()
       const target = { sessionId, epoch, ownerToken: randomUUID() }
       try {
-        const operation = { kind: 'open' as const, recover }
+        const operation = { kind: 'open' as const, recover, agent }
         return { target, commit: await this.writer.write({ target, operation, savedAt }) }
       } catch (error) {
         if (!this.writer.recordsPending) {
           throw error
         }
       }
-      const head = await this.readers.point({ sessionId, operation: { kind: 'metadata' } })
-      if (head.kind !== 'metadata') {
-        throw new Error('journal reader returned no opening head')
-      }
-      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
-      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
-      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
+      return this.openSnapshot(sessionId, target.ownerToken)
     })
+  }
+
+  private async openSnapshot(sessionId: string, ownerToken = randomUUID()) {
+    const head = await this.readers.point({ sessionId, operation: { kind: 'metadata' } })
+    if (head.kind !== 'metadata') {
+      throw new Error('journal reader returned no opening head')
+    }
+    const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
+    const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
+    const target = { sessionId, epoch: value.epoch, ownerToken }
+    const commit: JournalWriterCommit = {
+      cursor,
+      queueRevision,
+      queueWaitingCount,
+      value,
+      ...empty
+    }
+    return { target, commit }
   }
 
   /** In the chat's lane after any conversion. Its epoch stays remembered as ready, so a conversion

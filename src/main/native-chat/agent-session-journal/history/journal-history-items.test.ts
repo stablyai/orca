@@ -4,8 +4,8 @@ import Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { runJournalTransaction } from '../database/journal-database'
@@ -328,3 +328,36 @@ describe('history window crossing sequence groups', () => {
 })
 
 type HistoryPage = Extract<JournalSqlPointReadResult, { kind: 'history-items' }>
+
+describe('the people a page names', () => {
+  it('skips an odd asker instead of failing the read, and keeps the newest name', () => {
+    const asked = (itemId: string, asker: unknown): Row => {
+      const row = user(itemId)
+      return { ...row, body: Object.assign({}, row.body, { asker }) }
+    }
+    const slack = (userId: unknown, name?: unknown) => ({ source: 'slack', userId, name })
+    const db = openDb(
+      [
+        asked('a', slack('U1', 'Old name')),
+        asked('b', slack('U1', 'New name')),
+        asked('c', slack('U1', '  ')),
+        asked('d', 'not an object'),
+        asked('e', slack({ id: 'U2' }, 'Object id')),
+        asked('f', slack('U3', ['List name'])),
+        asked('g', { source: 'plugin', userId: 'jo', name: 'Jo' }),
+        asked('h', { source: 'github', userId: 'octo', name: 'Octo' })
+      ],
+      [asked('i', slack('U9', 'Hidden'))]
+    )
+    try {
+      const result = readJournalDomainHistoryPage(db, { sessionId: 'chat', direction: 'hydrate' })
+      expect(result.ok && result.page.askers).toEqual([
+        { id: 'person:jo', name: 'Jo' },
+        { id: 'U1', name: 'New name' },
+        { id: 'U3' }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+})

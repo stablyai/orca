@@ -18,7 +18,7 @@ import type {
   ManagedWorktreeActivationResult
 } from './managed-worktree-activation-contract'
 
-export type ManagedWorktreeActivationHost = {
+type ManagedWorktreeActivationHost = {
   /** Throws while the window graph is loading. */
   assertGraphReady(): void
   getStore(): RuntimeStore | null
@@ -66,7 +66,7 @@ export class ManagedWorktreeActivation {
       !targetsHost &&
       ownsHostReadMarks(opts.reader) &&
       target &&
-      this.host.getStore()?.getWorktreeMetaForHost?.(target.id, target.hostId)?.isUnread
+      this.host.getStore()?.getWorktreeMetaForHost(target.id, target.hostId)?.isUnread
     ) {
       // Mobile/web activation bypasses renderer selection, so main must acknowledge unread state.
       this.host.getStore()?.setWorktreeMeta(target, { isUnread: false })
@@ -112,7 +112,7 @@ export class ManagedWorktreeActivation {
         const worktreeId = worktree.id
         void this.host.queueSleepingAgentWake(worktreeId)
         // Wake records live in the repo host's partition, including SSH.
-        const records = this.host.getStore()?.getWorkspaceSession?.(getRepoExecutionHostId(repo))
+        const records = this.host.getStore()?.getWorkspaceSession(getRepoExecutionHostId(repo))
         sleepingAgentWake = phoneWakeReport(
           records?.sleepingAgentSessionsByPaneKey,
           worktreeId,

@@ -1,3 +1,6 @@
+import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
@@ -7,10 +10,11 @@ import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
 import { replaceablePreviewTab } from './replaceable-preview-tab'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   openEditorTabThroughLayoutOwner,
-  sendReusedEditorTabToLayoutOwner
+  sendReusedEditorTabToLayoutOwner,
+  type LateEditorTabDraw
 } from './editor-tab-open-through-layout-owner'
 
 export function openWorkspaceEditorItem(
@@ -23,8 +27,12 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
+  index?: number,
+  lateDraw?: LateEditorTabDraw
 ): string {
+  if (selection === 'focus') {
+    noteUserFilePick(fileId)
+  }
   // A task workspace can show its own graph or PR alongside a companion's.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
   const crossWorkspace =
@@ -78,7 +86,11 @@ export function openWorkspaceEditorItem(
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
       ...(resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
-      ...(selection === 'none' ? { activate: false } : {}),
+      ...(selection === 'none' ||
+      lateDraw?.isCurrentRequest?.() === false ||
+      lateDraw?.staysBehindTyping()
+        ? { activate: false }
+        : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
   }
@@ -93,6 +105,7 @@ export function openWorkspaceEditorItem(
     groupId: resolvedGroupId,
     selection,
     index,
+    lateDraw,
     drawHere
   })
   if (sent) {
@@ -106,9 +119,22 @@ export function getReplaceablePreviewFileId(
   worktreeId: string,
   targetGroupId: string | undefined
 ): string | null {
+  // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
+  if (isShownInAnotherWindow(worktreeId, windowHostId(state, worktreeId))) {
+    return null
+  }
+  return findReplaceablePreviewFile(state, worktreeId, targetGroupId)?.id ?? null
+}
+
+/** The preview main replaces for a new one, also while another window shows some of the workspace. */
+export function findReplaceablePreviewFile(
+  state: AppState,
+  worktreeId: string,
+  targetGroupId: string | undefined
+): OpenFile | undefined {
   // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
   if (!areEditorPreviewTabsEnabled(state)) {
-    return null
+    return undefined
   }
   const previewTab = replaceablePreviewTab(
     state,
@@ -117,8 +143,8 @@ export function getReplaceablePreviewFileId(
     (tab) => isEditorTabContentType(tab.contentType)
   )
   return previewTab && !editorContentIsReferenced(state, previewTab.entityId, previewTab.id)
-    ? (state.openFiles.find((file) => file.id === previewTab.entityId)?.id ?? null)
-    : null
+    ? state.openFiles.find((file) => file.id === previewTab.entityId)
+    : undefined
 }
 
 export function removeEditorStateForReplacedPreview(

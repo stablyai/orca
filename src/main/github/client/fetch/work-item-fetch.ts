@@ -1,6 +1,7 @@
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
 import { classifyGhError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
@@ -8,7 +9,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   githubPRStackExecutionScope,
   ownerRepoFromPullRequestUrl,
@@ -25,14 +26,16 @@ import {
 } from './../map/work-item-field-coercion'
 import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
-import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { summarizePRCheckRollup } from '#shared/source-control/checks/pr-check-status'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type PRWorkItemReadOptions = {
   includeChecksSummary?: boolean
   rejectOnFailure?: boolean
   /** For callers that use neither the repository's merge settings nor the PR's stack. */
   omitMergeSettings?: boolean
+  /** Fails with gh instead of asking REST too, for a number that may well not be a PR. */
+  skipRestFallback?: boolean
 }
 
 async function withCompletePRChecks(
@@ -66,8 +69,9 @@ export async function fetchIssueWorkItem(
     ...(environment ? { env: environment } : {})
   }
   if (ownerRepo) {
-    const { stdout } = await ghExecFileAsync(
-      ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${number}`],
+    const stdout = await revalidateGitHubRestJson(
+      ownerRepo,
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${number}`,
       ghOptions
     )
     const item = JSON.parse(stdout) as Record<string, unknown>
@@ -214,9 +218,13 @@ export async function fetchPullRequestWorkItem(
       } catch {
         return mapped
       }
-    } catch {
-      const { stdout } = await ghExecFileAsync(
-        ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`],
+    } catch (error) {
+      if (readOptions.skipRestFallback) {
+        throw error
+      }
+      const stdout = await revalidateGitHubRestJson(
+        ownerRepo,
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`,
         ghOptions
       )
       const mapped = await withCompletePRChecks(

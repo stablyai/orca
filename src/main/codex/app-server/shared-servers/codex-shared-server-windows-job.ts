@@ -4,11 +4,8 @@ import type { ProviderProcessSpawner } from '../../../provider-process/provider-
 import { readWindowsProcessIdentityTableFresh } from '../../../windows/windows-process-table'
 import { windowsJobObjectApi, type WindowsJobObjectApi } from '../../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../../windows/windows-kill-on-close-job'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import {
-  childrenByParent,
-  descendants
-} from '../../../../shared/process-observation/tables/process-tree-walk'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { childrenByParent, descendants } from '#shared/process-observation/tables/process-tree-walk'
 
 /** Set once a shared server's tree could not be held in its job; Windows chats then keep their
  *  own server for the rest of the session, as with the setting off. */

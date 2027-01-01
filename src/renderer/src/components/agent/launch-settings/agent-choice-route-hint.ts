@@ -1,6 +1,6 @@
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
-import type { SourceControlActionChoiceRoute } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
+import type { SourceControlActionChoiceRoute } from '#shared/source-control/ai/recipes/source-control-action-options'
 
 /** Says which launches a saved choice reaches when it is not both. */
 export function sourceControlActionRouteHint(

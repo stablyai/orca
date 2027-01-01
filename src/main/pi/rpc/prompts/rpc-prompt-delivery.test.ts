@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { PiRpcTurnFailure } from './rpc-assistant-failure'
 import { piRpcFailureFact } from './rpc-provider-failure'
 
 let accountDir = ''
@@ -113,4 +114,51 @@ it('anchors relative Pi quota waits to relativeFrom and rejects stale, null, or 
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('preserves external-credential 401 classification and pending lookup across auto_retry_end', async () => {
+  const gateway401 = '401 {"code":"401","msg":"Invalid gateway token"}'
+  const anthropic401 =
+    '401 {"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"}}'
+
+  const external = new PiRpcTurnFailure()
+  external.fromAssistant(
+    {
+      role: 'assistant',
+      content: [],
+      stopReason: 'error',
+      errorMessage: gateway401,
+      provider: 'cc-switch-scnet-api'
+    },
+    accountDir,
+    false
+  )
+  const pending = external.pending
+  expect(pending).toBeDefined()
+  external.fromRetryEnd({ type: 'auto_retry_end', success: false, finalError: gateway401 }, false)
+  expect(external.pending).toBe(pending)
+  await external.pending
+  expect(external.current).toEqual({
+    kind: 'providerResponseFailed',
+    detail: { text: gateway401, audience: 'person' }
+  })
+
+  const saved = new PiRpcTurnFailure()
+  saved.fromAssistant(
+    {
+      role: 'assistant',
+      content: [],
+      stopReason: 'error',
+      errorMessage: anthropic401,
+      provider: 'anthropic'
+    },
+    accountDir,
+    false
+  )
+  saved.fromRetryEnd({ type: 'auto_retry_end', success: false, finalError: anthropic401 }, false)
+  await saved.pending
+  expect(saved.current).toEqual({
+    kind: 'notSignedIn',
+    detail: { text: anthropic401, audience: 'log' }
+  })
 })

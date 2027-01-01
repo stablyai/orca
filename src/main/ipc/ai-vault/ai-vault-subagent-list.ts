@@ -3,24 +3,20 @@ import { getAiVaultWslHomeDirs } from '../../ai-vault/discovery/ai-vault-scan-ro
 import { listAiVaultSubagentSessionsInBackground } from '../../ai-vault/scan-service/session-scanner-background'
 import { claudeProjectsRootDirs } from '../../ai-vault/discovery/session-scanner-roots'
 import { sessionRowRootDirs } from '../../ai-vault/discovery/session-scanner-agent-sources'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   AiVaultSubagentListArgs,
   AiVaultSubagentListResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 
 // Only Claude and OMP currently store Task subagents as sibling transcripts.
 export async function listAiVaultSubagentSessions(
   args?: AiVaultSubagentListArgs
 ): Promise<AiVaultSubagentListResult> {
   // Untyped malformed IPC input follows the empty-result rejection contract.
-  if (
-    !args ||
-    (args.agent !== 'claude' && args.agent !== 'omp') ||
-    typeof args.parentFilePath !== 'string' ||
-    !args.parentFilePath.trim()
-  ) {
+  const agent = args?.agent === 'claude' ? 'claude' : args?.agent === 'omp' ? 'omp' : null
+  if (!args || !agent || typeof args.parentFilePath !== 'string' || !args.parentFilePath.trim()) {
     return { sessions: [], issues: [] }
   }
   // Remote transcripts must never resolve through the local filesystem.
@@ -31,11 +27,11 @@ export async function listAiVaultSubagentSessions(
   const parentFilePath = resolve(args.parentFilePath)
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const roots =
-    args.agent === 'claude'
+    agent === 'claude'
       ? claudeProjectsRootDirs({ wslHomeDirs })
       : sessionRowRootDirs('omp', {}, wslHomeDirs)
   if (!roots.some((root) => isPathInsideOrEqual(resolve(root), parentFilePath))) {
     return { sessions: [], issues: [] }
   }
-  return listAiVaultSubagentSessionsInBackground({ agent: args.agent, parentFilePath })
+  return listAiVaultSubagentSessionsInBackground({ agent, parentFilePath })
 }

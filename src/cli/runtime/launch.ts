@@ -2,20 +2,22 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { basename, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { resolveSpawn } from '@orca/process-host/spawn-resolution'
+import { isCmdInterpretedProgram } from '@orca/process-host/windows-command-line'
 import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath
-} from '../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/serve-update-handoff'
 import {
   pinLaunchUserDataPath,
   pinServeUserDataPath,
   resolveLaunchUserDataPath
 } from './profile/launch-user-data-path'
-import { foregroundServeIsolatedProfileSwitches } from '../../shared/app-lifecycle/launch/electron-isolated-profile-switches'
-import { headlessServeOzonePlatformSwitches } from '../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
+import { foregroundServeIsolatedProfileSwitches } from '#shared/app-lifecycle/launch/electron-isolated-profile-switches'
+import { headlessServeOzonePlatformSwitches } from '#shared/app-lifecycle/launch/headless-serve-ozone-platform'
 import { getMacAppBundlePath } from './serve/updates/mac-app-update-bundle'
 import { getPlatformUserDataPath } from './profile/metadata'
-import { isSameUserDataPath } from '../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
+import { isSameUserDataPath } from '#shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import {
   readServeUpdateHandoffSync,
   resumeInterruptedServeUpdate,
@@ -23,7 +25,7 @@ import {
 } from './serve/updates/serve-update-supervisor'
 import { RuntimeClientError } from './connection/types'
 import { spawnOutsideWindowsJob } from './app-launch/windows-job-breakaway-spawn'
-import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
+import { BACKGROUND_OPEN_ARG } from '#shared/app-lifecycle/launch/background-open-argv'
 import {
   getExecutableAppArgs,
   resolveAppChildCwd,
@@ -35,15 +37,16 @@ import {
   SERVE_RUNTIME_ELECTRON,
   SERVE_RUNTIME_ENV,
   type ServeRuntimeSelection
-} from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+} from '#shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   loadSupervisedOrcadUpdate,
   serveSelectedOrcadRuntime
 } from './serve/startup/serve-orcad-launch'
 import {
+  foregroundReplacementServeArgs,
   serveOptionArgs,
   type ServeOrcaAppArgs
-} from '../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
+} from '#shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import { waitForRecipeJson } from './serve/startup/serve-recipe-json'
 import {
   preflightElectronServe,
@@ -56,13 +59,22 @@ import {
   supervisedAppImageUpdate,
   withServeAppImageRelaunch
 } from './serve/updates/serve-appimage-update'
-import { relocateThisServeSupervisor } from './serve/supervision/serve-supervisor-relocation'
+import {
+  relocateThisServeSupervisor,
+  SERVE_SUPERVISOR_APP_ROOT_ENV
+} from './serve/supervision/serve-supervisor-relocation'
+import { ignoredChromiumSwitchesNote } from './serve/startup/serve-chromium-switches'
 import {
   noteServeSupervisorStart,
   restartThisServeSupervisorIfReplaced
 } from './serve/updates/serve-replaced-app-restart'
-import { isSupervisedSpawnHeld } from './serve/supervision/serve-supervised-stop'
-import { openServeBundlePark } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
+import {
+  isSupervisedSpawnHeld,
+  requestSupervisedServeStop,
+  resetSupervisedServeStop
+} from './serve/supervision/serve-supervised-stop'
+import type { SupervisedOrcadUpdate } from './serve/updates/serve-orcad-update-controller'
+import { openServeBundlePark } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import {
   redactingSpawn,
   shouldRedactSupervisedStdout,
@@ -74,7 +86,7 @@ const STARTUP_ABORT_MS = 30_000
 export function launchOrcaApp(): void {
   const overrideCommand = process.env.ORCA_OPEN_COMMAND
   if (typeof overrideCommand === 'string' && overrideCommand.trim().length > 0) {
-    spawnDetached(overrideCommand, [], { shell: true })
+    startDetached(overrideCommand, [], { detached: true, stdio: 'ignore', shell: true })
     return
   }
 
@@ -92,12 +104,8 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(executable, pinned.args, {
-      ...getExecutableSpawnOptions(executable),
-      // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
-      cwd: resolveAppChildCwd(userDataPath),
-      env: pinned.env
-    })
+    // Why: the app outlives the caller's terminal; a deleted worktree cwd breaks its codex/Node children.
+    spawnDetached(executable, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -106,9 +114,7 @@ export function launchOrcaApp(): void {
       const appBundlePath = getMacAppBundlePath(process.execPath)
       if (appBundlePath) {
         // Launch the macOS bundle through Launch Services to preserve its app lifecycle.
-        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), {
-          env: appLaunchEnv()
-        })
+        spawnDetached('open', getMacOpenArgs(appBundlePath, userDataPath), appLaunchEnv())
         return
       }
     }
@@ -118,10 +124,7 @@ export function launchOrcaApp(): void {
       appLaunchEnv(),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, {
-      cwd: resolveAppChildCwd(userDataPath),
-      env: pinned.env
-    })
+    spawnDetached(process.execPath, pinned.args, pinned.env, resolveAppChildCwd(userDataPath))
     return
   }
 
@@ -146,19 +149,43 @@ export function getMacOpenArgs(appBundlePath: string, userDataPath: string): str
   ]
 }
 
-function spawnDetached(command: string, args: string[], options: SpawnOptions): void {
-  if (spawnOutsideWindowsJob(command, args, options)) {
+function spawnDetached(
+  program: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  cwd?: string
+): void {
+  // .cmd/.bat shims need the cmd.exe line resolveSpawn quotes.
+  if (!isCmdInterpretedProgram(program) && spawnOutsideWindowsJob(program, args, { env, cwd })) {
     return
   }
-  const child = spawn(command, args, { detached: true, stdio: 'ignore', ...options })
+  const resolved = resolveSpawn(
+    { program, args, env, cwd, detached: true, stdio: 'ignore' },
+    process.platform
+  )
+  // windowsHide would keep the app's first window hidden.
+  startDetached(resolved.file, resolved.args, { ...resolved.options, windowsHide: false })
+}
+
+function startDetached(command: string, args: readonly string[], options: SpawnOptions): void {
+  const child = spawn(command, args, options)
   // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
   child.once('error', () => {})
   child.unref()
 }
 
 export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
+  // An unwritable log must not end the CLI and orphan the server it runs.
+  process.stderr.on('error', () => undefined)
   // Install the PID 1 reaper before spawning so orphaned descendants are collected.
   reexecThisServeUnderInitReaper()
+  if (
+    args.chromiumSwitches?.length &&
+    process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON &&
+    !process.env[SERVE_SUPERVISOR_APP_ROOT_ENV]
+  ) {
+    process.stderr.write(ignoredChromiumSwitchesNote(args.chromiumSwitches))
+  }
   noteServeSupervisorStart()
   const executable = resolveForegroundOrcaExecutable()
   // Runtime selection, orcad, and Electron must use the same profile.
@@ -201,7 +228,81 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
       })
     })
   }
+  if (
+    !args.recipeJson &&
+    process.platform === 'linux' &&
+    process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON
+  ) {
+    return serveForegroundLinuxOrcad(executable, args, userDataPath)
+  }
   return serveOnce(executable, args, userDataPath)
+}
+
+/** Runs foreground Linux orcad with active-slot boot and update cutovers, exiting on crash or stop. */
+export async function runForegroundOrcadServe(
+  orcadUpdate: SupervisedOrcadUpdate,
+  onStopSignal?: (listener: () => void) => () => void
+): Promise<number> {
+  let stopped = false
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  resetSupervisedServeStop()
+  const removeStopListener = (
+    onStopSignal ??
+    ((listener) => {
+      signals.forEach((signal) => process.on(signal, listener))
+      return () => signals.forEach((signal) => process.off(signal, listener))
+    })
+  )(() => {
+    stopped = true
+    requestSupervisedServeStop()
+  })
+  try {
+    while (!stopped) {
+      const code = await orcadUpdate.runGeneration(null)
+      const outcome = orcadUpdate.takeOutcome()
+      if (outcome === 'failed') {
+        return code === 0 ? 1 : code
+      }
+      if (stopped || (outcome !== 'activated' && outcome !== 'again')) {
+        return code
+      }
+    }
+    return 0
+  } finally {
+    await orcadUpdate.close()
+    removeStopListener()
+    resetSupervisedServeStop()
+  }
+}
+
+async function serveForegroundLinuxOrcad(
+  executable: string,
+  args: ServeOrcaAppArgs,
+  userDataPath: string
+): Promise<number> {
+  const replacementArgs = foregroundReplacementServeArgs(args)
+  let attempt = 0
+  const orcadUpdate = await loadSupervisedOrcadUpdate({
+    executable,
+    appRoot: resolveAppRoot(),
+    userDataPath,
+    // Cutover candidates must not print a stray pairing link to stdout/logs.
+    args: replacementArgs,
+    serve: (slot, onChild, appImageRelaunchTarget) =>
+      serveOnce(
+        executable,
+        {
+          ...(attempt++ === 0 ? args : replacementArgs),
+          appImageRelaunchTarget
+        },
+        userDataPath,
+        { onChild },
+        slot ?? undefined
+      )
+  })
+  return orcadUpdate
+    ? runForegroundOrcadServe(orcadUpdate)
+    : serveOnce(executable, args, userDataPath)
 }
 
 function serveOnce(
@@ -245,7 +346,7 @@ function spawnElectronServe(
   userDataPath: string
 ): Promise<number> {
   const pinned = pinServeUserDataPath(
-    getExecutableAppArgs(executable),
+    [...getExecutableAppArgs(executable), ...(args.chromiumSwitches ?? [])],
     appLaunchEnv(),
     userDataPath
   )
@@ -318,8 +419,4 @@ function spawnElectronServe(
     }
     throw error
   })
-}
-
-function getExecutableSpawnOptions(executable: string): Pick<SpawnOptions, 'shell'> {
-  return process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable) ? { shell: true } : {}
 }

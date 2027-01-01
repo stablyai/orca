@@ -1,5 +1,10 @@
 // Bot item list filters and shared account scoping.
-import type { BotItemStatus } from '../../../shared/bots/items/bot-items'
+import type SyncDatabase from '../../sqlite/sync-database'
+import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
+import {
+  getProvenWorkspaceReferenceIdentity,
+  parseWorkspaceReferenceUrl
+} from '#shared/workspace-attachments/workspace-reference-identity'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -20,6 +25,8 @@ export type BotItemListQuery = {
   order?: 'desc' | 'asc'
   /** Only items whose effective activity (last_activity_at and any snooze wake) is at or before this time. */
   activeAtMost?: number
+  /** Leave out items snoozed past this time, counts included. */
+  awakeAt?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
   limit: number
@@ -42,4 +49,46 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
         sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
         args: [JSON.stringify(accounts)]
       }
+}
+
+/** Other stored URLs that name what this link does. */
+export function readUrlsNaming(db: SyncDatabase, link: BotItemLinkInput): string[] {
+  if (link.kind === 'pr') {
+    return readPlainUrlsOfPr(db, link.ref)
+  }
+  return link.kind === 'url' ? readUrlsOfSameWork(db, link.ref) : []
+}
+
+/** Links kept as plain URLs that display as this PR; the display's own parser decides, so both agree. */
+function readPlainUrlsOfPr(db: SyncDatabase, prRef: string): string[] {
+  return db
+    .prepare(
+      `SELECT DISTINCT ref FROM item_links WHERE kind = 'url' AND ref LIKE 'http%github.com/%/pull/%'`
+    )
+    .all()
+    .map((row) => String(row.ref))
+    .filter((url) => botItemPrRefOfUrl(url) === prRef)
+}
+
+/** Links to the issue or review this URL opens. One of its comments, or a Linear title that changed
+ *  since, gives the same issue another URL. */
+function readUrlsOfSameWork(db: SyncDatabase, url: string): string[] {
+  const work = workIdentityOfUrl(url)
+  if (!work) {
+    return []
+  }
+  return db
+    .prepare(`SELECT DISTINCT ref FROM item_links WHERE kind = 'url'`)
+    .all()
+    .map((row) => String(row.ref))
+    .filter((ref) => workIdentityOfUrl(ref) === work)
+}
+
+/** Undefined for a page that is no issue or review. */
+function workIdentityOfUrl(url: string): string | undefined {
+  try {
+    return getProvenWorkspaceReferenceIdentity(parseWorkspaceReferenceUrl(url))
+  } catch {
+    return undefined
+  }
 }

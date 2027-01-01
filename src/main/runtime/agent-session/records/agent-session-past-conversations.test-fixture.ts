@@ -66,7 +66,8 @@ export function attachStoreHost(store: object) {
   setStructuredAgentSessionHost({
     deps: { store },
     hasSession: () => false,
-    isSessionTabVisible: () => false,
+    reads: { agentStarting: () => false },
+    tabs: { isSessionTabVisible: () => false },
     serialize: (_id: string, work: () => unknown) => work(),
     mutations: { removeStatus: () => {} }
   } as never)
@@ -74,9 +75,12 @@ export function attachStoreHost(store: object) {
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members.
 export const deleteRuntime = {
-  ensureStructuredAgentSessionHost: async () => {},
-  reconcileStructuredQuestionAttention: () => {},
-  bots: { list: () => [] },
-  chatTabPeople: () => [],
-  getExistingOrchestrationDb: () => null
+  parts: {
+    bots: { records: { list: () => [] } },
+    events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
+    orchestration: { getExistingOrchestrationDb: () => null },
+    chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+    threads: { dropDeletedChats: () => {} },
+    chats: { chatTabPeople: () => [] }
+  }
 } as unknown as OrcaRuntimeService

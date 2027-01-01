@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { useRef, useState } from 'react'
 import { View, type TextInputInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -7,6 +8,7 @@ import { groupFieldStylesSheet } from '../../components/composer-input/composer-
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { PickerModal } from '../../components/sheets/PickerModal'
@@ -36,12 +38,15 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     client,
     createBody,
     createNotice,
+    createRepoId,
     createTask,
     createTitle,
     createSource,
     createSources,
+    createTargetOptions,
     creatingTask,
     githubRepoSources,
+    keepCreateRepoId,
     loadTasks,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
@@ -64,7 +69,10 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const [pickingSource, setPickingSource] = useState(false)
   const bodyRef = useRef<TextInputInstance>(null)
   const repoProvider = createSource === 'github' || createSource === 'gitlab'
-  const visible = taskUiReady && showCreateTask
+  const chosenRepoGone = repoProvider && !selectedCreateRepo && createTargetOptions.length > 0
+  const visible = showCreateTask
+  // An outage can outlast the wait for its answer, so then the sheet can be left.
+  const stuck = creatingTask && taskUiReady
   const effectiveCreateGitHubSources = useCreateRepoGitHubSources({
     visible,
     client,
@@ -85,6 +93,10 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
       t,
       preference === 'origin' ? gitHubOriginSource(sources) : sources?.upstreamCandidate
     )
+  const type = (set: (text: string) => void, text: string) => {
+    set(text)
+    keepCreateRepoId(createRepoId)
+  }
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
@@ -103,28 +115,35 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   }
   return (
     <>
-      <BottomDrawer visible={visible} dismissible={!creatingTask} onClose={close}>
+      <BottomDrawer visible={visible} dismissible={!stuck} onClose={close}>
         <SheetHeader
           title={t('tasks.tasksCreateDrawers.newIssue', 'New issue')}
           leading={{
             label: t('common.cancel', 'Cancel'),
+            symbol: 'close',
             onPress: close,
-            disabled: creatingTask
+            disabled: stuck
           }}
           trailing={{
             label: t('tasks.tasksCreateDrawers.create', 'Create'),
-            onPress: () => void createTask(),
-            disabled: !taskUiReady || !createTitle.trim(),
+            symbol: 'check',
+            onPress: () => {
+              // Creating it clears the kept text, and the next issue starts with the same repository.
+              keepCreateRepoId(createRepoId)
+              void createTask()
+            },
+            disabled: !taskUiReady || !createTitle.trim() || chosenRepoGone,
             busy: creatingTask
           }}
         />
+        <RouteOfflineBanner />
         {createNotice ? <SettingsNote error>{createNotice.text}</SettingsNote> : null}
         <ListGroup style={groupFieldStyles.underHeader}>
           <MessageBox
             key="title"
             value={createTitle}
             // A title is one line that wraps; Return moves on to the description.
-            onChangeText={(next) => setCreateTitle(next.replace(/\n/g, ' '))}
+            onChangeText={(next) => type(setCreateTitle, next.replace(/\n/g, ' '))}
             placeholder={t('tasks.tasksCreateDrawers.title', 'Title')}
             lines={TITLE_LINES}
             autoFocus
@@ -139,7 +158,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             key="description"
             inputRef={bodyRef}
             value={createBody}
-            onChangeText={setCreateBody}
+            onChangeText={(next) => type(setCreateBody, next)}
             placeholder={t('tasks.tasksCreateDrawers.description', 'Description')}
             style={groupFieldStyles.lines}
           />
@@ -181,6 +200,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
               title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
               value={fileInSlug(selectedCreateIssuePreference)}
               picker
+              disabled={!taskUiReady}
               onPress={() => setPickingFileIn(true)}
             />
           ) : null}
@@ -195,7 +215,8 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
         onClose={() => setPickingSource(false)}
       />
       <PickerModal
-        visible={visible && sources !== null && pickingFileIn}
+        // Its pick is saved on the computer at once.
+        visible={visible && taskUiReady && sources !== null && pickingFileIn}
         title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
         options={(['upstream', 'origin'] as const).map((preference) => ({
           value: preference,
@@ -223,24 +244,38 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
   const {
     createSource,
     createTargetOptions,
+    createTeamsRead,
+    keepCreateRepoId,
+    retryCreateTeams,
     selectedCreateTarget,
-    setCreateRepoId,
     setCreateTeamId,
     setShowCreateTargetPicker,
     showCreateTargetPicker,
     showCreateTask,
-    t,
-    taskUiReady
+    t
   } = model
+  const missingTeams = createSource === 'linear' && createTargetOptions.length === 0
   return (
     <PickerModal
-      visible={taskUiReady && showCreateTask && showCreateTargetPicker}
+      visible={showCreateTask && showCreateTargetPicker}
       title={
         createSource === 'linear'
           ? t('tasks.tasksCreateDrawers.linearTeam', 'Linear Team')
           : t('tasks.tasksCreateDrawers.repository', 'Repository')
       }
       options={createTargetOptions}
+      loading={missingTeams && createTeamsRead === 'loading'}
+      error={
+        !missingTeams
+          ? null
+          : createTeamsRead === 'failed'
+            ? t('tasks.tasksCreateDrawers.linearTeamsFailed', "Couldn't load Linear teams.")
+            : t(
+                'tasks.tasksCreateDrawers.linearTeamsEmpty',
+                'No Linear teams found. Check the Linear connection on your computer.'
+              )
+      }
+      onRetry={retryCreateTeams}
       selected={
         createSource === 'github' || createSource === 'gitlab'
           ? ((selectedCreateTarget as RepoSummary | null)?.id ?? '')
@@ -248,7 +283,7 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
       }
       onSelect={(value) => {
         if (createSource === 'github' || createSource === 'gitlab') {
-          setCreateRepoId(value)
+          keepCreateRepoId(value)
         } else {
           setCreateTeamId(value)
         }
@@ -275,6 +310,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
     taskUiReady
   } = model
   const connecting = linearConnectState === 'connecting'
+  const dirty = linearApiKeyDraft.trim() !== ''
   const close = () => {
     if (!connecting) {
       linearAccountBindingRef.current = null
@@ -285,25 +321,23 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
     }
   }
   return (
-    <BottomDrawer
-      visible={taskUiReady && showLinearConnect}
-      dismissible={!connecting}
-      onClose={close}
-    >
+    <BottomDrawer visible={showLinearConnect} dismissible={!connecting && !dirty} onClose={close}>
       <SheetHeader
         title={t('tasks.tasksCreateDrawers.connectLinear', 'Connect Linear')}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: close,
           disabled: connecting
         }}
         trailing={{
           label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
           onPress: () => void connectLinearAccount(),
-          disabled: !linearApiKeyDraft.trim(),
+          disabled: !taskUiReady || !linearApiKeyDraft.trim(),
           busy: connecting
         }}
       />
+      <RouteOfflineBanner />
       <TextField
         value={linearApiKeyDraft}
         onChangeText={(next) => {
@@ -344,7 +378,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
   )
 }
 
-export function renderMobileTasksWorkspaceCreateTargetPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceCreateTargetPicker(model: WorkspaceCreationSheetsModel) {
   const {
     openWorkspaceCreate,
     repoPickerHandoff,

@@ -1,7 +1,7 @@
 // Record each store only after durable rewrite so crashes retry the unfinished stores.
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { WSL_MOVE_RENDERER_REWRITE_STORE_IDS } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import { WSL_MOVE_RENDERER_REWRITE_STORE_IDS } from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 
 export type WslMoveDesktopRewriteContext = {
@@ -14,7 +14,7 @@ export type WslMoveDesktopRewriteContext = {
 
 export const WSL_MOVE_HOST_SESSION_SEED_STORE_ID = 'host-session-seed'
 
-export type WslMoveMainRewriteStore = {
+type WslMoveMainRewriteStore = {
   id: string
   side: 'main'
   /** Resolve durably before the journal records this store. */
@@ -38,12 +38,12 @@ export type WslMoveWindowStateStore = Extract<
   { windowState: () => unknown }
 >
 
-export type WslMoveRendererRewriteStore = {
+type WslMoveRendererRewriteStore = {
   id: string
   side: 'renderer'
 }
 
-export type WslMoveDesktopRewriteStore = WslMoveMainRewriteStore | WslMoveRendererRewriteStore
+type WslMoveDesktopRewriteStore = WslMoveMainRewriteStore | WslMoveRendererRewriteStore
 
 // Match the journal schema so every registered store fits its ledger.
 const STORE_ID_PATTERN = /^[A-Za-z0-9:._-]{1,128}$/

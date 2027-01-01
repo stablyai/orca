@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import {
   isCurrentCommandStatus,
   isShellInFront,

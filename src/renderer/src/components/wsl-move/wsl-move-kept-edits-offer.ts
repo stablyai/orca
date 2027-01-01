@@ -1,7 +1,8 @@
 // Which texts an older WSL move left on this computer are worth offering, and opening them.
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { strandedDraftWorkspace } from '@/components/editor/model-lifetime/retention/stranded-draft-workspace'
+import { strandedDraftWorkspace } from '@/lib/editor/unsaved-files/stranded-draft-workspace'
+import { recoveredDraftPlace } from '@/lib/editor/unsaved-files/gone-workspace-drafts'
 import { reopenClosedUnsavedFiles } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -9,10 +10,10 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { unsavedDraftFiles } from '../../../../shared/workspace-session/repeated-editor-files'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
 
 export const KEPT_EDITS_PER_OPEN = 10
 const CONCURRENT_READS = 4
@@ -145,7 +146,7 @@ export async function openKeptEdits(
           fileId: edit.id,
           filePath: edit.file.filePath,
           content: edit.file.dirtyDraftContent ?? '',
-          ...(typeof workspace === 'string' ? {} : { workspace })
+          ...recoveredDraftPlace(state, edit.file.worktreeId, workspace)
         },
         edit
       ]

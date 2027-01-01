@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, Pencil, Pin, PinOff, RefreshCw, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -8,17 +8,20 @@ import {
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
+import { useRegenerateTabTitle } from './use-regenerate-tab-title'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
+  executionHostId?: string
   unifiedTabId: string
   groupId: string
   isActive: boolean
@@ -42,6 +45,7 @@ type SortableTabContextMenuProps = {
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
   onRenameOpen: () => void
+  renameBlockedReason?: string | null
   onSetTabColor: (tabId: string, color: string | null) => void
   onTogglePin: () => void
   /** Only terminal-backed agent tabs can switch view; structured chats have no terminal beneath them. */
@@ -55,6 +59,7 @@ type SortableTabContextMenuProps = {
 
 export function SortableTabContextMenu({
   tab,
+  executionHostId,
   unifiedTabId,
   groupId,
   isActive,
@@ -71,6 +76,7 @@ export function SortableTabContextMenu({
   onCloseOthers,
   onCloseSplitPane,
   onRenameOpen,
+  renameBlockedReason,
   onSetTabColor,
   onTogglePin,
   canToggleViewMode = false,
@@ -96,6 +102,17 @@ export function SortableTabContextMenu({
     worktreeId: tab.worktreeId,
     sessionId: nativeChat?.sessionId
   })
+  const regenerateTitle = useRegenerateTabTitle({
+    open,
+    closable,
+    tabId: tab.id,
+    worktreeId: tab.worktreeId,
+    executionHostId,
+    sessionId: nativeChat?.sessionId
+  })
+  const regenerateBlockedReason = useWorkspaceMemberReason(
+    open && closable && nativeChat ? tab.worktreeId : null
+  )
 
   return (
     <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
@@ -172,10 +189,27 @@ export function SortableTabContextMenu({
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <ContextMenuSeparator />
       {closable ? (
-        <ContextMenuItem onSelect={onRenameOpen}>
+        <ContextMenuItem blockedReason={renameBlockedReason} onSelect={onRenameOpen}>
           <Pencil className="size-3.5" />
           {t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
           {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
+        </ContextMenuItem>
+      ) : null}
+      {closable && regenerateTitle ? (
+        <ContextMenuItem
+          blockedReason={regenerateBlockedReason}
+          disabled={regenerateTitle.disabled}
+          onSelect={regenerateTitle.onSelect}
+        >
+          <RefreshCw
+            className={`size-3.5 shrink-0${regenerateTitle.regenerating ? ' motion-safe:animate-spin' : ''}`}
+          />
+          {regenerateTitle.regenerating
+            ? t(
+                'components.tab.bar.SortableTabContextMenu.regeneratingTitle',
+                'Regenerating Title…'
+              )
+            : t('components.tab.bar.SortableTabContextMenu.regenerateTitle', 'Regenerate Title')}
         </ContextMenuItem>
       ) : null}
       <TabColorPickerRow

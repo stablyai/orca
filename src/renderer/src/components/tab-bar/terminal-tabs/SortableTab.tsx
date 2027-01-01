@@ -1,7 +1,9 @@
+import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -43,6 +45,7 @@ import {
 
 export default function SortableTab({
   tab,
+  executionHostId,
   titleIsUserNamed = false,
   signalTitle,
   agent: tabAgent,
@@ -121,6 +124,10 @@ export default function SortableTab({
     onComplete
   } = useSortableTabContextMenu()
   const hasOpenedMenu = useLatchedOpen(menuOpen)
+  const renameBlockedReason = useMemberChatReason(
+    useBotForWorkspace(tab.worktreeId),
+    nativeChat?.sessionId ?? null
+  )
   const {
     isEditing,
     renameValue,
@@ -134,7 +141,7 @@ export default function SortableTab({
     title: tab.title,
     customTitle: tab.customTitle,
     onSetCustomTitle,
-    renamable: closable
+    renamable: closable && renameBlockedReason === null
   })
   const { renameOwnerRef, onRenameKeyDown } = useTabRenameReturnFocus({
     commitRename,
@@ -156,7 +163,8 @@ export default function SortableTab({
     shell: shellForIcon,
     showUnreadActivity,
     progress: programProgress,
-    identity: identityIcon
+    identity: identityIcon,
+    executionHostId
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
   const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
@@ -189,7 +197,11 @@ export default function SortableTab({
     onActivate: handleActivate,
     disabled: isEditing
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
@@ -330,9 +342,8 @@ export default function SortableTab({
           ) : (
             <TabHoverCard
               title={displayTitle}
-              showWhenUnclipped={identityDetail !== undefined}
               programNameIsProse={identityDetail !== undefined}
-              {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}
+              description={fork?.describeSource}
               programName={
                 identityDetail ??
                 (tabAgent
@@ -367,6 +378,7 @@ export default function SortableTab({
             sessionSwitchOpening={openingId}
             onSessionSwitchComplete={onComplete}
             tab={tab}
+            executionHostId={executionHostId}
             unifiedTabId={unifiedTabId}
             groupId={groupId}
             isActive={isActive}
@@ -384,6 +396,7 @@ export default function SortableTab({
             onCloseToLeft={onCloseToLeft}
             onCloseSplitPane={onCloseSplitPane}
             onRenameOpen={handleRenameOpen}
+            renameBlockedReason={renameBlockedReason}
             onSetTabColor={onSetTabColor}
             onTogglePin={onTogglePin}
             canToggleViewMode={canToggleViewMode}

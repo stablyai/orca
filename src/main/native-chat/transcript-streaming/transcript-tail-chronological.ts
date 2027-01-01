@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { inTranscriptFileOrder } from './transcript-file-order'
 
 /** Reverses newest-first tail entries into file order, numbering siblings from one record. */

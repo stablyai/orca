@@ -9,6 +9,7 @@ import { useId, useState } from 'react'
 import { AlertCircle, ListEnd } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -22,7 +23,10 @@ import {
 import { ORCA_SENDER } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useOtherPersonTypist } from '@/components/native-chat/NativeChatTypedByTag'
 import { QueuedMessageSender } from '@/components/native-chat/queue/NativeChatQueuedMessageSender'
-import { QueuedMessageSwitchBadge } from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
+import {
+  QueuedMessageStopCommands,
+  QueuedMessageSwitchBadge
+} from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
 import { queuedMessageCardSendNow } from '@/components/native-chat/queue/NativeChatQueuedMessageSendNow'
 import { QueuedMessageSendButton } from '@/components/native-chat/queue/NativeChatQueuedMessageSendButton'
 import type { QueuedMessagesPendingAction } from '@/components/native-chat/queue/use-structured-agent-session-queued-messages'
@@ -53,7 +57,13 @@ export function queuedMessageCardCaption(
 ): string | null {
   switch (card.hold) {
     case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
+      const notice = queuedMessageReturnedNotice(
+        card,
+        card.returnedRejection?.kind === 'attachmentInvalid' && card.switchesTo
+          ? structuredAgentLabel(card.switchesTo)
+          : agentName,
+        statedFailures
+      )
       if (notice === null) {
         return null
       }
@@ -98,6 +108,7 @@ export function NativeChatQueuedMessageCard({
   steerHeld = false,
   hideSwitchBadge = false,
   pending = null,
+  stopCommands,
   onSteer,
   onDelete,
   onEdit,
@@ -123,6 +134,8 @@ export function NativeChatQueuedMessageCard({
   hideSwitchBadge?: boolean
   /** Disable the card during its own action or Clear all; spin only the pressed action. */
   pending?: QueuedMessagesPendingAction | null
+  /** Set on the switch that only this chat's background commands hold. */
+  stopCommands?: React.ComponentProps<typeof QueuedMessageStopCommands>
   onSteer: () => void
   onDelete: () => void
   /** Absent when the host cannot edit in place: the card then offers no Edit at all. */
@@ -334,6 +347,9 @@ export function NativeChatQueuedMessageCard({
         </div>
       </div>
       {card.waitsForBackgroundTasks ? switchBadge : null}
+      {stopCommands && switchBadge && !steerHeld ? (
+        <QueuedMessageStopCommands key={stopCommands.stop.key} {...stopCommands} />
+      ) : null}
     </li>
   )
 }

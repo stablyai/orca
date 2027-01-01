@@ -1,3 +1,4 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -17,7 +18,7 @@ import {
   replaceDashboardCards
 } from '../../dashboard/snapshot/dashboard-card-changes'
 
-export type DashboardAgentStatusPatchResult = {
+type DashboardAgentStatusPatchResult = {
   matched: boolean
   snapshot: DashboardSnapshot
 }
@@ -55,6 +56,8 @@ export function patchDashboardSnapshotFromAgentStatus(
 
   const stateChanged = event.stateStartedAt > card.stateChangedAt
   const restatesTurn = event.state === 'done' && event.sessionBoundary === true
+  // An OMP boundary omits the reply because the conversation it belonged to is gone.
+  const dropsReply = restatesTurn && event.agentType === 'omp'
   // Why ack 0: the event is a live turn and the pop-out holds no acks; the next snapshot has them.
   const unseen =
     stateChanged && !restatesTurn ? isAgentTurnUnacknowledged(0, event.stateStartedAt) : card.unseen
@@ -68,8 +71,8 @@ export function patchDashboardSnapshotFromAgentStatus(
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
     ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
-    ...(event.lastAssistantMessage !== undefined
-      ? { lastAgentMessage: event.lastAssistantMessage || undefined }
+    ...(event.lastAssistantMessage !== undefined || dropsReply
+      ? { lastAgentMessage: agentShownMessage(event.lastAssistantMessage) || undefined }
       : {}),
     ...(event.orchestration?.parentPaneKey
       ? { parentPaneKey: event.orchestration.parentPaneKey }
@@ -83,6 +86,9 @@ export function patchDashboardSnapshotFromAgentStatus(
     statusUpdatedAt: event.receivedAt,
     statusDecaysAt: agentRowStateDecaysAfter({
       state: event.state,
+      agentType: event.agentType ?? card.agentType,
+      workingMode: event.workingMode,
+      mainAgent: event.mainAgent,
       restoredUnconfirmed: event.restoredUnconfirmed,
       updatedAt: event.receivedAt,
       evidenceObservedAt: event.evidenceObservedAt

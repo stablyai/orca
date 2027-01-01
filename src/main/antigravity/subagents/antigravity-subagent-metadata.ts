@@ -2,7 +2,7 @@
 
 import { open, readdir, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   antigravitySubagentMetadataPath,
   antigravitySubagentsDirPath,
@@ -17,7 +17,7 @@ import {
   isStatCleanUnchanged,
   type CachedFileStat
 } from '../transcripts/antigravity-racy-stat'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const MAX_SUBAGENT_META_BYTES = 16 * 1024
 
@@ -146,7 +146,7 @@ export async function readAntigravitySubagentKilled(
   rootSessionId: string,
   childSessionId: string,
   cached?: SubagentKilledStat
-): Promise<{ killed: boolean; stat?: SubagentKilledStat; retryable?: boolean }> {
+): Promise<{ killed: boolean; stat?: SubagentKilledStat }> {
   const meta = await readAntigravitySubagentMetadata(
     brainDir,
     rootSessionId,
@@ -160,7 +160,7 @@ export async function readAntigravitySubagentKilled(
     }
   }
   if (meta.kind === 'error') {
-    return { killed: false, stat: cached, retryable: true }
+    return { killed: false, stat: cached }
   }
   if (meta.kind === 'invalid') {
     return { killed: false, stat: { ...meta.stat, killed: false } }

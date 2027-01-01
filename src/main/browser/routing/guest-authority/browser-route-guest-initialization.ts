@@ -5,7 +5,7 @@ import type { WebContents } from 'electron'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import {
   FIRST_LOAD_WAIT_MS,
   whenBrowserExtensionsReadyForPage

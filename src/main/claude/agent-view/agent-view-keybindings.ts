@@ -6,11 +6,11 @@ import {
   CLAUDE_AGENT_VIEW_COMMAND,
   CLAUDE_AGENT_VIEW_SHORTCUTS,
   normalizeClaudeAgentViewChord
-} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
-import { editJsoncPath } from '../../../shared/json/jsonc-edit'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { editJsoncPath } from '#shared/json/jsonc-edit'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type { OwnedBindingRemoval } from './agent-view-binding-plan'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function parseClaudeAgentViewBindings(text: string | null): HooksConfig | null {
   if (text === null) {

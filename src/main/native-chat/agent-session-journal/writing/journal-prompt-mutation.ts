@@ -1,11 +1,11 @@
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   refuse,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 export type PendingPromptBody = Extract<AgentJournalItemBody, { kind: 'approval' | 'question' }>
 export type PendingPromptValidation =

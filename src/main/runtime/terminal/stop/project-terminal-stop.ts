@@ -44,7 +44,7 @@ async function raceDeadline<T>(value: Promise<T>, deadline: number | undefined):
 }
 
 /** Distinct worktree ids of a project that still hold a pane or PTY on this host. */
-export function listProjectTerminalWorktreeIds(
+function listProjectTerminalWorktreeIds(
   repoId: string,
   leaves: ReadonlyMap<string, { worktreeId: string; ptyId: string | null }>,
   ptys: ReadonlyMap<string, { worktreeId: string }>
@@ -62,7 +62,7 @@ export function listProjectTerminalWorktreeIds(
   }
   return [...worktreeIds]
 }
-export type ProjectTerminalStopHost = {
+type ProjectTerminalStopHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getLeaves(): ReadonlyMap<string, RuntimeLeafRecord>
@@ -259,7 +259,7 @@ export class ProjectTerminalStop {
 
   /** A paired server's row is residue here: its sessions run on that server, never in this process. */
   private rowsRunHere(): Repo[] {
-    return (this.host.getStore()?.getRepos?.() ?? []).filter(
+    return (this.host.getStore()?.getRepos() ?? []).filter(
       (row) => parseExecutionHostId(getRepoExecutionHostId(row))?.kind !== 'runtime'
     )
   }

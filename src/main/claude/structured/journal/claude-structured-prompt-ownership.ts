@@ -8,6 +8,7 @@ import type {
   StructuredAgentSessionAdapterStop
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { answerClaudePrompt, cancelClaudeTurn } from '../turns/claude-structured-control-actions'
+import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { leaveClaudePlanModeOnApproval } from '../permissions/claude-plan-approval-mode'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import { buildClaudePromptReply, claudePromptDismissal } from './claude-structured-prompt-replies'
@@ -19,7 +20,7 @@ import {
 } from '../permissions/claude-prompt-registry'
 import { CLAUDE_STOP_GRACE_MS } from '../turns/claude-request-end-wait'
 import { askKeptBypassLeavingPlan } from '../../relay/claude-kept-permission'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
 type AnswerInput = Parameters<StructuredAgentSessionAdapter['answerPrompt']>[0]
@@ -49,11 +50,19 @@ function cancelClaudeConversation(
   onDispatchSettledLate: ClaudeLateDispatchSettlement | undefined
 ): Promise<AgentSessionCancelOutcome> {
   const acquisitionGeneration = session.acquisitionGeneration
-  const isCurrent = async (): Promise<boolean> =>
-    sessions.get(request.sessionId) === session &&
-    session.fence === request.fence &&
-    session.acquisitionGeneration === acquisitionGeneration &&
-    ((await claudeLiveTurnId(session, request)) !== null || session.dispatchWaiters.length > 0)
+  const isCurrent = async (): Promise<boolean> => {
+    const current =
+      sessions.get(request.sessionId) === session &&
+      session.fence === request.fence &&
+      session.acquisitionGeneration === acquisitionGeneration &&
+      ((await claudeLiveTurnId(session, request)) !== null || session.dispatchWaiters.length > 0)
+    const commandTurnId = session.translator?.commandTurnId
+    // Suppress compaction reporting when the interrupted command ends.
+    if (current && commandTurnId) {
+      session.translator?.commandInterruptRequested(commandTurnId)
+    }
+    return current
+  }
   return cancelClaudeTurn(
     session,
     timeoutMs,
@@ -160,6 +169,9 @@ export async function answerClaudeStructuredPrompt(input: {
   try {
     const reply = prepareClaudePromptReply(claim.found.prompt, request.response)
     await request.commit()
+    if (request.response.kind === 'answers') {
+      await grantClaudeAttachmentFolders(session, { sessionId: request.sessionId })
+    }
     if (
       sessions.get(request.sessionId) !== session ||
       session.fence !== request.fence ||

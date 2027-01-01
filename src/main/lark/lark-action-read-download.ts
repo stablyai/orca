@@ -1,5 +1,5 @@
 // On-demand file download handler for `orca lark read <messageRef> --download <fileKey>`.
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import {
   classifyDownloadedAttachment,
   MAX_INBOUND_FILE_BYTES
@@ -12,7 +12,7 @@ import {
   listLarkMessageAttachments,
   mapLarkDownloadError
 } from './lark-attachments'
-import type { LarkRestClient } from './lark-rest-client'
+import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 
 const refuse = (refusal: string, message: string): ConnectorActionResponse => ({
   ok: false,
@@ -26,7 +26,9 @@ export async function handleLarkReadDownload(
   dest: ParsedLarkRef,
   label: string,
   fileKey: string,
-  context: LocalActionContext
+  context: LocalActionContext,
+  /** The refusal for reading the message where Lark says it is, or null. */
+  readRefusal: (message: LarkListedMessage) => Promise<ConnectorActionResponse | null>
 ): Promise<ConnectorActionResponse> {
   if (dest.kind !== 'message') {
     return refuse(
@@ -44,13 +46,16 @@ export async function handleLarkReadDownload(
   ) {
     return refuse('not_found', "Couldn't find that Feishu / Lark message.")
   }
+  const refusal = await readRefusal(msg)
+  if (refusal) {
+    return refusal
+  }
   if (
     !canIncludeLarkMessageAttachments(msg, {
       bot: context.bot,
       appId: dest.appId,
       ownerOpenId,
-      chatId: msg.chatId,
-      isGroup: true
+      chatId: msg.chatId
     })
   ) {
     return refuse(

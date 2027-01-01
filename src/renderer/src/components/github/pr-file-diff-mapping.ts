@@ -8,18 +8,17 @@ import {
   MAX_RENDERED_DIFF_LINES_PER_SIDE,
   getLargeDiffRenderLimit,
   type LargeDiffRenderLimit
-} from '../../../../shared/source-control/diff/large-diff-render-limit'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type {
-  GitBranchChangeEntry,
-  GitDiffResult
-} from '../../../../shared/git/diff/git-diff-compare-types'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/source-control/diff/large-diff-render-limit'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitBranchChangeEntry, GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRFile,
   GitHubPRFileContents
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 
 export const PR_DIFF_OVERSCAN = 5
 
@@ -128,7 +127,7 @@ export function getPRFileDiffResult(contents: GitHubPRFileContents): GitDiffResu
 const PATCH_CONTEXT_LINES = 3
 
 /** GitHub takes comments on large diffs whose patch it omits, so those hunks come from the editor's diff. */
-export function getPRFileCommentableLineNumbers(
+function getPRFileCommentableLineNumbers(
   file: GitHubPRFile | undefined,
   modifiedContent: string,
   lineChanges: readonly monacoEditor.ILineChange[] | null
@@ -184,4 +183,23 @@ export type PRFilesCombinedDiffViewerProps = {
   pendingViewedPaths: ReadonlySet<string>
   onCommentAdded: (comment: PRComment) => void
   onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
+}
+
+/** Names one pull request's Files view on one host. */
+export function getPRFilesViewKey({
+  repoId,
+  repoPath,
+  prNumber,
+  prRepo,
+  sourceContext
+}: Pick<
+  PRFilesCombinedDiffViewerProps,
+  'repoId' | 'repoPath' | 'prNumber' | 'prRepo' | 'sourceContext'
+>): string {
+  return [
+    repoId || repoPath,
+    prNumber,
+    prRepo ? githubRepoIdentityKey(prRepo) : '',
+    sourceContext?.hostId ?? LOCAL_EXECUTION_HOST_ID
+  ].join('\0')
 }

@@ -141,6 +141,8 @@ type IssueResult<T> = {
   data: T
   loading: boolean
   error: string | null
+  /** The error is one workspace's in an 'all' read; the rows are the other workspaces'. */
+  partial: boolean
   hasMore: boolean
   settledUrl: string | null
 }
@@ -154,6 +156,7 @@ export function useLinearIssueResult<T extends object | null>(
     data,
     loading: false,
     error: null,
+    partial: false,
     hasMore: false,
     settledUrl: null
   }

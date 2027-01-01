@@ -11,6 +11,7 @@ import type { PaneStatusMove } from '../panes/pane-status-move'
 import type { RetainedLaunches } from '../panes/retained-launches'
 import {
   antigravityRefusedDoneRetryMs,
+  isClaudeWaitOverWorkingHook,
   programStatusHookYieldEndsAt,
   programStatusLeaseRenewsHookRow
 } from '../program-status/hook-precedence'
@@ -270,12 +271,15 @@ export class TerminalStatusIngest {
     workingSince: number | undefined,
     now: number
   ): boolean {
+    const { facets } = this.parts.programStatus
+    const dialog = facets.openDialog(paneKey)
     const yieldEndsAt = programStatusHookYieldEndsAt(
       previous,
       payload,
       workingSince,
       this.parts.rows.state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt,
-      event.lapsesProgramStatusChildHold
+      event.lapsesProgramStatusChildHold,
+      dialog
     )
     const yields = yieldEndsAt !== undefined && now < yieldEndsAt
     this.parts.programStatus.deferRecheck({
@@ -285,6 +289,10 @@ export class TerminalStatusIngest {
         yields && Number.isFinite(yieldEndsAt)
           ? yieldEndsAt - now
           : antigravityRefusedDoneRetryMs(previous, payload, yieldEndsAt, event),
+      // A sibling tool's hook moves the row's clock, not Claude's dialog; a later dialog brings its own report.
+      ...(isClaudeWaitOverWorkingHook(previous, payload)
+        ? { stillStands: (current: string) => facets.openDialog(current) === dialog }
+        : {}),
       event,
       reoffer: this.ingest
     })
@@ -293,7 +301,7 @@ export class TerminalStatusIngest {
 
   private apply(report: TerminalReport): void {
     const { paneKey, tabId, worktreeId, connectionId, terminalHandle, payload } = report
-    const { providerSession, mainAgent } = preservedRowIdentity(report)
+    const { providerSession, mainAgent, composerDraft } = preservedRowIdentity(report)
     // Terminal observations cannot establish prompt-sent telemetry.
     this.parts.applier.apply(
       {
@@ -301,9 +309,13 @@ export class TerminalStatusIngest {
         tabId,
         worktreeId,
         connectionId,
-        ...(providerSession ? { providerSession } : {}),
+        ...(providerSession ? { providerSession, launchToken: report.previous?.launchToken } : {}),
         ...(terminalHandle ? { terminalHandle } : {}),
-        payload: mainAgent ? { ...payload, mainAgent } : payload
+        payload: {
+          ...payload,
+          ...(mainAgent ? { mainAgent } : {}),
+          ...(composerDraft === undefined ? {} : { composerDraft })
+        }
       },
       {
         origin: report.event.origin ?? 'osc',

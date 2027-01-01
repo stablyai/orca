@@ -1,6 +1,6 @@
-import { readGitCommandFailureStderr } from '../../../shared/git/commands/git-command-failure-text'
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { WorktreeCreateExactNameTakenError } from '../../../shared/new-workspace/worktree-create-collision'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { WorktreeCreateExactNameTakenError } from '#shared/new-workspace/worktree-create-collision'
 import type { StrictBranchConflictKind } from '../../git/refs/resolution/repo-branch-conflict'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 

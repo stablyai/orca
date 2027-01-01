@@ -4,9 +4,9 @@ import type * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   MOVED_REPO,
   seedRecordedWslMove
@@ -24,6 +24,7 @@ import {
   openTopologyStore
 } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { agentModelCatalogDeps } from './agent-model-catalog-deps'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fs>()
@@ -32,11 +33,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 class LocationProbe extends OrcaRuntimeService {
   location(selector: string) {
-    return this.structuredSessionLocations.resolve(selector)
+    return this.parts.chatHost.structuredSessionLocations.resolve(selector)
   }
 
   launchFolder(workspaceId: string) {
-    return this.structuredAgentCatalogDependencies().resolveWorkspacePath(workspaceId)
+    return agentModelCatalogDeps(
+      this.parts.chatHost['deps'],
+      this.parts.chatHost
+    ).resolveWorkspacePath(workspaceId)
   }
 }
 
@@ -158,14 +162,14 @@ it("resolves a moved folder's chat with its rows gone, and never as its host twi
   const selector = 'id:folder:folder-1'
 
   state.folderWorkspaces = [folderRow('local', MOVED_FOLDER_PATH)]
-  const resolve = vi.spyOn(runtime, 'resolveRuntimeFileTarget')
+  const resolve = vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget')
   const target = {
     worktree: { id: 'folder:folder-1', path: MOVED_FOLDER_PATH, repoId: '' },
     executionHostId: 'local' as const
   }
   resolve.mockResolvedValueOnce(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the location reads only these target fields; the UNC folder is not on this machine.
-    target as Awaited<ReturnType<typeof runtime.resolveRuntimeFileTarget>>
+    target as Awaited<ReturnType<typeof runtime.parts.commands.resolveRuntimeFileTarget>>
   )
   const withRow = await runtime.location(selector)
   resolve.mockRestore()

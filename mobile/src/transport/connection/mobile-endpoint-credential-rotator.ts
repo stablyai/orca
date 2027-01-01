@@ -3,7 +3,7 @@ import {
   rotateMobileRelayCredential
 } from '../relay/mobile-relay-credential-rotation'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 

@@ -1,4 +1,4 @@
-import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import { AI_VAULT_AGENT_SOURCES } from '../../ai-vault/discovery/session-scanner-agent-sources'
 import { normalizedWslHomeDirs } from '../../ai-vault/discovery/session-scanner-roots'
 import { sessionCandidatesFromDiscoveries } from '../../ai-vault/discovery/session-scanner-candidates'
@@ -9,7 +9,7 @@ import type {
   SessionFileDiscovery
 } from '../../ai-vault/session-scanner-types'
 
-export type SessionSearchRootListing = { root: string; files: number }
+type SessionSearchRootListing = { root: string; files: number }
 
 /** Use session-list roots; the indexer owns scan limits, scope and cancellation. */
 export type SessionSearchScanRoots = Omit<
@@ -27,7 +27,7 @@ export type SessionSearchDiscovery = {
 function searchDiscoveryRoots(roots: SessionSearchScanRoots): AiVaultScanOptions {
   // Search already reads Orca-owned conversations from the journal.
   const { antigravityChatBrainDir: _managedBrain, ...externalRoots } = roots
-  return { ...externalRoots, includeAntigravityIdeSessions: true }
+  return { ...externalRoots, includeAntigravityIdeSessions: true, includeArchivedCodex: true }
 }
 
 /** Infinity sweeps every candidate; finite limits use the sidebar’s newest-per-root rule. */

@@ -1,4 +1,4 @@
-import type { BrowserExtensionSidePanel } from '../../../shared/browser/extensions/browser-extension-side-panel-types'
+import type { BrowserExtensionSidePanel } from '#shared/browser/extensions/browser-extension-side-panel-types'
 
 /** window.api.browser members behind extension side panels docked in browser workspaces. */
 export type BrowserExtensionSidePanelApi = {

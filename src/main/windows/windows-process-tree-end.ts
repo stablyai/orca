@@ -1,5 +1,5 @@
 import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { WindowsProcessIdentity } from './windows-process-tree-identity'
 import { windowsProcessDescendants } from './windows-process-tree-expansion'
 import {

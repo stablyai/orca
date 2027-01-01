@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   getDesktopCoreOwner,
   isDesktopCoreOwnerBackend
-} from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/desktop-core-owner-switch'
 import {
   clearDesktopCoreOwnerPendingBootOnCleanQuit,
   DESKTOP_CORE_OWNER_FILE,

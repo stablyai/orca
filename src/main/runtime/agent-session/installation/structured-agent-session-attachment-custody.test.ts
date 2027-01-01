@@ -41,8 +41,8 @@ import { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 
 const OWNED = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
 const ORPHAN = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'

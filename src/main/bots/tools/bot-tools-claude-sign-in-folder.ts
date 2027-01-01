@@ -1,11 +1,11 @@
 // Claude's sign-in folder for a bot's tools: its own git repo mirroring the bot's servers, where the
 // CLI keeps them so they can be signed in.
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import type { BotToolServer } from '../../../shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 import {
   claudeMirrorArgs,
   claudeMirrorChanges,

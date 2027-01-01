@@ -1,7 +1,7 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findFolderWorkspaceOwner } from '../../workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { captureDirectSshMutationExpectation } from '../../../runtime/hosts/ssh/ssh-mutation-expectation'
@@ -21,14 +21,14 @@ import type {
   WorktreeOperationRouteState
 } from '../../workspace/ownership/worktree-operation-route'
 import { resolveExplicitWorktreeOperationRouteResult } from '../../workspace/ownership/worktree-operation-catalog-route'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
-import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
+import type { HostAuthority } from '#shared/execution-host/host-authority'
 import { translate } from '@/i18n/i18n'
 
 export type EditorFileOperationProvenance = {

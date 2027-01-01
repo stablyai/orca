@@ -1,7 +1,7 @@
 // Why GitHub: a release carries the build, its checksum list and sizes in one lookup.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import { getMainHttpClient } from '../network/http-client'
 
@@ -21,7 +21,7 @@ const releaseSchema = lazyZodSchema(() =>
   })
 )
 
-export type GithubReleaseAsset = { version: string; url: string; sha256: string; bytes: number }
+type GithubReleaseAsset = { version: string; url: string; sha256: string; bytes: number }
 
 /** `asset` in `repo`'s latest release, hashed by the release's checksum list; null when not published. */
 export async function githubLatestReleaseAsset(input: {

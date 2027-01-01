@@ -1,13 +1,13 @@
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type { GitPushTarget, Worktree } from '../../../../shared/worktree/types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitPushTarget, Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { WorktreePushTargetStore } from '../../../git/remotes/worktree-push-target-cleanup'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 
@@ -44,9 +44,9 @@ export function triggerTerminalSpawnPushTargetMaterialization(
       if (blocked) {
         return
       }
-      // Lazy: only deferred fork remotes reach the worktree-remote stack.
+      // Lazy: only deferred fork remotes need this.
       const { materializeWorktreePushTargetRemote } =
-        await import('../../../ipc/worktrees/worktree-remote')
+        await import('../../../git/remotes/worktree-push-target-materialization')
       await materializeWorktreePushTargetRemote(
         worktreePath,
         pushTarget,

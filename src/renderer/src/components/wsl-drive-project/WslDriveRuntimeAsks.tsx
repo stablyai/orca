@@ -9,11 +9,11 @@ import {
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
   type WslDriveRuntimeAskProject
-} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+} from '#shared/wsl-move/wsl-drive-runtime-ask'
 import {
   planGlobalSwitchAfterAsks,
   type GlobalSwitchPlan
-} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+} from '#shared/wsl-move/wsl-drive-runtime-global-switch'
 import {
   useDriveShares,
   useFocusClock,
@@ -67,8 +67,8 @@ function GlobalDefaultAsk({
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
         {t(
-          'wslDriveRuntimeAsk.global.unaffected',
-          'Existing projects keep the runtime they use now. Projects inside WSL (\\\\wsl.localhost) are not affected.'
+          'wslDriveRuntimeAsk.global.existingKeep',
+          'Existing projects keep the runtime they use now.'
         )}
       </p>
       {moved.map(({ projectId, name, from, to }) => (

@@ -1,0 +1,67 @@
+import { EDITOR_PARK_SCOPE_ATTR } from '@/components/diff-comments/active-diff-comment-drafts'
+import { returnFocusFromBody } from '@/components/languages/focus-return'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { useAppStore } from '@/store'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+
+const CODE_EDITOR_INPUT =
+  '.monaco-editor:not(.original-in-monaco-diff-editor) :is(.native-edit-context, textarea.inputarea)'
+/** Where a front editor tab takes the keys. */
+const EDITOR_SURFACE = `:is(${CODE_EDITOR_INPUT}, .rich-markdown-editor[contenteditable="true"], .markdown-preview)`
+
+const isFocusUnclaimed = (): boolean => document.activeElement === document.body
+
+/** Gives the keyboard to the workspace's front tab unless something has it. An editor prefers `opener`. */
+export function focusFrontPane(
+  worktreeId: string,
+  opener?: HTMLElement | null,
+  /** Also gives it to an editor whose content is still loading, once that shows. */
+  { waitForContent = false }: { waitForContent?: boolean } = {}
+): void {
+  const state = useAppStore.getState()
+  const tab = state.getActiveTab(worktreeId)
+  if (
+    !tab ||
+    !isFocusUnclaimed() ||
+    // A rename field takes focus a frame after it mounts.
+    document.querySelector('[data-tab-rename-input="true"]')
+  ) {
+    return
+  }
+  if (tab.contentType === 'terminal') {
+    focusTerminalTabSurface(
+      tab.entityId,
+      state.terminalLayoutsByTabId[tab.entityId]?.activeLeafId,
+      // A pane that was just shown may have taken it by then.
+      { shouldFocus: isFocusUnclaimed, oneShotChatComposerFocus: true, refreshImeContext: true }
+    )
+    return
+  }
+  requestNativeChatComposerFocus(tab.id, { onlyIfFocusUnclaimed: true })
+  // An editor or a browser has no such handle: back to where the user typed in it, else to its page.
+  returnFocusFromBody(opener)
+  if (!isFocusUnclaimed()) {
+    return
+  }
+  const pageId = state.browserTabsByWorktree[worktreeId]?.find(
+    ({ id }) => id === tab.entityId
+  )?.activePageId
+  if (pageId) {
+    requestBrowserFocus({ pageId, target: 'webview' })
+  } else {
+    const scope = `[${EDITOR_PARK_SCOPE_ATTR}="${CSS.escape(tab.id)}"]`
+    // A notebook cell being edited takes precedence over its scroll container.
+    const surface =
+      document.querySelector<HTMLElement>(`${scope} ${EDITOR_SURFACE}`) ??
+      document.querySelector<HTMLElement>(
+        `${scope} :is([data-csv-owner], [data-pdf-viewport], [data-ipynb-viewport])`
+      )
+    if (surface) {
+      surface.focus({ preventScroll: true })
+    } else if (waitForContent && isEditorTabContentType(tab.contentType)) {
+      state.requestFrontEditorFocus(worktreeId, tab)
+    }
+  }
+}

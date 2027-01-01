@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from 'lucide-react'
+import { ListFilter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,7 +14,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DEFAULT_THREAD_ROW_DISPLAY,
   type ThreadRowDisplay
-} from '../../../../../shared/settings/thread-row-display'
+} from '#shared/settings/thread-row-display'
 
 export function useThreadDisplay() {
   const preferences = useAppStoreKey('settings', (settings) => settings?.threadRowDisplay)
@@ -62,7 +62,7 @@ export function ThreadDisplayMenu() {
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost-muted" size="icon-xs" aria-label={label}>
-              <SlidersHorizontal className="size-3.5" />
+              <ListFilter className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

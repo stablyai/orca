@@ -8,9 +8,9 @@ import { launchedAgentHostOf } from '../../../terminal/wait/launched-agent-foreg
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   readLocalPtyRootPid,
-  readNamedAgentForeground,
-  type LaunchedAgentForeground
+  readNamedAgentForeground
 } from '../../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import {
   readPaneFrontEvidence,
   type PaneFrontEvidence
@@ -36,7 +36,7 @@ type PaneHookOwner = {
 }
 type UnprovenMailHookOwner = { owner: PaneHookOwner; detached: boolean; outputSequence: number }
 
-export type MailForegroundHost = {
+type MailForegroundHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getPtyController(): RuntimePtyController | null
   getOutputSequence(ptyId: string): number
@@ -49,7 +49,7 @@ export type MailForegroundHost = {
 }
 
 /** What the agent hooks last reported for a pane. */
-export type MailHookReads = {
+type MailHookReads = {
   checkPresence(paneKey: string): Promise<'live' | 'unverifiable' | 'exited' | null> | undefined
   observed(paneKey: string): ObservedAgentStatusPaneIdentity
   paneIdentity(paneKey: string): PaneAgentIdentity | null
@@ -72,9 +72,11 @@ export class MailForeground {
   ) {}
 
   /** The agent mail's guards apply to: the pane's own, else the one its hooks name. A wrapper such as
-   *  sudo runs the agent on a pty of its own, so the pane's foreground never names it (#47058). */
+   *  sudo runs the agent on a pty of its own, so the pane's foreground never names it (#47058).
+   *  Agent Teams runs Claude itself, so it gets Claude's guards. */
   getRecipientAgent(ptyId: string): TerminalAgent | null {
-    return this.host.getPaneAgent(ptyId) ?? this.readHookOwner(ptyId)?.agent ?? null
+    const agent = this.host.getPaneAgent(ptyId) ?? this.readHookOwner(ptyId)?.agent ?? null
+    return agent === 'claude-agent-teams' ? 'claude' : agent
   }
 
   hasUnprovenHookOwner(pty: RuntimePtyWorktreeRecord): boolean {

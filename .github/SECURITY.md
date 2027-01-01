@@ -11,14 +11,14 @@ Reserve private reports for exploitable trust-boundary vulnerabilities where pub
 
 ### Required Information
 
-Every report should be concise and include:
+Every report should be concise and cover **one issue per advisory** (please do not bundle unrelated findings into a single report). Include:
 
 - The affected component (desktop app, CLI, `orca serve`, SSH relay, mobile app/pairing, runtime RPC, browser pane, agent hooks, or Orca Cloud relay)
 - The exact Orca release version or `main` commit hash, and operating system
-- A complete, self-contained, end-to-end reproducer verified on the latest release or `main`
+- A complete, self-contained, end-to-end reproducer verified against the running app or CLI on the latest release or `main` (unit tests that mock internal helpers or bypass outer UI/RPC checks do not demonstrate reachability)
 - The trust boundary crossed: who the attacker is, what access they start with, and what capability they gain
 
-AI-assisted research is welcome when a researcher personally verifies the complete reproducer against a current build and confirms it crosses a trust boundary in our threat model below. Reports that omit a working end-to-end reproducer, fall outside the threat model, or consist of unverified automated output may be closed without follow-up.
+AI-assisted research is welcome when a researcher personally verifies the complete reproducer end to end against a running build and confirms it crosses a trust boundary in our threat model below. Reports that bundle unrelated issues, rely only on mocked unit tests, omit a working end-to-end reproducer, or fall outside the threat model may be closed without follow-up.
 
 ## Threat Model & Scope
 

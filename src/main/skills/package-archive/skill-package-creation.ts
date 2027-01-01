@@ -7,8 +7,8 @@ import {
   parseSkillPackageManifest,
   validateSkillPackageName,
   type SkillPackageManifestV1
-} from '../../../shared/skills/packages/skill-package-manifest'
-import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
+} from '#shared/skills/packages/skill-package-manifest'
+import { summarizeSkillMarkdown } from '#shared/skills/discovery/skill-metadata'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import {
   observedSkillPackagesMatch,
@@ -17,10 +17,10 @@ import {
 } from './skill-package-identity'
 import { extractSkillPackageArchive } from './skill-package-extraction'
 import { writeSkillTarGzip, type SkillTarWriteEntry } from './skill-package-tar'
-import { copyPath } from '../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
-export type CreatedSkillPackage = {
+type CreatedSkillPackage = {
   manifest: SkillPackageManifestV1
   archivePath: string
   archiveSha256: string

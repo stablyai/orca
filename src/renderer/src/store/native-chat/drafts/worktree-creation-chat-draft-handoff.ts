@@ -1,3 +1,4 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
@@ -10,7 +11,7 @@ import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/nat
 import { draftHost } from './native-chat-draft-owner'
 import * as scopes from '@/store/native-chat/drafts/native-chat-draft-scope'
 import * as recovery from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 
 const HANDOFF_READY_TIMEOUT_MS = 5000
@@ -47,7 +48,7 @@ export async function handOffWorktreeCreationChatDraft(args: {
   const reveal =
     args.shouldActivateOnCompletion &&
     state.activeView === 'terminal' &&
-    state.activePendingCreationId === args.creationId
+    isPendingCreationInFront(state, args.creationId)
   if (reveal) {
     requestBackgroundTerminalWorktreeMount({ worktreeId: args.worktreeId, tabIds: [tab.id] })
   }

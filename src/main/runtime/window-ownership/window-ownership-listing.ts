@@ -2,15 +2,15 @@ import {
   MAIN_WINDOW_KEY,
   type WindowClaim,
   type WindowOwnershipView
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   formatWindowClaimsTitle,
   selectWindowTitleClaims
-} from '../../../shared/window-ownership/window-claim-title-format'
+} from '#shared/window-ownership/window-claim-title-format'
 import type {
   WindowListEntry,
   WindowOwnershipListResult
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { EMPTY_VIEW, type WindowOwnershipState } from './window-ownership-state'
 import { tabWindowTitle } from './window-tab-window-tabs'

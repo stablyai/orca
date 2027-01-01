@@ -1,4 +1,4 @@
-import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
+import { redactBrowserHistorySnapshot } from '#shared/browser/navigation/browser-history-redaction'
 import type { History } from './browser-page-memory-state'
 
 /** pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only. */

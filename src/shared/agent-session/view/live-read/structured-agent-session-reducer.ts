@@ -56,7 +56,8 @@ import { queuePublicationRetainingMail } from './retain-queued-mail-blocks'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
   hostWorkingAfterStructuredAgentSessionBatch,
-  latestTurnAfterStructuredAgentSessionBatch
+  latestTurnAfterStructuredAgentSessionBatch,
+  withUnloadedPreviousTurn
 } from '../structured-agent-session-live-turn'
 import {
   foldStructuredAgentSubagentRoster,
@@ -104,6 +105,7 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   hostClock?: StructuredAgentHostClock
   /** Retain received roster entries by agent ID beyond the item window; absent until a page arrives. */
   subagentRoster?: StructuredAgentSubagentRoster
+  askers?: AgentSessionHistoryPage['askers']
   /** Whole-journal turn state; older hosts omit it and require loaded-item fallback. */
   latestTurn?: AgentSessionLatestTurn | null
   /** Host-actionable prompts; older hosts treat every pending item as waiting. */
@@ -181,8 +183,8 @@ export function reduceStructuredAgentSession(
     })
   }
   if (action.type === 'older-page') {
-    const requested = action.requestedCursor
-    if (state.epoch !== requested.epoch || action.page.epoch !== requested.epoch) {
+    const { page, requestedCursor: requested } = action
+    if (state.epoch !== requested.epoch || page.epoch !== requested.epoch) {
       return state
     }
     const head = state.items[0]
@@ -190,16 +192,18 @@ export function reduceStructuredAgentSession(
     if (head && head.sequence > requested.sequence) {
       return state
     }
-    const items = mergeItems(state.items, action.page.items, action.page.removedItemIds)
+    const order =
+      page.liveCursor && !admitsAgentSessionBatch(state, page.liveCursor) ? 'stale' : 'current'
+    const items = mergeItems(state.items, page.items, page.removedItemIds, order)
     return withCurrentRequestsRetention({
       ...state,
       items,
       retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
       retainedItemCap: Math.max(state.retainedItemCap, items.length),
-      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
-      submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
-      hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
-      ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
+      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
+      submissions: mergeSubmissions(state.submissions, page.submissions, items, order),
+      hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
+      ...hostClockField(page.hostNow, receivedAt, state.hostClock)
     })
   }
   const event = action.event
@@ -300,7 +304,12 @@ export function reduceStructuredAgentSession(
     error: undefined,
     readRefusal: undefined,
     commands: event.commands !== undefined ? event.commands : state.commands,
-    latestTurn: latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+    latestTurn: withUnloadedPreviousTurn(
+      state.latestTurn,
+      latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+      event.batch.items,
+      items
+    ),
     actionablePromptIds: actionablePromptIdsAfterStructuredAgentSessionBatch(
       state.actionablePromptIds,
       event

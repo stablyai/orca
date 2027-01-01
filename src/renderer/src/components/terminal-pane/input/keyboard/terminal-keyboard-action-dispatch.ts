@@ -106,7 +106,40 @@ export function dispatchTerminalShortcutAction(
     }
     return
   }
+  if (action.type === 'focusPane') {
+    const panes = manager.getPanes()
+    if (panes.length < 2) {
+      return
+    }
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (event.repeat) {
+      return
+    }
+    if (expandedPaneIdRef.current !== null) {
+      setExpandedPane(null)
+      restoreExpandedLayout()
+      refreshPaneSizes(true)
+      persistLayoutSnapshot()
+    }
+    const activeId = manager.getActivePane()?.id ?? panes[0].id
+    const currentIdx = panes.findIndex((pane) => pane.id === activeId)
+    if (currentIdx === -1) {
+      return
+    }
+    const dir = action.direction === 'next' ? 1 : -1
+    manager.setActivePane(panes[(currentIdx + dir + panes.length) % panes.length].id, {
+      focus: true,
+      interaction: 'user'
+    })
+    return
+  }
   if (event.repeat) {
+    if (action.type === 'scrollViewport') {
+      // Repeats of a held scroll key must not reach the terminal program.
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
     return
   }
   if (action.type === 'toggleSearch') {
@@ -143,31 +176,6 @@ export function dispatchTerminalShortcutAction(
       pane.terminal.scrollToBottom()
     }
     syncTerminalScrollIntentFromViewport(pane.terminal)
-    return
-  }
-  if (action.type === 'focusPane') {
-    const panes = manager.getPanes()
-    if (panes.length < 2) {
-      return
-    }
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    if (expandedPaneIdRef.current !== null) {
-      setExpandedPane(null)
-      restoreExpandedLayout()
-      refreshPaneSizes(true)
-      persistLayoutSnapshot()
-    }
-    const activeId = manager.getActivePane()?.id ?? panes[0].id
-    const currentIdx = panes.findIndex((pane) => pane.id === activeId)
-    if (currentIdx === -1) {
-      return
-    }
-    const dir = action.direction === 'next' ? 1 : -1
-    manager.setActivePane(panes[(currentIdx + dir + panes.length) % panes.length].id, {
-      focus: true,
-      interaction: 'user'
-    })
     return
   }
   if (action.type === 'equalizePaneSizes') {

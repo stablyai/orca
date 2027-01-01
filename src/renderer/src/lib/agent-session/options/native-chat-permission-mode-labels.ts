@@ -8,7 +8,7 @@ import {
   AGENT_CHAT_PERMISSION_MODE_ICON_NAMES,
   type AgentChatPermissionMode,
   type AgentChatPermissionModeIconName
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 const ICONS_BY_NAME: Record<AgentChatPermissionModeIconName, LucideIcon> = {
   Hand,
@@ -48,6 +48,12 @@ export function nativeChatPermissionModeDescription(
 ): string {
   switch (mode) {
     case 'ask':
+      if (agent === 'minimax-code') {
+        return t(
+          'components.native-chat.composer.permissionAskMiniMaxDescription',
+          'Edits project files without asking; asks before other edits and riskier commands'
+        )
+      }
       if (agent !== 'claude') {
         return t(
           'components.native-chat.composer.permissionAskSharedDescription',

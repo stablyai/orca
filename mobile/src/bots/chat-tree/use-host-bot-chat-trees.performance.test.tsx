@@ -3,11 +3,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../src/shared/testing/operation-count.test-support'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import {
   createFakeRpcClient,
   rpcSuccess,

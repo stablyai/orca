@@ -4,7 +4,7 @@ import { SshConnectionStore } from '../targets/ssh-connection-store'
 import { SshConnectionManager } from '../connection/ssh-connection-manager'
 import { SshPortForwardManager } from '../port-forwarding/ssh-port-forward'
 import { Ssh2PortForwardProvider } from '../port-forwarding/ssh2-port-forward-provider'
-import { SystemSshPortForwardProvider } from '../port-forwarding/system-ssh-port-forward-provider'
+import { SharedLoginPortForwardProvider } from '../port-forwarding/system-ssh-port-forward-provider'
 import {
   getSshTargetRegistryStore,
   setSshConnectionManagerResolver,
@@ -14,7 +14,7 @@ import { initializeSshConnectionGenerationSession } from '../connection/authorit
 import { setSshHostServedListener } from '../host-server/ssh-host-server-status'
 import { setSshStartupReady } from '../../ipc/ssh/ssh-startup-ready'
 import { awaitSignInForCredentialHosts } from '../../ipc/ssh/ssh-sign-in-requirement'
-import { holdLaunchReconnectOptOuts } from '../../ipc/ssh/ssh-host-user-disconnect'
+import { holdLaunchReconnectOptOuts } from './ssh-host-user-disconnect'
 import { createSshConnectionCallbacks } from '../../ipc/ssh/ssh-connection-state-callbacks'
 import { registerPowerMonitorReconnect } from '../../ipc/ssh/ssh-host-sleep-reconnect'
 import {
@@ -24,19 +24,19 @@ import {
   setCurrentRuntime,
   setPersistedStore,
   setPortForwardManager
-} from '../../ipc/ssh/ssh-ipc-context'
-import { persistPortForwards } from '../../ipc/ssh/ssh-port-forward-persistence'
-import { recordForwardFailure } from '../../ipc/ssh/ssh-port-forward-unrestored'
-import { restoreManagedHostPortForwards } from '../../ipc/ssh/ssh-managed-port-forward-restore'
-import { broadcastPortForwards } from '../../ipc/ssh/ssh-renderer-broadcast'
+} from './ssh-application-context'
+import { persistPortForwards } from '../port-forwarding/ssh-port-forward-persistence'
+import { recordForwardFailure } from '../port-forwarding/ssh-port-forward-unrestored'
+import { restoreManagedHostPortForwards } from '../port-forwarding/ssh-managed-port-forward-restore'
+import { broadcastPortForwards } from './ssh-renderer-broadcast'
 import { registerSshTargetCrudHandlers } from '../../ipc/ssh/ssh-target-crud-handlers'
 import { registerSshConnectionHandlers } from '../../ipc/ssh/ssh-connection-handlers'
 import { registerSshPortForwardHandlers } from '../../ipc/ssh/ssh-port-forward-handlers'
-import { installManagedOrcadStartStatus } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-managed-tunnel'
+import { installManagedOrcadStartStatus } from '../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { retainUnretainedOrcadMigrationSources } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
 import { reconcileManagedOrcadSshTargets } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source'
 import { installOrcadMigrationScrollbackRetention } from '../../persistence/migrating-orcad-catalog/terminal-history/orcad-migration-scrollback-retention-wiring'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { RegisterSshRequest } from './ssh-application-requests'
 
 /**
@@ -49,7 +49,8 @@ export async function startSshApplication({
   runtime,
   hostInitialization,
   register,
-  beforeReady
+  beforeReady,
+  onLaunchHoldsReady
 }: {
   store: Store
   runtime?: OrcaRuntimeService
@@ -57,6 +58,7 @@ export async function startSshApplication({
   register: RegisterSshRequest
   /** Synchronous wiring that must exist before startup reconciliation settles. */
   beforeReady?: () => void
+  onLaunchHoldsReady?: () => void
 }): Promise<{ connectionManager: SshConnectionManager; sshStore: SshConnectionStore }> {
   initializeSshConnectionGenerationSession()
   setCurrentRuntime(runtime)
@@ -65,6 +67,7 @@ export async function startSshApplication({
   const ready = (async () => {
     await hostInitialization
     await holdLaunchReconnectOptOuts(getSshTargetRegistryStore()!.listTargets())
+    onLaunchHoldsReady?.()
     await reconcileManagedOrcadSshTargets(getAppEnvironment().getPath('userData'), store)
   })()
   setSshStartupReady(ready)
@@ -81,12 +84,22 @@ export async function startSshApplication({
     setConnectionManager(new SshConnectionManager(callbacks))
     // Window re-registration must not re-gate hosts already signed in during this process.
     awaitSignInForCredentialHosts(getSshTargetRegistryStore()!)
+    if (
+      (process.platform === 'darwin' || process.platform === 'linux') &&
+      getSshTargetRegistryStore()!.listTargets().length > 0
+    ) {
+      setTimeout(() => {
+        void import('../system-transport/forwarding/system-ssh-orphaned-forward')
+          .then(({ stopLeftoverOrcaSshForwards }) => stopLeftoverOrcaSshForwards())
+          .catch((error) => console.warn('[ssh] Failed to clean up leftover forwards', error))
+      }, 15_000).unref()
+    }
   }
   setPortForwardManager(
     portForwardManager ??
       new SshPortForwardManager({}, [
         new Ssh2PortForwardProvider(),
-        new SystemSshPortForwardProvider()
+        new SharedLoginPortForwardProvider()
       ])
   )
   portForwardManager!.setCallbacks({

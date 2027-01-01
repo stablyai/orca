@@ -7,6 +7,9 @@ import type {
   GitCommitCompareSummary
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type {
   BranchCompareSnapshot,
   CombinedDiffAlternate,
@@ -15,7 +18,8 @@ import type {
   ConflictReviewState,
   DiffSource,
   OpenCheckRunDetailsState,
-  OpenConflictMetadata
+  OpenConflictMetadata,
+  PullRequestDiffSnapshot
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export type BranchCompareLike = Pick<
@@ -29,6 +33,21 @@ export type CommitCompareLike = Pick<
 > & {
   subject?: string
   message?: string
+}
+
+export type PullRequestFileDiffEntry = Pick<GitHubPRFile, 'path' | 'oldPath' | 'status'> & {
+  isBinary?: boolean
+}
+
+export type PullRequestDiffContext = {
+  provider?: 'github'
+  repoId: string
+  repoPath: string
+  sourceContext?: TaskSourceContext | null
+  prNumber: number
+  prRepo?: GitHubRepositoryIdentity | null
+  baseSha: string
+  headSha: string
 }
 
 // Check mode before filePath: OpenFile is not a discriminated union and conflict-review paths name roots, not files.
@@ -57,7 +76,9 @@ export type OpenFile = {
   diffSource?: DiffSource
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
+  pullRequestDiff?: PullRequestDiffSnapshot
   branchOldPath?: string
+  stagedInSubmodule?: boolean
   combinedAlternate?: CombinedDiffAlternate
   combinedAreaFilter?: string
   branchEntriesSnapshot?: GitBranchChangeEntry[]
@@ -70,6 +91,8 @@ export type OpenFile = {
   isPreview?: boolean
   isUntitled?: boolean
   deleteUntouchedOnClose?: boolean
+  /** Transient: true only for newly created blank untitled tabs in this session; never persisted or set on restore. */
+  newlyCreatedUntitled?: true
   // Why: external delete/rename of an open file keeps the tab (strikethrough label); 'changed' = rewritten on disk under unsaved edits → changed-on-disk banner (#7265).
   externalMutation?: 'deleted' | 'renamed' | 'changed'
   /** Signature of the disk content this tab's edits are based on; persisted so a restore detects a changed-on-disk conflict before autosave clobbers an agent write. */
@@ -113,7 +136,7 @@ export type EditorViewMode = 'edit' | 'changes'
 // Why: omit mirroredFromRuntimeSession so a user-reopened tab isn't treated as host-owned and culled by the next web session sync.
 export type ClosedEditorTabSnapshot = Omit<
   OpenFile,
-  'id' | 'isDirty' | 'mirroredFromRuntimeSession'
+  'id' | 'isDirty' | 'mirroredFromRuntimeSession' | 'newlyCreatedUntitled'
 > & {
   reopenId?: string
   position?: RecentlyClosedTabPosition

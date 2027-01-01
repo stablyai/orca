@@ -134,13 +134,32 @@ export function useNativeChatProvisionalLaunch(
       text: string,
       requiresSession: boolean,
       send: () => boolean | 'queued'
-    ): boolean | 'queued' => {
+    ): boolean | 'queued' | Promise<boolean> => {
       if (starting) {
-        // Attachments and skills are prepared against the live chat, so only plain text waits for it.
-        return (
+        if (!worktreeId) {
+          return false
+        }
+        if (
           !requiresSession &&
-          !!worktreeId &&
-          sendMessageToStartingStructuredAgentSession(worktreeId, sessionId, text) !== null
+          sendMessageToStartingStructuredAgentSession(worktreeId, sessionId, text)
+        ) {
+          return true
+        }
+        const state = getStructuredLaunchStateBySessionId(sessionId)
+        if (!state || state.intent.worktreeId !== worktreeId) {
+          return false
+        }
+        // Upload only after publication and after the opening prompt releases its send slot.
+        const { callers, promise } = state
+        return Promise.all([promise, Promise.all(callers.promptDeliveryResults)]).then(
+          ([receipt, results]) =>
+            receipt.sessionId === sessionId &&
+            !state.cancelled &&
+            state.callers === callers &&
+            callers.outcome === 'published' &&
+            results.every((result) => result.delivered) &&
+            send() !== false,
+          () => false
         )
       }
       if (lifecycle !== 'failed' || !worktreeId) {

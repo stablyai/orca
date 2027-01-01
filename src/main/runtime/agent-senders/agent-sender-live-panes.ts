@@ -1,7 +1,7 @@
 import { teammateOfPty } from '../terminal/records/runtime-terminal-state-records'
 import { createHash } from 'node:crypto'
-import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimeAgentOrchestrationDependencies } from '../orchestration/crew/runtime-agent-orchestration-projection'
 import type { AgentSenderHandleReads } from './runtime-agent-sender-associations'
 

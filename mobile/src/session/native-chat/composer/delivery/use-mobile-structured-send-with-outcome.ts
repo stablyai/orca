@@ -11,7 +11,11 @@ import type {
 } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import type { StructuredAgentSessionComposerOptions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
+import { nativeChatTextWithAttachmentPaths } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-with-attachment-paths'
+import {
+  isStructuredAgentSessionGoalSetCommand,
+  type StructuredAgentSessionComposerOptions
+} from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionGoalObjective } from '../../../../../../src/shared/agent-session/view/structured-agent-session-goal-mode'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
@@ -42,6 +46,53 @@ import {
 } from './mobile-structured-send-body'
 
 export type { StructuredMobileSendAttachment }
+
+async function tryMobileStructuredHostGoal(args: {
+  text: string
+  sendAttachments: readonly StructuredMobileSendAttachment[]
+  hasAttachments: boolean
+  intent: MobileNativeChatSendIntent | undefined
+  willSwitchAgent: boolean
+  currentFence: number | null
+  setGoalObjective: MobileStructuredGoalCommands['setGoalObjective']
+}): Promise<
+  | { kind: 'handled'; outcome: MobileNativeChatSendOutcome }
+  | { kind: 'continue'; objective: string | null }
+> {
+  const {
+    text,
+    sendAttachments,
+    hasAttachments,
+    intent,
+    willSwitchAgent,
+    currentFence,
+    setGoalObjective
+  } = args
+  // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
+  const typedGoal =
+    hasAttachments &&
+    Boolean(setGoalObjective) &&
+    !intent?.message &&
+    !willSwitchAgent &&
+    currentFence !== null &&
+    isStructuredAgentSessionGoalSetCommand(text)
+  const objective = intent?.goal || typedGoal ? structuredAgentSessionGoalObjective(text) : null
+  if (objective !== null && setGoalObjective) {
+    const goalObjective = nativeChatTextWithAttachmentPaths(objective, sendAttachments, ' ').trim()
+    if (goalObjective === '') {
+      return { kind: 'handled', outcome: 'rejected' }
+    }
+    const goalOutcome = await setGoalObjective(goalObjective)
+    if (goalOutcome === 'goalsDisabled') {
+      intent?.onGoalsDisabled?.()
+    }
+    return { kind: 'handled', outcome: goalOutcome === 'accepted' ? 'accepted' : 'rejected' }
+  }
+  if (objective === '') {
+    return { kind: 'handled', outcome: 'rejected' }
+  }
+  return { kind: 'continue', objective }
+}
 
 export function useMobileStructuredSendWithOutcome(args: {
   agent: string | null
@@ -121,7 +172,11 @@ export function useMobileStructuredSendWithOutcome(args: {
       const fenceless = hostSupport?.sendsWithoutFence === true
       const currentFence = stateRef.current.fence
       if (!client || !sessionId || !enabled || (currentFence === null && !fenceless)) {
-        onSendError(sendCopy.messageNotSentDisconnectedText())
+        // Connected with no fence, the chat itself is not loaded yet.
+        const connected = client?.getState() === 'connected'
+        onSendError(
+          connected ? sendCopy.messageNotSentText() : sendCopy.messageNotSentDisconnectedText()
+        )
         return 'rejected'
       }
       const explicitTarget = intent?.targetSelection ?? intent?.queued?.targetSelection
@@ -152,24 +207,19 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const sendAttachments = attachments ?? []
       const hasAttachments = Boolean(sendAttachments.length || images?.length)
-      // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
-      const objective = intent?.goal ? structuredAgentSessionGoalObjective(text) : null
-      if (objective === '') {
-        return 'rejected'
+      const goal = await tryMobileStructuredHostGoal({
+        text,
+        sendAttachments,
+        hasAttachments,
+        intent,
+        willSwitchAgent,
+        currentFence,
+        setGoalObjective: controller.setGoalObjective
+      })
+      if (goal.kind === 'handled') {
+        return goal.outcome
       }
-      if (objective !== null && hasAttachments) {
-        onSendError(
-          translate('chat.goal.attachmentsUnsupported', 'Remove attachments before setting a goal.')
-        )
-        return 'rejected'
-      }
-      if (objective !== null && controller.setGoalObjective) {
-        const goalOutcome = await controller.setGoalObjective(objective)
-        if (goalOutcome === 'goalsDisabled') {
-          intent?.onGoalsDisabled?.()
-        }
-        return goalOutcome === 'accepted' ? 'accepted' : 'rejected'
-      }
+      const { objective } = goal
       const messageText = objective === null ? text : `/goal ${objective}`
       const parsedInteraction =
         objective === null && !intent?.message && !willSwitchAgent && currentFence !== null
@@ -177,9 +227,11 @@ export function useMobileStructuredSendWithOutcome(args: {
           : null
       const pickedModeSkill =
         parsedInteraction !== null &&
-        pickedSkills?.some(
-          (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
-        ) === true
+        (intent?.skillOrigin?.toLowerCase() === parsedInteraction.token ||
+          // A rewound message brings back its skill files, not which one led it.
+          pickedSkills?.some(
+            (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
+          ) === true)
       const interactionModePrefix =
         parsedInteraction?.prompt &&
         !pickedModeSkill &&

@@ -5,6 +5,7 @@ import {
 } from './paired-e2ee-v2-physical-channel'
 import type { RelayHostOfflineStreak } from './relay-host-offline-streak'
 import type { MobileRelayEndpoint } from '../mobile-relay-credential-contract'
+import { toError } from '../../../errors/to-error'
 
 type RelayDialResult = { ok: true } | { ok: false; error: Error }
 
@@ -21,10 +22,13 @@ export async function dialRelayThroughDirectorFallback(args: {
   hostOfflineStreak?: RelayHostOfflineStreak
   relay: () => MobileRelayEndpoint
   dial: () => Promise<RelayDialResult>
-  resolveRelay: (input: {
-    relay: MobileRelayEndpoint
-    resumeToken: string
-  }) => Promise<MobileRelayEndpoint>
+  resolveRelay: (
+    input: {
+      relay: MobileRelayEndpoint
+      resumeToken: string
+    },
+    cause: Error
+  ) => Promise<MobileRelayEndpoint>
   persistResolvedRelay: (resolved: MobileRelayEndpoint) => Promise<void>
   /** Which failures the director may fix; a client adds its own (the phone: a quiet cell). */
   isResolutionFailure?: (error: Error) => boolean
@@ -49,7 +53,7 @@ export async function dialRelayThroughDirectorFallback(args: {
     return first
   }
   try {
-    const resolved = await args.resolveRelay({ relay, resumeToken: args.resumeToken })
+    const resolved = await args.resolveRelay({ relay, resumeToken: args.resumeToken }, first.error)
     // A 4404 from the cell the director still names is the desktop being offline, not a move:
     // keep the normal host-offline wait instead of redialing at once.
     const unchanged =
@@ -74,8 +78,4 @@ export function isDirectorResolutionFailure(error: Error): boolean {
     !(error instanceof PairedE2EEHostKeyMismatchError) &&
     (!(error instanceof RelayOuterError) || [4409, 4503, 1006].includes(error.code))
   )
-}
-
-export function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

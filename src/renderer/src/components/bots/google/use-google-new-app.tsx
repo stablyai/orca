@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY } from '../../../../../shared/google/google-connect-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { useGoogleHostLabel } from './use-google-host-label'
 import type { useGoogleSignIn } from './use-google-sign-in'
 

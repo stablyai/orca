@@ -3,6 +3,7 @@ import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folde
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { useCallback } from 'react'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
 import {
@@ -13,15 +14,18 @@ import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
+import type { SourceControlLinkedReviews } from '../review/use-linked-reviews'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from './remote-refresh'
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
+import { recordFailedRemoteAction } from './settle-worktree-notices'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
+import { errorMessage } from '#shared/errors/error-message'
 import { runGitRemoteOutcome } from '@/diagnostics/telemetry/workflow-outcomes'
 
-export type SourceControlRemoteActionKind =
+type SourceControlRemoteActionKind =
   | 'push'
   | 'force_push'
   | 'pull'
@@ -32,7 +36,7 @@ export type SourceControlRemoteActionKind =
   | 'rebase'
 
 // Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
-export type RunRemoteActionResult =
+type RunRemoteActionResult =
   | { status: 'ok'; autostashConflict?: boolean }
   | { status: 'failed'; error: SourceControlActionError }
   | { status: 'superseded' }
@@ -41,7 +45,6 @@ export type RunRemoteActionResult =
 /** Store slices own failure toasts; swallow remote-action errors here. */
 export function useSourceControlRemoteActionRunner({
   activeRepoTarget,
-  activeWorktree,
   activeWorktreeId,
   head,
   displayedUpstream,
@@ -57,11 +60,11 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
   refreshGitHistoryRef,
+  reviewPushTarget,
   syncBranch,
   worktreePath
 }: {
   activeRepoTarget: SourceControlWorktreeContext['activeRepoTarget']
-  activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
   head: string | null
   displayedUpstream: SourceControlWorktreeContext['remoteStatus']
@@ -77,6 +80,7 @@ export function useSourceControlRemoteActionRunner({
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
   refreshGitHistoryRef: React.RefObject<() => Promise<void>>
+  reviewPushTarget: SourceControlLinkedReviews['reviewPushTarget']
   syncBranch: SourceControlStoreActions['syncBranch']
   worktreePath: string | null
 }) {
@@ -99,7 +103,7 @@ export function useSourceControlRemoteActionRunner({
               worktreeId: activeWorktreeId,
               worktreePath,
               connectionId: sourceControlConnectionId(scope, activeWorktreeId),
-              pushTarget: activeWorktree?.pushTarget
+              pushTarget: reviewPushTarget
             }
           : null)
       if (!target) {
@@ -163,7 +167,10 @@ export function useSourceControlRemoteActionRunner({
                   target.connectionId,
                   target.pushTarget,
                   {
-                    ...(kind === 'force_push' ? { forceWithLease: true } : {}),
+                    // Commit & Force Push runs this callback from the render that was clicked.
+                    ...(kind === 'force_push'
+                      ? { forceWithLease: true, pushLease: displayedPushLease(displayedUpstream) }
+                      : {}),
                     runtimeTarget: target.target
                   }
                 )
@@ -256,6 +263,7 @@ export function useSourceControlRemoteActionRunner({
               kind,
               message: resolveRemoteActionError(kind, error),
               rawError: errorMessage(error),
+              outcomeUnknown: isBackendOutcomeUnknown(error),
               syncPushStage: kind === 'sync' ? isSyncPushStageError(error) : false,
               branchName: failureBranchName,
               worktreePath: target.worktreePath,
@@ -263,7 +271,7 @@ export function useSourceControlRemoteActionRunner({
               entriesSnapshotTotalCount: recoveryEntrySnapshot.totalCount,
               sequence
             }
-            operationStore.setState({ remoteActionError: actionError })
+            recordFailedRemoteAction(operationStore, target.worktreeId, actionError)
             return { status: 'failed', error: actionError }
           }
         },
@@ -283,7 +291,6 @@ export function useSourceControlRemoteActionRunner({
       scope,
       memberReview,
       activeRepoTarget,
-      activeWorktree?.pushTarget,
       activeWorktreeId,
       head,
       displayedUpstream,
@@ -301,6 +308,7 @@ export function useSourceControlRemoteActionRunner({
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
       refreshGitHistoryRef,
+      reviewPushTarget,
       syncBranch,
       worktreePath
     ]

@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   terminalRewriteOutputRenderRefreshDecision,
   terminalRewriteOutputPrefersRenderRefresh,
@@ -23,6 +23,7 @@ import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { syncRemoteOutputCadence } from './remote-output-cadence'
 import { bindHiddenGraphicsDelivery } from './hidden-graphics-delivery'
 import { bindModelRestoreNeededSubscription } from './model-restore-needed-subscription'
+import { takeSideEffectHandoffBatches } from '../../pty-transport/output/terminal-side-effect-handoff-buffer'
 
 import { terminalInputEchoAllowanceMs } from './terminal-input-echo-delay'
 
@@ -72,6 +73,8 @@ export function bindForegroundOutputRefresh(session: ForegroundOutputRefreshSess
           session.dropSideEffectFactConsumer()
         }
       }
+      // This pane now reads the bytes itself: a held fact would notify a second time on the next hide.
+      takeSideEffectHandoffBatches(ptyId)
       if (wasGated && session.hiddenRestore.ptyId === ptyId) {
         session.requestHiddenOutputRestoreIfNeeded()
       }

@@ -24,8 +24,10 @@ import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const ADMIN_READ_CONCURRENCY = 8
 
-type WorktreeAdminDirectory = {
+export type WorktreeAdminDirectory = {
   gitDir: string
+  /** The `gitdir` text as Git wrote it; Git lists the worktree under this spelling. */
+  backlink?: string
   gitFilePath?: string
   worktreePath?: string
   isMain?: true
@@ -45,7 +47,7 @@ function hostPathKey(value: string, platform: NodeJS.Platform = process.platform
   )
 }
 
-async function readWorktreeAdminDirectories(
+export async function readWorktreeAdminDirectories(
   repoPath: string,
   options: GitAdminReadOptions,
   requireDirectDirectories = false
@@ -96,7 +98,11 @@ async function readWorktreeAdminDirectories(
       return {
         gitDir,
         ...(target
-          ? { gitFilePath: target, worktreePath: hostPathLib(options.platform).dirname(target) }
+          ? {
+              backlink: gitdir.trimEnd(),
+              gitFilePath: target,
+              worktreePath: hostPathLib(options.platform).dirname(target)
+            }
           : {})
       }
     }

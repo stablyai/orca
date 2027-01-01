@@ -58,6 +58,7 @@ export function createHookServerParts(
     localHookIngest,
     transcriptPrefetch,
     spool,
+    openDialogs,
     claudeStatusLine
   } = ingestParts
   const runtimeEnv = new HookServerRuntimeEnv({
@@ -88,6 +89,7 @@ export function createHookServerParts(
     persistence,
     restored,
     modelWaits,
+    openDialogs,
     launchAuthority,
     runtimeEnv,
     aliases,
@@ -151,6 +153,7 @@ export function createHookServerParts(
     claudeViews.bridge.close()
     claudePermissionHooks.drain()
     clearAgentToolCallInputs()
+    programStatus.heldStops.landAll()
     // Terminal status may still have a pending write while hook ingress is disabled.
     if (run.statusHooksEnabled || persistence.isPending) {
       persistence.flushSync()
@@ -166,6 +169,7 @@ export function createHookServerParts(
     programStatus.clear()
     pendingReads.cancelAllTranscriptWork()
     childWorkExpiry.clear()
+    openDialogs.stop()
     runtimeEnv.reset()
     identities.setStatusFilePath(null)
     persistence.close()

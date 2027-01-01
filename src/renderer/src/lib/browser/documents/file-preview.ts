@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-web-client'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useCallback } from 'react'
 import { useShallow } from '@/store/shallow'
 import { basename } from '@/lib/path'
@@ -40,11 +41,12 @@ import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-sli
 export const filePreviewKeys = [...workspaceOwnerKeys, 'sshTargetLabels'] as const
 type FilePreviewState = Pick<AppState, (typeof filePreviewKeys)[number]>
 
-export type PreviewableLanguage = 'html'
+type PreviewableLanguage = 'html'
 
-function localFilePreviewUrl(filePath: string, hash?: string): string {
+export function localFilePreviewUrl(filePath: string, hash?: string): string {
   const url = absolutePathToFileUri(filePath)
-  return hash ? `${url}${hash}` : url
+  // Why: tab reuse and refresh compare this with the loaded URL, whose fragment is percent-encoded.
+  return hash ? new URL(`${url}${hash}`).href : url
 }
 
 function getLocalFilePreviewPlan(
@@ -126,6 +128,12 @@ export function canShowWorkspaceFileBrowserAction(
   filePath: string,
   hostId?: ExecutionHostId
 ): boolean {
+  if (workspaceMemberReason(state, worktreeId)) {
+    return false
+  }
+  if (isServerTemplateFilePath(filePath)) {
+    return false
+  }
   const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath, false, hostId)
   return plan.status !== 'unsupported'
 }
@@ -273,6 +281,11 @@ export function canPreviewLanguage(language: string): language is PreviewableLan
   return language === 'html'
 }
 
+/** Server templates need a server to render; opening the file directly shows raw markup. */
+export function isServerTemplateFilePath(filePath: string): boolean {
+  return /\.(?:jsp|jspf|asp|aspx|jshtm|hml|mdoc)$/i.test(filePath)
+}
+
 // Use/create the group to the right so side preview keeps the source editor visible.
 export function openFilePreviewToSide(params: {
   language: string
@@ -281,7 +294,7 @@ export function openFilePreviewToSide(params: {
   sourceGroupId: string | null
   placementWorkspaceId?: string
 }): void {
-  if (!canPreviewLanguage(params.language)) {
+  if (!canPreviewLanguage(params.language) || isServerTemplateFilePath(params.filePath)) {
     return
   }
 

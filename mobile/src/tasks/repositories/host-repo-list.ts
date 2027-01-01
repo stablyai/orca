@@ -1,6 +1,6 @@
 // Track which client answered and whether it was fetched; host switches and unfetched empty arrays otherwise hide Project rows.
 
-export type HostRepoListStatus = 'idle' | 'loading' | 'loaded' | 'error'
+type HostRepoListStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 export type HostRepoListState<Repo> = {
   status: HostRepoListStatus
@@ -9,13 +9,13 @@ export type HostRepoListState<Repo> = {
   error: string
 }
 
-export type HostRepoListAction<Repo> =
+type HostRepoListAction<Repo> =
   | { type: 'reset' }
   | { type: 'requested' }
   | { type: 'resolved'; repos: Repo[] }
   | { type: 'failed'; error: string }
 
-export const IDLE_HOST_REPO_LIST: HostRepoListState<never> = {
+const IDLE_HOST_REPO_LIST: HostRepoListState<never> = {
   status: 'idle',
   repos: [],
   error: ''

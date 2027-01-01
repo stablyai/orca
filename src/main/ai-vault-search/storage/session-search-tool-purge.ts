@@ -35,7 +35,7 @@ function writeScannedMark(db: SyncDatabase, value: number): void {
 }
 
 /** Fold the trigger's floor into the persisted mark atomically, so a cancelled pass loses nothing. */
-export function claimSessionSearchToolPurgeStart(db: SyncDatabase): number {
+function claimSessionSearchToolPurgeStart(db: SyncDatabase): number {
   if (readMetaInteger(db, FLOOR_KEY) === null) {
     return readMetaInteger(db, SCANNED_KEY) ?? 0
   }
@@ -55,7 +55,7 @@ export function claimSessionSearchToolPurgeStart(db: SyncDatabase): number {
 }
 
 /** Seek over gaps, then examine at most 256 rowids, including conversation rows in the bound. */
-export function readSessionSearchToolPurgePage(db: SyncDatabase, after: number) {
+function readSessionSearchToolPurgePage(db: SyncDatabase, after: number) {
   const first = db.prepare('SELECT id FROM messages WHERE id > ? ORDER BY id LIMIT 1').get(after)
   if (!first) {
     return null

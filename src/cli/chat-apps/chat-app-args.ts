@@ -1,7 +1,7 @@
 // Shared CLI argument parsing for core chat verbs (`find`, `check`, `read`, `post`, `react`, `edit`, `delete`).
 import { randomUUID } from 'node:crypto'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import type { CoreChatVerb } from '../../shared/connectors/chat-app-registry'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import type { CoreChatVerb } from '#shared/connectors/chat-app-registry'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import {
   getOptionalPositiveIntegerFlag,

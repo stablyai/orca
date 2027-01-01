@@ -11,16 +11,16 @@ import { applyJournalDomainItem } from '../items/journal-domain-item'
 import { readJournalDomainOperationWindow } from '../operation-window/journal-domain-operation-window'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
-import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   botGroupCompletedReply,
   botGroupTurnItems,
   botGroupTurnOperation,
   indexBotGroupJournal
-} from '../../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 
 const directories: string[] = []
 afterEach(() => {
@@ -194,7 +194,7 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
         const turnId = `turn-${turn}`
         const { snapshot, complete } = readJournalDomainOperationWindow(
           new JournalSqlScope(db, 'chat', 'epoch'),
-          { turnIds: [turnId], withoutToolOutput: true }
+          { turnIds: [turnId], afterSequence: 0, withoutToolOutput: true }
         )
         expect(complete).toBe(true)
         expect(snapshot.items).toHaveLength(3 * count)

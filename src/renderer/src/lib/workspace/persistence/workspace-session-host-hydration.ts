@@ -1,3 +1,4 @@
+import { isBackendUnavailableError } from '../../../runtime/hosts/wsl/wsl-distro-running-signal'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -12,6 +13,7 @@ import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
@@ -22,6 +24,7 @@ import {
   workspaceIdsNamedByPartition
 } from '../../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
 import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../../shared/workspace-session/workspace-session-browser-dedupe'
+import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 import { mergeWorkspaceSessionsWithHostShadow } from './workspace-session-host-contention'
 
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
@@ -46,6 +49,8 @@ export type WorkspaceSessionHostRead = {
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   contestedHostWorkspaceSessions: HostSessionSlices
   contestedPrimaryHostBySessionKey: Record<string, ExecutionHostId>
+  /** Session keys whose terminal tabs came from a runtime partition, not merely some other field. */
+  serverSavedTerminalKeys: ReadonlySet<string>
   /** Runtime partitions this read actually loaded, so a later write may speak for all of their rows. */
   hydratedRuntimeSessionHostIds: ExecutionHostId[]
   /** Raw main-owned partitions (`local` and `ssh:*`) returned by `session:get` for initial-save diffing. */
@@ -109,6 +114,9 @@ function buildRuntimeHostIdByWorkspaceSessionKey(
   const ambiguous = new Set<string>()
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
     for (const worktreeId of collectWorkspaceSessionKeysFromHostSession(slice)) {
+      if (isFloatingWorkspaceId(worktreeId)) {
+        continue
+      }
       if (owners[worktreeId] && owners[worktreeId] !== hostId) {
         ambiguous.add(worktreeId)
         delete owners[worktreeId]
@@ -120,14 +128,27 @@ function buildRuntimeHostIdByWorkspaceSessionKey(
   return owners
 }
 
-export function listKnownRuntimeHostIds(
+function serverSavedTerminalKeys(
+  slices: HostSessionSlices,
+  primaryHostBySessionKey: Readonly<Record<string, ExecutionHostId>>
+): Set<string> {
+  return new Set(
+    nonLocalHostSessionEntries(slices).flatMap(([hostId, slice]) =>
+      ownWorkspaceEntries(slice.tabsByWorktree)
+        .filter(([key, tabs]) => tabs.length > 0 && primaryHostBySessionKey[key] === hostId)
+        .map(([key]) => key)
+    )
+  )
+}
+
+function listKnownRuntimeHostIds(
   repos: readonly Pick<Repo, 'connectionId' | 'executionHostId'>[]
 ): ExecutionHostId[] {
   return listKnownPartitionHostIds(repos, 'runtime')
 }
 
 /** Read SSH partitions separately: local plus ssh:<target> often represents one workspace split by older builds, not rival claimants (#12723). */
-export function listKnownSshHostIds(
+function listKnownSshHostIds(
   repos: readonly Pick<Repo, 'connectionId' | 'executionHostId'>[]
 ): ExecutionHostId[] {
   return listKnownPartitionHostIds(repos, 'ssh')
@@ -158,6 +179,9 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     try {
       return await api.get(hostId)
     } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       console.warn(`[session] skipping unreadable host partition ${hostId}:`, err)
       return null
     }
@@ -176,7 +200,10 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
         setPureClientPartitionFrozen(envId, true)
         runtimeHostIds.add(toRuntimeExecutionHostId(envId))
       }
-    } catch {
+    } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       // Older main without listPureClientFrozen falls back to catalog-driven hydration.
     }
   }
@@ -265,6 +292,7 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,
     contestedPrimaryHostBySessionKey: primaryHostBySessionKey,
+    serverSavedTerminalKeys: serverSavedTerminalKeys(merged.slices, primaryHostBySessionKey),
     hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId]),
     hydratedMainOwnedSessionsByHost
   }
@@ -280,6 +308,9 @@ async function listPersistedSshPartitionHostIds(api: SessionReadApi): Promise<Ex
       (hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'
     )
   } catch (err) {
+    if (isBackendUnavailableError(err)) {
+      throw err
+    }
     console.warn('[session] skipping the persisted partition census:', err)
     return []
   }

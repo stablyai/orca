@@ -91,6 +91,7 @@ beforeEach(async () => {
     {
       resolveBridge: async () => ({ command: '', mode: 'raw', wrapCommand: true }),
       checkBridge: async () => undefined,
+      controlSocketExists: async () => false,
       openChannel: async () => openGuest()
     }
   )

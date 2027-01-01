@@ -34,16 +34,14 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 export function useBotRowDetails(
   bot: Bot,
   home: FolderWorkspace,
-  options?: { readonly skipHostReads?: boolean; readonly asks?: number }
+  options?: Omit<NonNullable<Parameters<typeof useBotRowLine>[3]>, 'skipIdleTicks'>
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
-  const description = useBotSoulDescription(
-    skipHostReads ? null : { bot, folderPath: home.folderPath }
-  )
+  const description = useBotSoulDescription({ bot, folderPath: home.folderPath }, skipHostReads)
   const activity = useBotRowLine(bot, home, undefined, {
     ...options,
     skipIdleTicks: true

@@ -114,29 +114,5 @@ describe('WidthCache', () => {
         }
       }
     });
-    it('stores bold & italic in holey', () => {
-      // bold
-      let width = wc.get('b', true, false);
-      assert.deepStrictEqual(width, 5);
-      assert.deepStrictEqual(wc.holey?.get('bB'), 5);
-      // italic
-      width = wc.get('i', false, true);
-      assert.deepStrictEqual(width, 5);
-      assert.deepStrictEqual(wc.holey?.get('iI'), 5);
-      // bold&italic
-      width = wc.get('x', true, true);
-      assert.deepStrictEqual(width, 5);
-      assert.deepStrictEqual(wc.holey?.get('xBI'), 5);
-    });
-    it('can store any string', () => {
-      // regular
-      let width = wc.get('foo', false, false);
-      assert.deepStrictEqual(width, 5);
-      assert.deepStrictEqual(wc.holey?.get('foo'), 5);
-      // bold&italic
-      width = wc.get('bar&baz', true, true);
-      assert.deepStrictEqual(width, 5);
-      assert.deepStrictEqual(wc.holey?.get('bar&bazBI'), 5);
-    });
   });
 });

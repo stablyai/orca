@@ -1,8 +1,8 @@
 import { StringDecoder } from 'node:string_decoder'
-import { leadingJsonProperties } from '../../shared/json-stream/json-rpc-record-prefix'
-import { createIncrementalNdjsonFramer } from '../../shared/json-stream/main-process-ndjson-framer'
-import { redactString, redactTextTail } from '../../shared/observability/redactor'
-import { errorMessage } from '../../shared/errors/error-message'
+import { leadingJsonProperties } from '#shared/json-stream/json-rpc-record-prefix'
+import { createIncrementalNdjsonFramer } from '#shared/json-stream/main-process-ndjson-framer'
+import { redactString, redactTextTail } from '#shared/observability/redactor'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AcpSessionCompactionRun } from '../acp/launch/acp-launch-contract'
 import { AcpCompactionExitUnprovenError } from '../acp/transport/acp-errors'
 import {

@@ -1,8 +1,9 @@
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
-import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import {
   CodexAppServerUnsupportedError,
@@ -15,7 +16,7 @@ export {
   isCodexAppServerUnsupportedError,
   isCodexMethodNotFoundError
 } from './codex-app-server-request-error'
-import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   killCodexAppServerProcessTree,
   spawnCodexAppServerProcess,
@@ -135,20 +136,22 @@ async function runCodexAppServerSessionOnce<T>(
   })
   // Spawn failures emit error without exit; reject requests that would otherwise hang.
   let spawnError: Error | null = null
-  child.on('error', (error) => {
-    spawnError = error
+  child.on('error', (error: Error) => {
+    spawnError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     exited = true
-    failPending(error)
+    failPending(spawnError)
   })
   // close guarantees complete stderr for classifying missing-subcommand versus transient failure.
   child.on('close', () => {
     failPending(buildEarlyExitError())
     lifetime.abort()
   })
-  // Exit can race stdin.write(); reject RPCs on EPIPE instead of leaving an unhandled stream error.
-  child.stdin.on('error', (error) => {
-    failPending(error)
-  })
+  // During initialize, stdin can break just before the spawn error or final stderr arrives.
+  let pipeTimer: ReturnType<typeof setTimeout> | undefined
+  const onStartupPipeError = (error: Error): void => {
+    pipeTimer ??= setTimeout(() => failPending(error), 1_000)
+  }
+  child.stdin.on('error', onStartupPipeError)
 
   createProviderRecordReader({
     stdout: child.stdout,
@@ -296,6 +299,9 @@ async function runCodexAppServerSessionOnce<T>(
       const initializeResult = await requestRpc('initialize', {
         clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
         ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
+      }).finally(() => {
+        clearTimeout(pipeTimer)
+        child.stdin.off('error', onStartupPipeError).on('error', failPending)
       })
       notify('initialized')
       return body({ request: requestRpc, notify, signal: lifetime.signal, initializeResult })

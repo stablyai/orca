@@ -3,18 +3,26 @@ import type { RelaySessionBrokerOptions } from './relay-session-broker-contract'
 import {
   relayStatusCellUrl,
   type MobileRelayStatus as RelayBrokerStatus
-} from '../../../../shared/remote-runtime/relay/mobile-relay-status'
-import type { PairingRelay } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import type * as RelayCredentials from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
+} from '#shared/remote-runtime/relay/mobile-relay-status'
+import {
+  isPairingInviteFresh,
+  type PairingRelay
+} from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type * as RelayCredentials from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import {
+  RELAY_HOST_CLOSE_REASON,
+  type RelayHostCloseReason
+} from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { DeviceCredentialInstallAuthorization } from '../control-channel/relay-control-requests'
 import {
   deriveRelayHostId,
-  exchangeRelayAuthorization,
   requestRelayAssignment,
   type RelayAuthorization,
   type RelayAssignment
 } from '../director/relay-http-client'
+import { cloudSessionFetch } from '../../../network/main-session-fetch'
+import { RelayServerClock } from '../director/relay-server-clock'
+import { RelayUnavailableError } from '../authentication/relay-readiness'
 import { relayIdentityKey } from '../authentication/relay-auth-identity'
 import type { RelayControlRecovery } from '../authentication/relay-coordinated-broker'
 import { RelayOriginPool } from '../origin-lifecycle/relay-origin-pool'
@@ -24,7 +32,12 @@ import * as renewalOrigin from './relay-renewal-origin'
 import { RelayWallClockTimer } from './relay-wall-clock-timer'
 import { singleFlight } from './relay-single-flight'
 
+// Mirror the relay's invite issue: the 10 min limit less its 30 s skew margin.
+const RELAY_INVITE_LIFETIME_MS = 570_000
+
 export class RelaySessionBroker {
+  private readonly options: RelaySessionBrokerOptions
+  private readonly serverClock: RelayServerClock
   private readonly relayHostId: string
   private readonly originPool: RelayOriginPool
   private readonly regionRefresh: RelayRegionRefresh | null
@@ -35,7 +48,14 @@ export class RelaySessionBroker {
   private readonly refreshAuthorization = singleFlight(() => this.renewAuthorization())
   private closed = false
 
-  private constructor(private readonly options: RelaySessionBrokerOptions) {
+  private constructor(options: RelaySessionBrokerOptions) {
+    // A renewal timed on the wrong clock is due at the wrong time: set it again.
+    this.serverClock = new RelayServerClock(options.now, () => this.scheduleRefresh())
+    this.options = {
+      ...options,
+      now: () => this.serverClock.now(),
+      fetch: this.serverClock.observing(options.fetch ?? cloudSessionFetch)
+    }
     this.refreshTimer = new RelayWallClockTimer(options.now)
     this.relayHostId = deriveRelayHostId(options.keypair.publicKey)
     this.originPool = new RelayOriginPool({
@@ -49,11 +69,12 @@ export class RelaySessionBroker {
       onStatus: (status) => this.publishStatus(status),
       resolvePreferredRegion: options.resolvePreferredRegion,
       renewAuthorization: () => this.refreshAuthorization(),
-      fetch: options.fetch,
+      fetch: this.options.fetch,
       createControlSocket: options.createControlSocket,
       createDataSocket: options.createDataSocket,
       random: options.random,
-      now: options.now
+      serverClock: this.serverClock,
+      now: this.options.now
     })
     this.regionRefresh = options.measureRegionDecision
       ? new RelayRegionRefresh({
@@ -123,7 +144,10 @@ export class RelaySessionBroker {
     }
   }
 
-  async createPairingRelay(relayDeviceId: string): Promise<PairingRelay> {
+  /** `now`: the clock that accepted the invite's expiry, for whoever checks it again. */
+  async createPairingRelay(
+    relayDeviceId: string
+  ): Promise<{ relay: PairingRelay; now: () => number }> {
     const assignment = this.originPool.activeAssignment
     const control = this.originPool.activeControl
     if (!assignment || !control) {
@@ -132,15 +156,34 @@ export class RelaySessionBroker {
     const invite = await control.createInvite(relayDeviceId)
     this.assertCurrent()
     return {
-      v: 1,
-      directorUrl: this.options.authConfig.relayDirectorUrl,
-      cellUrl: assignment.cellUrl,
-      assignmentEpoch: assignment.assignmentEpoch,
-      relayHostId: this.relayHostId,
-      inviteToken: invite.inviteToken,
-      inviteExpiresAt: invite.expiresAt,
-      e2eeFraming: 2
+      relay: {
+        v: 1,
+        directorUrl: this.options.authConfig.relayDirectorUrl,
+        cellUrl: assignment.cellUrl,
+        assignmentEpoch: assignment.assignmentEpoch,
+        relayHostId: this.relayHostId,
+        inviteToken: invite.inviteToken,
+        inviteExpiresAt: invite.expiresAt,
+        e2eeFraming: 2
+      },
+      now: this.clockAcceptingInvite(invite.expiresAt)
     }
+  }
+
+  private clockAcceptingInvite(expiresAt: number): () => number {
+    const { localNow } = this.serverClock
+    const isFresh = (now: number): boolean => isPairingInviteFresh(expiresAt, now)
+    if (isFresh(localNow())) {
+      return localNow
+    }
+    if (this.serverClock.confirms(isFresh)) {
+      return () => this.serverClock.now()
+    }
+    throw new RelayUnavailableError({
+      reason: 'clock_skew',
+      retryAt: null,
+      clockOffsetMs: localNow() - (expiresAt - RELAY_INVITE_LIFETIME_MS)
+    })
   }
 
   revokeDevice(relayDeviceId: string, reqId?: string): Promise<void> {
@@ -211,19 +254,24 @@ export class RelaySessionBroker {
     this.originPool.closeNow(hostCloseReason)
     this.regionRefresh?.close()
     if (publishOffline) {
-      this.options.onStatus('offline')
+      const reason =
+        hostCloseReason === RELAY_HOST_CLOSE_REASON.SIGNED_OUT ? 'signed_out' : undefined
+      this.options.onStatus('offline', undefined, undefined, reason)
     }
   }
 
   private async open(accessToken: string): Promise<void> {
     this.publishStatus('connecting')
     const [authorization, preferredRegion] = await Promise.all([
-      exchangeRelayAuthorization({
-        endpoint: this.options.authConfig.relayTokenEndpoint,
-        accessToken,
-        keypair: this.options.keypair,
-        fetch: this.options.fetch
-      }),
+      renewalOrigin.exchangeWithAccessTokenRetry(
+        {
+          endpoint: this.options.authConfig.relayTokenEndpoint,
+          accessToken,
+          keypair: this.options.keypair,
+          fetch: this.options.fetch
+        },
+        this.options.refreshAccessToken
+      ),
       this.options.resolvePreferredRegion?.().catch(() => undefined) ?? Promise.resolve(undefined)
     ])
     this.assertCurrent()
@@ -273,7 +321,12 @@ export class RelaySessionBroker {
     const retry = () => void this.refreshAuthorization()
     try {
       const via = this.renewalOrigin.next(authOrigin)
-      const result = await renewalOrigin.renewRelayAuthorization(this.options, via)
+      const result = await renewalOrigin.renewRelayAuthorization(
+        this.options,
+        via,
+        // A computer already offline does not wait its turn.
+        this.originPool.hasLiveControl() ? this.authorization?.expiresAt : undefined
+      )
       this.assertCurrent()
       if (result.kind === 'renewed') {
         this.renewalOrigin.succeeded()
@@ -319,7 +372,13 @@ export class RelaySessionBroker {
       return
     }
     const cellUrl = this.originPool.activeAssignment?.cellUrl
-    this.options.onStatus(status, relayStatusCellUrl(status, cellUrl))
+    const reason = status === 'offline' ? this.originPool.controlFailure : null
+    this.options.onStatus(
+      status,
+      relayStatusCellUrl(status, cellUrl),
+      undefined,
+      reason ?? undefined
+    )
     if (status === 'registered' && cellUrl) {
       // Cell probes must never delay the live session.
       this.options.onAssignedCellActive?.(cellUrl)

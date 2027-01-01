@@ -44,7 +44,7 @@ export function readRuntimeListingMetadata(
   if (scan?.ok && !scan.superseded && scan.authorityCurrent()) {
     adoptUnicodeVariantWorktreeMeta(store, repo, scan.worktrees)
   }
-  const workspaceMetadata = store.getWorkspaceMetadataCursor?.()
+  const workspaceMetadata = store.getWorkspaceMetadataCursor()
   const metaById = store.getAllWorktreeMeta()
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
   return {

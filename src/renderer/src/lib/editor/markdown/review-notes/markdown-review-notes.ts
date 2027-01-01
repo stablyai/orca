@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-sa
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
-const MAX_EXCERPT_LINES = 8
+export const MAX_EXCERPT_LINES = 8
 const MAX_CARD_QUOTE_LENGTH = 60
 
 export type MarkdownReviewNote = DiffComment & { source: 'markdown' }
@@ -29,23 +29,26 @@ export function sortMarkdownReviewNotes(
   })
 }
 
+/** The noted lines; a long range keeps its first and last ones. */
+export function getReviewExcerptLines(
+  content: string,
+  note: Pick<DiffComment, 'lineNumber' | 'startLine'>
+): string[] {
+  const startLine = Math.max(1, note.startLine ?? note.lineNumber)
+  const endLine = Math.max(startLine, note.lineNumber)
+  const selected = getMarkdownReviewSelectedLines(content, startLine, endLine)
+  return selected.count <= MAX_EXCERPT_LINES
+    ? selected.lines
+    : [...selected.headLines, '...', ...selected.tailLines]
+}
+
 export function getMarkdownReviewExcerpt(
   content: string,
   note: Pick<DiffComment, 'lineNumber' | 'startLine'>
 ): string {
-  const startLine = Math.max(1, note.startLine ?? note.lineNumber)
-  const endLine = Math.max(startLine, note.lineNumber)
-  const selected = getMarkdownReviewSelectedLines(content, startLine, endLine)
-  if (selected.count === 0) {
-    return ''
-  }
-
-  const excerpt =
-    selected.count <= MAX_EXCERPT_LINES
-      ? selected.lines
-      : [...selected.headLines, '...', ...selected.tailLines]
-
-  return excerpt.map((line) => `> ${line}`).join('\n')
+  return getReviewExcerptLines(content, note)
+    .map((line) => `> ${line}`)
+    .join('\n')
 }
 
 function getMarkdownReviewSelectedLines(
@@ -120,6 +123,20 @@ export function getMarkdownReviewHighlightedText(
   return excerpt.replace(/^> ?/gm, '').trim()
 }
 
+/** A note on a whole quote keeps its source lines; a card shows them without their `>`. */
+export function getMarkdownReviewCardText(
+  content: string,
+  note: Pick<DiffComment, 'lineNumber' | 'selectedText' | 'startLine'>
+): string | undefined {
+  const text = note.selectedText
+  // A selection may hold a typed `>`, such as from a code block: only a quote's own lines lose theirs.
+  return text?.startsWith('>') &&
+    !/\n(?![ \t]*>)/.test(text) &&
+    getReviewExcerptLines(content, note)[0]?.trimStart().startsWith('>')
+    ? text.replace(/^(?:[ \t]*>)+/gm, '')
+    : text
+}
+
 export function formatMarkdownReviewCardQuote(text: string | null | undefined): string | undefined {
   if (text === null || text === undefined) {
     return undefined
@@ -170,7 +187,8 @@ function formatMarkdownReviewNoteDetails(note: MarkdownReviewNote, content: stri
     : getMarkdownReviewExcerpt(content, note)
   const parts = [
     getDiffCommentLineLabel(note),
-    excerpt ? `Excerpt:\n${excerpt}` : null,
+    // The empty line ends the quote; without it Markdown pulls the comment in.
+    excerpt ? `Excerpt:\n${excerpt}\n` : null,
     `User comment: "${escapeMarkdownReviewNoteBody(note.body)}"`
   ]
   return parts.filter((part): part is string => part !== null).join('\n')

@@ -7,8 +7,8 @@ import type {
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '../../../shared/computer/computer-use-runtime-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/computer/computer-use-runtime-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   assertMacOSProviderCapability,
   macOSActionCapabilityKey,

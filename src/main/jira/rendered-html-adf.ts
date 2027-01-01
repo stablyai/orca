@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type { Element, ElementContent, Nodes, RootContent } from 'hast'
-import type { JiraMediaFormat } from '../../shared/jira/jira-attachment-image'
+import type { JiraMediaFormat } from '#shared/jira/jira-attachment-image'
 import type { AdfRecord } from './adf-nodes'
 import { isMarkdownSource } from './adf-wiki-markup'
 

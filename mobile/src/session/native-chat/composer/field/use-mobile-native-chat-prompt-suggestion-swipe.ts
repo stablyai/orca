@@ -21,9 +21,9 @@ import {
   shouldCommitPromptSuggestionSwipe
 } from './mobile-native-chat-prompt-suggestion-swipe'
 
-const HINT_EXTRA_SHIFT = 6
+// The glyph's distance from the field's edge, so it drifts there without being cut off.
+const HINT_SHIFT = 6
 const REST_TEXT_OPACITY = 0.9
-const REST_HINT_OPACITY = 0.55
 
 export function useMobileNativeChatPromptSuggestionSwipe(input: {
   suggestion: string | undefined
@@ -131,10 +131,7 @@ export function useMobileNativeChatPromptSuggestionSwipe(input: {
 
   const hintStyle = useAnimatedStyle(() => {
     const progress = promptSuggestionSwipeProgress(dragX.value)
-    return {
-      transform: [{ translateX: reducedMotion ? 0 : progress * HINT_EXTRA_SHIFT }],
-      opacity: REST_HINT_OPACITY + progress * (1 - REST_HINT_OPACITY)
-    }
+    return { transform: [{ translateX: reducedMotion ? 0 : progress * HINT_SHIFT }] }
   }, [dragX, reducedMotion])
 
   return { gesture, textStyle, hintStyle }

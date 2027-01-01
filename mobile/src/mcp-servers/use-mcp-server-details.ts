@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
-import type { BotToolDetails } from '../../../src/shared/bot-tools'
+import { botToolSignInUnreadable } from '#shared/bot-tool-sign-in'
+import type { BotToolDetails } from '#shared/bot-tools'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mcpServerDetailsRead, type PhoneMcpServer } from './mcp-server-operations'
 
@@ -27,13 +27,16 @@ export function useMcpServerDetails(
     ) {
       return undefined
     }
+    // Why: an earlier read may be out of date by the time its key comes back.
+    succeeded.current = null
     let live = true
     void mcpServerDetailsRead
       .request(client, { id: server.id })
       .then((reply) => {
         if (live) {
+          const details = mcpServerDetailsRead.interpret(reply)
           succeeded.current = { client, key }
-          setLoaded({ key, details: mcpServerDetailsRead.interpret(reply) })
+          setLoaded({ key, details })
         }
       })
       .catch(() => {})

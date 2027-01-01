@@ -4,7 +4,7 @@ import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import { ReviewerPickerList, ReviewerPickerRowContent } from './ReviewerPickerList'
 import { handleReviewerPickerKeyDown } from './reviewer-picker-keyboard'
 import type { ReviewersPanelCopy, ReviewersPanelSurface } from './reviewers-panel-surface'
@@ -82,11 +82,15 @@ export function ReviewersPanelPicker({
               : {})}
             className="h-8 min-w-0 cursor-text rounded-md border-border/50 bg-background text-xs"
             onKeyDown={(event) =>
-              handleReviewerPickerKeyDown(event, rows, {
-                onSelect: (reviewer) => void toggleReviewer(reviewer),
-                onSubmitInput: panel.requestTypedReviewers,
-                onClose: () => panel.onOpenChange(false)
-              })
+              handleReviewerPickerKeyDown(
+                event,
+                { ...rows, loading: panel.metadataLoading },
+                {
+                  onSelect: (reviewer) => void toggleReviewer(reviewer),
+                  onSubmitInput: panel.requestTypedReviewers,
+                  onClose: () => panel.onOpenChange(false)
+                }
+              )
             }
           />
           {reviewerField.hint}

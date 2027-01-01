@@ -2,19 +2,19 @@ import { visibleRepos } from '../persistence/migrating-orcad-catalog/source/cata
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { registerWorktreeIpc } from '../ipc/worktrees'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
-import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-context'
-import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
-import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
+import { createWorktreeRemovalRegistry } from '../workspaces/removal/execution/worktree-removal-coordinator'
+import { registerSparseCheckoutCacheInvalidation } from '../workspaces/catalog/register-sparse-checkout-cache-invalidation'
+import { setWorktreeCatalogRemoteClientNotifier } from '../workspaces/catalog/watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
 import { runWorktreeChangeInvalidators } from '../workspaces/catalog/worktree-change-invalidators'
 import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first-work-rename-attempts'
 import {
   WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS,
   WORKTREE_HANDLER_CHANNELS
-} from '../../shared/backend/backend-worktree-ipc-channels'
+} from '#shared/backend/backend-worktree-ipc-channels'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
 import { installBackendWorktreeWatchers } from './backend-worktree-watchers'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
@@ -22,7 +22,7 @@ import { resolveBackendSenderWindow, registerLazyBackendIpcGroup } from './backe
 import {
   isCatalogBroadcast,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import {
   setFullWindowBroadcaster,
   setFullWindowLiveChecker,
@@ -44,7 +44,7 @@ export async function installBackendWindowsGitEnvironment(
   isPackaged: boolean
 ): Promise<() => void> {
   const { createWindowsShellPathHydration } =
-    await import('../startup/shell-environment/windows-shell-path-hydration')
+    await import('../shell-environment/windows-shell-path-hydration')
   const hydration = createWindowsShellPathHydration()
   const apply = (settings: ReturnType<Store['getSettings']>): void => {
     const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
@@ -92,7 +92,12 @@ export function registerBackendCatalogIpcHandlers(options: {
       }
     }
   }
-  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar)
+  const rewatchMountedPaths = (paths: ReadonlySet<string>): void => {
+    void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription')
+      .then(({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot)))
+      .catch((error) => console.warn('[worktrees] Remount rewatch failed', error))
+  }
+  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar, rewatchMountedPaths)
   const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)
@@ -104,7 +109,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     void hostSend(null, channel, args)
     return hasLiveDesktopRenderer() ? 1 : 0
   })
-  runtime.workspaceChanges.setDesktopSink({
+  runtime.parts.events.workspaceChanges.setDesktopSink({
     reposChanged: () => void hostSend(null, 'repos:changed', []),
     worktreesChanged(repoId, renamed, opts) {
       if (opts?.invalidateGitScans !== false) {
@@ -118,7 +123,10 @@ export function registerBackendCatalogIpcHandlers(options: {
     codexHistorySizeChanged: () =>
       void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
-  setWorktreeCatalogRemoteClientNotifier(runtime)
+  setWorktreeCatalogRemoteClientNotifier({
+    workspaceChanges: runtime.parts.events.workspaceChanges,
+    projects: runtime.parts.projects
+  })
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
   registerWorktreeIpc(
     {
@@ -132,7 +140,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     (channels, load) => registerLazyBackendIpcGroup(registrar, channels, load),
     async () => ({
       resolveSenderWindow: resolveBackendSenderWindow,
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
+      ownerOf: (workspace) => runtime.parts.window.windowOwnership.ownerOf(workspace),
       sendToSenderWindow(sender, channel, payload) {
         if (!sender.isDestroyed()) {
           sender.send(channel, payload)
@@ -151,7 +159,7 @@ export function registerBackendCatalogIpcHandlers(options: {
   )
   const disposeWorkspaceCleanup = registerWorkspaceCleanupHandlers(
     store,
-    () => runtime.getExistingOrchestrationDb(),
+    () => runtime.parts.orchestration.getExistingOrchestrationDb(),
     runtime,
     registrar
   )
@@ -183,7 +191,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     setWslStoppedWorktreeRescanNotifier(null)
     installFirstWorkAttemptNotifier(() => {})
     setWorktreeCatalogRemoteClientNotifier(null)
-    runtime.workspaceChanges.setDesktopSink(null)
+    runtime.parts.events.workspaceChanges.setDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
     setFullWindowVisibilityChecker(null)
@@ -228,16 +236,15 @@ export function registerCatalogHandlers(
 ): void {
   registerRepoCatalogHandlers(mainWindow, store, runtime, registrar)
   registerProjectWorkspaceHandlers(mainWindow, store, registrar)
+  const { repositories } = runtime.parts.projects
   const metadata = {
-    enqueueRepositoryMetadata: (
-      repos: Parameters<typeof runtime.repositories.forkBackfill.enqueue>[0]
-    ) => void runtime.repositories.forkBackfill.enqueue(repos),
-    resolveRepositoryMetadata: (
-      repo: Parameters<typeof runtime.repositories.forkBackfill.resolve>[0]
-    ) => runtime.repositories.forkBackfill.resolve(repo),
+    enqueueRepositoryMetadata: (repos: Parameters<typeof repositories.forkBackfill.enqueue>[0]) =>
+      void repositories.forkBackfill.enqueue(repos),
+    resolveRepositoryMetadata: (repo: Parameters<typeof repositories.forkBackfill.resolve>[0]) =>
+      repositories.forkBackfill.resolve(repo),
     proveOriginIsNotFork: (
-      ...args: Parameters<typeof runtime.repositories.forkBackfill.proveOriginIsNotFork>
-    ) => runtime.repositories.forkBackfill.proveOriginIsNotFork(...args)
+      ...args: Parameters<typeof repositories.forkBackfill.proveOriginIsNotFork>
+    ) => repositories.forkBackfill.proveOriginIsNotFork(...args)
   }
   registerProjectGroupHandlers(mainWindow, store, runtime, registrar)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime, registrar)

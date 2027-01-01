@@ -19,7 +19,7 @@ import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import { toWireTabList } from './person-workspace-target'
 
-export type TeammateWorkspaceFramesHost = {
+type TeammateWorkspaceFramesHost = {
   getStore(): RuntimeStore | null
   hydrate(list: string): void
   getRows(list: string): RuntimeMobileSessionTabsSnapshot | undefined
@@ -82,12 +82,12 @@ export class TeammateWorkspaceFrames {
     if (live && (live.tabs.length > 0 || live.snapshotVersion > 0)) {
       return true
     }
-    const saved = this.host.getStore()?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     return saved?.unifiedTabs?.[list] !== undefined || saved?.tabsByWorktree?.[list] !== undefined
   }
 }
 
-export type TeammateWorkspaceEndingHost = {
+type TeammateWorkspaceEndingHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
@@ -113,7 +113,7 @@ export class TeammateWorkspaceEnding {
       ...(listed ?? []).map((info) => info.id)
     ])
     const filed = (ptyId: string) => ptyWorkspaceOf(ptyId, this.host.getPtys().get(ptyId))
-    const saved = this.host.getStore()?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     const keys = new Set(
       [
         ...this.host.getListedWorkspaces(),
@@ -151,7 +151,7 @@ export class TeammateWorkspaceEnding {
 /** Whether a teammate's own workspace's person still has a usable share of its agent, now. */
 function teammateStillShared(store: RuntimeStore | null, key: string): boolean {
   const ref = parsePersonWorkspaceKey(key)
-  return (store?.getBots?.() ?? []).some(
+  return (store?.getBots() ?? []).some(
     (bot) =>
       bot.id === ref?.botId &&
       bot.shares?.some(

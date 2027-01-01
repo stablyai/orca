@@ -19,6 +19,23 @@ function writeLengthExtension(out: Uint8Array, op: number, extra: number): numbe
   return op + 1
 }
 
+// Tiny literals are common between runs of terminal output. Avoid allocating a view per run.
+function copyLiterals(
+  src: Uint8Array,
+  start: number,
+  out: Uint8Array,
+  dest: number,
+  length: number
+): void {
+  if (length > 8) {
+    out.set(src.subarray(start, start + length), dest)
+    return
+  }
+  for (let i = 0; i < length; i += 1) {
+    out[dest + i] = src[start + i]
+  }
+}
+
 export function lz4CompressBlock(src: Uint8Array): Uint8Array {
   const n = src.length
   if (n === 0) {
@@ -56,7 +73,7 @@ export function lz4CompressBlock(src: Uint8Array): Uint8Array {
     if (litLen >= 15) {
       op = writeLengthExtension(out, op, litLen - 15)
     }
-    out.set(src.subarray(anchor, ip), op)
+    copyLiterals(src, anchor, out, op, litLen)
     op += litLen
 
     const offset = ip - ref
@@ -128,7 +145,7 @@ export function lz4DecompressBlock(src: Uint8Array, expectedLength: number): Uin
     if (ip + litLen > n || op + litLen > expectedLength) {
       throw new Error('LZ4 literal exceeds bounds')
     }
-    out.set(src.subarray(ip, ip + litLen), op)
+    copyLiterals(src, ip, out, op, litLen)
     ip += litLen
     op += litLen
     if (ip >= n) {

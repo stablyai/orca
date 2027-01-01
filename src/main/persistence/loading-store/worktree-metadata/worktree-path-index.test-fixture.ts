@@ -1,4 +1,4 @@
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { makeRepo } from '../../persistence-test-harness'
 import { Store } from '../store'
 

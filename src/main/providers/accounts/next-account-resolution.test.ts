@@ -14,7 +14,7 @@ import {
   activeCooldownKeys,
   clearFallbackCooldownsAfterReadings
 } from '../../../shared/settings/account-fallback-cooldowns'
-import { selectNextHostAccount } from './next-account-resolution'
+import { resolveNextHostAccount, selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -230,6 +230,36 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
   )
 })
 
+it('walks the displayed newest-first order when no account order was saved', async () => {
+  await withClaudeAccounts(['a', 'b', 'c'], [], async ({ homeOf, transcriptPath, settings }) => {
+    settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((account, index) => ({
+      ...account,
+      updatedAt: NOW + index
+    }))
+    // The list shows c, b, a; starting on b the next account is a, not the next-added c.
+    await expect(
+      selectNextHostAccount({
+        provider: 'claude',
+        settings,
+        observations: undefined,
+        cooldowns: undefined,
+        launchEnv: {},
+        activeAccount: { id: 'b', home: homeOf('b') },
+        affectedChats: [
+          {
+            record: agentSessionRecordFixture({
+              sessionId: 'cut-chat',
+              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
+            }),
+            transcriptPath
+          }
+        ],
+        now: NOW
+      })
+    ).resolves.toMatchObject({ id: 'a' })
+  })
+})
+
 it('never picks a signed-out account, however old the sign-in verdict, until it signs in again', async () => {
   await withClaudeAccounts(
     ['a', 'b', 'c'],
@@ -291,6 +321,14 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
       await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'a' })
       await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'c' })
 
+      // Claude refuses the plan of a working login: skipped until a later reading.
+      const noPlan: ProviderRateLimits = {
+        ...signedOutC,
+        usageMetadata: { ...signedOutC.usageMetadata, failureKind: 'no-subscription' }
+      }
+      await expect(pick(undefined, noPlan)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(undefined, sessionReading('c', 10, 4))).resolves.toMatchObject({ id: 'c' })
+
       // A login whose access and refresh tokens are both past their stored expiry can't renew.
       await writeFile(
         join(homeOf('a'), '.credentials.json'),
@@ -311,6 +349,29 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
         })
       )
       await expect(pick()).resolves.toBeUndefined()
+    }
+  )
+})
+
+it('renews the shared System default mark for a covered login', async () => {
+  await withClaudeAccounts(
+    ['covered', 'next'],
+    ['covered', 'next'],
+    async ({ systemHome, settings }) => {
+      const renewedPick = resolveNextHostAccount({
+        provider: 'claude',
+        settings,
+        observations: indexAccountUsageObservations(sessionReading(null, 12, 4), []),
+        cooldowns: { 'v1:s:c.5h': NOW + HOUR, 'v1:m:next:c.5h': NOW + HOUR },
+        launchEnv: {},
+        activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
+        affectedChats: [],
+        skipHistoryCheck: true,
+        recordsRenewed: true,
+        now: NOW
+      })
+      const covered = { candidate: { id: 'covered' }, renewed: ['v1:s:c.5h'] }
+      await expect(renewedPick).resolves.toMatchObject(covered)
     }
   )
 })

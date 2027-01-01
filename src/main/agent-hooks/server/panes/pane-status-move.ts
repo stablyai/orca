@@ -21,7 +21,7 @@ export class PaneStatusMove {
     private readonly parts: {
       rows: HookStatusRows
       aliases: PaneKeyAliases
-      launchAuthority: Pick<LaunchAuthority, 'moveCommitment'>
+      launchAuthority: Pick<LaunchAuthority, 'moveCommitment' | 'refile'>
       paneGate: Pick<PaneStatusGate, 'moveToken'>
       paneFences: Pick<PaneRetirementFences, 'reopenPane' | 'takeRestartId'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
@@ -46,6 +46,20 @@ export class PaneStatusMove {
     }
     this.parts.aliases.delete(physicalPaneKey)
     this.parts.aliases.notifyPersistence()
+  }
+
+  /** The pane keeps its key in another workspace; its status and launch are that workspace's now. */
+  refile(physicalPaneKey: string, worktreeId: string): void {
+    const paneKey = this.parts.aliases.resolve(physicalPaneKey)
+    const authorityMoved = this.parts.launchAuthority.refile(paneKey, worktreeId)
+    const previous = this.parts.rows.get(paneKey)
+    if (previous && previous.worktreeId !== worktreeId) {
+      this.parts.rows.write({ ...previous, worktreeId }, 'main-status-update')
+      this.parts.commits.commit(previous, this.parts.rows.get(paneKey), true)
+    }
+    if (previous || authorityMoved) {
+      this.parts.persistence.schedule()
+    }
   }
 
   /** Status, launch authority and pending work move to `toPaneKey`; later posts under the old key land there. */

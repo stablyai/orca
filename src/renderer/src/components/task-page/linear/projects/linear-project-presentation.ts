@@ -1,20 +1,17 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  LinearProjectDetail,
-  LinearProjectSummary
-} from '../../../../../../shared/linear/project-types'
+import type { LinearProjectDetail, LinearProjectSummary } from '#shared/linear/project-types'
 
 export type LinearProjectPresentation = (LinearProjectDetail | LinearProjectSummary) & {
   summary?: string
   health?: unknown
   lead?: unknown
-  members?: unknown[]
-  teams?: unknown[]
-  labels?: unknown[]
-  milestones?: unknown[]
-  resources?: unknown[]
+  members?: { id: string }[]
+  teams?: { id: string }[]
+  labels?: { id: string }[]
+  milestones?: { id: string }[]
+  resources?: { id: string }[]
   latestUpdate?: unknown
   lastUpdate?: unknown
 }
@@ -98,6 +95,17 @@ export function linearProjectMetadataLabels(
     .map((value) => linearProjectUnknownText(value))
     .filter((value): value is string => Boolean(value))
     .slice(0, limit)
+}
+
+export type LinearProjectMetadataItem = { id: string; label: string }
+
+export function linearProjectMetadataItems(
+  values: { id: string }[] | undefined
+): LinearProjectMetadataItem[] {
+  return (values ?? []).flatMap((value) => {
+    const label = linearProjectUnknownText(value)
+    return label ? [{ id: value.id, label }] : []
+  })
 }
 
 export function linearProjectWorkspaceLabel(

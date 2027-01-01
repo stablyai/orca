@@ -4,9 +4,9 @@ import type {
 } from '../../../../../../preload/api/terminal/pty-management-api'
 import { X } from 'lucide-react'
 import { Button } from '../../../ui/button'
-import { formatState, formatWorkspace } from './manage-sessions-format'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 type ManageSessionsRowProps = {
   session: PtyManagementSession
@@ -29,21 +29,13 @@ export function ManageSessionsRow({
   const dotClass = session.isAlive ? 'bg-emerald-500' : 'bg-muted-foreground/40'
   // Hosts report no per-terminal start time; the host's own start bounds its terminals' age.
   const hostUptimeMs = olderHost?.uptimeMs ?? null
+  const workspace = formatWorkspace(session)
   return (
     <tr
       className={`border-t border-border/50 first:border-t-0 ${
         tabId !== null ? 'cursor-pointer hover:bg-accent/60' : ''
       }`}
       onClick={tabId !== null ? () => onNavigate(tabId) : undefined}
-      aria-label={
-        tabId !== null
-          ? t(
-              'auto.components.settings.ManageSessionsSection.2896a50f50',
-              'Go to terminal {{value0}}',
-              { value0: formatWorkspace(session) }
-            )
-          : undefined
-      }
     >
       <td className="w-8 px-3 py-1.5">
         <span
@@ -53,9 +45,25 @@ export function ManageSessionsRow({
         />
       </td>
       <td className="px-3 py-1.5">
-        <span className="block truncate font-mono font-medium" title={formatWorkspace(session)}>
-          {formatWorkspace(session)}
-        </span>
+        {tabId !== null ? (
+          // Its click reaches the row, which opens the terminal.
+          <button
+            type="button"
+            className="block max-w-full rounded-sm text-left font-mono font-medium outline-offset-1"
+            title={workspace}
+            aria-label={t(
+              'auto.components.settings.ManageSessionsSection.2896a50f50',
+              'Go to terminal {{value0}}',
+              { value0: workspace }
+            )}
+          >
+            <span className="block truncate">{workspace}</span>
+          </button>
+        ) : (
+          <span className="block truncate font-mono font-medium" title={workspace}>
+            {workspace}
+          </span>
+        )}
         {hostUptimeMs !== null ? (
           <span className="block truncate text-[11px] text-muted-foreground">
             {t('settings.terminal.manageSessions.hostStarted', 'Host started {{when}}', {
@@ -91,4 +99,38 @@ export function ManageSessionsRow({
       </td>
     </tr>
   )
+}
+
+function shortCwd(cwd: string): string {
+  if (!cwd) {
+    return 'unknown'
+  }
+  const separator = cwd.includes('\\') ? '\\' : '/'
+  const parts = cwd.split(/[\\/]+/).filter(Boolean)
+  return parts.length > 2 ? parts.slice(-2).join(separator) : cwd
+}
+
+function formatWorkspace(session: { cwd: string | null; sessionId: string }): string {
+  if (session.cwd) {
+    return shortCwd(session.cwd)
+  }
+  const sep = session.sessionId.lastIndexOf('@@')
+  if (sep !== -1) {
+    const worktreeId = session.sessionId.slice(0, sep)
+    return shortCwd(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? worktreeId)
+  }
+  return 'unknown'
+}
+
+function formatState(session: PtyManagementSession): string {
+  if (!session.isAlive) {
+    return 'exited'
+  }
+  if (session.shellState === 'ready') {
+    return 'running'
+  }
+  if (session.shellState === 'pending') {
+    return 'starting'
+  }
+  return session.state
 }

@@ -1,9 +1,9 @@
 import type { Dirent } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   openTranscriptReadStream,
   readTranscriptSlice,
@@ -218,6 +218,8 @@ function isClaudePromptRecord(row: Record<string, unknown>): boolean {
       isClaudePrompt(attachment.prompt, attachment.origin)
     )
   }
+  // Claude names the sender here on rows that start a turn, so leading markup is no control record.
+  const isStampedPrompt = row.turnOrigin === 'sdk' || row.turnOrigin === 'human'
   return (
     row.type === 'user' &&
     row.isMeta !== true &&
@@ -230,7 +232,10 @@ function isClaudePromptRecord(row: Record<string, unknown>): boolean {
     row.wakeupSource === undefined &&
     row.scheduledTaskId === undefined &&
     PROMPT_TURN_ORIGINS.has(row.turnOrigin) &&
-    isClaudePrompt(asRecord(row.message)?.content, row.origin)
+    isClaudePrompt(
+      asRecord(row.message)?.content,
+      row.origin ?? (isStampedPrompt ? { kind: 'human' } : undefined)
+    )
   )
 }
 

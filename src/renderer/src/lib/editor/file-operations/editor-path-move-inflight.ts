@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison as normalizeAbsolutePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison as normalizeAbsolutePathForComparison } from '#shared/file-access/cross-platform-path'
 
 // Track source-root delete echoes until rename and rekey settle, without a TTL that could race slow SSH moves. The coordinator verifies destinations.
 
@@ -6,6 +6,8 @@ type MoveOperation = {
   worktreeId: string
   runtimeEnvironmentId: string | null
   sourceRoots: string[]
+  /** Created when something waits for the move. */
+  settled?: PromiseWithResolvers<void>
 }
 
 const operations = new Map<string, MoveOperation>()
@@ -38,6 +40,7 @@ export function beginEditorPathMove(args: {
 }
 
 export function settleEditorPathMove(operationId: string): void {
+  operations.get(operationId)?.settled?.resolve()
   operations.delete(operationId)
 }
 
@@ -65,4 +68,21 @@ export function isActiveMoveSourcePath(
     }
   }
   return false
+}
+
+/** Resolves once the moves in progress over this path on its own host have rekeyed or rolled back. */
+export function pendingEditorPathMoves(
+  absolutePath: string,
+  isOnSameHost: (worktreeId: string) => boolean
+): Promise<unknown> | undefined {
+  const normalizedPath = normalize(absolutePath)
+  const pending = [...operations.values()].filter(
+    ({ sourceRoots, worktreeId }) =>
+      sourceRoots.some((root) => isInsideOrEqual(root, normalizedPath)) && isOnSameHost(worktreeId)
+  )
+  return pending.length > 0
+    ? Promise.all(
+        pending.map((operation) => (operation.settled ??= Promise.withResolvers<void>()).promise)
+      )
+    : undefined
 }

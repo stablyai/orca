@@ -1,10 +1,11 @@
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
+import { foldSearchText } from '../locale-lowercase-index'
 import { composeQuickOpenText, NON_ASCII } from '../quick-open/quick-open-path-search'
 import { isWhitespaceCode } from '../text/whitespace-code'
 
 /** Explorer name-filter matching, shared so the host can filter a scan exactly like the renderer. */
 
-export const FILE_NAME_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const FILE_NAME_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
 export function isFileNameFilterQueryTooLarge(
   query: string,
@@ -26,11 +27,22 @@ export function splitFileNameFilterTokens(query: string): string[] {
       continue
     }
     if (tokenStart !== -1) {
-      tokens.push(query.slice(tokenStart, index).toLowerCase())
+      tokens.push(lowerFileNameFilterText(query.slice(tokenStart, index)))
       tokenStart = -1
     }
   }
   return tokens
+}
+
+// Why: toLowerCase picks ς or σ by position in the word; fold both to σ so query and path agree.
+export function foldFinalSigma(text: string): string {
+  // The guard keeps names without ς, nearly all of them, about three times cheaper.
+  return text.includes('\u03c2') ? text.replaceAll('\u03c2', '\u03c3') : text
+}
+
+// Why: Turkish İ/ı, dotted I and final sigma must fold like other searches so query and path agree.
+export function lowerFileNameFilterText(text: string): string {
+  return foldSearchText(text)
 }
 
 export function prepareFileNameFilterPaths(paths: readonly string[]): {
@@ -39,7 +51,7 @@ export function prepareFileNameFilterPaths(paths: readonly string[]): {
   composedPath: string
 }[] {
   return paths.map((path) => {
-    const lowerPath = path.toLowerCase()
+    const lowerPath = lowerFileNameFilterText(path)
     return { path, lowerPath, composedPath: composeQuickOpenText(lowerPath) }
   })
 }

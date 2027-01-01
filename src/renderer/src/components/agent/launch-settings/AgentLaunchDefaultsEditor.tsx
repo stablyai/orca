@@ -9,9 +9,13 @@ import {
   stringifyAgentDefaultEnvDraft,
   type AgentDefaultEnvDraftInvalidReason
 } from './agent-default-env-draft'
-import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
+import {
+  useAgentLaunchFieldWrite,
+  useSaveLaunchFieldBeforeWindowClose
+} from './use-agent-launch-field-write'
 import { AgentArgsChoiceChips } from './AgentArgsChoiceChips'
 import type { AgentArgsChoice } from './agent-args-choice'
+import { joinArgumentLines } from '@/lib/text-input/arguments-line-breaks'
 
 export function AgentDefaultArgsInput({
   defaultArgs,
@@ -26,7 +30,8 @@ export function AgentDefaultArgsInput({
   undoField,
   hideLabel = false,
   onDiscardArgs,
-  containsFocus
+  containsFocus,
+  savesBeforeWindowClose = false
 }: {
   defaultArgs: string
   placeholder?: string
@@ -44,6 +49,8 @@ export function AgentDefaultArgsInput({
   onDraftChange?: (value: string) => void
   /** The caller already labels the field, e.g. with a disclosure row. */
   hideLabel?: boolean
+  /** Set only where `onSaveArgs` stores the value itself, not in a parent draft. */
+  savesBeforeWindowClose?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<string | null>(null)
@@ -51,7 +58,7 @@ export function AgentDefaultArgsInput({
   const chipRef = useRef<HTMLSpanElement>(null)
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
   const argumentsLabel = t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')
   const offerUndo = useResetUndo({
     field: undoField,
@@ -93,6 +100,15 @@ export function AgentDefaultArgsInput({
       () => setDraft((current) => (current === draft ? null : current))
     )
   }
+  useSaveLaunchFieldBeforeWindowClose(
+    argsDraft,
+    () => {
+      if (savesBeforeWindowClose) {
+        commitArgs()
+      }
+    },
+    settled
+  )
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -142,9 +158,7 @@ export function AgentDefaultArgsInput({
             disabled={disabled}
             readOnly={pending}
             aria-label={argumentsLabel}
-            onChange={(event) =>
-              (onDraftChange ?? setDraft)(event.target.value.replace(/[\r\n]/g, ''))
-            }
+            onChange={(event) => (onDraftChange ?? setDraft)(joinArgumentLines(event.target.value))}
             onKeyDown={(event) => {
               if (disabled || pending) {
                 return
@@ -168,6 +182,10 @@ export function AgentDefaultArgsInput({
                 event.currentTarget.blur()
               }
               if (event.key === 'Escape') {
+                if (argsDraft !== argsOverride || onDiscardArgs) {
+                  // Settings closes on an Escape nothing has handled.
+                  event.preventDefault()
+                }
                 setDraft(null)
                 onDiscardArgs?.()
               }
@@ -236,9 +254,10 @@ export function AgentDefaultEnvInput({
   const draftSeed = stringifyAgentDefaultEnvDraft(envOverride)
   const [draft, setDraft] = useState<string | null>(null)
   const envDraft = draft ?? draftSeed
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
   const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
   const envDraftErrorId = useId()
+  const hasEnvDraftErrorText = envDraftError !== null && envDraftError !== 'stray-word'
   const commitEnv = (): void => {
     if (pending || draft === null) {
       return
@@ -258,6 +277,8 @@ export function AgentDefaultEnvInput({
       )
     }
   }
+
+  useSaveLaunchFieldBeforeWindowClose(envDraft, commitEnv, settled)
 
   const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
   const offerUndo = useResetUndo({
@@ -287,6 +308,9 @@ export function AgentDefaultEnvInput({
               event.currentTarget.blur()
             }
             if (event.key === 'Escape') {
+              if (envDraft !== draftSeed) {
+                event.preventDefault()
+              }
               setDraft(null)
               setEnvDraftError(null)
             }
@@ -297,7 +321,7 @@ export function AgentDefaultEnvInput({
           }
           spellCheck={false}
           aria-invalid={envDraftError ? true : undefined}
-          aria-describedby={envDraftError ? envDraftErrorId : undefined}
+          aria-describedby={hasEnvDraftErrorText ? envDraftErrorId : undefined}
           variant="code"
           className="h-7 flex-1"
         />
@@ -330,7 +354,7 @@ export function AgentDefaultEnvInput({
           </Button>
         )}
       </div>
-      {envDraftError && (
+      {hasEnvDraftErrorText && (
         <p id={envDraftErrorId} className="mt-1 text-[11px] text-destructive">
           {envDraftError === 'too-large'
             ? t(

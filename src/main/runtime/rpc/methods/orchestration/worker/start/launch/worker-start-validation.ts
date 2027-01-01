@@ -19,18 +19,17 @@ import type { FederationAttachStartInput } from '../../../../../../../../shared/
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
-  resolveWorkerLaunchPreferences
+  resolveWorkerLaunchPreferences,
+  type ResolvedWorkerLaunch
 } from './worker-launch-preferences'
 import type { WorkerStartInput } from '../worker-start-input'
-
-type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
 
 const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
 
 function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] | null> {
   let host = HOST_DEFAULT_AGENT_DETECTION
   try {
-    host = resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
+    host = resolveConfiguredWindowsAgentDetectionHost(runtime.parts.host.requireStore())
   } catch {
     host = HOST_DEFAULT_AGENT_DETECTION
   }
@@ -138,8 +137,8 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-  listedEfforts?: readonly string[]
-}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
+  listedEfforts?: readonly string[] | null
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (params.terminal && params.agent) {
@@ -176,7 +175,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
-}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
   if (createsWorktree && !params.repo) {
@@ -220,17 +219,17 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
-  listedEfforts?: readonly string[]
+  listedEfforts?: readonly string[] | null
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
-}): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
+}): Promise<{ agent: TuiAgent | undefined; launch: ResolvedWorkerLaunch }> {
   const agent = args.agent
     ? isTuiAgent(args.agent)
       ? args.agent
-      : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
+      : args.runtime.parts.workers.resolveOrchestrationAgentLauncher(args.agent)
     : undefined
   if (!args.terminal && !agent) {
-    const { disabledTuiAgents } = args.runtime.getClientSettings()
+    const { disabledTuiAgents } = args.runtime.parts.host.getClientSettings()
     const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
       isTuiAgentEnabled(id, disabledTuiAgents)
     )
@@ -253,7 +252,7 @@ async function resolveWorkerStartAgent(args: {
     )
   }
   if (agent) {
-    args.runtime.validateOrchestrationAgentLauncher(agent)
+    args.runtime.parts.workers.validateOrchestrationAgentLauncher(agent)
     const launch = resolveWorkerLaunchPreferences({
       agent,
       openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,

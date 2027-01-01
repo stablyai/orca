@@ -26,7 +26,7 @@ import {
   type StoredPartRow,
   type StoredProfileStateDomainParts
 } from './profile-state-document-parts-storage'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** A split domain as the writer last committed it: the tree to patch and the rows it is stored as. */
 export type CommittedPartsTree = {
@@ -70,11 +70,6 @@ function hashPathParts(parts: Iterable<ProfileStateDocumentPathPart>): string {
   const hash = createHash('sha256')
   emitProfileStateDomainPayload(parts, (piece) => hash.update(piece, 'utf8'))
   return hash.digest('hex')
-}
-
-/** sha256 of the document the tree stores, streamed so the whole text is never built. */
-export function hashPartsTree(root: PartsNode): string {
-  return hashPathParts(partsTreeParts(root))
 }
 
 /** The tree for parts this writer just stored whole, so the next patch needs no read. */

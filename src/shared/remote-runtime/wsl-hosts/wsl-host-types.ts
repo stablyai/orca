@@ -1,4 +1,11 @@
 /** Desktop-only WSL host IPC; never part of the wire protocol. */
+import type {
+  WslHostFailedStep,
+  WslHostFailureReason,
+  WslSharedServerKind,
+  WslHostHang,
+  WslHostWslError
+} from './wsl-host-failure-reason'
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
 import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
 
@@ -44,6 +51,10 @@ export type WslHostStatus = {
   environmentId: string
   distro: string
   state: WslHostConnectionState
+  /** A person's request is starting the stopped distro; absent when nobody asked, and from older mains. */
+  startingForUser?: true
+  /** The last start a person asked for failed; stays through later states until the next one, or Ready. */
+  startFailedForUser?: true
   /** Why it failed or is unverifiable, in the main process's words. */
   detail: string | null
   /** `detail`'s WSL_HOST_STATUS_DETAIL_COPY code; absent when `detail` is verbatim diagnostic text. */
@@ -161,6 +172,15 @@ export type WslHostAddResult =
       /** `message`'s WSL_HOST_ADD_REFUSAL_COPY code; absent when `message` is verbatim error text. */
       errorCode?: string
       errorParams?: WslHostCopyParams
+      /** Why the connect failed, for telemetry. */
+      failureReason?: WslHostFailureReason
+      failedStep?: WslHostFailedStep
+      hang?: WslHostHang
+      wslError?: WslHostWslError
+      /** Only with `ssh-managed`, for telemetry. */
+      sharedServer?: WslSharedServerKind
+      /** The full error behind a coded `message`, for Details and Copy. */
+      failureDetail?: string
       /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */
       leftoverServerFiles?: boolean
     }
