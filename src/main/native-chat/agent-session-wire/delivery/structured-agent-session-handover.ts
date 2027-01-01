@@ -15,8 +15,10 @@ import {
 import {
   liveInputNotDelivered,
   MAX_INPUT_PREPARATION_PASSES,
-  refuseLiveInput
+  refuseLiveInput,
+  type HandoverRelease
 } from '../providers/structured-agent-session-dispatch-input'
+import { opensUnwatchedTurn } from './structured-agent-session-unwatched-turn'
 import {
   hasInputOffer,
   StructuredAgentSessionInputNotAdmitted
@@ -60,7 +62,7 @@ export type StructuredAgentSessionPendingHandover = {
  * prepared leaves it provably unwritten, one after the claim leaves it uncertain. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
-  submission: AgentJournalSubmission & { liveTurnId?: string },
+  submission: AgentJournalSubmission & HandoverRelease,
   stillCurrent: () => boolean,
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
@@ -84,6 +86,7 @@ export async function beginSubmissionHandover(
     )
     return null
   }
+  const unwatched = await opensUnwatchedTurn(ctx.journal, submission, body)
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
   // Quit closes only handovers already registered; nothing may await between this check and that.
@@ -297,7 +300,7 @@ export async function beginSubmissionHandover(
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
-                      submission,
+                      { ...submission, ...(unwatched ? { unwatched: true as const } : {}) },
                       outgoing(),
                       body,
                       requestedAt!,

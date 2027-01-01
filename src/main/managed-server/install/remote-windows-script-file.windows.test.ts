@@ -15,8 +15,8 @@ import { powerShellScriptFileCommand } from '../../ssh/remote-exec/ssh-remote-po
 import {
   windowsInstallLockStaleProbeCommand,
   windowsStealInstallLockScript
-} from './remote-install-lock-commands'
-import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
+} from './install-lock/remote-install-lock-commands'
+import { withRuntimeStoreLock } from './node-runtime/remote-node-runtime-store-lock'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
