@@ -1,3 +1,6 @@
+import { resolveOrchestrationParty } from '../../orchestration/addressing/orchestration-party'
+import { roleMailboxesOf } from '../../orchestration/addressing/role-mailbox-reader'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { orchestrationDbClassLoading } from '../../orchestration/db/orchestration-db-class'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
@@ -54,18 +57,14 @@ import type { RpcContext } from '../core'
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 type Request = Extract<ChatMoveCheckParams, { installationId: string }>
 
-export function hasUnreadMoveMail(ctx: RpcContext, sessionId: string) {
-  const root = createChatOrcaSessionIdResolver()(sessionId)
-  return ctx.runtime.parts.orchestration
-    .getOrchestrationDb()
-    .inbox.hasUnreadMessages(`orca_session_id:${root}`)
+export function chatMoveMailCheck(db: OrchestrationDb, root: string) {
+  const party = resolveOrchestrationParty(`orca_session_id:${root}`, db)
+  return () =>
+    [party.address, ...roleMailboxesOf(db, party)].some((box) => db.inbox.hasUnreadMessages(box))
 }
 
 export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: string) {
-  const loading = orchestrationDbClassLoading()
-  if (loading) {
-    await loading
-  }
+  await orchestrationDbClassLoading()
   const record = host.deps.store.requireWritableRecord(sessionId)
   const { location, rewind, conversationCommand } = record
   const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
@@ -82,7 +81,7 @@ export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: stri
   if (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) {
     return 'no-remote'
   }
-  if (hasUnreadMoveMail(ctx, sessionId)) {
+  if (chatMoveMailCheck(db, root)()) {
     return 'mail'
   }
   if (chatWorkerDispatches(sessionId, db).length) {

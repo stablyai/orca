@@ -1,12 +1,21 @@
 // A group post's chat attachments, admitted on the group's host as chat and item comments admit
 // theirs: images live in this host's attachment store under chat's limits, and every referenced
 // upload is claimed for each current room member so it outlives individual turns and sweeps with the room.
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { botFailure, BotFailureError, type BotFailure } from '#shared/bots/core/bot-failure-copy'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroupMessage, BotGroupMessageImage } from '#shared/bots/groups/bot-group'
 import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { agentSessionAttachmentReferences } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import type { AgentSessionAttachmentClaimer } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import {
+  agentSessionAttachmentReferences,
+  isAgentSessionAttachmentPartFile
+} from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
+import {
+  getAgentSessionAttachmentStore,
+  type AgentSessionAttachmentClaimer
+} from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { storeUploadIds } from './bot-group-store-path-mask'
 import {
   admitStoredAttachmentImages,
   claimAttachmentBody,
@@ -21,7 +30,7 @@ const GROUP_IMAGE_LABELS = {
   notStored: 'groupImageNotStored'
 } as const
 
-export type BotGroupAttachmentDeps = {
+type BotGroupAttachmentDeps = {
   store: BotAttachmentStore | null
   /** This host's own window sent: a dropped on-disk image is copied in; paired clients name store paths only. */
   local: boolean
@@ -74,6 +83,34 @@ export async function admitBotGroupMessageAttachments(
     refused
   })
   return images
+}
+
+/** The files this host's store holds for the uploads `text` names. The store opens with the chat
+ *  host, which `ensureHost` starts only when there is an upload to look up. */
+export async function knownAttachmentPaths(
+  text: string,
+  ensureHost: () => Promise<unknown>
+): Promise<string[]> {
+  const uploadIds = storeUploadIds(text)
+  if (uploadIds.size === 0) {
+    return []
+  }
+  if (!getAgentSessionAttachmentStore()) {
+    await ensureHost().catch(() => undefined)
+  }
+  const root = getAgentSessionAttachmentStore()?.rootDir
+  if (!root) {
+    return []
+  }
+  const paths = await Promise.all(
+    Array.from(uploadIds, async (uploadId) => {
+      const names = await readdir(join(root, uploadId)).catch(() => [])
+      return names
+        .filter((name) => !isAgentSessionAttachmentPartFile(name))
+        .map((name) => join(root, uploadId, name))
+    })
+  )
+  return paths.flat()
 }
 
 /** One-line summary for thread titles and sidebar previews, handling image-only posts. */

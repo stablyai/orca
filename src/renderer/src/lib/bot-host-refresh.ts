@@ -131,6 +131,8 @@ async function readBotHost(
       {
         threadReplies: result.threadReplies === true,
         webhooks: result.webhooks,
+        // The host says `teams` once its Orca Cloud answered; before that, a missing `teamsEvents` says nothing.
+        ...(typeof result.teams === 'boolean' ? { teamsEvents: result.teamsEvents === true } : {}),
         waits: result.waits,
         pairedServerAskBotIds: Array.isArray(result.pairedServerAskBotIds)
           ? result.pairedServerAskBotIds.filter((id): id is string => typeof id === 'string')

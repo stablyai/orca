@@ -19,6 +19,7 @@ import {
 } from './schemas/telemetry-agent-dashboard-event-schemas'
 import {
   agentErrorSchema,
+  terminalAccountRefusedSchema,
   agentPromptSentSchema,
   agentStartedSchema,
   terminalAgentWakeOutcomeSchema,
@@ -53,7 +54,9 @@ import {
   codexServerLaunchedSchema,
   codexServerStartedSchema,
   codexSharedServerProblemSchema,
-  rustNativeDaemonLaunchSchema
+  rustNativeDaemonLaunchSchema,
+  slowProcessStartSchema,
+  appImageCopyMissingSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
@@ -134,12 +137,16 @@ import {
 } from './schemas/telemetry-protected-milestone-schemas'
 import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-event-schemas'
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
-import { wslUsageSnapshotSchema } from './schemas/telemetry-wsl-usage-event-schemas'
+import {
+  wslAccountDeliverySchema,
+  wslUsageSnapshotSchema
+} from './schemas/telemetry-wsl-usage-event-schemas'
 import {
   sidebarChoiceSnapshotSchema,
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { paneHeaderEventSchemas } from './schemas/telemetry-pane-header-event-schemas'
 import * as appRailSchemas from './schemas/telemetry-app-rail-event-schemas'
 import * as sshHostServer from './schemas/telemetry-ssh-host-server-event-schemas'
 import { remoteOutcomesEventSchemas } from './schemas/telemetry-remote-outcomes-event-schemas'
@@ -150,6 +157,8 @@ import {
 } from './schemas/telemetry-wsl-move-event-schemas'
 import { agentHookEventSchemas as agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
 import { orchestrationOutcomeEventSchemas } from './schemas/telemetry-orchestration-outcome-event-schemas'
+import { pullRequestSidebarEventSchemas } from './schemas/telemetry-pull-request-sidebar-event-schemas'
+import { usageDailySchema } from './schemas/telemetry-usage-daily-event-schema'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -182,12 +191,15 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  terminal_account_refused: terminalAccountRefusedSchema,
   terminal_agent_wake_outcome: terminalAgentWakeOutcomeSchema,
   ...agentHookEventSchemas,
   ...agentHookControlsEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  slow_process_start: slowProcessStartSchema,
+  appimage_copy_missing: appImageCopyMissingSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
@@ -217,6 +229,7 @@ export const eventSchemas = {
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  ...paneHeaderEventSchemas,
   bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
@@ -289,6 +302,7 @@ export const eventSchemas = {
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_hook_install: wslHookInstallSchema,
+  wsl_account_delivery: wslAccountDeliverySchema,
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
@@ -309,5 +323,7 @@ export const eventSchemas = {
   ...botOutcomeEventSchemas,
   ...browserExtensionsEventSchemas,
   ...agentHookLifecycleEventSchemas,
-  ...orchestrationOutcomeEventSchemas
+  ...orchestrationOutcomeEventSchemas,
+  usage_daily: usageDailySchema,
+  ...pullRequestSidebarEventSchemas
 } as const

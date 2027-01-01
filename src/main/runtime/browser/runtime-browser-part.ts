@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import { randomUUID } from 'node:crypto'
 import type {
   ClientHostedBrowserRow,
@@ -26,6 +27,7 @@ import { HeldPageStarts } from '../session-tabs/person/teammate-workspace-surfac
 import type { MobileBrowserTabOwnership } from '../session-tabs/restoration/mobile-browser-tab-ownership'
 import { emptyMobileSessionTabsSnapshot } from '../session-tabs/publication/empty-session-tabs-frame'
 import { resolveBrowserTargetOwnerWindowKey } from '../window-ownership/browser-target-window-owner'
+import { AgentOwnTabs } from './agent-tabs/agent-own-tabs'
 import { createBrowserCommandControls } from './browser-command-controls'
 import { createBrowserRowControls } from './browser-row-controls'
 import type { BrowserRpcRouting } from './client-pages/browser-rpc-routing'
@@ -50,6 +52,7 @@ const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
 
 export class RuntimeBrowserPart implements RuntimeBrowser {
   readonly heldPageStarts = new HeldPageStarts()
+  readonly agentOwnTabs = new AgentOwnTabs()
   readonly browserHostBindings = new RuntimeBrowserHostBindings()
   readonly hostLeases: BrowserHostLeaseRegistry
   readonly serveBrowserTabs: ServeBrowserTabs
@@ -92,6 +95,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     this.browserRpcRouting = commands.browserRpcRouting
 
     const rows = createBrowserRowControls(deps, {
+      getRowBridge: () => this.agentBrowserBridge,
       browserHostBindings: this.browserHostBindings,
       hostLeases: this.hostLeases,
       serveBrowserTabs: this.serveBrowserTabs,
@@ -109,8 +113,10 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     this.mobileBrowserTabClose = rows.mobileBrowserTabClose
   }
 
-  get agentBrowserBridge(): AgentBrowserBridge | null {
-    return this.browserHostBindings.agentBridge
+  private desktopRows: RuntimeBrowser['agentBrowserBridge'] = null
+
+  get agentBrowserBridge(): RuntimeBrowser['agentBrowserBridge'] {
+    return this.browserHostBindings.agentBridge ?? this.desktopRows
   }
 
   get offscreenBrowserBackend(): BrowserBackend | null {
@@ -166,9 +172,13 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   }
 
   // Why: browser profiles change in main's session registry, outside runtime methods.
-  notifyBrowserProfilesChanged(): void {
+  notifyBrowserProfilesChanged(change?: BrowserSessionProfileChange): void {
     this.deps.window.notifier?.browserProfilesChanged()
-    this.deps.events.emitClientEvent({ type: 'browserProfilesChanged' })
+    this.notifyBrowserProfileClients(change)
+  }
+
+  notifyBrowserProfileClients(change?: BrowserSessionProfileChange): void {
+    this.deps.events.emitClientEvent({ type: 'browserProfilesChanged', ...change })
   }
 
   browserTabCreate(
@@ -271,7 +281,11 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   }
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
-  setBrowserTabLiveRowReader(reader: RuntimeBrowser['readBrowserTabLiveRow']): void {
+  setBrowserTabLiveRowReader(
+    reader: RuntimeBrowser['readBrowserTabLiveRow'],
+    desktopRows: RuntimeBrowser['agentBrowserBridge'] = null
+  ): void {
+    this.desktopRows = desktopRows
     this.readBrowserTabLiveRow = reader
   }
 

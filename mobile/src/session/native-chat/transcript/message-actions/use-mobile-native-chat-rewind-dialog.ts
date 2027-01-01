@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type {
   AgentSessionRewindConfirmAnswer,
   AgentSessionRewindSurface
-} from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 
 export type MobileNativeChatRewindDialogState =
   | { kind: 'confirm' }

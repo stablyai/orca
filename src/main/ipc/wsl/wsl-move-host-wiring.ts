@@ -5,7 +5,7 @@ import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-en
 import { findWslHostDeployment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { orcadMigrationDestinationFor } from '../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { ensureWslMoveDestinationBrowserLogins } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
-import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
+import type { WslMoveBrowserCookieCopyDependencies } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import type { WslMoveHost } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { commitRemoteOrcadMigrationCatalog } from '../../managed-server/migration/catalog/orcad-migration-catalog-client'
 import { listRemoteOrcadRepositories } from '../../managed-server/migration/linking/orcad-server-repositories'
@@ -24,20 +24,19 @@ import { wslMoveHostHolding } from './wsl-move-host-holding'
 export async function connectWslMoveHost(
   userDataPath: string,
   distro: string,
-  mode: WslMoveHostConnectMode
+  mode: WslMoveHostConnectMode,
+  browser: Pick<WslMoveBrowserCookieCopyDependencies, 'orcaProfileId' | 'resolveHostStorage'>
 ): Promise<WslMoveHost | 'no-answer' | null> {
   const service = getWslHostService()
   const environmentId = defaultWslOrcadEnvironmentId(distro)
   if (!service || !(await connectWslMoveHostService(service, userDataPath, distro, mode))) {
     return null
   }
-  const { activeBrowserRoutePartitionOrcaProfileId, wslHostBrowserRouteStorage } =
-    await loadBrowserHub()
   const { environment: saved, notCarried } = await ensureWslMoveDestinationBrowserLogins({
     resolveEnvironment: async () => await resolveEnvironment(userDataPath, environmentId),
     resaveConnection: () => service.resaveConnection(environmentId),
-    orcaProfileId: activeBrowserRoutePartitionOrcaProfileId,
-    resolveHostStorage: wslHostBrowserRouteStorage
+    orcaProfileId: browser.orcaProfileId,
+    resolveHostStorage: browser.resolveHostStorage
   })
   const status = await getRuntimeEnvironmentStatus(userDataPath, environmentId)
   if (!status.ok) {

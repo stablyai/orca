@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   customAcpAgentIdFromName,
@@ -8,20 +8,16 @@ import {
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { Button } from '../../ui/button'
 import { Collapse } from '../../ui/collapse'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import { DialogCancel, DialogError } from '../../ui/dialog-parts'
-import { Input } from '../../ui/input'
-import { Label } from '../../ui/label'
-import { Textarea } from '../../ui/textarea'
+import { DialogError } from '../../ui/dialog-parts'
+import { useMcpHostPlatform } from '../mcp-servers/mcp-server-agents'
 import {
   hasCustomAcpAdvancedFields,
   initialCustomAcpAgentFormState,
@@ -31,6 +27,12 @@ import {
 
 import { CustomAcpAdvancedFields } from './CustomAcpAdvancedFields'
 import { CustomAcpProbeSection } from './CustomAcpProbeSection'
+import {
+  CustomAgentCoreFields,
+  CustomAgentDirtyContext,
+  CustomAgentFormFooter
+} from './CustomAgentFormParts'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type CustomAcpAgentDialogProps = {
   open: boolean
@@ -41,7 +43,7 @@ type CustomAcpAgentDialogProps = {
   onSave: (agent: CustomAcpAgentConfig) => Promise<void> | void
 }
 
-export type CustomAcpAgentFormProps = {
+type CustomAcpAgentFormProps = {
   initial?: CustomAcpAgentConfig | null
   existingIds: readonly string[]
   target?: RuntimeClientTarget
@@ -60,160 +62,6 @@ function appendMissingEnvVars(envText: string, names: readonly string[]): string
   return envText.trim() ? `${envText.trimEnd()}\n${additions.join('\n')}` : additions.join('\n')
 }
 
-function CustomAgentFormFooter({
-  saving,
-  isEditing,
-  onCancel
-}: {
-  saving: boolean
-  isEditing: boolean
-  onCancel?: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="border-t border-border/70 pt-4">
-      <DialogFooter>
-        {onCancel ? (
-          <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onCancel}>
-            {t('auto.components.ui.dialog-parts.cancel', 'Cancel')}
-          </Button>
-        ) : (
-          <DialogCancel disabled={saving} />
-        )}
-        <Button type="submit" size="sm" disabled={saving}>
-          {isEditing
-            ? t('settings.chat.customAcp.saveChanges', 'Save changes')
-            : t('settings.chat.customAcp.addButton', 'Add agent')}
-        </Button>
-      </DialogFooter>
-    </div>
-  )
-}
-
-function CustomAcpCoreFields({
-  baseId,
-  isEditing,
-  derivedId,
-  form,
-  setForm
-}: {
-  baseId: string
-  isEditing: boolean
-  derivedId: string
-  form: CustomAcpAgentFormState
-  setForm: React.Dispatch<React.SetStateAction<CustomAcpAgentFormState>>
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <>
-      <section className="space-y-3">
-        <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-          {t('settings.chat.customAcp.sectionIdentity', 'Identity')}
-        </h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-name`}>
-              {t('settings.chat.customAcp.nameLabel', 'Name')}
-            </Label>
-            <Input
-              id={`${baseId}-name`}
-              value={form.name}
-              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-              placeholder={t('settings.chat.customAcp.namePlaceholder', 'Mistral Vibe')}
-              autoFocus
-              autoComplete="off"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-id`}>{t('settings.chat.customAcp.idLabel', 'ID')}</Label>
-            <Input
-              id={`${baseId}-id`}
-              variant="code"
-              value={derivedId}
-              disabled={isEditing}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, id: event.target.value, idTouched: true }))
-              }
-              placeholder={t('settings.chat.customAcp.idPlaceholder', 'mistral-vibe-acp')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-          {t('settings.chat.customAcp.sectionLaunch', 'Launch')}
-        </h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-command`}>
-              {t('settings.chat.customAcp.commandLabel', 'Command')}
-            </Label>
-            <Input
-              id={`${baseId}-command`}
-              variant="code"
-              value={form.command}
-              onChange={(event) => setForm((prev) => ({ ...prev, command: event.target.value }))}
-              placeholder={t('settings.chat.customAcp.commandPlaceholder', 'vibe-acp')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-args`}>
-              {t('settings.chat.customAcp.argsLabel', 'Arguments')}
-            </Label>
-            <Input
-              id={`${baseId}-args`}
-              variant="code"
-              value={form.argsText}
-              onChange={(event) => setForm((prev) => ({ ...prev, argsText: event.target.value }))}
-              placeholder={t('settings.chat.customAcp.argsPlaceholder', 'acp')}
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor={`${baseId}-env`}>
-            {t('settings.chat.customAcp.envLabel', 'Environment variables (optional)')}
-          </Label>
-          <Textarea
-            id={`${baseId}-env`}
-            variant="code"
-            value={form.envText}
-            onChange={(event) => setForm((prev) => ({ ...prev, envText: event.target.value }))}
-            placeholder={t(
-              'settings.chat.customAcp.envPlaceholder',
-              'MISTRAL_API_KEY=...\nLOG_LEVEL=info'
-            )}
-            rows={2}
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'settings.chat.customAcp.envHelp',
-              'One KEY=value pair per line, passed to the agent process.'
-            )}
-          </p>
-        </div>
-      </section>
-    </>
-  )
-}
-
 export function CustomAcpAgentForm({
   initial,
   existingIds,
@@ -224,6 +72,7 @@ export function CustomAcpAgentForm({
   embedded = false
 }: CustomAcpAgentFormProps): React.JSX.Element {
   const t = useTranslate()
+  const platform = useMcpHostPlatform(target ?? { kind: 'local' })
   const baseId = useId()
   const isEditing = Boolean(initial)
   const [form, setForm] = useState<CustomAcpAgentFormState>(() =>
@@ -233,13 +82,21 @@ export function CustomAcpAgentForm({
   const [error, setError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomAcpAdvancedFields(initial))
   const mountedRef = useRef(true)
+  const [initialForm] = useState(() => initialCustomAcpAgentFormState(initial))
+  const onDirtyChange = useContext(CustomAgentDirtyContext)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      onDirtyChange?.(false)
     }
-  }, [])
+  }, [onDirtyChange])
+  useEffect(() => {
+    const current = { ...form, idTouched: false }
+    const baseline = { ...initialForm, idTouched: false }
+    onDirtyChange?.(JSON.stringify(current) !== JSON.stringify(baseline))
+  }, [form, initialForm, onDirtyChange])
 
   const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
   const derivedId =
@@ -254,7 +111,7 @@ export function CustomAcpAgentForm({
     if (saving) {
       return
     }
-    const result = parseCustomAcpAgentForm(form, derivedId, otherIds, t, initial)
+    const result = parseCustomAcpAgentForm(form, derivedId, otherIds, t, platform, initial)
     if (!result.ok) {
       setError(result.error)
       return
@@ -304,12 +161,19 @@ export function CustomAcpAgentForm({
       ) : null}
 
       <div className="space-y-5">
-        <CustomAcpCoreFields
+        <CustomAgentCoreFields
           baseId={baseId}
           isEditing={isEditing}
           derivedId={derivedId}
           form={form}
           setForm={setForm}
+          placeholders={{
+            name: t('settings.chat.customAcp.namePlaceholder', 'Mistral Vibe'),
+            id: t('settings.chat.customAcp.idPlaceholder', 'mistral-vibe-acp'),
+            command: t('settings.chat.customAcp.commandPlaceholder', 'vibe-acp'),
+            args: t('settings.chat.customAcp.argsPlaceholder', 'acp'),
+            env: t('settings.chat.customAcp.envPlaceholder', 'MISTRAL_API_KEY=...\nLOG_LEVEL=info')
+          }}
         />
 
         {target ? (
@@ -377,18 +241,29 @@ export function CustomAcpAgentDialog({
   target,
   onSave
 }: CustomAcpAgentDialogProps): React.JSX.Element {
+  const [dirty, setDirty] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        <DialogContent surface="security" scrollable className="sm:max-w-lg">
-          <CustomAcpAgentForm
-            key={initial?.id ?? 'new'}
-            initial={initial}
-            existingIds={existingIds}
-            target={target}
-            onSave={onSave}
-            onClose={() => onOpenChange(false)}
-          />
+        <DialogContent
+          surface="security"
+          scrollable
+          className="sm:max-w-lg"
+          onPointerDownOutside={guardOutsideDismiss}
+          onInteractOutside={guardOutsideDismiss}
+        >
+          <CustomAgentDirtyContext.Provider value={setDirty}>
+            <CustomAcpAgentForm
+              key={initial?.id ?? 'new'}
+              initial={initial}
+              existingIds={existingIds}
+              target={target}
+              onSave={onSave}
+              onClose={() => onOpenChange(false)}
+            />
+          </CustomAgentDirtyContext.Provider>
         </DialogContent>
       ) : null}
     </Dialog>

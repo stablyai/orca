@@ -16,7 +16,7 @@ import {
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs'
-import type { PluginGitSourceResolution } from '../../../../../shared/plugins/installation/plugin-git-resolution'
+import type { PluginGitSourceResolution } from '#shared/plugins/installation/plugin-git-resolution'
 import { parsePluginInstallSource } from '../presentation/plugin-install-source'
 import { pluginInstallErrorMessage } from '../presentation/plugin-error-presentation'
 import {
@@ -264,7 +264,7 @@ export function PluginInstallDialog({
             >
               {t('auto.components.settings.PluginInstallDialog.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" size="sm" className="w-31" disabled={busy !== null}>
+            <Button type="submit" size="sm" className="min-w-31" disabled={busy !== null}>
               {busy ? <Loader2 className="animate-spin" /> : null}
               {submitLabel(busy, awaitingGitResolution, t)}
             </Button>

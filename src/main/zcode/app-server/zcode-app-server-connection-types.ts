@@ -1,7 +1,4 @@
-import type {
-  ProviderProcessCloseOptions,
-  ProviderProcessCloseResult
-} from '../../provider-process/provider-process-close'
+import type { ProviderProcessCloseOptions } from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 
 export type ZcodeAppServerLaunch = ProviderProcessLaunch
@@ -40,7 +37,6 @@ export type ZcodeAppServerHandlers = {
 
 export type ZcodeAppServerConnection = {
   readonly pid: number | undefined
-  readonly closeResult?: ProviderProcessCloseResult | null
   readonly closed: boolean
   readonly spawned: Promise<void>
   readonly stderrTail: () => string
@@ -52,6 +48,8 @@ export type ZcodeAppServerConnection = {
   notify: (method: string, params?: unknown) => void
   respond: (id: number | string, result: unknown) => void
   respondWithError: (id: number | string, code: number, message: string, data?: unknown) => void
+  pauseReading: () => void
+  resumeReading: () => void
   close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
   forceClose: () => Promise<boolean>
 }

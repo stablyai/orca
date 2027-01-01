@@ -13,10 +13,12 @@ import {
   createLoadingBranchCompareSummary,
   getKnownGitHead
 } from './branch-compare-state'
+import { branchLineTotalAfterStatus } from './branch-line-total'
+import { conflictsAfterStatus } from './git-status-conflicts'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { notifyUnchangedGitStatus } from './unchanged-git-status-listeners'
-import { LEGACY_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import { LEGACY_GIT_STATUS_LIMIT } from '#shared/git/status/git-status-limit'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitStatusActions(
@@ -66,7 +68,6 @@ export function createGitStatusActions(
           }
         }
       }),
-    // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
     setGitStatus: (worktreeId, status, ownerHostId = null) => {
       const { readError } = status
       if (readError !== undefined) {
@@ -91,60 +92,16 @@ export function createGitStatusActions(
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
         const prevEntries = s.gitStatusByWorktree[worktreeId] ?? []
         const prevOperation = s.gitConflictOperationByWorktree[worktreeId] ?? 'unknown'
-        const currentTracked = { ...s.trackedConflictPathsByWorktree[worktreeId] }
-        // Why: main process doesn't set conflictStatusSource; stamp 'git' here for live u-records ('session' is stamped below for Resolved-locally).
-        const normalizedEntries = status.entries.map((entry) =>
-          entry.conflictStatus === 'unresolved'
-            ? { ...entry, conflictStatusSource: 'git' as const }
-            : entry
-        )
-        const unresolvedEntries = normalizedEntries.filter(
-          (entry) => entry.conflictStatus === 'unresolved' && entry.conflictKind
-        )
-        const unresolvedByPath = new Map(unresolvedEntries.map((entry) => [entry.path, entry]))
         const statusIsComplete = status.didHitLimit !== true
-        // Why: a capped snapshot cannot prove that an omitted conflict operation ended.
-        const nextOperation =
-          !statusIsComplete && status.conflictOperation === 'unknown'
-            ? prevOperation
-            : status.conflictOperation
-
-        // Unknown operation with zero conflicts can mean abort; clear tracking instead of calling every path Resolved locally.
-        if (
-          statusIsComplete &&
-          nextOperation === 'unknown' &&
-          prevOperation !== 'unknown' &&
-          unresolvedByPath.size === 0
-        ) {
-          for (const path of Object.keys(currentTracked)) {
-            delete currentTracked[path]
-          }
-        }
-
-        const nextEntries = normalizedEntries.map((entry) => {
-          if (entry.conflictStatus === 'unresolved') {
-            return entry
-          }
-          const trackedConflictKind = currentTracked[entry.path]
-          if (!trackedConflictKind) {
-            return entry
-          }
-          return {
-            ...entry,
-            conflictKind: trackedConflictKind,
-            conflictStatus: 'resolved_locally' as const,
-            conflictStatusSource: 'session' as const
-          }
-        })
-
-        if (statusIsComplete) {
-          const visiblePaths = new Set(nextEntries.map((entry) => entry.path))
-          for (const path of Object.keys(currentTracked)) {
-            if (!visiblePaths.has(path) && !unresolvedByPath.has(path)) {
-              delete currentTracked[path]
-            }
-          }
-        }
+        const {
+          entries: nextEntries,
+          operation: nextOperation,
+          tracked: nextTracked
+        } = conflictsAfterStatus(
+          status,
+          prevOperation,
+          s.trackedConflictPathsByWorktree[worktreeId]
+        )
 
         const nextOpenFiles = reconcileOpenFilesForStatus(
           s.openFiles,
@@ -156,7 +113,7 @@ export function createGitStatusActions(
         const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
         const trackedUnchanged = areTrackedConflictMapsEqual(
           s.trackedConflictPathsByWorktree[worktreeId] ?? {},
-          currentTracked
+          nextTracked
         )
         const openFilesUnchanged = nextOpenFiles === s.openFiles
         const operationUnchanged = prevOperation === nextOperation
@@ -176,29 +133,8 @@ export function createGitStatusActions(
         const hugeUnchanged = (prevHuge?.limit ?? null) === (nextHuge?.limit ?? null)
 
         const prevBranchLineTotal = s.gitBranchLineTotalByWorktree[worktreeId] ?? null
-        // Omission preserves deferred totals; explicit unavailability clears only its own fork point.
-        const totalUnavailable =
-          status.branchLineTotalUnavailable !== undefined &&
-          status.branchLineTotalUnavailable === prevBranchLineTotal?.mergeBase
-        const nextBranchLineTotal =
-          status.didHitLimit || totalUnavailable
-            ? null
-            : (status.branchLineTotal ?? prevBranchLineTotal)
-        const branchLineTotalUnchanged =
-          prevBranchLineTotal === nextBranchLineTotal ||
-          (prevBranchLineTotal !== null &&
-            nextBranchLineTotal !== null &&
-            prevBranchLineTotal.added === nextBranchLineTotal.added &&
-            prevBranchLineTotal.removed === nextBranchLineTotal.removed &&
-            prevBranchLineTotal.mergeBase === nextBranchLineTotal.mergeBase &&
-            (prevBranchLineTotal.test?.added ?? null) ===
-              (nextBranchLineTotal.test?.added ?? null) &&
-            (prevBranchLineTotal.test?.removed ?? null) ===
-              (nextBranchLineTotal.test?.removed ?? null) &&
-            (prevBranchLineTotal.generated?.added ?? null) ===
-              (nextBranchLineTotal.generated?.added ?? null) &&
-            (prevBranchLineTotal.generated?.removed ?? null) ===
-              (nextBranchLineTotal.generated?.removed ?? null))
+        const nextBranchLineTotal = branchLineTotalAfterStatus(prevBranchLineTotal, status)
+        const branchLineTotalUnchanged = prevBranchLineTotal === nextBranchLineTotal
 
         const readErrorUnchanged = !Object.hasOwn(s.gitStatusReadErrorByWorktree, worktreeId)
 
@@ -290,9 +226,9 @@ export function createGitStatusActions(
             : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation },
           trackedConflictPathsByWorktree: trackedUnchanged
             ? s.trackedConflictPathsByWorktree
-            : Object.keys(currentTracked).length === 0
+            : Object.keys(nextTracked).length === 0
               ? omitKey(s.trackedConflictPathsByWorktree, worktreeId)
-              : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
+              : { ...s.trackedConflictPathsByWorktree, [worktreeId]: nextTracked },
           gitBranchCompareSummaryByWorktree: nextBranchCompareSummaries,
           gitBranchChangesByWorktree: nextBranchChanges
         }

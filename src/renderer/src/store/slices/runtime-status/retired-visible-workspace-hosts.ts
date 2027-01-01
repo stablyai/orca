@@ -12,7 +12,7 @@ import {
 
 /** A saved host list without removed hosts; undefined when it names none. Left with no host, it
  *  falls back to all hosts (null), never to none. */
-export function visibleHostIdsWithoutRemoved(
+function visibleHostIdsWithoutRemoved(
   visible: VisibleWorkspaceHostIds,
   removedEnvironmentIds: ReadonlySet<string>
 ): VisibleWorkspaceHostIds | undefined {
@@ -26,7 +26,7 @@ export function visibleHostIdsWithoutRemoved(
 /** The Agents and Bots views' saved host filters, pruned the same way through their own setters
  *  (which persist them). A pruned Bots filter naming no host its menu lists falls back to All hosts;
  *  Agents keeps Local, a real choice there. */
-export function pruneAgentsAndBotsHostFilters(
+function pruneAgentsAndBotsHostFilters(
   state: Partial<
     Pick<
       AppState,
@@ -57,7 +57,7 @@ type HostFilterState = Pick<AppState, 'visibleWorkspaceHostIds' | 'workspaceHost
 
 /** The host filter without retired hosts (a retired machine's relayed WSL hosts included); null
  *  when it names none of them. A filter left with no host falls back to All hosts, never to none. */
-export function hostFilterWithoutRetiredHosts(
+function hostFilterWithoutRetiredHosts(
   // Partial: a store built from fewer slices (a test's) holds no host filter.
   state: Partial<HostFilterState>,
   retiredEnvironmentIds: ReadonlySet<string>

@@ -12,9 +12,9 @@ import { BrowserPickerFrameDom } from '#shared/browser/element-grab/browser-pick
 const HOST_ID = '__orca-grab-host'
 
 /** The page world's description of a picked element's target, as the overlay script built it. */
-export type PageTargetDescription = Record<string, unknown>
+type PageTargetDescription = Record<string, unknown>
 
-export type PickedSnapshot = {
+type PickedSnapshot = {
   x: number
   y: number
   width: number
@@ -28,7 +28,7 @@ export type PickedSnapshot = {
  * picked one, whether it is still attached, or whether the picker's overlay is really gone.
  */
 /** `host` is the one overlay host the arm added; null when it added none or more than one. */
-export type ArmObservation<T> =
+type ArmObservation<T> =
   | { ok: true; value: T; host: Element | null; added: Element[] }
   | { ok: false; added: Element[] }
 

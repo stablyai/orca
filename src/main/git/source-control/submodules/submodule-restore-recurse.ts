@@ -1,5 +1,5 @@
-import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
-import { isWorktreeUndiscardableGitlink } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { isWorktreeUndiscardableGitlink } from '#shared/source-control/listing/source-control-discard-all-sequence'
 
 import {
   type GitRuntimeOptions,

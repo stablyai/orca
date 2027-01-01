@@ -106,7 +106,7 @@ export function createLocalHookPaneRootResolver(
 }
 
 /** Binds a returned root to the relay link that asked; undefined once that link was replaced. */
-export type RelayPaneRootIssuer = (
+type RelayPaneRootIssuer = (
   paneKey: string,
   incarnation: string,
   isCurrent: () => boolean

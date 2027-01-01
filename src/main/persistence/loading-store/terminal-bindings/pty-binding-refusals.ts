@@ -13,7 +13,7 @@ export type PtyBindingSourceExpectation = {
   incarnationId?: string
 }
 
-export type PtyBindingRefusalRequest = {
+type PtyBindingRefusalRequest = {
   tabId: string
   leafId: string
   expectedBinding?: { ptyId: string; incarnationId?: string }

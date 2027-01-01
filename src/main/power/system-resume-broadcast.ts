@@ -7,7 +7,7 @@ import {
   publishSystemSuspend
 } from './system-power-lifecycle'
 
-export const SYSTEM_RESUMED_CHANNEL = 'system:resumed'
+const SYSTEM_RESUMED_CHANNEL = 'system:resumed'
 
 type ResumeEventSource = Pick<NodeJS.EventEmitter, 'on' | 'off'>
 

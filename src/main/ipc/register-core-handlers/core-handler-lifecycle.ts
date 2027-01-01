@@ -2,7 +2,7 @@ import type { OrcaAccountService } from '../../orca-profiles/orca-account-servic
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
-} from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'

@@ -1,7 +1,6 @@
-import { chatMoveReason } from '../../native-chat/chat-move-reason'
+import { ChatMoveCut, chatMoveReason } from '../../native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { ChatMoveCut } from '../../agent-session/lifecycle/resume/agent-session-resume-marker'
 import { ChatMoveCheckParams, ChatMoveCommits } from './chat-move-check'
 import {
   ChatMoveCreateParams,
@@ -22,6 +21,7 @@ export type ChatMoveStartParams = z.infer<typeof ChatMoveStartParams>
 
 export const ChatMoveStep = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
+    ChatMovePackParams.extend({ action: z.literal('copy'), targetSessionId: z.uuid() }),
     ChatMovePackParams.extend({ action: z.literal('inspect'), installationId: z.uuid() }),
     ChatMoveIdentity.extend({
       action: z.literal('stop'),
@@ -48,6 +48,7 @@ const failure = lazyZodSchema(() => z.strictObject({ reason: chatMoveReason }))
 export const ChatMoveStepReply = lazyZodSchema(() =>
   z.union([
     failure,
+    z.strictObject({ copyId: z.string() }),
     z.strictObject({
       state: z.enum(['stopped', 'locked', 'released', 'moved', 'ended']),
       retryFailure: chatMoveReason.optional(),

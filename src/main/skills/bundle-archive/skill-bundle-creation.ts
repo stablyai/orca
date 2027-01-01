@@ -29,7 +29,7 @@ import { startSkillPhaseOperation } from '../observability/skill-operation-obser
 import { copyPath } from '#shared/copy-path'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
-export type SkillBundleSource = {
+type SkillBundleSource = {
   id?: string
   sourceDirectory: string
   executablePaths?: ReadonlySet<string>
@@ -43,7 +43,7 @@ export type CreatedSkillBundle = {
   compressedBytes: number
 }
 
-export type SkillBundleCreationDependencies = { afterSourcesObserved?: () => Promise<void> }
+type SkillBundleCreationDependencies = { afterSourcesObserved?: () => Promise<void> }
 
 const SOURCE_OBSERVATION_CONCURRENCY = 4
 

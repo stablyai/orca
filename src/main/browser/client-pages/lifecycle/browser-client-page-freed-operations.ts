@@ -149,7 +149,7 @@ export function commitFreedLivePage(input: {
   return true
 }
 
-export type FreedCommandSettlement =
+type FreedCommandSettlement =
   | { kind: 'handled' }
   | { kind: 'continue'; fallbackReopen?: () => void }
 

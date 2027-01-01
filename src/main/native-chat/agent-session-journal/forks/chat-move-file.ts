@@ -8,7 +8,7 @@ import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { JournalForkInstall, JournalForkStageBegin } from './journal-fork-stages'
 import type { MovedChatSource } from './chat-move-rows'
 
-export type MovedChat = Pick<MovedChatSource, 'file' | 'movedFrom'>
+export type MovedChat = Pick<MovedChatSource, 'file' | 'movedFrom' | 'localCopy'>
 
 const directory = (root: string) => join(root, 'chat-moves')
 export function chatMovePath(root: string, file: Pick<ChatMoveFile, 'id'>, side: 'in' | 'out') {
@@ -122,7 +122,16 @@ export async function packChat(
           const step = await copy.next()
           signal?.throwIfAborted()
           if (step.kind === 'complete') {
-            return { file: { id, ...step.file! }, installationId, ...copy.position! }
+            const { appendAssets } = await import('./chat-move-assets')
+            const file = await appendAssets(
+              database.stateDirectory,
+              sessionId,
+              path,
+              id,
+              step.file!.byteLength,
+              step.refs!
+            )
+            return { file: { id, ...file }, installationId, ...copy.position! }
           }
         }
       } finally {

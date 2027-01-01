@@ -2,8 +2,8 @@
  * Who gets the heads-up that a future update removes the old `\\wsl.localhost` bridge, and which
  * next step it offers. Pure: decided from state the window already holds.
  */
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import type {
   WslBridgeDistroProjects,
   WslBridgeMovePrompt,
@@ -12,7 +12,7 @@ import type {
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 
 /** `wsl1`: convert the distro first; `switch-off`: turn WSL hosts on; `declined`: Move…. */
-export type WslBridgeRemovalCohort = 'wsl1' | 'switch-off' | 'declined'
+type WslBridgeRemovalCohort = 'wsl1' | 'switch-off' | 'declined'
 
 export type WslBridgeRemovalNotice = {
   distro: string
@@ -48,10 +48,7 @@ export type WslBridgeRemovalNoticeInput = Pick<
 }
 
 /** Per cohort, so dismissing one card doesn't mute a different next step later. */
-export function wslBridgeRemovalNoticeKey(
-  distroKey: string,
-  cohort: WslBridgeRemovalCohort
-): string {
+function wslBridgeRemovalNoticeKey(distroKey: string, cohort: WslBridgeRemovalCohort): string {
   return `distro:${distroKey}:${cohort}`
 }
 
@@ -122,7 +119,7 @@ export function withWslBridgeRemovalDismissal(
   return current.includes(key) ? [...current] : [...current, key]
 }
 
-export type WslBridgeCard =
+type WslBridgeCard =
   | { kind: 'prompt'; prompt: WslBridgeMovePrompt }
   | { kind: 'notice'; notice: WslBridgeRemovalNotice }
 

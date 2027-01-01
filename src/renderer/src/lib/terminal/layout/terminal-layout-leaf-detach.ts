@@ -1,9 +1,9 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { removeLayoutLeaf } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { removeLayoutLeaf } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { normalizeTerminalLayoutSnapshot } from './terminal-layout-normalization'
 import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf'
 
-export type DetachedTerminalLayoutLeaf = {
+type DetachedTerminalLayoutLeaf = {
   sourceLayout: TerminalLayoutSnapshot
   detachedLayout: TerminalLayoutSnapshot
   ptyId: string | null

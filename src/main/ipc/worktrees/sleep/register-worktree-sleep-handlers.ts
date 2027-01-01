@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { WorkspaceSleepRequest } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepRequest } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import type { RestoredPane } from '../../../runtime/terminal/recovery/restored-pane-start'
 

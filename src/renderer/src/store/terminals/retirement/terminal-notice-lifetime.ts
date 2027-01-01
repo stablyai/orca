@@ -1,4 +1,4 @@
-export type TerminalNotice = 'claude-old-terminal' | 'codex-shared-server'
+type TerminalNotice = 'claude-old-terminal' | 'codex-shared-server'
 export type TerminalNoticeStart = {
   paneKey: string
   generation?: number

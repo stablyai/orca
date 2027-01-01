@@ -1,4 +1,5 @@
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { backgroundWaitReportDeps } from './worker-background-wait-rows'
 import {
   ChatWorkerUsageLimitStalls,
@@ -14,14 +15,36 @@ export function hostWorkerTurnStopDeps(
   WorkerTurnStopReportDeps,
   | 'chatWaitsOnBackground'
   | 'chatRunsInTurnBackgroundCommand'
+  | 'chatSleepingUntil'
   | 'backgroundStopRequestedSince'
   | 'usageLimitStall'
 > {
-  return { ...backgroundWaitReportDeps(), usageLimitStall: usageLimitStallTimers(deps) }
+  const background = backgroundWaitReportDeps()
+  const helperCommand = (id: string) =>
+    getStructuredAgentSessionHost()?.reads.helperBackgroundCommand(id)
+  return {
+    ...background,
+    chatRunsInTurnBackgroundCommand: (id) =>
+      background.chatRunsInTurnBackgroundCommand?.(id) === true ||
+      helperCommand(id)?.running === true,
+    chatSleepingUntil: (id) => {
+      const sleep = getStructuredAgentSessionHost()?.reads.sleepingUntil(id)
+      const commandEnd =
+        background.chatRunsInTurnBackgroundCommand?.(id) === true
+          ? undefined
+          : helperCommand(id)?.endedAt
+      return sleep === undefined
+        ? commandEnd
+        : commandEnd === undefined
+          ? sleep
+          : Math.max(sleep, commandEnd)
+    },
+    usageLimitStall: usageLimitStallTimers(deps)
+  }
 }
 
 /** This process's stall timers; `deps` is read once, at the first arm. */
-export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
+function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
   const startedAt = Date.now()
   let stalls: ChatWorkerUsageLimitStalls | undefined
   const get = () =>

@@ -1,6 +1,6 @@
 import type { CloseActiveTabPayload } from '../../api/window-ui/ui-command-event-api'
 
-export type AdmittedCloseActiveTabPayload =
+type AdmittedCloseActiveTabPayload =
   | { kind: 'legacy' }
   | { kind: 'source'; payload: CloseActiveTabPayload }
   | { kind: 'invalid' }
