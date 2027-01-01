@@ -46,6 +46,7 @@ export function botDepartures(
         // Deleted meanwhile, so it goes nowhere any more.
         saved.parts.bots.saveBotOfferRow('botDeparture', botId)
         await persistBotStore(saved)
+        deps().notifyBotsWritten(false)
         throw new Error('bot_move_changed')
       }
       const bot = row?.state === 'gone' ? listed : undefined
@@ -63,8 +64,9 @@ export function botDepartures(
         }
         throw error
       }
-      if (bot) {
-        deps().notifyBotsWritten(true)
+      if (bot || !row) {
+        // The connection to the cloud may have stayed only for this move.
+        deps().notifyBotsWritten(bot !== undefined)
       }
     })
 
@@ -104,6 +106,7 @@ export function botDepartures(
   const ask = ({ botId, moveId }: Move, step?: 'open' | 'cancel') =>
     inLane(botId, async (): Promise<Ended | 'open' | { refused: string } | null> => {
       let row = rowOf(botId)
+      const earlier = row
       if (row?.move.moveId !== moveId) {
         return 'here'
       }
@@ -122,12 +125,18 @@ export function botDepartures(
         await save(botId, row)
       }
       const { move } = row
-      const send = () => stepBotMove(cloud!, store(), move, step)
+      // Waiting for the connection takes a while, in which another account can sign in.
+      const send = async () =>
+        cloud?.signedInAccount() === account ? stepBotMove(cloud!, store(), move, step) : 'unsent'
       // The cloud knows only the bots that a hello listed. The connection then stays until the bot went or stays.
       const answer =
         cloud && account === row.account
           ? await (step === 'open' ? cloud.withConnection(send, { attended: true }) : send())
           : null
+      if (answer === 'unsent') {
+        await (earlier?.state === 'locked' && save(botId, earlier))
+        return null
+      }
       if (!answer || ('refused' in answer && answer.refused === 'unreachable')) {
         return null
       }

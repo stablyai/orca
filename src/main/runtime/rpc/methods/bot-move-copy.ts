@@ -30,6 +30,8 @@ import { requireInstalledStructuredHost } from './structured-sessions/creation/s
 
 /** By bot, the home this computer packed last. Lost by a restart, then the next copy is a whole one. */
 const lastHomes = new Map<string, PackedHome & { moveId: string; sessionIds: string[] }>()
+/** By bot, the packing that began last. An earlier one that hung may still end after it. */
+const packings = new Map<string, Promise<unknown>>()
 const lastHomeOf = ({ botId, moveId }: Pick<BotMoveIdentity, 'moveId' | 'botId'>) => {
   const last = lastHomes.get(botId)
   return last?.moveId === moveId ? last : undefined
@@ -61,10 +63,12 @@ export async function packBot(
       last?.copy === since ? last : undefined
     )
   )
+  packings.set(botId, packing)
   const { leftOut, packed, ...file } = await packing.catch(async (error: unknown) => {
     await discardChatFile(root, { id })
     throw error
   })
+  requireMove(packings.get(botId) === packing, 'changed')
   lastHomes.set(botId, { ...packed, moveId, copy, sessionIds })
   return { file: { id, ...file }, leftOut }
 }
