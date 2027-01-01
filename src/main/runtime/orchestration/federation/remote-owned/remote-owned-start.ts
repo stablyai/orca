@@ -112,6 +112,36 @@ function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }
 
+async function negotiateRemoteWorkerRole(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  server: OrchestrationWorkerServer,
+  params: WorkerStartInput,
+  existingTask: { kind: string | null } | undefined,
+  taskId: string
+): Promise<{ requestedKind?: RemoteWorkerRole; kindSupported: boolean }> {
+  const requestedKind = remoteWorkerRole(
+    params.kind ?? existingTask?.kind ?? db.tasks.getTask(taskId)?.kind
+  )
+  const mustSendRole = params.kind !== undefined || requestedKind === 'reviewer'
+  if (!mustSendRole && requestedKind === undefined) {
+    return { requestedKind, kindSupported: false }
+  }
+  const kindSupported = await serverSupports(
+    runtime,
+    server,
+    ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+  )
+  if (mustSendRole && !kindSupported) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${server.name} does not support worker roles. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+  return { requestedKind, kindSupported }
+}
+
 /** Reserve the Task locally before launching on the server, then record the attempt on reply. */
 export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
@@ -138,20 +168,14 @@ export async function startRemoteOwnedWorker(
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
   const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
-  const requestedKind = remoteWorkerRole(
-    params.kind ?? existingTask?.kind ?? db.tasks.getTask(taskId)?.kind
+  const { requestedKind, kindSupported } = await negotiateRemoteWorkerRole(
+    runtime,
+    db,
+    server,
+    params,
+    existingTask,
+    taskId
   )
-  const kindSupported =
-    params.kind !== undefined || requestedKind !== undefined
-      ? await serverSupports(runtime, server, ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY)
-      : false
-  if ((params.kind !== undefined || requestedKind === 'reviewer') && !kindSupported) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      `Connected server ${server.name} does not support worker roles. No effects were applied.`,
-      { effectsApplied: false }
-    )
-  }
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,
