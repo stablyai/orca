@@ -126,7 +126,7 @@ export function useLauncherThreadStart(args: {
       }
       // Still uncertain the second time, the computer can't tell: the next start is a new one.
       if (startId && (startId.again || result.kind === 'started' || !result.uncertain)) {
-        releaseLauncherStartId(args.draftKey)
+        releaseLauncherStartId(args.draftKey, startId.id)
       }
       if (left.current) {
         await left.current.finish(
