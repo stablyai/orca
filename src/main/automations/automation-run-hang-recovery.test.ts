@@ -233,6 +233,49 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
+  it('keeps a queued run in its original workspace history after a retarget and restart', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const held = store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:30:00Z'),
+      'scheduled'
+    )
+    store.addRepo({
+      id: 'r2',
+      path: '/second',
+      displayName: 'second',
+      badgeColor: '#fff',
+      addedAt: 2
+    })
+    store.updateAutomation(automation.id, {
+      projectId: 'r2',
+      workspaceMode: 'existing',
+      workspaceId: 'r2::wt2'
+    })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await closeTestStores()
+    const reopened = await createStore()
+    const launch = vi.fn(async () => ({ workspaceId: 'r2::wt2', terminalSessionId: 'tab-2' }))
+    const service = new AutomationService(reopened, {
+      terminalLauncher: { launch, available: () => true }
+    })
+    service.start()
+    try {
+      await vi.waitFor(() =>
+        expect(reopened.listAutomationRuns(automation.id)[0]?.status).toBe('skipped_unavailable')
+      )
+      expect(launch).not.toHaveBeenCalled()
+      expect(reopened.listAutomationRuns(automation.id)[0]).toMatchObject({
+        id: held.id,
+        workspaceId: 'r1::wt1',
+        status: 'skipped_unavailable',
+        errorCode: 'destinationChanged'
+      })
+    } finally {
+      service.stop()
+    }
+  })
+
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {
     const { store, automation } = await storeWithAutomation()
     // Orca stopped with two occurrences queued behind a stuck launch.
