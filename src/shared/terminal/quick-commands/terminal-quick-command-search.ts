@@ -1,7 +1,7 @@
 import { getTerminalQuickCommandBody, isTerminalAgentQuickCommand } from './terminal-quick-commands'
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import type { TerminalQuickCommand } from './terminal-quick-command-types'
-import { isWhitespaceCode } from '../../text/whitespace-code'
+import { foldWhitespace } from '../../text/whitespace-folding'
 import { foldSearchText } from '../../locale-lowercase-index'
 import {
   composeQuickOpenText,
@@ -145,19 +145,5 @@ function scoreNormalizedCandidate(query: string, candidate: string, baseScore: n
 }
 
 function normalizeSearchText(value: string): string {
-  let normalized = ''
-  let pendingWhitespace = false
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (isWhitespaceCode(code)) {
-      pendingWhitespace = normalized.length > 0
-      continue
-    }
-    if (pendingWhitespace) {
-      normalized += ' '
-      pendingWhitespace = false
-    }
-    normalized += value.charAt(index)
-  }
-  return foldSearchText(normalized)
+  return foldSearchText(foldWhitespace(value))
 }
