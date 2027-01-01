@@ -1,3 +1,7 @@
+import {
+  withInputOffer,
+  admitStructuredAgentSessionInput
+} from '../../delivery/structured-agent-session-input-admission'
 import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
@@ -15,7 +19,10 @@ import {
   codexProviderHandle
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
-import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
+import type {
+  AgentSessionDispatchOutcome,
+  StructuredAgentSessionAdapter
+} from '../../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
@@ -73,7 +80,11 @@ export function createQueuedRigProvider(
   host: () => StructuredAgentSessionHost
 ) {
   // Admitted sends owe work until explicitly settled.
-  const dispatch: Mock<StructuredAgentSessionAdapter['dispatch']> = vi.fn(async () => ({
+  const dispatch: Mock<
+    (
+      input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
+    ) => Promise<AgentSessionDispatchOutcome>
+  > = vi.fn(async () => ({
     state: 'admitted' as const
   }))
   const starts: Mock<() => void> = vi.fn()
@@ -187,7 +198,7 @@ export function createQueuedRigProvider(
         ...(options.linksOnOpen ? {} : { link })
       }
     },
-    dispatch,
+    dispatch: standInDispatch(dispatch),
     ...(options.accountKey
       ? { launchAccountKey: options.launchAccountKey ?? options.accountKey }
       : {}),
@@ -345,4 +356,28 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
     ...(options?.from ? { from: options.from } : {}),
     ...(options?.origin ? { origin: options.origin } : {})
   }
+}
+
+export function standInDispatch(dispatch: Parameters<typeof withInputOffer>[0]) {
+  return withInputOffer(async (input) => {
+    let offered = false
+    const admit = input.admitFreshInput
+    const outcome = await dispatch({
+      ...input,
+      admitFreshInput: async (...args) => {
+        const decision = await admit!(...args)
+        if (decision.kind === 'sent') {
+          offered = true
+        }
+        return decision
+      }
+    })
+    if (
+      !offered &&
+      (outcome.state === 'unknown' || outcome.state === 'admitted' || outcome.state === 'accepted')
+    ) {
+      await admitStructuredAgentSessionInput(admit, () => {})
+    }
+    return outcome
+  })
 }

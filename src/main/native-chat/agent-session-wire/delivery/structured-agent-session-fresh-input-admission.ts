@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -73,10 +74,20 @@ export function createFreshInputAdmission(
       if (retained !== true && (await deps.childOnOtherAccount?.(sessionId, next))) {
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
-      await validate(signal)
+      signal?.throwIfAborted()
+      if (!owner.isCurrent()) {
+        refuseLiveInput()
+      }
+      const decision = enqueue(mode ?? 'own', retained === true, body)
+      if (decision.kind !== 'write') {
+        return decision
+      }
       await owner.claim(getBinding().fence)
-      await validate(signal)
-      admission = commitInputDecision(enqueue(mode ?? 'own', retained === true, body))
+      signal?.throwIfAborted()
+      if (!owner.isCurrent()) {
+        refuseLiveInput()
+      }
+      admission = commitInputDecision(decision)
       return admission
     })
     try {
@@ -86,7 +97,6 @@ export function createFreshInputAdmission(
       if (admission?.kind === 'sent') {
         return admission
       }
-      await validate(signal)
       throw error
     }
   }

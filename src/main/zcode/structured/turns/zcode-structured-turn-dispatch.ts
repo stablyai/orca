@@ -1,3 +1,4 @@
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
@@ -214,10 +215,22 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
+    const context = input.instructions?.signal
     const prepared = await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
+    const writing = connection.pendingWrite
+    if (
+      writing &&
+      !(
+        await waitForPromiseWithSignal(
+          withTimeoutResult(writing, DISPATCH_TIMEOUT_MS),
+          dispatch.signal
+        )
+      ).ok
+    ) {
+      throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+    }
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     let sentPlan: boolean | undefined
-    let context: AbortSignal | undefined
     const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
       mode,
       _inheritRunning,
@@ -245,12 +258,27 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
       if (modeWrites && !modeWrites.canSend(mode)) {
         return { kind: 'acquire', reason: 'permission' }
       }
-      if (input.instructions?.beginDelivery(identity) === false) {
+      const canWrite = () =>
+        !connection.closed &&
+        !connection.pendingWrite &&
+        !context?.aborted &&
+        !modeWrites?.pending &&
+        (!modeWrites || modeWrites.canSend(mode)) &&
+        prepared.useV4 === options.modes.needsPlanSync &&
+        !input.instructions?.pendingBefore(identity)
+      if (!canWrite()) {
         return { kind: 'prepare' }
       }
       sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
-      context = input.instructions?.signal
-      return { kind: 'write', send: () => sendZcodeTurn(input, prepared, identity, context) }
+      return {
+        kind: 'write',
+        canWrite,
+        send: () => {
+          assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
+          input.instructions?.beginDelivery(identity)
+          return sendZcodeTurn(input, prepared, identity, context)
+        }
+      }
     }
     const admission = dispatch.admitFreshInput
       ? await dispatch.admitFreshInput(

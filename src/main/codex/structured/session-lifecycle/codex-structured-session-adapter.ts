@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
@@ -237,11 +238,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         turnId
       )
 
-  admitsEverySend = () => true
-
-  async dispatch(
-    input: Parameters<SessionAdapter['dispatch']>[0]
-  ): ReturnType<SessionAdapter['dispatch']> {
+  dispatch = withInputOffer(async (input) => {
     const session = this.session(input.sessionId)
     session.dispatchPending = true
     try {
@@ -269,7 +266,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       session.dispatchPending = false
       requestEndWait.settleCodexRequestEndWaiters(session)
     }
-  }
+  })
 
   cancelTurn: SessionAdapter['cancelTurn'] = (request) =>
     prompts.cancelCodexStructuredTurn({

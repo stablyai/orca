@@ -1,3 +1,11 @@
+import {
+  HOST_TEST_THREAD,
+  HOST_TEST_NOW,
+  hostTestMessage
+} from './structured-agent-session-host-test-data.test-fixture'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as HandoverModule from '../../delivery/structured-agent-session-handover'
 import type * as ReadinessModule from '../../delivery/structured-agent-session-input-readiness'
@@ -236,16 +244,15 @@ describe('a message still being prepared for the agent', () => {
     async (end) => {
       rig = await createQueuedMessageTestRig({ restartable: true })
       await rig.settleAccepted(await rig.workingSend(), 'warmup')
-      // Only now: the warm-up's stand-in never asks for admission, so it could be offered again.
-      rig.adapter.admitsEverySend = () => true
       const preparing = Promise.withResolvers<void>()
       const prepared = Promise.withResolvers<void>()
       const tried = Promise.withResolvers<void>()
-      const written = vi.fn(() => ({ kind: 'sent' as const, response: Promise.resolve() }))
+      const written = vi.fn(async () => {})
       rig.dispatch.mockImplementationOnce(async ({ admitFreshInput }) => {
+        await admitFreshInput?.(() => ({ kind: 'prepare' }))
         preparing.resolve()
         await prepared.promise
-        await admitFreshInput?.(written).finally(tried.resolve)
+        await admitFreshInput?.(() => ({ kind: 'write', send: written })).finally(tried.resolve)
         return { state: 'admitted' }
       })
       const { id, result } = rig.send('almost sent')
@@ -276,4 +283,62 @@ describe('a message still being prepared for the agent', () => {
       expect((await rig.submission(id))?.dispatchState).toBe('rejected')
     }
   )
+})
+
+it('carries stopped words once when a refused steer opens a new turn', async () => {
+  rig = await createQueuedMessageTestRig({ restartable: true })
+  const warm = await rig.workingSend()
+  await rig.settleAccepted(warm, 'working')
+  const journal = rig.journal()
+  const append = (clientMessageId: string) =>
+    journal.appendSubmission({
+      clientMessageId,
+      fence: 1,
+      payloadFingerprint: clientMessageId,
+      origin: 'client',
+      source: { kind: 'user' },
+      handoverRecorded: true,
+      body: hostTestMessage(clientMessageId)
+    })
+  await append('stopped words')
+  await journal.resolveDispatch({
+    clientMessageId: 'stopped words',
+    state: 'rejected',
+    ...STOP_WITHDRAWAL,
+    fence: 1
+  })
+  await journal.appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'working', ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: 'working',
+      startedAt: HOST_TEST_NOW,
+      userItemId: agentJournalSubmissionKey(warm),
+      state: 'running'
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const delivered = Promise.withResolvers<string>()
+  rig.dispatch.mockImplementationOnce(async ({ admitFreshInput }) => {
+    await admitFreshInput!(
+      () => ({ kind: 'write', send: () => Promise.resolve() }),
+      undefined,
+      'steer'
+    )
+    await admitFreshInput!((_, __, body) => ({
+      kind: 'write',
+      send: async () => delivered.resolve(messageWords(body!))
+    }))
+    return { state: 'admitted' }
+  })
+  await rig.send('followup').result
+  expect(await delivered.promise).toContain('stopped words')
+  await append('next')
+  const next = await journal.prepareHandover({
+    clientMessageId: 'next',
+    fence: 1,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+    body: hostTestMessage('next')
+  })
+  expect(next.carried).toBeNull()
 })
