@@ -4594,6 +4594,7 @@
           "registerForWindowsShell": "Enregistrez {{path}} pour utiliser Orca depuis l’invite de commandes ou PowerShell.",
           "devLauncherOnly": "Le mode développement utilise un lanceur généré uniquement pour la validation.",
           "differentLauncher": "{{path}} pointe vers un autre lanceur.",
+          "failedUpdateCopy": "Orca s’exécute depuis un dossier temporaire laissé par une mise à jour qui a échoué. Réinstallez Orca pour utiliser la CLI dans d’autres terminaux.",
           "launcherMissing": "Le lanceur CLI fourni est absent de cette version d’Orca.",
           "noWslDistro": "Aucune distribution WSL n’est disponible.",
           "notOrcaLauncherScript": "{{path}} existe, mais ce n’est pas un script de lancement Orca.",
