@@ -1,9 +1,9 @@
 // A Codex terminal's servers from the host list as `-c mcp_servers.<name>.*` overrides: dotted keys
 // add to the user's servers instead of replacing them, and the relay token is named by its variable
 // (`bearer_token_env_var`), so the command line, which lands in shell history, never holds it.
-import type { BotToolServer } from '../../../shared/bot-tools'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { BotToolServer } from '#shared/bot-tools'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { MCP_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 /** The relay's header, as a terminal launch's servers name the token (session-mcp-tools.ts). */
 export const RELAY_AUTHORIZATION = `Bearer \${${MCP_TOKEN_ENV}}`
@@ -18,7 +18,7 @@ const hasControl = (value: string): boolean =>
  * double quotes on their way to Codex; null when only a basic string or an embedded double quote
  * would do and `shell` is one of those.
  */
-export function codexTomlString(value: string, shell: AgentStartupShell): string | null {
+function codexTomlString(value: string, shell: AgentStartupShell): string | null {
   const isWindowsShell = shell === 'cmd' || shell === 'powershell'
   if (!value.includes("'") && !hasControl(value) && !(isWindowsShell && value.includes('"'))) {
     return `'${value}'`
@@ -42,7 +42,7 @@ const TOML_BARE_KEY = /^[A-Za-z0-9_-]+$/
 
 /** Variables of Codex's own env each named server is given (`env_vars`): Codex starts a stdio
  *  server with only a fixed list of its own. */
-export type CodexForwardedEnv = { names: ReadonlySet<string>; vars: readonly string[] }
+type CodexForwardedEnv = { names: ReadonlySet<string>; vars: readonly string[] }
 
 function serverOverrides(
   server: BotToolServer,

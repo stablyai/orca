@@ -1,10 +1,10 @@
 // Fill unsaved choices from execution evidence, never startup/config reports or host defaults; and
 // receipt the host instructions a taken turn carried.
 
-import type { AgentSessionBotContextKeys } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession,
@@ -24,7 +24,7 @@ type RanOptionsContext = {
 
 type RanOptions = Partial<Record<'model' | 'effort', string>>
 
-export type StructuredAgentSessionHandedOptions = {
+type StructuredAgentSessionHandedOptions = {
   clientMessageId?: string
   queuedMessageId?: string
   message?: AgentSessionExecutionOptions
@@ -133,6 +133,7 @@ export type StructuredAgentSessionRanRecorder = (
   submission?: { clientMessageId?: string; queuedMessageId?: string }
 ) => ((handed: StructuredAgentSessionHandedOptions) => Promise<void>) & {
   prepareInput?: () => void
+  modelCommand?: () => void
   checkpoint?: () => void
   /** The host instructions and context keys the taken turn vouched for; resolves whether key was written. */
   instructions?: (
@@ -190,6 +191,16 @@ export function createStructuredAgentSessionRanRecorder(
           }
         }
       },
+      modelCommand: () => {
+        const child = currentChild(context, sessionId, fence)
+        if (child && submission?.clientMessageId) {
+          const last = commandInputs.get(child)
+          commandInputs.set(child, {
+            clientMessageId: submission.clientMessageId,
+            ...(last ? { earlier: [...(last.earlier ?? []), last.clientMessageId] } : {})
+          })
+        }
+      },
       checkpoint: () => {
         const child = currentChild(context, sessionId, fence)
         checkpoint = { reported: child ? childRuns.get(child)?.reported : undefined }
@@ -218,7 +229,7 @@ export function createStructuredAgentSessionRanRecorder(
 }
 
 /** Post-handover bookkeeping failures log without refusing the send. */
-export async function recordStructuredAgentSessionRanOptions(
+async function recordStructuredAgentSessionRanOptions(
   context: RanOptionsContext,
   sessionId: string,
   fence: number,

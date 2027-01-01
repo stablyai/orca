@@ -1,10 +1,10 @@
-import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultScanIssueText,
   type AiVaultScanIssueText
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Bound IPC payloads when an unreachable host produces one issue per transcript.
 export const SCAN_ISSUE_LIMIT = 500

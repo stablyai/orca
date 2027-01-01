@@ -25,7 +25,7 @@ import {
   openAppHttpLink,
   openAppHttpLinkFromAnchor
 } from '@/lib/browser/navigation/app-http-link-open'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 export function ChecksList(
   props: ChecksListProps & {
@@ -272,14 +272,6 @@ export function ChecksList(
               onMouseDown={handleResizeStart}
             >
               <div className="h-px w-full bg-transparent transition-colors group-hover:bg-ring/40" />
-            </div>
-          )}
-          {checks.length >= 100 && (
-            <div className="border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground">
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.cbcc4ab3db',
-                'Showing first 100 checks'
-              )}
             </div>
           )}
         </Collapse>

@@ -6,8 +6,8 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
-import { FileWatchEventBuffer } from '../../../../../../shared/file-watch/filesystem-watch-event-buffer'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import { FileWatchEventBuffer } from '#shared/file-watch/filesystem-watch-event-buffer'
 import type {
   DirCache,
   FileExplorerOperationOwner,

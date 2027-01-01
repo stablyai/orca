@@ -1,3 +1,4 @@
+import { sameRollout } from './codex-rollout-paths'
 import {
   AGENT_MODEL_MAX_LENGTH,
   normalizeOptionalField
@@ -111,7 +112,7 @@ export function buildCodexChildDrivenStatusPayload(
   })
 }
 
-export function normalizeCodexSubagentLifecycleEvent(
+function normalizeCodexSubagentLifecycleEvent(
   state: HookListenerState,
   eventName: 'SubagentStart' | 'SubagentStop',
   paneKey: string,
@@ -216,7 +217,7 @@ export function normalizeCodexEvent(
   }
   if (agentId && transcriptPath && eventName === 'PermissionRequest') {
     const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
-    if (transcriptState.parent.filePath === transcriptPath) {
+    if (sameRollout(transcriptState.parent.filePath, transcriptPath)) {
       reconcileCodexSubagentTranscript(
         transcriptState,
         getOrCreateCodexSubagentRoster(state, paneKey),

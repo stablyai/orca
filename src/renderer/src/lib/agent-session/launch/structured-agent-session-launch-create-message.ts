@@ -36,7 +36,7 @@ import { structuredAgentSessionOwnValue } from '../../../../../shared/agent-sess
 
 /** Freeze what create carries once; later evidence must join this exact input.
  *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
-export function prepareStructuredLaunchCreateMessage(
+function prepareStructuredLaunchCreateMessage(
   state: StructuredLaunchState,
   hostTakesExplicitOptions: boolean
 ): void {

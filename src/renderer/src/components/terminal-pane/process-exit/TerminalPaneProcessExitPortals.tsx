@@ -2,7 +2,7 @@ import { Suspense, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type { PaneProcessExit } from './pane-process-exit'
 

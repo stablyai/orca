@@ -1,7 +1,12 @@
 import type { ORCA_YAML_TOP_LEVEL_KEYS } from './orca-yaml-top-level-keys'
 import { parseDocument } from 'yaml'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
-import type { OrcaHooks, OrcaVmRecipe, OrcaVmRecipeDiagnostic } from './orca-yaml-hook-types'
+import {
+  SETUP_AGENT_STARTUP_POLICIES,
+  type OrcaHooks,
+  type OrcaVmRecipe,
+  type OrcaVmRecipeDiagnostic
+} from './orca-yaml-hook-types'
 import {
   normalizeDefaultTabs,
   normalizeProjectCommands,
@@ -108,6 +113,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (!ORCA_VM_RECIPE_ID_PATTERN.test(id)) {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'id',
           message: `Invalid recipe id "${id}". ${ORCA_VM_RECIPE_ID_RULE}`
         })
@@ -116,17 +122,28 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (seenIds.has(id)) {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'id',
           message: `Duplicate recipe id "${id}". Recipe ids must be unique.`
         })
         return null
       }
       if (!name) {
-        diagnostics.push({ index, field: 'name', message: `Recipe "${id}" is missing name.` })
+        diagnostics.push({
+          index,
+          recipeId: id,
+          field: 'name',
+          message: `Recipe "${id}" is missing name.`
+        })
         return null
       }
       if (!create) {
-        diagnostics.push({ index, field: 'create', message: `Recipe "${id}" is missing create.` })
+        diagnostics.push({
+          index,
+          recipeId: id,
+          field: 'create',
+          message: `Recipe "${id}" is missing create.`
+        })
         return null
       }
       seenIds.add(id)
@@ -135,6 +152,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (checkoutMode && checkoutMode !== 'orca-worktree' && checkoutMode !== 'provisioned-root') {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'checkoutMode',
           message: `Recipe "${id}" checkoutMode must be "orca-worktree" or "provisioned-root".`
         })
@@ -149,6 +167,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         // A bad limit should not hide the recipe; its steps stay unlimited.
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'timeoutSeconds',
           message: `Recipe "${id}" ${timeouts.message} Steps keep no time limit.`
         })
@@ -160,6 +179,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         // would let a same-id plugin recipe or a stored snapshot run with the full environment.
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'passEnv',
           message: `Recipe "${id}" passEnv must be a list of environment variable names (a trailing * matches a prefix). Scripts only receive basic variables until it is fixed.`
         })
@@ -202,7 +222,8 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
       merge: true,
       logLevel: 'silent',
       prettyErrors: false,
-      uniqueKeys: true
+      // isOrcaYamlConversionWithinLimit finds duplicates, in less time.
+      uniqueKeys: false
     })
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
       return undefined
@@ -222,11 +243,9 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
   const initialize = scriptsRecord ? asTrimmedString(scriptsRecord.initialize) : undefined
   const refresh = scriptsRecord ? asTrimmedString(scriptsRecord.refresh) : undefined
   const archive = scriptsRecord ? asTrimmedString(scriptsRecord.archive) : undefined
-  const setupAgentStartupPolicy =
-    record.setupAgentStartupPolicy === 'start-immediately' ||
-    record.setupAgentStartupPolicy === 'wait-for-setup'
-      ? record.setupAgentStartupPolicy
-      : undefined
+  const setupAgentStartupPolicy = SETUP_AGENT_STARTUP_POLICIES.find(
+    (policy) => policy === record.setupAgentStartupPolicy
+  )
   const issueCommand = asTrimmedString(record.issueCommand)
   const defaultTabs = normalizeDefaultTabs(record.defaultTabs)
   const commands = normalizeProjectCommands(record.commands)

@@ -28,6 +28,8 @@ export type JournalStatusItemSelection =
       direction?: 'asc' | 'desc'
     }
   | { kind: 'assistant-prose'; floor?: number; turnItemId?: string }
+  /** Root assistant messages created after a turn's row, other than that turn's own, prose or not. */
+  | { kind: 'assistant-after-turn'; turnItemId: string; afterOrdinal: number; floor?: number }
   | { kind: 'async-question-candidates'; floor?: number }
   | { kind: 'assistant-exists' }
   | { kind: 'prompt' }

@@ -16,7 +16,7 @@ export type ShellStartupOutputScanState = {
   identity: ShellStartupIdentityScanState | null
 }
 
-export type ShellStartupOutputScanResult = {
+type ShellStartupOutputScanResult = {
   output: string
   shellPid: number | null
   ready: boolean

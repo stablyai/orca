@@ -1,8 +1,15 @@
 import { CODEX_CAPACITY_MESSAGE } from '#shared/agent-status/output/codex-native-notice'
 
-/** Fixed transport-drop texts Codex raises itself (stream close, idle timeouts, client-side socket close). */
+// Codex reports end of stream and a server Close frame separately.
+export function isCodexPrematureStreamClose(details: string | undefined): boolean {
+  return (
+    details === 'stream disconnected before completion: stream closed before response.completed' ||
+    details ===
+      'stream disconnected before completion: websocket closed by server before response.completed'
+  )
+}
+
 const CODEX_TRANSPORT_DROP_DETAILS: ReadonlySet<string> = new Set([
-  'stream disconnected before completion: stream closed before response.completed',
   'stream disconnected before completion: idle timeout waiting for SSE',
   'stream disconnected before completion: idle timeout waiting for websocket',
   'stream disconnected before completion: idle timeout sending websocket request',
@@ -27,6 +34,7 @@ const CODEX_OVERLOAD_DETAILS: ReadonlySet<string> = new Set([
 /** Codex reports every retry as responseStreamDisconnected, so only its error text proves a dropped connection. */
 export function isCodexConnectionFailure(details: string): boolean {
   return (
+    isCodexPrematureStreamClose(details) ||
     CODEX_TRANSPORT_DROP_DETAILS.has(details) ||
     CODEX_TRANSPORT_DROP_PREFIXES.some((prefix) => details.startsWith(prefix))
   )

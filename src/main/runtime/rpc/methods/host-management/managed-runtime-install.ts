@@ -3,18 +3,22 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   ManagedRuntimeAgentParams,
-  ManagedRuntimeCancelParams
-} from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
+  ManagedRuntimeCancelParams,
+  ManagedRuntimeUnsubscribeParams
+} from '#shared/rpc-contract/host-management/managed-runtime-install-params'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
 import { readWindowsDiscoveryPath } from '../../../../pty/environment/windows-app-path'
-import type { ManagedRuntimeProgram } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeProgram } from '#shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
 import { onManagedServerUse } from '../../../../node-runtime/managed-runtime-release'
+import { installFailureKind } from '../../../../node-runtime/managed-runtime-release-install'
+import { track } from '../../../../telemetry/client'
+import { HEALTH_SAMPLE_RATE } from '../../../../telemetry/event-sampling'
 import { isAgentSessionPreSpawnError } from '../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { stopStructuredAgentChats } from '../../../agent-session/lifecycle/structured-agent-chat-stop'
@@ -22,7 +26,7 @@ import {
   resolveHostStructuredAgentLaunchEnvironment,
   structuredAgentHostAlternativeReady
 } from '../../../agent-session/launch/structured-agent-launch-support'
-import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { defineMethod, defineStreamingMethod, notShared } from '../../core'
 import { settledModelRequirements } from '../../../../agent-cli-update/agent-cli-model-requirements'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
@@ -38,13 +42,16 @@ import {
   rememberManagedAgentRelease,
   type ManagedAgentCliId
 } from '../../../../managed-agent-cli/managed-agent-cli-registry'
-import { isCodexAppFallback } from '../../../../../shared/shell/command-resolution/codex-app-launcher'
+import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
 import { createRevisionClock, type RevisionClock } from '../../../events/revisioned-state'
-import { streamManagedRuntimeInstall } from './managed-runtime-install-stream'
+import {
+  managedRuntimeSubscriptionId,
+  streamManagedRuntimeInstall
+} from './managed-runtime-install-stream'
 import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
-import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
+import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const installations = new Map<string, ManagedRuntimeInstallation>()
@@ -106,13 +113,13 @@ function noRuntimeError(agent: string): Error {
 
 function managedRuntimeUpdatePolicy(
   runtime: OrcaRuntimeService,
-  agent: TuiAgent,
+  agent: string,
   spec?: AcpLaunchSpec
 ) {
   const allows = (
     settings: ManagedCopySettings & Partial<Pick<GlobalSettings, 'disabledTuiAgents'>>
   ): boolean =>
-    isTuiAgentEnabled(agent, settings.disabledTuiAgents) &&
+    (!isTuiAgent(agent) || isTuiAgentEnabled(agent, settings.disabledTuiAgents)) &&
     spec?.managedRuntimeUpdatesAllowed?.(settings) !== false
   return {
     updatesEnabled: () => allows(runtime.parts.host.requireStore().getSettings()),
@@ -251,11 +258,11 @@ let autoUpdatesStarted = false
 const lastUseCheck = new Map<string, number>()
 
 /** Use is the signal a copy matters; the installation's own backoff decides whether it downloads. */
-function checkForUpdateOnUse(key: string): void {
+function checkForUpdateOnUse(key: string, trigger?: UpdateTrigger): void {
   const now = Date.now()
   if (now - (lastUseCheck.get(key) ?? 0) >= AUTO_UPDATE_USE_THROTTLE_MS) {
     lastUseCheck.set(key, now)
-    checkForUpdate(key)
+    checkForUpdate(key, trigger)
   }
 }
 
@@ -273,20 +280,37 @@ async function checkModelsThenUpdate(agent: 'claude' | 'codex'): Promise<void> {
   const { runtime } = managedAgentCli(agent)
   const tooOld = (version?: string | null) =>
     version != null && compareAppVersions(version, needs[agent]) < 0
-  if (
+  const modelNeedsIt =
     tooOld(installedManagedAgentVersion(agent)) &&
     tooOld(runtime.pin()?.version) &&
     runtime.invalidatePin?.(MODEL_LOOKUP_MIN_AGE_MS)
-  ) {
+  if (modelNeedsIt) {
     lastUseCheck.delete(`cli:${agent}`)
   }
-  checkForUpdateOnUse(`cli:${agent}`)
+  checkForUpdateOnUse(`cli:${agent}`, modelNeedsIt ? 'model_needed' : 'ordinary')
 }
 
-function checkForUpdate(key: string): void {
+type UpdateTrigger = 'model_needed' | 'ordinary'
+
+function checkForUpdate(key: string, trigger: UpdateTrigger = 'ordinary'): void {
+  const agent = key === 'cli:claude' ? 'claude' : key === 'cli:codex' ? 'codex' : null
   void installations
     .get(key)
-    ?.updateIfBehind()
+    ?.updateIfBehind(
+      agent
+        ? ({ committed, controller, failure }) =>
+            void track('managed_agent_update', {
+              agent,
+              trigger,
+              result: committed
+                ? 'updated'
+                : controller.signal.aborted
+                  ? 'cancelled'
+                  : installFailureKind(failure),
+              sample_rate: HEALTH_SAMPLE_RATE
+            })
+        : undefined
+    )
     .catch((error: unknown) => console.warn(`[managed-runtime] ${key} update check failed:`, error))
 }
 
@@ -317,7 +341,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineStreamingMethod({
     name: 'managedRuntime.subscribe',
     ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent }, ctx, emit) =>
       streamManagedRuntimeInstall(agent, ctx, emit, {
@@ -329,9 +353,24 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
       })
   }),
   defineMethod({
+    name: 'managedRuntime.unsubscribe',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: ManagedRuntimeUnsubscribeParams,
+    handler: async (
+      { agent, subscriptionId },
+      ctx
+    ): Promise<RpcResultByMethod['managedRuntime.unsubscribe']> => {
+      ctx.runtime.parts.events.subscriptions.cleanup(
+        managedRuntimeSubscriptionId(ctx.connectionId, agent, subscriptionId)
+      )
+      return { unsubscribed: true }
+    }
+  }),
+  defineMethod({
     name: 'managedRuntime.install',
     ...notShared('host-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
     handler: async (
       { agent, program },
@@ -345,7 +384,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineMethod({
     name: 'managedRuntime.cancel',
     ...notShared('host-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ManagedRuntimeCancelParams,
     handler: async (
       { agent, operationId },

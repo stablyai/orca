@@ -1,8 +1,5 @@
-import { sameNativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import { sameNativeChatTurnDiff } from '#shared/native-chat/tools/native-chat-turn-diffs'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { sameMobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { MobileNativeChatRowContentProps } from './MobileNativeChatRowItemSource'
 

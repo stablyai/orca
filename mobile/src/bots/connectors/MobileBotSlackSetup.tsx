@@ -9,8 +9,12 @@ import {
   slackAppMessagesUrl,
   slackConfigTokenKind,
   slackTeamState
-} from '../../../../src/shared/connector-bot-slack-contract'
-import { inAnySlackWorkspace, slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
+} from '#shared/connector-bot-slack-contract'
+import {
+  inAnySlackWorkspace,
+  SLACK_APP_LIMIT,
+  slackOffersOnly
+} from '#shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
@@ -145,8 +149,10 @@ export function MobileBotSlackSetup(props: {
       />
     )
   }
-  // Slack has the request, or refused: there is nothing left to cancel.
-  const asked = step.kind === 'admin' && step.approval !== 'needed'
+  const appLimitTeam =
+    step.kind === 'failed' && step.detail === SLACK_APP_LIMIT ? step.teamId : undefined
+  // Slack has the request or the app, or refused: there is nothing left to cancel.
+  const asked = appLimitTeam !== undefined || (step.kind === 'admin' && step.approval !== 'needed')
   const header = (
     <SheetHeader
       title={
@@ -157,6 +163,7 @@ export function MobileBotSlackSetup(props: {
       subtitle={t('bots.setup.for', 'for {{name}}', { name: props.botName })}
       leading={{
         label: asked ? t('common.close', 'Close') : t('bots.slack.setup.cancel', 'Cancel'),
+        symbol: 'close',
         onPress: props.onClose
       }}
       trailing={
@@ -167,6 +174,7 @@ export function MobileBotSlackSetup(props: {
                 : tokenStep.reconnect
                   ? t('bots.slack.setup.reconnectShort', 'Reconnect')
                   : t('bots.slack.setup.createShort', 'Create'),
+              symbol: tokenStep.unsure || tokenStep.reconnect ? undefined : 'check',
               disabled: !canCreate,
               onPress: () => send(trimmed)
             }
@@ -175,7 +183,7 @@ export function MobileBotSlackSetup(props: {
     />
   )
   const overLimitTeam =
-    step.kind === 'failed' && slackOrcaLimit(step.detail) ? step.teamId : undefined
+    step.kind === 'failed' && slackOffersOnly(step.detail) ? step.teamId : undefined
   const mark = <MobileConnectorLogo source="slack" size={28} />
   const body = (() => {
     switch (step.kind) {
@@ -186,6 +194,7 @@ export function MobileBotSlackSetup(props: {
         return (
           <MobileStateView
             loading
+            onRetry={null}
             title={
               step.kind === 'adding'
                 ? t('bots.slack.orca.adding', 'Adding {{name}} to Slack…', { name: props.botName })
@@ -378,7 +387,11 @@ export function MobileBotSlackSetup(props: {
             title={slackErrorMessage(step, props.hostName, t)}
             action={
               props.online
-                ? { label: t('bots.slack.setup.retry', 'Try again'), onPress: setup.retry }
+                ? {
+                    label: t('bots.slack.setup.retry', 'Try again'),
+                    // The app is made by now, so starting over would lose the workspace.
+                    onPress: appLimitTeam ? () => setup.setUp(appLimitTeam) : setup.retry
+                  }
                 : null
             }
           />

@@ -1,22 +1,18 @@
-import type { KeyboardEvent, RefObject } from 'react'
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
+import { useEffect, useId, useMemo, useRef } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../../ui/button'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  rankSettingsSearchResults,
-  SETTINGS_SEARCH_RESULT_LIMIT,
-  type SettingsSearchResult
-} from './settings-search-results'
+import type { SettingsSearchResult } from './settings-search-results'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
+import { useSettingsSidebarSearch } from './use-settings-sidebar-search'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 import { SettingsSidebarAccountRow } from './SettingsSidebarAccountRow'
 import { SettingsSidebarProjectsHeading } from './SettingsSidebarProjectsHeading'
@@ -28,7 +24,6 @@ import {
 } from './SettingsProjectGroupNav'
 import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
-import { appStoreActions } from '@/store/actions'
 import {
   SettingsSidebarPageItem,
   SettingsSidebarPageGroups,
@@ -79,33 +74,8 @@ export function SettingsSidebar({
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStoreKey('settingsSearchInputQuery')
-  const setSearchQuery = appStoreActions.setSettingsSearchQuery
   const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
-  // Ranking follows the deferred query so a large catalog never blocks typing.
-  const deferredSearchQuery = useDeferredValue(searchQuery)
-  const rankedResults = useMemo(
-    () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
-    [searchCandidates, deferredSearchQuery]
-  )
-  const searchResults = useMemo(
-    () => rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT),
-    [rankedResults]
-  )
-  const hiddenResultCount = rankedResults.length - searchResults.length
-  const isSearching = searchQuery.trim() !== ''
-  const searchPending = deferredSearchQuery !== searchQuery
-  // The first result is highlighted until the user moves or picks, so Enter opens it.
-  const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
-  const indexOfSelection = (results: readonly SettingsSearchResult[]): number =>
-    Math.max(
-      0,
-      results.findIndex((result) => result.key === selectedResultKey)
-    )
-  const selectedResultIndex = indexOfSelection(searchResults)
-  const selectedResult =
-    isSearching && !searchPending ? searchResults[selectedResultIndex] : undefined
   const repoSectionById = useMemo(
     () => new Map(repoSections.map((section) => [section.id, section] as const)),
     [repoSections]
@@ -132,48 +102,12 @@ export function SettingsSidebar({
   )
   const getOptionId = (index: number): string => `${listboxId}-option-${index}`
 
-  const pickResult = (result: SettingsSearchResult): void => {
-    setSelectedResultKey(result.key)
+  const search = useSettingsSidebarSearch(searchCandidates, (result) => {
     revealSection(result.section.id)
     onOpenSearchResult(result)
-  }
-  const changeSearchQuery = (query: string): void => {
-    setSearchQuery(query)
-    setSelectedResultKey(null)
-  }
-  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.nativeEvent.isComposing) {
-      return
-    }
-    if (event.key === 'Escape' && searchQuery !== '') {
-      // Keep the page-level Escape from closing Settings while clearing search.
-      event.preventDefault()
-      changeSearchQuery('')
-      return
-    }
-    if (!isSearching || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
-      return
-    }
-    // Fast typists can submit before the deferred ranking catches up.
-    const results = searchPending
-      ? rankSettingsSearchResults(searchQuery, searchCandidates).slice(
-          0,
-          SETTINGS_SEARCH_RESULT_LIMIT
-        )
-      : searchResults
-    const count = results.length
-    if (!count) {
-      return
-    }
-    event.preventDefault()
-    const index = indexOfSelection(results)
-    if (event.key === 'Enter') {
-      pickResult(results[index])
-      return
-    }
-    const nextIndex = (index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
-    setSelectedResultKey(results[nextIndex].key)
-  }
+  })
+  const { isSearching, changeQuery } = search
+  const hasOptions = isSearching && search.results.length > 0
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const showSetupGuide =
     setupGuideProgress?.ready && setupGuideProgress.doneCount < setupGuideProgress.total
@@ -239,31 +173,33 @@ export function SettingsSidebar({
       <SettingsSearchField
         searchInputRef={searchInputRef}
         searchAutoFocus={searchAutoFocus}
-        query={searchQuery}
+        query={search.query}
         listboxId={listboxId}
-        expanded={isSearching && searchResults.length > 0}
-        activeOptionId={selectedResult ? getOptionId(selectedResultIndex) : undefined}
-        onQueryChange={changeSearchQuery}
-        onKeyDown={handleSearchKeyDown}
+        expanded={hasOptions}
+        activeOptionId={
+          hasOptions && !search.pending ? getOptionId(search.selectedIndex) : undefined
+        }
+        onQueryChange={changeQuery}
+        onKeyDown={search.handleKeyDown}
       />
 
       {isSearching ? (
         <SettingsSearchResultsList
-          results={searchResults}
-          selectedIndex={selectedResultIndex}
-          query={deferredSearchQuery}
+          results={search.results}
+          selectedIndex={search.selectedIndex}
+          query={search.rankedQuery}
           listboxId={listboxId}
           getOptionId={getOptionId}
           repoSectionById={repoSectionById}
           projectSuffixes={projectSuffixes}
           pageTitleBySectionId={pageTitleBySectionId}
-          hiddenResultCount={hiddenResultCount}
-          pending={searchPending}
+          hiddenResultCount={search.hiddenResultCount}
+          pending={search.pending}
           onClear={() => {
-            changeSearchQuery('')
+            changeQuery('')
             searchInputRef?.current?.focus()
           }}
-          onSelect={pickResult}
+          onSelect={search.pick}
         />
       ) : null}
 

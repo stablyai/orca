@@ -3,13 +3,13 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+} from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   collectPtyIdsForTab,
   type TerminalTabRetirementState
 } from '../terminals/retirement/terminal-tab-retirement'
-import { toVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 import {
   getOpenFileExecutionHostId,

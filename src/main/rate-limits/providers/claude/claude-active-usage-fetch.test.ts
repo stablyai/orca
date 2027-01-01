@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { setMainHttpClient } from '../../../network/http-client'
-import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
 import type * as ClaudeVersions from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { RateLimitService } from '../../service/rate-limit-service'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
@@ -98,6 +99,143 @@ it('fails closed without calling the app-wide route when the settings proxy is d
     expect(headless.status).toBe('error')
     expect(directFetch).not.toHaveBeenCalled()
   } finally {
+    vi.useRealTimers()
+  }
+})
+
+const refusedPlan = () =>
+  Response.json(
+    {
+      type: 'error',
+      error: {
+        type: 'permission_error',
+        message: 'OAuth authentication is currently not allowed for this organization.',
+        details: {
+          error_visibility: 'user_facing',
+          error_code: 'oauth_not_allowed_for_organization'
+        }
+      }
+    },
+    { status: 403 }
+  )
+
+it('reads a refused subscription as one, and asks again once the person refreshes', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] })
+  let paid = false
+  let sent = 0
+  setMainHttpClient({
+    fetch: async () => {
+      sent += 1
+      return paid
+        ? Response.json({ seven_day: { utilization: 4, resets_at: '2099-01-01T00:00:00Z' } })
+        : refusedPlan()
+    },
+    proxySession: () => null
+  })
+  const authPreparation = {
+    configDir,
+    envPatch: { CLAUDE_CONFIG_DIR: configDir },
+    provenance: 'profile:a'
+  }
+  const read = async (explicit: boolean) => {
+    vi.setSystemTime(Date.now() + 11_000)
+    const limits = await fetchActiveClaudeRateLimits({ authPreparation, explicit })
+    return [limits.usageMetadata?.failureKind ?? limits.weekly?.usedPercent, sent]
+  }
+  try {
+    expect(await read(false)).toEqual(['no-subscription', 1])
+    paid = true
+    expect(await read(false)).toEqual(['no-subscription', 1])
+    expect(await read(true)).toEqual([4, 2])
+    expect(await read(false)).toEqual([4, 3])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+// Dating a repeated refusal by its repeat makes automatic switching skip a renewed account for longer than a day.
+it('counts a refused subscription for a day from the refusal, not from its last repeat', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const refusedAt = 1_800_000_000_000
+  const hour = 60 * 60 * 1000
+  vi.useFakeTimers({ now: refusedAt, toFake: ['Date'] })
+  const fetch = vi.fn(async () => refusedPlan())
+  setMainHttpClient({ fetch, proxySession: () => null })
+  const read = () =>
+    fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'profile:a' }
+    })
+  try {
+    await read()
+    vi.setSystemTime(refusedAt + 23 * hour)
+    const repeated = await read()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(usageLoginRefusedAt(repeated, refusedAt + 23 * hour)).toBe(refusedAt)
+    expect(usageLoginRefusedAt(repeated, refusedAt + 24 * hour)).toBeUndefined()
+    const signedOut = {
+      ...repeated,
+      usageMetadata: { ...repeated.usageMetadata, signedOutAt: refusedAt - hour }
+    }
+    expect(usageLoginRefusedAt(signedOut, refusedAt + 24 * hour)).toBe(refusedAt - hour)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+// Replaying the refusal over newer usage makes automatic switching skip a working account for a day.
+it('asks again after a refused subscription only once Claude reports newer usage', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const start = 1_800_000_000_000
+  vi.useFakeTimers({ now: start, toFake: ['Date'] })
+  const answers = [refusedPlan(), refusedPlan()]
+  let sent = 0
+  setMainHttpClient({
+    fetch: async () => {
+      sent += 1
+      return (
+        answers.shift() ??
+        Response.json({ seven_day: { utilization: 22, resets_at: '2099-01-01T00:00:00Z' } })
+      )
+    },
+    proxySession: () => null
+  })
+  const service = new RateLimitService()
+  service.setClaudeAuthPreparationResolver(async () => ({
+    configDir,
+    envPatch: { CLAUDE_CONFIG_DIR: configDir },
+    provenance: 'profile:a'
+  }))
+  const post = (used_percentage: number, turnEndedAt?: number) =>
+    service.ingestLiveClaudeRateLimits({
+      configDir,
+      sessionId: 'chat',
+      turnEndedAt,
+      fiveHour: null,
+      sevenDay: { used_percentage, resets_at: '2099-01-01T00:00:00Z' }
+    })
+  const check = async () => {
+    vi.setSystemTime(Date.now() + 60_000)
+    await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null })
+    const { claude } = await service.getState()
+    return [
+      claude && usageLoginRefusedAt(claude, Date.now()) !== undefined,
+      claude?.weekly?.usedPercent,
+      sent
+    ]
+  }
+  try {
+    expect(await check()).toEqual([true, undefined, 1])
+    post(20)
+    post(20)
+    post(20, start)
+    expect(await check()).toEqual([true, undefined, 1])
+    post(21)
+    expect(await check()).toEqual([true, undefined, 2])
+    post(21, Date.now() + 1)
+    expect(await check()).toEqual([false, 22, 3])
+  } finally {
+    service.stop()
     vi.useRealTimers()
   }
 })

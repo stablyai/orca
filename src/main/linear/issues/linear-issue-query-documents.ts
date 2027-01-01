@@ -8,6 +8,8 @@ export type LinearIssueListOptions = {
   attributeFilter?: LinearIssueAttributeFilter | null
   /** Skip description and labels when the caller only returns summaries. */
   summaryOnly?: boolean
+  /** Return an error for each workspace whose saved login cannot be read ("all" only). */
+  reportUnreadableWorkspaces?: boolean
   signal?: AbortSignal
 }
 
@@ -28,6 +30,7 @@ export type LinearIssueNode = {
     name?: string | null
     type?: string | null
     color?: string | null
+    position?: number | null
   } | null
   team?: {
     id?: string | null
@@ -89,6 +92,7 @@ const LINEAR_ISSUE_SUMMARY_FIELDS = `
     name
     type
     color
+    position
   }
   team {
     id

@@ -10,6 +10,13 @@ type FocusEventHandler = (event: Event) => void
 
 /** Pane recovery cards cover their parent surface; portaled menus keep window ownership. */
 export function overlayFocusAppliesTo(owner: HTMLElement, target?: Element | null): boolean {
+  // A passive tip still owns its focused control when window blur clears :focus-within.
+  if (
+    owner.dataset.focusBehavior === 'passive' &&
+    !owner.contains(owner.ownerDocument.activeElement)
+  ) {
+    return false
+  }
   return (
     owner.dataset.overlayFocusScope !== 'parent' ||
     (target != null && owner.parentElement?.contains(target) === true)

@@ -1,5 +1,5 @@
 /** Keep answer timestamps in a leaf module to break the serving gate/connection-cache import cycle. */
-export type SharedControlSocket = {
+type SharedControlSocket = {
   isReady(): boolean
   readonly socketGeneration: { peek(): number }
   request(method: string, params: unknown, timeoutMs: number): Promise<unknown>

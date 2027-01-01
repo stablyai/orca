@@ -1,13 +1,13 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
-import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
-import { isGitCheckpointRepository } from './git-checkpoint-repo-probe'
-import { captureGitCheckpoint, type CaptureGitCheckpointResult } from './git-checkpoint-capture'
-import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
+import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git/git-checkpoint-cleanup'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { isGitCheckpointRepository } from './git/git-checkpoint-repo-probe'
+import { captureGitCheckpoint, type CaptureGitCheckpointResult } from './git/git-checkpoint-capture'
+import { copyGitCheckpointRefIfUnchanged } from './git/git-checkpoint-restore'
 import {
   ADMISSION_CAP_ROWS_PER_SESSION,
   BASELINE_CAPTURE_BUDGET_MS,
@@ -144,7 +144,7 @@ export async function runRewindCheckpointCaptureAttempt(input: {
 }
 
 /** Capture one pre-turn git checkpoint ref and persist its metadata under the caller's signal budget. */
-export async function executeRewindCheckpointCapture(input: {
+async function executeRewindCheckpointCapture(input: {
   storage: RewindCheckpointStorage
   logger: StructuredAgentSessionLogger
   timeouts: CheckpointTimeoutTracker

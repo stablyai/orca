@@ -1,9 +1,13 @@
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
 import { MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS } from '../../shared/agent-launch/environment/managed-data-account-environment'
 import { getAgentLaunchExecutableName } from '../../shared/agent-launch/startup/agent-command-line-intent'
 import {
+  DataAccountError,
+  managedDataAccountResumeEnv,
+  managedDataProviderOf,
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
@@ -28,14 +32,7 @@ export function applyManagedDataAccountEnvironment(
     return {}
   }
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
-  const provider =
-    agent === 'opencode' || agent === 'opencode2'
-      ? 'opencode'
-      : agent === 'devin'
-        ? 'devin'
-        : agent === 'muse'
-          ? 'muse'
-          : null
+  const provider = managedDataProviderOf(agent)
   if (!provider) {
     return {}
   }
@@ -70,9 +67,8 @@ export function applyManagedDataAccountEnvironment(
   return {}
 }
 
-/** A resumed session's owning store wins; a removed owner falls back to the active account. */
 export function managedAccountLaunchEnvironment(
-  service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'launchEnvironment'>,
+  service: ManagedDataAccountService,
   provider: ManagedDataAccountProvider,
   requestedAccountId: string | undefined
 ): Record<string, string> {
@@ -83,8 +79,49 @@ export function managedAccountLaunchEnvironment(
     try {
       return service.environmentForAccount(provider, requestedAccountId)
     } catch {
-      // Removed owner.
+      throw new DataAccountError(
+        provider,
+        service.profileStatus(provider, requestedAccountId) === 'removed' ? 'removed' : 'unreadable'
+      )
     }
   }
   return service.launchEnvironment(provider)
+}
+
+export function pinManagedDataAccount(
+  env: Record<string, string>,
+  provider: ManagedDataAccountProvider,
+  resumes: boolean
+): string | undefined {
+  const service = getManagedDataAccountService()
+  const requested = env[MANAGED_DATA_ACCOUNT_RESUME_ENV]
+  if (requested) {
+    managedAccountLaunchEnvironment(service, provider, requested)
+    return requested
+  }
+  // An unmarked conversation may belong to another account.
+  if (resumes) {
+    return
+  }
+  const id = service.list(provider).activeAccountId ?? SYSTEM_DATA_ACCOUNT_RESUME_ID
+  env[MANAGED_DATA_ACCOUNT_RESUME_ENV] = id
+  return id
+}
+
+/** Refuses a History open whose account is gone or unreadable before a tab is written for it. */
+export function assertDataAccountUsable(session: { agent: string; filePath?: string }): void {
+  const provider = managedDataProviderOf(session.agent)
+  const id = managedDataAccountResumeEnv(session)[MANAGED_DATA_ACCOUNT_RESUME_ENV]
+  if (provider && id) {
+    managedAccountLaunchEnvironment(getManagedDataAccountService(), provider, id)
+  }
+}
+
+export function withManagedDataAccount(
+  config: SleepingAgentLaunchConfig | undefined,
+  accountId: string | undefined
+): SleepingAgentLaunchConfig | undefined {
+  return config && accountId
+    ? { ...config, agentEnv: { ...config.agentEnv, [MANAGED_DATA_ACCOUNT_RESUME_ENV]: accountId } }
+    : config
 }

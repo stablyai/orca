@@ -1,5 +1,5 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 
 function speaks(row: NativeChatMessage): boolean {
   if (row.role !== 'assistant') {

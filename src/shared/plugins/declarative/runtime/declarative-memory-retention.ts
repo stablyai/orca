@@ -6,7 +6,7 @@ const RETAIN_DEBOUNCE_MS = 50
 // The host's `ui.retain` schema takes at most this many entries per message.
 const RETAIN_BATCH = 64
 
-export type OrcaRetainedEntry = { key: string; version: number; value?: unknown }
+type OrcaRetainedEntry = { key: string; version: number; value?: unknown }
 
 /**
  * Dev hot reload: once the host asks (`ui.hydrate` with `retain`), posts keyed memory atoms that

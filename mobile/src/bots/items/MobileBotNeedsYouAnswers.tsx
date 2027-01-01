@@ -2,13 +2,14 @@
 // own card makes: an item's quick reply, a chat's approval or question response, an access decline, a
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
-import { Text, View } from 'react-native'
+import { Text } from 'react-native'
 import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { encodeAgentSessionQuestionAnswers } from '../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
+import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import { structuredQuestionAnswers } from '../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
@@ -19,7 +20,7 @@ import {
 import { isCommandToolName } from '../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import type { ToastContent } from '../../components/feedback/toast-content'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -49,7 +50,6 @@ import { botItemOpenAsk } from './MobileBotItemAskCard'
 import { botItemWriteFailure } from './use-bot-item-moves'
 import {
   holdNeedsYouAnswer,
-  type HoldNeedsYouAnswerOptions,
   type NeedsYouAnswer,
   type NeedsYouSend
 } from './needs-you-held-answers'
@@ -76,11 +76,13 @@ type ChatProps = AskProps & {
   /** Pre-read live request from the enclosing row, so the card's lead and answers share one bound prompt. */
   request?: WaitingChatRequest | null
   summaryShownInRow?: boolean
+  /** On a card of its own over another chat: the whole of what it would run, and large buttons. */
+  large?: boolean
 }
 
 type ChatPick = { label: string; detail?: string; token: string }
 
-export type ResolvedChatAsk =
+type ResolvedChatAsk =
   | {
       kind: 'approval'
       fence: number
@@ -207,7 +209,15 @@ export function ItemAskAnswers({ item, hostName, client, disabled, answer, onOpe
     onPress: () => answer(sent(t, label), send(label, index))
   }))
   return (
-    <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={item.title} disabled={disabled} />
+    // Keyed, so a question that took this one's place can't be answered by a tap meant for it.
+    <ReadFirst key={ask.askId}>
+      <NeedsYouAnswerRows
+        choices={choices}
+        onOpen={onOpen}
+        title={item.title}
+        disabled={disabled}
+      />
+    </ReadFirst>
   )
 }
 
@@ -217,6 +227,7 @@ export function ChatAskAnswers({
   sessionId,
   request: providedRequest,
   summaryShownInRow = false,
+  large = false,
   title,
   client,
   disabled,
@@ -283,6 +294,7 @@ export function ChatAskAnswers({
         return (await respond()) ? null : (sendError.current ?? somethingWrong(t))
       })
   })
+  const promptKey = `${resolved.prompt.itemId}:${resolved.prompt.revision}`
   if (resolved.kind === 'approval') {
     const { permission } = resolved
     const roleOf = approvalRoles(permission)
@@ -300,21 +312,21 @@ export function ChatAskAnswers({
       }
     })
     return (
-      <View>
+      // Keyed, or a menu left open, or a tap on its way, would act on the next prompt.
+      <ReadFirst key={promptKey}>
         {!summaryShownInRow && resolved.line ? (
           <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
             {resolved.line}
           </Text>
         ) : null}
-        <NeedsYouApprovalContext consent={permission} />
-        {/* Keyed, or a menu left open would act on the next prompt. */}
+        <NeedsYouApprovalContext consent={permission} whole={large} />
         <NeedsYouDecisionButtons
-          key={`${resolved.prompt.itemId}:${resolved.prompt.revision}`}
           choices={choices}
           title={title}
           disabled={disabled}
+          large={large}
         />
-      </View>
+      </ReadFirst>
     )
   }
   const choices = resolved.picks.map(({ label, detail, token }, index) => ({
@@ -324,15 +336,56 @@ export function ChatAskAnswers({
     ...(detail ? { detail } : {})
   }))
   return (
-    <View>
+    <ReadFirst key={promptKey}>
       {!summaryShownInRow && resolved.line ? (
         <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
           {resolved.line}
         </Text>
       ) : null}
-      <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
-    </View>
+      {large ? (
+        <NeedsYouDecisionButtons
+          choices={
+            choices.length > 0
+              ? questionDecisions(choices, t)
+              : [
+                  {
+                    key: 'open',
+                    label: t('bots.needs.answer', 'Answer…'),
+                    role: 'primary',
+                    onPress: onOpen
+                  }
+                ]
+          }
+          title={title}
+          disabled={disabled}
+          large
+        />
+      ) : (
+        <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
+      )}
+    </ReadFirst>
   )
+}
+
+/** A question's options as buttons: the recommended one filled, else the first. */
+function questionDecisions(choices: readonly Choice[], t: Translate): Decision[] {
+  const options = choices.map((choice) => ({
+    choice,
+    ...nativeChatQuestionOptionLabel(choice.label)
+  }))
+  const lead = Math.max(
+    0,
+    options.findIndex(({ recommended }) => recommended)
+  )
+  return options.map(({ choice, shown, recommended }, at) => ({
+    ...choice,
+    label: shown,
+    // The first is filled too when none is, so the fill alone doesn't say it.
+    detail: [recommended && t('chat.ask.recommended', 'Recommended'), choice.detail]
+      .filter(Boolean)
+      .join(' · '),
+    ...(at === lead ? { role: 'primary' as const } : {})
+  }))
 }
 
 /** A named command tool's own command asks for itself; a title over it only takes a line. */
@@ -408,19 +461,14 @@ export function AccessAnswers({
   return <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
 }
 
-/** Holds a row's answer, `key` naming its ask, behind a toast with Undo. */
+/** Holds a row's answer, `key` naming its ask, behind the line that takes its place. */
 export function useNeedsYouAnswer(
-  showToast: (toast: string | ToastContent) => void
+  announce: (message: string) => void
 ): (key: string) => NeedsYouAnswer {
   const t = useMobileTranslation()
-  return (key) => (toast, send, options?: HoldNeedsYouAnswerOptions) => {
-    const { undo } = holdNeedsYouAnswer(key, send, options)
-    const onPress = (): void => {
-      if (!undo()) {
-        showToast(t('bots.needs.alreadySent', 'It was already sent.'))
-      }
-    }
-    showToast({ message: toast, action: { label: t('bots.access.undo', 'Undo'), onPress } })
+  return (key) => (says, send, options) => {
+    holdNeedsYouAnswer(key, says, send, options)
+    announce(`${says}. ${t('bots.access.undo', 'Undo')}`)
   }
 }
 

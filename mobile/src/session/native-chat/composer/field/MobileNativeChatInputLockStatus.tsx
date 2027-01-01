@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
 import { CloudOff } from 'lucide-react-native'
+import { Presence } from '../../../../components/motion/AutoHeight'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
@@ -30,27 +31,26 @@ export function MobileNativeChatInputLockStatus({
   const text = lockReason === 'waiting' ? waitingText : (outage?.text ?? null)
   // Why always mounted: the polite live region must exist before its text changes.
   return (
-    <View style={text ? styles.inputLockStatusRow : undefined}>
-      {text && outage?.holdsSends ? (
-        <CloudOff size={type.fontSize} color={colors.textMuted} />
-      ) : null}
-      <Text
-        style={text ? [styles.inputLockStatus, type] : undefined}
-        accessibilityLiveRegion="polite"
-      >
-        {text}
-      </Text>
-      {outage?.onReconnect ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={outage.onReconnect}
-          style={({ pressed }) => [styles.retryPill, pressed && styles.retryPillPressed]}
-        >
-          <Text style={[styles.retryPillLabel, type]}>
-            {t('common.offline.reconnect', 'Reconnect')}
-          </Text>
-        </Pressable>
-      ) : null}
+    <View accessibilityLiveRegion="polite">
+      <Presence>
+        {text ? (
+          <View style={styles.inputLockStatusRow}>
+            {outage?.holdsSends ? <CloudOff size={type.fontSize} color={colors.textMuted} /> : null}
+            <Text style={[styles.inputLockStatus, type]}>{text}</Text>
+            {outage?.onReconnect ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={outage.onReconnect}
+                style={({ pressed }) => [styles.retryPill, pressed && styles.retryPillPressed]}
+              >
+                <Text style={[styles.retryPillLabel, type]}>
+                  {t('common.offline.reconnect', 'Reconnect')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </Presence>
     </View>
   )
 }

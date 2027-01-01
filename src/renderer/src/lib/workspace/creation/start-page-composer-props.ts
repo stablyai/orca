@@ -4,7 +4,6 @@ import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { LinkedPromptSource } from './linked-prompt-source'
@@ -18,11 +17,13 @@ export type StartPageQuickTab = 'terminal' | 'file' | 'browser'
 
 export type StartPageTaskBoxProps = {
   disabled: boolean
-  agent: TuiAgent
+  agent: string
   /** The bot or group being written to, in place of an agent. */
   contactName?: string
   /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
   worktreeId: string | undefined
+  skillHostId?: ExecutionHostId | null
+  skillRepoId?: string
   hostId?: ExecutionHostId | null
   /** No workspace says yet where files go, but it will be on this machine. */
   holdsFiles: boolean
@@ -53,6 +54,8 @@ export type StartPageContactsProps = {
   offered: boolean
   list: readonly StartPageContact[]
   pickedKey: string | null
+  /** The page opened on it and nothing is written yet, so project shortcuts still apply. */
+  remembered?: boolean
   onPick: (contact: StartPageContact | null) => void
 }
 
@@ -79,6 +82,7 @@ export type StartPageWorkspaceOptions = {
 export type StartPageComposerProps = {
   /** The page's opening order stays put while a different project is selected. */
   projectChips?: StartPageProjects
+  showOnlySelectedProject?: boolean
   readWorkspaceChoices?: () => string
   /** Tells this page's picks from another's. */
   draftScopeKey: string
@@ -98,7 +102,7 @@ export type StartPageComposerProps = {
   /** The bots and groups the agent menu lists too. */
   contacts: StartPageContactsProps
   /** Set once one is picked: it stands in for the project, the workspace and the agent. */
-  contact: { name: string; agent: TuiAgent | null; unavailable: boolean } | null
+  contact: { name: string; agent: string | null; unavailable: boolean } | null
   /** Where the finished task goes for the create to read. */
   prompt: {
     value: string
@@ -113,6 +117,10 @@ export type StartPageComposerProps = {
     box: RefObject<NativeChatComposerHandle | null>
     hasTask: boolean
     worktreeId: string | undefined
+    /** Whose skills it can name while there is no worktree; unknown for a new VM or a project group. */
+    skillHostId?: ExecutionHostId | null
+    skillRepoId?: string
+    botMentionHostId?: ExecutionHostId | null
     /** The machine that will read the task's files. */
     hostId: ExecutionHostId | null | undefined
     holdsFiles: boolean
@@ -121,6 +129,7 @@ export type StartPageComposerProps = {
   }
   /** The picked machine's Orca is too old for what this would start. */
   hostUpdate?: StartPageHostUpdate | null
+  botMentionBlocked?: boolean
   /** The chat's model pill; undefined where no chat would open. */
   modelPill:
     | {
@@ -152,5 +161,7 @@ export type StartPageComposerProps = {
     /** Why a thread without a project cannot start here, once it was chosen. */
     blockedReason?: string | null
     onSelect: () => void
+    /** The New Chat shortcut: an empty page goes back to the bot or group of the last chat. */
+    onNewChat: () => void
   } | null
 }

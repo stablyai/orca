@@ -1,6 +1,9 @@
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { app } from 'electron'
+import { readAsarPackageVersion } from '../../filesystem/asar-package-version'
 import { lstatBigInt } from '../../filesystem/asar-transparent-fs'
-import { readAsarPackageVersion } from './asar-package-version'
 
 export type InstalledBundleChange = {
   changed: boolean
@@ -39,6 +42,42 @@ export async function isInstalledBundleReplaced(): Promise<boolean> {
   }
   const [atLaunch, current] = await Promise.all([launchIdentity, readBundleIdentity()])
   return atLaunch !== null && current !== null && current !== atLaunch
+}
+
+const BUNDLE_SETTLE_POLL_MS = 500
+
+/** Null while an installer has app.asar or the framework every child process loads off disk. */
+async function readMacBundleFiles(): Promise<string | null> {
+  const framework = 'Electron Framework'
+  try {
+    const [identity, binary] = await Promise.all([
+      readBundleIdentity(),
+      stat(join(process.resourcesPath, '..', 'Frameworks', `${framework}.framework`, framework))
+    ])
+    return identity && `${identity}|${binary.ino}:${binary.size}:${binary.mtimeMs}`
+  } catch {
+    return null
+  }
+}
+
+/** True while a Mac bundle is part-way through a swap: dyld aborts every child started from it. */
+export async function isInstalledBundleIncomplete(): Promise<boolean> {
+  return process.platform === 'darwin' && app.isPackaged && (await readMacBundleFiles()) === null
+}
+
+/** True once two polls in a row see the same complete bundle; false at the deadline. */
+export async function waitForInstalledBundle(timeoutMs: number): Promise<boolean> {
+  const deadline = performance.now() + timeoutMs
+  let previous: string | null = null
+  while (performance.now() < deadline) {
+    const current = await readMacBundleFiles()
+    if (current !== null && current === previous) {
+      return true
+    }
+    previous = current
+    await delay(BUNDLE_SETTLE_POLL_MS)
+  }
+  return false
 }
 
 export async function readInstalledBundleChange(): Promise<InstalledBundleChange> {

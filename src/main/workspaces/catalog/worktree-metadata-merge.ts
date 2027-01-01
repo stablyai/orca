@@ -1,10 +1,11 @@
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
-import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../shared/workspace/status/workspace-statuses'
+import { composeWorktreeId } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import { getLinkedWorkItemMetadata } from './worktree-linked-work-item-metadata'
-import { normalizeWorkspaceCreatorProvenance } from '../../../shared/workspace/identity/workspace-creator-provenance'
-import { createWorktreeIdentity } from '../../../shared/worktree/identity'
-import { automaticWorktreeDisplayName } from '../../../shared/worktree/metadata/display-name-provenance'
+import { normalizeWorkspaceCreatorProvenance } from '#shared/workspace/identity/workspace-creator-provenance'
+import { createWorktreeIdentity } from '#shared/worktree/identity'
+import { automaticWorktreeDisplayName } from '#shared/worktree/metadata/display-name-provenance'
 
 type WorktreeDisplayName = Pick<Worktree, 'displayName' | 'displayNameMode'>
 
@@ -17,7 +18,7 @@ export function mergeWorktree(
 ): Worktree {
   const branchShort = precomputed?.branchShort ?? git.branch.replace(/^refs\/heads\//, '')
   const creatorProvenance = normalizeWorkspaceCreatorProvenance(meta?.creatorProvenance)
-  const worktreeId = `${repoId}::${git.path}`
+  const worktreeId = composeWorktreeId(repoId, git.path)
   const automaticDisplayName =
     precomputed?.automaticDisplayName ??
     automaticWorktreeDisplayName({

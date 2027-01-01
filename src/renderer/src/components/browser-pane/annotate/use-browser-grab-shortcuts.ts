@@ -2,20 +2,75 @@ import { useBrowserAnnotateKeys } from '../host-guest/input/use-browser-annotate
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
-import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import {
   isBrowserGrabActionKey,
   isBrowserGuestToolKey,
   type BrowserAnnotateToolKey,
   type GrabIntent
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
-import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { BrowserGuestToolsTransport } from './browser-guest-tools-transport'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+
+const ARROW_DIRECTIONS = new Map<string, BrowserDomNavDirection>([
+  ['ArrowUp', 'up'],
+  ['ArrowDown', 'down'],
+  ['ArrowLeft', 'left'],
+  ['ArrowRight', 'right']
+])
+const ARROW_OWNER_SELECTOR =
+  '[role="slider"], [role="menu"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"], [data-slot="browser-annotation-tray"], [data-slot="dialog-content"]'
+
+function targetIsInside(e: KeyboardEvent, selector: string): boolean {
+  return (
+    e.target !== null &&
+    typeof e.target === 'object' &&
+    'closest' in e.target &&
+    Boolean((e.target as { closest: (selector: string) => unknown }).closest(selector))
+  )
+}
+
+function grabIntentFor(
+  e: KeyboardEvent,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides
+): GrabIntent | null {
+  if (keybindingMatchesAction('browser.grabElement', e, platform, keybindings)) {
+    return 'copy'
+  }
+  return keybindingMatchesAction('browser.annotateElement', e, platform, keybindings)
+    ? 'annotate'
+    : null
+}
+
+function isCutChord(e: KeyboardEvent, isMac: boolean): boolean {
+  const primaryMod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  return primaryMod && !e.altKey && !e.shiftKey && !e.repeat && layoutLetterFromKeyEvent(e) === 'x'
+}
+
+/** Null when the focused control needs the key itself; the palette needs only left and right. */
+function elementNavigationDirection(e: KeyboardEvent): BrowserDomNavDirection | null {
+  const direction = ARROW_DIRECTIONS.get(e.key)
+  if (
+    !direction ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.shiftKey ||
+    e.getModifierState?.('AltGraph') ||
+    targetIsInside(e, ARROW_OWNER_SELECTOR)
+  ) {
+    return null
+  }
+  const sideways = direction === 'left' || direction === 'right'
+  return sideways && targetIsInside(e, '[data-browser-annotate-palette]') ? null : direction
+}
 
 /** The grab/annotate chords and the C/S picks, for any surface that hosts the element picker. */
 export function useBrowserGrabShortcuts({
@@ -64,16 +119,7 @@ export function useBrowserGrabShortcuts({
       if (isEditableKeyboardTarget(e.target)) {
         return
       }
-      const intent: GrabIntent | null = keybindingMatchesAction(
-        'browser.grabElement',
-        e,
-        shortcutPlatform,
-        keybindings
-      )
-        ? 'copy'
-        : keybindingMatchesAction('browser.annotateElement', e, shortcutPlatform, keybindings)
-          ? 'annotate'
-          : null
+      const intent = grabIntentFor(e, shortcutPlatform, keybindings)
       if (
         intent === null ||
         // A pane already acted on the key, e.g. a streamed page forwarding Cmd+C as a remote copy.
@@ -115,8 +161,7 @@ export function useBrowserGrabShortcuts({
     if (!enabled || !grabIsInteractive || chromeShortcutScope === 'inactive') {
       return
     }
-    const shortcutPlatform = getShortcutPlatform()
-    const isMac = shortcutPlatform === 'darwin'
+    const isMac = getShortcutPlatform() === 'darwin'
     const handleKeyDown = (e: KeyboardEvent): void => {
       if (
         e.defaultPrevented ||
@@ -128,17 +173,8 @@ export function useBrowserGrabShortcuts({
       ) {
         return
       }
-      const element =
-        e.target && typeof e.target === 'object' && 'closest' in e.target
-          ? (e.target as { closest: (selector: string) => unknown })
-          : null
-      const primaryMod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       if (
-        primaryMod &&
-        !e.altKey &&
-        !e.shiftKey &&
-        !e.repeat &&
-        layoutLetterFromKeyEvent(e) === 'x' &&
+        isCutChord(e, isMac) &&
         hasSelectedElements &&
         window.getSelection()?.isCollapsed !== false
       ) {
@@ -148,34 +184,8 @@ export function useBrowserGrabShortcuts({
         }
         return
       }
-      if (
-        !onNavigateSelection ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        e.shiftKey ||
-        e.getModifierState?.('AltGraph')
-      ) {
-        return
-      }
-      if (
-        element?.closest(
-          '[role="slider"], [role="menu"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"], [data-slot="browser-annotation-tray"], [data-slot="dialog-content"]'
-        )
-      ) {
-        return
-      }
-      const direction: BrowserDomNavDirection | null =
-        e.key === 'ArrowUp'
-          ? 'up'
-          : e.key === 'ArrowDown'
-            ? 'down'
-            : e.key === 'ArrowLeft' && !element?.closest('[data-browser-annotate-palette]')
-              ? 'left'
-              : e.key === 'ArrowRight' && !element?.closest('[data-browser-annotate-palette]')
-                ? 'right'
-                : null
-      if (!direction) {
+      const direction = elementNavigationDirection(e)
+      if (!onNavigateSelection || !direction) {
         return
       }
       e.preventDefault()

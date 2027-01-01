@@ -12,7 +12,7 @@ import type {
   RuntimeTerminalSetPaneTitle
 } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
-export type TerminalNamesHost = {
+type TerminalNamesHost = {
   getNotifier(): RuntimeNotifier | null
   getLeaves(): ReadonlyMap<string, RuntimeLeafRecord>
   getLivePtyForHandle(
@@ -61,7 +61,7 @@ export class TerminalNames {
         }
         return { handle, tabId, title }
       }
-      const tabIdForTitle = !this.notifier?.renameTerminal ? recordedTabId() : null
+      const tabIdForTitle = !this.notifier ? recordedTabId() : null
       if (tabIdForTitle) {
         this.publishUnrenderedTerminalTitle(pty.pty.worktreeId, tabIdForTitle, customTitle)
       }
@@ -73,7 +73,7 @@ export class TerminalNames {
       }
       const tabId = recordedTabId() ?? pty.record.tabId
       // A window without this pane cannot publish the rename for paired clients.
-      if (this.notifier?.renameTerminal && tabId) {
+      if (this.notifier && tabId) {
         this.publishUnrenderedTerminalTitle(pty.pty.worktreeId, tabId, customTitle)
         this.notifier.renameTerminal(tabId, customTitle, list)
       }
@@ -107,7 +107,7 @@ export class TerminalNames {
       return mainTitle
     }
     const { leaf } = this.host.getLiveLeafForHandle(handle)
-    if (!this.host.hasAuthoritativeWindow() || !this.notifier?.setPaneTitle) {
+    if (!this.host.hasAuthoritativeWindow() || !this.notifier) {
       throw new Error('Pane titles require a running Orca desktop with set-pane-title support')
     }
     const normalizedTitle = title?.trim() || null

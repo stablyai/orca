@@ -41,7 +41,7 @@ export async function manualUpdateResult(
   npm: NpmRunLogs
 ): Promise<AgentCliUpdateRunResult> {
   // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
-  const output = [result.stdout, result.stderr, result.stoppedBecause ?? '']
+  const output = [result.output, result.stoppedBecause ?? '']
     .map((text) => plainUpdaterOutput(text))
     .filter(Boolean)
     .join('\n')

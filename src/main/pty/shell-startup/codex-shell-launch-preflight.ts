@@ -1,7 +1,7 @@
 import { accessSync, constants, statSync } from 'node:fs'
 import { getBundledLauncherPath } from '../../cli/packaged-assets/bundled-cli-launcher-path'
 
-export type CodexShellLaunchPreflightCommandOptions = {
+type CodexShellLaunchPreflightCommandOptions = {
   hooksEnabled: boolean
   isPackaged: boolean
   isWsl?: boolean

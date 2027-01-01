@@ -17,7 +17,7 @@ export type DaemonFileLog = {
   close(): void
 }
 
-export type DaemonFileLogOptions = {
+type DaemonFileLogOptions = {
   readonly maxBytes?: number
   readonly maxRotatedFiles?: number
   readonly maxQueuedChars?: number

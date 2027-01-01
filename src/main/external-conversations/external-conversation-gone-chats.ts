@@ -1,7 +1,7 @@
 // A linked chat deleted in Orca: its conversation's link goes, and a cloud that frees threads
 // (threads.owner) is told, so the thread's next message starts a new chat.
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
-import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { CHAT_GONE_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ExternalConversationHost, UnlinkedConversation } from './external-conversation-host'
 import {
@@ -49,9 +49,9 @@ export class GoneChats {
     private readonly deps: {
       store: ExternalConversationLinkStore
       /** The cloud frees a thread whose chat is gone (its hello lists threads.owner). */
-      freesGoneChats?: () => boolean
+      freesGoneChats: () => boolean
       released: (dropped: LinkedConversation) => void
-      onUnlinked?: (dropped: UnlinkedConversation) => void
+      onUnlinked: (dropped: UnlinkedConversation) => void
     }
   ) {}
 
@@ -60,9 +60,9 @@ export class GoneChats {
     if (delivered.outcome !== 'refused' || delivered.reason !== CHAT_GONE_REFUSAL) {
       return delivered
     }
-    if (!isLocalChatAppSource(key.source) && !this.deps.freesGoneChats?.()) {
+    if (!isLocalChatAppSource(key.source) && !this.deps.freesGoneChats()) {
       const linked = findLink(this.deps.store, key)?.link
-      this.deps.onUnlinked?.(unlinkedOf(key, linked?.bot))
+      this.deps.onUnlinked(unlinkedOf(key, linked?.bot))
       return refused('agent_not_reachable')
     }
     this.release(key)
@@ -75,7 +75,7 @@ export class GoneChats {
     if (dropped) {
       this.deps.released(dropped)
     } else {
-      this.deps.onUnlinked?.(unlinkedOf(key))
+      this.deps.onUnlinked(unlinkedOf(key))
     }
   }
 

@@ -3,15 +3,15 @@ import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fix
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import { cancelConnectorConnect } from '@/lib/connector-connect-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import {
   openGitHubInstall,
   resetGitHubInstallForTests,
   useGitHubInstallRecord
-} from '@/lib/bot-github-install-record'
+} from '@/lib/bots/connectors/bot-github-install-record'
 import { BotGitHubSetupDialog } from '../github/BotGitHubSetupDialog'
 import { BotLinearSetupDialog } from '../linear/BotLinearSetupDialog'
 import { BotSlackCard } from '../slack/BotSlackCard'
@@ -398,7 +398,9 @@ const slackState = (): unknown => ({
     installerUserId: 'U-dana',
     installerName: 'Dana Lee',
     postAs: 'person',
-    poster: { name: 'Dana Lee' }
+    owner: { userId: 'U-dana', name: 'Dana Lee' },
+    poster: { name: 'Dana Lee' },
+    computerName: 'Studio Mac'
   }
 })
 
