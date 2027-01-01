@@ -94,6 +94,7 @@ export type PrActionMutations = {
   rerunChecks: (args: {
     prNumber: number
     headSha?: string | null
+    expectedHeadSha?: string | null
     failedOnly?: boolean
     prRepo?: GitHubPrRepoSlug | null
   }) => Promise<GitHubPrMutationOutcome>

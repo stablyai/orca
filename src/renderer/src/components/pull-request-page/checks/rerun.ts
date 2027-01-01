@@ -35,6 +35,7 @@ export async function rerunPullRequestChecks(args: {
   repoPath: string | null
   item: GitHubWorkItem
   headSha: string | undefined
+  expectedHeadSha: string | undefined
   prRepo: GitHubOwnerRepo | null
   failedOnly: boolean
   mountedRef: { current: boolean }
@@ -54,7 +55,7 @@ export async function rerunPullRequestChecks(args: {
             repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
             prNumber: args.item.number,
             headSha: args.headSha,
-            expectedHeadSha: args.headSha,
+            expectedHeadSha: args.expectedHeadSha,
             failedOnly: args.failedOnly,
             prRepo: args.prRepo
           },
@@ -66,7 +67,7 @@ export async function rerunPullRequestChecks(args: {
           sourceContext: args.sourceContext,
           prNumber: args.item.number,
           headSha: args.headSha,
-          expectedHeadSha: args.headSha,
+          expectedHeadSha: args.expectedHeadSha,
           failedOnly: args.failedOnly,
           prRepo: args.prRepo
         })

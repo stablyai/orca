@@ -209,9 +209,9 @@ export function useMobilePrActions(input: PrActionsInput) {
       [engine, ready]
     ),
     rerunFailingChecks: useCallback(
-      (headSha: string | undefined) => {
+      (heads: { headSha?: string; expectedHeadSha?: string }) => {
         if (ready) {
-          void engine.rerunFailingChecks(headSha)
+          void engine.rerunFailingChecks(heads)
         }
       },
       [engine, ready]

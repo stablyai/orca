@@ -180,7 +180,7 @@ export function ChecksTab({
           onOwnerUpdated,
           itemNumber: checkOwner.number,
           itemRepoId: checkOwner.repoId,
-          headSha: getPRCheckRerunHeadSha(list, checkOwner.headSha),
+          headSha: checkOwner.headSha,
           prRepo,
           mountedRef,
           committedChecksContextOwnerRef,
@@ -192,6 +192,7 @@ export function ChecksTab({
           setRerunningOwner,
           onChecksUpdated
         },
+        getPRCheckRerunHeadSha(list, checkOwner.headSha),
         failedOnly,
         rerunning
       ),

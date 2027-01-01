@@ -134,7 +134,10 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
           <NavBarButton
             icon={RotateCw}
             onPress={() =>
-              tab.actions.rerunFailingChecks(getPRCheckRerunHeadSha(checks, data.pr.headSha))
+              tab.actions.rerunFailingChecks({
+                headSha: data.pr.headSha,
+                expectedHeadSha: getPRCheckRerunHeadSha(checks, data.pr.headSha)
+              })
             }
             disabled={tab.actions.isBusy({ kind: 'rerun' })}
             accessibilityLabel={t('pullRequest.screens.rerunFailed', 'Rerun failed checks')}
