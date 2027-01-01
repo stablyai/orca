@@ -28,6 +28,11 @@ import {
   waitersLine
 } from './bot-item-waits-for-item'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
+import {
+  botItemEditQuotes,
+  botItemEditWords,
+  withinBotItemMailLimit
+} from './bot-item-edit-mail-text'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -97,29 +102,32 @@ export function botItemChangeMail(
   }
   const items = new Map(lines.map(({ item }) => [item.uid, item]))
   const named = items.size === 1 ? itemName(first.item) : `${items.size} items`
-  // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
-  let imagesBefore = 0
-  const body = lines.flatMap(({ event, item, what }) => {
-    if (isWaitingCheckBack(event)) {
-      const note = str(event.data.note)
-      const on = note ? ` on '${inlineUntrusted(note, 400)}'` : ''
-      return `- Item ${item.number} has waited 3 days${on}. Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
-    }
-    if (isWaitedForClosed(event)) {
-      const waited = waitedForSame(lines, event)
-      const waiters = waitersLine(
-        Number(event.data.closed),
-        waited.map((line) => line.item.number)
-      )
-      return waited[0].event === event
-        ? `- ${str(event.data.text)} ${waiters} (event ${botItemEventId(event.id)})`
-        : []
-    }
-    const said =
-      event.kind === 'commented' ? commentWords(event, imagesBefore, questions.reaskSkipped) : ''
-    imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
-    return `- ${itemName(item)}: ${what} (event ${botItemEventId(event.id)})${said}`
-  })
+  const changeLines = (editSideMax: number): string[] => {
+    // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
+    let imagesBefore = 0
+    return lines.flatMap(({ event, item, what }) => {
+      if (isWaitingCheckBack(event)) {
+        const note = str(event.data.note)
+        const on = note ? ` on '${inlineUntrusted(note, 400)}'` : ''
+        return `- Item ${item.number} has waited 3 days${on}. Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
+      }
+      if (isWaitedForClosed(event)) {
+        const waited = waitedForSame(lines, event)
+        const waiters = waitersLine(
+          Number(event.data.closed),
+          waited.map((line) => line.item.number)
+        )
+        return waited[0].event === event
+          ? `- ${str(event.data.text)} ${waiters} (event ${botItemEventId(event.id)})`
+          : []
+      }
+      const said =
+        event.kind === 'commented' ? commentWords(event, imagesBefore, questions.reaskSkipped) : ''
+      imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
+      const edit = event.kind === 'edited' ? botItemEditQuotes(event, item.number, editSideMax) : ''
+      return `- ${itemName(item)}: ${what} (event ${botItemEventId(event.id)})${said}${edit}`
+    })
+  }
   const commentedOn = (answers: boolean) =>
     new Set(
       lines.flatMap(({ event, item }) =>
@@ -169,13 +177,15 @@ export function botItemChangeMail(
   const subjectWhat = lines.length === 1 ? first.what : items.size === 1 ? 'updated' : 'changed'
   return {
     subject: `${who} ${subjectWhat} (${named})`,
-    body: [
-      `${who} changed ${named}:`,
-      ...body,
-      '',
-      ...(next.length > 0 ? [next.join(' '), ''] : []),
-      `Check with \`orca bot item show <n>\` before acting: items may have changed since, and mail can repeat after a crash. If nothing needs doing, stay silent with ${BOT_QUIET_MARKER}.`
-    ].join('\n')
+    body: withinBotItemMailLimit((editSideMax) =>
+      [
+        `${who} changed ${named}:`,
+        ...changeLines(editSideMax),
+        '',
+        ...(next.length > 0 ? [next.join(' '), ''] : []),
+        `Check with \`orca bot item show <n>\` before acting: items may have changed since, and mail can repeat after a crash. If nothing needs doing, stay silent with ${BOT_QUIET_MARKER}.`
+      ].join('\n')
+    )
   }
 }
 
@@ -285,8 +295,10 @@ function changeWords(event: BotItemEventRecord): string | null {
       const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
       return `${words}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
     }
-    case 'edited':
-      return 'edited it'
+    case 'edited': {
+      const note = str(event.data.note)
+      return `${botItemEditWords(event)}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
+    }
     case 'linked':
       return 'linked to it'
     case 'reassigned': {
