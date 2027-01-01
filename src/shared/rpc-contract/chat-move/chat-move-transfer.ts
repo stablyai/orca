@@ -47,7 +47,11 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
         action: z.literal('pack-bot'),
         botId: z.uuid(),
         /** Its chats that come along. */
-        sessionIds: z.array(z.string())
+        sessionIds: z.array(z.string()),
+        moveId: z.string(),
+        copy: z.number().int().positive(),
+        /** The last copy the new computer has: then only what changed since is sent. */
+        since: z.number().int().positive().optional()
       }),
       z.strictObject({
         action: z.literal('unpack-bot'),
