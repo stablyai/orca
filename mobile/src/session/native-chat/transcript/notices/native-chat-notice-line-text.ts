@@ -3,9 +3,15 @@ import {
   type NativeChatBlock,
   type NativeChatTextBlock
 } from '#shared/native-chat/native-chat-types'
-import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  readWholeAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
-import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionFailureSentence,
+  type AgentSessionFailureSurface
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { TIDY_UP_OFF_NOTE_COPY } from '#shared/bots/look-around/bot-look-around-off-note'
@@ -40,6 +46,33 @@ export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate
     .filter(isTextBlock)
     .map((block) => hostCopyStatusRowText(block, t) ?? block.text)
     .join('\n')
+}
+
+const NAME_SLOT = '{{agent}}'
+
+/** The surface and agent name the host's English was written with; a custom agent's name is read from the text. */
+function readHostFailureWords(
+  text: string,
+  failure: AgentSessionFailureFact,
+  agentName: string | undefined
+): { surface: AgentSessionFailureSurface; agentName: string | undefined } | undefined {
+  for (const surface of ['row', 'rejection'] as const) {
+    const saysName = (name: string | undefined): boolean =>
+      text === agentSessionFailureSentence(failure, surface, { agentName: name })
+    // Some hosts record these words without the agent's name.
+    if (saysName(agentName) || saysName(undefined)) {
+      return { surface, agentName }
+    }
+    const [prefix, ...rest] = agentSessionFailureSentence(failure, surface, {
+      agentName: NAME_SLOT
+    }).split(NAME_SLOT)
+    const nameLength = (text.length - prefix.length - rest.join('').length) / rest.length
+    const hostName = text.slice(prefix.length, prefix.length + nameLength)
+    if (hostName && saysName(hostName)) {
+      return { surface, agentName: hostName }
+    }
+  }
+  return undefined
 }
 
 // The phone always reads its Orca host as remote.
@@ -94,8 +127,7 @@ export function noticeLineText(
     return commandUnavailableText(notice.text, mobileAgentSessionFailureSay(t))
   }
   // Only reword text fully described by its fact; other host text stays as written.
-  const context = { agentName: names.agentName }
-  const surface =
+  const hostWords =
     failure &&
     (failure.wslOffline !== undefined ||
       failure.startProblem !== undefined ||
@@ -117,18 +149,13 @@ export function noticeLineText(
         'sessionRestoredWithHistory',
         'sessionReplacedForMcpServers'
       ].includes(failure.kind))
-      ? (['row', 'rejection'] as const).find((candidate) =>
-          // Some hosts record these words without the agent's name.
-          [context, {}].some(
-            (named) => notice.text === agentSessionFailureSentence(failure, candidate, named)
-          )
-        )
+      ? readHostFailureWords(notice.text, failure, names.agentName)
       : undefined
-  return failure && surface
+  return failure && hostWords
     ? agentSessionFailureSentence(
         failure,
-        surface,
-        { ...context, view: names.view },
+        hostWords.surface,
+        { agentName: hostWords.agentName, view: names.view },
         mobileAgentSessionFailureSay(t)
       )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
