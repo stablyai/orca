@@ -10,7 +10,10 @@ import type { AcpPermissionHandler } from './acp-permission-requests'
 import type { AcpAgentError } from '../transport/acp-errors'
 
 /** Opt-in client capabilities advertised on `initialize`, including unstable RFD #1992 subagents. */
-export type AcpClientCapabilities = Pick<ClientCapabilities, 'elicitation' | 'plan' | '_meta'> & {
+export type AcpClientCapabilities = Pick<
+  ClientCapabilities,
+  'elicitation' | 'plan' | 'session' | '_meta'
+> & {
   subagents?: { _meta?: Record<string, unknown> | null } | null
 }
 

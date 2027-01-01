@@ -49,6 +49,8 @@ import {
   ORCA_CHILD_SESSION_CAPABILITY
 } from './generic-subagents'
 
+export type { AcpCompactRequest } from './acp-compact-request-dialect'
+
 export const pendingAcpResolution = {
   state: 'pending',
   selectedOptionId: null,

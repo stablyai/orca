@@ -4,14 +4,17 @@ import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-res
 import type { AcpSessionSteering } from '../../acp-dialects/acp-steering-dialect'
 import { askAcpContextReport } from '../../turns/acp-context-report'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
+import type { InitializeResponse } from '../../generated/acp-protocol.generated'
+import { requestAcpCompaction } from '../../turns/acp-compaction-request'
 
-/** The spec's dialect, how its turns compact (a slash command, or the spec's own side channel) and
- *  what follows its last prompt. */
+/** The spec's dialect, how its turns compact (a slash command, the agent's own request, or the
+ *  spec's own side channel) and what follows its last prompt. */
 export function acpTurnsDialectDeps(
   launch: AcpStructuredLaunch,
   child: AcpStructuredChild,
   sessionId: string,
   steering: AcpSessionSteering | undefined,
+  initialized: InitializeResponse,
   now: () => number
 ): Pick<
   AcpStructuredTurnsDeps,
@@ -25,6 +28,7 @@ export function acpTurnsDialectDeps(
 > {
   const { spec } = launch
   const compactSession = spec.compactSession
+  const compactRequest = spec.compactRequest
   return {
     dialect: spec.dialect,
     steering: steering && { sessionId, protocol: steering },
@@ -40,20 +44,31 @@ export function acpTurnsDialectDeps(
         child.events?.publish({ queueOnly: true })
       }
     },
-    ...(compactSession
+    ...(compactRequest
       ? {
-          compactSession: (signal) =>
-            compactSession({
-              launch: {
-                command: launch.command,
-                prefixArgs: launch.prefixArgs,
-                ...acpProcessEnvironment(launch)
-              },
-              cwd: child.cwd,
+          compactSession: (signal: AbortSignal) =>
+            requestAcpCompaction({
+              compactRequest,
+              connection: child.connection,
               sessionId,
+              initialized,
               signal
             })
         }
-      : {})
+      : compactSession
+        ? {
+            compactSession: (signal: AbortSignal) =>
+              compactSession({
+                launch: {
+                  command: launch.command,
+                  prefixArgs: launch.prefixArgs,
+                  ...acpProcessEnvironment(launch)
+                },
+                cwd: child.cwd,
+                sessionId,
+                signal
+              })
+          }
+        : {})
   }
 }
