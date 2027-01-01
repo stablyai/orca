@@ -11,6 +11,7 @@ import {
   deleteTaskPageGitHubPendingCreatedIssue,
   listFreshTaskPageGitHubPendingCreatedIssues,
   logTaskPageGitHubCreatedIssue,
+  releaseTaskPageGitHubCreatedIssuesSeen,
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
@@ -160,14 +161,14 @@ export function materializeTaskPageItemList(args: {
   )
   // Why: match the cross-repo aggregate and mobile order so retained rows keep their slot.
   const sorted = sortWorkItemsByRecency([...byKey.values()], (item) => item)
-  if (createdOnPage && args.pageSize !== undefined && sorted.length > args.pageSize) {
-    // Evict only a plain search row: never a pending/sticky retention, an in-flight op row, or the created row.
-    for (let index = sorted.length - 1; index >= 0; index -= 1) {
+  // Evict repeatedly from the tail (several issues can be created before indexing), skipping
+  // protected rows: a created or retained row, or one an in-flight operation still owns.
+  if (createdOnPage && args.pageSize !== undefined) {
+    for (let index = sorted.length - 1; index >= 0 && sorted.length > args.pageSize; index -= 1) {
       const item = sorted[index]
       const k = taskPageGitHubItemKey(item.repoId, item.id)
       if (!protectedKeys.has(k) && !hasPendingTaskPageGitHubOpsForItem(item.repoId, item.id)) {
         sorted.splice(index, 1)
-        break
       }
     }
   }
@@ -220,5 +221,10 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
 export function overlayPendingOnTaskPagePages(
   pages: readonly GitHubWorkItem[][]
 ): GitHubWorkItem[][] {
+  // Why release here: page fetches (pagination, restored pages) land through overlay only,
+  // and a created issue surfacing on any page ends its retention everywhere.
+  for (const page of pages) {
+    releaseTaskPageGitHubCreatedIssuesSeen(page)
+  }
   return pages.map((page) => applyPendingTaskPageGitHubMutationsToItems(page))
 }

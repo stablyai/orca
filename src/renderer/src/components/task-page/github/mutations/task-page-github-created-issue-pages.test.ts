@@ -8,7 +8,10 @@ import {
   setTaskPageGitHubPendingCreatedIssue,
   TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
-import { materializeTaskPageItemList } from './task-page-github-work-item-mutation-pages'
+import {
+  materializeTaskPageItemList,
+  overlayPendingOnTaskPagePages
+} from './task-page-github-work-item-mutation-pages'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 
 const QUERY = 'q-1'
@@ -182,6 +185,30 @@ describe('materializeTaskPageItemList with a created issue', () => {
       pageSize: 1
     })
     expect(rows.map((row) => row.id)).toEqual(['issue:33'])
+  })
+
+  it('releases retention when a deeper page already carries the created issue', () => {
+    // Why: during the index lag newer issues can push the created one to page two; the next
+    // page fetch must end the retention instead of leaving a stale copy on page zero.
+    const created = workItem(41, '2026-01-05T00:00:00Z')
+    registerCreated(created)
+    overlayPendingOnTaskPagePages([[created, workItem(40, '2026-01-04T00:00:00Z')]])
+    expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:41')).toBeUndefined()
+  })
+
+  it('evicts repeatedly when several created rows overflow one page', () => {
+    const first = workItem(42, '2026-01-05T00:00:00Z')
+    const second = workItem(43, '2026-01-06T00:00:00Z')
+    registerCreated(first)
+    registerCreated(second)
+    const rows = materializeTaskPageItemList({
+      networkItems: [workItem(20, '2026-01-01T00:00:00Z'), workItem(19, '2025-12-31T00:00:00Z')],
+      previousItems: [],
+      queryKey: QUERY,
+      pageIndex: 0,
+      pageSize: 2
+    })
+    expect(rows.map((row) => row.id)).toEqual(['issue:43', 'issue:42'])
   })
 
   it('logs the decision reason when search adoption releases a created row', () => {

@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
+import { buildTaskPageGitHubCreatedIssueStub } from './task-page-github-created-issue'
 import { shouldSkipLocalViewerQualifiers } from '../mutations/useTaskPageGitHubWorkItemMutation'
 import {
   setTaskPageGitHubPendingCreatedIssue,
@@ -199,22 +200,14 @@ export function useTaskPageGitHubIssueCreation(
       setTaskRefreshNonce((current) => current + 1)
 
       // Open immediately from an optimistic stub, then refine it with the full work-item read.
-      const stub: GitHubWorkItem = {
-        id: `issue:${String(result.number)}`,
-        repoId: newIssueTargetRepo.id,
-        type: 'issue',
+      const stub = buildTaskPageGitHubCreatedIssueStub({
         number: result.number,
+        repoId: newIssueTargetRepo.id,
         title,
-        state: 'open',
         url: result.url,
         labels: newIssueLabels,
-        assignees: newIssueAssignees,
-        updatedAt: new Date().toISOString(),
-        // Why: the shared cross-repo recency order falls back to number order for the whole
-        // page if any row lacks createdAt, which would bury the injected row.
-        createdAt: new Date().toISOString(),
-        author: null
-      }
+        assignees: newIssueAssignees
+      })
       openGitHubDetailPage(stub)
       setDialogWorkItem(stub)
       retainCreatedIssueInList({
