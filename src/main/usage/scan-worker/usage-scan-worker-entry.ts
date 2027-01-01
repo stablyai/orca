@@ -4,6 +4,7 @@ import { appendVibeLedgerBatch } from '../mistral-vibe/ledger-append'
 import { dirname } from 'node:path'
 import type { VibeSessionRollup } from '../mistral-vibe/types'
 import { parentPort } from 'node:worker_threads'
+import { readClaudeReusedChatWindowUsage } from '../../claude-usage/claude-reused-chat-window-usage'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
@@ -81,6 +82,12 @@ async function runRequest(
       ...(await (request.providerId === 'claude'
         ? splitClaudeUsageCacheFile(request)
         : splitUsageCacheFile(request)))
+    }
+  }
+  if (request.operation === 'claudeChatTurn') {
+    return {
+      operation: 'claudeChatTurn',
+      session: await readClaudeReusedChatWindowUsage(request.turn, request.profileDirs)
     }
   }
   // The cache and resolver must see the same targets, even if a junction changes mid-scan.

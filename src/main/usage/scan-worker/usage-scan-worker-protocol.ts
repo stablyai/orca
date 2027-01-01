@@ -1,3 +1,4 @@
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import type {
   MistralVibeUsageDailyAggregate,
   MistralVibeUsageSession,
@@ -59,6 +60,12 @@ export type UsageScanWorkerRequestBody =
   | UsageScanWorkerScanBody
   | { operation: 'appendVibeUsage'; providerId: 'mistral-vibe'; batch: VibeLedgerBatch }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitRequest)
+  | {
+      operation: 'claudeChatTurn'
+      providerId: 'claude'
+      turn: AutomationClaudeChatTurn
+      profileDirs: string[]
+    }
 
 export type UsageScanWorkerRequest = UsageScanWorkerRequestBody & { id: number }
 
@@ -100,6 +107,7 @@ export type UsageScanWorkerValue =
   | UsageScanWorkerScanValue
   | { operation: 'appendVibeUsage'; heads: [string, string][] }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitResult)
+  | { operation: 'claudeChatTurn'; session: ClaudeUsageSession | null }
 
 export type UsageScanWorkerResponse =
   | { id: number; ok: true; value: UsageScanWorkerValue }

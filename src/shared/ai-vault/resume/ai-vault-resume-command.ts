@@ -8,6 +8,7 @@ import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './a
 import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import { ompTranscriptProfileArgs } from '../../agent-launch/startup/omp-profile'
 import { hermesStateDbProfileArgs } from '../../agent-launch/startup/hermes-profile'
+import { reconcileHermesResumeProfile } from '../../agent-launch/startup/hermes-resume-profile'
 import { TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
 import {
   clearEnvCommand,
@@ -63,10 +64,22 @@ export function buildAiVaultResumeCommand(args: {
         ? hermesStateDbProfileArgs(resumeFilePath)
         : []
   const referencePath = normalizeAiVaultResumeFilePath(resumeFilePath ?? undefined, platform)
+  const hermesCommand =
+    agent === 'hermes' && profileArgs[1] !== undefined
+      ? reconcileHermesResumeProfile(
+          baseCommand,
+          profileArgs[1],
+          shell ?? (platform === 'win32' ? 'cmd' : 'posix')
+        )
+      : null
   const resumeCommand =
     isAntigravityReferenceSession({ agent, filePath: referencePath }) && referencePath
       ? `${baseCommand} --prompt-interactive ${quoteResumeArg(antigravityTranscriptReferencePrompt(referencePath), platform, shell)}`
-      : buildAgentResumeInvocation(agent, [baseCommand, ...profileArgs].join(' '), sessionArg)
+      : buildAgentResumeInvocation(
+          agent,
+          hermesCommand ?? [baseCommand, ...profileArgs].join(' '),
+          sessionArg
+        )
 
   const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
   const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null

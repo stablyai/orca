@@ -47,8 +47,8 @@ export function useMobileDiffReviewRangeNote(input: Input) {
       { comment: DiffComment; closed: boolean } | { error: string | null; unansweredId?: string }
     > => {
       const { picked, noteId } = range
-      const body = composerBody.trim()
-      if (!body || !currentItem || currentItem.scope === 'commit') {
+      const body = composerBody
+      if (!body.trim() || !currentItem || currentItem.scope === 'commit') {
         return { error: null }
       }
       let latest: ReviewDiffState

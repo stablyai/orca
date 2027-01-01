@@ -65,6 +65,16 @@ export class UsageScanWorkerClient {
     return this.dispatch(body)
   }
 
+  async readClaudeChatTurn(
+    request: Extract<UsageScanWorkerRequestBody, { operation: 'claudeChatTurn' }>
+  ): Promise<ClaudeUsageSession | null> {
+    const value = await this.dispatch(request)
+    if (value.operation !== 'claudeChatTurn') {
+      throw new Error('Usage scan worker did not return Claude chat turn usage')
+    }
+    return value.session
+  }
+
   /** Split a cache that still carries its per-source records, so main parses only the report. */
   async splitCacheFile(request: UsageCacheSplitRequest): Promise<UsageCacheSplitResult> {
     const value = await this.dispatch({ operation: 'splitCacheFile', ...request })

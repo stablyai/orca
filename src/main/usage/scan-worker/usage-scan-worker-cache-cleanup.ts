@@ -62,12 +62,10 @@ export function createUsageScanWorkerTransport(
     removeAllListeners: () => events.removeAllListeners(),
     unref: () => worker.unref(),
     postMessage: (request: UsageScanWorkerRequest, transferList) => {
-      if (request.operation !== 'appendVibeUsage') {
-        cachePaths.add(
-          request.operation === 'scan'
-            ? request.sourceCache.path
-            : usageSourceCachePath(request.cacheFile)
-        )
+      if (request.operation === 'scan') {
+        cachePaths.add(request.sourceCache.path)
+      } else if (request.operation === 'splitCacheFile') {
+        cachePaths.add(usageSourceCachePath(request.cacheFile))
       }
       worker.postMessage(request, transferList)
     },

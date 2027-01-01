@@ -1,3 +1,5 @@
+import { access } from 'node:fs/promises'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { RetryableVibeLedgerError } from '../mistral-vibe/ledger-write-error'
 import type {
@@ -5,8 +7,6 @@ import type {
   MistralVibeUsageSession,
   VibeLedgerBatch
 } from '../mistral-vibe/types'
-import { access } from 'node:fs/promises'
-import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -35,48 +35,56 @@ import {
 
 export const USAGE_SCAN_WORKER_ENTRY_FILENAME = 'usage-scan-worker-entry.js'
 
-function workerEntryPath(): string {
-  return resolveWorkerThreadEntryPath(
-    currentWorkerEntryLayout(__dirname),
-    USAGE_SCAN_WORKER_ENTRY_FILENAME
-  )
-}
-
-function defaultWorkerFactory(): Worker {
-  return spawnWorkerThread(workerEntryPath(), {
-    name: 'orca-usage-scan',
-    workerData: { vibeHistoryOwner: true }
-  })
-}
-
 class UsageWorkerSlot {
-  private client?: UsageScanWorkerClient
+  private client?: Promise<UsageScanWorkerClient>
   private generation = 0
 
-  async get(): Promise<UsageScanWorkerClient> {
+  get(): Promise<UsageScanWorkerClient> {
     if (!this.client) {
-      const generation = this.generation
-      try {
-        await access(workerEntryPath())
-      } catch (error) {
-        if (isDefinitiveAbsence(error)) {
-          throw new Error(`Usage scan worker entry not found: ${workerEntryPath()}`)
+      const opening = this.open(this.generation).catch((error: unknown) => {
+        if (this.client === opening) {
+          this.client = undefined
         }
         throw error
-      }
-      if (generation !== this.generation) {
-        throw new UsageScanWorkerUnavailableError('Usage scan worker stopped during initialization')
-      }
+      })
+      this.client = opening
     }
-    return (this.client ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory }))
+    return this.client
+  }
+
+  private async open(generation: number): Promise<UsageScanWorkerClient> {
+    const workerPath = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      USAGE_SCAN_WORKER_ENTRY_FILENAME
+    )
+    try {
+      await access(workerPath)
+    } catch (cause) {
+      const reason = isDefinitiveAbsence(cause) ? 'not found' : 'inaccessible'
+      throw new UsageScanWorkerUnavailableError(
+        `Usage scan worker entry ${reason}: ${workerPath}`,
+        { cause }
+      )
+    }
+    if (generation !== this.generation) {
+      throw new UsageScanWorkerUnavailableError('Usage scan worker stopped during initialization')
+    }
+    return new UsageScanWorkerClient({
+      workerFactory: () =>
+        spawnWorkerThread(workerPath, {
+          name: 'orca-usage-scan',
+          workerData: { vibeHistoryOwner: true }
+        })
+    })
   }
 
   async stop(): Promise<void> {
     this.generation++
-    const client = this.client
+    const opening = this.client
+    const client = await opening?.catch(() => null)
     await client?.dispose()
     // A replacement may start only after every resource owned by this worker retired.
-    if (client === this.client) {
+    if (opening === this.client) {
       this.client = undefined
     }
   }
@@ -100,6 +108,18 @@ export function scanClaudeUsageFilesViaWorker(
     worktrees,
     sourceCache
   )
+}
+
+export async function readClaudeChatTurnUsageViaWorker(
+  turn: AutomationClaudeChatTurn,
+  profileDirs: string[]
+): Promise<ClaudeUsageSession | null> {
+  return (await scans.get()).readClaudeChatTurn({
+    operation: 'claudeChatTurn',
+    providerId: 'claude',
+    turn,
+    profileDirs
+  })
 }
 
 export function scanCodexUsageFilesViaWorker(
@@ -163,7 +183,7 @@ export async function appendVibeUsageViaWorker(
   batch: VibeLedgerBatch
 ): Promise<[string, string][]> {
   const client = await ledgerWrites.get().catch((error: unknown) => {
-    if (error instanceof UsageScanWorkerUnavailableError) {
+    if (error instanceof UsageScanWorkerUnavailableError && !isDefinitiveAbsence(error.cause)) {
       throw new RetryableVibeLedgerError(error.message, { cause: error })
     }
     throw error
