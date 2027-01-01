@@ -172,7 +172,9 @@ export function useBrowserPageGrabMultiSelection({
 
   const handleRemoveSelectedElement = useCallback(
     (index: number): void => {
-      const next = removeSelectedPayloadAt(selectedPayloadsRef.current, index)
+      const current = selectedPayloadsRef.current
+      const removedAnchor = index === current.length - 1
+      const next = removeSelectedPayloadAt(current, index)
       setSelectedPayloads(next)
       if (pendingAnnotationPayloadRef.current) {
         if (next.length === 0) {
@@ -185,6 +187,13 @@ export function useBrowserPageGrabMultiSelection({
           const anchor = next.at(-1)!
           pendingAnnotationPayloadRef.current = anchor
           setPendingAnnotationPayload(anchor)
+          if (
+            removedAnchor &&
+            grab.state === 'confirming' &&
+            navigateInFlightTokenRef.current === grab.getOperationToken()
+          ) {
+            grab.rearm()
+          }
         }
       }
     },
@@ -209,6 +218,9 @@ export function useBrowserPageGrabMultiSelection({
         return
       }
       const token = grab.getOperationToken()
+      const selectedAnchorAtRequest = selectedPayloadsRef.current.at(-1)
+      const pendingAtRequest = pendingAnnotationPayloadRef.current
+      const grabPayloadAtRequest = grabPayloadRef.current
       // Keep at most one DOM-navigation round trip in flight per grab session so rapid taps
       // cannot pile up serial IPC/RPC waits ahead of page input.
       if (navigateInFlightTokenRef.current === token) {
@@ -218,10 +230,19 @@ export function useBrowserPageGrabMultiSelection({
       void grab.transport
         .navigateGrabSelection({ browserPageId: targetId, direction })
         .then((result) => {
-          if (!result.ok || !grab.isCurrentOperationToken(token)) {
+          if (
+            !result.ok ||
+            !grab.isCurrentOperationToken(token) ||
+            Boolean(pendingAnnotationPayloadRef.current) !== Boolean(pendingAtRequest) ||
+            selectedPayloadsRef.current.at(-1) !== selectedAnchorAtRequest ||
+            (selectedAnchorAtRequest === undefined &&
+              pendingAnnotationPayloadRef.current !== pendingAtRequest) ||
+            grabPayloadRef.current !== grabPayloadAtRequest
+          ) {
             return
           }
           if (grab.state === 'confirming') {
+            grabPayloadRef.current = result.payload
             grab.replacePayload(result.payload)
           }
           if (pendingAnnotationPayloadRef.current) {
