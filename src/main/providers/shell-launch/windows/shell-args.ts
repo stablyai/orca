@@ -34,13 +34,13 @@ const POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV = `Invoke-Expression ((& { $env:${
 // clear only the viewport (no CSI 3 J) for those four so non-CJK AutoRun banners stay intact.
 // `ver > nul` inside `&& (...)` resets set /p's ERRORLEVEL=1 so `|| chcp 65001` does not re-run.
 const CMD_UTF8_SETUP_COMMAND =
-  '(chcp | findstr /c:932 /c:936 /c:949 /c:950 > nul && (chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul) || chcp 65001 > nul)'
+  '(chcp | findstr /r /c:\\^<932\\^> /c:\\^<936\\^> /c:\\^<949\\^> /c:\\^<950\\^> > nul && (chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul) || chcp 65001 > nul)'
 export const ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV = 'ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE'
 const CMD_CODEX_LAUNCH_PREFLIGHT = `if defined ORCA_CODEX_LAUNCH_PREFLIGHT call %${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}%%ORCA_CODEX_LAUNCH_PREFLIGHT%%${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}% agent hooks prepare-codex > nul 2>&1`
 // Git Bash inherits OEM codepage; select UTF-8 before TUIs write bytes, keep startup working if
 // chcp.com is missing, and clear chcp's CJK screen-fill only when leaving CP 932/936/949/950.
 const GIT_BASH_UTF8_SETUP_COMMAND =
-  'case "$(chcp.com 2>/dev/null)" in *65001*) ;; *932*|*936*|*949*|*950*) chcp.com 65001 >/dev/null 2>&1; printf \'\\033[2J\\033[H\' ;; *) chcp.com 65001 >/dev/null 2>&1 ;; esac'
+  'cp=$(chcp.com 2>/dev/null); case "${cp//[!0-9]/}" in 65001) ;; 932|936|949|950) chcp.com 65001 >/dev/null 2>&1; printf \'\\033[2J\\033[H\' ;; *) chcp.com 65001 >/dev/null 2>&1 ;; esac'
 const GIT_BASH_UTF8_LOGIN_COMMAND = `${GIT_BASH_UTF8_SETUP_COMMAND}; exec "$BASH" --login -i`
 
 // Every Bash pane needs account-following wrappers; the rcfile also owns login startup.

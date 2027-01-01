@@ -34,7 +34,7 @@ describe('resolveWindowsShellLaunchArgs', () => {
       expect(resolved.startupCommandDeliveredInShellArgs).toBeUndefined()
       expect(resolved.shellArgs).toEqual([
         '/K',
-        '(chcp | findstr /c:932 /c:936 /c:949 /c:950 > nul && (chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul) || chcp 65001 > nul)'
+        '(chcp | findstr /r /c:\\^<932\\^> /c:\\^<936\\^> /c:\\^<949\\^> /c:\\^<950\\^> > nul && (chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul) || chcp 65001 > nul)'
       ])
     }
   )
@@ -68,7 +68,7 @@ describe('resolveWindowsShellLaunchArgs', () => {
     expect(resolved.shellArgs[0]).toBe('-c')
     const script = resolved.shellArgs[1]
     expect(script).toMatch(
-      /^case "\$\(chcp\.com 2>\/dev\/null\)" in \*65001\*\) ;; \*932\*\|\*936\*\|\*949\*\|\*950\*\) chcp\.com 65001 >\/dev\/null 2>&1; printf '\\033\[2J\\033\[H' ;; \*\) chcp\.com 65001 >\/dev\/null 2>&1 ;; esac; exec "\$BASH" /
+      /^cp=\$\(chcp\.com 2>\/dev\/null\); case "\$\{cp\/\/\[!0-9\]\/\}" in 65001\) ;; 932\|936\|949\|950\) chcp\.com 65001 >\/dev\/null 2>&1; printf '\\033\[2J\\033\[H' ;; \*\) chcp\.com 65001 >\/dev\/null 2>&1 ;; esac; exec "\$BASH" /
     )
     expect(script).not.toContain('3J')
   })
@@ -166,33 +166,38 @@ it.runIf(process.platform === 'win32')(
         'echo READY'
       )
 
-      // Non-CJK (437): switches to 65001 without clearing prior output (e.g. AutoRun banner).
-      writeFileSync(
-        chcpStub,
-        `@echo off\r\nif "%~1"=="" (echo Active code page: 437) else (echo %~1>>"${logFile}")\r\n`
-      )
-      const nonCjkRun = spawnSync(
-        'C:\\Windows\\System32\\cmd.exe',
-        ['/D', '/C', `echo BANNER& ${withCommand.shellArgs[1]}`],
-        { env, encoding: 'utf8' }
-      )
-      expect({
-        status: nonCjkRun.status,
-        stdout: nonCjkRun.stdout,
-        stderr: nonCjkRun.stderr,
-        chcpCalls: readFileSync(logFile, 'utf8').trim().split(/\r?\n/)
-      }).toEqual({
-        status: 0,
-        stdout: 'BANNER\r\nREADY\r\n',
-        stderr: '',
-        chcpCalls: ['65001']
-      })
+      // Non-CJK (437) and substring-overlap (54936): switch to 65001 without clearing prior output.
+      for (const codePage of ['437', '54936']) {
+        rmSync(logFile, { force: true })
+        writeFileSync(
+          chcpStub,
+          `@echo off\r\nif "%~1"=="" (echo Active code page: ${codePage}) else (>>"${logFile}" echo %~1)\r\n`
+        )
+        const nonCjkRun = spawnSync(
+          'C:\\Windows\\System32\\cmd.exe',
+          ['/D', '/C', `echo BANNER& ${withCommand.shellArgs[1]}`],
+          { env, encoding: 'utf8' }
+        )
+        expect({
+          codePage,
+          status: nonCjkRun.status,
+          stdout: nonCjkRun.stdout,
+          stderr: nonCjkRun.stderr,
+          chcpCalls: readFileSync(logFile, 'utf8').trim().split(/\r?\n/)
+        }).toEqual({
+          codePage,
+          status: 0,
+          stdout: 'BANNER\r\nREADY\r\n',
+          stderr: '',
+          chcpCalls: ['65001']
+        })
+      }
 
       // CJK (949): clears viewport without CSI 3 J, no trailing space, single chcp 65001, ERRORLEVEL=0.
       rmSync(logFile, { force: true })
       writeFileSync(
         chcpStub,
-        `@echo off\r\nif "%~1"=="" (echo Active code page: 949) else (echo %~1>>"${logFile}")\r\n`
+        `@echo off\r\nif "%~1"=="" (echo Active code page: 949) else (>>"${logFile}" echo %~1)\r\n`
       )
       const cjkRun = spawnSync(
         'C:\\Windows\\System32\\cmd.exe',
