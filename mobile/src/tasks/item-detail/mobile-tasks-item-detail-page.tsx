@@ -36,11 +36,12 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
 import { taskStatusLabel } from './mobile-tasks-item-mapping'
-import { taskItemIdentity } from './github-task-identity'
+import { taskItemResultKey } from './github-task-identity'
 import { useTaskAge } from './use-task-age'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
@@ -123,7 +124,9 @@ export function MobileTasksItemDetailPage({
         automaticallyAdjustKeyboardInsets
       >
         <DetailHeading item={item} />
-        <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        <GitHubReferenceLinks url={item.source.url}>
+          <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        </GitHubReferenceLinks>
       </ScrollView>
       {keyboard > 0 ? null : (
         <StartWorkspaceBar
@@ -259,12 +262,12 @@ function PageError(props: { model: ConnectionPresentationModel; item: Actionable
   const { model, item } = props
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  const error = model.itemErrors
-    ? (model.itemErrors.get(taskItemIdentity(item))?.message ?? model.streamNotice)
-    : model.error
+  const key = taskItemResultKey(item)
+  const failure = model.itemFailures.find((candidate) => candidate.key === key)
+  const error = failure ? failure.text : model.error
   return isTasksGitHubUpdateRefusal(error) ? (
     <TasksGitHubUpdateNotice message={error} model={model} />
-  ) : error ? (
+  ) : failure || error ? (
     <View style={legacyStyles.errorBanner}>
       <Text style={legacyStyles.errorText}>{describeLoadError(error, t).message}</Text>
     </View>

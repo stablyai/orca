@@ -95,7 +95,9 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
 export const GitDiscoverCommitMessageModels = lazyZodSchema(() =>
   WorktreeSelector.extend({
     agentId: z.string().min(1, 'Missing agent id'),
-    agentCmdOverrides: z.record(z.string(), z.string()).optional()
+    agentCmdOverrides: z.record(z.string(), z.string()).optional(),
+    // Commit/PR generation omits the agent's default Arguments; terminal pickers leave this unset.
+    forTextGeneration: z.boolean().optional()
   })
 )
 

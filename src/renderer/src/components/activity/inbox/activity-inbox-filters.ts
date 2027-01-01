@@ -7,7 +7,10 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
-import { activityThreadStatusId } from '../threads/activity-thread-presentation'
+import {
+  activityThreadPlainMessagePreview,
+  activityThreadStatusId
+} from '../threads/activity-thread-presentation'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
@@ -73,19 +76,25 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
   switch (entry.kind) {
     case 'agent': {
       const { thread, bot } = entry
-      return includesQuery(searchQuery, [
-        bot?.name,
-        thread.paneTitle,
-        thread.tab.title,
-        thread.responsePreview,
-        thread.currentAgentEntry?.prompt,
-        agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage),
-        thread.latestEvent?.entry.prompt,
-        agentShownMessage(thread.latestEvent?.entry.lastAssistantMessage),
-        thread.repo?.displayName,
-        thread.worktree.displayName,
-        thread.worktree.branch
-      ])
+      return (
+        includesQuery(searchQuery, [
+          bot?.name,
+          thread.paneTitle,
+          thread.tab.title,
+          thread.responsePreview,
+          thread.currentAgentEntry?.prompt,
+          agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage),
+          thread.latestEvent?.entry.prompt,
+          agentShownMessage(thread.latestEvent?.entry.lastAssistantMessage),
+          thread.repo?.displayName,
+          thread.worktree.displayName,
+          thread.worktree.branch
+        ]) ||
+        includesComposedSearchText(
+          activityThreadPlainMessagePreview(thread).toLowerCase(),
+          searchQuery
+        )
+      )
     }
     case 'item': {
       const { bot, item } = entry
