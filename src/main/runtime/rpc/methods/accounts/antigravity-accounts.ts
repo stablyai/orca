@@ -255,7 +255,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       const accounts = await getAntigravityAccountService({ runtime: 'host' })
-      const profile = accounts.profileLogin(accountId)
+      const profile = await accounts.signInProfile(intent, accountId)
       if (accountId && !profile) {
         throw new Error('Antigravity account was not found.')
       }

@@ -127,6 +127,11 @@ export class AntigravityAccountService {
     }
   }
 
+  signInProfile = async (intent?: string, accountId?: string) =>
+    this.privateUserData
+      ? this.profileLogin(await profiles.chatSignInAccountId(this.store, intent, accountId))
+      : undefined
+
   prepareProfile(id: string, purpose?: 'chat' | 'terminal') {
     const root = this.privateUserData
     if (!root) {

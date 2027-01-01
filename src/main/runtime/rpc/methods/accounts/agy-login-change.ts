@@ -57,7 +57,7 @@ export function forgetAgyLogin(
           envToDelete: options.envToDelete,
           defaultEnv: settings.agentDefaultEnv?.antigravity
         },
-        { publish: false }
+        { publish: !options.command }
       )
     }
   }

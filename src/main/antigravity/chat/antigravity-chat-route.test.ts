@@ -276,6 +276,42 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
+it('targets the chosen saved account for chat sign-in only when separate logins are on and it needs sign-in', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agy-signin-profile-'))
+  tempHomes.push(dir)
+  const h = harness(credential('a'))
+  const a = (await h.service.addCurrentAccount()).activeAccountId!
+  const shared = new AntigravityAccountService(h.store, h.backend, Date.now, undefined, () => true)
+  expect(await shared.signInProfile('signIn')).toBeUndefined()
+
+  const service = new AntigravityAccountService(
+    h.store,
+    h.backend,
+    Date.now,
+    undefined,
+    () => true,
+    dir
+  )
+  await service.selectAccount(a)
+  expect((await service.signInProfile('signIn'))?.accountId).toBeUndefined()
+
+  const vault = h.getVault()
+  vault.accounts[0].profileOwnerMismatch = true
+  await h.store.write(vault)
+  expect((await service.signInProfile('signIn'))?.accountId).toBe(a)
+  expect((await service.signInProfile('changeAccount'))?.accountId).toBeUndefined()
+  expect((await service.signInProfile('signIn', 'explicit'))?.accountId).toBe('explicit')
+
+  delete vault.accounts[0].profileOwnerMismatch
+  vault.accounts[0].signedOutAt = vault.accounts[0].updatedAt
+  await h.store.write(vault)
+  expect((await service.signInProfile('signIn'))?.accountId).toBe(a)
+
+  vault.selectedAccountId = null
+  await h.store.write(vault)
+  expect((await service.signInProfile('signIn'))?.accountId).toBeUndefined()
+})
+
 it('does not let a superseded command probe overwrite a newer command auth result', async () => {
   credentialPresence = 'present'
   const oldCmd: AcpHostBackendInput = {
