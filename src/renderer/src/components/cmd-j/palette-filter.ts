@@ -1,7 +1,8 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../shared/worktree/types'
 import {
+  paletteWorktreeRepoFilterId,
   resolveWorktreeFilterHostId,
+  type PaletteFilterWorktree,
   type PaletteFilterModel,
   type PaletteSettingsFilterIndex
 } from './palette-filter-options'
@@ -85,7 +86,7 @@ function sortedUnique(values: Iterable<string>): string[] {
 }
 
 export type PaletteFilterPredicate = {
-  matchesWorktree: (worktree: Pick<Worktree, 'repoId' | 'hostId'>) => boolean
+  matchesWorktree: (worktree: PaletteFilterWorktree) => boolean
   /** Keyed on the row, not a repo: one project row can span repos on several hosts. */
   matchesProjectRowKey: (rowKey: string) => boolean
   /** Project-group rows carry their own host stamp and belong to no single repo. */
@@ -151,16 +152,14 @@ export function buildPaletteFilterPredicate(
       return rowRepoIds.some(matchesRepoId)
     },
     matchesWorktree: (worktree) => {
-      if (selectedRepoIds && !selectedRepoIds.has(worktree.repoId)) {
+      if (selectedRepoIds && !selectedRepoIds.has(paletteWorktreeRepoFilterId(worktree, model))) {
         return false
       }
       if (!selectedHostIds) {
         return true
       }
       // A worktree’s host stamp overrides its repo; runtime-owned workspaces can live elsewhere.
-      return selectedHostIds.has(
-        resolveWorktreeFilterHostId(worktree, model.repoById, model.defaultHostId)
-      )
+      return selectedHostIds.has(resolveWorktreeFilterHostId(worktree, model))
     },
     // Group headers belong to no repository; only host-only filters may retain them.
     matchesGroupHostId: (hostId) =>

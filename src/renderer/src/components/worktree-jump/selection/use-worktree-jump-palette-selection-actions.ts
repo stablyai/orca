@@ -241,7 +241,8 @@ export function useWorktreeJumpPaletteSelectionActions({
     previousWorktreeIdRef,
     recordFeatureInteraction,
     requestBrowserFocus,
-    revealSidebarRow
+    revealSidebarRow,
+    workspaces
   })
   const handleSelectTask = useWorktreeJumpPaletteTaskSelection({
     visible,
