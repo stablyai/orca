@@ -134,71 +134,93 @@ it.each(['OPEN', 'DECLINED'])(
   }
 )
 
-it('fetches fork PR build statuses from the source fork repository instead of the target repository', async () => {
-  getReviewBranchSource.mockResolvedValue({ urls: ['git@bitbucket.org:contrib/fork.git'] })
-  const pull = review(7, 'contrib/fork', 'team/repo')
-  const source = { ...pull.source, commit: { hash: 'forksha1' } }
-  const requestedPaths: string[] = []
+const PASSED = { values: [{ key: 'fork-ci', refname: 'fix', state: 'SUCCESSFUL' }] }
+const FAILED = { values: [{ key: 'ci', refname: 'fix', state: 'FAILED' }] }
+const EMPTY = { values: [] }
+const CUT_OFF = { ...PASSED, next: 'not a url' }
+const BOTH = ['contrib/fork', 'team/repo']
+
+it.each([
+  {
+    name: 'a green fork does not hide a failed destination',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': PASSED, 'team/repo': FAILED },
+    status: 'failure',
+    summary: { total: 2, passed: 1, failed: 1 },
+    reads: BOTH
+  },
+  {
+    name: 'a green fork counts when the destination has no statuses',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': PASSED, 'team/repo': EMPTY },
+    status: 'success',
+    summary: { total: 1, passed: 1 },
+    reads: BOTH
+  },
+  {
+    name: 'a green fork is not success while the destination is unreadable',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': PASSED },
+    status: 'neutral',
+    summary: undefined,
+    reads: BOTH
+  },
+  {
+    name: 'a fork list cut off part-way is not success',
+    source: 'contrib/fork',
+    replies: { 'contrib/fork': CUT_OFF, 'team/repo': PASSED },
+    status: 'neutral',
+    summary: undefined,
+    reads: BOTH
+  },
+  {
+    name: 'an unreadable fork keeps the destination result',
+    source: 'contrib/fork',
+    replies: { 'team/repo': PASSED },
+    status: 'success',
+    summary: { total: 1, passed: 1 },
+    reads: BOTH
+  },
+  {
+    name: 'a deleted fork reads only the destination',
+    source: null,
+    replies: { 'team/repo': FAILED },
+    status: 'failure',
+    summary: { total: 1, failed: 1 },
+    reads: ['team/repo']
+  },
+  {
+    name: 'a same-repository source in other letter case is read once',
+    source: 'Team/Repo',
+    replies: { 'team/repo': FAILED },
+    status: 'failure',
+    summary: { total: 1, failed: 1 },
+    reads: ['team/repo']
+  }
+])('build statuses: $name', async ({ source, replies, status, summary, reads }) => {
+  const pull = review(12, source)
+  const bodies = new Map<string, object>(Object.entries(replies))
+  const requested: string[] = []
   setMainHttpClient({
     fetch: async (input) => {
       const { pathname } = new URL(input)
-      requestedPaths.push(pathname)
-      if (pathname.endsWith('/repositories/team/repo/pullrequests')) {
-        return Response.json({ values: [{ ...pull, source }] })
+      if (pathname.endsWith('/pullrequests/12')) {
+        return Response.json({ ...pull, source: { ...pull.source, commit: { hash: 'sha12' } } })
       }
-      if (pathname.endsWith('/repositories/contrib/fork/commit/forksha1/statuses')) {
-        return Response.json({ values: [{ key: 'ci', refname: 'fix', state: 'SUCCESSFUL' }] })
-      }
-      if (pathname.endsWith('/repositories/team/repo/commit/forksha1/statuses')) {
-        return Response.json({ values: [{ key: 'stale', refname: 'fix', state: 'FAILED' }] })
-      }
-      return new Response(null, { status: 404 })
+      const repo = pathname.match(/repositories\/(.+)\/commit\/sha12\/statuses$/)?.[1] ?? pathname
+      requested.push(repo)
+      const body = bodies.get(repo)
+      return body ? Response.json(body) : new Response(null, { status: 404 })
     },
     proxySession: () => null
   })
 
-  await expect(lookup()).resolves.toMatchObject({
-    number: 7,
-    headSha: 'forksha1',
-    status: 'success',
-    checksSummary: { state: 'success', total: 1, passed: 1, failed: 0 }
-  })
-  expect(requestedPaths).toContain('/2.0/repositories/contrib/fork/commit/forksha1/statuses')
-  expect(requestedPaths).not.toContain('/2.0/repositories/team/repo/commit/forksha1/statuses')
-})
-
-it.each([
-  { source: 'contrib/fork', forkReply: 'not found', statusReads: ['contrib/fork', 'team/repo'] },
-  { source: 'contrib/fork', forkReply: 'empty', statusReads: ['contrib/fork', 'team/repo'] },
-  { source: null, forkReply: 'not found', statusReads: ['team/repo'] },
-  { source: 'Team/Repo', forkReply: 'not found', statusReads: ['team/repo'] }
-])(
-  'reads destination statuses when source $source has none to read ($forkReply)',
-  async ({ source, forkReply, statusReads }) => {
-    const pull = review(12, source)
-    const reads: string[] = []
-    setMainHttpClient({
-      fetch: async (input) => {
-        const { pathname } = new URL(input)
-        if (pathname.endsWith('/pullrequests/12')) {
-          return Response.json({ ...pull, source: { ...pull.source, commit: { hash: 'sha12' } } })
-        }
-        const repo = pathname.match(/repositories\/(.+)\/commit\/sha12\/statuses$/)?.[1] ?? pathname
-        reads.push(repo)
-        if (repo === 'team/repo') {
-          return Response.json({ values: [{ key: 'ci', refname: 'fix', state: 'FAILED' }] })
-        }
-        return forkReply === 'empty'
-          ? Response.json({ values: [] })
-          : new Response(null, { status: 404 })
-      },
-      proxySession: () => null
-    })
-
-    await expect(getBitbucketPullRequestForBranch('/repo', 'fix', 12)).resolves.toMatchObject({
-      status: 'failure',
-      checksSummary: { total: 1, failed: 1 }
-    })
-    expect(reads).toEqual(statusReads)
+  const result = await getBitbucketPullRequestForBranch('/repo', 'fix', 12)
+  expect(result?.status).toBe(status)
+  if (summary) {
+    expect(result?.checksSummary).toMatchObject(summary)
+  } else {
+    expect(result?.checksSummary).toBeUndefined()
   }
-)
+  expect(requested.sort()).toEqual(reads)
+})

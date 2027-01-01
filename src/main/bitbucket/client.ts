@@ -121,7 +121,6 @@ function allStateFilter(): string {
   return `(${ALL_PULL_REQUEST_STATES.map((state) => `state = "${state}"`).join(' OR ')})`
 }
 
-/** A commit's statuses belong to the repository they were posted to, for a fork's PR usually the fork. */
 function forkSourceRepo(
   repo: BitbucketRepoRef,
   raw: RawBitbucketPullRequest
@@ -180,14 +179,17 @@ async function getBuildStatus(
   }
   const sourceBranch = raw.source?.branch?.name
   const fork = forkSourceRepo(repo, raw)
-  let read = await readBuildStatuses(fork ?? repo, headSha, sourceBranch)
-  // The token may not reach the fork, and some CI posts to the destination instead.
-  if (fork && read.statuses.length === 0) {
-    read = await readBuildStatuses(repo, headSha, sourceBranch)
-  }
-  const status = deriveBitbucketBuildStatus(read.statuses)
-  if (read.complete) {
-    return { status, checksSummary: summarizeBitbucketBuildStatuses(read.statuses) }
+  // CI for a fork's PR may post to either repository.
+  const [destination, source] = await Promise.all([
+    readBuildStatuses(repo, headSha, sourceBranch),
+    fork ? readBuildStatuses(fork, headSha, sourceBranch) : null
+  ])
+  const statuses = [...destination.statuses, ...(source?.statuses ?? [])]
+  const status = deriveBitbucketBuildStatus(statuses)
+  // A fork the token cannot read must not hide the destination's result.
+  const sourceSettled = !source || source.complete || source.statuses.length === 0
+  if (destination.complete && sourceSettled) {
+    return { status, checksSummary: summarizeBitbucketBuildStatuses(statuses) }
   }
   // Unread pages may contain failing checks, so a successful prefix is not a green build.
   return { status: status === 'success' ? 'neutral' : status }
