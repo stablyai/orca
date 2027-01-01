@@ -17,9 +17,11 @@ import { parsePluginTranspileFailure } from '../source-transpilation/plugin-sour
 import { pluginSourceMapPrelude } from '#shared/plugins/frames/plugin-frame-source-map-prelude'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import { PLUGIN_SOURCE_MODULE_MAX_BYTES } from '#shared/plugins/frames/plugin-frame-entry-limits'
+import { unrefTimer } from '#shared/timers/unref-timer'
 
 const CACHE_MAX_ENTRIES = 512
 const CACHE_MAX_CHARS = 64 * 1024 * 1024
+const DEFAULT_IDLE_EVICT_MS = 10 * 60_000
 // A transient failure is served from cache until a retry delay that doubles while it repeats.
 const TRANSIENT_RETRY = { minMs: 1_000, maxMs: 60_000 }
 
@@ -54,16 +56,34 @@ export type PluginSourceModuleCompiler = (input: {
  * by content, transpiler and options.
  */
 export function createPluginSourceModuleCompiler(
-  options: { transpile?: PluginSourceTranspile; transpilerId?: string } = {}
+  options: { transpile?: PluginSourceTranspile; transpilerId?: string; idleEvictMs?: number } = {}
 ): PluginSourceModuleCompiler {
   let transpile = options.transpile
   const transpilerId = options.transpilerId ?? PLUGIN_SOURCE_TRANSPILER_ID
+  const idleEvictMs = options.idleEvictMs ?? DEFAULT_IDLE_EVICT_MS
   const cache = new Map<
     string,
     { value: PluginSourceTranspiled; chars: number; retryDelayMs: number; retryAt: number }
   >()
   const inFlight = new Map<string, Promise<PluginSourceTranspiled>>()
   let cachedChars = 0
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+  const armIdleEviction = (): void => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer)
+      idleTimer = null
+    }
+    if (cache.size === 0) {
+      return
+    }
+    idleTimer = setTimeout(() => {
+      idleTimer = null
+      cache.clear()
+      cachedChars = 0
+    }, idleEvictMs)
+    unrefTimer(idleTimer)
+  }
 
   const remember = (
     key: string,
@@ -86,6 +106,7 @@ export function createPluginSourceModuleCompiler(
       cache.delete(oldest)
       cachedChars -= entry.chars
     }
+    armIdleEviction()
     return value
   }
 
@@ -103,6 +124,7 @@ export function createPluginSourceModuleCompiler(
       // Re-insert so the map's order stays least recently used first.
       cache.delete(key)
       cache.set(key, hit)
+      armIdleEviction()
       return hit.value
     }
     // Why shared: panels loading the same file at once wait on one transpile, not one each.

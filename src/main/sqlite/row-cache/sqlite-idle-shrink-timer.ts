@@ -77,10 +77,11 @@ export class SqliteIdleShrinkTimer {
         this.arm(Math.min(remaining, this.quietWindowMs), firedAt)
         return
       }
-      this.getDb = null
       if (db.isTransaction) {
+        this.arm(this.quietWindowMs > 0 ? this.quietWindowMs : 1_000, firedAt)
         return
       }
+      this.getDb = null
       try {
         db.pragma('shrink_memory')
       } catch {

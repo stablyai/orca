@@ -4,6 +4,7 @@ import type { BigIntStats } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import type { TranscriptReadState } from './antigravity-transcript-turn-overlay'
 
 const ANCHOR_BYTES = 4096
@@ -11,6 +12,7 @@ const READ_CHUNK_BYTES = 64 * 1024
 const MAX_CACHED_CHECKPOINTS = 128
 const MAX_CHECKPOINT_CACHE_BYTES = 64 * 1024 * 1024
 const MAX_SINGLE_CHECKPOINT_BYTES = 32 * 1024 * 1024
+const CHECKPOINT_IDLE_EVICT_MS = 5 * 60_000
 
 /** Decoded state of a monolithic transcript up to `offset`, the byte after its last newline. */
 type TranscriptCheckpoint = {
@@ -37,9 +39,28 @@ const checkpoints = new BoundedMap<string, TranscriptCheckpoint>({
   sizeOf: (c, key) => c.state.heapBytes + c.head.byteLength + c.tail.byteLength + 2 * key.length
 })
 
+let checkpointIdleTimer: ReturnType<typeof setTimeout> | null = null
+
+function armCheckpointIdleEviction(): void {
+  if (checkpointIdleTimer !== null) {
+    clearTimeout(checkpointIdleTimer)
+    checkpointIdleTimer = null
+  }
+  if (checkpoints.size === 0) {
+    return
+  }
+  checkpointIdleTimer = setTimeout(() => {
+    checkpointIdleTimer = null
+    checkpoints.clear()
+  }, CHECKPOINT_IDLE_EVICT_MS)
+  unrefTimer(checkpointIdleTimer)
+}
+
 export function takeTranscriptCheckpoint(filePath: string): TranscriptCheckpoint | undefined {
   const checkpoint = checkpoints.get(filePath)
-  checkpoints.delete(filePath)
+  if (checkpoints.delete(filePath)) {
+    armCheckpointIdleEviction()
+  }
   return checkpoint
 }
 
@@ -47,7 +68,9 @@ export function storeTranscriptCheckpoint(
   filePath: string,
   checkpoint: TranscriptCheckpoint
 ): void {
-  checkpoints.set(filePath, checkpoint)
+  if (checkpoints.set(filePath, checkpoint)) {
+    armCheckpointIdleEviction()
+  }
 }
 
 /** Restores an untouched checkpoint after a transient failure without clobbering a newer entry. */
@@ -55,8 +78,8 @@ export function restoreTranscriptCheckpoint(
   filePath: string,
   checkpoint: TranscriptCheckpoint
 ): void {
-  if (!checkpoints.has(filePath)) {
-    checkpoints.set(filePath, checkpoint)
+  if (!checkpoints.has(filePath) && checkpoints.set(filePath, checkpoint)) {
+    armCheckpointIdleEviction()
   }
 }
 
