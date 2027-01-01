@@ -116,6 +116,7 @@ export class SessionOutputPlane {
       pendingOutputSeq: this.pendingOutput.seq,
       pendingOutputOverflowed: this.pendingOutput.overflowed,
       pendingOutputClearSeq: this.pendingOutput.lastClearSeq,
+      pendingOutputParts: this.pendingOutput.overflowParts,
       historySeeded: this.historySeeded,
       historySeedShellPosition: this.historySeedShellPosition
     })

@@ -142,7 +142,7 @@ export function MobileHomeBotsTab(props: {
     <MobileHomeTabHeader
       title={title}
       tabTitle={tabTitle}
-      trailing={
+      create={
         newActions.length > 0 && notice.kind !== 'first' ? (
           <NavBarButton
             ref={newRef}

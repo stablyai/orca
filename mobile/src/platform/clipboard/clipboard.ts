@@ -19,7 +19,7 @@ export function useClipboardWriter(): ClipboardWriter {
 }
 
 // Keep text/image availability separate: text becomes keystrokes while images upload before paste.
-export type ClipboardContents = { text: boolean; image: boolean }
+type ClipboardContents = { text: boolean; image: boolean }
 
 // Keep the image shape independent of Expo so the page can provide it without importing the native package.
 export type ClipboardImage = { data: string; size: { width: number; height: number } }
