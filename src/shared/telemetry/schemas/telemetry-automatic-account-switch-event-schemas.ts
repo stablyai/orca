@@ -421,6 +421,7 @@ const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
   'delegated-refresh-required',
   'deferred-by-live-session',
   'keychain-unavailable',
+  'keychain-permission-needed',
   'missing-scope',
   'no-subscription',
   'network',

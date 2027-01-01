@@ -20,6 +20,7 @@ import {
   tabDropCommandFor,
   type TabDrop
 } from './tab-group-layout-owner-commands'
+import { noteWebSessionTerminalUserMove } from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 
 /** A drag drop whose pointerup teardown waits for main's answering frame so drag-end and move commit once. */
 export type HeldTabDragEnd = {
@@ -154,6 +155,7 @@ export function holdTabDropThroughLayoutOwner(
     forgetSelection()
     return null
   }
+  noteWebSessionTerminalUserMove(worktreeId, drop.tabId)
   return () => {
     if (settled) {
       return

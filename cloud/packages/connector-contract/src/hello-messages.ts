@@ -116,6 +116,13 @@ export const ConnectorBotSchema = z.object({
   // The Orca accounts and invited emails the owner shared the bot with, to a cloud listing
   // bots.shares. Replaces the cloud's list for the bot; absent, it isn't shared.
   sharedWith: z.array(ConnectorBotShareSchema).max(CONNECTOR_LIMITS.maxBotShares).optional(),
+  // The team whose every member has the bot, by the id auth gives it. Gives nobody access; anything
+  // that is no team id counts as absent.
+  sharedWithEveryoneOf: z
+    .string()
+    .regex(/^org_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+    .optional()
+    .catch(undefined),
   // What the owner says the bot is for, shown to the people it is shared with (botPurpose on
   // `${shares}/mine`). Absent from an older machine, and when the owner wrote none.
   botPurpose: BotPurposeSchema.optional(),
