@@ -19,6 +19,7 @@ export function MobileNativeChatComposerField({
   placeholder,
   ref,
   onKeyboardSubmit: _onKeyboardSubmit,
+  dictating: _dictating,
   onAcceptSuggestion: _onAcceptSuggestion,
   onWebPaste: _onWebPaste,
   minHeight,
