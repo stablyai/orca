@@ -3,7 +3,8 @@ import {
   markWallpaperHintShown,
   readWallpaperHintShown,
   themeHasWallpaper,
-  wallpaperHiddenReason,
+  themeSelectionKey,
+  wallpaperBlockers,
   WALLPAPER_HINT_STORAGE_KEY
 } from './theme-wallpaper-hint'
 
@@ -17,7 +18,7 @@ function memoryStorage(initial: Record<string, string> = {}): Pick<Storage, 'get
   }
 }
 
-describe('wallpaperHiddenReason', () => {
+describe('wallpaperBlockers', () => {
   const base = {
     hasWallpaper: true,
     backgroundOpacity: 1,
@@ -26,24 +27,33 @@ describe('wallpaperHiddenReason', () => {
   }
 
   it('skips color-only themes and terminal palettes', () => {
-    expect(wallpaperHiddenReason({ ...base, hasWallpaper: false })).toBeNull()
+    expect(wallpaperBlockers({ ...base, hasWallpaper: false })).toBeNull()
   })
 
   it('reports opacity when the background is fully opaque', () => {
-    expect(wallpaperHiddenReason(base)).toBe('opacity')
-    expect(wallpaperHiddenReason({ ...base, backgroundOpacity: undefined })).toBe('opacity')
+    expect(wallpaperBlockers(base)).toEqual({ opacity: true, effects: false })
+    expect(wallpaperBlockers({ ...base, backgroundOpacity: undefined })).toEqual({
+      opacity: true,
+      effects: false
+    })
   })
 
-  it('reports nothing once the background is translucent and effects are on', () => {
-    expect(wallpaperHiddenReason({ ...base, backgroundOpacity: 0.65 })).toBeNull()
+  it('reports nothing once the background is translucent and effects are allowed', () => {
+    expect(wallpaperBlockers({ ...base, backgroundOpacity: 0.65 })).toBeNull()
   })
 
-  it('reports effects first, since lowering opacity would not show the image', () => {
-    expect(wallpaperHiddenReason({ ...base, reduceVisualEffects: true })).toBe('effects')
+  it('reports effects from the setting or the OS, with or without opaque opacity', () => {
+    expect(wallpaperBlockers({ ...base, reduceVisualEffects: true })).toEqual({
+      opacity: true,
+      effects: true
+    })
     expect(
-      wallpaperHiddenReason({ ...base, backgroundOpacity: 0.65, reduceVisualEffects: true })
-    ).toBe('effects')
-    expect(wallpaperHiddenReason({ ...base, prefersReducedTransparency: true })).toBe('effects')
+      wallpaperBlockers({ ...base, backgroundOpacity: 0.65, reduceVisualEffects: true })
+    ).toEqual({ opacity: false, effects: true })
+    expect(wallpaperBlockers({ ...base, prefersReducedTransparency: true })).toEqual({
+      opacity: true,
+      effects: true
+    })
   })
 })
 
@@ -70,12 +80,40 @@ describe('wallpaper hint suppression', () => {
   })
 })
 
+describe('themeSelectionKey', () => {
+  it('stays equal when only the OS mode flips, and changes on a user pick', () => {
+    const before = themeSelectionKey({
+      theme: 'system',
+      pluginAppThemeLight: 'plugin:light-a',
+      pluginAppThemeDark: 'plugin:dark-b'
+    })
+    const afterOsFlip = themeSelectionKey({
+      theme: 'system',
+      pluginAppThemeLight: 'plugin:light-a',
+      pluginAppThemeDark: 'plugin:dark-b'
+    })
+    expect(afterOsFlip).toBe(before)
+    expect(
+      themeSelectionKey({
+        theme: 'system',
+        pluginAppThemeLight: 'plugin:light-c',
+        pluginAppThemeDark: 'plugin:dark-b'
+      })
+    ).not.toBe(before)
+    expect(
+      themeSelectionKey({
+        theme: 'dark',
+        pluginAppThemeLight: 'plugin:light-a',
+        pluginAppThemeDark: 'plugin:dark-b'
+      })
+    ).not.toBe(before)
+  })
+})
+
 describe('themeHasWallpaper', () => {
   it('is true only for a registration carrying an image URL', () => {
     expect(themeHasWallpaper(undefined)).toBe(false)
     expect(themeHasWallpaper(null)).toBe(false)
-    expect(
-      themeHasWallpaper({ url: 'orca-plugin-image://x/images/dusk.webp' } as never)
-    ).toBe(true)
+    expect(themeHasWallpaper({ url: 'orca-plugin-image://x/images/dusk.webp' } as never)).toBe(true)
   })
 })

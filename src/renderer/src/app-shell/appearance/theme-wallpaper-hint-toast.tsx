@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '../../components/ui/button'
-import { useTranslate } from '../../i18n/use-translate'
-import { readPrefersReducedTransparency } from '../../hooks/theme/use-reduce-visual-effects'
-import { useAppStore } from '../../store/index'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { readPrefersReducedTransparency } from '@/hooks/theme/use-reduce-visual-effects'
+import { useAppStore } from '@/store/index'
 import {
   markWallpaperHintShown,
   readWallpaperHintShown,
-  wallpaperHiddenReason,
+  themeSelectionKey,
+  wallpaperBlockers,
   wallpaperHintStorage,
   WALLPAPER_PREVIEW_OPACITY,
-  type WallpaperHiddenReason
+  type WallpaperBlockers
 } from './theme-wallpaper-hint'
 
 const HINT_TOAST_ID = 'theme-wallpaper-hint'
@@ -18,54 +19,88 @@ const HINT_TOAST_ID = 'theme-wallpaper-hint'
 const HINT_DURATION_MS = 15_000
 
 function ThemeWallpaperHintCard({
-  reason,
+  blockers,
   onClose
 }: {
-  reason: WallpaperHiddenReason
+  blockers: WallpaperBlockers
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [preview, setPreview] = useState<{ previous: number | undefined } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
   const title = preview
     ? t('components.themeWallpaperHint.shownTitle', 'Wallpaper shown')
-    : reason === 'opacity'
+    : blockers.opacity && blockers.effects
       ? t(
-          'components.themeWallpaperHint.hiddenByOpacity',
-          'Theme applied. Your current background opacity hides the wallpaper.'
+          'components.themeWallpaperHint.hiddenByBoth',
+          'Theme applied. Your background opacity and Reduce Visual Effects hide the wallpaper.'
         )
-      : t(
-          'components.themeWallpaperHint.hiddenByEffects',
-          'Theme applied. Reduce Visual Effects hides the wallpaper.'
-        )
+      : blockers.opacity
+        ? t(
+            'components.themeWallpaperHint.hiddenByOpacity',
+            'Theme applied. Your current background opacity hides the wallpaper.'
+          )
+        : t(
+            'components.themeWallpaperHint.hiddenByEffects',
+            'Theme applied. Reduce Visual Effects hides the wallpaper.'
+          )
   const body = preview
-    ? t(
-        'components.themeWallpaperHint.shownBody',
-        'Background Opacity is now {{value0}}. Undo puts your old value back.',
-        { value0: String(WALLPAPER_PREVIEW_OPACITY) }
-      )
-    : reason === 'effects'
+    ? blockers.effects
       ? t(
-          'components.themeWallpaperHint.effectsBody',
-          'Turn off Reduce Visual Effects to see it. Nothing else changed.'
+          'components.themeWallpaperHint.shownBodyEffects',
+          'Background Opacity is now {{opacity}}. Reduce Visual Effects still hides the wallpaper.',
+          { opacity: String(WALLPAPER_PREVIEW_OPACITY) }
         )
       : t(
-          'components.themeWallpaperHint.opacityBody',
-          'The image only shows through translucent terminals and chats. Nothing else changed.'
+          'components.themeWallpaperHint.shownBody',
+          'Background Opacity is now {{opacity}}. Undo puts your old value back.',
+          { opacity: String(WALLPAPER_PREVIEW_OPACITY) }
         )
+    : blockers.opacity && blockers.effects
+      ? t(
+          'components.themeWallpaperHint.bothBody',
+          'Show wallpaper lowers Background Opacity. Also turn off Reduce Visual Effects, in Orca or your system’s reduced-transparency setting, to see it.'
+        )
+      : blockers.effects
+        ? t(
+            'components.themeWallpaperHint.effectsBody',
+            'Turn off Reduce Visual Effects, in Orca or your system’s reduced-transparency setting, to see it. Nothing else changed.'
+          )
+        : t(
+            'components.themeWallpaperHint.opacityBody',
+            'The image only shows through translucent terminals and chats. Nothing else changed.'
+          )
 
   const showWallpaper = (): void => {
+    if (busy) {
+      return
+    }
     const store = useAppStore.getState()
     const previous = store.settings?.terminalBackgroundOpacity
+    setBusy(true)
+    setFailed(false)
     void Promise.resolve(
-      store.updateSettings({ terminalBackgroundOpacity: WALLPAPER_PREVIEW_OPACITY })
-    ).then(() => setPreview({ previous }))
+      store.updateSettingsOrThrow({ terminalBackgroundOpacity: WALLPAPER_PREVIEW_OPACITY })
+    )
+      .then(() => setPreview({ previous }))
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false))
   }
 
   const undo = (): void => {
+    if (busy) {
+      return
+    }
     const previous = preview?.previous
+    setBusy(true)
+    setFailed(false)
     void Promise.resolve(
-      useAppStore.getState().updateSettings({ terminalBackgroundOpacity: previous ?? 1 })
-    ).then(onClose)
+      useAppStore.getState().updateSettingsOrThrow({ terminalBackgroundOpacity: previous ?? 1 })
+    )
+      .then(onClose)
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false))
   }
 
   const openAppearanceSettings = (): void => {
@@ -89,40 +124,43 @@ function ThemeWallpaperHintCard({
         <p className="mt-0.5 text-[13px] leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]">
           {body}
         </p>
+        {failed ? (
+          <p role="alert" className="mt-1 text-[13px] text-destructive">
+            {t(
+              'components.themeWallpaperHint.updateFailed',
+              'Couldn’t change Background Opacity. Try again.'
+            )}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {preview ? (
-          <Button type="button" variant="outline" size="sm" onClick={undo}>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={undo}>
             {t('components.themeWallpaperHint.undo', 'Undo')}
           </Button>
-        ) : (
-          <>
-            {reason === 'opacity' ? (
-              <Button type="button" variant="default" size="sm" onClick={showWallpaper}>
-                {t('components.themeWallpaperHint.showWallpaper', 'Show wallpaper')}
-              </Button>
-            ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={openAppearanceSettings}>
-              {t(
-                'components.themeWallpaperHint.openAppearanceSettings',
-                'Open appearance settings'
-              )}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-              {t('components.themeWallpaperHint.notNow', 'Not now')}
-            </Button>
-          </>
+        ) : blockers.opacity ? (
+          <Button type="button" variant="default" size="sm" disabled={busy} onClick={showWallpaper}>
+            {t('components.themeWallpaperHint.showWallpaper', 'Show wallpaper')}
+          </Button>
+        ) : null}
+        <Button type="button" variant="outline" size="sm" onClick={openAppearanceSettings}>
+          {t('components.themeWallpaperHint.openAppearanceSettings', 'Open appearance settings')}
+        </Button>
+        {preview ? null : (
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            {t('components.themeWallpaperHint.notNow', 'Not now')}
+          </Button>
         )}
       </div>
     </div>
   )
 }
 
-export function showThemeWallpaperHintToast(reason: WallpaperHiddenReason): void {
+export function showThemeWallpaperHintToast(blockers: WallpaperBlockers): void {
   const onClose = (): void => {
     toast.dismiss(HINT_TOAST_ID)
   }
-  toast.custom(() => <ThemeWallpaperHintCard reason={reason} onClose={onClose} />, {
+  toast.custom(() => <ThemeWallpaperHintCard blockers={blockers} onClose={onClose} />, {
     id: HINT_TOAST_ID,
     duration: HINT_DURATION_MS,
     closeButton: false,
@@ -132,51 +170,49 @@ export function showThemeWallpaperHintToast(reason: WallpaperHiddenReason): void
 
 /**
  * Shows the one-time wallpaper hint at the moment a user applies a wallpaper theme that its
- * current background opacity (or Reduce Visual Effects) hides. Only a theme change after the
- * list loaded counts, so startup and unrelated settings writes never prompt; color-only themes
- * and terminal palettes have no background and are skipped.
+ * current background opacity (or Reduce Visual Effects) hides. Only a user's theme or mode pick
+ * counts — a system-following dark/light flip leaves the selection unchanged, so it never
+ * prompts — and startup takes the restored theme as the baseline. Color-only themes and terminal
+ * palettes have no background and are skipped.
  */
 export function useThemeWallpaperHint(args: {
   loaded: boolean
-  themeId: string | null
   hasWallpaper: boolean
-  backgroundOpacity: number | undefined
+  backgroundOpacity: number
   reduceEffects: boolean
 }): void {
-  const { loaded, themeId, hasWallpaper, backgroundOpacity, reduceEffects } = args
-  // undefined until the first loaded theme is seen, so a restored theme is the baseline, not an apply.
-  const seenThemeRef = useRef<string | null | undefined>(undefined)
+  const { loaded, hasWallpaper, backgroundOpacity, reduceEffects } = args
+  const selection = useAppStore((s) => (s.settings ? themeSelectionKey(s.settings) : null))
+  // undefined until the first loaded selection is seen, so a restored theme is the baseline, not an apply.
+  const seenSelectionRef = useRef<string | null | undefined>(undefined)
   useEffect(() => {
-    if (!loaded) {
+    if (!loaded || selection === null) {
       return
     }
-    if (seenThemeRef.current === undefined) {
-      seenThemeRef.current = themeId
+    if (seenSelectionRef.current === undefined) {
+      seenSelectionRef.current = selection
       return
     }
-    if (themeId === seenThemeRef.current) {
+    if (selection === seenSelectionRef.current) {
       return
     }
-    seenThemeRef.current = themeId
-    if (themeId === null) {
-      return
-    }
+    seenSelectionRef.current = selection
     const storage = wallpaperHintStorage()
     if (storage && readWallpaperHintShown(storage)) {
       return
     }
-    const reason = wallpaperHiddenReason({
+    const blockers = wallpaperBlockers({
       hasWallpaper,
       backgroundOpacity,
       reduceVisualEffects: reduceEffects,
       prefersReducedTransparency: readPrefersReducedTransparency()
     })
-    if (reason === null) {
+    if (blockers === null) {
       return
     }
     if (storage) {
       markWallpaperHintShown(storage)
     }
-    showThemeWallpaperHintToast(reason)
-  }, [loaded, themeId, hasWallpaper, backgroundOpacity, reduceEffects])
+    showThemeWallpaperHintToast(blockers)
+  }, [loaded, selection, hasWallpaper, backgroundOpacity, reduceEffects])
 }
