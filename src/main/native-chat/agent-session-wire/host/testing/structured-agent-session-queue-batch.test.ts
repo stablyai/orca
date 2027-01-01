@@ -1,3 +1,5 @@
+import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
+import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
 import { PiRpcTurns } from '../../../../pi/rpc/rpc-turns'
 import { dispatchPiRpcMessage } from '../../../../pi/rpc/rpc-message-dispatch'
 import type { PiRpcSession } from '../../../../pi/rpc/rpc-session'
@@ -395,3 +397,83 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   }
 )
+
+it('requeues refused automations once while another answer runs', async () => {
+  const finish = await seedQueue(
+    ['first', 'second'].map((text) => ({
+      ...hostTestMessage(text),
+      origin: 'automation-run' as const
+    })),
+    () => ({ unattended: true, options: { model: 'refused' } }),
+    { restartable: true, probeOwner: async () => ({ outcome: 'pid-absent' }) },
+    'initial'
+  )
+  const current = rig!
+  const rejection = {
+    state: 'rejected' as const,
+    ...agentSessionFailureWords(agentSessionFailureFact('modelUnavailable'), {
+      surface: 'rejection'
+    })
+  }
+  current.dispatch.mockResolvedValueOnce(rejection).mockResolvedValueOnce(rejection)
+  await finish('success')
+  await eventually(async () =>
+    expect((await current.drafts()).map((c) => c.state)).toEqual(['returned', 'returned'])
+  )
+  const end = await openBatchTurn(current)
+  const batch = await liveBatch()
+  const request = batchRequest(current, batch)
+  const pressed = await Promise.all([request(), sendAll(batch)])
+  expect(pressed.map((r) => r.ok)).toEqual([true, false])
+  expect(await request()).toMatchObject({ ok: true, replayed: true })
+  const [first, second] = batch.messageIds
+  await journal().queuedMessages.insert({
+    messageId: 'third',
+    body: hostTestMessage('third'),
+    holdReason: 'send_failed',
+    unattended: false,
+    deliveryMode: 'queue'
+  })
+  await end('failure')
+  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: { model: 'new-model' },
+    now: HOST_TEST_NOW
+  })
+  current.dispatch.mockResolvedValueOnce(rejection)
+  expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+  await eventually(() =>
+    expect(current.dispatch.mock.calls[5]?.[0].body.blocks).toEqual([
+      { type: 'text', text: 'second' }
+    ])
+  )
+  expect(await current.handoff(first!)).toMatchObject({
+    dispatchState: 'rejected',
+    options: { model: 'new-model' }
+  })
+  await current.settleAccepted(await current.handoffId(second!), 'second')
+  await eventually(() =>
+    expect(current.dispatch.mock.calls[6]?.[0].body.blocks).toEqual([
+      { type: 'text', text: 'third' }
+    ])
+  )
+  await current.settleAccepted(await current.handoffId('third'), 'third')
+  expect(current.dispatch.mock.calls.slice(4).map(([input]) => input.body.blocks)).toEqual(
+    ['first', 'second', 'third'].map((text) => [{ type: 'text', text }])
+  )
+  await openBatchTurn(current, 'last')
+  const target = { agent: 'claude' as const, options: { model: 'claude-opus-4-8' } }
+  expect(await stageTarget(current, target)).toMatchObject({ ok: true })
+  expect(await current.sendNow(first!)).toMatchObject({
+    ok: true,
+    value: { queued: { state: 'waiting' } }
+  })
+  await current.crashRestartHostFromDisk()
+  await current.drafts()
+  expect(await journal().queuedMessages.get(first!)).toMatchObject({
+    state: 'waiting',
+    targetSelection: target
+  })
+})

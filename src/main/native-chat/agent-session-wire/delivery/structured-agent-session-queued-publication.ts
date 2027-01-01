@@ -8,6 +8,7 @@ import {
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
+  canRequeue,
   journalDomainAdmittedPersonal,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
@@ -146,6 +147,7 @@ function computePublishedQueuedMessages(
       queuePaused: queuePauseHolding(pauses, row) !== undefined,
       ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),
       ...(itemOwner ? { itemOwner } : {}),
+      ...(canRequeue(row) ? { canRequeue: true as const } : {}),
       ...(held ? { paused: true as const } : {}),
       // Unknown stored reasons remain plain holds.
       ...(held && row.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
@@ -217,12 +219,10 @@ function publishBatchBlock(
         )
         .map((card) => card.messageId)
     )
-    compatibility = queueBatchCompatibility(
-      rows.filter((row) => shown.has(row.messageId)),
-      currentAgent,
-      picksApply,
-      switchedAtFence
-    ).block
+    const cards = rows.filter((row) => shown.has(row.messageId))
+    compatibility = cards.some(canRequeue)
+      ? undefined
+      : queueBatchCompatibility(cards, currentAgent, picksApply, switchedAtFence).block
   }
   const block = currentBlock ?? compatibility
   if (same && prior.block === block) {

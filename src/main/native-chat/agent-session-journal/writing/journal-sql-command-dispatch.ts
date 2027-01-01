@@ -100,6 +100,33 @@ export async function runJournalSqlCommand(
         operation.kind === 'queue-batch'
           ? admitJournalQueueBatch(db, target, operation, command.facts, savedAt)
           : undefined
+      if (batch && 'retry' in batch) {
+        if (batch.resume) {
+          applyJournalDomainControlCommand(
+            db,
+            target,
+            { kind: 'queue-resume', fence: batch.fence },
+            command.facts,
+            savedAt
+          )
+        }
+        const result = applyJournalDomainQueueCommand(
+          db,
+          stateDirectory,
+          target,
+          batch.retry,
+          savedAt,
+          batch.rows
+        )
+        return finishJournalSqlCommand(
+          db,
+          stateDirectory,
+          command,
+          { ...result, items: [], receipts: [] },
+          result.cursor,
+          [{ kind: 'queue', epoch: target.epoch, seq: result.cursor.sequence }]
+        )
+      }
       const result = applyJournalDomainSubmission(
         db,
         stateDirectory,
@@ -173,6 +200,7 @@ export async function runJournalSqlCommand(
     case 'queue-insert':
     case 'queue-update':
     case 'queue-hold':
+    case 'queue-requeue':
     case 'queue-return':
     case 'queue-withdraw':
     case 'queue-move':

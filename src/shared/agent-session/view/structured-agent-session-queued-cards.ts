@@ -71,6 +71,7 @@ export type QueuedMessageCard = Pick<
   pausedReason?: string
   from?: AgentMessageSource
   /** An automation's run, never the viewer's own message. */
+  canRequeue?: true
   automationRun?: true
   /** A send of Orca's own, automation runs included; `text` is only what it names. */
   orca?: AgentSessionQueuedMessage['body']['origin']
@@ -231,6 +232,7 @@ export function projectQueuedMessageCards(
       ...(taskWait ||
       (message.body.command !== undefined && session.agentWorking) ||
       (switching &&
+        !message.canRequeue &&
         (session.agentWorking || session.nextWhileMonitoring != null) &&
         (message.messageId !== leading || !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))
         ? { waitsForAgent: true as const }
@@ -238,6 +240,7 @@ export function projectQueuedMessageCards(
       ...(switchesTo !== undefined ? { switchesTo } : {}),
       ...(taskWait ? { waitsForBackgroundTasks: true as const } : {}),
       ...(switching ? { targetsOtherAgent: true as const } : {}),
+      ...(message.canRequeue ? { canRequeue: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),
       ...(message.returnedRejection !== undefined
@@ -340,12 +343,11 @@ export function headSendableQueuedMessageCard(
   return head && eligible(head) && queuedMessageCardOffersSend(head, agentWorking) ? head : null
 }
 
-/** A card's own Send: never for a command waiting on the agent, and an automation run's only while
- *  the agent is idle, where Send starts its own turn instead of joining the running one. */
+/** Only hosts that requeue a failed run can take its Retry during another turn. */
 export const queuedMessageCardOffersSend = (
-  card: Pick<QueuedMessageCard, 'waitsForAgent' | 'automationRun'>,
+  card: Pick<QueuedMessageCard, 'waitsForAgent' | 'automationRun' | 'canRequeue'>,
   agentWorking: boolean
-): boolean => !card.waitsForAgent && !(agentWorking && card.automationRun)
+): boolean => !card.waitsForAgent && !(agentWorking && card.automationRun && !card.canRequeue)
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */
 export function queuedMessageCardLine(

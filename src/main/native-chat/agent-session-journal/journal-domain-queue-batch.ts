@@ -36,7 +36,11 @@ import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
-import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import {
+  canRequeue,
+  requeuedCard,
+  type QueuedMessageRow
+} from './queued-messages/queued-message-table'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -176,14 +180,27 @@ export function admitJournalQueueBatch(
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
     refuseBatch('editing')
   }
+  const retry = {
+    kind: 'queue-requeue' as const,
+    messageIds: batch.messageIds,
+    agent: work.record.provider,
+    staged: operation.picksApply ? work.record.stagedTargetSelection : undefined
+  }
+  const fallback = (block: 'settings' | 'separate' | 'command' | 'held') => {
+    if (!rows.some(({ card }) => canRequeue(card))) {
+      refuseBatch(block)
+    }
+    return { retry, rows, fence, resume: pauses.length > 0 }
+  }
   const compatible = queueBatchCompatibility(
-    rows.map(({ card }) => card),
+    rows.map(({ card }) => (card.state === 'returned' ? requeuedCard(card, retry) : card)),
     work.record.provider,
     operation.picksApply === true,
-    work.record.providerSwitchedAtFence
+    work.record.providerSwitchedAtFence,
+    work.record.options
   )
   if (compatible.block) {
-    refuseBatch(compatible.block)
+    return fallback(compatible.block)
   }
   const rowById = new Map(rows.map((row) => [row.card.messageId, row]))
   const runs = compatible.runs.map((run) => ({
@@ -202,7 +219,7 @@ export function admitJournalQueueBatch(
       (firstRun.targetSelection && firstRun.targetSelection.agent !== work.record.provider) ||
       structuredMessageSteeringOptionsDiffer(liveSelection.steering, firstRun.options ?? undefined))
   ) {
-    refuseBatch('settings')
+    return fallback('settings')
   }
   if (runs.length > 1) {
     const later = runs.slice(1).map((run) => ({

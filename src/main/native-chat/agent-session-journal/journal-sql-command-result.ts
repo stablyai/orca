@@ -234,6 +234,7 @@ function commandMayChangeWaitingCards(
     case 'queue-insert':
     case 'queue-update':
     case 'queue-hold':
+    case 'queue-requeue':
     case 'queue-return':
     case 'queue-withdraw':
     case 'queue-move':

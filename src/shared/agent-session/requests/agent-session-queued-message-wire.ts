@@ -94,6 +94,7 @@ export type AgentSessionQueuedMessage = {
   /** The host admitted this card as background work. */
   unattended?: true
   /** send_failed needs explicit Send; unknown markers remain held. queuePause is separate and published with the list. */
+  canRequeue?: true
   pausedReason?: AgentSessionQueuedMessagePausedReason
   /** Only failed submissions return cards with reason/rejection; Stop/restart withdrawals wait again. Classify returnedRejection with returnedReason as the legacy fallback, exactly as submission rejection. */
   returnedReason?: string | null

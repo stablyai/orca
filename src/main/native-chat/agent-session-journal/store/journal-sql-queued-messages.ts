@@ -1,3 +1,4 @@
+import type { QueueRequeue } from '../queued-messages/queued-message-table'
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import type {
   JournalSqlQueueFacts,
@@ -66,6 +67,7 @@ export type JournalSqlQueueWrite =
   | { kind: 'queue-update'; input: QueuedMessageUpdate }
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
   /** A Stop took these waiting cards back: they return, read as stopped before they were sent. */
+  | QueueRequeue
   | { kind: 'queue-return'; messageIds: readonly string[] }
   | { kind: 'queue-withdraw'; messageIds: readonly string[]; systemMail?: true }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
@@ -279,6 +281,10 @@ export class SqlJournalQueuedMessages {
       { kind: 'queue-move', input },
       receipt
     ) as Promise<AgentSessionQueuedMessageMoveResult>
+  }
+
+  async requeue(operation: QueueRequeue, receipt?: JournalOperationReceipt): Promise<void> {
+    await this.port.write(operation, receipt)
   }
 
   steerWhenReady(messageId: string, keepQueued = false): Promise<QueuedMessageRow | null> {

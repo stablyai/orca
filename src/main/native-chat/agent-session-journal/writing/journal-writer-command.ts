@@ -1,3 +1,4 @@
+import type { QueueRequeue } from '../queued-messages/queued-message-table'
 import type { JournalForkInstall } from '../forks/journal-fork-stages'
 import type { JournalSendAdmission } from '../journal-send-admission'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -153,6 +154,7 @@ type JournalWriterInputOperation =
     }
   | { kind: 'queue-update'; input: QueuedMessageUpdate }
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
+  | QueueRequeue
   | { kind: 'queue-return'; messageIds: readonly string[] }
   | { kind: 'queue-withdraw'; messageIds: readonly string[] }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }

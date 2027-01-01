@@ -1,3 +1,7 @@
+import {
+  canRequeue,
+  requeuedCard
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
@@ -21,7 +25,7 @@ import {
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
-  journalRowReceiptResult,
+  submissionOrDraftReceipt,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
@@ -105,8 +109,7 @@ export async function sendQueuedStructuredAgentMessage(
     fields,
     conversationWrite: true,
     commandReceipt: {
-      result: (row) => journalRowReceiptResult(row, 'submission'),
-      binding: { at: 'last', kinds: ['submission'], answer: 'journal-row' },
+      ...submissionOrDraftReceipt(messageId),
       unwritten: (value, ctx) =>
         'queued' in value
           ? { kind: 'queued-draft', messageId }
@@ -146,7 +149,7 @@ export async function sendQueuedStructuredAgentMessage(
       const staged = picksApply ? record?.stagedTargetSelection : undefined
       const switched = staged ? { ...row, targetSelection: staged } : row
       // A returned card's Retry follows the staged switch.
-      let sent = row.state === 'returned' ? switched : row
+      let sent = canRequeue(row) ? switched : row
       // A usage limit blocks only what would go to the limited provider.
       const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
         ? null
@@ -177,6 +180,25 @@ export async function sendQueuedStructuredAgentMessage(
         journal: ctx.journal,
         submissionId: operationId
       })
+      if (prepared.kind === 'requeue') {
+        if (!record) {
+          return invalid('This conversation cannot send.')
+        }
+        const operation = {
+          kind: 'queue-requeue' as const,
+          messageIds: [messageId],
+          agent: record.provider,
+          staged
+        }
+        await ctx.journal.queuedMessages.requeue(operation, ctx.operationReceipt)
+        return {
+          ok: true,
+          value: {
+            clientMessageId: operationId,
+            queued: queuedReceipt(requeuedCard(row, operation))
+          }
+        }
+      }
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
       }
