@@ -1,12 +1,15 @@
 // SCRATCH, CI only: SLOWSTART in RULE.txt. Copied beside the repo's launchd proof of the commit under test; each step is a process of its own, as an app start is.
 import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { setBunAotRuntimeHealthSink } from '../../../../src/main/bun-runtime/bun-aot-runtime-health'
 import { daemonJitSelection } from '../../../../src/main/bun-runtime/bun-aot-staged-rollout'
 import { macDaemonJobLabel } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-job-label'
-import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import {
+  describeMacDaemonCopy,
+  getMacDaemonBundleRoot
+} from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { findReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { PROTOCOL_VERSION } from '../../../../src/main/daemon/protocol/daemon-protocol-version'
 import { getDaemonRuntimeDir } from '../../../../src/main/daemon/launch/daemon-launch-paths'
@@ -41,6 +44,7 @@ import { run, type Runtime } from './macos-process-inspection'
 
 const temp = process.env.RUNNER_TEMP!
 const results = join(temp, 'slow-start-results.txt')
+const freezer = join(temp, 'freeze')
 const say = (line: string): void => {
   console.log(line)
   appendFileSync(results, `${line}\n`)
@@ -86,21 +90,30 @@ async function until(test: () => boolean): Promise<boolean> {
   return test()
 }
 
-/** Stops the real Bun service the moment it exists: launchd calls it running, and it never answers. */
-function freezeNextBun(): { frozen: () => string; end: () => void } {
-  let pid = ''
-  const loop = spawn(
-    '/bin/sh',
-    [
-      '-c',
-      'while :; do p=$(/usr/bin/pgrep -f "$1") && kill -STOP $p && echo $p && exit; done',
-      'freeze',
-      bunPattern()
-    ],
-    { stdio: ['ignore', 'pipe', 'inherit'] }
+/** Stops the real Bun service as soon as it exists: launchd calls it running, and it never answers. */
+async function freezeNextBun(): Promise<{ frozen: () => string; end: () => void }> {
+  const root = getMacDaemonBundleRoot(profile.userData)
+  const directory = await findReadyMacDaemonJitCopy(root, JIT_VERSION)
+  if (!directory) {
+    throw new Error('no Bun copy to freeze')
+  }
+  let output = ''
+  const watcher = spawn(
+    freezer,
+    [realpathSync(describeMacDaemonCopy(directory, 'bun-jit').execPath)],
+    {
+      stdio: ['ignore', 'pipe', 'inherit']
+    }
   )
-  loop.stdout.on('data', (chunk) => (pid += String(chunk).trim()))
-  return { frozen: () => pid, end: () => void loop.kill('SIGKILL') }
+  watcher.stdout.on('data', (chunk) => (output += String(chunk)))
+  // Only a watcher that already looks can be in time.
+  if (!(await until(() => output.includes('ready')))) {
+    throw new Error('SCRIPT FAULT: the freezer did not start')
+  }
+  return {
+    frozen: () => /frozen .*/.exec(output)?.[0] ?? '',
+    end: () => void watcher.kill('SIGKILL')
+  }
 }
 
 /** The launcher's own hook between its start and its spawn, as a slow look at a running service would use the time. */
@@ -150,12 +163,13 @@ async function startSecondInSession(): Promise<void> {
 }
 
 async function missWith(counted: 'first' | 'off'): Promise<void> {
-  const freeze = freezeNextBun()
+  const freeze = await freezeNextBun()
   const { session, readyMs } = await launch()
   freeze.end()
   if (freeze.frozen() === '') {
     throw new Error('SCRIPT FAULT: Bun was not stopped, so the step says nothing')
   }
+  say(`NOTE ${phase} ${freeze.frozen()} ms after its start`)
   await proveService(session, 'node', readyMs)
   const row = misses()[0]
   judge(
@@ -186,6 +200,7 @@ async function missWith(counted: 'first' | 'off'): Promise<void> {
 
 const steps: Record<string, () => Promise<void>> = {
   'slow-prepare': async () => {
+    run('/usr/bin/cc', ['-O2', '-o', freezer, join(process.cwd(), 'lab-src/lab/macd/freeze.c')])
     freshProfile('slow')
     await prepareCopy('bun-jit')
     await prepareCopy('node')

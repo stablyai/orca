@@ -697,3 +697,6 @@ SLOWSTART  Added before its run, asked for by the coordinator. PR #102176 at 21e
           Always: the service is under launchd, no fork, signed as the app; it answers in a terminal. With Node: no Bun process and no Bun job under either label. Nothing is downloaded after the setup.
           A freeze that came too late is a script fault, not a result. Recorded, not judged: time to a ready service.
           Not covered: a job launchd never runs, launchctl itself hanging, real sleep, the real signed app, whether PostHog accepts the rows.
+          Run 53189439998, attempt 1: arm64 held every line. Intel: script fault in `first`, the freeze came too late, so `good` had no mark to read; its other lines held. Prepared in case the
+          Intel repeat faults too, before that result was read: the freeze is a small compiled watcher instead of a pgrep loop, known to be looking before the launch; it prints how long after the
+          service's start it stopped it. Nothing that is judged changes. On this CI Mac only.
