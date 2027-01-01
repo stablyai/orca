@@ -302,9 +302,7 @@ export async function upsertSheet(
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   const existing = createUpsertRowIndex(keys, args.key)
-  // A key given by letter may mean a sheet without a header, so row 1 can hold a record.
-  const firstRow = header[keyIndex]?.toLowerCase() === args.key.trim().toLowerCase() ? 1 : 0
-  for (let i = firstRow; i < current.values.length; i++) {
+  for (let i = 1; i < current.values.length; i++) {
     const key = asText(current.values[i][keyIndex]).trim()
     const previous = existing.get(key)
     if (previous === undefined) {
@@ -316,6 +314,11 @@ export async function upsertSheet(
       )
     }
     existing.set(key, i)
+  }
+  // A key given by letter may mean a sheet without a header, so row 1 can hold a record.
+  const firstKey = header[keyIndex] ?? ''
+  if (firstKey.toLowerCase() !== args.key.trim().toLowerCase() && existing.get(firstKey) === -1) {
+    existing.set(firstKey, 0)
   }
   const updates: RangeUpdate[] = []
   const additions: Cell[][] = []

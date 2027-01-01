@@ -54,6 +54,27 @@ it('updates a record in row 1 of a sheet without a header when the key is a colu
   ])
 })
 
+it('prefers a later row over row 1 when both hold the key given by column letter', async () => {
+  const writes: GoogleWrite[] = []
+  const existingRows = [
+    ['INV-1', 'open'],
+    ['INV-1', 'paid']
+  ]
+  const result = await upsertSheet(sheetApi(writes, existingRows), {
+    ref: id,
+    key: 'A',
+    values: [
+      ['INV-1', 'x'],
+      ['INV-2', 'y']
+    ]
+  })
+  expect(result.done).toBe('Updated 1, added 1')
+  expect(writes[0]?.json).toEqual({
+    valueInputOption: 'USER_ENTERED',
+    data: [{ range: "'Data'!A2", values: [[null, 'x']] }]
+  })
+})
+
 it('adds a header passed with the data to an empty sheet when the key is a column letter', async () => {
   const writes: GoogleWrite[] = []
   const values = [header, ['INV-1', 'open']]
