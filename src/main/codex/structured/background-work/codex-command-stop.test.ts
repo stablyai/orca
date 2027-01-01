@@ -100,3 +100,12 @@ it('ends an approved command, whose process only the list names', async () => {
   expect(await current.stop('approved')).toEqual({ cancelled: true })
   expect(current.survivors()).toEqual(['other'])
 })
+
+it('ends nothing when a later turn reused the item ID of a running command', async () => {
+  const current = chat()
+  current.start('commandExecution', 'reused')
+  current.start('commandExecution', 'reused', MAIN, 'turn-2')
+  expect(await current.stop('reused')).toEqual({ cancelled: false })
+  expect(current.survivors()).toEqual(['reused'])
+  expect(current.notes).toEqual([])
+})

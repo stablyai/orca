@@ -21,7 +21,8 @@ export async function stopCodexCommand(
     !session.ended &&
     session.fence === input.fence
   const command = isCurrent() ? session?.backgroundTasks.liveCall(input.callId) : undefined
-  if (!session || !command) {
+  // A reused item ID keeps the earlier command, which is not the one the person chose.
+  if (!session || !command || command.idReused) {
     return { cancelled: false }
   }
   const { threadId } = command
