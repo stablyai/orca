@@ -253,11 +253,16 @@ export class AgentAwakeService {
     if (!this.statusLease.renew(status)) {
       return
     }
-    if (
-      this.effectiveMode() === 'auto' &&
-      (!this.blockRequested || !this.lastPublishedStatus?.reasons?.includes('agent'))
-    ) {
+    if (this.effectiveMode() !== 'auto') {
+      return
+    }
+    if (!this.blockRequested) {
       this.applyAwakeDecision('status-freshness', 1)
+    } else if (
+      this.lastPublishedStatus?.active === true &&
+      !this.lastPublishedStatus.reasons?.includes('agent')
+    ) {
+      this.publishStatus(true, this.computeActiveReasons('auto', 1))
     }
   }
 
@@ -325,24 +330,27 @@ export class AgentAwakeService {
     this.applyAwakeDecision(reason, runningStatusCount)
   }
 
+  private computeActiveReasons(
+    mode: ComputerAwakeMode,
+    runningStatusCount: number
+  ): ComputerAwakeReason[] {
+    if (mode === 'on') {
+      return ['manual']
+    }
+    const reasons: ComputerAwakeReason[] = []
+    if (mode === 'auto' && runningStatusCount > 0) {
+      reasons.push('agent')
+    }
+    if (this.isTerminalProcessAwakeEnabled() && this.activeTerminalProcessCount > 0) {
+      reasons.push('terminal')
+    }
+    return reasons
+  }
+
   private applyAwakeDecision(reason: string, runningStatusCount: number): void {
     const mode = this.effectiveMode()
-    const manualActive = mode === 'on'
-    const agentActive = mode === 'auto' && runningStatusCount > 0
-    const terminalActive =
-      this.isTerminalProcessAwakeEnabled() && this.activeTerminalProcessCount > 0
-    const shouldBlock = manualActive || agentActive || terminalActive
-    const activeReasons: ComputerAwakeReason[] = []
-    if (manualActive) {
-      activeReasons.push('manual')
-    } else {
-      if (agentActive) {
-        activeReasons.push('agent')
-      }
-      if (terminalActive) {
-        activeReasons.push('terminal')
-      }
-    }
+    const activeReasons = this.computeActiveReasons(mode, runningStatusCount)
+    const shouldBlock = activeReasons.length > 0
     this.blockRequested = shouldBlock
     const blockerDetails = {
       reason,

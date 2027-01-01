@@ -45,7 +45,8 @@ export async function inspectLocalPtyChildProcesses(
   id: string,
   fresh = true,
   ignoreDetached = false,
-  jobMembershipOnly = false
+  jobMembershipOnly = false,
+  scanChildProcesses = false
 ): Promise<PtyChildProcessVerdict> {
   const proc = ptyProcesses.get(id)
   if (!proc) {
@@ -65,7 +66,7 @@ export async function inspectLocalPtyChildProcesses(
       )
       return ptyProcesses.get(id) === proc ? verdict : 'unverifiable'
     }
-    if (ptyProcessNameIsSpawnFile(proc)) {
+    if (ptyProcessNameIsSpawnFile(proc) || scanChildProcesses) {
       const snapshot = await getStrictProcessTableSnapshotWithAge()
       return ptyProcesses.get(id) === proc
         ? inspectSpawnFileChildProcessesFromRows(

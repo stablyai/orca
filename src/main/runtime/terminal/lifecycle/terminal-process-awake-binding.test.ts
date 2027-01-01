@@ -23,13 +23,15 @@ describe('bindTerminalProcessAwakeToRuntime', () => {
     const commandActivityListeners = new Set<(ptyId: string) => void>()
     const inspections = new Map<string, TerminalProcessInspection>()
     const inspectedIds: string[] = []
+    const inspectOptions: Parameters<LocalPtyProvider['inspectProcess']>[1][] = []
 
     const provider = new LocalPtyProvider()
     vi.spyOn(provider, 'hasPty').mockImplementation(
       (id: string) => identity.ptys.get(id)?.connected === true && !exited.has(id)
     )
-    vi.spyOn(provider, 'inspectProcess').mockImplementation(async (id: string) => {
+    vi.spyOn(provider, 'inspectProcess').mockImplementation(async (id: string, options) => {
       inspectedIds.push(id)
+      inspectOptions.push(options)
       return (
         inspections.get(id) ?? {
           foregroundProcess: 'zsh',
@@ -103,6 +105,9 @@ describe('bindTerminalProcessAwakeToRuntime', () => {
       binding.setEnabled(true)
       await vi.advanceTimersByTimeAsync(0)
       expect(inspectedIds).toEqual(['local-pty-1'])
+      expect(inspectOptions).toEqual([
+        expect.objectContaining({ steadyState: true, scanChildProcesses: true })
+      ])
       expect(counts).toEqual([])
 
       // Local command starts -> command activity wakes monitor and engages hold.

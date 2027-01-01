@@ -61,7 +61,11 @@ export function bindTerminalProcessAwakeToRuntime(
       if (!provider) {
         return clientOnlyUnverifiableInspection('transport_loss')
       }
-      return inspectPtyProviderProcess(provider, ptyId, { steadyState: true, signal })
+      return inspectPtyProviderProcess(provider, ptyId, {
+        steadyState: true,
+        scanChildProcesses: true,
+        signal
+      })
     },
     onActiveCountChanged
   })

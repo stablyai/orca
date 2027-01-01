@@ -12,7 +12,10 @@ import { resolveRemoteForegroundEvidence } from '../../providers/foreground/agen
 import { unverifiableRemoteForegroundEvidence } from '../../providers/foreground/remote-evidence'
 import type { Session } from '../sessions/session'
 import { resolveSpawnFileForegroundFromRows } from '../pty-subprocess/spawn-file-foreground-process'
-import { inspectSpawnFileChildProcessesFromRows } from '../pty-subprocess/spawn-file-child-processes'
+import {
+  executableName,
+  inspectSpawnFileChildProcessesFromRows
+} from '../pty-subprocess/spawn-file-child-processes'
 import {
   clearSteadyStateAnchor,
   readAnchoredForeground,
@@ -39,9 +42,47 @@ const WINDOWS_IDLE_PROOF_QUIET_MS = 5_000
 /** Any `bin\\bash.exe`, without touching the disk; a direct MSYS bash just keeps its slow re-check too. */
 const MAY_BE_GIT_BASH_LAUNCHER = /(?:^|\\)bin\\bash\.exe$/i
 
-function mayBeGitBashLauncher(session: Session): boolean {
+function mayBeGitBashLauncher(session: Pick<Session, 'shellPath'>): boolean {
   return MAY_BE_GIT_BASH_LAUNCHER.test(pathWin32.normalize(session.shellPath ?? ''))
 }
+
+function resolveChildScanShellName(
+  session: Pick<Session, 'processNameIsSpawnFile' | 'shellPath' | 'getForegroundProcess'>
+): string | null {
+  if (!session.processNameIsSpawnFile && session.shellPath) {
+    const name = executableName(session.shellPath)
+    if (name) {
+      return name
+    }
+  }
+  return session.getForegroundProcess({ rawFallback: true })
+}
+
+export type InspectableTerminalHostSession = Pick<
+  Session,
+  | 'isAlive'
+  | 'incarnationId'
+  | 'pid'
+  | 'processNameIsSpawnFile'
+  | 'shellIsRootChild'
+  | 'hasLiveForegroundGroupReader'
+  | 'hasRustPtyJob'
+  | 'wslDistro'
+  | 'shellPath'
+  | 'outputChunks'
+  | 'inputWrites'
+  | 'lastActivityAt'
+  | 'startupInputQueued'
+  | 'getForegroundProcess'
+  | 'confirmForegroundProcess'
+  | 'settleForegroundRefresh'
+  | 'inspectChildProcesses'
+  | 'readForegroundGroup'
+  | 'readForegroundGroupAsync'
+  | 'observeForeground'
+  | 'launchNote'
+  | 'launchAgent'
+>
 
 export type TerminalHostProcessInspection = HostProcessInspection
 export type TerminalHostProcessInspectionOptions = PtyProcessInspectionOptions & {
@@ -56,8 +97,8 @@ export type TerminalHostInspectionTier = 'full' | 'cheap'
 
 export async function inspectTerminalHostProcess(args: {
   sessionId: string
-  session: Session | null
-  currentSession?: () => Session | undefined
+  session: InspectableTerminalHostSession | null
+  currentSession?: () => InspectableTerminalHostSession | undefined
   expectedIncarnationId?: string
   foregroundOnly?: boolean
   runningWorkSinceMs?: number
@@ -65,6 +106,8 @@ export async function inspectTerminalHostProcess(args: {
   onIdleShellChain?: (pids: ReadonlySet<number>) => void
   /** The caller is a self-correcting poll that only reads the process name, never evidence. */
   steadyState?: boolean
+  /** Scan the POSIX process tree for shell children even on the node-pty fallback path. */
+  scanChildProcesses?: boolean
   /** A steady poll from a pane tracking no agent; a proven idle macOS shell answers from its group. */
   jobMembershipOnly?: boolean
   ignoreDetached?: boolean
@@ -141,7 +184,8 @@ export async function inspectTerminalHostProcess(args: {
   const windowsDecision = process.platform === 'win32' && args.steadyState !== true
   let foregroundProcess = windowsDecision ? null : session.getForegroundProcess()
   const decidingRunningWork = args.runningWorkSinceMs !== undefined
-  const scanChildProcesses = session.processNameIsSpawnFile || decidingRunningWork
+  const scanChildProcesses =
+    session.processNameIsSpawnFile || decidingRunningWork || args.scanChildProcesses === true
   let childProcessEvidence: PtyChildProcessVerdict | undefined = scanChildProcesses
     ? 'unverifiable'
     : undefined
@@ -254,7 +298,7 @@ export async function inspectTerminalHostProcess(args: {
         childProcessEvidence = inspectSpawnFileChildProcessesFromRows(
           snapshot.rows,
           session.pid,
-          session.getForegroundProcess({ rawFallback: true }),
+          resolveChildScanShellName(session),
           decidingRunningWork
             ? {
                 shellIsRootChild: session.shellIsRootChild,

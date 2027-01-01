@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ComputerAwakeStatus } from '#shared/app-lifecycle/computer-awake-mode'
 import type { PowerSaveBlocker } from './electron-awake-blocker'
+import type { AgentAwakeStatus } from './agent-awake-status-lease'
 import { AgentAwakeService } from './agent-awake-service'
 
 vi.mock('electron', () => ({
@@ -12,12 +13,16 @@ vi.mock('electron', () => ({
   }
 }))
 
-function createTestAwakeHarness() {
+function createTestAwakeHarness(options?: {
+  nativeAssertionResult?: boolean
+  blockerStart?: PowerSaveBlocker['start']
+}) {
   let held = false
+  const nativeAssertionResult = options?.nativeAssertionResult ?? true
   const macosAssertion = {
     start: vi.fn(() => {
-      held = true
-      return true
+      held = nativeAssertionResult
+      return nativeAssertionResult
     }),
     stop: vi.fn(() => {
       held = false
@@ -31,11 +36,13 @@ function createTestAwakeHarness() {
     stop: vi.fn(),
     dispose: vi.fn()
   }
+  const blockerStart = vi.fn(options?.blockerStart ?? (() => 1))
   const blocker: PowerSaveBlocker = {
-    start: vi.fn(() => 1),
+    start: blockerStart,
     stop: vi.fn(),
     isStarted: vi.fn(() => false)
   }
+  const logger = { debug: vi.fn(), warn: vi.fn() }
   const service = new AgentAwakeService({
     platform: 'darwin',
     powerMonitor: null,
@@ -44,11 +51,13 @@ function createTestAwakeHarness() {
     macosAssertion,
     linuxAssertion: noopAssertion,
     windowsAssertion: noopAssertion,
-    logger: { debug: vi.fn(), warn: vi.fn() }
+    logger
   })
   return {
     service,
     macosAssertion,
+    blockerStart,
+    logger,
     isHeld: () => held
   }
 }
@@ -213,6 +222,68 @@ describe('AgentAwakeService terminal process keep-awake composition', () => {
       expect(policyEvents).toEqual([true, false, true])
     } finally {
       service.dispose()
+    }
+  })
+
+  it('suppresses repeated blocker retries after acquisition failure while still publishing agent reason over an active terminal hold', () => {
+    const failed = createTestAwakeHarness({
+      nativeAssertionResult: false,
+      blockerStart: () => {
+        throw new Error('powerSaveBlocker unavailable')
+      }
+    })
+    try {
+      failed.service.setMode('auto')
+      const working: AgentAwakeStatus = {
+        paneKey: 'tab-1:leaf-1',
+        state: 'working',
+        receivedAt: 1_000_000,
+        observedInCurrentRuntime: true,
+        worktreeId: 'wt-1'
+      }
+      failed.service.observeStatusFreshness(working)
+      expect(failed.service.getStatus()).toEqual({ mode: 'auto', active: false, reasons: [] })
+      expect(failed.blockerStart).toHaveBeenCalledTimes(1)
+      expect(failed.logger.warn).toHaveBeenCalledTimes(1)
+
+      // Subsequent freshness heartbeats must not retry the failing blocker or spam warnings.
+      failed.service.observeStatusFreshness({ ...working, receivedAt: 1_001_000 })
+      failed.service.observeStatusFreshness({ ...working, receivedAt: 1_002_000 })
+      expect(failed.blockerStart).toHaveBeenCalledTimes(1)
+      expect(failed.logger.warn).toHaveBeenCalledTimes(1)
+    } finally {
+      failed.service.dispose()
+    }
+
+    const activeTerminal = createTestAwakeHarness()
+    try {
+      activeTerminal.service.applySettings({
+        mode: 'auto',
+        keepAwakeWhileTerminalProcessesRun: true
+      })
+      activeTerminal.service.setActiveTerminalProcessCount(1)
+      expect(activeTerminal.service.getStatus()).toEqual({
+        mode: 'auto',
+        active: true,
+        reasons: ['terminal']
+      })
+      const startCallsBeforeFreshness = activeTerminal.macosAssertion.start.mock.calls.length
+
+      activeTerminal.service.observeStatusFreshness({
+        paneKey: 'tab-1:leaf-1',
+        state: 'working',
+        receivedAt: 1_000_000,
+        observedInCurrentRuntime: true,
+        worktreeId: 'wt-1'
+      })
+      expect(activeTerminal.service.getStatus()).toEqual({
+        mode: 'auto',
+        active: true,
+        reasons: ['agent', 'terminal']
+      })
+      expect(activeTerminal.macosAssertion.start).toHaveBeenCalledTimes(startCallsBeforeFreshness)
+    } finally {
+      activeTerminal.service.dispose()
     }
   })
 })

@@ -250,7 +250,18 @@ export class TerminalProcessAwakeMonitor {
       }
       this.scanning = false
     }
-    if (this.disposed || !this.enabled || this.generation !== scanGeneration) {
+    if (this.disposed || !this.enabled) {
+      return
+    }
+    if (this.generation !== scanGeneration) {
+      this.exitedDuringScan.clear()
+      if (this.rescanRequested && this.deps.listLocalPtyIds().length > 0) {
+        this.rescanRequested = false
+        this.idleStep = 0
+        void this.runScan()
+      } else {
+        this.rescanRequested = false
+      }
       return
     }
     const stillLive = new Set(this.deps.listLocalPtyIds())
@@ -262,9 +273,12 @@ export class TerminalProcessAwakeMonitor {
     }
     this.exitedDuringScan.clear()
     this.publishCount(this.activePtyIds.size)
-    if (stillLive.size === 0) {
-      return
+    if (stillLive.size > 0) {
+      this.scheduleNextScan()
     }
+  }
+
+  private scheduleNextScan(): void {
     if (this.rescanRequested) {
       this.rescanRequested = false
       this.idleStep = 0

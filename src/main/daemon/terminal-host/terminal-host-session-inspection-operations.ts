@@ -28,10 +28,15 @@ export function retiredIncarnationInspection(args: {
   }
 }
 
+type ForegroundOnlySession = Pick<
+  Session,
+  'launchNote' | 'observeForeground' | 'isAlive' | 'launchAgent' | 'pid' | 'incarnationId'
+>
+
 export async function observeForegroundOnlyInspection(args: {
   sessionId: string
-  session: Session
-  currentSession?: () => Session | undefined
+  session: ForegroundOnlySession
+  currentSession?: () => ForegroundOnlySession | undefined
   incarnationMatches: boolean
   authorityGeneration: string
   nextObservationEpoch: () => number

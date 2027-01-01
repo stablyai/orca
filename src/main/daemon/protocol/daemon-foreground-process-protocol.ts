@@ -28,6 +28,8 @@ export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & 
     runningWorkSinceMs?: number
     /** Older daemons ignore this and return a full capture. */
     steadyState?: boolean
+    /** Older daemons ignore this and keep their default child-scan heuristic. */
+    scanChildProcesses?: boolean
     /** Older daemons ignore this and do their full child inspection. */
     jobMembershipOnly?: boolean
     /** Older daemons still count detached daemons as children. */
@@ -56,6 +58,7 @@ export function inspectProcessOptions(
       ? { expectedIncarnationId: payload.expectedIncarnationId }
       : {}),
     ...(payload.steadyState === true ? { steadyState: true } : {}),
+    ...(payload.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
     ...(payload.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
     ...(payload.ignoreDetached === true ? { ignoreDetached: true } : {}),
     ...(payload.includeForegroundCommandLines === true

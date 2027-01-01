@@ -67,6 +67,7 @@ export class DaemonPtyProcessInspection {
           : {}),
         // Additive: an older daemon ignores it and pays for the full capture.
         ...(options?.steadyState === true ? { steadyState: true } : {}),
+        ...(options?.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
         ...(options?.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),
         ...(options?.ignoreDetached === true ? { ignoreDetached: true } : {}),
         ...(options?.includeForegroundCommandLines === true

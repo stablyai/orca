@@ -1,7 +1,7 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { useTranslate } from '../../../../i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {

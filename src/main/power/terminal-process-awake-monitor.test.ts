@@ -248,4 +248,84 @@ describe('TerminalProcessAwakeMonitor', () => {
     }
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('ignores stale results and runs a replacement scan when toggled off/on or terminals churn while a scan is in flight', async () => {
+    const localPtys = new Set(['pty-1'])
+    const pending: {
+      ptyId: string
+      resolve: (value: TerminalProcessInspection) => void
+    }[] = []
+    const reported: number[] = []
+    let nextResult: TerminalProcessInspection = {
+      foregroundProcess: 'cargo',
+      hasChildProcesses: true,
+      childProcessEvidence: 'children'
+    }
+
+    const monitor = new TerminalProcessAwakeMonitor({
+      listLocalPtyIds: () => [...localPtys],
+      inspectPty: (ptyId) => {
+        if (pending.length === 0) {
+          return new Promise<TerminalProcessInspection>((resolve) => {
+            pending.push({ ptyId, resolve })
+          })
+        }
+        return Promise.resolve(nextResult)
+      },
+      onActiveCountChanged: (count) => reported.push(count),
+      activePollMs: 10_000,
+      idleBackoffMs: [5_000],
+      eventDebounceMs: 100
+    })
+
+    try {
+      // Case 1: disable and immediately re-enable while the first scan is still pending.
+      monitor.setEnabled(true)
+      expect(pending).toHaveLength(1)
+      monitor.setEnabled(false)
+      monitor.setEnabled(true)
+
+      // Old scan settles with an idle shell; stale results must be dropped and the replacement scan must run.
+      pending[0].resolve({
+        foregroundProcess: 'zsh',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      })
+      await vi.advanceTimersByTimeAsync(100)
+      expect(reported).toEqual([1])
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+
+      // Case 2: last terminal closes and a new terminal opens while an inspection is still pending.
+      pending.length = 0
+      nextResult = {
+        foregroundProcess: 'npm',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      }
+      monitor.noteTerminalActivity('pty-1')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(pending).toHaveLength(1)
+      expect(pending[0].ptyId).toBe('pty-1')
+
+      localPtys.delete('pty-1')
+      monitor.noteTerminalExited('pty-1')
+      expect(reported).toEqual([1, 0])
+
+      localPtys.add('pty-2')
+      monitor.noteTerminalsChanged()
+
+      // Prior scan for pty-1 settles; stale results are ignored and replacement scan inspects pty-2.
+      pending[0].resolve({
+        foregroundProcess: 'zsh',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      })
+      await vi.advanceTimersByTimeAsync(100)
+      expect(reported).toEqual([1, 0, 1])
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+    } finally {
+      monitor.dispose()
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })
