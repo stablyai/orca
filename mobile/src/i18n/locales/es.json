@@ -3782,6 +3782,8 @@
       "removeHost": "Eliminar host",
       "removeHostMessage": "¿Eliminar \"{{name}}\"? Puedes volver a emparejarlo más tarde.",
       "deleteFailed": "No se pudo eliminar \"{{name}}\"",
+      "archiveScriptFailed": "El script de archivado falló.",
+      "archiveScriptUnconfirmed": "No se pudo confirmar que el script de archivado terminara.",
       "sleep": "Suspender",
       "unpin": "Desanclar",
       "rename": "Cambiar nombre",
