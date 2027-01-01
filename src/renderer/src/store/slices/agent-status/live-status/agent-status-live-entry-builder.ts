@@ -101,22 +101,6 @@ export function buildAgentStatusLiveEntry(
       metadata?.providerSession,
       existingProviderSession
     )
-  const hasBothProviderSessions = Boolean(existing?.providerSession && metadata?.providerSession)
-  const sameConfirmedProviderSession =
-    hasBothProviderSessions &&
-    agentProviderSessionsEqual(
-      identity.agentType,
-      existing?.providerSession,
-      metadata?.providerSession
-    )
-  const rawProviderSessionChanged = hasBothProviderSessions && !sameConfirmedProviderSession
-  const clearModel =
-    rawProviderSessionChanged ||
-    (payload.sessionBoundary === true &&
-      payload.hasEarlierTurns !== true &&
-      (payload.observation === undefined || payload.observation.origin === 'hook') &&
-      !sameConfirmedProviderSession) ||
-    metadata?.terminalResumeEligible === false
   const statusTabId = routing?.tabId ?? existing?.tabId ?? getTabIdFromPaneKey(paneKey) ?? undefined
   const statusTerminalHandle = routing?.terminalHandle ?? existing?.terminalHandle
   // A structured writer names its server; a client write keeps the stamp its mirrored row already has.
@@ -183,7 +167,7 @@ export function buildAgentStatusLiveEntry(
     ...turnEnd,
     agentType: identity.agentType,
     ...(payload.harness ? { harness: payload.harness } : {}),
-    ...resolveLiveEntryModel(existing, identity.agentType, payload, clearModel),
+    ...resolveLiveEntryModel(existing, identity.agentType, payload, metadata),
     paneKey,
     terminalHandle: statusTerminalHandle,
     worktreeId:

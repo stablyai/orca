@@ -21,7 +21,8 @@ import {
 import {
   codexTranscriptTurnEnd,
   consumeCodexFreshTurnModel,
-  reconcileCodexSubagentTranscript
+  reconcileCodexSubagentTranscript,
+  type CodexSubagentTranscriptState
 } from './codex-subagent-transcript'
 import {
   codexTurnApprovalsAreAutoReviewed,
@@ -187,6 +188,25 @@ function resolveCodexApprovalOwnedState(
     : stateName
 }
 
+function resolveCodexLeadModel(
+  eventName: unknown,
+  hookPayload: Record<string, unknown>,
+  previousLead: { model?: string; lastHookModel?: string } | undefined,
+  transcript: CodexSubagentTranscriptState | undefined
+): { model: string | undefined; lastHookModel: string | null | undefined } {
+  const hookModel = normalizeOptionalField(hookPayload['model'], AGENT_MODEL_MAX_LENGTH)
+  const hookModelChanged =
+    hookModel !== undefined &&
+    (eventName === 'SessionStart' ||
+      (previousLead?.lastHookModel !== undefined && hookModel !== previousLead.lastHookModel))
+  const freshTurnModel = consumeCodexFreshTurnModel(transcript)
+  const priorModel = eventName === 'SessionStart' ? undefined : (previousLead?.model ?? hookModel)
+  return {
+    model: hookModelChanged ? hookModel : (freshTurnModel ?? priorModel),
+    lastHookModel: hookModel ?? (eventName === 'SessionStart' ? null : undefined)
+  }
+}
+
 export function normalizeCodexEvent(
   state: HookListenerState,
   eventName: unknown,
@@ -308,15 +328,12 @@ export function normalizeCodexEvent(
       : undefined
   const failedTurn = turnEnd?.end === 'failed'
   const startsTurn = activityEventName === 'UserPromptSubmit'
-  const hookModel = normalizeOptionalField(hookPayload['model'], AGENT_MODEL_MAX_LENGTH)
-  const hookModelChanged =
-    hookModel !== undefined &&
-    (eventName === 'SessionStart' ||
-      (previousLead?.lastHookModel !== undefined && hookModel !== previousLead.lastHookModel))
-  const freshTurnModel = consumeCodexFreshTurnModel(transcript)
-  const priorModel = eventName === 'SessionStart' ? undefined : (previousLead?.model ?? hookModel)
-  const nextModel = hookModelChanged ? hookModel : (freshTurnModel ?? priorModel)
-  const lastHookModel = hookModel ?? (eventName === 'SessionStart' ? null : undefined)
+  const { model, lastHookModel } = resolveCodexLeadModel(
+    eventName,
+    hookPayload,
+    previousLead,
+    transcript
+  )
   const record = setCodexMainAgentTurnState(state, paneKey, {
     state: leadState,
     ...(startsTurn &&
@@ -327,7 +344,7 @@ export function normalizeCodexEvent(
     ...(failedTurn
       ? { outcome: 'failure' as const, ...(turnEnd.failure ? { failure: turnEnd.failure } : {}) }
       : codexLeadOutcomeForEvent(eventName, previousLead, leadState)),
-    model: nextModel,
+    model,
     lastHookModel,
     sessionId,
     turnId: turnId ?? (startsTurn ? null : undefined)

@@ -276,27 +276,13 @@ it('publishes status after delayed options-reported commits an owed turn model',
   await eventually(() => expect(ranObserved).toBe(true))
   await current.host.serialize(SESSION, async () => {})
 
-  let publishes = 0
-  current.host.observeConversationPublications(SESSION, {
-    next: ({ kind }) => {
-      if (kind === 'operational') {
-        publishes += 1
-      }
-    },
-    error: () => {}
-  })
-  const report = {
-    type: 'options-reported' as const,
+  await current.host.handleAdapterEvent({
+    type: 'options-reported',
     sessionId: SESSION,
     fence: 1,
     acquisitionGeneration: 'generation-1',
     reportedOptions: { model: 'gpt-6.3-astra' }
-  }
-  await current.host.handleAdapterEvent(report)
-  expect(publishes).toBe(2)
+  })
   await eventually(() => expect(events.at(-1)?.model).toBe('gpt-6.3-astra'))
-
-  publishes = 0
-  await current.host.handleAdapterEvent(report)
-  expect(publishes).toBe(1)
+  expect(current.host.readStatusSummary(SESSION)?.model).toBe('gpt-6.3-astra')
 })

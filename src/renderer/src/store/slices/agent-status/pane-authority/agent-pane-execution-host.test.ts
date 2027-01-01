@@ -131,9 +131,8 @@ describe('getAgentPaneExecutionHost', () => {
       hostId,
       makeTestBot({ id: 'bot-model', folderWorkspaceId: 'bot-home', agent: 'claude' })
     )
-    const sessionId = 'bot-model-clear'
     const summary: AgentSessionStatusSummary = {
-      sessionId,
+      sessionId: 'bot-model-clear',
       workspaceId: `folder:${bot.folderWorkspaceId}`,
       agent: 'claude',
       status: 'working',
@@ -149,8 +148,8 @@ describe('getAgentPaneExecutionHost', () => {
       { snapshot: { claims: [], ownerByWorkspace: {} }, windowKey: MAIN_WINDOW_KEY },
       hostId
     )
-    const [tab] = projectBotSessions(new Map([[sessionId, summary]]), place, hostId)
-    const paneKey = chatPaneKey(sessionId)
+    const [tab] = projectBotSessions(new Map([[summary.sessionId, summary]]), place, hostId)
+    const paneKey = chatPaneKey(summary.sessionId)
     const apply = (next: AgentSessionStatusSummary) =>
       store.getState().transactAgentStatuses((tx) => projectStatus(tx, tab, next, 'live', null))
     apply(summary)

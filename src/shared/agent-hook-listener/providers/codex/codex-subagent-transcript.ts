@@ -105,10 +105,10 @@ export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptSta
 export function consumeCodexFreshTurnModel(
   state: CodexSubagentTranscriptState | undefined
 ): string | undefined {
-  const model = state?.pendingTurnModel
-  if (model === undefined) {
+  if (!state || state.pendingTurnModel === undefined) {
     return undefined
   }
+  const model = state.pendingTurnModel
   state.pendingTurnModel = undefined
   return model
 }

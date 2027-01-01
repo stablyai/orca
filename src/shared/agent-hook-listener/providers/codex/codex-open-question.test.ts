@@ -214,52 +214,38 @@ it('preserves turn_context model across pre-lead polls and unknown lastHookModel
   }
   expect(transcript.pendingTurnModel).toBe('gpt-5.4')
 
-  const resumed = normalizeHookPayload(
-    fresh,
-    'codex',
-    {
-      paneKey: PANE_KEY,
-      env: 'env-1',
-      payload: {
-        hook_event_name: 'UserPromptSubmit',
-        session_id: 'lead',
-        turn_id: 'turn-2',
-        transcript_path: rollout,
-        prompt: 'resume',
-        model: 'gpt-5.3-codex'
-      }
-    },
-    'env-1'
-  )
-  expect(resumed?.payload.model).toBe('gpt-5.4')
+  const envelope = {
+    paneKey: PANE_KEY,
+    env: 'env-1',
+    payload: {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'lead',
+      turn_id: 'turn-2',
+      transcript_path: rollout,
+      prompt: 'resume',
+      model: 'gpt-5.3-codex'
+    }
+  }
+  expect(normalizeHookPayload(fresh, 'codex', envelope, 'env-1')?.payload.model).toBe('gpt-5.4')
 })
 
 it('applies polled root model on child-attributed remote polls without changing root state', () => {
   const remote = createHookListenerState()
   const subagents = [{ id: CHILD_ID, state: 'working' as const, startedAt: 1000 }]
-  const previous = {
-    state: 'working' as const,
+  const base = { state: 'working' as const, agentType: 'codex' as const, subagents }
+  const prev = {
+    ...base,
     prompt: 'work',
-    agentType: 'codex' as const,
     model: 'gpt-5.3-codex',
-    mainAgent: { state: 'working' as const, stateStartedAt: 1000 },
-    subagents
+    mainAgent: { state: 'working' as const, stateStartedAt: 1000 }
   }
-  const polled = reconcileRemoteCodexState(
-    remote,
-    PANE_KEY,
-    undefined,
-    CHILD_ID,
-    {
-      state: 'working',
-      prompt: '',
-      agentType: 'codex',
-      model: 'gpt-5.4',
-      mainAgent: { state: 'done', stateStartedAt: 2000 },
-      subagents
-    },
-    previous
-  )
+  const next = {
+    ...base,
+    prompt: '',
+    model: 'gpt-5.4',
+    mainAgent: { state: 'done' as const, stateStartedAt: 2000 }
+  }
+  const polled = reconcileRemoteCodexState(remote, PANE_KEY, undefined, CHILD_ID, next, prev)
   expect(polled.model).toBe('gpt-5.4')
   expect(polled.mainAgent).toEqual({ state: 'working', stateStartedAt: 1000 })
 })
