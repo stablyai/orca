@@ -28,6 +28,8 @@ import {
   BOTS_ITEMS_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
+import { MobileBotGroupStartFailures } from './MobileBotGroupStartFailures'
+import { useNativeChatFontScale } from '../session/native-chat/preferences/native-chat-text-settings'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
 import { botGroupReplyDraft } from '#shared/bots/groups/bot-group-mentions'
@@ -121,6 +123,7 @@ export function MobileBotGroupRoom({
 }) {
   const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
+  const noticeScale = useNativeChatFontScale()
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
@@ -151,7 +154,7 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { loaded, working, prompts, report, updates } = useMobileBotGroupSessions()
+  const { loaded, working, prompts, startFailures, report, updates } = useMobileBotGroupSessions()
   const [shownPromptId, setShownPromptId] = useState<string | null>(null)
   const [endMark, setEndMark] = useState<HostInstance | null>(null)
   // Back in the app, the room is read again before its posts count as seen.
@@ -358,6 +361,20 @@ export function MobileBotGroupRoom({
             {...{ group, bots, sessions: prompts, composer, keyboardLift }}
             floor={insets.bottom}
             onShownSession={setShownPromptId}
+          />
+        ) : null}
+        {data ? (
+          <MobileBotGroupStartFailures
+            members={readers.map(({ sessionId, agent }) => ({
+              sessionId,
+              agent,
+              name: bots.find(
+                (bot) =>
+                  bot.id === group?.members.find((member) => member.sessionId === sessionId)?.botId
+              )?.name
+            }))}
+            failures={startFailures}
+            fontScale={noticeScale}
           />
         ) : null}
         <MobileNativeChatComposerNotices

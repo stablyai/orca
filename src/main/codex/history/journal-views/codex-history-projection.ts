@@ -8,7 +8,10 @@ import { journalLifecycleItemMutation } from '../../../native-chat/agent-session
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { interruptedAgentJournalToolCall } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import {
+  interruptedAgentJournalToolCall,
+  withSavedToolCallEnd
+} from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
 import type { CodexHelperName } from '../../structured/items/codex-collab-agent-item-translation'
 import type {
@@ -103,7 +106,7 @@ export function preserveSavedHistoryPayload(
   if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
     translated = { ...translated, mcpApp: old.mcpApp }
   }
-  return translated
+  return withSavedToolCallEnd(old, translated)
 }
 
 export function projectCodexHistoryItem(
