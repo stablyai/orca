@@ -338,3 +338,121 @@ it.each([
     expect(await commands()({ kind: 'open' })).toEqual({})
   }
 )
+
+it('accepts an async question answer with its original reply code after a restart', async () => {
+  const { reader, add, writer } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  const replies: string[] = []
+  const answers: string[] = []
+  const turns: string[] = []
+  let now = start
+  let linked = false
+  const rig = openJournal({ bot: true })
+  let emit: ConversationWatchListener = () => {}
+  const commands = () =>
+    workerCommands(
+      reader.state,
+      reader.path,
+      async (_target, text) => {
+        replies.push(text)
+        add(text, 1, now)
+      },
+      () => now
+    )
+  let call = commands()
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  if (!binding) {
+    throw new Error('binding')
+  }
+  const conversation = {
+    source: 'imessage' as const,
+    externalId: `imessage:${binding.generation}`
+  }
+  const asyncPrompt = {
+    kind: 'question' as const,
+    promptId: 'async-q-1',
+    question: 'Deploy now?',
+    raisedBy: 'conversation' as const,
+    outlivesTurn: true as const,
+    options: [
+      { id: 'yes', label: 'Yes' },
+      { id: 'no', label: 'No' }
+    ]
+  }
+  const deps: BridgeDeps = {
+    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
+    host: () => ({}),
+    journal: () => rig.journal,
+    call: (command) => call(command),
+    now: () => now,
+    seam: {
+      signal: new AbortController().signal,
+      watch: (_host, listener) => {
+        emit = listener
+        return () => {
+          emit = () => {}
+        }
+      },
+      linkedChat: () => (linked ? { worktreeId: 'workspace', sessionId: 'chat-1' } : null),
+      start: async (_host, conv, deliveryId, input) => {
+        linked = true
+        turns.push(input.prompt)
+        admit(rig.db, 'm1', {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: input.prompt }],
+          connectorDelivery: { conversation: conv, deliveryId, account: input.reply!.account }
+        })
+        return { conversation: conv, initial: { outcome: 'accepted' } }
+      },
+      send: async (_host, _key, _id, msg) => {
+        turns.push(msg.text)
+        return { outcome: 'accepted' }
+      },
+      answer: async (_host, _key, _prompt, answer) => {
+        answers.push(String(answer))
+        return { outcome: 'accepted' }
+      },
+      cancel: async () => ({ outcome: 'accepted' })
+    }
+  }
+  let bridge = createIMessageBridge(binding, deps)
+  add('deploy?', 0, now)
+  await bridge.poll()
+  emit({
+    kind: 'prompt',
+    conversation,
+    paneKey: 'chat',
+    worktreeId: 'workspace',
+    prompt: asyncPrompt
+  })
+  await bridge.poll()
+  const code = /Reply 1 ([A-F0-9]{6})/.exec(replies[0] ?? '')?.[1]
+  expect(code).toBeTruthy()
+
+  // Restart the worker and bridge while the async question is still unanswered.
+  bridge.stop()
+  call = commands()
+  expect((await call({ kind: 'open' })).binding).toEqual(binding)
+  bridge = createIMessageBridge(binding, deps)
+  emit({
+    kind: 'prompt',
+    conversation,
+    paneKey: 'chat',
+    worktreeId: 'workspace',
+    prompt: asyncPrompt
+  })
+  await bridge.poll()
+  // Already sent before restart, so it must not be sent again.
+  expect(replies).toHaveLength(1)
+
+  // Answer well past the 5-minute approval window using the original code.
+  now += 10 * 60_000
+  const answerRow = add(`2 ${code}`, 0, now)
+  writer.prepare('UPDATE message SET handle_id=1 WHERE ROWID=?').run(answerRow)
+  await bridge.poll()
+  expect(answers).toEqual(['no'])
+  expect(turns).toEqual(['deploy?'])
+  bridge.stop()
+  rig.db.close()
+})
