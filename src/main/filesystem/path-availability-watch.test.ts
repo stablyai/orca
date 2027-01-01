@@ -1,10 +1,13 @@
+import { EventEmitter } from 'node:events'
 import type * as FsPromises from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
+import type * as WorkerThreadSpawn from '../worker-threads/worker-thread-spawn'
 import { readWorktreeStats } from '../workspaces/watchers/stat-worker/worktree-stat-client'
 import { lookForMissingPathsSoon, watchForPathAvailability } from './path-availability-watch'
 
@@ -60,6 +63,23 @@ vi.mock('node:fs/promises', async (original) => ({
     drive.duringLook?.()
     vi.setSystemTime(Date.now() + (looks.took.shift() ?? 0))
     throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+  }
+}))
+
+// Real threads do not follow fake timers; the looks' own thread is covered by the performance test.
+vi.mock('../worker-threads/worker-thread-spawn', async (original) => ({
+  ...(await original<typeof WorkerThreadSpawn>()),
+  spawnWorkerThread: () => {
+    const looker = new EventEmitter()
+    return Object.assign(looker, {
+      unref: () => {},
+      terminate: async () => 0,
+      postMessage: (path: string) =>
+        void stat(path).then(
+          () => looker.emit('message', 'directory'),
+          () => looker.emit('message', null)
+        )
+    })
   }
 }))
 
