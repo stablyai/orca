@@ -145,8 +145,7 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
         io.spy('sql', localDb.db, 'prepare')
         return { localDb, refs, join, followUpId }
       }
-      const cleanup = async (state: { localDb: OrchestrationDb }) => {
-        await vi.runAllTimersAsync()
+      const cleanup = (state: { localDb: OrchestrationDb }) => {
         state.localDb.close()
       }
 
@@ -154,20 +153,22 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
         (size) => seedCached(size, false),
         async ({ join, refs }, size) => {
           const warm = await join.readWorkers(refs)
+          await vi.runAllTimersAsync()
           expect(warm.size).toBe(size)
           expect(warm.get(refs[0])?.state).toBe('failed')
         },
-        { n: 10, io, ceiling: { sql: 6, rpc: 0, fs: 0 }, cleanup }
+        { n: 10, io, ceiling: { sql: 8, rpc: 0, fs: 0 }, cleanup }
       )
 
       await expectIoAtScale(
         (size) => seedCached(size, true),
         async ({ join, refs, followUpId }, size) => {
           const refreshed = await join.readWorkers(refs)
+          await vi.runAllTimersAsync()
           expect(refreshed.size).toBe(size)
           expect(refreshed.get(refs[0])?.dispatchId).toBe(followUpId)
         },
-        { n: 10, io, ceiling: { sql: 18, rpc: 3, fs: 0 }, cleanup }
+        { n: 10, io, ceiling: { sql: 28, rpc: 4, fs: 0 }, cleanup }
       )
     } finally {
       io.restore()

@@ -180,7 +180,7 @@ function followUpLineageIds(
   }
   try {
     const db = getDb()
-    for (let i = 0; i < queue.length && seen.size < 100; i += 1) {
+    for (let i = 0; i < queue.length; i += 1) {
       const id = queue[i]!
       if (seen.has(id)) {
         continue

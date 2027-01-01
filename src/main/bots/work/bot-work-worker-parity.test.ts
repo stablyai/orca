@@ -427,7 +427,7 @@ describe('the work record through the bots DB worker', () => {
         [dB0, { ...worker(dB0), state: 'completed', worktreeId: BOT_HOME }],
         [dBCur, { ...worker(dBCur), state: 'completed', worktreeId: BOT_HOME }]
       ])
-      let turnThread: typeof THREAD | typeof threadB = THREAD
+      let turnThread: { source: 'slack'; externalId: string } = THREAD
       const record = new BotWorkRecord({
         store: () => work.store,
         workers: async (ids) => new Map(ids.map((id) => [id, workerById.get(id) ?? null])),
@@ -508,7 +508,67 @@ describe('the work record through the bots DB worker', () => {
         [dA2, dB1].sort()
       )
 
-      // 3) Rows closed for non-superseded reasons never reopen.
+      // 3) >100-hop follow-up chain still reaches the root row without demoting current.
+      const threadLong = { source: 'slack', externalId: 'T1:C1:long' } as const
+      let longHead = createDispatch('long-root')
+      const longRoot = longHead
+      for (let hop = 1; hop <= 104; hop += 1) {
+        longHead = createDispatch(`long-hop-${hop}`, longHead)
+      }
+      const longCur = createDispatch('long-current')
+      workerById.set(longRoot, { ...worker(longHead), state: 'completed', worktreeId: BOT_HOME })
+      workerById.set(longCur, { ...worker(longCur), state: 'completed', worktreeId: BOT_HOME })
+      await record.started({ botId: BOT.id, address: threadLong }, start(longRoot))
+      await record.started({ botId: BOT.id, address: threadLong }, start(longCur))
+      await record.listActive(BOT.id)
+      expect(
+        (await work.store.addressRows(BOT.id, threadLong)).map((row) => row.dispatchId)
+      ).toEqual([longCur])
+
+      turnThread = threadLong
+      record.handedOver(sessionId, { origin: 'connector' })
+      const longNext = createDispatch('long-hop-105', longHead)
+      workerById.set(longRoot, { ...worker(longNext), state: 'working', worktreeId: BOT_HOME })
+      const cardLong = await prepareWorkerStartCard(runtime, caller)
+      cardLong({
+        ready: true,
+        reusedTerminal: false,
+        dispatchId: longNext,
+        taskId: `task-${longNext}`,
+        workerAddress: 'term_long',
+        task: 'long-hop-105',
+        followUp: { of: longHead, reopened: true }
+      })
+      await flush()
+      expect((await work.store.live(BOT.id, threadLong))?.dispatchId).toBe(longCur)
+      expect(
+        (await work.store.addressRows(BOT.id, threadLong)).map((row) => row.dispatchId)
+      ).toEqual([longCur, longRoot])
+
+      // 4) forget() blocks reopening already-retired superseded rows only for that conversation.
+      const threadForget = { source: 'slack', externalId: 'T1:C1:forget' } as const
+      const threadKeep = { source: 'slack', externalId: 'T1:C1:keep' } as const
+      const dForget0 = createDispatch('forget-old')
+      const dForgetCur = createDispatch('forget-cur')
+      const dKeep0 = createDispatch('keep-old')
+      const dKeepCur = createDispatch('keep-cur')
+      for (const id of [dForget0, dForgetCur, dKeep0, dKeepCur]) {
+        workerById.set(id, { ...worker(id), state: 'completed', worktreeId: BOT_HOME })
+      }
+      await record.started({ botId: BOT.id, address: threadForget }, start(dForget0))
+      await record.started({ botId: BOT.id, address: threadForget }, start(dForgetCur))
+      await record.started({ botId: BOT.id, address: threadKeep }, start(dKeep0))
+      await record.started({ botId: BOT.id, address: threadKeep }, start(dKeepCur))
+      await record.listActive(BOT.id)
+
+      turnThread = threadForget
+      record.handedOver(sessionId, { origin: 'connector' })
+      expect(await record.forget(sessionId)).toBe(true)
+      expect(await record.forget(sessionId)).toBe(false)
+      expect(await record.reopenSuperseded([dForget0])).toBe(0)
+      expect(await record.reopenSuperseded([dKeep0])).toBe(1)
+
+      // 5) Rows closed for non-superseded reasons never reopen.
       const reasons = [
         'task_gone',
         'stopped',

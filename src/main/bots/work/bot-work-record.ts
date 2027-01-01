@@ -248,16 +248,14 @@ export class BotWorkRecord {
     return [...found]
   }
 
-  /** Closes superseded rows too; a turn no connector named uses `prepareBotWorkerStart`'s chat address. */
+  /** Closes live rows and prevents retired superseded rows from reopening for this conversation. */
   async forget(sessionId: string, fallbackBotId?: string): Promise<boolean> {
     const turn: Pick<BotTurnAddress, 'botId' | 'address'> | null =
       (await this.turnOf(sessionId)) ??
       (fallbackBotId
         ? { botId: fallbackBotId, address: { source: 'chat', externalId: sessionId } }
         : null)
-    const store = this.deps.store()
-    const rows = turn ? await store.addressRows(turn.botId, turn.address) : []
-    return (await store.closeBatch(rows.map((row) => ({ ref: row, reason: 'owner_reset' })))) > 0
+    return turn ? (await this.deps.store().forgetAddress(turn.botId, turn.address)) > 0 : false
   }
 
   /** A deleted bot's rows; never rejects, so its caller needn't wait. Rows a failure leaves open
