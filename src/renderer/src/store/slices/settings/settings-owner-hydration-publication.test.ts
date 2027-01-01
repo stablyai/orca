@@ -495,4 +495,54 @@ describe('overlapping settings saves', () => {
 
     expect(store().settings?.worktreeVisibilityDefaults).toEqual(hydratedDefaults)
   })
+
+  it('invalidates owner hydration started after a visibility save began', async () => {
+    const settingsRead = gate()
+    let ownerRead: Gate | undefined
+    const saveWrite = gate()
+    const staleDefaults = defaultsFor('/srv/a-stale')
+    const savedDefaults = defaultsFor('/srv/a-saved')
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === 'settings.update') {
+        await saveWrite.promise
+        return { settings: { worktreeVisibilityDefaults: savedDefaults } }
+      }
+      ownerRead = gate()
+      await ownerRead.promise
+      return { settings: { worktreeVisibilityDefaults: staleDefaults } }
+    })
+    const initial: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a'
+    }
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => {
+            await settingsRead.promise
+            return { ...initial }
+          }
+        }
+      }
+    })
+    useAppStore.setState({
+      settings: initial,
+      runtimeEnvironmentCatalogHydrated: true,
+      hydrateRuntimeEnvironmentStatuses: vi.fn(async () => {}),
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      fetchAllWorktrees: vi.fn(async () => [])
+    })
+
+    const hydration = store().fetchSettings()
+    const save = store().updateSettingsOrThrow({ worktreeVisibilityDefaults: savedDefaults })
+    settingsRead.open()
+    await vi.waitFor(() => expect(ownerRead).toBeDefined())
+    saveWrite.open()
+    await save
+    ownerRead!.open()
+    await hydration
+
+    expect(store().settings?.worktreeVisibilityDefaults).toEqual(savedDefaults)
+  })
 })

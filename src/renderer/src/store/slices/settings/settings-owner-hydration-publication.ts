@@ -78,26 +78,20 @@ export function trackDefaultHostWrite<T>(write: Promise<T>): Promise<T> {
   return write
 }
 
-export type SettingsPublicationFence = (options?: {
-  invalidateOwnerHydration?: boolean
-}) => boolean
+export type SettingsPublicationFence = (options?: { invalidateOwnerHydration?: boolean }) => boolean
 
 // Why: only an acknowledged publish supersedes older writes; a later failed write must not.
 export function createSettingsPublicationFence(
   invalidateOwnerHydration = false
 ): SettingsPublicationFence {
   const generation = ++settingsPublicationGeneration
-  const ownerHydrationAtStart = invalidateOwnerHydration ? ownerSettingsHydrationGeneration : 0
   return (options) => {
     if (generation < publishedSettingsGeneration) {
       return false
     }
     publishedSettingsGeneration = generation
-    if (
-      (options?.invalidateOwnerHydration ?? invalidateOwnerHydration) &&
-      ownerHydrationAtStart > invalidatedOwnerSettingsHydrationGeneration
-    ) {
-      invalidatedOwnerSettingsHydrationGeneration = ownerHydrationAtStart
+    if (options?.invalidateOwnerHydration ?? invalidateOwnerHydration) {
+      invalidatedOwnerSettingsHydrationGeneration = ownerSettingsHydrationGeneration
     }
     return true
   }
