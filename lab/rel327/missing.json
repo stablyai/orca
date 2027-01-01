@@ -1,39 +1,60 @@
 {
- "atOnce": 3,
- "rule": "rule-node.txt: start times, 120 more a side",
+ "atOnce": 6,
+ "rule": "rule-lock.txt: full disk",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "T",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500",
-   "base": 53033639802,
-   "baseVersion": "1.4.329-hourly.202612311100",
-   "n": 1
+   "part": "L",
+   "build": 53068053527,
+   "version": "1.4.329-hourly.202701010100",
+   "n": ""
+  },
+  {
+   "arch": "arm64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "L",
+   "build": 53068053527,
+   "version": "1.4.329-hourly.202701010100",
+   "n": ""
   },
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "T",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500",
-   "base": 53033639802,
-   "baseVersion": "1.4.329-hourly.202612311100",
-   "n": 2
+   "part": "M",
+   "build": 53033639802,
+   "version": "1.4.329-hourly.202612311100",
+   "n": ""
   },
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "T",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500",
-   "base": 53033639802,
-   "baseVersion": "1.4.329-hourly.202612311100",
-   "n": 3
+   "part": "F",
+   "build": 53068088450,
+   "version": "1.4.329-hourly.202701010200",
+   "n": ""
+  },
+  {
+   "arch": "arm64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "F",
+   "build": 53068088450,
+   "version": "1.4.329-hourly.202701010200",
+   "n": ""
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "K",
+   "build": 53068120237,
+   "version": "1.4.329-hourly.202701010300",
+   "n": ""
   }
  ]
 }
