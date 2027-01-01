@@ -167,7 +167,6 @@ describe('Muse MSP fresh-start skill dispatch', () => {
       for (const text of ['plain hello', '/home/x/file.ts', '/import/foo bar', '/']) {
         expect((await h.sendOk(text)).input).toEqual([txt(text)])
       }
-
       const skillText = '/plugin:review fix this\n/second [Image #1]'
       const pending = h.send(
         msg('', { blocks: [txt(skillText), { type: 'image-ref', path: pngPath }] })
@@ -186,7 +185,6 @@ describe('Muse MSP fresh-start skill dispatch', () => {
           { type: 'image', mediaType: 'image/png' }
         ]
       })
-
       h.skillReads[0]!.resolve(skillsOf('stale-only'))
       await flush()
       for (const text of ['/stale-only', '/compact now', '/mcp']) {
@@ -194,8 +192,7 @@ describe('Muse MSP fresh-start skill dispatch', () => {
       }
       for (const text of ['/review', '/review   \n  ']) {
         const sent = await h.sendOk(text)
-        expect(sent.displayText).toBe(text)
-        expect(sent.input).toEqual([skillPart('review')])
+        expect(sent).toMatchObject({ displayText: text, input: [skillPart('review')] })
         expect('arguments' in (sent.input as Record<string, unknown>[])[0]!).toBe(false)
       }
 
@@ -227,12 +224,31 @@ describe('Muse MSP fresh-start skill dispatch', () => {
       await expect(aborted).rejects.toBe(reason)
       expect(h.turnStarts).toHaveLength(0)
 
+      // First-list wait ends when read #1 settles even if read #2 is still open; later refreshes never prolong or re-wait.
       await failedFirst.open()
       const waitingOnFail = failedFirst.send('/review')
       await flush()
+      failedFirst.notify('skill/changed', { sessionId: 'muse-s1' })
       failedFirst.skillReads[0]!.reject(new Error('first list failed'))
+      await flush()
+      expect(failedFirst.turnStarts).toHaveLength(1)
       expect((await waitingOnFail).state).toBe('accepted')
       expect(failedFirst.turnStarts[0]?.input).toEqual([txt('/review')])
+
+      let retryAttempt = 0
+      const noRewait = failedFirst.send('/review', {
+        admitFreshInput: async (eq) => {
+          if (++retryAttempt === 1) {
+            failedFirst.notify('skill/changed', { sessionId: 'muse-s1' })
+            return eq('ask', false, msg('/review changed'))
+          }
+          return eq('ask', false)
+        }
+      })
+      await flush()
+      expect(failedFirst.turnStarts).toHaveLength(2)
+      expect((await noRewait).state).toBe('accepted')
+      expect(failedFirst.turnStarts[1]?.input).toEqual([txt('/review changed')])
 
       await closing.open()
       const releaseLeave = closing.holdLeave()
@@ -313,7 +329,6 @@ describe('Muse MSP fresh-start skill dispatch', () => {
         expect(sent.displayText).toBeUndefined()
         expect((sent.input as { type: string }[]).some((p) => p.type === 'skill')).toBe(false)
       }
-
       const skills: [AgentJournalMessageItem, string, string][] = [
         [msg('/review via cli', { typedBy: { by: 'agent' } }), '/review via cli', 'via cli'],
         [
@@ -333,8 +348,7 @@ describe('Muse MSP fresh-start skill dispatch', () => {
           input: [skillPart('review', args)]
         })
       }
-
-      // Rebuild: text added in front stays plain; removed context enables skill.
+      // Rebuild: added/re-split context stays plain; removed context (blocks or textChars) enables skill.
       const orig = msg('/review fix')
       const withCtx = { ...orig, blocks: [txt('/deploy context'), ...orig.blocks] }
       const rebuild = (
@@ -348,13 +362,33 @@ describe('Muse MSP fresh-start skill dispatch', () => {
           admitFreshInput: async (eq) => eq('ask', false, ++attempt === 1 ? next : undefined)
         })
       }
-      const prepended = await rebuild(orig, withCtx)
-      expect(prepended.displayText).toBeUndefined()
-      expect(prepended.input).toEqual([txt('/deploy context'), txt('/review fix')])
-      expect(await rebuild(withCtx, orig, { blocks: 1 })).toMatchObject({
-        displayText: '/review fix',
-        input: [skillPart('review', 'fix')]
-      })
+      for (const [initial, next, ctx, expected] of [
+        [orig, withCtx, undefined, [txt('/deploy context'), txt('/review fix')]],
+        [
+          msg('/review ctx own'),
+          msg('', { blocks: [txt('/review ctx'), txt('own')] }),
+          { textChars: 12 },
+          [txt('/review ctx'), txt('own')]
+        ]
+      ] as [
+        AgentJournalMessageItem,
+        AgentJournalMessageItem,
+        AgentSessionPrependedContext | undefined,
+        unknown[]
+      ][]) {
+        const sent = await rebuild(initial, next, ctx)
+        expect(sent.displayText).toBeUndefined()
+        expect(sent.input).toEqual(expected)
+      }
+      for (const [initial, ctx] of [
+        [withCtx, { blocks: 1 }],
+        [msg('ctx: /review fix'), { textChars: 5 }]
+      ] as [AgentJournalMessageItem, AgentSessionPrependedContext][]) {
+        expect(await rebuild(initial, orig, ctx)).toMatchObject({
+          displayText: '/review fix',
+          input: [skillPart('review', 'fix')]
+        })
+      }
     } finally {
       rmSync(imgDir, { recursive: true, force: true })
       await h.close()
@@ -368,6 +402,9 @@ describe('Muse MSP fresh-start skill dispatch', () => {
       h.skillReads[0]!.resolve(skillsOf('review', 'deploy'))
       await flush()
 
+      // Pre-refusal refresh already in flight cannot restore a skill evicted by -32032.
+      void h.adapter.refreshCommands(IDENTITY.sessionId).catch(() => undefined)
+      expect(h.skillReads).toHaveLength(2)
       h.failStart(
         new MspRpcError(MSP_ERROR_CODES.skillNotFound, 'Skill review not found in session muse-s1')
       )
@@ -377,17 +414,19 @@ describe('Muse MSP fresh-start skill dispatch', () => {
         rejection: { kind: 'providerRejected', neverReachedAgent: true }
       })
       expect(h.turnStarts).toHaveLength(1)
-      expect(h.skillReads).toHaveLength(1)
+      expect(h.skillReads).toHaveLength(2)
+      h.skillReads[1]!.resolve(skillsOf('review', 'deploy'))
+      await flush()
       expect(
         (h.adapter.readCommands(IDENTITY.sessionId) ?? []).some((c) => c.name === 'review')
       ).toBe(false)
 
-      // Resend goes out as plain text (zero re-query, so stays plain even if Muse would still list it).
+      // Resend goes out as plain text; a later refresh asked after eviction can restore it.
       const resent = await h.sendOk('/review fix')
       expect(resent.input).toEqual([txt('/review fix')])
       expect(resent.displayText).toBeUndefined()
       h.notify('skill/changed', { sessionId: 'muse-s1' })
-      h.skillReads[1]!.resolve(skillsOf('review', 'deploy'))
+      h.skillReads[2]!.resolve(skillsOf('review', 'deploy'))
       await flush()
       expect((await h.sendOk('/review back')).input).toEqual([skillPart('review', 'back')])
 

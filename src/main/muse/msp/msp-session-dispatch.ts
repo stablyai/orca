@@ -10,7 +10,6 @@ import {
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { dispatchedBody } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   StructuredAgentSessionInputNotAdmitted,
@@ -136,13 +135,13 @@ async function admitAndStartMuseTurn(ctx: {
   let candidate = museSkill(currentBody, input.prependedContext)
   const isStale = () =>
     connection.closed || Boolean(skills?.closed) || Boolean(input.isCurrent && !input.isCurrent())
+  throwIfSignalAborted(input.signal)
+  const first = !isStale() && candidate ? skills?.waitFirst(input.signal) : undefined
+  if (first) {
+    await first
+  }
   for (let attempt = 0; attempt < 8; attempt += 1) {
     throwIfSignalAborted(input.signal)
-    const first = !isStale() && candidate ? skills?.waitFirst(input.signal) : undefined
-    if (first) {
-      await first
-      throwIfSignalAborted(input.signal)
-    }
     if (isStale()) {
       return liveInputNotDelivered()
     }
@@ -219,13 +218,12 @@ async function admitAndStartMuseTurn(ctx: {
     }
     if (prepareBody) {
       const p = input.prependedContext
-      const ownBlocks = !p
-        ? null
+      const ownWords = !p
+        ? messageWords(input.body)
         : 'blocks' in p
-          ? input.body.blocks.slice(p.blocks)
-          : [{ type: 'text' as const, text: messageWords(input.body).slice(p.textChars) }]
-      const own = ownBlocks ? { ...input.body, blocks: ownBlocks } : input.body
-      candidate = museSkill(prepareBody, dispatchedBody(own, prepareBody).prependedContext)
+          ? messageWords({ blocks: input.body.blocks.slice(p.blocks) })
+          : messageWords(input.body).slice(p.textChars)
+      candidate = messageWords(prepareBody) === ownWords ? museSkill(prepareBody) : null
       currentBody = prepareBody
       try {
         currentParts = await buildMspTurnInputParts(currentBody, input.signal)

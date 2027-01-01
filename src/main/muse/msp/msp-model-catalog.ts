@@ -91,7 +91,7 @@ export class MuseMspSessionSkillCatalog {
       return
     }
     const seq = ++this.seq
-    this.firstWait ??= this.commands === undefined ? Promise.withResolvers<void>() : null
+    this.firstWait = seq === 1 ? Promise.withResolvers<void>() : this.firstWait
     try {
       const raw = await this.connection.request('skill/list', {
         sessionId,
@@ -103,12 +103,13 @@ export class MuseMspSessionSkillCatalog {
         this.finishFirst()
       }
     } finally {
-      if (seq === this.seq) {
+      if (seq === 1) {
         this.finishFirst()
       }
     }
   }
   evict(selector: string): void {
+    this.appliedSeq = this.seq
     this.commands = this.commands?.filter((c) => !(c.kind === 'skill' && c.name === selector))
   }
   clear(): void {
