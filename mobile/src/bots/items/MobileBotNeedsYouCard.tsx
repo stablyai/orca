@@ -16,6 +16,7 @@ export function MobileBotNeedsYouCard({
   owner,
   context,
   lead,
+  gist,
   leadLines,
   leading,
   trailing,
@@ -35,6 +36,8 @@ export function MobileBotNeedsYouCard({
   context?: string
   /** What it asks; absent when the answers' own context says it, as a command does. */
   lead?: string
+  /** The bot's reason for asking, just above the choices. */
+  gist?: string
   /** The most lines the lead takes, for text a tap opens in full. */
   leadLines?: number
   /** The check while selecting. */
@@ -106,6 +109,11 @@ export function MobileBotNeedsYouCard({
                 <ChevronRight size={16} color={colors.textMuted} style={styles.chevron} />
               ) : null}
             </View>
+          ) : null}
+          {gist ? (
+            <Text style={styles.context} numberOfLines={3}>
+              {gist}
+            </Text>
           ) : null}
         </View>
       </Pressable>

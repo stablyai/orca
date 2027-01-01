@@ -42,6 +42,7 @@ import {
   useSavedBotItemAskCard
 } from './bot-item-ask-card-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
+import { askContextPreview, botItemAskContext } from './bot-item-ask-context'
 
 type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
 
@@ -117,7 +118,7 @@ export function botItemOpenAsk(item: BotItem, events: readonly BotItemEvent[]): 
   }
   return {
     askId: question.eventId,
-    shape: { body: '', decisions },
+    shape: { body: botItemAskContext(item, question.eventId), decisions },
     open: decisions.map((_, index) => index)
   }
 }
@@ -259,6 +260,8 @@ export function useMobileBotItemAskSlot({
     return { card: null, askOpen, askShown, strip: null, fold }
   }
   const first = ask.shape.decisions[ask.open[0]!]!
+  const question = hostItem?.question
+  const imageCount = question?.eventId === ask.askId ? question.images?.length : undefined
   return {
     askOpen,
     askShown,
@@ -278,6 +281,7 @@ export function useMobileBotItemAskSlot({
       <MobileNativeChatAsk
         key={`${ask.askId}:${restored}`}
         prompt={askPrompt(ask)}
+        context={askContextPreview(ask.shape.body, imageCount)}
         questionKeys={ask.open.map(String)}
         drafts={{
           editors: botItemAnswerEditors(itemKey, ask.askId),

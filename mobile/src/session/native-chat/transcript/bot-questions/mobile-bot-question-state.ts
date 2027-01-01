@@ -15,6 +15,7 @@ import {
   type BotItemCommentImage,
   type BotItemEvent
 } from '#shared/bots/items/bot-items'
+import { botItemAskContext } from '../../../../bots/items/bot-item-ask-context'
 
 type MobileBotQuestionAnswer = {
   key: string
@@ -29,7 +30,7 @@ export type MobileBotQuestionState =
   | {
       kind: 'open'
       decisions: readonly BotItemDecision[] | null
-      /** The bot's own words around it, which the card leaves to the item's page. */
+      /** The bot's comment explaining the choices. */
       body: string
     }
   | { kind: 'answered'; answers: readonly MobileBotQuestionAnswer[] }
@@ -97,7 +98,7 @@ export function mobileBotQuestionState(
     return {
       kind: 'open',
       decisions: entry?.shape.decisions ?? own ?? null,
-      body: entry?.shape.body ?? ''
+      body: entry?.shape.body ?? botItemAskContext(item, questionId)
     }
   }
   if (!entry && read.earlier !== null) {
