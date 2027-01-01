@@ -1,9 +1,10 @@
 import {
   DICTATION_SESSION_LOST_MESSAGE,
   hostDictationErrorMessage
-} from '../../../src/shared/speech/dictation/host-dictation-error-messages'
+} from '#shared/speech/dictation/host-dictation-error-messages'
+import { loadErrorLine } from '../components/feedback/load-error-description'
 import { translate, type Translate } from '../i18n/mobile-i18n'
-import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from '../hooks/mobile-dictation-pending-audio-budget'
+import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from './recording/mobile-dictation-pending-audio-budget'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
@@ -58,7 +59,7 @@ export function isDictationHostUpdateRefusal(message: string): boolean {
  *  message is the old sentence, for a screen that doesn't show the shared update notice. */
 export class DictationHostUpdateError extends Error {}
 
-/** Translates host speech catalog error tokens into localized guidance; other messages pass through. */
+/** Translates host speech catalog error tokens into localized guidance; other messages lose their log text. */
 export function dictationSetupErrorMessage(message: string, t: Translate): string {
   switch (message) {
     case 'voice_model_in_use':
@@ -77,7 +78,7 @@ export function dictationSetupErrorMessage(message: string, t: Translate): strin
     case 'voice_dictation_unavailable':
       return t('dictation.setup.dictationUnavailable', 'Voice dictation is unavailable right now.')
     default:
-      return message
+      return hostDictationErrorMessage(message) ?? loadErrorLine(message, t)
   }
 }
 
@@ -195,7 +196,7 @@ export async function fetchDictationSetup(
     throw new DictationHostUpdateError(
       translate(
         'dictation.setup.desktopUpdateRequired',
-        'Update the paired desktop Orca app to use mobile voice settings.'
+        'Update Orca on your computer to change voice settings from this phone.'
       )
     )
   }

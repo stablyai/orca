@@ -1,11 +1,14 @@
+import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 import { useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react'
-import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
-import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
+import {
+  readRuntimeStatusProbe,
+  startRuntimeStatusProbe
+} from '../../transport/connection/runtime-status-probe'
 import { supportsMobileQuickCommands } from '../../terminal/quick-commands/quick-commands'
-import { terminalQuickCommandAgentPromptMaxLength } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { terminalQuickCommandAgentPromptMaxLength } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../../agent-history/agent-history-capability'
-import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
-import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../src/shared/program-status/protocol'
+import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '#shared/program-status/protocol'
 import { structuredAgentSessionHostSupport } from '../native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'
 import type { SessionTabsStreamSource } from './mobile-session-tabs-stream-health'
@@ -14,51 +17,53 @@ import { useMobileSessionTabsReconciliation } from './use-mobile-session-tabs-re
 import { PendingTerminalHandleRecoveryContextCache } from '../../terminal/session/inventory/pending-terminal-handle-recovery'
 import { hasConnectedTerminalAbsentFromSessionTabs } from '../../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import type { MobileSessionMarkdownActionsModel } from '../../files/session-documents/use-mobile-session-markdown-actions'
+import { hostListedTabs } from './unlisted-created-tab'
 import { withoutSessionTabHostOwnership } from './mobile-session-tab-status-clock'
 import { useMobileSessionLastTabs } from './mobile-session-last-tabs'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
 } from '../../browser/mobile-browser-host-support'
 
-export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownActionsModel) {
+export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconciliationScope) {
+  const { hostId, worktreeId } = scope.route
+  const { client, clientId, connState } = scope.connection
   const {
-    hostId,
-    worktreeId,
-    client,
-    connState,
     sessionTabsRef,
     setSessionTabs,
     activeSessionTabIdRef,
-    terminalsRef,
     appliedSessionTabsRevisionRef,
-    closedTabTombstonesRef,
+    appliedSnapshotMarkerRef,
+    closedTabTombstonesRef
+  } = scope.tabState
+  const { terminalsRef } = scope.terminalState
+  const {
     orphanedMarkdownTabIdsRef,
-    setMarkdownDocs,
-    setShowQuickCommands,
-    terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef,
-    terminalDiagnosticsRef,
-    pendingBrowserFocusPageIdRef,
-    openingLinkPageId,
-    switchSessionTabRef,
+    applySessionTabs,
+    hasSenderSyncNeed,
+    observeListSenderResult,
+    captureListSenderFence,
+    noteSenderSyncFailure
+  } = scope.tabApplication
+  const { setMarkdownDocs } = scope.documents
+  const { setShowQuickCommands } = scope.sheets
+  const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
+  const { terminalDiagnosticsRef } = scope.streams
+  const { pendingBrowserFocusPageIdRef, pendingSelectionRef, switchSessionTabRef } = scope.selection
+  const { openingLinkPageId } = scope.creation
+  const {
     setBrowserScreencastSupported,
     setBrowserHostSupport,
     setAgentSessionHistorySupported,
     setAgentSessionHostSupport,
     setQuickCommandsSupported,
-    setQuickCommandAgentPromptMaxLength,
-    nativeChatStream,
-    fetchTerminals,
-    applySessionTabs,
-    hasSenderSyncNeed,
-    observeListSenderResult,
-    captureListSenderFence,
-    noteSenderSyncFailure,
-    terminalInventoryRecoveryScope,
-    registerTerminalInventoryRecoveryAction
-  } = scope
+    setQuickCommandAgentPromptMaxLength
+  } = scope.hostFeatures
+  const { nativeChatStream } = scope.streamDisplay
+  const { fetchTerminals } = scope.terminalList
+  const { terminalInventoryRecoveryScope, registerTerminalInventoryRecoveryAction } =
+    scope.inventoryRecovery
   const [parkedPendingTerminalContext, setParkedPendingTerminalContext] = useState<string | null>(
     null
   )
@@ -66,18 +71,26 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     readLastSessionTabs,
     watchLastSessionTabs,
     rememberLastSessionTabs,
-    forgetLastSessionTab
+    forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
+    forgetClosedTerminalRows
   } = useMobileSessionLastTabs(hostId, worktreeId)
   const consumeAcceptedSessionTabs = useCallback(
     (
-      _result: SessionTabsResult,
+      result: SessionTabsResult,
       effectiveTabs: readonly MobileSessionTab[],
       source: SessionTabsStreamSource
     ): void => {
       // Only host-accepted strips; exclude synthetic orphaned draft tabs so discarded drafts never flash on reopen.
       rememberLastSessionTabs(
-        effectiveTabs.filter((tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id))
+        hostListedTabs(effectiveTabs, pendingSelectionRef.current).filter(
+          (tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id)
+        )
       )
+      if (hostSnapshotAffirmsWorktreeContents(result)) {
+        forgetClosedTerminalRows()
+      }
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
         effectiveTabs,
         source,
@@ -99,23 +112,49 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
         }
       })
     },
-    [rememberLastSessionTabs]
+    [forgetClosedTerminalRows, rememberLastSessionTabs]
   )
   // While creation is in flight, follow the live strip without polling for registration.
   const openingPageRef = useRef(openingLinkPageId)
   useLayoutEffect(() => {
     openingPageRef.current = openingLinkPageId
   }, [openingLinkPageId])
-  const hasSessionTabsRecoveryNeed = useCallback(
-    () =>
+  const hasSessionTabsRecoveryNeed = useCallback(() => {
+    const pending = pendingSelectionRef.current
+    return (
+      (pending?.kind === 'tab' && (pending.retryUntil ?? 0) > Date.now()) ||
       closedTabTombstonesRef.current.size > 0 ||
       (pendingBrowserFocusPageIdRef.current !== null &&
         pendingBrowserFocusPageIdRef.current !== openingPageRef.current) ||
-      hasConnectedTerminalAbsentFromSessionTabs(terminalsRef.current, sessionTabsRef.current) ||
+      hasConnectedTerminalAbsentFromSessionTabs(
+        terminalsRef.current,
+        hostListedTabs(sessionTabsRef.current, pending)
+      ) ||
       hasSenderSyncNeed() ||
       // Exhausted/absent chat handles need a fresh tab snapshot to discover the graph reload’s replacement.
-      nativeChatStream.hasTabsRecoveryNeed(),
-    [hasSenderSyncNeed, nativeChatStream]
+      nativeChatStream.hasTabsRecoveryNeed()
+    )
+  }, [hasSenderSyncNeed, nativeChatStream, pendingSelectionRef])
+  // A stream can update inventory during Back verification without superseding a newer list.
+  const canApplyConcurrentList = useCallback(
+    (result: SessionTabsResult) => {
+      const pending = pendingSelectionRef.current
+      const marker = appliedSnapshotMarkerRef.current
+      if (
+        pending?.kind !== 'tab' ||
+        !pending.fallbackTabId ||
+        (result.publicationEpoch ?? null) !== marker.epoch
+      ) {
+        return false
+      }
+      if (result.snapshotVersion < marker.version) {
+        // This stream has already passed a list captured after activation. Its next frame can settle Back.
+        pending.verifiedStreamEpoch = marker.epoch
+        return false
+      }
+      return true
+    },
+    [pendingSelectionRef, appliedSnapshotMarkerRef]
   )
   const getSessionTabsApplicationRevision = useCallback(
     () => appliedSessionTabsRevisionRef.current,
@@ -165,6 +204,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     applySessionTabs,
     consumeAcceptedSessionTabs,
     observeListResult: observeListSenderResult,
+    canApplyConcurrentList,
     captureListFence: captureListSenderFence,
     fetchTerminals,
     terminalInventoryRecoveryScopeKey: terminalInventoryRecoveryScope,
@@ -210,25 +250,43 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
   const hostQueryReplyInputSupportedRef = useRef(false)
   const hostProgramStatusSupportedRef = useRef(false)
 
+  // A reconnect keeps the active editor. Another session or pairing starts fresh.
+  useLayoutEffect(
+    () => () => setShowQuickCommands(false),
+    [client, clientId, hostId, worktreeId, setShowQuickCommands]
+  )
+
+  const featuresClientRef = useRef<typeof client>(null)
   useEffect(() => {
-    if (!client || connState !== 'connected') {
+    // Another client may reach an older host; the same one keeps its features through a drop, and its next answer corrects them.
+    if (featuresClientRef.current !== client || connState === 'auth-failed') {
       setBrowserScreencastSupported(null)
       setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
       setAgentSessionHistorySupported(null)
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
       setQuickCommandAgentPromptMaxLength(null)
+    }
+    featuresClientRef.current = client
+    if (connState === 'auth-failed') {
       setShowQuickCommands(false)
-      hostQueryReplyInputSupportedRef.current = false
-      hostProgramStatusSupportedRef.current = false
+    }
+    hostQueryReplyInputSupportedRef.current = false
+    hostProgramStatusSupportedRef.current = false
+    if (!client || connState !== 'connected') {
       return
     }
-    const applyCapabilities = (capabilities: readonly string[]) => {
+    const applyCapabilities = (reported: readonly string[] | null) => {
+      const capabilities = reported ?? []
       setBrowserScreencastSupported(capabilities.includes('browser.screencast.v1'))
       setBrowserHostSupport(mobileBrowserHostSupport(capabilities))
       setAgentSessionHistorySupported(capabilities.includes(MOBILE_AI_VAULT_CAPABILITY))
       setAgentSessionHostSupport(structuredAgentSessionHostSupport(capabilities))
-      setQuickCommandsSupported(supportsMobileQuickCommands(capabilities))
+      const quickCommands = supportsMobileQuickCommands(capabilities)
+      setQuickCommandsSupported(quickCommands)
+      if (reported && !quickCommands) {
+        setShowQuickCommands(false)
+      }
       setQuickCommandAgentPromptMaxLength(terminalQuickCommandAgentPromptMaxLength(capabilities))
       // Older hosts discard inputKind, turning forwarded xterm replies into floor-stealing shell input.
       hostQueryReplyInputSupportedRef.current = capabilities.includes(
@@ -242,25 +300,18 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     const cachedCapabilities = readRuntimeStatusProbe(client)?.capabilities
     if (cachedCapabilities) {
       applyCapabilities(cachedCapabilities)
-    } else {
-      // A client swap may reach an older host without disconnecting the route; clear capabilities before showing host-specific actions.
-      setBrowserScreencastSupported(null)
-      setBrowserHostSupport(NO_MOBILE_BROWSER_HOST_SUPPORT)
-      setAgentSessionHistorySupported(null)
-      setAgentSessionHostSupport(null)
-      setQuickCommandsSupported(null)
-      setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
-      hostQueryReplyInputSupportedRef.current = false
-      hostProgramStatusSupportedRef.current = false
     }
     // Retry status after cutover/timeouts even when connection state never changes or features can remain hidden forever.
-    return startRuntimeCapabilityProbe(client, applyCapabilities)
+    return startRuntimeStatusProbe(client, (status) =>
+      applyCapabilities(status ? (status.capabilities ?? []) : null)
+    )
   }, [client, connState])
   return {
     readLastSessionTabs,
     watchLastSessionTabs,
     forgetLastSessionTab,
+    terminalLastRows,
+    rememberTerminalLastRows,
     consumeAcceptedSessionTabs,
     hasSessionTabsRecoveryNeed,
     getSessionTabsApplicationRevision,
@@ -276,6 +327,3 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     hostProgramStatusSupportedRef
   }
 }
-
-export type MobileSessionTabReconciliationModel = MobileSessionMarkdownActionsModel &
-  ReturnType<typeof useMobileSessionTabReconciliation>

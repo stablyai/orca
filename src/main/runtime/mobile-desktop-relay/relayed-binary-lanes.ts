@@ -4,8 +4,8 @@ import {
   isBinaryChannelKind,
   isBinaryChannelNumber,
   MAX_OPEN_BINARY_CHANNELS
-} from '../../../shared/remote-runtime/protocol/runtime-binary-channel'
-import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/protocol/runtime-binary-channel'
+import type { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   failure,
   unavailable,

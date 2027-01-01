@@ -1,10 +1,12 @@
 import { useAppStore } from '../../../store/index'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
+import { seedOnlyIfAgentLaunchFails } from './agent-launch-owns-first-terminal'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
+import { isActiveSessionSubscriptionSelected } from '../subscriptions/active-session-subscription-selection'
 import { shouldApplyRecoveredWebSessionTabsSnapshot } from '../tracking/tracking'
 import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-decisions'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SessionTabsStreamEvent } from '../state'
 import { hasSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
 import { hasRecordIndependentRenderableTab } from '../../../store/slices/tabs/tabs-reconciliation'
@@ -12,7 +14,7 @@ import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
-import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 
 type SessionTabsFrame = RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' }
 
@@ -23,7 +25,7 @@ type DeferredSeed = {
   runtimeId: string | undefined
 }
 
-export type InitialTerminalSeeder = {
+type InitialTerminalSeeder = {
   /** Whether an applied, fresh frame asks for the worktree's first terminal. */
   decide: (event: SessionTabsStreamEvent, firstHostAnswer: boolean) => boolean
   /** Records the latest applied frame's verdict; only an unselected worktree keeps it pending. */
@@ -44,7 +46,7 @@ export function createInitialTerminalSeeder(
 
   const decide = (event: SessionTabsStreamEvent, firstHostAnswer: boolean): boolean => {
     // A frame-drawn workspace's tabs are not the mirror's to create.
-    // Interim (ledger L240): seeding stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+    // Interim: seeding stays only for servers without `layout.remoteClient.v1`.
     if (isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
       return false
     }
@@ -84,9 +86,21 @@ export function createInitialTerminalSeeder(
     if (state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0) {
       return
     }
+    if (seedOnlyIfAgentLaunchFails(environmentId, worktreeId, seedAfterFailedLaunch)) {
+      return
+    }
     if (await dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)) {
       requestedInitialTerminal = true
     }
+  }
+
+  const seedAfterFailedLaunch = (): void => {
+    if (disposed || !isActiveSessionSubscriptionSelected(environmentId, worktreeId)) {
+      return
+    }
+    void seed().catch((error) => {
+      console.warn('[web-session-tabs-sync] terminal after failed agent launch failed:', error)
+    })
   }
 
   return {

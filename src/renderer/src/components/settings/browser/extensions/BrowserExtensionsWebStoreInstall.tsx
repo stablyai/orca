@@ -2,7 +2,7 @@ import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { trackBrowserExtensionsWebStoreOpened } from '@/diagnostics/telemetry/browser-extensions-telemetry'
-import { CHROME_WEB_STORE_HOME_URL } from '../../../../../../shared/browser/extensions/browser-extension-webstore'
+import { CHROME_WEB_STORE_HOME_URL } from '#shared/browser/extensions/browser-extension-webstore'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserExtensionFailureMessage } from './browser-extension-failure-message'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -28,21 +28,23 @@ export function BrowserExtensionsWebStoreInstall({
   const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
   const closeSettingsPage = appStoreActions.closeSettingsPage
 
-  const [inputError, setInputError] = useState<string | null>(null)
-  const field = useFieldError(inputError)
+  const [inputError, setInputError] = useState<{ profileId: string; message: string } | null>(null)
+  const field = useFieldError(inputError?.profileId === profileId ? inputError.message : null)
   const install = async (): Promise<void> => {
     if (!input.trim()) {
-      setInputError(
-        t(
+      setInputError({
+        profileId,
+        message: t(
           'settings.browser.extensions.failure.invalidWebStoreInput',
           'Paste a Chrome Web Store link or a 32-letter extension ID'
         )
-      )
+      })
     }
     if (!input.trim() || installing || disabled) {
       return
     }
     setInstalling(true)
+    setInputError(null)
     try {
       const result = await window.api.browser.extensionsInstallFromWebStore({ profileId, input })
       if (result.status === 'installed') {
@@ -58,7 +60,7 @@ export function BrowserExtensionsWebStoreInstall({
           result.failure?.reason === 'invalid-web-store-input' ||
           result.failure?.reason === 'already-added'
         ) {
-          setInputError(message)
+          setInputError({ profileId, message })
         } else {
           toast.error(message)
         }
@@ -116,7 +118,7 @@ export function BrowserExtensionsWebStoreInstall({
         <Button
           type="submit"
           variant="outline"
-          className="w-24 shrink-0"
+          className="min-w-24 shrink-0"
           disabled={disabled || installing}
         >
           {installing ? <LoadingSpinner className="size-4" /> : null}

@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { MobileSegmentedControl } from './MobileSegmentedControl'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+vi.mock('../glass/LensBar', () => vi.importActual('../glass/LensBar.web'))
 vi.mock('../motion/css-transition', () => vi.importActual('../motion/css-transition.web'))
 
 it('selects focused radio and tab segments with Space without scrolling or changing Enter handling', () => {

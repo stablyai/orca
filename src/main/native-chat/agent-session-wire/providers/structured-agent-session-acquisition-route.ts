@@ -1,4 +1,3 @@
-import './structured-agent-session-adapter'
 import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import { stopAgentSessionProviderRoot } from '../termination/structured-agent-session-provider-exit-proof'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'

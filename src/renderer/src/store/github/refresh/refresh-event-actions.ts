@@ -1,7 +1,6 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
 import { capPrRefreshStates, pruneExpiredPRRefreshStates } from './pr-refresh-state'
@@ -32,11 +31,11 @@ import {
 import {
   shouldClearBranchMismatchedLinkedOpenPR,
   shouldClearDivergedLinkedMergedPR
-} from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
+} from '#shared/github/pull-requests/refresh/linked-pr-staleness'
 
 export const createRefreshEventActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'applyGitHubPRRefreshEvent'> => ({
   applyGitHubPRRefreshEvent: (event) => {
     pruneExpiredPRRefreshStartedEntries()
@@ -86,7 +85,7 @@ export const createRefreshEventActions = (
           }
           continue
         }
-        // Why: delete-then-set re-orders this key last so capPrRefreshSequences evicts idle, not active, keys.
+        // Why: delete-then-set re-orders this key last so capRecordByInsertionOrder evicts idle, not active, keys.
         delete nextSequences[alias.cacheKey]
         nextSequences[alias.cacheKey] = event.sequence
         changed = true

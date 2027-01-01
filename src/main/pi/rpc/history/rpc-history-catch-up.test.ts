@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { createAtRestHistorySink } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { recordingStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
@@ -75,7 +75,7 @@ it('imports terminal turns after adoption and leaves unfinished prompts pending 
       sessionFile,
       lineage,
       claim: null,
-      sink: createAtRestHistorySink(journal, 1),
+      sink: createAtRestHistorySink({ journal, record: { currentFence: 1 } }),
       signal: new AbortController().signal,
       assertCurrent: () => {},
       logger: recordingStructuredAgentSessionLogger().logger

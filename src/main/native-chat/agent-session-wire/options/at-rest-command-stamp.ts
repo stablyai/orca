@@ -1,4 +1,7 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { runAsWslMovedChat } from '../../../wsl/host-lifecycle/wsl-moved-chat-scope'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 
 /** Cheap fingerprint of what a scan reads; undefined when it can't be read in time. */
 export type AtRestCommandStamp = (
@@ -29,6 +32,9 @@ export async function stampBeforeScan(
   return value === undefined ? undefined : { record, cwd, stamp: value }
 }
 
+// Half a phone's menu budget, so the cached list still answers in time.
+const RESTAMP_LIMIT_MS = 5_000
+
 /** Unchanged sources keep the cached list without starting a scan; concurrent opens share one check. */
 export function rescanIfStampChanged(
   entry: StampedEntry,
@@ -41,8 +47,16 @@ export function rescanIfStampChanged(
   if (!last || entry.scanning || entry.failures > 0) {
     return undefined
   }
-  entry.restamping ??= stamp(last.record, last.cwd, new AbortController().signal)
-    .catch(() => undefined)
+  // The distro may have stopped since the scan.
+  entry.restamping ??= withTimeout(
+    runAsWslMovedChat(last.record.location, async () =>
+      (await blockedWslDistroForPath(last.cwd))
+        ? undefined
+        : stamp(last.record, last.cwd, new AbortController().signal)
+    ).catch(() => undefined),
+    RESTAMP_LIMIT_MS,
+    undefined
+  )
     .then((value) => {
       if (
         value !== undefined &&

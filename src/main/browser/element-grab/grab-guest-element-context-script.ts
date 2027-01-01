@@ -36,8 +36,12 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function buildSelectorPart(el) {
-    var tag = el.tagName.toLowerCase();
-    var id = el.id;
+    var tag = el.tagName;
+    if ((pickerFrameDom.ownerDocument(el) || document).contentType !== 'image/svg+xml') {
+      tag = tag.toLowerCase();
+    }
+    // A form control named "id" shadows form.id with the control itself.
+    var id = el.getAttribute('id');
     if (id && !containsSecret(id)) {
       return tag + '#' + cssEscape(id);
     }
@@ -78,10 +82,11 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     var parts = [];
     var current = el;
     var doc = pickerFrameDom.ownerDocument(el) || document;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== doc.body && parts.length < 10) {
+    var stop = doc.body ? doc.documentElement : null;
+    while (current && current.nodeType === Node.ELEMENT_NODE && current !== stop && parts.length < 10) {
       var part = buildSelectorPart(current);
       var parent = pickerFrameDom.parentElement(current);
-      if (parent && !isUniqueSelector(doc, parts.concat([part]).reverse().join(' > '))) {
+      if (parent && !isUniqueSelector(doc, [part].concat(parts).join(' > '))) {
         part += getNthOfTypeSuffix(current);
       }
       parts.unshift(part);
@@ -105,8 +110,9 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
       var aria = current.getAttribute('aria-label');
       var role = current.getAttribute('role');
       var stableClasses = getStableClasses(current, 1);
-      if (current.id && !containsSecret(current.id)) {
-        label = '#' + cssEscape(current.id);
+      var id = current.getAttribute('id');
+      if (id && !containsSecret(id)) {
+        label = '#' + cssEscape(id);
       } else if (aria && !containsSecret(aria)) {
         label = tag + '[aria-label="' + clampStr(aria, 40).replace(/"/g, '\\\\"') + '"]';
       } else if (role && !containsSecret(role)) {

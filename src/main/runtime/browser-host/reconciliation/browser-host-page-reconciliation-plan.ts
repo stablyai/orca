@@ -1,11 +1,11 @@
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
 
 const DEFAULT_MAX_PAGES = 256
 const MAX_GENERATION = 0xffff_ffff
 const MAX_IDENTITY_LENGTH = 256
 const MAX_URL_LENGTH = 8192
 
-export type BrowserHostPageAuthority = Readonly<{
+type BrowserHostPageAuthority = Readonly<{
   authorityRuntimeId: string
   authorityEpoch: string
   browserHostClientId: string

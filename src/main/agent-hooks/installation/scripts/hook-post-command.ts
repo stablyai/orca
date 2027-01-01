@@ -1,6 +1,6 @@
-import type { AgentHookSource } from '../../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { ORCA_HOOK_RAW_JSON_TRANSPORT } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { AGENT_HOOK_METADATA_CACHE_DIR } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { ORCA_HOOK_RAW_JSON_TRANSPORT } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { AGENT_HOOK_METADATA_CACHE_DIR } from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import {
   escapeCurlConfigValueLines,
   posixCurlCommand,
@@ -8,11 +8,7 @@ import {
   resolveEndpointCurlConfigLines
 } from './posix-hook-curl-config'
 
-export {
-  buildPosixFormHookPostCommand,
-  posixCurlCommand,
-  type PosixFormHookPostOptions
-} from './posix-hook-curl-config'
+export { buildPosixFormHookPostCommand } from './posix-hook-curl-config'
 
 const PACK_HOOK_METADATA = `printf '%s\\037%s\\037%s\\037%s\\037%s\\037%s' "$ORCA_PANE_KEY" "$ORCA_TAB_ID" "$ORCA_AGENT_LAUNCH_TOKEN" "$ORCA_WORKTREE_ID" "$ORCA_AGENT_HOOK_ENV" "$ORCA_AGENT_HOOK_VERSION" | base64 | tr -d '\\n'`
 
@@ -103,7 +99,10 @@ export function buildPosixAgentHookPostCommand(
   const decisionLine = options.decisionHeaderVar
     ? `-H "X-Orca-Hook-Decision: \${${options.decisionHeaderVar}:-}" \\`
     : null
-  const url = `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/${source}"`
+  const url =
+    source === 'claude'
+      ? `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}\${ORCA_CUSTOM_HOOK_PATH:-/hook/${source}}"`
+      : `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/${source}"`
   const packMetadata = options.cachedMetadata
     ? ['  orca_hook_pack_metadata && {']
     : [`  orca_hook_metadata=$(${PACK_HOOK_METADATA}) &&`, '  [ -n "$orca_hook_metadata" ] && {']

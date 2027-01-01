@@ -2,7 +2,8 @@ import type WebSocket from 'ws'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
 import type { RelayIdentity } from '../session-lifecycle/relay-session-broker-contract'
-import type { MobileRelayStatus as RelayBrokerStatus } from '../../../../shared/remote-runtime/relay/mobile-relay-status'
+import type { MobileRelayStatus as RelayBrokerStatus } from '#shared/remote-runtime/relay/mobile-relay-status'
+import type { RelayServerClock } from '../director/relay-server-clock'
 import type { RelayRegion } from '../region-selection/relay-region-probe'
 
 export type RelayOriginPoolOptions = {
@@ -11,6 +12,7 @@ export type RelayOriginPoolOptions = {
   identity: RelayIdentity
   keypair: E2EEKeypair
   appVersion: string
+  serverClock?: RelayServerClock
   mobileSocketWiring: MobileSocketWiring
   isCurrent: () => boolean
   onStatus: (status: RelayBrokerStatus) => void

@@ -7,11 +7,6 @@ import {
   getAgentSessionOptionLaunchCatalog
 } from '../../../agent-session/options/agent-session-option-catalog'
 import type { CatalogOption } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import {
-  agentPermissionHasTerminalChoice,
-  type AgentPermissionChoice
-} from '../../../agent-launch/permissions/tui-agent-permission-choice'
-import { savableChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 
 /** Agents whose model an action can pick: the ones whose session catalog lists models. */
 export function sourceControlActionAgentPicksModel(
@@ -24,19 +19,6 @@ export function sourceControlActionAgentPicksModel(
 
 /** The one route a saved choice reaches, for the hint under its control; null reaches both. */
 export type SourceControlActionChoiceRoute = 'chats' | 'terminals' | null
-
-export function sourceControlActionPermissionModeRoute(
-  agent: TuiAgent,
-  mode: AgentPermissionChoice
-): SourceControlActionChoiceRoute {
-  if (!agentPermissionHasTerminalChoice(agent, mode)) {
-    return 'chats'
-  }
-  const chatModes = savableChatPermissionModes(agent)?.modes
-  return mode !== 'own' && chatModes && !chatModes.some((offered) => offered === mode)
-    ? 'terminals'
-    : null
-}
 
 function optionReachesChats(agent: TuiAgent, option: CatalogOption): boolean {
   return (

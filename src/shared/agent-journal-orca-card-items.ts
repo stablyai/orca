@@ -1,19 +1,17 @@
-import type { BotAgentSetup } from './bots/bot-agent-setup'
+import type { BotAgentSetup } from './bots/settings/bot-agent-setup'
 import type {
   AgentJournalAgentHandoffItem,
   AgentJournalAgentStartItem as PublicAgentStartItem
 } from './agent-session/journal/agent-journal-creation-facts'
 import type { AgentType } from './agent-status/contracts/agent-status-types'
 import type { AutomationBotResultsTo } from './automation-bot-target'
-import type { BotAutomationFacts } from './bots/bot-automation-rows'
+import type { BotAutomationFacts } from './bots/automations/bot-automation-rows'
 import type { BotOwnTool } from './bot-tools'
 import type { WaitEnding } from './automation-once'
 import type { AutomationRunMessage } from './automations/automation-run-message'
-import type { BotRequestAsker } from './bots/bot-acts-for'
+import type { BotRequestPerson } from './bots/access/bot-acts-for'
 import type { AgentSessionRefusalReference } from './agent-session/failures/agent-session-wire-refusals'
-import type { AgentJournalBotItemNoteItem } from './bots/bot-item-note'
-
-export type { AgentJournalAgentHandoffItem, AgentJournalBotItemNoteItem }
+import type { AgentJournalBotItemNoteItem } from './bots/items/bot-item-note'
 
 /** Display-only creation fact; survives removal of the orchestration Task and Dispatch. */
 export type AgentJournalAgentStartItem = PublicAgentStartItem & {
@@ -54,7 +52,7 @@ export type AgentJournalAutomationRunNotStartedItem = {
   kind: 'automation-run-not-started'
   run: AutomationRunMessage
   /** Whom the run acted for (its automation's creator), so Send again never acts for anyone else. */
-  actsFor: BotRequestAsker[]
+  actsFor: ({ kind: 'owner' } | BotRequestPerson | { kind: 'unknown' })[]
   /** The send's own error, verbatim. */
   error: string
   /** Why its chat was refused, so each reader words it from its side; older readers show `error`. */

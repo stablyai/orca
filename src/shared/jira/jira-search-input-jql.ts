@@ -50,15 +50,6 @@ export function buildJiraIssueKeysJql(keys: readonly string[]): string {
     : `key in (${keys.map((key) => `"${key}"`).join(', ')})`
 }
 
-/** Exact-issue-key JQL when the input is key-shaped, or a bare number within each of `projectKeys`. */
-export function buildJiraIssueKeyJql(
-  input: string,
-  projectKeys: readonly string[] = []
-): string | null {
-  const keys = listJiraIssueKeyCandidates(input, projectKeys)
-  return keys.length > 0 ? buildJiraIssueKeysJql(keys) : null
-}
-
 /** Search issue text, ignoring key shape. Empty when no searchable words remain. */
 export function buildJiraTextMatchJql(input: string): string {
   // Why: uppercase AND/OR/NOT are Lucene operators; text search ignores case anyway.

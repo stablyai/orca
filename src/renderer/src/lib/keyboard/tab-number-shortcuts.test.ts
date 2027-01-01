@@ -1,112 +1,102 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { activateTabNumberShortcut, resolveTabNumberShortcutTarget } from './tab-number-shortcuts'
+import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import { applyWebSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/snapshots/snapshot-api'
+import {
+  ENV,
+  LEAF_ID,
+  WT,
+  makeSnapshot,
+  resetWebSessionTabsSyncTestState
+} from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { activateTabNumberShortcut } from './tab-number-shortcuts'
 
-const rpc = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<unknown>>())
-
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: (...args: unknown[]) => rpc(...args)
+vi.mock('@/lib/pane-manager/pane-focus/focus-terminal-tab-surface', () => ({
+  focusTerminalTabSurface: vi.fn()
 }))
 
-const WORKTREE = 'folder:bot-home'
-
-function chatTab(id: string, entityId: string): Tab {
-  return {
-    id,
-    entityId,
-    groupId: 'group',
-    worktreeId: WORKTREE,
-    executionHostId: 'local',
-    contentType: 'agent-session',
-    label: id,
-    customLabel: null,
-    color: null,
-    sortOrder: 0,
-    createdAt: 0
-  }
-}
-
-// Stored order holds two side chats ahead of Home, as after a restore or a newly opened tab.
-const state = {
-  activeView: 'terminal' as const,
-  activeWorktreeId: WORKTREE,
-  activeGroupIdByWorktree: { [WORKTREE]: 'group' },
-  groupsByWorktree: {
-    [WORKTREE]: [
-      {
-        id: 'group',
-        worktreeId: WORKTREE,
-        activeTabId: 'side-a',
-        tabOrder: ['side-a', 'side-b', 'home']
-      }
-    ]
-  },
-  unifiedTabsByWorktree: {
-    [WORKTREE]: [
-      chatTab('side-a', 'side-a-chat'),
-      chatTab('side-b', 'side-b-chat'),
-      chatTab('home', 'home-chat')
-    ]
-  },
-  repos: [],
-  settings: null,
-  worktreesByRepo: {}
-}
-
-describe('resolveTabNumberShortcutTarget', () => {
-  it("counts a bot's Home first, as its tab bar shows it", () => {
-    const homeBot = (): { chatSessionId: string } => ({ chatSessionId: 'home-chat' })
-    // Called per chat with its own host, as the tab bar asks.
-    expect(resolveTabNumberShortcutTarget(state, 0, homeBot)?.id).toBe('home')
-    expect(resolveTabNumberShortcutTarget(state, 1, homeBot)?.id).toBe('side-a')
-  })
-
-  it('keeps the stored order off a bot page', () => {
-    expect(resolveTabNumberShortcutTarget(state, 0, () => null)?.id).toBe('side-a')
-  })
-
-  it('targets the focused workspace over a hidden active one, as the floating panel does', () => {
-    const otherView = {
-      ...state,
-      activeView: 'settings' as const,
-      activeWorktreeId: 'repo::/other'
+const snapshot = makeSnapshot(
+  [
+    {
+      type: 'terminal',
+      id: `shell::${LEAF_ID}`,
+      parentTabId: 'shell',
+      leafId: LEAF_ID,
+      title: 'Shell',
+      status: 'ready',
+      terminal: 'term-1',
+      isActive: false
+    },
+    {
+      type: 'file',
+      id: 'editor',
+      title: 'a.txt',
+      filePath: '/worktree/a.txt',
+      relativePath: 'a.txt',
+      language: 'plaintext',
+      isDirty: false,
+      isActive: true
+    },
+    {
+      type: 'browser',
+      id: 'browser',
+      browserWorkspaceId: 'workspace',
+      browserPageId: 'page',
+      title: 'Docs',
+      url: 'https://example.org',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      isActive: false
     }
-    expect(resolveTabNumberShortcutTarget(otherView, 0, () => null)).toBeNull()
-    expect(resolveTabNumberShortcutTarget(otherView, 1, () => null, WORKTREE)?.id).toBe('side-b')
+  ],
+  {
+    activeTabId: 'editor',
+    activeTabType: 'file',
+    tabGroups: [
+      { id: 'host-group-1', activeTabId: 'editor', tabOrder: ['shell', 'editor', 'browser'] }
+    ]
+  }
+)
+
+beforeEach(() => {
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call: async () => ({ ok: true }) } } })
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: WT,
+    activeWorkspaceExecutionHostId: `runtime:${ENV}`
   })
+  useAppStore.setState((state) => applyWebSessionTabsSnapshot(state, snapshot, ENV))
 })
 
-describe('activateTabNumberShortcut', () => {
-  beforeEach(() => {
-    rpc.mockReset().mockResolvedValue({})
-    useAppStore.setState(useAppStore.getInitialState(), true)
-  })
+afterEach(() => {
+  const initial = useAppStore.getInitialState()
+  markHydratedBrowserPageHandles(initial.remoteBrowserPageHandlesByPageId)
+  useAppStore.setState(initial, true)
+  resetWebSessionTabsSyncTestState()
+  vi.unstubAllGlobals()
+})
 
-  it('shows the numbered agent-session tab as the active chat, not an editor', () => {
-    const worktreeId = 'wt-chats'
-    useAppStore.setState({ activeView: 'terminal', activeWorktreeId: worktreeId })
-    useAppStore.getState().createUnifiedTab(worktreeId, 'agent-session', {
-      entityId: 'chat-a',
-      label: 'A',
-      activate: false
-    })
-    const second = useAppStore.getState().createUnifiedTab(worktreeId, 'agent-session', {
-      entityId: 'chat-b',
-      label: 'B',
-      activate: false
-    })
+it.each([
+  { index: 0, type: 'terminal' },
+  { index: 2, type: 'browser' }
+])(
+  'keeps the newer editor selection when a remote $type activation arrives',
+  async ({ index, type }) => {
+    activateTabNumberShortcut(index)
+    expect(useAppStore.getState().activeTabType).toBe(type)
+    activateTabNumberShortcut(1)
+    expect(useAppStore.getState().activeTabType).toBe('editor')
 
-    expect(activateTabNumberShortcut(1)).toBe(true)
-
-    const state = useAppStore.getState()
-    expect(state.groupsByWorktree[worktreeId]?.[0]?.activeTabId).toBe(second.id)
-    expect(state.activeTabTypeByWorktree[worktreeId]).toBe('agent-session')
-    expect(state.activeTabType).toBe('agent-session')
-    expect(rpc).toHaveBeenCalledWith(
-      expect.anything(),
-      'session.tabs.activate',
-      expect.objectContaining({ tabId: 'agent-session:chat-b' })
+    await vi.dynamicImportSettled()
+    useAppStore.setState((state) =>
+      applyWebSessionTabsSnapshot(state, { ...snapshot, snapshotVersion: 2 }, ENV)
     )
-  })
-})
+    const state = useAppStore.getState()
+    const activeGroup = state.groupsByWorktree[WT]?.find(
+      (group) => group.id === state.activeGroupIdByWorktree[WT]
+    )
+    expect(state.activeTabType).toBe('editor')
+    expect(activeGroup?.activeTabId).toBe('editor')
+  }
+)

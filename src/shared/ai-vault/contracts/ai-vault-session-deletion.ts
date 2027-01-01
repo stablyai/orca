@@ -19,7 +19,7 @@ export type AiVaultDeleteSessionResult =
   | { outcome: 'failed'; agent: AiVaultAgent; error: string }
 
 // Agents whose transcript is a discoverable file or directory under the scanned roots.
-export const AI_VAULT_FILE_DELETABLE_AGENTS = [
+const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'antigravity',
   'gemini',
   'copilot',
@@ -29,6 +29,7 @@ export const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'droid',
   'pi',
   'omp',
+  'muse',
   'claude',
   'codebuddy',
   'rovo',
@@ -106,7 +107,7 @@ export type AiVaultSessionDeleteWitness =
   | { path: string; kind: 'chunk-directory'; roots: readonly string[] }
 
 // CALLER CONTRACT: allowed is path-only. Before removal recheck kind and realpath containment in roots to reject same-named directories/symlinks.
-export type AiVaultSessionDeleteAllowedResult = {
+type AiVaultSessionDeleteAllowedResult = {
   allowed: true
   agent: AiVaultFileDeletableAgent
   // The transcript path (also the last `removals` entry); cache invalidation
@@ -118,7 +119,7 @@ export type AiVaultSessionDeleteAllowedResult = {
   witnesses?: readonly AiVaultSessionDeleteWitness[]
 }
 
-export type AiVaultSessionDeleteRejectedResult = {
+type AiVaultSessionDeleteRejectedResult = {
   allowed: false
   agent: AiVaultAgent
   reason: AiVaultSessionDeleteRejectionCode

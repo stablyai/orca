@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { UsagePercentageDisplay } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 const KEY = 'orca:usagePercentageDisplay'
 

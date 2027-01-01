@@ -12,4 +12,8 @@ export type AgentBrowserExecOptions = {
   stdinText?: string
   /** Send tokens as argv so global options apply; only for Orca-authored or raw CLI tokens. */
   cliArgv?: boolean
+  interceptStep?: 'snapshot' | 'probe' | 'sync' | 'rollback'
+  /** Runs even after a page dialog ended the command, to undo what an earlier step left. */
+  afterInterruption?: boolean
+  signal?: AbortSignal
 }

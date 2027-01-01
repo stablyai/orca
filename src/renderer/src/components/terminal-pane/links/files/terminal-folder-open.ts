@@ -11,13 +11,13 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isHostWorkspaceRoot,
   revealHostWorkspaceRoot,
   type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+} from '@/lib/files/open/terminal-host-workspace-file'
+import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
 import {
   getTerminalFileContext,
   type TerminalFileContext
@@ -25,7 +25,7 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
-import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 
 /** The explorer only reveals inside the worktree it shows, so switch to the folder's owner first. */
 function revealFolderInWorktree(

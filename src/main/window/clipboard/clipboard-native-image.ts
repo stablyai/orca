@@ -3,8 +3,8 @@ import type { ClipboardFormatReader } from './clipboard-formats'
 import {
   assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit
-} from '../../../shared/clipboard/clipboard-image'
-import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
+} from '#shared/clipboard/clipboard-image'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 
 export async function readClipboardNativeImage(
   clipboard: ClipboardFormatReader

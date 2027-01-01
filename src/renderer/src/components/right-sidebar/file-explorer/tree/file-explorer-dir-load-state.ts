@@ -1,4 +1,4 @@
-import type { DirCache } from './file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 
 /** Track loading outside dirCache so spinner changes do not rebuild the entire tree projection. */
 export const EMPTY_FILE_EXPLORER_LOADING_DIRS: ReadonlySet<string> = new Set<string>()

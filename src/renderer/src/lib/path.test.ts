@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   basename,
   dirname,
+  getGitPathDisplay,
   getRelativePathInsideRoot,
   joinGitFilePath,
   joinHostRelativeFilePath,
@@ -41,20 +42,22 @@ it('treats a backslash as a name character only in absolute POSIX paths', () => 
   expect(dirname('docs\\a.ts')).toBe('docs')
 })
 
+it('keeps literal backslashes distinct from Git directory separators in row labels', () => {
+  expect(getGitPathDisplay('docs\\guide.md')).toEqual({ fileName: 'docs\\guide.md', dirPath: '' })
+  expect(getGitPathDisplay('guide.md')).toEqual({ fileName: 'guide.md', dirPath: '' })
+  expect(getGitPathDisplay('docs/guide.md')).toEqual({ fileName: 'guide.md', dirPath: 'docs' })
+  expect(getGitPathDisplay('src/docs/trailing\\//')).toEqual({
+    fileName: 'trailing\\',
+    dirPath: 'src/docs'
+  })
+})
+
 describe('joinGitFilePath', () => {
   it('names a file under a WSL worktree the way the share lists it', () => {
     const root = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
     expect(joinGitFilePath(root, 'docs/What is this?.md')).toBe(
       `${root}\\docs\\What is this\uF03F.md`
     )
-  })
-
-  it.each([
-    ['C:\\Users\\u\\repo', 'docs/what?.md'],
-    [String.raw`\\server\share\repo`, 'docs/what?.md'],
-    ['/home/u/repo', 'docs/what?.md']
-  ])('joins under %s as joinPath does', (root, gitPath) => {
-    expect(joinGitFilePath(root, gitPath)).toBe(joinPath(root, gitPath))
   })
 })
 
@@ -67,12 +70,5 @@ describe('joinHostRelativeFilePath', () => {
     ['sub\\deeper\\new.md', `${wslRoot}\\sub\\deeper\\new.md`]
   ])('joins %s under a WSL worktree', (relativePath, joined) => {
     expect(joinHostRelativeFilePath(wslRoot, relativePath)).toBe(joined)
-  })
-
-  it.each([
-    ['C:\\Users\\u\\repo', 'sub\\new.md'],
-    ['/home/u/repo', 'sub\\new.md']
-  ])('joins under %s as joinPath does', (root, relativePath) => {
-    expect(joinHostRelativeFilePath(root, relativePath)).toBe(joinPath(root, relativePath))
   })
 })

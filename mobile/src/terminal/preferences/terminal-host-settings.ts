@@ -1,12 +1,12 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
 import { settingsField, settingsMember } from '../../settings/mobile-settings-projection'
-import { normalizeDesktopTerminalScrollbackRows } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
+import { normalizeDesktopTerminalScrollbackRows } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '#shared/terminal/input/terminal-word-separator'
 import type { TerminalHostSettings } from '../webview/terminal-webview-messages'
 
 // Desktop allows 50 000 rows; a phone WebView holds one buffer per open terminal, so it keeps at most 10 000.
-export const MOBILE_TERMINAL_SCROLLBACK_ROWS_MAX = 10_000
+const MOBILE_TERMINAL_SCROLLBACK_ROWS_MAX = 10_000
 
 const readTerminalHostSettings: RpcCompatibleReader<
   unknown,

@@ -1,8 +1,8 @@
 // Re-enter headers or an environment value for an unreadable server, saving via mcpServers.update.
 import { useState } from 'react'
 import { Plus } from 'lucide-react-native'
-import type { BotToolDetails, BotToolInput } from '../../../src/shared/bot-tools'
-import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import type { BotToolDetails, BotToolInput } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'
@@ -22,8 +22,6 @@ import {
   recoveryHeaderError,
   type RecoveryHeader
 } from './mcp-secret-recovery'
-
-export { buildRecoveredSecretConfig }
 
 function HttpRecoveryHeadersEditor(props: {
   server: PhoneMcpServer
@@ -153,11 +151,13 @@ function HttpRecoveryHeadersEditor(props: {
         title={t('mcpServers.headers', 'Headers')}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: props.onClose,
           disabled: props.saving
         }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: save,
           disabled: !canSave,
           busy: props.saving

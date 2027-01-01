@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { JsonlRpcResponseError } from '../../../jsonl-rpc/peer-reply'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -21,10 +21,10 @@ import {
 import type { PiRpcConnection } from '../rpc-session'
 import { readPiSessionLastEntryId } from './rpc-session-file-tail'
 
-export const PI_HISTORY_CATCH_UP_TIMEOUT_MS = 30_000
+const PI_HISTORY_CATCH_UP_TIMEOUT_MS = 30_000
 
 /** A claim at Pi's current leaf permits ongoing capture; a carried claim does not. */
-export type PiHistoryCatchUp = { claim: PiHistoryClaim | null; current: boolean }
+type PiHistoryCatchUp = { claim: PiHistoryClaim | null; current: boolean }
 
 /** `get_entries`, whose oversized answer fails only this read. */
 export async function readPiEntries(
@@ -73,6 +73,7 @@ export async function catchUpPiSession(input: {
     canContinue: canContinuePiImport,
     readView: (history, signal) => readPiHistoryJournalView(history, input.lineage, signal),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
+      leaf = undefined
       const view = await readView()
       const read = async (since: string | null) => {
         check()

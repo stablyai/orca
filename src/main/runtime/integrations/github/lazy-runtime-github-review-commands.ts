@@ -68,6 +68,9 @@ export class LazyRuntimeGitHubReviewMutationCommands implements ReviewMutationSu
       }))
   }
 
+  rerunRepoPRCheck: ReviewMutationSurface['rerunRepoPRCheck'] = async (...args) =>
+    (await this.load()).rerunRepoPRCheck(...args)
+
   rerunRepoPRChecks: ReviewMutationSurface['rerunRepoPRChecks'] = async (...args) =>
     (await this.load()).rerunRepoPRChecks(...args)
 
@@ -106,6 +109,9 @@ export class LazyRuntimeGitHubReviewMutationCommands implements ReviewMutationSu
 
   removeRepoPRReviewers: ReviewMutationSurface['removeRepoPRReviewers'] = async (...args) =>
     (await this.load()).removeRepoPRReviewers(...args)
+
+  submitRepoPRReview: ReviewMutationSurface['submitRepoPRReview'] = async (...args) =>
+    (await this.load()).submitRepoPRReview(...args)
 }
 
 export class LazyRuntimeGitHubIssueCommentCommands implements IssueCommentSurface {

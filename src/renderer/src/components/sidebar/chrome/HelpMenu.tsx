@@ -7,6 +7,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import {
   useHelpMenuController,
   type HelpMenuController,
@@ -19,7 +20,7 @@ const LazyHelpMenuItems = lazyWithRetry(
 )
 
 /** Help's dropdown around an existing controller; the controller's owner renders `controller.dialog` once. */
-export function HelpMenuView({
+function HelpMenuView({
   controller,
   trigger,
   side,
@@ -49,6 +50,7 @@ export function HelpMenuView({
       <DropdownMenuContent side={side} align={align} sideOffset={8} className="w-52">
         <React.Suspense fallback={null}>
           <LazyHelpMenuItems {...controller.itemProps} />
+          <DropdownMenuLateItemsFocus />
         </React.Suspense>
       </DropdownMenuContent>
     </DropdownMenu>

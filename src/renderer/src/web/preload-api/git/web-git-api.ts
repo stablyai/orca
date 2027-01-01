@@ -6,13 +6,11 @@ import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abor
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
-import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
+import { fromRemoteGitDiffReply } from '#shared/git/diff/git-diff-symlink-reply'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
-import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
-import type { DiscardStagedReceipt } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import { requireGitStageWorktreeScopeReceipt } from '#shared/git/paths/git-stage-worktree-scope'
 import {
   requireActiveEnvironment,
   updateEnvironmentFromResponse
@@ -22,9 +20,9 @@ import {
   resolveRuntimeWorktreeByPath
 } from '../workspaces/web-runtime-worktree-catalog'
 
-export const webGitStatusAbortControllers = new Map<string, AbortController>()
+const webGitStatusAbortControllers = new Map<string, AbortController>()
 
-export async function callAbortableRuntimeStatus<TResult>(
+async function callAbortableRuntimeStatus<TResult>(
   requestToken: string,
   params: unknown
 ): Promise<TResult> {
@@ -129,16 +127,18 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       worktreePath,
       filePath,
       staged,
+      stagedInSubmodule,
       compareAgainstHead,
       oldPath,
       encoding,
       wakeWslDistro
     }) => {
       const file = await resolveRuntimeFilePath(filePath, worktreePath)
-      return callRuntimeResult<GitDiffResult>('git.diff', {
+      return callRuntimeResult('git.diff', {
         worktree: toRuntimeWorktreeSelector(file.worktree.id),
         filePath: file.relativePath,
         staged,
+        ...(stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead,
         ...(encoding ? { encoding } : {}),
         ...(oldPath ? { oldPath } : {}),
@@ -184,8 +184,13 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         60_000
       )
     },
-    push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
-      callGitWriteRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
+    push: ({ worktreePath, publish, forceWithLease, pushLease, pushTarget }) =>
+      callGitWriteRpc('git.push', worktreePath, {
+        publish,
+        forceWithLease,
+        pushLease,
+        pushTarget
+      }),
     pull: ({ worktreePath, pushTarget, afterFetch }) =>
       callGitWriteRpc('git.pull', worktreePath, { pushTarget, afterFetch }),
     fastForward: ({ worktreePath, pushTarget }) =>
@@ -257,7 +262,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     bulkDiscard: async ({ worktreePath, filePaths, stagedPaths }) => {
       if (stagedPaths) {
         const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-        return callRuntimeResult<DiscardStagedReceipt>('git.bulkDiscard', {
+        return callRuntimeResult('git.bulkDiscard', {
           worktree: toRuntimeWorktreeSelector(worktree.id),
           filePaths: [],
           stagedPaths

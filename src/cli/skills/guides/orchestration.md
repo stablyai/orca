@@ -38,7 +38,7 @@ Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
 
 ```text
-ORCA orchestration worker-start --environment local --spec "<task>" --worktree current --agent <agent>
+ORCA orchestration worker-start --environment local --spec '<task>' --worktree current --agent <agent>
 ```
 
 `--environment local` keeps a command on this machine's Orca whatever
@@ -162,12 +162,14 @@ Never:
   may still be running, and `unverifiable` liveness does not authorize sending
   mail or retrying (report the uncertainty instead); for `exited`, process exit
   is confirmed — stop if needed, then retry it or tell the user; for other stop
-  reasons, steer it with `send`, stop and retry it, or tell the user.
+  reasons, steer it with `send`, stop and retry it, or tell the user. With
+  `closedBy: user`, do not start it again unless the user asks.
 - A `worker_done` settles its Task; never mark a reported failure completed.
 - When every worker has settled, report to the user per Task: outcome,
   evidence, open blockers.
 - Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`
-  shows mail `check` already handled.
+  shows mail `check` already handled; add `--pending-questions` for worker
+  questions no one has answered.
 
 Finished workers close on their own unless `worker-list` gives one a `next`; follow
 it. Kept-open workers, including new-workspace ones, stay open for the user.
@@ -196,8 +198,8 @@ machine" picked it, a new Task's spec ends with a second line, either a line
 break inside the quotes or the last line of a `--spec-file`:
 
 ```text
---spec "<task>
-Placement: <machine name> (<kind> <id>), <reason>."
+--spec '<task>
+Placement: <machine name> (<kind> <id>), <reason>.'
 ```
 
 This machine is `this machine (local)`; a reason is `the user named it`.

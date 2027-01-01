@@ -69,6 +69,8 @@ export const ConnectorAct = lazyZodSchema(() =>
     source: z.enum(CONNECTOR_SOURCES).optional(),
     verb: z.enum([...CONNECTOR_ACTION_VERBS, 'capabilities', 'places', 'reply']),
     ref: z.string().min(1).max(2048).optional(),
+    // reply, with upload: the file behind the slot, for this host alone.
+    localPath: z.string().min(1).max(4096).optional(),
     args: ConnectorActionArgs.default({})
   })
 )

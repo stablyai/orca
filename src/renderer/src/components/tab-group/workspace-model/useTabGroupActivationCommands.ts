@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../../store/index'
-import { focusTerminalTabSurface } from '../../terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
 import { activateWebRuntimeSessionTab } from '../../../runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '../../../runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
@@ -43,16 +43,18 @@ export function useTabGroupActivationCommands({
         useAppStore.getState(),
         worktreeId
       )
+      const activeLeafId = worktreeState.terminalLayoutsByTabId[terminalId]?.activeLeafId ?? null
       if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
         void activateWebRuntimeSessionTab({
           worktreeId,
           tabId: terminalId,
-          environmentId: runtimeEnvironmentId
+          environmentId: runtimeEnvironmentId,
+          expectedCurrentLocalTabId: item.id,
+          leafId: activeLeafId
         })
       }
       setActiveTab(terminalId)
       setActiveTabType('terminal', worktreeId)
-      const activeLeafId = worktreeState.terminalLayoutsByTabId[terminalId]?.activeLeafId ?? null
       // Why: restore xterm focus to the store-active leaf so keyboard input can't drift to a sibling pane.
       focusTerminalTabSurface(terminalId, activeLeafId)
     },
@@ -129,7 +131,8 @@ export function useTabGroupActivationCommands({
         void activateWebRuntimeSessionTab({
           worktreeId,
           tabId: item.id,
-          environmentId: runtimeEnvironmentId
+          environmentId: runtimeEnvironmentId,
+          expectedCurrentLocalTabId: item.id
         })
       }
       setActiveBrowserTab(browserTabId, worktreeId)

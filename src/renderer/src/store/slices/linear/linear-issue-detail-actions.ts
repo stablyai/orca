@@ -1,5 +1,5 @@
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearSlice, LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
+import type { LinearSlice } from './linear-slice-contract'
 import {
   credentialDecryptionMessage,
   isIntegrationCredentialDecryptionError
@@ -11,14 +11,14 @@ import {
   scopedLinearCacheKey,
   canPublishLinearScopeCache
 } from './linear-slice-scope'
-import { evictStaleEntries } from './linear-cache'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
-import './linear-issue-read'
 import { mapLinearIssueRead, invalidateLinearIssueReads } from './linear-issue-read-lifecycle'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearIssueDetailActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'fetchLinearIssue' | 'refreshLinearIssue'> {
   return {
     fetchLinearIssue: (id, workspaceId, options) => {
@@ -77,7 +77,12 @@ export function createLinearIssueDetailActions(
             )
           ),
           linearSearchCache: retain(state.linearSearchCache),
-          linearListCache: retain(state.linearListCache),
+          linearListCache: Object.fromEntries(
+            Object.entries(state.linearListCache).map(([key, entry]) => [
+              key,
+              matches(key) ? { ...entry, fetchedAt: 0 } : entry
+            ])
+          ),
           linearProjectIssueCache: retain(state.linearProjectIssueCache),
           linearCustomViewIssueCache: retain(state.linearCustomViewIssueCache)
         }))

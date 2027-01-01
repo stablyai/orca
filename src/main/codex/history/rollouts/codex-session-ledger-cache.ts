@@ -1,7 +1,7 @@
 import type { BigIntStats } from 'node:fs'
 import { open, stat, type FileHandle } from 'node:fs/promises'
 import { readFileHandleBytes } from '../../../filesystem/local-file-io/local-regular-file-read'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { CodexSessionBackfillAuditCoverage } from '../backfill/codex-session-backfill-audit'
 import type { ProcessedHealThreads } from '../index/codex-session-index-heal-ledger-read'
 import type { PendingHealThread } from '../index/codex-session-index-heal-state'

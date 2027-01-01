@@ -2,7 +2,7 @@ import type { PluginMarketplaceHostListing } from '../../../../../preload/api/pl
 import type { PluginPagePreview } from './use-plugin-catalog'
 
 /** Plugins whose preview one Settings visit keeps; each holds a parsed manifest. */
-export const PLUGIN_PREVIEW_CACHE_CAP = 32
+const PLUGIN_PREVIEW_CACHE_CAP = 32
 
 type Entry = { revision: string; request: Promise<PluginPagePreview> }
 

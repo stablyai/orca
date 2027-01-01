@@ -1,9 +1,14 @@
-import { AGENT_SESSION_FAILURE_COPY } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
-import type {
-  AgentSessionFailureCopyId,
-  AgentSessionFailureCopyValues
-} from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+import {
+  AGENT_SESSION_FAILURE_COPY as COPY,
+  type AgentSessionFailureCopyId,
+  type AgentSessionFailureCopyValues
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import {
+  offlineWslDriveProjectText,
+  offlineWslDriveWorkspaceText,
+  offlineWslProjectText
+} from '../../../automations/automation-offline-wsl-project-text'
 
 export function startFailureCopy(t: Translate) {
   return {
@@ -15,10 +20,7 @@ export function startFailureCopy(t: Translate) {
       ),
     theAgent: (values) => t('session.failure.theAgent', 'The agent', values),
     claudeBackgroundSessionOwned: () =>
-      t(
-        'session.failure.claudeBackgroundSessionOwned',
-        AGENT_SESSION_FAILURE_COPY.claudeBackgroundSessionOwned
-      ),
+      t('session.failure.claudeBackgroundSessionOwned', COPY.claudeBackgroundSessionOwned),
     providerStartFailed: (values) =>
       t(
         'session.failure.providerStartFailed',
@@ -39,6 +41,24 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.couldNotStart', "{{agent}} couldn't start.", values),
     couldNotRestart: (values) =>
       t('session.failure.couldNotRestart', "{{agent}} couldn't restart.", values),
+    startProgramMissing: () => t('session.failure.startProgramMissing', COPY.startProgramMissing),
+    startProgramMissingStep: (values) =>
+      t('session.failure.startProgramMissingStep', COPY.startProgramMissingStep, values),
+    startNotAllowed: () => t('session.failure.startNotAllowed', COPY.startNotAllowed),
+    startNotAllowedStep: () => t('session.failure.startNotAllowedStep', COPY.startNotAllowedStep),
+    startStorageFull: () => t('session.failure.startStorageFull', COPY.startStorageFull),
+    startStorageFullStep: () =>
+      t('session.failure.startStorageFullStep', COPY.startStorageFullStep),
+    startFolderNotPrivate: (values) =>
+      t('session.failure.startFolderNotPrivate', COPY.startFolderNotPrivate, values),
+    startFolderNotPrivateStep: () =>
+      t('session.failure.startFolderNotPrivateStep', COPY.startFolderNotPrivateStep),
+    startNoAnswer: () => t('session.failure.startNoAnswer', COPY.startNoAnswer),
+    startNoAnswerStep: () => t('session.failure.startNoAnswerStep', COPY.startNoAnswerStep),
+    startNoAnswerHint: () => t('session.failure.startNoAnswerHint', COPY.startNoAnswerHint),
+    startServiceRestarted: () =>
+      t('session.failure.startServiceRestarted', COPY.startServiceRestarted),
+    startServerLog: () => t('session.failure.startServerLog', COPY.startServerLog),
     cliTooOld: (values) =>
       t(
         'session.failure.cliTooOld',
@@ -213,16 +233,9 @@ export function startFailureCopy(t: Translate) {
         values
       ),
     codexSystemHomeMissing: () =>
-      t(
-        'session.failure.codexSystemHomeMissing',
-        AGENT_SESSION_FAILURE_COPY.codexSystemHomeMissing
-      ),
+      t('session.failure.codexSystemHomeMissing', COPY.codexSystemHomeMissing),
     agentCommandNotRunnable: (values) =>
-      t(
-        'session.failure.agentCommandNotRunnable',
-        "{{agent}}'s Command in Settings → Agents must be a program path or name Orca can find, with no arguments or variables. Change it or reset it.",
-        values
-      ),
+      t('session.failure.agentCommandNotRunnable', COPY.agentCommandNotRunnable, values),
     agentCommandFailed: (values) =>
       t(
         'session.failure.agentCommandFailed',
@@ -236,11 +249,7 @@ export function startFailureCopy(t: Translate) {
         values
       ),
     autoPermissionUnavailable: (values) =>
-      t(
-        'session.failure.autoPermissionUnavailable',
-        AGENT_SESSION_FAILURE_COPY.autoPermissionUnavailable,
-        values
-      ),
+      t('session.failure.autoPermissionUnavailable', COPY.autoPermissionUnavailable, values),
     fullAccessAsRoot: (values) =>
       t(
         'session.failure.fullAccessAsRoot',
@@ -248,29 +257,26 @@ export function startFailureCopy(t: Translate) {
         values
       ),
     botToolsNeedStatusHooks: (values) =>
-      t(
-        'session.failure.botToolsNeedStatusHooks',
-        AGENT_SESSION_FAILURE_COPY.botToolsNeedStatusHooks,
-        values
-      ),
+      t('session.failure.botToolsNeedStatusHooks', COPY.botToolsNeedStatusHooks, values),
     botToolsGatewayOutdated: (values) =>
-      t(
-        'session.failure.botToolsGatewayOutdated',
-        AGENT_SESSION_FAILURE_COPY.botToolsGatewayOutdated,
-        values
-      ),
+      t('session.failure.botToolsGatewayOutdated', COPY.botToolsGatewayOutdated, values),
     launchPreparationFailed: (values) =>
       t(
         'session.failure.launchPreparationFailed',
         "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
         values
       ),
+    wslOffline: ({ distro = '' }) => offlineWslProjectText(distro, t),
+    wslDriveOffline: ({ distro = '' }) => offlineWslDriveProjectText(distro, t),
+    wslDriveWorkspaceOffline: ({ distro = '' }) => offlineWslDriveWorkspaceText(distro, t),
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',
         'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
         values
       ),
+    conversationHeldByOrcaServer: () =>
+      t('session.failure.conversationHeldByOrcaServer', COPY.conversationHeldByOrcaServer),
     conversationOpenInTerminal: (values) =>
       t(
         'session.failure.conversationOpenInTerminal',

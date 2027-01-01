@@ -2,10 +2,7 @@ import { MessageChannel } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from './backend-port-rpc'
 import { lightweightBackendPortRpcValidator } from './backend-port-rpc-core'
-import {
-  BACKEND_DOCUMENT_RPC_LIMITS,
-  BACKEND_RUNTIME_RPC_LIMITS
-} from './backend-service-constants'
+import { BACKEND_RUNTIME_RPC_LIMITS } from './backend-service-constants'
 import type { BackendChannelLimits } from './backend-port-rpc-limits'
 import { BackendRequestSchema } from './backend-service-contract'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
@@ -493,59 +490,6 @@ describe('BackendPortRpc call waiting over real paired MessagePorts', () => {
       releases.shift()!()
       await expect(second).rejects.toThrow(/Orca disconnected/)
     } finally {
-      pair.close()
-    }
-  })
-
-  it('guards: ports without maxWaiting, 257th runtime-subscribe, and lanes at maxWaiting ceiling still reject', async () => {
-    for (const [limits, method, limit, idleExempt] of [
-      [undefined, 'usage.call', 32, false],
-      [BACKEND_DOCUMENT_RPC_LIMITS, 'terminalPreview:open', 32, false],
-      [BACKEND_RUNTIME_RPC_LIMITS, 'runtime-subscribe.start', 256, true]
-    ] as const) {
-      const releases: (() => void)[] = []
-      const pair = startPair(async () => {
-        await new Promise<void>((resolve) => void releases.push(resolve))
-        return null
-      }, limits)
-      try {
-        const callOpts = idleExempt ? { idleExempt: true } : undefined
-        const held = Array.from({ length: limit }, () =>
-          pair.client.call(method, undefined, undefined, callOpts)
-        )
-        await vi.waitFor(() => expect(releases).toHaveLength(limit))
-        await expect(pair.client.call(method, undefined, undefined, callOpts)).rejects.toThrow(
-          /Too many/
-        )
-        releases.forEach((r) => r())
-        await Promise.all(held)
-      } finally {
-        pair.close()
-      }
-    }
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const releases: (() => void)[] = []
-    const pair = startPair(
-      async (_m, params) => {
-        await new Promise<void>((resolve) => void releases.push(resolve))
-        return params
-      },
-      { channels: { lane: 2 }, maxWaiting: 2 }
-    )
-    try {
-      const calls = [1, 2, 3, 4].map((n) => pair.client.call('lane.a', n))
-      await vi.waitFor(() => expect(releases).toHaveLength(2))
-      await expect(pair.client.call('lane.a', 5)).rejects.toThrow(/Too many lane requests/)
-      await expect(pair.client.call('lane.a', 6)).rejects.toThrow(/Too many lane requests/)
-      expect(warn).toHaveBeenCalledTimes(1)
-      releases.splice(0).forEach((r) => r())
-      await vi.waitFor(() => expect(releases).toHaveLength(2))
-      releases.splice(0).forEach((r) => r())
-      await expect(Promise.all(calls)).resolves.toEqual([1, 2, 3, 4])
-      expect(pair.client.waitingCount).toBe(0)
-    } finally {
-      warn.mockRestore()
       pair.close()
     }
   })

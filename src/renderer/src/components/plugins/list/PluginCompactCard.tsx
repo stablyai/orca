@@ -1,19 +1,20 @@
-import { createElement, useState } from 'react'
+import { createElement } from 'react'
 import { BadgeCheck, Check } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
 import { pluginDisplayPublisher } from '../presentation/plugin-author'
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
-import { servedPluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
+import { pluginDisplayText } from '#shared/plugins/plugin-display-text'
+import { servedPluginHostImages } from '#shared/plugins/images/plugin-image-url'
 import {
   pluginInstallCountLabel,
   usePluginInstallCount
 } from '../presentation/plugin-install-count'
 import type { PluginListEntry } from './plugin-list-entries'
+import { PluginImage } from '../presentation/PluginImage'
 import { pluginFilterKinds } from './plugin-list-filter'
 import { pluginEntryCategoryIcon } from './plugin-category-icons'
 import type { PluginArtPalette } from './PluginCardArt'
-import { paintableThemeColorOr } from '../../../../../shared/theme/theme-color-value-policy'
+import { paintableThemeColorOr } from '#shared/theme/theme-color-value-policy'
 
 type PluginCompactCardProps = {
   entry: PluginListEntry
@@ -40,41 +41,40 @@ function CompactThumb({
   const cover =
     servedPluginHostImages(entry.installed?.images)?.cover ??
     servedPluginHostImages(entry.listing?.images)?.cover
-  const [failedCover, setFailedCover] = useState<string | null>(null)
   const [kind] = pluginFilterKinds(entry)
   return (
     <div
       aria-hidden="true"
       className="relative flex aspect-[16/10] w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-muted text-muted-foreground @max-[420px]/plugin-row:hidden"
     >
-      {cover && failedCover !== cover.url ? (
-        <img
-          src={cover.url}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="size-full object-cover"
-          onError={() => setFailedCover(cover.url)}
-        />
-      ) : palettes.length > 0 ? (
-        // Why inline colour: a theme's own palette is its picture, as on the cover card.
-        <div className="flex size-full">
-          {palettes.slice(0, 2).map((palette, index) => (
-            <div
-              key={index === 0 ? 'first' : 'second'}
-              className="flex flex-1 items-center justify-center"
-              style={{ background: paintableThemeColorOr(palette.background, 'var(--background)') }}
-            >
-              <span
-                className="size-2 rounded-full"
-                style={{ background: paintableThemeColorOr(palette.accent, 'var(--primary)') }}
-              />
+      <PluginImage
+        image={cover}
+        lazy
+        className="size-full"
+        fallback={
+          palettes.length > 0 ? (
+            // Why inline colour: a theme's own palette is its picture, as on the cover card.
+            <div className="flex size-full">
+              {palettes.slice(0, 2).map((palette, index) => (
+                <div
+                  key={index === 0 ? 'first' : 'second'}
+                  className="flex flex-1 items-center justify-center"
+                  style={{
+                    background: paintableThemeColorOr(palette.background, 'var(--background)')
+                  }}
+                >
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ background: paintableThemeColorOr(palette.accent, 'var(--primary)') }}
+                  />
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      ) : (
-        createElement(pluginEntryCategoryIcon(entry, kind ?? ''), { className: 'size-4' })
-      )}
+          ) : (
+            createElement(pluginEntryCategoryIcon(entry, kind ?? ''), { className: 'size-4' })
+          )
+        }
+      />
     </div>
   )
 }

@@ -1,10 +1,66 @@
 import { expect, it } from 'vitest'
+import { getGitHubTaskKind, scopeGitHubTaskSearch } from './task-github-search'
 import {
   parseTaskQuery,
   serializeTaskQuery,
   stripRepoQualifiers,
   withQualifier
 } from './task-query'
+
+it('routes PR-only GitHub filters to pull requests without rewriting them', () => {
+  for (const filter of [
+    'draft:true',
+    'draft:false',
+    'is:unmerged',
+    'base:main',
+    'head:fix/login',
+    'review:changes_requested',
+    'review:approved',
+    'user-review-requested:@me',
+    'team-review-requested:acme/dev',
+    // Why: commit status only matches PRs, so these must not stay scoped to issues.
+    'status:failure',
+    'status:success',
+    'status:pending'
+  ]) {
+    const query = `is:open ${filter}`
+    expect(scopeGitHubTaskSearch(query, 'issues')).toBe(`is:pr ${query}`)
+    expect(getGitHubTaskKind(null, query)).toBe('prs')
+    expect(parseTaskQuery(query).freeText).toBe(filter)
+  }
+  expect(scopeGitHubTaskSearch('is:issue review:approved', 'issues')).toBe(
+    'is:issue review:approved'
+  )
+  for (const text of [
+    '"review:approved"',
+    '-review:approved',
+    'is:open NOT ( review:approved )',
+    'review:later',
+    'draft:maybe',
+    'status:500',
+    'base:',
+    'head:',
+    'draft:true OR label:bug',
+    'review:approved OR label:bug'
+  ]) {
+    expect(scopeGitHubTaskSearch(text, 'issues')).toBe(`is:issue ${text}`)
+  }
+})
+
+it('routes linked:pr to issues from the pull requests tab', () => {
+  // Why: GitHub's linked:pr matches issues linked to a pull request, never pull requests.
+  expect(scopeGitHubTaskSearch('is:open linked:pr', 'prs')).toBe('is:issue is:open linked:pr')
+  expect(getGitHubTaskKind(null, 'is:open linked:pr')).toBe('issues')
+  expect(scopeGitHubTaskSearch('linked:pr OR label:bug', 'prs')).toBe(
+    'is:pr linked:pr OR label:bug'
+  )
+})
+
+it('routes issue-only closure reasons to issues from the pull requests tab', () => {
+  // Why: no pull request matches these reasons, so scoping them to pull requests found nothing.
+  expect(scopeGitHubTaskSearch('reason:duplicate', 'prs')).toBe('is:issue reason:duplicate')
+  expect(scopeGitHubTaskSearch('reason:"not planned"', 'prs')).toBe('is:issue reason:"not planned"')
+})
 
 it('round-trips a Boolean group while stripping a top-level repo filter', () => {
   // Why: extracting an operand from the group changes the meaning of the GitHub search.
@@ -62,6 +118,13 @@ it.each([
   expect(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`))).toMatchObject(expected)
 })
 
+it('round-trips a label list with a quoted name', () => {
+  // GitHub matches either label; quoting the whole list would name one label that doesn't exist.
+  const query = 'is:issue label:"help wanted",bug -label:bug,"needs triage" zebra'
+  expect(serializeTaskQuery(parseTaskQuery(stripRepoQualifiers(`repo:o/p ${query}`)))).toBe(query)
+  expect(parseTaskQuery('label:"p1","p2"').labels).toEqual(['p1,p2'])
+})
+
 it('removes repo filters without turning quoted search text into filters', () => {
   const query = stripRepoQualifiers(
     'repo:owner/project "repo:literal/name" "is:closed" label:"help wanted" REPO:"other/project"'
@@ -76,4 +139,19 @@ it('removes repo filters without turning quoted search text into filters', () =>
   const mixedQuery = stripRepoQualifiers(`repo:o/p ${mixedQuotes}`)
   expect(mixedQuery).toBe(mixedQuotes)
   expect(parseTaskQuery(mixedQuery)).toMatchObject({ state: null, labels: ['x" is:merged "y'] })
+})
+
+it('keeps an explicit closed state on a draft PR search', () => {
+  expect(parseTaskQuery('is:pr is:draft is:closed')).toMatchObject({
+    scope: 'pr',
+    state: 'closed',
+    draft: true
+  })
+  expect(parseTaskQuery('is:pr is:closed is:draft').state).toBe('closed')
+  // Toggling an unrelated filter must not rewrite closed drafts as open.
+  expect(withQualifier('is:pr is:draft is:closed', 'labels', ['bug'])).toBe(
+    'is:pr is:closed is:draft label:bug'
+  )
+  // With no explicit state, draft still implies open.
+  expect(parseTaskQuery('is:draft').state).toBe('open')
 })

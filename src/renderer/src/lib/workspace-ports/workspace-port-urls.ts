@@ -1,9 +1,6 @@
-import type {
-  PortForwardEntry,
-  EnrichedDetectedPort
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
-import type { WorkspacePort } from '../../../../shared/workspace/ports/workspace-ports'
-import { portForwardKey } from '@/components/right-sidebar/ports/port-forward-remote-host'
+import type { PortForwardEntry, EnrichedDetectedPort } from '#shared/remote-runtime/ssh/ssh-types'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
+import { portForwardKey } from '@/lib/workspace-ports/port-forward-remote-host'
 
 const HTTPS_PORTS = new Set([443, 8443])
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', '::'])
@@ -27,6 +24,12 @@ export function addressForPort(port: WorkspacePort): string {
     }
   }
   return `${hostForLocalAction(port.connectHost)}:${port.port}`
+}
+
+/** The displayed address plus the default port 80 or 443 that URL.host leaves out. */
+export function copyAddressForPort(port: WorkspacePort): string {
+  const address = addressForPort(port)
+  return /:\d+$/.test(address) ? address : `${address}:${port.port}`
 }
 
 export function browserUrlForPort(port: WorkspacePort): string {
@@ -172,7 +175,8 @@ export function forwardedTargetForRemoteUrl(
 }
 
 export function addressForPortForwardEntry(entry: PortForwardEntry): string {
-  return new URL(browserUrlForPortForwardEntry(entry)).host
+  const { hostname } = new URL(browserUrlForPortForwardEntry(entry))
+  return `${hostname}:${entry.localPort}`
 }
 
 export function advertisedBrowserUrlForForwardedRow(entry: PortForwardEntry): string | null {

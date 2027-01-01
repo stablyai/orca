@@ -1,3 +1,5 @@
+import type { AgentPromptActivity } from './agent-prompt-submission-verification'
+
 /** Opt-in permission holds re-read the writer's predicate until clear, exit or abort; the writer owns binding validity. */
 
 /** A title- or screen-only answer moves no hook row, so the predicate is also re-read on a timer. */
@@ -11,6 +13,12 @@ export class AgentPromptPermissionReturnedError extends Error {
   }
 }
 
+export class AgentPromptBlockedError extends Error {
+  constructor(readonly source: AgentPromptActivity['permissionSource']) {
+    super('agent_prompt_blocked')
+  }
+}
+
 export type AgentPromptPermissionHold = {
   /** The writer's predicate; throws when the write must not happen at all (binding changed). */
   isBlocked: () => boolean
@@ -20,6 +28,22 @@ export type AgentPromptPermissionHold = {
   subscribeStatus?: (wake: () => void) => () => void
   subscribeExit: (exited: () => void) => () => void
   signal?: AbortSignal
+}
+
+export function isAgentPromptPermissionBlocked(
+  baseline: AgentPromptActivity,
+  current: AgentPromptActivity
+): boolean {
+  return current.status === 'permission' || current.permissionSequence > baseline.permissionSequence
+}
+
+export function assertAgentPromptPermissionSafe(
+  baseline: AgentPromptActivity,
+  current: AgentPromptActivity
+): void {
+  if (isAgentPromptPermissionBlocked(baseline, current)) {
+    throw new AgentPromptBlockedError(current.permissionSource)
+  }
 }
 
 /** No timeout: lost SSH contact does not prove exit or end the hold. */

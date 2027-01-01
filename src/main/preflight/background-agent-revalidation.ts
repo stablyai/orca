@@ -1,15 +1,13 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { refreshAtRestCommandContext } from '../native-chat/agent-session-wire/options/at-rest-command-context'
 import { captureHostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
-import type { PreflightRuntimeContext } from '../ipc/preflight/preflight-runtime-target'
+import type { PreflightRuntimeContext } from './preflight-runtime-target'
 import {
   cachedPersistedWindowsPathSegments,
   hasCachedPersistedWindowsPath
 } from '../pty/environment/windows-environment-path'
-import {
-  detectInstalledAgents,
-  refreshShellPathAndDetectAgents,
-  type RefreshAgentsResult
-} from './agent-detection'
+import { detectInstalledAgents, refreshShellPathAndDetectAgents } from './agent-detection'
+import type { RefreshAgentsResult } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import type { InstalledAgentDetectionOptions } from './installed-agent-detection'
 import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
 
@@ -83,14 +81,14 @@ function storeCacheEntry(key: string, result: RefreshAgentsResult, generation: n
 
 function isHydrationIncomplete(
   result: RefreshAgentsResult,
-  previousAgents: readonly string[]
+  previousAgents: readonly TuiAgent[]
 ): boolean {
   return !result.shellHydrationOk && previousAgents.some((agent) => !result.agents.includes(agent))
 }
 
 function assertHydrationComplete(
   result: RefreshAgentsResult,
-  previousAgents: readonly string[]
+  previousAgents: readonly TuiAgent[]
 ): void {
   if (isHydrationIncomplete(result, previousAgents)) {
     throw new Error(`Background shell hydration failed (${result.pathFailureReason})`)
@@ -100,7 +98,7 @@ function assertHydrationComplete(
 async function notifyIfChanged(
   generation: number,
   result: RefreshAgentsResult,
-  previousAgents: readonly string[]
+  previousAgents: readonly TuiAgent[]
 ): Promise<void> {
   if (
     generation !== backgroundRevalidationGeneration ||
@@ -144,11 +142,11 @@ export function recordExplicitNativeAgentRefresh(
   }
 }
 
-/** Coalesced passive revalidation on the native host using cached PATH (0 login shells / 0 registry refreshes). */
+/** Coalesced passive revalidation on the native host using cached PATH: 0 registry refreshes, and one login-shell retry after a failed read. */
 export async function revalidateNativeAgentsInBackground(
   context: PreflightRuntimeContext | undefined,
   options: InstalledAgentDetectionOptions | undefined,
-  previousAgents: readonly string[]
+  previousAgents: readonly TuiAgent[]
 ): Promise<RefreshAgentsResult> {
   const cacheKey = cacheKeyForOptions(options)
   const cached = backgroundRevalidationCache.get(cacheKey)
@@ -184,8 +182,8 @@ export async function revalidateNativeAgentsInBackground(
               pathFailureReason: hydrated ? 'none' : 'empty_path'
             }
           })()
-        : // hydrateShellPath({ force: false }) caches both ok and failed results, avoiding repeated login-shell spawns.
-          await refreshShellPathAndDetectAgents(context, scanOptions, false)
+        : // Retry a failed login-shell read once; it would otherwise hide its agents until an explicit refresh.
+          await refreshShellPathAndDetectAgents(context, scanOptions, 'if-failed')
     if (isHydrationIncomplete(result, previousAgents)) {
       return result
     }

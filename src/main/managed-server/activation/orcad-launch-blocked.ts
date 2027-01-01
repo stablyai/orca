@@ -1,5 +1,8 @@
 // A launch the slot guard refused spawned nothing and changed nothing; name which check refused.
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { noteQuotedError } from './orcad-quoted-error'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
+import { ORCAD_LAUNCH_BLOCKED_FOLDER_KEY } from '../install/orcad-loopback-owner-gone-script'
 import {
   ORCAD_LAUNCH_BLOCKED_MARKER,
   ORCAD_LAUNCH_BLOCKED_REASON_KEY,
@@ -24,6 +27,25 @@ export function orcadLaunchBlockedReason(error: unknown): string | null {
   const reason = lines.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? ''
   // The probe's answer is echoed as-is; keep the quoted reason to one short token.
   return reason.replace(/[^A-Za-z0-9_:=.-]/gu, '_').slice(0, 120) || 'unspecified'
+}
+
+/** What helps where a restart proves nothing. Empty on macOS, and when a server may have answered. */
+export function leftoverFilesAdvice(reason: string, cause: unknown, os?: string): string {
+  if (os === 'darwin' || !/^[FU]:(CLEAN|REFUSED|MISSING_SOCK|BAD_META)(:|$)/u.test(reason)) {
+    return ''
+  }
+  const guard = cause instanceof OrcadLaunchBlockedError ? cause.cause : cause
+  const line = new RegExp(`^${ORCAD_LAUNCH_BLOCKED_FOLDER_KEY}=(/.*)$`, 'gmu')
+  const [data, slot] = [...(isSshCommandExitError(guard) ? guard.stdout : '').matchAll(line)]
+  const files = [
+    ...['orcad.lock', 'orca-runtime.json'].map((name) => `${data?.[1]}/${name}`),
+    ...['readiness', 'pid', 'pid-boot', 'pid-machine'].map((name) => `${slot?.[1]}/.orcad-${name}`)
+  ]
+  return !data || !slot
+    ? ' If a restart does not help, connect again in 5 minutes; if the lock is still unused, this message then says how to clear it.'
+    : ' If a restart does not help, Orca cannot tell whether another computer or container still uses this home folder, for example on a network drive. ' +
+        'Check all of them, also paused ones. Only if none runs Orca on this folder, run this on the host and connect again: ' +
+        `rm -f ${files.map(quotePosixShellUnlessPlain).join(' ')}`
 }
 
 // Guard codes (orcad-remote-pid-marker.ts); F: and U: carry the data-root probe's answer.
@@ -82,19 +104,19 @@ export function describeOrcadLaunchCheck(reason: string): string {
 }
 
 /** Self-clearing refusals on one host, since its last settled launch or recovery, before they are surfaced as lasting. */
-export const ORCAD_LAUNCH_BLOCK_RETRY_LIMIT = 3
+const ORCAD_LAUNCH_BLOCK_RETRY_LIMIT = 3
 /**
  * ...and how long they must have kept refusing since the first: past the guard's 30 s old-lock
  * pass (BAD_META), so a reconnect ladder gives a self-clearing check about as long as before.
  */
-export const ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS = 35_000
+const ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS = 35_000
 /**
  * A quiet gap longer than this since a host's last refusal starts a new streak (say, after the
  * advised wsl --shutdown, or a sleep the monotonic clock ran on through). The WSL reconnect
  * ladder's longest pause is 30 s plus up to 20% jitter (36 s), and the next deploy runs before
  * its launch refuses, so twice the floor keeps one ladder in one streak.
  */
-export const ORCAD_LAUNCH_BLOCK_STREAK_LAPSE_MS = 2 * ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS
+const ORCAD_LAUNCH_BLOCK_STREAK_LAPSE_MS = 2 * ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS
 
 const RESTART_WSL =
   'for WSL, run wsl --shutdown, which also stops every other distro and Docker Desktop'
@@ -102,11 +124,6 @@ const RESTART_WSL =
 const streaks = new Map<string, { count: number; firstAt: number; lastAt: number }>()
 // Monotonic, so a wall-clock jump can neither end a streak early nor stretch it.
 let streakClock = (): number => performance.now()
-
-/** Test seam: the clock the streak's time floor reads; null restores the monotonic clock. */
-export function setOrcadLaunchBlockClockForTests(clock: (() => number) | null): void {
-  streakClock = clock ?? ((): number => performance.now())
-}
 
 /** One streak per host and activation root, shared by every launch and recovery there. */
 export function orcadLaunchBlockStreakKey(
@@ -175,14 +192,15 @@ export function endOrcadLaunchBlockStreaksOn(
 export function orcadRecoveryRefusalError(refusal: {
   reason: string
   launchBlocked?: OrcadLaunchBlockedError
+  quotedError?: Error
 }): Error {
-  return refusal.launchBlocked ?? new Error(refusal.reason)
+  return refusal.launchBlocked ?? noteQuotedError(new Error(refusal.reason), refusal.quotedError)
 }
 
 /** Where the refused launch ran: inside an interrupted activation's recovery, or any other start. */
-export type OrcadLaunchBlockedContext = 'recovery' | 'launch'
+type OrcadLaunchBlockedContext = 'recovery' | 'launch'
 
-export function describeOrcadLaunchBlocked(
+function describeOrcadLaunchBlocked(
   reason: string,
   retried = true,
   context: OrcadLaunchBlockedContext = 'recovery',
@@ -221,7 +239,8 @@ export class OrcadLaunchBlockedError extends Error {
     options?: { cause?: unknown; context?: OrcadLaunchBlockedContext; os?: string }
   ) {
     super(
-      describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch', options?.os),
+      describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch', options?.os) +
+        (retry ? '' : leftoverFilesAdvice(reason, options?.cause, options?.os)),
       options
     )
     this.name = 'OrcadLaunchBlockedError'
@@ -258,7 +277,7 @@ export function orcadLaunchBlockedCause(error: unknown): OrcadLaunchBlockedError
 }
 
 /** Counts a refused launch on its host's streak; null when `error` is no guard refusal. */
-export function toOrcadLaunchBlockedError(
+function toOrcadLaunchBlockedError(
   error: unknown,
   hostKey: string,
   os?: string

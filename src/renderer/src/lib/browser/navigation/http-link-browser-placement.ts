@@ -1,17 +1,17 @@
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
 import type { AppState } from '@/store/types'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { OpenWorkspaceBrowserTabRequest } from '../workspace/workspace-browser-tab-open'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { opensLinksAsTab } from '#shared/browser/navigation/browser-link-opening-settings'
 
-export type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
+type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
 
 export type HttpLinkBrowserTabState = Partial<
   Pick<AppState, 'layoutByWorktree' | 'activeGroupIdByWorktree' | 'activeView' | 'setActiveView'>

@@ -38,17 +38,20 @@ export function CombinedSearchResults({
   announcementWorktreeId,
   scopeLabel,
   query,
+  nameQuery,
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onFocusLost
 }: CombinedSearchResultsState & {
   scopeLabel?: string
   query: string
+  /** What the file names matched. */
+  nameQuery: string
   rowActions: NameMatchRowActions
   toNode: ToNode
   workspaceId: string | null
-  onMenuClosed: () => void
+  onFocusLost: () => void
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<HTMLDivElement>({
@@ -93,12 +96,13 @@ export function CombinedSearchResults({
     <>
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
+        className="min-h-0 flex-1 overflow-y-auto worktree-sidebar-scrollbar"
         data-combined-search-results=""
       >
         <div
           id={listboxId}
           role={listboxId ? 'listbox' : undefined}
+          data-focus-behavior="page"
           className="relative w-full"
           style={{ height: totalSize }}
         >
@@ -113,7 +117,7 @@ export function CombinedSearchResults({
                 // A wrapped error must push later rows down, so rows are measured, not only estimated.
                 ref={virtualizer.measureElement}
                 data-index={item.index}
-                className="absolute left-2 right-2 top-0"
+                className="absolute left-2 right-0 top-0"
                 style={{ transform: `translateY(${item.start}px)` }}
               >
                 <CombinedSearchRowView
@@ -123,11 +127,11 @@ export function CombinedSearchResults({
                   onActivate={activate}
                   scopeLabel={scopeLabel}
                   // Only rows that read the query get it, so a keystroke leaves the others' memo intact.
-                  query={row.type === 'search-text' || row.type === 'name' ? query : ''}
+                  query={row.type === 'search-text' ? query : row.type === 'name' ? nameQuery : ''}
                   rowActions={rowActions}
                   toNode={toNode}
                   workspaceId={workspaceId}
-                  onMenuClosed={onMenuClosed}
+                  onFocusLost={onFocusLost}
                 />
               </div>
             )
@@ -148,7 +152,7 @@ export function CombinedSearchResults({
  * an equal message from a newer scan is announced again; an edit, option write, owner change or seed
  * in between cancels it.
  */
-export function TextSearchAnnouncer({
+function TextSearchAnnouncer({
   announcement,
   revision,
   worktreeId

@@ -1,11 +1,10 @@
 import { captureTabDragActivationSnapshot } from '@/components/tab-group/drag/tab-drag-preview-activation'
+import { DRAG_HOLD_PREVIEW_MS } from '@/components/tab-group/drag/workspace-hold-preview'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { guardPanePreviewFocus } from './pending-pane-drop-focus'
-
-const TAB_PREVIEW_DELAY_MS = 350
 
 /** Keep the pane's identity under the pointer even after its header unmounts. */
 function createDragLabel(leafId: string) {
@@ -163,7 +162,7 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
       }
       select(tab)
       frame = requestAnimationFrame(refresh)
-    }, TAB_PREVIEW_DELAY_MS)
+    }, DRAG_HOLD_PREVIEW_MS)
   }
   return { hover, commit, leave, restore, confirm, badge }
 }

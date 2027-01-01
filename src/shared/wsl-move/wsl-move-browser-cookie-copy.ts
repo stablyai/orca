@@ -1,5 +1,5 @@
 /**
- * What a WSL move did with the desktop's in-app browser logins (owner decision 3): copied once into
+ * What a WSL move did with the desktop's in-app browser logins: copied once into
  * the WSL host's route partition, or left the host on a fresh partition and says why.
  */
 import { z } from 'zod'
@@ -7,7 +7,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const WSL_MOVE_BROWSER_COOKIES_STORE_ID = 'browser-cookies'
 
-export const WSL_MOVE_BROWSER_COOKIE_FRESH_PARTITION_REASONS = [
+const WSL_MOVE_BROWSER_COOKIE_FRESH_PARTITION_REASONS = [
   // The host has no deployment link, so its partition names the pairing and the next orcad
   // relaunch would move it, stranding the copy.
   'no-stable-partition',

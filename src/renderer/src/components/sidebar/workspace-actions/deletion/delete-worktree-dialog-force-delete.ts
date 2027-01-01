@@ -1,10 +1,11 @@
+import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  toWorktreeRemovalTarget,
-  type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
+import type { Worktree } from '#shared/worktree/types'
+import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RemoveWorktreeOptions } from '@/store/slices/worktrees/teardown/worktree-removal-options'
 import type { RendererRemoveWorktreeResult } from '@/store/slices/worktrees/teardown/renderer-remove-worktree-result'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
@@ -33,7 +34,8 @@ export function runDialogForceDelete(args: {
     return
   }
   // Explicit Force Delete may waive PTY-stop proof, unlike ordinary confirmed deletion.
-  const deletePromise = removeWorktree(toWorktreeRemovalTarget(forceTarget), true, {
+  const removalTarget = toWorktreeRemovalTarget(useAppStore.getState(), forceTarget)
+  const deletePromise = removeWorktree(removalTarget, true, {
     allowUnverifiedPtyStop: true,
     confirmedDiscards: args.confirmedDiscards
   })
@@ -43,20 +45,20 @@ export function runDialogForceDelete(args: {
     .then((result) => {
       if (!result.ok) {
         toast.error(
-          translate(
-            'auto.components.sidebar.DeleteWorktreeDialog.42e610d6cf',
-            'Force delete failed'
-          ),
-          {
-            description: result.error
-          }
+          ...uncodedFailureToastText(
+            translate(
+              'auto.components.sidebar.DeleteWorktreeDialog.42e610d6cf',
+              'Force delete failed'
+            ),
+            result.error
+          )
         )
         return
       }
       if (result.replacementCheckoutAtPath) {
         return
       }
-      onDeleted?.([toWorktreeRemovalTarget(forceTarget)])
+      onDeleted?.([removalTarget])
     })
     .catch((err: unknown) => {
       toast.error(
@@ -65,7 +67,7 @@ export function runDialogForceDelete(args: {
           'Failed to delete workspace'
         ),
         {
-          description: err instanceof Error ? err.message : String(err)
+          description: errorMessage(err)
         }
       )
     })

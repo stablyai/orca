@@ -9,7 +9,7 @@ export type ChromeWebStoreMainWorldBridge = {
 
 /**
  * Runs in the store page's main world via contextBridge.executeInMainWorld, which serializes the
- * function: it must not reference anything outside its own body (a test enforces this).
+ * function: it must not reference anything outside its own body.
  *
  * Installs chrome.webstorePrivate and the chrome.management calls the store makes. Answers come
  * from main; lastError is set on chrome.runtime and chrome.extension only while a callback runs.

@@ -1,4 +1,4 @@
-import type { AgentCliUpdateAgent } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateRow } from '../status-bar/updates/AgentCliUpdateList'
 
 /** One CLI the card started updating, with the versions it showed. */
@@ -10,7 +10,7 @@ export type RunTarget = {
   from: string
   to: string
 }
-export type TargetPhase = 'queued' | 'running' | 'failed' | 'done'
+type TargetPhase = 'queued' | 'running' | 'failed' | 'done'
 
 /** One CLI on one host. */
 export function agentCliUpdateRowKey({

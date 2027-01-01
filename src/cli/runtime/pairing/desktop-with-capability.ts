@@ -1,4 +1,4 @@
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readMetadata } from '../profile/metadata'
 import { sendRequest } from '../connection/transport'
 
@@ -12,7 +12,7 @@ export async function desktopWithCapability(
 ): Promise<ReturnType<typeof readMetadata> | null> {
   try {
     const metadata = readMetadata(userDataPath)
-    const status = await sendRequest<RuntimeStatus>(
+    const status = await sendRequest<RpcResultByMethod['status.get']>(
       metadata,
       'status.get',
       undefined,

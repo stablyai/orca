@@ -5,10 +5,12 @@ import {
   slackTeamState,
   type ConnectorBotSlackState,
   type ConnectorBotSlackStateResponse
-} from '../../../shared/connector-bot-slack-contract'
-import { botSlackApps } from '../../../shared/bot-types'
-import { slackOrcaWorkspace } from '../../../shared/bots/slack-orca-setup'
+} from '#shared/connector-bot-slack-contract'
+import { botSlackApps } from '#shared/bot-types'
+import { slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
+import { onBotsChanged } from './bots-changed-window-event'
 import { followProviderReturn } from './browser-return-watch'
 import {
   connectionReadStamp,
@@ -57,7 +59,13 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
   }
   return teams.every(({ state }) => state === 'not_created') && !slackOrcaWorkspace(view.slack)
     ? 'none'
-    : teams.every((team) => team.state === 'installed' && !team.updateNeeded && !team.postAsPending)
+    : teams.every(
+          (team) =>
+            team.state === 'installed' &&
+            !team.updateNeeded &&
+            !team.postAsPending &&
+            !team.needsOwner
+        )
       ? 'done'
       : 'unfinished'
 }
@@ -75,7 +83,7 @@ const latestRequest = new Map<string, number>()
 const lastAsked = new Map<string, number>()
 /** What the last answer said, and when it was asked for. */
 const answers = new Map<string, ConnectionAnswer>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 /** Per bot and account, so one account's answer never shows as another's. */
 const readKey = (bot: BotRef): string => `${hostConnectorAccount(bot.hostId)} ${botRefKey(bot)}`
@@ -150,15 +158,10 @@ async function askBotSlack(
     answers.set(key, { ...stamp, setup: setupOf(view, bot) })
     if (!keepsLast) {
       views.set(key, view)
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     }
   }
   return readBotSlack(bot)
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 // One sequential poll per bot however many surfaces follow it, so slow answers are never all superseded.
@@ -251,7 +254,7 @@ export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
 
 function useShownBotSlack(ref: BotRef | null): BotSlackView {
   const account = useHostConnectorAccount(ref?.hostId)
-  const view = useSyncExternalStore(subscribe, () => (ref ? readBotSlack(ref) : LOADING))
+  const view = useSyncExternalStore(listeners.subscribe, () => (ref ? readBotSlack(ref) : LOADING))
   useEffect(() => {
     if (!ref) {
       return
@@ -261,6 +264,14 @@ function useShownBotSlack(ref: BotRef | null): BotSlackView {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [ref, account])
+  // The owner may link their account elsewhere, or a paired computer switch its own.
+  useEffect(
+    () =>
+      ref
+        ? onBotsChanged(() => void readBotSlackOnDemand(ref), ref.hostId, { kinds: ['settings'] })
+        : undefined,
+    [ref]
+  )
   return view
 }
 

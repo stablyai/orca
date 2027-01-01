@@ -26,7 +26,7 @@ import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/termina
 import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-keyboard-protocol-pane-agent'
 import { UNRESOLVED_OWNER_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
-import { acquireWebviewsDragPassthrough } from '../../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { handleTerminalWebLinkClick } from '../links/http/terminal-web-link-click'
 import { createTerminalPaneCreatedHandler } from './terminal-pane-created-handler'
 import { createTerminalPaneClosedHandler } from './terminal-pane-closed-handler'
@@ -38,7 +38,7 @@ import {
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
-} from '../layout/ownership/terminal-layout-active-leaf'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { layoutOwnerPaneGestures } from '../layout/ownership/terminal-pane-layout-owner-gestures'
@@ -135,6 +135,9 @@ export function createTerminalPaneManagerOptions(
       managerRef,
       shouldPersistLayout: context.shouldPersistLayout
     }),
+    equalizeOnPaneClose: () => settingsRef.current?.terminalEqualizeSplits !== false,
+    animatePaneChanges: () =>
+      isVisibleRef.current && settingsRef.current?.terminalAnimateSplits === true,
     terminalLigaturesEnabled: () =>
       resolveTerminalLigaturesEnabled(
         settingsRef.current?.terminalLigatures,
@@ -215,9 +218,8 @@ export function createTerminalPaneManagerOptions(
         getActionDestinations: (linkUrl) => context.getHttpLinkActionDestinations(paneId, linkUrl)
       })
     },
-    linkOpenHint: context.getUrlOpenLinkHint,
-    formatLinkTooltip: (paneId, url, hint) =>
-      formatTerminalUrlTooltip(url, hint, context.getHttpLinkSourceOwnerForPane(paneId)),
+    formatLinkTooltip: (paneId, url) =>
+      formatTerminalUrlTooltip(url, context.getHttpLinkSourceOwnerForPane(paneId)),
     initialRenderingSuspended: !isVisibleRef.current,
     // Reopening the floating panel must rebuild silently corrupted glyph atlases.
     retainHiddenWebgl: worktreeId !== FLOATING_TERMINAL_WORKTREE_ID,

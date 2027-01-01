@@ -2,7 +2,7 @@ import { executableBasename } from './process-index'
 import {
   iterateProcessOutputLines,
   PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS
-} from '../../shared/process-observation/process-output-field-scanner'
+} from '#shared/process-observation/process-output-field-scanner'
 
 export const TYPEPERF_COUNTERS = [
   '\\Process(*)\\ID Process',
@@ -109,10 +109,6 @@ function parseCimPageFileBytes(field: string | undefined): number | null {
   }
   const kb = Number.parseInt(field, 10)
   return Number.isSafeInteger(kb) && kb >= 0 ? kb * 1024 : null
-}
-
-export function parseWindowsProcessOutput(stdout: string): WindowsProcessResourceRow[] {
-  return parseWindowsProcessSample(stdout).rows
 }
 
 export function parseTypeperfProcessOutput(

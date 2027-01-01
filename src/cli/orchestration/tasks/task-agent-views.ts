@@ -1,35 +1,10 @@
 import type { OrchestrationAgentView } from '../agent-view'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-
-export type TaskListResult = {
-  tasks: {
-    id: string
-    spec: string
-    task_title?: string | null
-    display_name?: string | null
-    status: string
-    assignee_handle?: string | null
-    dispatch_id?: string | null
-    spec_truncated?: boolean
-    deps?: string
-    parent_id?: string | null
-    result?: string | null
-  }[]
-  count: number
-  runId?: string
-  legacyReadOnly?: boolean
-}
-
-export type TaskReceiptResult = {
-  task: { id: string; status: string }
-  dispatchId?: string
-  progressNote?: string
-  progressUpdatedAt?: string
-}
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // The task row echoes the caller's spec back; the id, status, and optional passive note are what it acts on.
 export const TASK_RECEIPT_VIEW: OrchestrationAgentView<
-  TaskReceiptResult,
+  RpcResultByMethod['orchestration.taskUpdate'],
   {
     taskId: string
     status: string
@@ -47,7 +22,10 @@ export const TASK_RECEIPT_VIEW: OrchestrationAgentView<
   })
 }
 
-export const TASK_LIST_VIEW: OrchestrationAgentView<TaskListResult, Record<string, unknown>> = {
+export const TASK_LIST_VIEW: OrchestrationAgentView<
+  RpcResultByMethod['orchestration.taskList'],
+  Record<string, unknown>
+> = {
   // Specs and results are free text that grows with the Run; --full keeps them.
   fields: (r) => ({
     tasks: r.tasks.map((task) => ({
@@ -57,7 +35,10 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<TaskListResult, Record<strin
       deps: task.deps && task.deps !== '[]' ? task.deps : undefined,
       parentId: task.parent_id ?? undefined,
       dispatchId: task.dispatch_id ?? undefined,
-      assignee: task.assignee_handle ?? undefined
+      assignee: task.assignee_handle ?? undefined,
+      lastAttempt: task.failed_attempt_status,
+      lastFailure:
+        task.last_failure == null ? undefined : sliceAtCodeUnitLimit(task.last_failure, 200)
     })),
     runId: r.runId,
     legacyReadOnly: r.legacyReadOnly || undefined

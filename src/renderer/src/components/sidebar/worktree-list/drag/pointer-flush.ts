@@ -1,11 +1,11 @@
 import type React from 'react'
-import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatus } from '#shared/worktree/types'
 import {
   clearWorkspaceKanbanSidebarDropTargetVisual,
   hasWorkspaceKanbanSidebarDropBoard,
   updateWorkspaceKanbanSidebarDropTargetVisual
 } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
-import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
+import { updateSidebarDragPreviewPosition } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import {
   getPointerDragTarget,
   isMultiCardDrag,

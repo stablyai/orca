@@ -26,12 +26,12 @@ export function getKeepScreenOnDescription(
 export function getKeepScreenOnSearchKeywords(t?: Translate): string[] {
   return searchKeywords(
     [
-      { key: 'settings.keepScreenOn.keywordScreen', fallback: 'screen' },
-      { key: 'settings.keepScreenOn.keywordLock', fallback: 'lock' },
-      { key: 'auto.components.settings.agents.search.ff8de8a2ad', fallback: 'display' },
-      { key: 'auto.components.settings.agents.search.66b6b82eb4', fallback: 'awake' },
-      { key: 'auto.components.settings.agents.search.dbc8aca6b0', fallback: 'sleep' },
-      { key: 'auto.components.settings.agents.search.0d1c334987', fallback: 'lid' }
+      ['settings.keepScreenOn.keywordScreen', 'screen'],
+      ['settings.keepScreenOn.keywordLock', 'lock'],
+      ['auto.components.settings.agents.search.ff8de8a2ad', 'display'],
+      ['auto.components.settings.agents.search.66b6b82eb4', 'awake'],
+      ['auto.components.settings.agents.search.dbc8aca6b0', 'sleep'],
+      ['auto.components.settings.agents.search.0d1c334987', 'lid']
     ],
     t
   )

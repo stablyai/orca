@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import type { WorkspaceCleanupGroup } from '../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupGroup } from '#shared/workspace-cleanup/workspace-cleanup-groups'
 import {
   formatUnpushedCommitCount,
   formatWorkspaceCleanupIgnoredFilesLabel,
@@ -12,7 +12,7 @@ import {
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
-export type WorkspaceCleanupRowNotice = {
+type WorkspaceCleanupRowNotice = {
   /** Warning for local files at risk; plain for why a row cannot be deleted. */
   tone: 'warning' | 'plain'
   text: string
@@ -30,6 +30,14 @@ function getCannotDeleteText(
     )
   }
   if (candidate.blockers.includes('wsl-stopped')) {
+    const distro = candidate.git.stoppedWslDistro
+    if (distro) {
+      return t(
+        'components.workspace.cleanup.row.wslNotRunning',
+        "{{distro}} isn't running, so its Git state wasn't checked.",
+        { distro }
+      )
+    }
     return t(
       'components.workspace.cleanup.row.wslStopped',
       "Can't check its Git state while its WSL distro is unavailable."

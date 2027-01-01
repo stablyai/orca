@@ -1,9 +1,6 @@
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  IDLE,
-  type WorktreeAttention
-} from '../../../../../../shared/sidebar-list/sorting/smart-attention'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { IDLE, type WorktreeAttention } from '#shared/sidebar-list/sorting/smart-attention'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 
 const ATTENTION_CLASSES = [1, 2, 3, 4] as const

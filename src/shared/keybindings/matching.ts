@@ -5,9 +5,12 @@ import type {
   KeybindingMatchOptions
 } from './types'
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, KEYBINDING_DEFINITIONS } from './definitions'
+import { getKeybindingPlatform } from './definitions-support'
 import { canonicalizeParsedKeybinding, hasModifier, parseKeybinding } from './parser'
+import { macOptionLayoutKeyToken, macOptionPositionKeyToken } from './input-key-identities'
 import { digitKeyMatches } from './matching-key'
 import {
+  getActiveKeybindingsInContext,
   getDefaultBindings,
   getEffectiveKeybindingsForAction,
   keybindingIsActiveInContext
@@ -15,6 +18,8 @@ import {
 
 export { keybindingMatchesInput } from './matching-input'
 import { keybindingMatchesInput } from './matching-input'
+
+const ACCENTED_LATIN_LETTER = /^(?!\p{ASCII})\p{Script=Latin}$/u
 
 export function keybindingMatchesAction(
   actionId: KeybindingActionId,
@@ -27,11 +32,22 @@ export function keybindingMatchesAction(
   if (!definition) {
     return false
   }
-  if (!keybindingIsActiveInContext(definition, options)) {
-    return false
-  }
-  return getEffectiveKeybindingsForAction(actionId, platform, overrides).some((binding) =>
-    keybindingMatchesInput(binding, input, platform)
+  return (
+    getActiveKeybindingsInContext(definition, platform, overrides, options).some((binding) =>
+      keybindingMatchesInput(binding, input, platform)
+    ) &&
+    (overrides?.[actionId] !== undefined || !macOptionTypesLetter(input, platform))
+  )
+}
+
+// Mac Option types letters (Polish Option+Z -> ż); only a chord the user set takes them from the text.
+function macOptionTypesLetter(input: KeybindingInput, platform: NodeJS.Platform): boolean {
+  return (
+    getKeybindingPlatform(platform) === 'darwin' &&
+    hasModifier(input, 'alt') &&
+    !hasModifier(input, 'meta') &&
+    !hasModifier(input, 'control') &&
+    ACCENTED_LATIN_LETTER.test(input.key ?? '')
   )
 }
 
@@ -62,6 +78,11 @@ export function keybindingRunsInChatPrompt(
 }
 
 export function digitFromInput(input: KeybindingInput, platform: NodeJS.Platform): string | null {
+  const layoutKey = macOptionLayoutKeyToken(input, platform)
+  if (layoutKey !== undefined) {
+    const key = macOptionPositionKeyToken(input, layoutKey) ?? layoutKey
+    return key !== null && DIGIT_INDEX_KEY_PATTERN.test(key) ? key : null
+  }
   for (let value = 1; value <= 9; value++) {
     const digit = String(value)
     if (digitKeyMatches(input, digit, platform)) {

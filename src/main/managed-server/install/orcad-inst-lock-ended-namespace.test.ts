@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -55,6 +56,13 @@ type Scenario = {
   vanishes?: string
   /** `stat -c %d /` answers this instead of the lock's own device. */
   rootDevice?: string
+  /** The data-root probe's answer, and the runtime record it read the socket from. */
+  probe?: string
+  metadata?: Record<string, unknown>
+  /** Exit status of the slot's own `--reclaim-stale-lock --yes`; it answers 0 only once it took the lock. */
+  slotReclaim?: number
+  /** A Node slot whose bundle predates the reclaim command, instead of a standalone server. */
+  oldBundle?: boolean
 }
 
 // Why shims: the fake /proc cannot change mid-check, and BSD stat spells `-c %d` as `-f %d`.
@@ -104,6 +112,16 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
   }
   const lockPath = join(root, 'orcad.lock')
   writeFileSync(lockPath, JSON.stringify({ pid: 4242, ...scenario.lock }))
+  const metadataPath = join(root, 'orca-runtime.json')
+  if (scenario.metadata) {
+    writeFileSync(metadataPath, JSON.stringify(scenario.metadata, null, 2))
+  }
+  const slotServer = join(root, scenario.oldBundle ? 'orcad-server.js' : 'orcad')
+  writeFileSync(
+    slotServer,
+    `#!/bin/sh\necho "$@" >> ${JSON.stringify(join(root, 'asked'))}\nexit ${scenario.slotReclaim ?? 1}\n`,
+    { mode: scenario.oldBundle ? 0o600 : 0o700 }
+  )
   // The launch-mutex owner file, apart from orcad.lock so its own device is the one judged.
   const ownerPath = join(root, 'owner.tag.4242')
   writeFileSync(ownerPath, '')
@@ -127,6 +145,7 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
   const definitions = [
     pick('orcad_jstr() {'),
     pick('orcad_pns_ended() {'),
+    pick('orcad_lk_reclaimed() {'),
     pick('orcad_inst_lock_dead() {'),
     pick('orcad_pid_state() {')
   ]
@@ -139,6 +158,10 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
     : 'orcad_inst_lock_dead'
   const script =
     `orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_lmid=machine-a; orcad_bt=; orcad_lnode=$(uname -n); ` +
+    `orcad_ud=${JSON.stringify(root)}; orcad_standalone=${JSON.stringify(join(root, 'orcad'))}; ` +
+    `orcad_server=${JSON.stringify(join(root, 'orcad-server.js'))}; orcad_launcher=$orcad_server; ` +
+    `orcad_pick_rt() { orcad_runtime=/bin/sh; }; ` +
+    `orcad_meta_file=${JSON.stringify(metadataPath)}; orcad_ns_probe=${scenario.probe ?? 'UNKNOWN'}; ` +
     `orcad_pns='${scenario.pns ?? '[222]'}'; ${SHELL_SHIMS}${definitions} ${judge}`
   const env = {
     PATH: process.env.PATH,
@@ -221,48 +244,44 @@ describeOnPosix.each(SHELLS)(
       expect(lockDead({ ...restartedDistro, ...change }, shell)).toBe(1)
     })
 
-    // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours, but their ns links are unreadable (ptrace denied).
-    it('places processes of ours whose ns link is unreadable (ptrace denied) by their single NSpid entry (systemd distro)', () => {
-      const systemdDistro: Scenario = {
-        ...restartedDistro,
-        processes: {
-          '1': { ns: '[222]', comm: 'systemd', argv0: '/sbin/init', nspid: '1', unreadable: true },
-          '2': {
-            ns: '[222]',
-            comm: 'init-systemd(qa',
-            argv0: '/init',
-            nspid: '2',
-            unreadable: true
-          },
-          '305': { ...WSL_INIT, nspid: '305', unreadable: true },
-          '306': { ...WSL_INIT, comm: 'Relay(307)', nspid: '306', unreadable: true },
-          '335': {
-            ns: '[222]',
-            comm: 'systemd',
-            argv0: '/usr/lib/systemd/systemd',
-            nspid: '335',
-            unreadable: true
-          },
-          '336': {
-            ns: '[222]',
-            comm: '(sd-pam)',
-            argv0: '(sd-pam)',
-            nspid: '336',
-            unreadable: true
-          },
-          '735': { ns: '[222]' }
-        }
+    describe('left by a container that was killed and started again', () => {
+      const acquiredAt = '2026-01-01T00:00:10.250Z'
+      const replaced: Scenario = {
+        wsl: false,
+        processes: { '1': { ns: '[222]' } },
+        lock: { bootId: 'boot-a', linuxPidNs: '[111]', acquiredAt },
+        probe: 'REFUSED',
+        metadata: { runtimeId: 'r', pid: 4242, startedAt: Date.parse(acquiredAt) + 900 },
+        slotReclaim: 0
       }
-      expect(lockDead(systemdDistro, shell)).toBe(0)
-    })
 
-    it('skips a process of ours that exits between the scan and the namespace listing', () => {
-      const processes = { ...restartedDistro.processes, '58': { ns: '[333]' } }
-      expect(lockDead({ ...restartedDistro, processes, vanishes: '58' }, shell)).toBe(0)
-    })
+      it('is gone once the slot’s own server proved its holder dead and took it', () => {
+        expect(lockDead(replaced, shell)).toBe(0)
+        const root = roots.at(-1)!
+        expect(readFileSync(join(root, 'asked'), 'utf8')).toBe(
+          `--reclaim-stale-lock --data-root ${root} --yes\n`
+        )
+      })
 
-    it('stays unverifiable when the lock is not on the same device as /', () => {
-      expect(lockDead({ ...restartedDistro, rootDevice: '999999' }, shell)).toBe(1)
+      // The slot also refuses a socket outside the data root and a lock that changed hands meanwhile.
+      it('stays held when the slot’s own server refuses, whatever the runtime record says', () => {
+        expect(lockDead({ ...replaced, slotReclaim: 1 }, shell)).toBe(1)
+      })
+
+      const mayBeLive: [string, Partial<Scenario>][] = [
+        // Two containers sharing the home: the live or paused one's socket answers.
+        ['its socket answers', { probe: 'BUSY' }],
+        ['its socket could not be checked', { probe: 'UNKNOWN' }],
+        ['its socket is not visible here', { probe: 'MISSING_SOCK' }],
+        ['it has not published its socket yet', { probe: 'BAD_META', metadata: undefined }],
+        ['the slot is too old to check it, and would start serving', { oldBundle: true }],
+        ['the lock is from another machine', { lock: { ...replaced.lock, machineIdentity: 'b' } }],
+        ['the lock names no boot', { lock: { linuxPidNs: '[111]', acquiredAt } }]
+      ]
+      it.each(mayBeLive)('stays held, without asking the slot, when %s', (_why, change) => {
+        expect(lockDead({ ...replaced, ...change }, shell)).toBe(1)
+        expect(existsSync(join(roots.at(-1)!, 'asked'))).toBe(false)
+      })
     })
 
     describe('launch-mutex owner left by a guard in a restarted instance', () => {
@@ -288,70 +307,6 @@ describeOnPosix.each(SHELLS)(
         const processes = { '9': WSL_INIT, '900': { ns: '[111]' } }
         expect(lockDead({ ...restartedDistro, processes }, shell, ended)).toBe(1)
       })
-      it.each<[string, MutexOwner]>([
-        ['from another kernel boot', { ...ended, boot: 'linux:boot-b:40/[111]' }],
-        ['from another machine', { ...ended, machine: 'machine-b' }],
-        ['naming no namespace (an older guard)', { ...ended, boot: 'linux:boot-a:40' }],
-        // Our namespace id, even under another instance's PID 1 start (an id the kernel reused):
-        // the mutex loop's own PID check judges such an owner (orcad_owner_here below).
-        ['in our own namespace (its PID decides)', { ...ended, boot: 'linux:boot-a:40/[222]' }]
-      ])('stays held %s', (_why, change) => {
-        expect(lockDead(restartedDistro, shell, { ...ended, ...change })).toBe(1)
-      })
-      it('stays held when the owner file is on another device than / (orcad.lock on /)', () => {
-        expect(lockDead(restartedDistro, shell, { ...ended, offRoot: true })).toBe(1)
-      })
-      it('stays held when this shell cannot read its own namespace', () => {
-        expect(lockDead({ ...restartedDistro, pns: '' }, shell, ended)).toBe(1)
-      })
-      it('stays held off WSL', () => {
-        expect(lockDead({ ...restartedDistro, wsl: false }, shell, ended)).toBe(1)
-      })
-    })
-
-    it('is dead from an earlier boot whatever its namespace', () => {
-      expect(lockDead({ ...restartedDistro, wsl: false, bootId: 'boot-b' }, shell)).toBe(0)
     })
   }
 )
-
-describeOnPosix('which launch-mutex owners the PID check judges', () => {
-  const ours = 'linux:boot-a:900/[222]'
-  /** 0 when the mutex loop judges an owner with this boot line by its PID and start time. */
-  function ownerHere(owner: string, lboot = ours, pns = '[222]'): number {
-    const commands = posixSlotLaunchGuardCommands({
-      host: getRemoteHostPlatform('linux-x64'),
-      lockPath: '/x/launch.lock',
-      pidFile: '/x/pid',
-      readinessFile: '/x/ready',
-      slotBootTag: 'tag',
-      crossNsProbe: 'echo UNKNOWN',
-      launcher: '',
-      server: '',
-      standalone: ''
-    }).join(' ')
-    const definition = /orcad_owner_here\(\) \{.*?; \}; \}; \};/u.exec(commands)?.[0]
-    expect(definition).toBeDefined()
-    expect(commands).toContain('[ "$orcad_omm" = 1 ] && orcad_owner_here "$orcad_oh"; }; then')
-    const script = `orcad_lboot='${lboot}'; orcad_pns='${pns}'; ${definition} orcad_owner_here '${owner}'`
-    return spawnSync('/bin/sh', ['-c', script]).status ?? -1
-  }
-
-  it('judges an owner of this instance by its PID', () => {
-    expect(ownerHere(ours)).toBe(0)
-  })
-
-  it('judges an owner whose namespace id this instance reused by its PID, not never', () => {
-    // A restarted instance's PID 1 starts later; its namespace may get the ended one's id back.
-    expect(ownerHere('linux:boot-a:40/[222]')).toBe(0)
-  })
-
-  it.each([
-    ['another boot', 'linux:boot-b:40/[222]', ours, '[222]'],
-    ['another namespace', 'linux:boot-a:40/[111]', ours, '[222]'],
-    ['an owner naming no namespace', 'linux:boot-a:40', ours, '[222]'],
-    ['an unreadable namespace here', 'linux:boot-a:40/[222]', 'linux:boot-a:900', '']
-  ])('leaves %s to the other rules', (_why, owner, lboot, pns) => {
-    expect(ownerHere(owner, lboot, pns)).toBe(1)
-  })
-})

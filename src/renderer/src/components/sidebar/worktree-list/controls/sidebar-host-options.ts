@@ -44,7 +44,7 @@ import {
   wslHostStatusForDisplay,
   getWslHostRowServerFilesMissingDetail,
   getWslHostRowTurnedOffDetail
-} from '../../host-admission/wsl/wsl-host-row-status'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
 
 export type SidebarHostOption = {
   id: ExecutionHostId

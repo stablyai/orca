@@ -1,11 +1,11 @@
-import { persistedUIValuesEqual } from '../../../shared/collections/persisted-ui-equality'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import {
   cloneWindowChromeUIState,
   mergeWindowChromeUIState,
   parseWindowChromeUIState,
   type WindowChromeUIState
-} from '../../../shared/ui-chrome/window-chrome-ui-state'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+} from '#shared/ui-chrome/window-chrome-ui-state'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { PlannedSecondaryRestoreWindow, SecondaryAppWindowKind } from './window-list-types'
 
 export type WindowListMetadata = {

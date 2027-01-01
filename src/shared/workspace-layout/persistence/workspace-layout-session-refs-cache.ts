@@ -9,13 +9,11 @@ import { workspaceMembership } from './workspace-layout-load-slice'
 import {
   clearLatestDeltaSession,
   consumeLatestDeltaSession,
-  hasPendingSessionPatchDeltaFor,
-  MAX_SESSION_PATCH_DELTA_CHAIN,
   noteSlicedSessionPatch,
   patchDeltaKeysBetween
 } from './workspace-layout-session-patch-lineage'
 
-export { hasPendingSessionPatchDeltaFor, MAX_SESSION_PATCH_DELTA_CHAIN, noteSlicedSessionPatch }
+export { noteSlicedSessionPatch }
 
 export type SessionRefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
 

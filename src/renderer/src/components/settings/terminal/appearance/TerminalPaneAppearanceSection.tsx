@@ -1,11 +1,11 @@
-import { DEFAULT_TERMINAL_INACTIVE_PANE_OPACITY } from '../../../../../../shared/terminal/appearance/terminal-pane-opacity'
+import { DEFAULT_TERMINAL_INACTIVE_PANE_OPACITY } from '#shared/terminal/appearance/terminal-pane-opacity'
 import { NumberField } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { clampNumber, resolvePaneStyleOptions } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type TerminalPaneAppearanceSectionProps = {
   settings: GlobalSettings
@@ -34,9 +34,9 @@ export function TerminalPaneAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.846a7a1204', fallback: 'pane' },
-            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
-            { key: 'auto.components.settings.terminal.search.6c4c85ba43', fallback: 'dimming' }
+            ['auto.components.settings.terminal.search.846a7a1204', 'pane'],
+            ['auto.components.settings.terminal.search.46d99ef4bb', 'opacity'],
+            ['auto.components.settings.terminal.search.6c4c85ba43', 'dimming']
           ],
           t
         )}
@@ -74,9 +74,9 @@ export function TerminalPaneAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.846a7a1204', fallback: 'pane' },
-            { key: 'auto.components.settings.terminal.search.781f49d942', fallback: 'divider' },
-            { key: 'auto.components.settings.terminal.search.f637a7dee9', fallback: 'thickness' }
+            ['auto.components.settings.terminal.search.846a7a1204', 'pane'],
+            ['auto.components.settings.terminal.search.781f49d942', 'divider'],
+            ['auto.components.settings.terminal.search.f637a7dee9', 'thickness']
           ],
           t
         )}

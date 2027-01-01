@@ -1,11 +1,11 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 
 /** Close unanswerable questions on settled Dispatches to clear stale input attention. */
-export function migrateV38(this: OrchestrationDb, current: number): void {
+export function migrateV38(db: Database.Database, current: number): void {
   if (current >= 38) {
     return
   }
-  this.db.exec(
+  db.exec(
     `UPDATE question_threads
         SET status = 'closed', closed_at = datetime('now')
       WHERE status = 'pending'

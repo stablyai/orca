@@ -8,13 +8,16 @@ import {
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { useAppStore } from '@/store/index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import {
   collectActivePluginCustomEditors,
@@ -33,11 +36,17 @@ import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
-import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-editor-shot-cleanup'
+import {
+  planEditorShotCleanup,
+  runEditorShotCleanup,
+  waitForEditorShotRemovals,
+  type EditorShotCleanup
+} from './plugin-view-editor-shot-cleanup'
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
+  openWslHostWorkspace,
   openWorkspaceFile,
   pluginEditorOpened,
   runBuiltInAction
@@ -66,7 +75,10 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
   const shown = useAppStore.getState()
   const pick =
     canShowRightSidebarForView(shown.activeView) && !shown.activeWorktreeId
-      ? pickWorkspaceToShow(selectWorktreesByRepo(shown), selectFolderWorkspaces(shown))
+      ? pickWorkspaceToShow(
+          withWorkspaceActivityStamps(getIndexedAllWorktrees(selectWorktreesByRepo(shown)), shown),
+          selectFolderWorkspaces(shown)
+        )
       : null
   if (pick) {
     // Renderer state only: the hidden window stays hidden, and no terminal is started.
@@ -189,6 +201,7 @@ async function openEditor(
       `This window does not list ${pluginKey}/${editorId} yet.`
     )
   }
+  await waitForEditorShotRemovals()
   if (useAppStore.getState().activeView === 'settings') {
     useAppStore.getState().closeSettingsPage()
   }
@@ -197,6 +210,17 @@ async function openEditor(
   const workspace = await showWorkspaceForFile(paths, request.fallbackFolder)
   if (!workspace) {
     return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_EDITOR_WORKSPACE_MESSAGE)
+  }
+  const cleanup: EditorShotCleanup = {
+    fileId: null,
+    openedByShot: false,
+    scratch: capture?.scratch === true && workspace.addedRepoId !== undefined,
+    worktreeId: workspace.worktreeId,
+    temporaryRepoId: workspace.addedRepoId ?? null,
+    previousWorktreeId
+  }
+  if (capture) {
+    planEditorShotCleanup(capture.captureId, cleanup)
   }
   const openBefore = new Set(useAppStore.getState().openFiles.map((file) => file.id))
   const fileId = await useAppStore.getState().openFile(
@@ -216,12 +240,8 @@ async function openEditor(
   if (!capture) {
     return { requestId, ok: true }
   }
-  planEditorShotCleanup(capture.captureId, {
-    fileId,
-    openedByShot: !openBefore.has(fileId) && !capture.keepOpen,
-    scratchRepoId: capture.scratch ? (workspace.addedRepoId ?? null) : null,
-    previousWorktreeId
-  })
+  cleanup.fileId = fileId
+  cleanup.openedByShot = !openBefore.has(fileId) && !capture.keepOpen
   return captureOpenEditor(requestId, fileId, capture)
 }
 
@@ -244,6 +264,8 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'open-wsl-host-workspace':
+        return openWslHostWorkspace(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
@@ -257,10 +279,6 @@ export async function handlePluginViewRequest(
       }
     }
   } catch (error) {
-    return fail(
-      request.requestId,
-      'renderer_error',
-      error instanceof Error ? error.message : String(error)
-    )
+    return fail(request.requestId, 'renderer_error', errorMessage(error))
   }
 }

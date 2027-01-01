@@ -4,8 +4,8 @@ import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveWindowClaimMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
-import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/project-membership-roots'
+import type { RestoredWindowClaimRecord } from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -23,14 +23,14 @@ import {
   type WindowOwnershipView,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
-import { releaseOwnersByWorkspaceOf } from '../../../shared/window-ownership/window-release-owners'
+} from '#shared/window-ownership/window-claims'
+import { sharedParentWindowKeyOfClaims } from '#shared/window-ownership/window-claim-batch-mutations'
+import { releaseOwnersByWorkspaceOf } from '#shared/window-ownership/window-release-owners'
 import {
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
   type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
@@ -48,9 +48,12 @@ export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
   claimByWorkspace = new Map<WorkspaceIdentity, ClaimItemIdentity>()
+  readonly reservedOwners = new Map<WorkspaceIdentity, string>()
   applied = new Map<WorkspaceIdentity, string>()
   /** Sparse group owners per workspace; empty while no tab window is open. */
   appliedGroups = new Map<WorkspaceIdentity, Map<string, string>>()
+  /** Split workspaces that went to another host whose layout does not list them yet. */
+  readonly awaitingHostLayout = new Set<WorkspaceIdentity>()
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
   parentWindowKeyByWindow = new Map<string, string>()
@@ -71,6 +74,7 @@ export class WindowOwnershipState {
   /** Main's layout of a workspace, for resolving tabs of split workspaces; set by the service. */
   readWorkspace: WorkspaceLayoutReader = () => undefined
 
+  onRestoreRowsApplied?: () => void
   frozenForQuit = false
   quiesceTimeoutLogged = false
 
@@ -135,7 +139,6 @@ export class WindowOwnershipState {
     return false
   }
 
-  hasProjectClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'project')
   hasBotClaims = (): boolean => this.hasClaimKind((claim) => claim.kind === 'bot')
   hasMembershipClaims = (): boolean =>
     this.hasClaimKind(
@@ -248,17 +251,35 @@ export class WindowOwnershipState {
   }
 
   rememberAppliedClaims(
-    next: Map<WorkspaceIdentity, ClaimItemIdentity>,
-    diff: WorkspaceOwnerDiff
+    plan: ReturnType<typeof planWindowMembership>,
+    diff?: WorkspaceOwnerDiff
   ): void {
+    const next = plan.claimByWorkspace
+    for (const ws of plan.resolvedReservations) {
+      if (this.applied.get(ws) === plan.desired.get(ws)) {
+        this.reservedOwners.delete(ws)
+      }
+    }
     // A postponed or failed holder move still belongs to its original claim.
-    for (const { workspace, fromWindowKey } of diff.changes) {
+    for (const { workspace, fromWindowKey } of diff?.changes ?? []) {
       const previous = this.claimByWorkspace.get(workspace)
       if (previous && this.applied.get(workspace) === fromWindowKey) {
         next.set(workspace, previous)
       }
     }
     this.claimByWorkspace = next
+    // A scan can finish before the transfer of its terminal holders commits.
+    if (
+      this.onRestoreRowsApplied &&
+      (!this.hasMembershipClaims() || plan.initialRowsAvailable) &&
+      !diff?.changes.some(
+        ({ workspace }) => this.applied.get(workspace) !== plan.desired.get(workspace)
+      )
+    ) {
+      const applied = this.onRestoreRowsApplied
+      this.onRestoreRowsApplied = undefined
+      applied()
+    }
   }
 
   planMutation(ports: WindowOwnershipPorts, windows: readonly WindowClaims[]) {

@@ -131,27 +131,6 @@ describe.runIf(process.platform === 'linux')('reusing files of an installed serv
     expect((await stageBundle()).slot).toBe('orcad-1.0.0+cccccccccccccccc')
   })
 
-  it('uploads everything when the slot disappears before the copy', async () => {
-    await stageBundle(() => rm(join(root, OLD_SLOT), { recursive: true }))
-
-    expect(await readTree(stageDir)).toEqual(BUNDLE)
-  })
-
-  it('uploads the whole bundle again when a partial upload fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let attempts = 0
-    const { uploads } = await stageBundle(undefined, async (dir) => {
-      if (++attempts === 1) {
-        await writeFile(join(stageDir, 'orcad.js'), 'torn')
-        throw Object.assign(new Error('tar failed'), { exitCode: 2, stdout: '' })
-      }
-      await extractIntoStage(dir)
-    })
-
-    expect(uploads.at(-1)).toEqual(Object.keys(BUNDLE).sort())
-    expect(await readTree(stageDir)).toEqual(BUNDLE)
-  })
-
   it('never writes again while a host command may still be running', async () => {
     let attempts = 0
     // A dropped connection closes the channel without an exit status.

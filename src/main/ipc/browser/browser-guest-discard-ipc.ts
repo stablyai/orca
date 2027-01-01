@@ -10,9 +10,9 @@ import {
   type BrowserGuestIdleDiscardToken,
   type BrowserGuestVisibilityReport,
   type BrowserGuestIdleDiscardRequest
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ipcMain, webContents } from 'electron'
-import { normalizeBrowserGuestSrc } from '../../../shared/browser/extensions/browser-extension-url'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
 import {
   prepareBrowserPageAttach,
   reserveBrowserPageDiscard,
@@ -25,6 +25,10 @@ import {
   getWorkspaceDocPageGuest,
   isWorkspaceDocPageId
 } from '../../browser/document-preview/doc-preview-guest-policy'
+import {
+  canReleaseDocPreview,
+  trackDocPreviewVisibility
+} from '../../browser/document-preview/doc-preview-retention'
 import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
 import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import { isLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
@@ -60,28 +64,28 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
     ) {
       return
     }
-    if (isWorkspaceDocPageId(report.browserPageId)) {
-      const docGuest = getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
-      if (docGuest?.id === report.webContentsId) {
-        setGuestHtmlFullscreenVisibility(docGuest, report.visible)
+    const isDoc = isWorkspaceDocPageId(report.browserPageId)
+    // Host-side drafts never reach the guest's form observer. Keep fullscreen visibility literal.
+    const policy = isDoc && report.documentToolsActive ? { ...report, visible: null } : report
+    const guest = isDoc
+      ? getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
+      : browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
+    if (
+      guest?.id === report.webContentsId &&
+      scheduler.report(policy, event.sender.id, (request) => {
+        // A cached frame veto can refuse the request in the renderer before reservation.
+        const current = browserManager.getAuthorizedGuest(request.browserPageId, event.sender.id)
+        if (current?.id === request.webContentsId) {
+          noteBrowserGuestIdleDiscard(current)
+        }
+        event.sender.send('browser:guest-idle-discard-due', request)
+      })
+    ) {
+      if (isDoc) {
+        trackDocPreviewVisibility(guest, policy.visible)
       }
-      return
-    }
-    const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
-    if (guest?.id === report.webContentsId) {
-      if (
-        scheduler.report(report, event.sender.id, (request) => {
-          // A cached frame veto can refuse the request in the renderer before reservation.
-          const current = browserManager.getAuthorizedGuest(request.browserPageId, event.sender.id)
-          if (current?.id === request.webContentsId) {
-            noteBrowserGuestIdleDiscard(current)
-          }
-          event.sender.send('browser:guest-idle-discard-due', request)
-        })
-      ) {
-        setBrowserGuestSemanticVisibility(guest, report.visible)
-        setGuestHtmlFullscreenVisibility(guest, report.visible)
-      }
+      setBrowserGuestSemanticVisibility(guest, report.visible)
+      setGuestHtmlFullscreenVisibility(guest, report.visible)
     }
   })
   ipcMain.removeAllListeners('browser:refuseGuestIdleDiscard')
@@ -192,6 +196,15 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
           return false
         }
         const { browserPageId, policyToken, webContentsId } = args
+        if (isWorkspaceDocPageId(browserPageId)) {
+          // The document's pane owns its guest. It unmounts only after the fresh frame challenge.
+          committed =
+            policyToken?.rendererId === event.sender.id &&
+            (await canReleaseDocPreview(guest)) &&
+            getWorkspaceDocPageGuest(browserPageId, event.sender.id) === guest &&
+            scheduler.admit(browserPageId, webContentsId, policyToken)
+          return committed
+        }
         const admitIdle = (): boolean => {
           const protection = readBrowserGuestDiscardAdmission(guest, true)
           noteBrowserGuestIdleDiscard(guest, protection)
@@ -266,17 +279,22 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
   )
   registrar.handle(
     'browser:wakeClientPage',
-    (event, args: { browserPageId?: unknown; pageHostGeneration?: unknown }) => {
+    (
+      event,
+      args: { browserPageId?: unknown; pageHostGeneration?: unknown; freedOnly?: unknown }
+    ) => {
       const gen = args?.pageHostGeneration
+      const freedOnly = args?.freedOnly
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         typeof args?.browserPageId !== 'string' ||
-        (gen !== undefined && (typeof gen !== 'number' || !Number.isSafeInteger(gen) || gen < 1))
+        (gen !== undefined && (typeof gen !== 'number' || !Number.isSafeInteger(gen) || gen < 1)) ||
+        (freedOnly !== undefined && typeof freedOnly !== 'boolean')
       ) {
         return false
       }
       ensureBrowserClientPageRendererAttached(event.sender)
-      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen)
+      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen, freedOnly === true)
     }
   )
   registrar.handle(

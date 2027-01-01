@@ -2,7 +2,7 @@ import {
   toVisibleTabType,
   type Tab,
   type TabGroup
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '../../../../store/types'
 import { reconcileTabOrder } from './reconcile-tab-order'
@@ -11,6 +11,7 @@ export type VisibleTabRef = {
   type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator'
   id: string
   tabId?: string
+  isPinned?: boolean
 }
 
 export type ActiveTabNavOrderIds = {
@@ -110,6 +111,9 @@ export function getGroupVisibleTabOrder(
     const ref = toRef(tab)
     if (!ref) {
       continue
+    }
+    if (tab.isPinned) {
+      ref.isPinned = true
     }
     const existing = refByVisibleId.get(visibleId)
     if (existing) {

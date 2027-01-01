@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { noteRepositoryRateLimitSpend } from '../api/rate-limit'
@@ -19,6 +19,8 @@ const COMMENTS_PAGE = (after: string) => `comments(first: 100${after}) {
           createdAt
           url
           viewerDidAuthor
+          isMinimized
+          minimizedReason
           author {
             login
             avatarUrl(size: 48)
@@ -111,6 +113,8 @@ type GraphQLIssueDetailsResponse = {
             createdAt?: string | null
             url?: string | null
             viewerDidAuthor?: boolean | null
+            isMinimized?: boolean | null
+            minimizedReason?: string | null
             author?: {
               login?: string | null
               avatarUrl?: string | null

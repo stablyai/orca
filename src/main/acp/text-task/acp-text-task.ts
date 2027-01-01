@@ -1,11 +1,12 @@
-import { conversationNameTaskPrompt } from '../../../shared/source-control/ai/generation/conversation-name-generation'
+import { conversationNameTaskPrompt } from '#shared/source-control/ai/generation/conversation-name-generation'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
+import { createPausableDeadline } from '../../provider-process/provider-child'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
 import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
@@ -85,11 +86,9 @@ export class AcpTextTasks {
         ? input.prompt
         : conversationNameTaskPrompt(input.prompt)
     const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
-    const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
-    const deadline = new AbortController()
-    const timer = setTimeout(
-      () => deadline.abort(new Error('Chat naming timed out')),
-      SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+    const deadline = createPausableDeadline(
+      SOURCE_CONTROL_GENERATION_TIMEOUT_MS,
+      () => new Error('Chat naming timed out')
     )
     const signal = AbortSignal.any([parent, deadline.signal])
     const stale = Symbol('stale naming task')
@@ -181,7 +180,9 @@ export class AcpTextTasks {
           : Promise.resolve().then(() => (checkCurrent(), spawn(this.deps.connect))),
         signal
       )
+      deadline.hold(server)
       let output = ''
+      let failureNoticed = false
       unsubscribe = server.subscribe((event) => {
         const params = event.kind === 'known' ? event.notification : event.raw
         notification('session/update', params)
@@ -191,17 +192,12 @@ export class AcpTextTasks {
         if (isAcpToolWork(params.update)) {
           failed.abort(new Error('The naming agent attempted tool work'))
         }
-        if (
-          event.kind === 'known' &&
-          event.notification.update.sessionUpdate === 'agent_message_chunk' &&
-          event.notification.update.content.type === 'text'
-        ) {
-          const text = event.notification.update.content.text
-          if (output.length + text.length > 128_000) {
-            failed.abort(new Error('Chat name output exceeded its limit'))
-          } else {
-            output += text
-          }
+        const reply = policy.acpTextTaskReply(spec.dialect, event)
+        failureNoticed ||= reply.failureNotice
+        if (output.length + reply.text.length > 128_000) {
+          failed.abort(new Error('Chat name output exceeded its limit'))
+        } else {
+          output += reply.text
         }
       })
       const initialized = await waitForPromiseWithSignal(server.initialize(), taskSignal)
@@ -232,7 +228,8 @@ export class AcpTextTasks {
           prompt: namingPrompt,
           sessionId,
           signal: taskSignal,
-          timeoutMs: Math.max(1, deadlineAt - Date.now())
+          timeoutMs: deadline.remainingMs(),
+          onChild: (child) => deadline.hold(child)
         })
       }
       starting = true
@@ -279,7 +276,10 @@ export class AcpTextTasks {
         taskSignal
       )
       taskSignal.throwIfAborted()
-      if (['cancelled', 'error', 'rate_limit'].includes(response.stopReason)) {
+      if (
+        ['cancelled', 'error', 'rate_limit'].includes(response.stopReason) ||
+        (failureNoticed && !output.trim())
+      ) {
         throw new Error('The naming agent did not complete its reply')
       }
       completed = true
@@ -290,9 +290,8 @@ export class AcpTextTasks {
       }
       throw error
     } finally {
-      clearTimeout(timer)
+      deadline.dispose()
       unsubscribe()
-      deadline.abort()
       await policy.closeAcpTextTaskConnection({
         connection,
         sessionId,

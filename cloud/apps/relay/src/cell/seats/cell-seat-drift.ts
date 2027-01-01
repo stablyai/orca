@@ -1,9 +1,9 @@
 import type { CellSeat } from './cell-seat-log.js'
 
 // How often the cell checks its seat log against its live sessions, on a director's feed poll.
-export const CELL_SEAT_DRIFT_SWEEP_MS = 30_000
+const CELL_SEAT_DRIFT_SWEEP_MS = 30_000
 
-export type SeatBackingSession = {
+type SeatBackingSession = {
   state: string
   socket: unknown
   assignmentEpoch: number
@@ -18,11 +18,21 @@ export function unbackedSeatReason(
   seat: Pick<CellSeat, 'epoch' | 'generation'>,
   session: SeatBackingSession | null
 ): UnbackedSeatReason | null {
-  if (!session) return 'no-session'
-  if (session.state === 'closed') return 'closed'
-  if (!session.socket) return 'no-socket'
-  if (session.assignmentEpoch !== seat.epoch) return 'epoch'
-  if (session.generation !== seat.generation) return 'generation'
+  if (!session) {
+    return 'no-session'
+  }
+  if (session.state === 'closed') {
+    return 'closed'
+  }
+  if (!session.socket) {
+    return 'no-socket'
+  }
+  if (session.assignmentEpoch !== seat.epoch) {
+    return 'epoch'
+  }
+  if (session.generation !== seat.generation) {
+    return 'generation'
+  }
   return null
 }
 
@@ -33,7 +43,9 @@ export class SeatDriftConfirmation {
   private sweptAt = Number.NEGATIVE_INFINITY
 
   due(now: number): boolean {
-    if (now - this.sweptAt < CELL_SEAT_DRIFT_SWEEP_MS) return false
+    if (now - this.sweptAt < CELL_SEAT_DRIFT_SWEEP_MS) {
+      return false
+    }
     this.sweptAt = now
     return true
   }

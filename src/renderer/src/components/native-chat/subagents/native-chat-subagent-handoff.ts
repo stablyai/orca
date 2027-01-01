@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { pairNativeChatToolResults } from '../../../../../shared/native-chat/tools/native-chat-tool-pairing'
+import { subagentHandBackReport } from '../../../../../shared/native-chat/transcript/subagents/subagent-hand-back-report'
 
 export type NativeChatSubagentHandoff = {
   prompt: string | null
@@ -38,19 +39,6 @@ function spawnRunOf(
     }
   }
   return undefined
-}
-
-/** Claude frames the report it hands back: a column-zero `[Subagent hand-back]` line, then every report line indented two spaces. */
-function handBackReport(output: string): string {
-  const lines = output.split('\n')
-  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
-  return frame === -1
-    ? output.trim()
-    : lines
-        .slice(frame + 1)
-        .map((line) => line.replace(/^ {2}/, ''))
-        .join('\n')
-        .trim()
 }
 
 function promptOf(input: unknown): string | null {
@@ -115,7 +103,7 @@ export function nativeChatSubagentHandoff({
         }
         if (run !== undefined && block.callId === run) {
           const result = pairNativeChatToolResults(message.blocks).resultByCall.get(block)
-          const text = (result && handBackReport(result.output)) || null
+          const text = (result && subagentHandBackReport(result.output)) || null
           return {
             prompt:
               assignmentOf(block.input) ??

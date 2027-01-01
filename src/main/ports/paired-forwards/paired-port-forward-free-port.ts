@@ -1,4 +1,4 @@
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 import { addForwardOnFreeLocalPort } from '../../ssh/port-forwarding/forward-local-port-choice'
 import type { ForwardMapping } from '../../ssh/port-forwarding/saved-port-forward-list'
@@ -27,6 +27,8 @@ export function addPairedForwardOnFirstFreePort(
       ),
     remove: (id) => manager.removeForwardAndWait(id),
     holdsIpv6Loopback: holdsIpv6Loopback(process.platform),
-    reservedLocalPorts: reserved
+    // A forward that asked for any port keeps off the server's number, which local simulators start on.
+    reservedLocalPorts:
+      preferred.localPort === 0 ? new Set([...reserved, preferred.remotePort]) : reserved
   })
 }

@@ -83,6 +83,15 @@ export function fixture() {
       .run(msgId, Number(att.lastInsertRowid))
     return msgId
   }
+  function addPhoto(caption: string | Buffer, fromMe: number, at: number, mime = 'image/png') {
+    const id = add(caption, fromMe, at)
+    const file = writer.prepare('INSERT INTO attachment(mime_type) VALUES(?)').run(mime)
+    writer
+      .prepare('INSERT INTO message_attachment_join VALUES(?,?)')
+      .run(id, Number(file.lastInsertRowid))
+    writer.prepare('UPDATE message SET cache_has_attachments=1 WHERE ROWID=?').run(id)
+    return id
+  }
   add('history')
   const state = openIMessageState(dir)
   const reader: Reader = { path, target, state, connection: connect(state, path, target, start) }
@@ -95,7 +104,7 @@ export function fixture() {
     writer.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  return { reader, writer, add, addAttachment, restart }
+  return { reader, writer, add, addAttachment, addPhoto, restart }
 }
 
 export function rich(text: string) {

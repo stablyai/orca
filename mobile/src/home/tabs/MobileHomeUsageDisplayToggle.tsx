@@ -9,7 +9,7 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
-import type { UsagePercentageDisplay } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 export function MobileHomeUsageDisplayToggle({ first }: { first: boolean }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)

@@ -8,8 +8,8 @@ import {
   whenBrowserFrameDisplayable
 } from './browser-frame-layer-paint'
 
-type QueuedFrame = { frame: BrowserScreencastFrame; cacheKey: string }
-type ShownBrowserFrame = QueuedFrame & { uri: string }
+type QueuedFrame = { frame: BrowserScreencastFrame; cacheKey: string; ack: (seq: number) => void }
+type ShownBrowserFrame = Pick<QueuedFrame, 'frame' | 'cacheKey'> & { uri: string }
 
 /** What a layer's Image holds natively, and whether that source has answered yet. */
 type LayerState = { uri: string | null; status: 'loading' | 'ready' | 'failed' }
@@ -93,7 +93,9 @@ export function createBrowserFramePacer(deps: BrowserFramePacerDeps) {
     drain()
   }
 
-  function show({ frame, cacheKey }: QueuedFrame): void {
+  function show({ frame, cacheKey, ack }: QueuedFrame): void {
+    // Give credit when the decoder has room, including for any superseded frames.
+    ack(frame.seq)
     const shown = { frame, cacheKey, uri: createBrowserFrameDataUri(frame) }
     if (mountedUri === null) {
       mountedUri = shown.uri
@@ -112,7 +114,6 @@ export function createBrowserFramePacer(deps: BrowserFramePacerDeps) {
       // Why: an unchanged source reloads nothing, so it flips now (caret blink).
       flip(hidden, shown)
     }
-    // A frame that already failed to decode is skipped rather than retried.
   }
 
   // Why: never cut a decode short; re-pointing an Android layer mid-decode stalls flips under load.
@@ -126,9 +127,9 @@ export function createBrowserFramePacer(deps: BrowserFramePacerDeps) {
     show(next)
   }
 
-  // Why: static UI changes can be the last frame Chromium emits, so the newest is held, not dropped.
-  function push(frame: BrowserScreencastFrame, cacheKey: string): void {
-    queued = { frame, cacheKey }
+  // Static UI changes can be the last frame Chromium emits, so keep the newest.
+  function push(frame: BrowserScreencastFrame, cacheKey: string, ack: (seq: number) => void): void {
+    queued = { frame, cacheKey, ack }
     drain()
   }
 

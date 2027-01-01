@@ -6,7 +6,7 @@ import {
   antigravitySummariesDbPath,
   readBoundedAntigravityIndex
 } from './session-scanner-antigravity-metadata'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   openTranscriptReadStream,
   wslGatedStat
@@ -15,8 +15,8 @@ import {
   NodeFileNotRegularError,
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../../../shared/file-content/node-bounded-file-reader'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/file-content/node-bounded-file-reader'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { parseJsonObject } from '../../parsing/session-json-object'
@@ -26,7 +26,7 @@ import {
   indexAntigravityHistory,
   type AntigravityHistoryIndex
 } from './antigravity-history-prompt'
-import { antigravitySessionOrigin } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { antigravitySessionOrigin } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   antigravityAcpSessionMetadataPath,
   isAntigravitySessionSlotTranscriptPath
@@ -96,7 +96,7 @@ export type AntigravityWorkspaceIndexCache = {
   set(historyPath: string, fingerprint: string, index: AntigravityWorkspaceIndex): void
 }
 
-export type AntigravityWorkspaceResolverOptions = {
+type AntigravityWorkspaceResolverOptions = {
   fingerprintMetadata?: (historyPath: string) => Promise<string | null>
   indexCache?: AntigravityWorkspaceIndexCache
   /** Optional scan-local retention cap; callers that enable it should group candidates by root. */
@@ -111,12 +111,12 @@ export type AntigravityWorkspaceResolverOptions = {
   slotJournalCwd?: (historyPath: string, sessionId: string) => string | null
 }
 
-export type AntigravityWorkspaceTarget = Pick<
+type AntigravityWorkspaceTarget = Pick<
   AiVaultSession,
   'agent' | 'cwd' | 'filePath' | 'sessionId' | 'antigravityOpeningPrompt'
 >
 
-export type AntigravityWorkspaceEnrichOptions = {
+type AntigravityWorkspaceEnrichOptions = {
   /** Allow legacy transcript opening-prompt reads strictly for unparsed backfill stubs. */
   allowOpeningPromptRead?: boolean
 }
@@ -130,7 +130,7 @@ export type AntigravityWorkspaceResolver = {
   metadataTitle?: (historyPath: string, sessionId: string) => Promise<string | null>
 }
 
-export type AntigravitySummaryWorkspaceLookup = (
+type AntigravitySummaryWorkspaceLookup = (
   dbPath: string,
   sessionId: string,
   alreadyResolved: {

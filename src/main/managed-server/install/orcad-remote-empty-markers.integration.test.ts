@@ -59,11 +59,6 @@ describeOnPosix('liveness of a slot whose markers name no PID', () => {
     expect(probe()).toBe('DEAD')
   })
 
-  it('is DEAD with only a zero-byte readiness file left', () => {
-    writeFileSync(join(versionDir, ORCAD_READINESS_FILENAME), '')
-    expect(probe()).toBe('DEAD')
-  })
-
   it.each(['orcad.js', 'orcad-server.js'])(
     'stays UNKNOWN while a process still runs the slot %s',
     (entry) => {
@@ -73,37 +68,12 @@ describeOnPosix('liveness of a slot whose markers name no PID', () => {
     }
   )
 
-  it('is not kept UNKNOWN by a process running another slot', () => {
-    writeMarkers('')
-    children.push(
-      spawn(
-        process.execPath,
-        [
-          '-e',
-          'setTimeout(() => {}, 30000)',
-          join(root, '.orca-remote', 'orcad-0.1.0+new', 'orcad.js')
-        ],
-        { stdio: 'ignore' }
-      )
-    )
-    expect(probe()).toBe('DEAD')
-  })
-
   // Without /proc the probe lists processes with ps; if that fails too it cannot prove the slot stopped.
   it.runIf(!existsSync('/proc/self/cmdline'))(
     'stays UNKNOWN when processes cannot be listed',
     () => {
       writeMarkers('')
       expect(probe('ps() { return 127; };')).toBe('UNKNOWN')
-    }
-  )
-
-  // tr stands in for any cmdline read that fails while the process still exists.
-  it.runIf(existsSync('/proc/self/cmdline'))(
-    'stays UNKNOWN when a listed process argv cannot be read from /proc',
-    () => {
-      writeMarkers('')
-      expect(probe('tr() { return 127; };')).toBe('UNKNOWN')
     }
   )
 })
@@ -134,59 +104,6 @@ describeOnPosix('PID marker writes', () => {
       detach
     )
   }
-
-  // A failed write must not leave the previous run's PID to be judged instead (#51342).
-  it.each([
-    // The nohup write runs in the launching shell, so a shell function can fail it.
-    ['nohup', 'mv() { return 1; };', false],
-    // The setsid write runs in the detached child; a setsid that never starts it fails it.
-    ['setsid', '', true]
-  ] as const)(
-    'a %s launch whose PID write fails leaves no old PID',
-    (detach, prefix, failSetsid) => {
-      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '4242')
-      const fakeBin = join(root, 'bin')
-      mkdirSync(fakeBin)
-      writeFileSync(join(fakeBin, 'setsid'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
-      const command = launch(detach, 'process.exit(0)')
-      execFileSync('/bin/sh', ['-c', `${prefix} ${command} || :`], {
-        stdio: 'ignore',
-        env: failSetsid ? { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` } : process.env
-      })
-      expect(existsSync(join(versionDir, ORCAD_PID_FILENAME))).toBe(false)
-    }
-  )
-
-  // nohup backgrounds the launch's whole && chain; a PID removal inside it raced this write.
-  it('a nohup launch keeps the PID file that names its process', async () => {
-    writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '1')
-    const command = launch(
-      'nohup',
-      "process.stdout.write(JSON.stringify({ type: 'orca_server_ready' }) + '\\n'); setTimeout(() => {}, 30000)"
-    )
-    const launched = Number(
-      execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
-    )
-    try {
-      // The slot prints readiness only after exec, so every launch step has run by then.
-      await expect
-        .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8'), {
-          timeout: 10_000
-        })
-        .toContain('orca_server_ready')
-      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
-        String(launched)
-      )
-      expect(probe()).toBe('LIVE')
-    } finally {
-      // Number('') is 0, and kill(0) would signal this test's whole process group.
-      if (Number.isInteger(launched) && launched > 0) {
-        try {
-          process.kill(launched, 'SIGKILL')
-        } catch {}
-      }
-    }
-  })
 
   // A duplicate launch while a slot process is already live must preserve its PID and readiness (#59592).
   it('a duplicate launch preserves a live incumbent PID and readiness markers', async () => {

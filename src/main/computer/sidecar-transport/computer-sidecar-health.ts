@@ -2,8 +2,8 @@ import type { ChildProcess } from 'node:child_process'
 import {
   recordBunAotFallback,
   startBunAotHelperHealthProbe
-} from '../../runtime/bun-aot-runtime-health'
-import type { HelperExit } from '../../runtime/bun-aot-helper-session-health'
+} from '../../bun-runtime/bun-aot-runtime-health'
+import type { HelperExit } from '../../bun-runtime/bun-aot-helper-session-health'
 import { RuntimeClientError } from '../runtime-client-error'
 
 export type ComputerSidecarHealth = {

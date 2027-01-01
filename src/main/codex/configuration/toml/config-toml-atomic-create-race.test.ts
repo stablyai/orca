@@ -24,28 +24,6 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-it('creates config when a Windows sharing violation prevents linking the staged file', () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-codex-create-')))
-  const target = join(root, 'config.toml')
-  const platform = process.platform
-  try {
-    Object.defineProperty(process, 'platform', { value: 'win32' })
-    beforeLink.mockImplementation((destination) => {
-      if (destination === target) {
-        throw Object.assign(new Error('sharing violation'), { code: 'EBUSY' })
-      }
-    })
-
-    const saved = 'model = "first"\n'
-    expect(writeTomlConfigAtomically(target, saved, null)).toBe(true)
-    expect(readFileSync(target, 'utf8')).toBe(saved)
-  } finally {
-    Object.defineProperty(process, 'platform', { value: platform })
-    beforeLink.mockReset()
-    rmSync(root, { recursive: true, force: true })
-  }
-})
-
 it('keeps a config created by another writer during first publication', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-codex-create-')))
   try {

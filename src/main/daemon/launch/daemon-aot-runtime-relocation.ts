@@ -3,17 +3,18 @@ import { createReadStream } from 'node:fs'
 import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
+  resolveDaemonJitRuntimePath,
   resolveDesktopBunAotRuntimePath,
   resolveStagedHelperBunAotRuntimePath
-} from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { resolveOrcaInternalChildName } from '../../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { resolveOrcaInternalChildName } from '#shared/runtime/orcad-internal-child'
 import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-relocation'
 
 let cachedBundledHash: { path: string; size: number; mtimeMs: number; sha256: string } | null = null
 
-export function isPathInsideDirCaseInsensitive(rootDir: string, candidatePath: string): boolean {
+function isPathInsideDirCaseInsensitive(rootDir: string, candidatePath: string): boolean {
   const rel = relative(resolve(rootDir).toLowerCase(), resolve(candidatePath).toLowerCase())
   return (
     rel === '' ||
@@ -63,8 +64,26 @@ async function resolveBundledSourceSha256(
   return sha256
 }
 
+/** Makes the heap collect sooner; the daemon entry removes it before any terminal starts. */
+export const MAC_BUN_DAEMON_MEMORY_ENV = { BUN_OPTIONS: '--smol' } as const
+
+/** The daemon-only runtime holds only `daemon-entry`, so the provider relay never uses it. */
+export function resolveTerminalDaemonJitRuntimePath(forkEntryPath: string): string | null {
+  // Packaged Macs run it only as a checked copy under launchd; this fork is their last resort.
+  if (process.platform === 'darwin' && getAppEnvironment().isPackaged()) {
+    return null
+  }
+  return resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
+    ? resolveDaemonJitRuntimePath()
+    : null
+}
+
 /** The provider relay shares this launcher; off macOS only the terminal daemon has its own switch. */
 export function resolveDaemonBunAotRuntimePath(forkEntryPath: string): string | null {
+  const jitRuntime = resolveTerminalDaemonJitRuntimePath(forkEntryPath)
+  if (jitRuntime) {
+    return jitRuntime
+  }
   if (process.platform === 'darwin') {
     return resolveStagedHelperBunAotRuntimePath('macos-daemon')
   }

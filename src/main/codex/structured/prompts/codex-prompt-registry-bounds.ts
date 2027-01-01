@@ -3,14 +3,15 @@ import {
   digestPayload
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
-import { AGENT_SESSION_ID_MAX_LENGTH } from '../../../../shared/agent-session/agent-session-wire'
+import { readRecord } from '../../app-server/codex-item-field-readers'
+import { AGENT_SESSION_ID_MAX_LENGTH } from '#shared/agent-session/agent-session-wire'
 
-export const CODEX_JOURNAL_PROMPT_ID_COMPONENT_MAX_BYTES = 256
-export const CODEX_JOURNAL_PROMPT_OPTION_ID_MAX_BYTES = 1024
-export const CODEX_PROMPT_MAX_QUESTIONS = 64
-export const CODEX_PROMPT_MAX_QUESTION_BYTES = 32 * 1024
-export const CODEX_PROMPT_MAX_OPTIONS = 256
-export const CODEX_PROMPT_MAX_OPTION_BYTES = 64 * 1024
+const CODEX_JOURNAL_PROMPT_ID_COMPONENT_MAX_BYTES = 256
+const CODEX_JOURNAL_PROMPT_OPTION_ID_MAX_BYTES = 1024
+const CODEX_PROMPT_MAX_QUESTIONS = 64
+const CODEX_PROMPT_MAX_QUESTION_BYTES = 32 * 1024
+const CODEX_PROMPT_MAX_OPTIONS = 256
+const CODEX_PROMPT_MAX_OPTION_BYTES = 64 * 1024
 export const CODEX_PROMPT_MAX_ANSWER_BYTES = 64 * 1024
 export const MAX_CODEX_PROMPT_REGISTRY_ENTRIES = 128
 export const MAX_CODEX_PROMPT_JOURNAL_BINDINGS = 256
@@ -50,6 +51,10 @@ export function codexPromptRegistryEntryBytes(prompt: CodexPromptRegistryEntryBo
     bytes += Buffer.byteLength(decision, 'utf8')
   }
   return bytes + (prompt.formBytes ?? 0)
+}
+
+export function codexPromptFormBytes(params: unknown): number {
+  return Buffer.byteLength(JSON.stringify(readRecord(params).requestedSchema), 'utf8')
 }
 
 /** Stable per-app-server elicitation fence when running over a kept daemon relay. */

@@ -1,7 +1,7 @@
 import type { DnrRequestAction } from '../matching/ruleset-matcher'
 
 /** getMatchedRules' MatchedRuleInfo. */
-export type DnrMatchedRuleInfo = {
+type DnrMatchedRuleInfo = {
   rule: { ruleId: number; rulesetId: string }
   tabId: number
   timeStamp: number
@@ -10,7 +10,7 @@ export type DnrMatchedRuleInfo = {
 type TabRecord = { actionCount: number; rules: DnrMatchedRuleInfo[] }
 type NavigationMatch = { action: DnrRequestAction; timeStamp: number; keepsRules: boolean }
 
-export type DnrMatchedRulesPolicy = {
+type DnrMatchedRulesPolicy = {
   /** Only extensions that can read matches (feedback or activeTab) keep them. */
   keepsRules: (extensionId: string) => boolean
   displaysActionCount: (extensionId: string) => boolean

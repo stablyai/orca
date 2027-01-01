@@ -2,21 +2,18 @@ import {
   createPairedE2EEClientHandshake,
   PairedE2EEDowngradeError,
   type PairedE2EEFraming
-} from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel,
   type PairedE2EEClientCredential
-} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+} from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { inflateMobileCompressedFrame } from '../encryption/compressed-frame-inflate'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
-import {
-  websocketPayloadToUint8,
-  websocketPayloadToUint8SyncOrAsync
-} from '../encryption/websocket-payload-bytes'
+import { websocketPayloadToUint8SyncOrAsync } from '../encryption/websocket-payload-bytes'
 
-export type DirectSocketFramingEvents = {
+type DirectSocketFramingEvents = {
   onReadyAccepted: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void
@@ -175,28 +172,89 @@ function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[
     }
   }
 
-  const handleInbound = async (raw: unknown): Promise<void> => {
+  const processInbound = (raw: unknown): void | Promise<void> => {
+    if (disposed) {
+      return
+    }
     if (typeof raw === 'string') {
       if (!authenticated) {
         handleHandshake(raw)
         return
       }
-      const plaintext = keyed && !disposed ? handshake.channel.openText(raw) : null
+      const plaintext = keyed ? handshake.channel.openText(raw) : null
       if (plaintext !== null) {
         events.onText(plaintext)
       }
       return
     }
-    if (!authenticated) {
+    if (!authenticated || !keyed) {
       return
     }
-    const bytes = await websocketPayloadToUint8(raw)
-    if (disposed || !bytes || !keyed) {
+    const decoded = websocketPayloadToUint8SyncOrAsync(raw)
+    if (decoded === null || decoded instanceof Uint8Array) {
+      const plaintext = decoded ? handshake.channel.openBinary(decoded) : null
+      if (plaintext) {
+        events.onBinary(plaintext)
+      }
       return
     }
-    const plaintext = handshake.channel.openBinary(bytes)
-    if (plaintext) {
-      events.onBinary(plaintext)
+    return decoded.then((bytes) => {
+      if (disposed || !bytes || !keyed) {
+        return
+      }
+      const plaintext = handshake.channel.openBinary(bytes)
+      if (plaintext) {
+        events.onBinary(plaintext)
+      }
+    })
+  }
+
+  // Keep binary and text frames FIFO when binary decoding is async (Blob) without delaying sync frames.
+  let pendingQueue: unknown[] | null = null
+
+  const drainQueue = (pending: Promise<void>): void => {
+    void pending
+      .catch((error: unknown) => {
+        if (!disposed) {
+          events.onProtocolError(error instanceof Error ? error : new Error(String(error)))
+        }
+      })
+      .finally(() => {
+        if (disposed || !pendingQueue) {
+          pendingQueue = null
+          return
+        }
+        while (pendingQueue.length > 0 && !disposed) {
+          const next = pendingQueue.shift()
+          let nextPending: void | Promise<void>
+          try {
+            nextPending = processInbound(next)
+          } catch (error) {
+            pendingQueue = null
+            events.onProtocolError(error instanceof Error ? error : new Error(String(error)))
+            return
+          }
+          if (nextPending) {
+            drainQueue(nextPending)
+            return
+          }
+        }
+        pendingQueue = null
+      })
+  }
+
+  const handleInbound = (raw: unknown): void => {
+    if (disposed) {
+      return
+    }
+    if (pendingQueue) {
+      pendingQueue.push(raw)
+      return
+    }
+    const pending = processInbound(raw)
+    if (pending) {
+      pendingQueue = []
+      drainQueue(pending)
     }
   }
 
@@ -206,10 +264,11 @@ function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[
       args.emitLog('info', 'Sent e2ee_hello', 'Awaiting server e2ee_ready')
       keyed = true
     },
-    handleInbound: (raw: unknown) => void handleInbound(raw),
+    handleInbound,
     sendText,
     dispose: () => {
       disposed = true
+      pendingQueue = null
     }
   }
 }

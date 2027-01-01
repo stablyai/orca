@@ -1,13 +1,13 @@
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
-} from '../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+} from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { Session } from '../sessions/session'
 import {
   IdlePtyTeardownRefusal,
   type PosixIdlePtyGuard
 } from '../../pty/process-retirement/idle-pty-teardown-refusal'
-import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import type { ClaimedAgentPtyOwnerRegistry } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 
 type FencedTermination =
   | { accepted: false; result: PtyFencedTerminationOutcome }

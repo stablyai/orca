@@ -1,24 +1,22 @@
-import type { KeyboardEvent, RefObject } from 'react'
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
+import { useEffect, useId, useMemo, useRef } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../../ui/button'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  rankSettingsSearchResults,
-  SETTINGS_SEARCH_RESULT_LIMIT,
-  type SettingsSearchResult
-} from './settings-search-results'
+import type { SettingsSearchResult } from './settings-search-results'
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
+import { useSettingsSidebarSearch } from './use-settings-sidebar-search'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
-import { SettingsSidebarFooter } from './SettingsSidebarFooter'
+import { SettingsSidebarAccountRow } from './SettingsSidebarAccountRow'
+import { SettingsSidebarProjectsHeading } from './SettingsSidebarProjectsHeading'
+import { SettingsSidebarSetupGuideRow } from './SettingsSidebarSetupGuideRow'
 import {
   SettingsProjectGroupNav,
   useSettingsProjectGroupCollapse,
@@ -26,15 +24,12 @@ import {
 } from './SettingsProjectGroupNav'
 import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
-import { appStoreActions } from '@/store/actions'
 import {
   SettingsSidebarPageItem,
   SettingsSidebarPageGroups,
   type SettingsSidebarPage,
   type SettingsSidebarPageGroup
 } from './SettingsSidebarPageNav'
-
-export type { SettingsSidebarPage, SettingsSidebarPageGroup } from './SettingsSidebarPageNav'
 
 type SettingsSidebarProps = {
   activeSectionId: string
@@ -79,33 +74,8 @@ export function SettingsSidebar({
   onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStoreKey('settingsSearchInputQuery')
-  const setSearchQuery = appStoreActions.setSettingsSearchQuery
   const navScrollRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
-  // Ranking follows the deferred query so a large catalog never blocks typing.
-  const deferredSearchQuery = useDeferredValue(searchQuery)
-  const rankedResults = useMemo(
-    () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
-    [searchCandidates, deferredSearchQuery]
-  )
-  const searchResults = useMemo(
-    () => rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT),
-    [rankedResults]
-  )
-  const hiddenResultCount = rankedResults.length - searchResults.length
-  const isSearching = searchQuery.trim() !== ''
-  const searchPending = deferredSearchQuery !== searchQuery
-  // The first result is highlighted until the user moves or picks, so Enter opens it.
-  const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
-  const indexOfSelection = (results: readonly SettingsSearchResult[]): number =>
-    Math.max(
-      0,
-      results.findIndex((result) => result.key === selectedResultKey)
-    )
-  const selectedResultIndex = indexOfSelection(searchResults)
-  const selectedResult =
-    isSearching && !searchPending ? searchResults[selectedResultIndex] : undefined
   const repoSectionById = useMemo(
     () => new Map(repoSections.map((section) => [section.id, section] as const)),
     [repoSections]
@@ -132,50 +102,13 @@ export function SettingsSidebar({
   )
   const getOptionId = (index: number): string => `${listboxId}-option-${index}`
 
-  const pickResult = (result: SettingsSearchResult): void => {
-    setSelectedResultKey(result.key)
+  const search = useSettingsSidebarSearch(searchCandidates, (result) => {
     revealSection(result.section.id)
     onOpenSearchResult(result)
-  }
-  const changeSearchQuery = (query: string): void => {
-    setSearchQuery(query)
-    setSelectedResultKey(null)
-  }
-  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.nativeEvent.isComposing) {
-      return
-    }
-    if (event.key === 'Escape' && searchQuery !== '') {
-      // Keep the page-level Escape from closing Settings while clearing search.
-      event.preventDefault()
-      changeSearchQuery('')
-      return
-    }
-    if (!isSearching || !['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
-      return
-    }
-    // Fast typists can submit before the deferred ranking catches up.
-    const results = searchPending
-      ? rankSettingsSearchResults(searchQuery, searchCandidates).slice(
-          0,
-          SETTINGS_SEARCH_RESULT_LIMIT
-        )
-      : searchResults
-    const count = results.length
-    if (!count) {
-      return
-    }
-    event.preventDefault()
-    const index = indexOfSelection(results)
-    if (event.key === 'Enter') {
-      pickResult(results[index])
-      return
-    }
-    const nextIndex = (index + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
-    setSelectedResultKey(results[nextIndex].key)
-  }
+  })
+  const { isSearching, changeQuery } = search
+  const hasOptions = isSearching && search.results.length > 0
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
-  // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuide =
     setupGuideProgress?.ready && setupGuideProgress.doneCount < setupGuideProgress.total
   const resolvedActiveCheckout =
@@ -240,31 +173,33 @@ export function SettingsSidebar({
       <SettingsSearchField
         searchInputRef={searchInputRef}
         searchAutoFocus={searchAutoFocus}
-        query={searchQuery}
+        query={search.query}
         listboxId={listboxId}
-        expanded={isSearching && searchResults.length > 0}
-        activeOptionId={selectedResult ? getOptionId(selectedResultIndex) : undefined}
-        onQueryChange={changeSearchQuery}
-        onKeyDown={handleSearchKeyDown}
+        expanded={hasOptions}
+        activeOptionId={
+          hasOptions && !search.pending ? getOptionId(search.selectedIndex) : undefined
+        }
+        onQueryChange={changeQuery}
+        onKeyDown={search.handleKeyDown}
       />
 
       {isSearching ? (
         <SettingsSearchResultsList
-          results={searchResults}
-          selectedIndex={selectedResultIndex}
-          query={deferredSearchQuery}
+          results={search.results}
+          selectedIndex={search.selectedIndex}
+          query={search.rankedQuery}
           listboxId={listboxId}
           getOptionId={getOptionId}
           repoSectionById={repoSectionById}
           projectSuffixes={projectSuffixes}
           pageTitleBySectionId={pageTitleBySectionId}
-          hiddenResultCount={hiddenResultCount}
-          pending={searchPending}
+          hiddenResultCount={search.hiddenResultCount}
+          pending={search.pending}
           onClear={() => {
-            changeSearchQuery('')
+            changeQuery('')
             searchInputRef?.current?.focus()
           }}
-          onSelect={pickResult}
+          onSelect={search.pick}
         />
       ) : null}
 
@@ -283,17 +218,25 @@ export function SettingsSidebar({
         <div
           ref={navScrollRef}
           className={cn(
-            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3 pb-4',
+            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3',
+            // Both paddings keep rows clear of the fade above the pinned account.
+            pinnedPages.length > 0 ? 'pb-10 scroll-pb-10 mask-b-from-[calc(100%-2.5rem)]' : 'pb-3',
             inSheet && 'scrollbar-sleek-persistent'
           )}
         >
           <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
-            <SettingsSidebarPageGroups groups={pageGroups} {...pageNav} />
+            <SettingsSidebarPageGroups
+              groups={pageGroups}
+              topGroupEnd={
+                showSetupGuide ? (
+                  <SettingsSidebarSetupGuideRow progress={setupGuideProgress} {...pageNav} />
+                ) : null
+              }
+              {...pageNav}
+            />
 
             <div className="space-y-1">
-              <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
-                {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
-              </p>
+              <SettingsSidebarProjectsHeading count={repoSections.length} {...pageNav} />
 
               {projectTree.length > 0 ? (
                 <div className="flex flex-col gap-0.5">
@@ -320,18 +263,16 @@ export function SettingsSidebar({
           </div>
         </div>
       )}
-      {isSearching ? null : (
-        <SettingsSidebarFooter
-          pinnedPages={pinnedPages.map((page) => (
-            <SettingsSidebarPageItem key={page.id} page={page} {...pageNav} />
-          ))}
-          count={repoSections.length}
-          activeSectionId={activeSectionId}
-          progress={showSetupGuide ? setupGuideProgress : null}
-          onSelect={onSelectSection}
-          onPreload={onPreloadSection}
-          navItemClassName={navItemClassName}
-        />
+      {isSearching || pinnedPages.length === 0 ? null : (
+        <div className="shrink-0 px-2 pb-2">
+          {pinnedPages.map((page) =>
+            page.id === 'orca-account' ? (
+              <SettingsSidebarAccountRow key={page.id} page={page} {...pageNav} />
+            ) : (
+              <SettingsSidebarPageItem key={page.id} page={page} {...pageNav} />
+            )
+          )}
+        </div>
       )}
     </aside>
   )

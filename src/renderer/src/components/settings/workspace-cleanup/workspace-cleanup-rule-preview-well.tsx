@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight, Eye, Loader2, Pin } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
-import type { WorkspaceCleanupPreviewRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { WorkspaceCleanupPreviewRow } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { Collapse } from '@/components/ui/collapse'
 import { Label } from '../../ui/label'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
@@ -14,7 +14,7 @@ export type WorkspaceCleanupRuleMatches = {
   sizeBytes: number
 }
 
-export type WorkspaceCleanupReadyPreview = {
+type WorkspaceCleanupReadyPreview = {
   matches: WorkspaceCleanupRuleMatches
   version: number
 }
@@ -51,7 +51,7 @@ type WorkspaceCleanupRuleRowCardProps = {
   pinKeep?: WorkspaceCleanupWellPinKeep
 }
 
-/** Single cleanup rule row with pure switch column and Option A inline disclosure well. */
+/** Single cleanup rule row with pure switch column and inline disclosure well. */
 export function WorkspaceCleanupRuleRowCard({
   label,
   ruleTitle,

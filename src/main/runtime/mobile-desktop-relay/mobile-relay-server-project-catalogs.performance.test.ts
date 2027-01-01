@@ -43,11 +43,19 @@ function makeHarness(serverIds: readonly string[] = ['remote-1', 'remote-2']) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
   const context = {
     runtime: {
-      peekStore: () => store,
-      isAuthoritativeWindowLive: (windowId: number | null) =>
-        liveWindowId !== null && (windowId === null || windowId === liveWindowId),
-      notifyReposChangedForRemoteClients: () => {
-        reposChangedCalls += 1
+      parts: {
+        host: {
+          peekStore: () => store
+        },
+        window: {
+          isAuthoritativeWindowLive: (windowId: number | null) =>
+            liveWindowId !== null && (windowId === null || windowId === liveWindowId)
+        },
+        events: {
+          notifyReposChangedForRemoteClients: () => {
+            reposChangedCalls += 1
+          }
+        }
       }
     },
     mobileRelayHosts: relayCatalog

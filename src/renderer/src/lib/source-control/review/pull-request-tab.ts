@@ -12,31 +12,22 @@ import {
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import { useChecksPanelTerminalWorktree } from '@/components/right-sidebar/checks-panel/refresh/use-checks-panel-terminal-worktree'
+import { useChecksPanelTerminalWorktree } from '@/lib/source-control/checks/use-checks-panel-terminal-worktree'
 import {
-  buildRestoredPullRequestOpenFile,
-  PULL_REQUEST_TAB_ID_SUFFIX,
   pullRequestTabId,
   pullRequestTabWorktreeId
 } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-editor-item'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-cache-key'
-import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
-
-export {
-  buildRestoredPullRequestOpenFile,
-  PULL_REQUEST_TAB_ID_SUFFIX,
-  pullRequestTabId,
-  pullRequestTabWorktreeId
-}
 
 export type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
 
-export type OpenPullRequestTabOptions = {
+type OpenPullRequestTabOptions = {
   toSide?: boolean
   focus?: PullRequestTabFocusTarget
   resolveTargetGroupId?: () => string | undefined
@@ -68,7 +59,7 @@ function selectPullRequestTabScope(
   return { ...scope, repo: scope.repo }
 }
 
-export function getPullRequestTabLabel(
+function getPullRequestTabLabel(
   worktreeId: string,
   state: AppState = useAppStore.getState(),
   executionHostId?: ExecutionHostId
@@ -121,14 +112,12 @@ export function getPullRequestTabLabel(
   return translate('pullRequestTab.title', 'Pull Request')
 }
 
-export type ChecksPanelHostOptions = {
+type ChecksPanelHostOptions = {
   worktreeId: string
   hostVisible: boolean
 }
 
 export type ChecksPanelHostTarget = {
-  rightSidebarOpen: boolean
-  rightSidebarTab: AppState['rightSidebarTab']
   isPanelVisible: boolean
   activeWorktree: ReturnType<typeof useActiveWorktree>
   activeWorktreeId: string | null
@@ -148,8 +137,6 @@ export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
     isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
   )
   return {
-    rightSidebarOpen,
-    rightSidebarTab,
     isPanelVisible: isSidebarOpen && !hasVisiblePrTab,
     activeWorktree,
     activeWorktreeId
@@ -173,15 +160,13 @@ export function usePinnedChecksPanelHostTarget(
     }
   )
   return {
-    rightSidebarOpen: false,
-    rightSidebarTab: 'checks',
     isPanelVisible: host.hostVisible,
     activeWorktree,
     activeWorktreeId: activeWorktree?.id ?? host.worktreeId
   }
 }
 
-export function isPullRequestTabVisibleForWorktree(
+function isPullRequestTabVisibleForWorktree(
   state: Pick<AppState, 'activeWorktreeId' | 'groupsByWorktree' | 'unifiedTabsByWorktree'>,
   worktreeId: string | null
 ): boolean {

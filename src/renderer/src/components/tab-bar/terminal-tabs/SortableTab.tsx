@@ -1,17 +1,24 @@
+import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { Minimize2 } from 'lucide-react'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
+import { PaneRestoreButton } from '@/components/pane-header/PaneRestoreButton'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
+import { cn } from '@/lib/class-names'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
+import {
+  getDropIndicatorClasses,
+  getTabRootStateClasses,
+  INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+} from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
@@ -33,6 +40,7 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
+import { forkMarkedNameText } from '../../native-chat/fork/fork-marked-name-text'
 
 import {
   LazyNativeChatNamingErrorBlock,
@@ -42,6 +50,8 @@ import {
 
 export default function SortableTab({
   tab,
+  executionHostId,
+  titleIsUserNamed = false,
   signalTitle,
   agent: tabAgent,
   unifiedTabId,
@@ -108,7 +118,8 @@ export default function SortableTab({
 
   // Why: with a provider icon shown, strip the agent's own leading glyph so the tab doesn't show two icons for one agent.
   const displayTitle =
-    tab.customTitle ?? (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
+    tab.customTitle ??
+    (tabAgent && !titleIsUserNamed ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
 
   // Why: no transform/transition/opacity so tabs stay anchored during drag, only the insertion bar moves (see TabBar.tsx).
   const {
@@ -118,6 +129,10 @@ export default function SortableTab({
     onComplete
   } = useSortableTabContextMenu()
   const hasOpenedMenu = useLatchedOpen(menuOpen)
+  const renameBlockedReason = useMemberChatReason(
+    useBotForWorkspace(tab.worktreeId),
+    nativeChat?.sessionId ?? null
+  )
   const {
     isEditing,
     renameValue,
@@ -131,7 +146,7 @@ export default function SortableTab({
     title: tab.title,
     customTitle: tab.customTitle,
     onSetCustomTitle,
-    renamable: closable
+    renamable: closable && renameBlockedReason === null
   })
   const { renameOwnerRef, onRenameKeyDown } = useTabRenameReturnFocus({
     commitRename,
@@ -153,7 +168,8 @@ export default function SortableTab({
     shell: shellForIcon,
     showUnreadActivity,
     progress: programProgress,
-    identity: identityIcon
+    identity: identityIcon,
+    executionHostId
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
   const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
@@ -186,7 +202,11 @@ export default function SortableTab({
     onActivate: handleActivate,
     disabled: isEditing
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
@@ -280,26 +300,17 @@ export default function SortableTab({
         />
       )}
       {isExpanded && !isEditing && (
-        <button
-          className={`mr-1 flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-            isActive
-              ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-              : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
-          }`}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleExpand(tab.id)
-          }}
-          title={t('auto.components.tab.bar.SortableTab.fdb2691425', 'Collapse pane')}
-          aria-label={t('auto.components.tab.bar.SortableTab.fdb2691425', 'Collapse pane')}
-        >
-          <Minimize2 className="w-3 h-3" />
-        </button>
+        <PaneRestoreButton
+          className={cn(
+            'mr-1 flex size-4 shrink-0 items-center justify-center rounded-sm',
+            !isActive && INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+          )}
+          onRestore={() => onToggleExpand(tab.id)}
+        />
       )}
       {!isEditing && closable && (
         <SortableTabCloseButton
-          tabTitle={fork?.markedTitle ?? tabTitle}
+          tabTitle={fork ? forkMarkedNameText(t, displayTitle) : tabTitle}
           isActive={isActive}
           isPinned={isPinned}
           onClose={() => onClose(tab.id)}
@@ -327,9 +338,8 @@ export default function SortableTab({
           ) : (
             <TabHoverCard
               title={displayTitle}
-              showWhenUnclipped={identityDetail !== undefined}
               programNameIsProse={identityDetail !== undefined}
-              {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}
+              description={fork?.describeSource}
               programName={
                 identityDetail ??
                 (tabAgent
@@ -364,9 +374,15 @@ export default function SortableTab({
             sessionSwitchOpening={openingId}
             onSessionSwitchComplete={onComplete}
             tab={tab}
+            executionHostId={executionHostId}
             unifiedTabId={unifiedTabId}
             groupId={groupId}
             isActive={isActive}
+            expansion={
+              isActive && (nativeChat || canSplitTerminal)
+                ? { expanded: isExpanded, toggle: () => onToggleExpand(tab.id) }
+                : undefined
+            }
             tabCount={tabCount}
             hasTabsToRight={hasTabsToRight}
             hasTabsToLeft={hasTabsToLeft}
@@ -381,6 +397,7 @@ export default function SortableTab({
             onCloseToLeft={onCloseToLeft}
             onCloseSplitPane={onCloseSplitPane}
             onRenameOpen={handleRenameOpen}
+            renameBlockedReason={renameBlockedReason}
             onSetTabColor={onSetTabColor}
             onTogglePin={onTogglePin}
             canToggleViewMode={canToggleViewMode}

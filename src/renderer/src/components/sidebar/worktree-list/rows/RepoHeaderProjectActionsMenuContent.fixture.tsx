@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import { RepoHeaderProjectActionsMenuContent } from './RepoHeaderProjectActionsMenuContent'
 
@@ -51,28 +51,38 @@ async function openMoveToGroup(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 80))
 }
 
+function moveToGroupFixture(projectGroups: ProjectGroup[]) {
+  return defineFixture({
+    width: 520,
+    render: () => (
+      <div className="h-[420px] bg-background p-4 text-foreground">
+        <DropdownMenu>
+          <DropdownMenuTrigger data-fixture-trigger>orca</DropdownMenuTrigger>
+          <RepoHeaderProjectActionsMenuContent
+            repo={repo}
+            label="orca"
+            projectGroups={projectGroups}
+            actions={actions}
+            resolvedWindowEntries={null}
+            align="start"
+          />
+        </DropdownMenu>
+      </div>
+    ),
+    interact: openMoveToGroup
+  })
+}
+
 // Paired hosts can each hold a copy of the same group ids.
-export const groupsCopiedOnPairedHosts = defineFixture({
-  width: 520,
-  render: () => (
-    <div className="h-[420px] bg-background p-4 text-foreground">
-      <DropdownMenu>
-        <DropdownMenuTrigger data-fixture-trigger>orca</DropdownMenuTrigger>
-        <RepoHeaderProjectActionsMenuContent
-          repo={repo}
-          label="orca"
-          projectGroups={[
-            ...localGroups,
-            ...['runtime:studio', 'runtime:build-box'].flatMap((executionHostId) =>
-              localGroups.map((group) => ({ ...group, executionHostId }))
-            )
-          ]}
-          actions={actions}
-          resolvedWindowEntries={null}
-          align="start"
-        />
-      </DropdownMenu>
-    </div>
-  ),
-  interact: openMoveToGroup
-})
+export const groupsCopiedOnPairedHosts = moveToGroupFixture([
+  ...localGroups,
+  ...['runtime:studio', 'runtime:build-box'].flatMap((executionHostId) =>
+    localGroups.map((group) => ({ ...group, executionHostId }))
+  )
+])
+
+export const someGroupsOnAnotherHost = moveToGroupFixture(
+  localGroups.map((group, index) =>
+    index === 0 ? { ...group, executionHostId: 'runtime:studio' } : group
+  )
+)

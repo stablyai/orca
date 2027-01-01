@@ -1,4 +1,4 @@
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import type { MobileConnectionPath } from './stable-logical-rpc-client'
@@ -50,6 +50,15 @@ function relayHostCopy(
       detail: t(
         'connection.connectionHealth.hostOfflineDetail',
         "Check it's awake, Orca is running, and you're signed in"
+      )
+    },
+    // The computer is on, so this is a problem and not a computer that is only off.
+    'host-unresponsive': {
+      kind: 'unreachable',
+      label: () => t('connection.connectionHealth.connectFailed', "Can't connect"),
+      detail: t(
+        'worktree.hostWorkspaceListStates.checkHost',
+        'Check that your computer is awake and Orca is running'
       )
     },
     // Relay refuses missing, expired and revoked credentials alike; one direct connection refreshes the first two.
@@ -247,6 +256,18 @@ export function isConnectionOutage(
 
 export function isConnectionDialing(verdict: ConnectionVerdict): boolean {
   return verdict.kind === 'normal' && verdict.dialing === true
+}
+
+/** The computer is only off, which is no problem to colour or explain in passing. */
+export function isComputerOff(verdict: ConnectionVerdict | undefined): boolean {
+  return verdict?.kind === 'unreachable' && verdict.relay === 'host-offline'
+}
+
+/** The label where the computer's name is already beside it. */
+export function verdictLabelBesideName(verdict: ConnectionVerdict, t: Translate): string {
+  return isComputerOff(verdict)
+    ? t('agents.sections.offline', 'Offline')
+    : verdictDisplayLabel(verdict, t)
 }
 
 export function verdictDisplayLabel(verdict: ConnectionVerdict, t: Translate): string {

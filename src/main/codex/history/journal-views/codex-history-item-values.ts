@@ -1,3 +1,15 @@
+import { CODEX_RESTORE_MAX_BYTES } from '../../structured/journal/codex-structured-journal-translation-restore'
+import { collectHistoryActions } from './codex-history-action-script'
+import * as bounds from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { createHash } from 'node:crypto'
+import { setImmediate } from 'node:timers/promises'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'
+import type {
+  AgentJournalBoundedPayload,
+  AgentJournalRenderItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { codexItemRunState } from '../../structured/items/codex-item-run-state'
 import { toolExecutionMetadata } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
 import {
   attachCodexCappedOutputMeta,
@@ -7,6 +19,7 @@ import {
   toolCallArguments,
   mcpToolOutput
 } from '../../structured/items/codex-item-result-readers'
+import { codexDelegatedPrompt } from '../../structured/items/codex-delegated-prompt'
 import { codexMessageBlocks } from '../../structured/items/codex-structured-item-translation'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import {
@@ -15,17 +28,18 @@ import {
 } from '../../structured/items/codex-collab-agent-tool-call'
 import { imagePath, generatedImageUrl } from '../../structured/items/codex-image-item-translation'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
-import { capToolOutputPayload } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
-import { HISTORY_ASSOCIATION, HISTORY_ITEM_TIMINGS } from './codex-history-source-facts'
-
-function copyKnown(
-  source: Record<string, unknown>,
-  keys: readonly string[]
-): Record<string, unknown> {
-  return Object.fromEntries(
-    keys.filter((key) => source[key] != null).map((key) => [key, source[key]])
-  )
-}
+import {
+  isCapCut,
+  capJournalToolOutputEdges,
+  JOURNAL_TOOL_OUTPUT_CAP_BYTES
+} from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
+import {
+  HISTORY_ASSOCIATION,
+  HISTORY_ITEM_TIMINGS,
+  copyKnown,
+  historyToolOutputText,
+  CODEX_OUTPUT_PREFIX
+} from './codex-history-source-facts'
 
 /** Canonical spellings use the same semantic readers as the live pure projection. */
 export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null {
@@ -58,6 +72,12 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
       }
       break
     }
+    case 'functionCallOutput':
+      if (codexDelegatedPrompt(item) === null) {
+        return null
+      }
+      payload = copyKnown(item, ['name', 'namespace', 'output'])
+      break
     case 'plan': {
       const text = readTextContent(item, 'text')
       payload = text === null ? {} : { text }
@@ -93,21 +113,11 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
     }
     case 'dynamicToolCall': {
       const text = codexDynamicToolOutput(item)
-      const capped = text === null ? null : capToolOutputPayload(text)
       payload = {
         ...copyKnown(item, ['namespace', 'tool']),
         ...(item.arguments !== undefined ? { arguments: toolCallArguments(item.arguments) } : {}),
         ...toolExecutionMetadata(item),
-        // Catch-up retains and stages the save-time cut copy, so one huge unsaved dynamic tool
-        // result cannot blow the bounded import workspace or plan and skip the whole window.
-        ...(capped === null ? {} : { contentItems: [{ type: 'inputText', text: capped.head }] })
-      }
-      if (capped?.truncated) {
-        payload = attachCodexCappedOutputMeta(payload, {
-          head: capped.head,
-          byteLength: capped.byteLength,
-          digest: capped.digest
-        })
+        ...(text === null ? {} : { contentItems: [{ type: 'inputText', text }] })
       }
       break
     }
@@ -187,5 +197,113 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
     ...copyKnown(item, [...HISTORY_ASSOCIATION, 'threadId', 'turnId', 'status']),
     ...times,
     ...payload
+  }
+}
+
+/** Keep the save-time cut copy before a finished tool can overflow the import workspace. */
+export function capHistoryToolOutput(
+  item: CodexThreadItem,
+  saved: AgentJournalRenderItem | null,
+  check: () => void,
+  { turnId, final }: { turnId: string; final: boolean },
+  prior?: CodexThreadItem,
+  latest?: unknown
+): Promise<CodexThreadItem> | null {
+  const text = historyToolOutputText(item)
+  if (text === null || isUtf8ByteLengthWithinLimit(text, JOURNAL_TOOL_OUTPUT_CAP_BYTES)) {
+    return null
+  }
+  const body = saved?.body?.kind === 'tool-call' ? saved.body : null
+  const previous = body && body.state !== 'running' ? body.output : undefined
+  const running =
+    codexItemRunState(item) === 'running' &&
+    (item.status != null || !body || body.state === 'running') &&
+    !item.error &&
+    (!prior || codexItemRunState(prior) === 'running') &&
+    (!previous || (previous.truncated && !isCapCut(previous)))
+  if (running && item.type !== 'dynamicToolCall' && !previous && !final) {
+    return null
+  }
+  // Earlier releases could save an output whole. Never shorten it on reopen.
+  if (
+    body?.output &&
+    !body.output.truncated &&
+    ((body.state !== 'running' && !body.codexHelperSnapshot) || body.output.head === text)
+  ) {
+    return null
+  }
+  const defer = !!previous && isCapCut(previous) && !body?.codexHelperSnapshot
+  const sameTurn = body?.codexHelperTurnId === turnId
+  const minimum = !saved?.agentId ? Infinity : sameTurn ? (previous?.byteLength ?? 0) : 0
+  const actions = collectHistoryActions(defer, minimum, item, prior, body?.input, latest)
+  return cutHistoryToolOutput(item, text, check, previous, actions)
+}
+
+async function cutHistoryToolOutput(
+  item: CodexThreadItem,
+  text: string,
+  check: () => void,
+  previous: AgentJournalBoundedPayload | undefined,
+  actions: ReturnType<typeof collectHistoryActions>
+): Promise<CodexThreadItem> {
+  const hash = createHash('sha256')
+  const chunkSize = actions.current ? 64 * 1024 : 256 * 1024
+  let prefix: string | undefined
+  let byteLength = 0
+  for (let offset = 0; offset < text.length;) {
+    if (offset) {
+      await setImmediate()
+      check()
+    }
+    const part = sliceAtCodeUnitLimit(text.slice(offset), chunkSize)
+    const size = Buffer.byteLength(part)
+    if (previous && !prefix && byteLength + size > previous.byteLength) {
+      const rest = bounds.utf8Head(part, previous.byteLength - byteLength)
+      prefix = hash.copy().update(rest).digest('hex')
+    }
+    hash.update(part, 'utf8')
+    byteLength += size
+    offset += part.length
+    actions.current?.write(part)
+  }
+  const digest = hash.digest('hex')
+  const unchanged = previous?.byteLength === byteLength && previous.digest === digest
+  const eligible = prefix === previous?.digest || byteLength >= actions.minimum
+  const evidence =
+    (await actions.finish(text, !unchanged && eligible, check)) ??
+    (!previous && item.type !== 'commandExecution' && item.arguments === undefined
+      ? { urls: null, updates: null }
+      : undefined)
+  // Keep the existing worker path when the complete push fits but its ref updates overflow.
+  if (
+    actions.current &&
+    !unchanged &&
+    item.type !== 'dynamicToolCall' &&
+    evidence?.updates === null &&
+    byteLength <= CODEX_RESTORE_MAX_BYTES
+  ) {
+    return prefix ? { ...item, [CODEX_OUTPUT_PREFIX]: prefix } : item
+  }
+  const payload = (head: string) =>
+    item.type === 'commandExecution'
+      ? { aggregatedOutput: head }
+      : item.type === 'dynamicToolCall'
+        ? { contentItems: [{ type: 'inputText', text: head }] }
+        : item.error
+          ? { error: { message: head } }
+          : { result: { content: [{ type: 'text', text: head }] } }
+  // V8 slices can retain the whole reply. Copy just the edges, preserving UTF-16 code units.
+  const head =
+    unchanged && isCapCut(previous)
+      ? previous.head
+      : Buffer.from(capJournalToolOutputEdges(text, text, byteLength), 'utf16le').toString(
+          'utf16le'
+        )
+  return {
+    ...item,
+    ...(prefix ? { [CODEX_OUTPUT_PREFIX]: prefix } : {}),
+    // Replace earlier evidence even when an unchanged result skipped the scan.
+    prActionOutput: evidence,
+    ...attachCodexCappedOutputMeta(payload(head), { head, byteLength, digest })
   }
 }

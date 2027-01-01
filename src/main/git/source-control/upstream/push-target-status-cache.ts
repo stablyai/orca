@@ -1,7 +1,7 @@
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { stableInFlightKey } from '#shared/concurrency/in-flight-promise-dedupe'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { getStatusLineStatsCacheKey } from '../status/status-branch-line-total-input'
 
 const PUSH_TARGET_STATUS_CACHE_TTL_MS = 60_000

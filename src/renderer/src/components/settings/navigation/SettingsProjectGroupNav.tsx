@@ -4,8 +4,8 @@ import { useShallow } from '@/store/shallow'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+} from '#shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -13,11 +13,8 @@ import { useAppStore } from '@/store'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
 import type { SettingsProjectHostSelection } from './settings-project-list'
-import {
-  selectSettingsCheckoutHostLabel,
-  SettingsProjectNavRow,
-  type SettingsProjectNavSection
-} from './SettingsProjectNavRow'
+import { selectSettingsCheckoutHostLabel } from './SettingsCheckoutHostCounts'
+import { SettingsProjectNavRow, type SettingsProjectNavSection } from './SettingsProjectNavRow'
 import {
   buildSettingsProjectGroupAncestors,
   getSettingsProjectNavPaddingStart,

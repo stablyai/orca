@@ -2,8 +2,42 @@ import { useMemo, useState } from 'react'
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { withoutPullRequestEventMessages } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { noteMobileNativeChatSetupRowsSubset } from '../bot-cards/mobile-native-chat-setup-run'
 import { projectMobileNativeChatMessages } from './mobile-native-chat-projection'
-import { foldAutomationRunCards } from '../../../../../../src/shared/native-chat/transcript/native-chat-transcript-projection'
+import { mobileNativeChatRowTail } from './mobile-native-chat-row-tail'
+import {
+  foldAutomationRunCards,
+  joinsAutomationRunFold
+} from '../../../../../../src/shared/native-chat/transcript/native-chat-transcript-projection'
+
+const unchangedByRunFold = new WeakSet<readonly NativeChatMessage[]>()
+
+function hasRunCard(rows: readonly NativeChatMessage[], start: number): boolean {
+  for (let index = start; index < rows.length; index++) {
+    if (joinsAutomationRunFold(rows[index]!)) {
+      return true
+    }
+  }
+  return false
+}
+
+function foldProjectedRunCards(rows: NativeChatMessage[]): NativeChatMessage[] {
+  const tail = mobileNativeChatRowTail(rows)
+  const before = tail?.from.deref()
+  // A card added or removed at the end can change an earlier wait.
+  const folded =
+    tail?.scope === 'all' &&
+    before &&
+    unchangedByRunFold.has(before) &&
+    !hasRunCard(before, tail.kept) &&
+    !hasRunCard(rows, tail.kept)
+      ? rows
+      : foldAutomationRunCards(rows)
+  if (folded === rows) {
+    unchangedByRunFold.add(rows)
+  }
+  return folded
+}
 
 /** The rows the chat draws. CI result lines leave after projection, so a setting flip rebuilds nothing. */
 export function useMobileNativeChatProjection(
@@ -14,11 +48,19 @@ export function useMobileNativeChatProjection(
 ): NativeChatMessage[] {
   const projected = useProjectedRows(messages, agent, scope)
   // Across the whole chat: a wait's rows and a run's twin card sit in different fold units.
-  const rows = useMemo(() => foldAutomationRunCards(projected), [projected])
-  return useMemo(
-    () => (showsCiResultLines ? rows : withoutPullRequestEventMessages(rows)),
-    [rows, showsCiResultLines]
-  )
+  const rows = useMemo(() => {
+    const folded = foldProjectedRunCards(projected)
+    noteMobileNativeChatSetupRowsSubset(folded, projected)
+    return folded
+  }, [projected])
+  return useMemo(() => {
+    if (showsCiResultLines) {
+      return rows
+    }
+    const filtered = withoutPullRequestEventMessages(rows)
+    noteMobileNativeChatSetupRowsSubset(filtered, rows)
+    return filtered
+  }, [rows, showsCiResultLines])
 }
 
 function useProjectedRows(

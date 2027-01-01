@@ -15,10 +15,12 @@ import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeou
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
-export type RestoredPane = { worktreeId: string; tabId: string; leafId: string }
+export type RestoredPane = { worktreeId: string; tabId: string; leafId: string; passive?: true }
 
 export type RestoredPaneStartPlan = {
   /** The terminal it restores from, kept so the service restores its screen or holds it. */
@@ -53,8 +55,6 @@ export type RestoredPaneTrigger = {
   byLayoutCommand?: true
   /** restartPane's start: records the replacement as this pane's window start and replaces a launch's pane rather than waiting on it. */
   trackAsWindowStart?: true
-  /** The local Codex terminal a Restart stopped: its replacement moves accounts only after its exit. */
-  replacesPtyId?: string
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
   /** Resume facts captured before restartPane killed the old PTY (whose exit clears live hook rows). */
@@ -67,6 +67,7 @@ export type RestoredPaneStartPorts = {
   /** The pane's stored terminal, or null for a pane main no longer holds. */
   boundPtyId: (pane: RestoredPane) => string | null | undefined
   isLive: (ptyId: string) => boolean
+  isRemoving?: (pane: RestoredPane) => boolean
   /** The pane keeps a sleep or resume record: it resumes from that, whatever its last terminal did. */
   hasResumeRecord?: (pane: RestoredPane) => boolean
   /** Main shows the pane held: a newer build's terminal service may still run it. */
@@ -76,7 +77,7 @@ export type RestoredPaneStartPorts = {
   /** Shows the pane starting, before any await, so no view starts it too. */
   starting?: (pane: RestoredPane) => void
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
-  failed?: (pane: RestoredPane, error: unknown) => void
+  failed?: (pane: RestoredPane, error: unknown, trigger: RestoredPaneTrigger) => void
   /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
   startEnded?: (pane: RestoredPane) => void
   /** The pane already has a live terminal or is no longer held: clear any stale start status. */
@@ -107,7 +108,7 @@ export function paneStartKey({
   return `${worktreeIdentityKey(worktreeId)}\0${leafId}`
 }
 
-type PaneStart = { result: Promise<StartedPty | null>; replaces?: string }
+type PaneStart = { result: Promise<StartedPty | null>; replaces?: string; automatic?: boolean }
 
 /** Every start of a main-owned pane, from any trigger: one in flight per pane; a window tab's start is not re-run once spent. */
 export class PaneStarter {
@@ -132,23 +133,30 @@ export class PaneStarter {
       return waitForReplacement(running.result)
     }
     if (running) {
-      // A layout command's start replaces a start whose terminal main stopped instead of adopting it.
-      return trigger.byLayoutCommand
-        ? running.result.then((pty) =>
-            pty && this.replaced.has(pty.id) ? this.ensureStarted(pane, trigger) : pty
-          )
-        : running.result
+      return running.result.then(
+        // A layout command's start replaces a start whose terminal main stopped instead of adopting it.
+        (pty) =>
+          trigger.byLayoutCommand && pty && this.replaced.has(pty.id)
+            ? this.ensureStarted(pane, trigger)
+            : pty,
+        (error: unknown) => {
+          // The host put off only the automatic start, not this caller's.
+          if (
+            running.automatic &&
+            !trigger.automatic &&
+            parseTerminalSpawnDeferral(errorMessage(error))
+          ) {
+            return this.ensureStarted(pane, trigger)
+          }
+          throw error
+        }
+      )
     }
     const bound = this.ports.boundPtyId(pane)
-    if (bound === null) {
+    if (bound === null || this.isOwnLive(pane, bound)) {
       this.started.delete(key)
       this.ports.clearStatus?.(pane)
-      return Promise.resolve(null)
-    }
-    if (this.isOwnLive(pane, bound)) {
-      this.started.delete(key)
-      this.ports.clearStatus?.(pane)
-      return Promise.resolve({ id: bound })
+      return Promise.resolve(bound === null ? null : { id: bound })
     }
     const started = this.started.get(key)
     // Why: until the started terminal's binding is written, the stored layout still names the old one.
@@ -161,6 +169,9 @@ export class PaneStarter {
       return Promise.resolve(null)
     }
     this.started.delete(key)
+    if ((trigger.automatic || pane.passive) && this.ports.isRemoving?.(pane)) {
+      return Promise.resolve(null)
+    }
     // Why: only Reopen releases a hold; an automatic retry would flip the pane to starting and back.
     if (trigger.automatic && this.ports.isHeld?.(pane, bound)) {
       return Promise.reject(new Error(NEWER_DAEMON_HOLD_ERROR))
@@ -188,17 +199,12 @@ export class PaneStarter {
         if (winner === null) {
           this.ports.startEnded?.(pane)
         } else {
-          this.ports.failed?.(pane, error)
+          this.ports.failed?.(pane, error, trigger)
         }
         throw error
       })
-      .finally(() => {
-        if (this.inFlight.get(ownerKey)?.result === start) {
-          this.ports.startEnded?.(pane)
-          this.inFlight.delete(ownerKey)
-        }
-      })
-    this.inFlight.set(ownerKey, { result: start })
+      .finally(() => this.finishStart(ownerKey, pane, start))
+    this.inFlight.set(ownerKey, { result: start, automatic: trigger.automatic })
     return start
   }
 
@@ -244,15 +250,23 @@ export class PaneStarter {
           throw error
         }
       )
-      .finally(() => {
-        if (this.inFlight.get(ownerKey)?.result === start) {
-          this.ports.startEnded?.(pane)
-          this.inFlight.delete(ownerKey)
-        }
-      })
+      .finally(() => this.finishStart(ownerKey, pane, start))
     this.inFlight.set(ownerKey, { result: start })
     start.catch(() => {})
     return result
+  }
+
+  private finishStart(key: string, pane: RestoredPane, start: PaneStart['result']): void {
+    if (this.inFlight.get(key)?.result === start) {
+      this.ports.startEnded?.(pane)
+      this.inFlight.delete(key)
+    }
+  }
+
+  hasLiveOrPendingStart(worktreeId: string, paneKey: string): boolean {
+    const pane = parsePaneKey(paneKey)
+    const pending = pane && this.inFlight.has(paneStartKey({ worktreeId, ...pane }))
+    return Boolean(pending || this.liveStart(paneKey))
   }
 
   /** A replacement commits its own binding. It never consumes a window start. */
@@ -339,6 +353,10 @@ export class PaneStarter {
         this.windowStarts.delete(key)
       }
     }
+  }
+
+  wasReplaced(ptyId: string): boolean {
+    return this.replaced.has(ptyId)
   }
 
   // A live terminal another workspace owns is never this pane's: it starts fresh instead.

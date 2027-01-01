@@ -1,4 +1,4 @@
-import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -39,6 +39,14 @@ export function getPullRequestMergeConfirmationTitle(
         { number }
       )
   }
+}
+
+/** A merge the host only added to GitHub's merge queue: the pull request is still open. */
+export function getPullRequestQueuedMessage(): string {
+  return translate(
+    'auto.components.PullRequestConfirmation.addedToMergeQueue',
+    'Pull request added to the merge queue'
+  )
 }
 
 export function getPullRequestMergeMethodLabel(

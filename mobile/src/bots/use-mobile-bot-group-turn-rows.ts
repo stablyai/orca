@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalTurnItem
-} from '../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   type BotGroupTurn
-} from '../../../src/shared/bots/bot-group'
+} from '#shared/bots/groups/bot-group'
 import type { Translate } from '../i18n/mobile-i18n'
+import { isHostNotConnectedError } from '../query/host-query-errors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupTurnRows } from './bot-group-operations'
 
@@ -17,6 +18,13 @@ const NO_ITEMS: AgentJournalRenderItem[] = []
 
 function hasSettledTurnLifecycle(items: readonly AgentJournalRenderItem[]): boolean {
   return items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
+}
+
+/** The member's request and the turn's own record draw nothing when a turn unfolds. */
+function hasTurnSteps(items: readonly AgentJournalRenderItem[]): boolean {
+  return items.some(
+    ({ body }) => body.kind !== 'turn' && !(body.kind === 'message' && body.role === 'user')
+  )
 }
 
 /** Fetches an aged-out group turn's journal rows once on expand, aborting on collapse, hide or unmount. */
@@ -51,6 +59,11 @@ export function useMobileBotGroupTurnRows({
   const fetchKey = `${groupId ?? ''}\0${threadId ?? ''}\0${operationId}`
   const expanded = expandedKey === fetchKey
   const hasSettledJournal = hasSettledTurnLifecycle(journalItems)
+  const heldStepsRef = useRef(false)
+
+  useEffect(() => {
+    heldStepsRef.current = hasTurnSteps(journalItems)
+  }, [journalItems])
 
   useEffect(() => {
     if (!visible && abortRef.current) {
@@ -110,7 +123,12 @@ export function useMobileBotGroupTurnRows({
           setFetched({ key: fetchKey, items })
         }
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        // Nothing to show: collapsed, so the next tap asks again.
+        if (!heldStepsRef.current && isHostNotConnectedError(error) && !controller.signal.aborted) {
+          setExpandedKey((current) => (current === fetchKey ? null : current))
+        }
+      })
       .finally(() => {
         if (abortRef.current === controller) {
           abortRef.current = null

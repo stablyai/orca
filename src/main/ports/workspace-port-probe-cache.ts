@@ -3,11 +3,11 @@ import {
   REPO_CATALOG_DOMAINS,
   WORKTREE_METADATA_DOMAINS
 } from '../persistence/profile-save-domains'
-import type { WorkspacePortProbe } from '../../shared/workspace/ports/workspace-ports'
+import type { WorkspacePortProbe } from '#shared/workspace/ports/workspace-ports'
 import type { NormalizedWorkspacePortProbe } from './local-workspace-port-scan-state'
 import { WorkspacePortPathIndex } from './workspace-port-path-index'
 
-export const ALIAS_REFRESH_INTERVAL_MS = 10 * 60 * 1_000
+const ALIAS_REFRESH_INTERVAL_MS = 10 * 60 * 1_000
 
 const CATALOG_DOMAINS = new Set<string>(REPO_CATALOG_DOMAINS)
 const WORKTREE_META_DOMAINS = new Set<string>(WORKTREE_METADATA_DOMAINS)

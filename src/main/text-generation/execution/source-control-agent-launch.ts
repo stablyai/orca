@@ -1,6 +1,8 @@
 import { isAbsolute } from 'node:path'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
+import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/windows-path-executable'
 import {
   withCliRuntimeOnPath,
   resolveCliCommand
@@ -9,7 +11,7 @@ import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-b
 import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-suppression-env'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { wslAwareSpawn } from '../../git/command-runner/host-routing/wsl-aware-spawn'
-import { AGENT_PANE_HOOK_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
+import { AGENT_PANE_HOOK_ENV_KEYS } from '../../pty/host-env/spawn-env-keys'
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import {
@@ -17,6 +19,7 @@ import {
   spawnSupervisedAgent
 } from './source-control-supervised-agent-spawn'
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { WindowsKillOnCloseJob } from '../../windows/windows-kill-on-close-job'
 import type {
   SourceControlAgentSpawnInput,
   SpawnedSourceControlAgentProcess,
@@ -56,22 +59,51 @@ function buildWslLauncherEnv(explicitEnv: NodeJS.ProcessEnv | undefined): NodeJS
   return env
 }
 
+type AgentLookupInput = Pick<
+  SourceControlAgentSpawnInput,
+  'binary' | 'cwd' | 'env' | 'useCwdForNative'
+> & { signal?: AbortSignal }
+
+function agentLookupEnv(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+  if (env) {
+    return env
+  }
+  const sourceEnv = processEnvWithoutAgentSession()
+  inheritWindowsDiscoveryPath(process.env, sourceEnv)
+  return sourceEnv
+}
+
 /** The executable a native spawn of `input.binary` would run, found off the main thread; null when
  *  there is none. Windows also accepts Store aliases, which process-host's PATH walk launches. */
 export async function findSourceControlAgentBinary(
-  input: Pick<SourceControlAgentSpawnInput, 'binary' | 'cwd' | 'env' | 'useCwdForNative'> & {
-    signal?: AbortSignal
-  }
+  input: AgentLookupInput
 ): Promise<string | null> {
-  const sourceEnv = input.env ?? processEnvWithoutAgentSession()
-  if (!input.env) {
-    inheritWindowsDiscoveryPath(process.env, sourceEnv)
-  }
   const found = await resolveGuestNativeProgramAsync(input.binary, {
-    ...nativeAgentLookupOptions(input, sourceEnv),
+    ...nativeAgentLookupOptions(input, agentLookupEnv(input.env)),
     signal: input.signal
   })
   return found !== null && isAbsolute(found) ? found : null
+}
+
+/** The native spawn's own lookup, off the main thread; null when the spawn would find nothing. A
+ *  hit under a relative PATH entry keeps the bare name, which the spawn resolves itself. */
+export async function resolveSourceControlAgentProgram(
+  input: AgentLookupInput
+): Promise<string | null> {
+  const env = agentLookupEnv(input.env)
+  const found = await resolveGuestNativeProgramAsync(input.binary, {
+    ...nativeAgentLookupOptions(input, env),
+    // Keep the spawn's own precedence: a Store alias must not shadow a CLI later on PATH.
+    skipWindowsAppExecutionAliases: true,
+    signal: input.signal
+  })
+  if (found !== null && found !== input.binary) {
+    return isAbsolute(found) ? found : input.binary
+  }
+  // process-host's walk is the spawn's last resort, and the one that launches Store aliases.
+  return process.platform === 'win32'
+    ? resolveWindowsPathExecutableIfPresentAsync(input.binary, env)
+    : null
 }
 
 export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {
@@ -150,10 +182,47 @@ function spawnWindowsAgent(
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
   const childEnv = withCliRuntimeOnPath(resolvedBinary, spawnEnv)
   boundWindowsPathEnv(childEnv)
-  return spawnProcess({
+  const spec = {
     program: resolvedBinary,
     args: input.args,
     env: childEnv,
     ...(input.useCwdForNative ? { cwd: input.cwd } : {})
-  })
+  }
+  const job = input.mayStartLastingProcess ? null : WindowsKillOnCloseJob.create()
+  if (!job) {
+    return spawnProcess(spec)
+  }
+  let child: SpawnedSourceControlAgentProcess
+  try {
+    try {
+      child = job.spawnContained(spec)
+    } catch (error) {
+      if (errnoCodeOrUnknown(error) === 'ENOENT') {
+        throw error
+      }
+      child = job.spawn(spec)
+    }
+  } catch (error) {
+    job.terminate()
+    throw error
+  }
+  // Terminate the job on root exit too so orphaned grandchildren cannot survive and pin the cwd.
+  const terminateJob = (): void => {
+    job.terminate()
+  }
+  child.once('exit', terminateJob)
+  child.once('close', terminateJob)
+  child.once('error', terminateJob)
+  const originalKill = child.kill.bind(child)
+  child.kill = (signal?: NodeJS.Signals | number): boolean => {
+    if (signal === 0) {
+      return originalKill(signal)
+    }
+    const rootKilled = originalKill(signal)
+    return job.terminate() || rootKilled
+  }
+  // A root assigned after it started may have children outside the job; those need the tree walk.
+  return job.assignedBeforeRun
+    ? Object.assign(child, { terminateProcessTree: () => job.terminate() })
+    : child
 }

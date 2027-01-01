@@ -1,10 +1,10 @@
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getConnectionExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
@@ -27,8 +27,16 @@ export function getAgentPaneExecutionHost(
     entry?.terminalHandle ??
     fallbackPtyId ??
     (parsed ? state.ptyIdsByTabId[parsed.tabId]?.[0] : undefined)
+  const ptyHost = getPtyExecutionHost(ptyId)
+  if (ptyHost !== null) {
+    return ptyHost
+  }
+  // A mirrored row's connectionId is its server's own, so it names no host here.
+  if (entry?.mirroredFromHostId) {
+    return entry.mirroredFromHostId
+  }
   if (!ptyId && entry?.connectionId === undefined && fallbackHostId) {
     return fallbackHostId
   }
-  return getPtyExecutionHost(ptyId) ?? getConnectionExecutionHostId(entry?.connectionId)
+  return getConnectionExecutionHostId(entry?.connectionId)
 }

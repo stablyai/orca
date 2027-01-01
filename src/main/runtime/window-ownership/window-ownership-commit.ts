@@ -1,8 +1,8 @@
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
-import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
+} from '../terminal/pty/pty-window-holder-bridge'
+import type { WindowClaimMutationResult } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   cloneWindowClaim,
@@ -10,16 +10,16 @@ import {
   type WindowClaims,
   type WindowOwnershipView,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   transferBatchesOf,
   type WorkspaceOwnerChange,
   type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   TransferReason
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { sendOwnershipMovedNotices } from './window-ownership-commit-notices'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -41,7 +41,7 @@ export type CommitMutationFn = (
   currentWindows: readonly WindowClaims[]
 ) => WindowClaimMutationResult
 
-/** Flush held input to each PTY's current owner so aborted or skipped transfers never drop keys (F5). */
+/** Flush held input to each PTY's current owner so aborted or skipped transfers never drop keys. */
 export function deliverHeldInputToCurrentOwners(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
@@ -80,8 +80,8 @@ export type CommitOwnershipTransferResult =
     }
 
 /**
- * Step 3 (§4.3): re-applies `mutate` against the live claims table and commits in one synchronous
- * turn with zero awaits, so overlapping transfers cannot overwrite one another (F1).
+ * Step 3: re-applies `mutate` against the live claims table and commits in one synchronous
+ * turn with zero awaits, so overlapping transfers cannot overwrite one another.
  */
 export function commitOwnershipTransferSync(params: {
   readonly state: WindowOwnershipState
@@ -102,7 +102,7 @@ export function commitOwnershipTransferSync(params: {
   readonly skipCloseWindows?: boolean
   readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
   readonly skipQuiesceForWindows?: ReadonlySet<string>
-  /** Set when running inside a layout write (§6.1): that write publishes the frame. */
+  /** Set when running inside a layout write: that write publishes the frame. */
   readonly insideLayoutWrite?: boolean
   /** Re-resolve holders of these workspaces even when no claim changed (a layout command moved tabs across owners). */
   readonly forceHolderSync?: readonly WorkspaceIdentity[]
@@ -119,7 +119,7 @@ export function commitOwnershipTransferSync(params: {
     return { ok: false, code: 'target_failed' }
   }
 
-  // Re-compute next claims and diff synchronously against the live table (F1).
+  // Re-compute next claims and diff synchronously against the live table.
   const mutation = params.mutate(state.currentWindowClaims())
   const plan = state.planMutation(ports, mutation.windows)
   const commitRefusal = params.validateCommit?.(mutation, plan)
@@ -127,7 +127,7 @@ export function commitOwnershipTransferSync(params: {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
     return { ok: false, code: commitRefusal }
   }
-  // Per-batch live check (F1/F2): skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
+  // Per-batch live check: skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
   const applicableChanges = plan.diff.changes.filter(
     (change) =>
       change.toWindowKey === MAIN_WINDOW_KEY ||
@@ -144,7 +144,7 @@ export function commitOwnershipTransferSync(params: {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
     return { ok: false, code: 'target_failed' }
   }
-  // If re-planning exposed a newly-affected live source, quiesce it before committing (R4).
+  // If re-planning exposed a newly-affected live source, quiesce it before committing.
   if (params.quiescedWorkspacesBySource) {
     const unquiescedChanges = applicableChanges.filter((change) => {
       if (
@@ -172,7 +172,7 @@ export function commitOwnershipTransferSync(params: {
     !params.forceHolderSync
   ) {
     deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
-    state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
+    state.rememberAppliedClaims(plan, plan.diff)
     return { ok: true, appliedChanges: [] }
   }
 
@@ -217,7 +217,7 @@ export function commitOwnershipTransferSync(params: {
   const read = state.readWorkspace
   const ptyMoves: { ptyId: string; from: string; to: string }[] = []
   for (const change of applicableChanges) {
-    // A tab window keeps its PTYs when the workspace moves (N5).
+    // A tab window keeps its PTYs when the workspace moves.
     const kept = ptysInClaimedGroups(state, read, change.workspace)
     for (const ptyId of state.ptysByWorkspace.get(change.workspace) ?? []) {
       if (!kept.has(ptyId)) {
@@ -273,7 +273,7 @@ export function commitOwnershipTransferSync(params: {
     state.holderByPty.set(ptyId, to)
     movedPtys.push({ ptyId, fromWindowKey: from })
   }
-  state.rememberAppliedClaims(plan.claimByWorkspace, plan.diff)
+  state.rememberAppliedClaims(plan, plan.diff)
   // Deliver any remaining heldInput for PTYs whose ownership settled on their current owner.
   deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
 

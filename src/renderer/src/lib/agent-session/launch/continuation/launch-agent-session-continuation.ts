@@ -4,7 +4,7 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
 import {
   acquireAgentLaunchChoices,
@@ -12,9 +12,9 @@ import {
 } from '../inventory/host-chat-program-acquisition'
 import { agentChoicePending } from '../inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   adoptAgentSessionLaunchVerdict,
   planAgentSessionLaunch
@@ -25,13 +25,24 @@ import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { isInheritedAgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+
+type AgentSessionContinuationDeliveredNotice = {
+  agent: TuiAgent
+  agentLabel: string
+  workspaceId: string
+  workspaceName: string
+  executionHostId?: ExecutionHostId
+}
 
 type LaunchAgentSessionContinuationArgs = {
   agent: TuiAgent
@@ -46,13 +57,16 @@ type LaunchAgentSessionContinuationArgs = {
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
   replacedSessionId?: string
+  cancelUsageLimitContinue?: AgentSessionContinuationRequest['cancelUsageLimitContinue']
+  onPromptDeliveredNotice?: (notice: AgentSessionContinuationDeliveredNotice) => void
 }
 
 /** Detected agents, then those that open as a chat on the workspace's host without their CLI. */
 export function detectAgentSessionContinuationAgents(worktreeId: string, signal?: AbortSignal) {
   return acquireAgentLaunchChoices(
     worktreeLaunchWorkspace(worktreeId),
-    () => ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId),
+    () =>
+      ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId, { wakeWslDistro: true }),
     signal
   )
 }
@@ -129,7 +143,9 @@ export async function launchAgentSessionContinuation({
   sessionOptions,
   chatSessionOptions,
   agentArgs,
-  replacedSessionId
+  replacedSessionId,
+  cancelUsageLimitContinue,
+  onPromptDeliveredNotice
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
@@ -154,22 +170,13 @@ export async function launchAgentSessionContinuation({
         notifyDeliveryUnconfirmed(label, prompt)
         return
       }
-      toast.success(
-        translate(
-          'components.agentSessionContinuation.sent',
-          'Session context sent to {{agent}} in a new session.',
-          { agent: label }
-        ),
-        {
-          description: workspaceName,
-          duration: Infinity,
-          dismissible: true,
-          action: workspaceNavigationToastAction({
-            workspaceId: worktreeId,
-            executionHostId
-          })
-        }
-      )
+      onPromptDeliveredNotice?.({
+        agent,
+        agentLabel: label,
+        workspaceId: worktreeId,
+        workspaceName,
+        executionHostId
+      })
     }
   }
   const request = {
@@ -204,6 +211,43 @@ export async function launchAgentSessionContinuation({
   if (!result || 'refused' in result) {
     return false
   }
+  let cancelledSourceUsageLimit = false
+  const cancelSourceUsageLimitContinue = (): void => {
+    if (!cancelUsageLimitContinue || cancelledSourceUsageLimit) {
+      return
+    }
+    cancelledSourceUsageLimit = true
+    const { target, sessionId, turnItemId, resetsAt: fallbackResetsAt } = cancelUsageLimitContinue
+    const published = getStructuredAgentSessionStatusFeed(target)
+      .getSnapshot()
+      .get(sessionId)?.usageLimitContinue
+    const publishedForTurn = published?.turnItemId === turnItemId ? published : undefined
+    // Never overwrite a terminal failed state (which would re-expose re-arm) or re-send an already cancelled one.
+    if (publishedForTurn?.state === 'failed' || publishedForTurn?.state === 'cancelled') {
+      return
+    }
+    const resetsAt = publishedForTurn?.resetsAt ?? fallbackResetsAt ?? 0
+    void callStructuredAgentSession(target, 'agentSession.cancelUsageLimitContinue', {
+      sessionId,
+      turnItemId,
+      resetsAt
+    }).catch((error) => {
+      console.warn('[native-chat] Failed to cancel usage-limit auto-continue after handoff:', error)
+    })
+  }
+  const cancelSourceAfterDelivery = (): void => {
+    if (result.promptDeliveryResult) {
+      void result.promptDeliveryResult
+        .then((delivered) => {
+          if (delivered.delivered || delivered.unconfirmed) {
+            cancelSourceUsageLimitContinue()
+          }
+        })
+        .catch(() => undefined)
+    } else {
+      cancelSourceUsageLimitContinue()
+    }
+  }
   const adoptContinuedHome = (nextSessionId: string): void => {
     if (!replacedSessionId) {
       return
@@ -228,19 +272,37 @@ export async function launchAgentSessionContinuation({
       return false
     }
     if (settled.kind === 'structured') {
+      cancelSourceAfterDelivery()
       adoptContinuedHome(settled.sessionId)
+    } else if (settled.kind === 'terminal') {
+      cancelSourceAfterDelivery()
     }
-  } else if (replacedSessionId && result.structuredSettlement) {
-    // Local chat tabs open synchronously; adopt the bot's Home Chat once the session id settles.
+  } else if (result.structuredSettlement) {
+    // Local chat tabs open synchronously; settle bot Home adoption and source cancel once the host confirms.
     void result.structuredSettlement
       .then((settled) => {
         if (settled.kind === 'structured') {
+          cancelSourceAfterDelivery()
           adoptContinuedHome(settled.sessionId)
+        } else if (settled.kind === 'terminal') {
+          cancelSourceAfterDelivery()
         }
       })
       .catch((error) => {
-        console.warn('[bots] Failed to settle continued Home Chat:', error)
+        console.warn('[native-chat] Failed to settle continued session:', error)
       })
+  } else if (result.terminalCompletion) {
+    void result.terminalCompletion
+      .then((completed) => {
+        if (completed.outcome.status === 'created') {
+          cancelSourceAfterDelivery()
+        }
+      })
+      .catch((error) => {
+        console.warn('[native-chat] Failed to settle continued terminal session:', error)
+      })
+  } else if (result.surface.kind === 'local-terminal') {
+    cancelSourceAfterDelivery()
   }
 
   if (result.promptDeliveryResult) {

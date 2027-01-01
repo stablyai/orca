@@ -4,9 +4,9 @@ import {
   createSettleNotifier,
   DEADLINE_PASSED,
   monotonicNow
-} from '../../../shared/concurrency/deadline-settle-notifier'
-import { unrefTimer } from '../../../shared/timers/unref-timer'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/concurrency/deadline-settle-notifier'
+import { unrefTimer } from '#shared/timers/unref-timer'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { launchPlainProcessSpecOnPosixWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
 import {
   IDLE_TEARDOWN_MS,

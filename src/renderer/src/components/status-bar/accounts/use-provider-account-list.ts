@@ -4,7 +4,7 @@ import {
   getProviderAccountsOwnerKey,
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The switchers share snapshot loading; a failed provider half never replaces its roster. */
 export function useProviderAccountList<Provider extends 'claude' | 'codex'>(

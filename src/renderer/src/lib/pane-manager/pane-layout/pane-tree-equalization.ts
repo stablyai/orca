@@ -33,7 +33,20 @@ function getEqualizeWeight(
   return weight
 }
 
-export function equalizePaneSplitSizes(root: HTMLElement | null): boolean {
+/** The top split of the row or column `split` belongs to; panes nest as a binary tree. */
+export function findSameAxisRunRoot(split: HTMLElement): HTMLElement {
+  const parent = split.parentElement
+  return parent?.classList.contains('pane-split') &&
+    getSplitDirection(parent) === getSplitDirection(split)
+    ? findSameAxisRunRoot(parent)
+    : split
+}
+
+/** With `onlyDirection`, splits on the other axis, and everything inside them, keep their sizes. */
+export function equalizePaneSplitSizes(
+  root: HTMLElement | null,
+  onlyDirection?: 'vertical' | 'horizontal'
+): boolean {
   if (!root) {
     return false
   }
@@ -46,6 +59,9 @@ export function equalizePaneSplitSizes(root: HTMLElement | null): boolean {
     }
 
     const direction = getSplitDirection(el)
+    if (onlyDirection && direction !== onlyDirection) {
+      return
+    }
     const children = findPaneChildren(el)
     if (children.length >= 2) {
       for (const child of children) {

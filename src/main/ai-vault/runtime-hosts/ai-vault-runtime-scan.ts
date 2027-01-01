@@ -2,7 +2,7 @@ import {
   isAiVaultScanCancelledError,
   type AiVaultListArgs,
   type AiVaultListResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   abandonRemoteSessionScanOnCancel,
   throwIfAiVaultScanCancelled
@@ -95,6 +95,9 @@ function runtimeScanArgs(
   }
   if (listArgs?.includeAntigravityIdeSessions === true) {
     scanArgs.includeAntigravityIdeSessions = true
+  }
+  if (listArgs?.includeArchived === true) {
+    scanArgs.includeArchived = true
   }
   return scanArgs
 }

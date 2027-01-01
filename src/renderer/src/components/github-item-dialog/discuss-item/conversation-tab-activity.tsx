@@ -5,22 +5,22 @@ import {
   getPRCommentAudienceEmptyLabel,
   getPrCommentAudienceFilters
 } from '@/lib/source-control/review/comments/pr-comment-audience-labels'
-import type { PRCommentAudienceFilter } from '../../../../../shared/source-control/review-comments/pr-comment-audience'
-import type { PRCommentGroup } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { PRCommentAudienceFilter } from '#shared/source-control/review-comments/pr-comment-audience'
+import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { IssueConversationEntry } from './issue-conversation-entries'
-import { ConversationTabCommentCard } from './conversation-tab-comment-card'
 import { ConversationTabCommentGroup } from './conversation-tab-comment-group'
 import { ConversationTabTimelineActivity } from './conversation-tab-timeline'
 
 export function ConversationTabActivity({
   item,
   comments,
+  commentsUnavailable,
   commentFilter,
   commentCounts,
   visibleComments,
@@ -33,6 +33,7 @@ export function ConversationTabActivity({
 }: {
   item: GitHubWorkItem
   comments: PRComment[]
+  commentsUnavailable: boolean
   commentFilter: PRCommentAudienceFilter
   commentCounts: Record<PRCommentAudienceFilter, number>
   visibleComments: PRComment[]
@@ -51,7 +52,7 @@ export function ConversationTabActivity({
     markdownGitHubRepo: GitHubOwnerRepo | null
     onToggleReply: (commentId: number) => void
     onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
-    onCancelReply: () => void
+    onCancelReply: (commentId: number) => void
   }
   resolvedReplyingTo: number | null
   onCommentFilterChange: (filter: PRCommentAudienceFilter) => void
@@ -109,11 +110,11 @@ export function ConversationTabActivity({
           <div className="flex min-w-0 flex-col gap-3">
             {issueConversationEntries.map((entry) =>
               entry.kind === 'comment' ? (
-                <ConversationTabCommentCard
+                <ConversationTabCommentGroup
                   itemType={item.type}
                   key={entry.id}
-                  comment={entry.comment}
-                  isReplying={resolvedReplyingTo === entry.comment.id}
+                  group={{ kind: 'standalone', comment: entry.comment }}
+                  resolvedReplyingTo={resolvedReplyingTo}
                   {...commentCardProps}
                 />
               ) : (
@@ -124,7 +125,9 @@ export function ConversationTabActivity({
         )
       ) : comments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-left text-[13px] text-muted-foreground">
-          {t('auto.components.GitHubItemDialog.5a94f3d0e9', 'No comments yet.')}
+          {commentsUnavailable
+            ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
+            : t('auto.components.GitHubItemDialog.5a94f3d0e9', 'No comments yet.')}
         </div>
       ) : visibleComments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-center text-[13px] text-muted-foreground">

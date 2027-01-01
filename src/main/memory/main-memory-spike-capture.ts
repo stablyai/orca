@@ -1,5 +1,5 @@
 import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8'
-import type { CrashReportDetailValue } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import { drainActiveSinkAsync, hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { readWorkerThreadMemoryData } from '../worker-threads/worker-thread-diagnostics'
 import { MAIN_ALLOCATION_SAMPLING_ENV, sampleMainAllocations } from './main-allocation-sampler'
@@ -11,31 +11,34 @@ import { MAIN_ALLOCATION_SAMPLING_ENV, sampleMainAllocations } from './main-allo
  * set misses memory the OS compresses or swaps out. Rides the 10 s host-memory tick, which catches
  * a 60 s spike that a once-a-minute sample can miss.
  */
-export const MAIN_MEMORY_SPIKE_RISE_MB = 300
-export const MAIN_MEMORY_SPIKE_WINDOW_MS = 2 * 60_000
+const MAIN_MEMORY_SPIKE_RISE_MB = 300
+const MAIN_MEMORY_SPIKE_WINDOW_MS = 2 * 60_000
 /** Retained rise above the post-launch session minimum; catches growth across sleep or slow leaks. */
-export const MAIN_MEMORY_RETAINED_RISE_MB = 300
+const MAIN_MEMORY_RETAINED_RISE_MB = 300
 /** Low-rate periodic heap-stats line riding the existing 10 s tick (no new timer, never a heap snapshot). */
-export const MAIN_MEMORY_HEARTBEAT_INTERVAL_MS = 10 * 60_000
+const MAIN_MEMORY_HEARTBEAT_INTERVAL_MS = 10 * 60_000
 /** 10 s ticks fire late (more so on a busy main), so the oldest sample can be just past the window. */
 const SAMPLE_LATENESS_SLACK_MS = 10_000
 /** A read that never settles must not stop sampling for the rest of the session. */
 const STUCK_READ_MS = 60_000
-export const MAIN_MEMORY_SPIKE_MIN_INTERVAL_MS = 60 * 60_000
+const MAIN_MEMORY_SPIKE_MIN_INTERVAL_MS = 60 * 60_000
 const MB = 2 ** 20
 
 type Details = Record<string, CrashReportDetailValue>
 /** Heap read with each sample, so a spike record carries the heap at its quiet baseline. */
 type Sample = { atMs: number; mb: number; heap: Details }
-export type MainMemorySpikeTrigger = 'short-window' | 'retained-growth'
+type MainMemorySpikeTrigger = 'short-window' | 'retained-growth'
 
 /** Counts only, never names or paths. */
-export type MainMemorySpikeCounts = () => Record<string, number>
+type MainMemorySpikeCounts = () => Record<string, number>
 
 const recent: Sample[] = []
 let armedAtMs: number | null = null
 let sessionMin: Sample | null = null
-let lastRetainedCaptureMB: number | null = null
+/** Highest level a retained-growth capture described; never lowered, so a slow sawtooth captures once. */
+let retainedCaptureMB = Number.NEGATIVE_INFINITY
+/** Level the last short-window spike left behind; falls as that spike recovers. */
+let postSpikeLevelMB = Number.NEGATIVE_INFINITY
 let lastHeartbeatAtMs = Number.NEGATIVE_INFINITY
 let lastCaptureAtMs = Number.NEGATIVE_INFINITY
 let readCounts: MainMemorySpikeCounts | null = null
@@ -91,12 +94,18 @@ export function observeMainMemorySample(footprintMB: number, nowMs: number): voi
     sessionMin = sample
   }
   let recentBaseline = sample
+  let recentPeakMB = sample.mb
   for (const prior of recent) {
     if (prior.mb < recentBaseline.mb) {
       recentBaseline = prior
     }
+    recentPeakMB = Math.max(recentPeakMB, prior.mb)
   }
   recent.push(sample)
+  // Only a full window below the spike counts as recovery, not a brief dip or the first sample after sleep.
+  if (nowMs - recent[0].atMs >= MAIN_MEMORY_SPIKE_WINDOW_MS) {
+    postSpikeLevelMB = Math.min(postSpikeLevelMB, recentPeakMB)
+  }
   if (!hasActiveTraceSink()) {
     return
   }
@@ -114,8 +123,7 @@ export function observeMainMemorySample(footprintMB: number, nowMs: number): voi
   const retainedTriggered =
     !shortWindowTriggered &&
     footprintMB - retainedBaseline.mb >= MAIN_MEMORY_RETAINED_RISE_MB &&
-    (lastRetainedCaptureMB === null ||
-      footprintMB - lastRetainedCaptureMB >= MAIN_MEMORY_RETAINED_RISE_MB)
+    footprintMB - Math.max(retainedCaptureMB, postSpikeLevelMB) >= MAIN_MEMORY_RETAINED_RISE_MB
   if (!shortWindowTriggered && !retainedTriggered) {
     return
   }
@@ -124,10 +132,12 @@ export function observeMainMemorySample(footprintMB: number, nowMs: number): voi
     : 'retained-growth'
   const baseline = shortWindowTriggered ? recentBaseline : retainedBaseline
   lastCaptureAtMs = nowMs
-  // Advance the retained watermark on every capture so an unchanged plateau after a short-window
-  // spike never re-fires an hour later and consumes the cooldown for a real spike.
-  lastRetainedCaptureMB =
-    lastRetainedCaptureMB === null ? footprintMB : Math.max(lastRetainedCaptureMB, footprintMB)
+  if (shortWindowTriggered) {
+    // An unchanged plateau after a spike must not re-fire and consume the cooldown for a real spike.
+    postSpikeLevelMB = Math.max(postSpikeLevelMB, footprintMB)
+  } else {
+    retainedCaptureMB = footprintMB
+  }
   void captureMainMemorySpike({
     trigger: triggerKind,
     footprintMB,
@@ -266,7 +276,8 @@ export function resetMainMemorySpikeCaptureForTest(): void {
   recent.length = 0
   armedAtMs = null
   sessionMin = null
-  lastRetainedCaptureMB = null
+  retainedCaptureMB = Number.NEGATIVE_INFINITY
+  postSpikeLevelMB = Number.NEGATIVE_INFINITY
   lastHeartbeatAtMs = Number.NEGATIVE_INFINITY
   lastCaptureAtMs = Number.NEGATIVE_INFINITY
   readCounts = null

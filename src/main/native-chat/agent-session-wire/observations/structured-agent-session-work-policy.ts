@@ -1,4 +1,4 @@
-import type { JournalStatusState } from '../../agent-session-journal/journal-status-state'
+import type { JournalStatusState } from '../../agent-session-journal/status/journal-status-state'
 import type {
   StructuredAgentSessionWorkEvidence,
   StructuredAgentSessionSeenEnd,
@@ -9,16 +9,16 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem,
   type AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionWorkScope } from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
-import { isUnansweredStructuredAgentSessionDispatch } from '../../../../shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionWorkScope } from '#shared/agent-session/view/structured-agent-session-main-agent-working'
+import { isUnansweredStructuredAgentSessionDispatch } from '#shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
 import { admittedStructuredSubmission } from './structured-agent-session-submission-presentation'
 
-export type StructuredAgentSessionWorkFacts = {
+type StructuredAgentSessionWorkFacts = {
   item: (id: string) => AgentJournalRenderItem | null
   itemFence: (id: string) => number | undefined
   wroteBeforeOpen: (sequence: number | undefined) => boolean
@@ -70,7 +70,7 @@ export function structuredAgentSessionOwnerUnverifiable(
 }
 
 /** Replaced runtimes lost their pipes; conflicted terminal claims are outside that proof. */
-export function structuredAgentSessionReplacedRuntimeEnded(
+function structuredAgentSessionReplacedRuntimeEnded(
   lease: Pick<AgentSessionRecord['lease'], 'runtimeFence' | 'claimStatus'>,
   replaced: StructuredAgentSessionReplacedEnd | undefined
 ): boolean {

@@ -3,6 +3,8 @@ import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 export type CodexUsageRawUsage = {
   inputTokens: number
   cachedInputTokens: number
+  /** Part of the uncached input. */
+  cacheWriteTokens: number
   outputTokens: number
   reasoningOutputTokens: number
   totalTokens: number
@@ -22,6 +24,7 @@ export function normalizeRawUsage(value: unknown): CodexUsageRawUsage | null {
   const cachedInputTokens = ensureNumber(
     record.cached_input_tokens ?? record.cache_read_input_tokens
   )
+  const cacheWriteTokens = ensureNumber(record.cache_write_input_tokens)
   const outputTokens = ensureNumber(record.output_tokens)
   const reasoningOutputTokens = ensureNumber(record.reasoning_output_tokens)
   const totalTokens = ensureNumber(record.total_tokens)
@@ -29,6 +32,7 @@ export function normalizeRawUsage(value: unknown): CodexUsageRawUsage | null {
   return {
     inputTokens,
     cachedInputTokens,
+    cacheWriteTokens,
     outputTokens,
     reasoningOutputTokens,
     // Legacy logs may omit totals; reasoning is already included in output.
@@ -43,6 +47,7 @@ function subtractRawUsage(
   return {
     inputTokens: Math.max(current.inputTokens - (previous?.inputTokens ?? 0), 0),
     cachedInputTokens: Math.max(current.cachedInputTokens - (previous?.cachedInputTokens ?? 0), 0),
+    cacheWriteTokens: Math.max(current.cacheWriteTokens - (previous?.cacheWriteTokens ?? 0), 0),
     outputTokens: Math.max(current.outputTokens - (previous?.outputTokens ?? 0), 0),
     reasoningOutputTokens: Math.max(
       current.reasoningOutputTokens - (previous?.reasoningOutputTokens ?? 0),
@@ -56,6 +61,7 @@ function addRawUsage(left: CodexUsageRawUsage, right: CodexUsageRawUsage): Codex
   return {
     inputTokens: left.inputTokens + right.inputTokens,
     cachedInputTokens: left.cachedInputTokens + right.cachedInputTokens,
+    cacheWriteTokens: left.cacheWriteTokens + right.cacheWriteTokens,
     outputTokens: left.outputTokens + right.outputTokens,
     reasoningOutputTokens: left.reasoningOutputTokens + right.reasoningOutputTokens,
     totalTokens: left.totalTokens + right.totalTokens

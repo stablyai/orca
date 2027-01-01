@@ -1,16 +1,14 @@
+import type { PromptForAgent } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
 } from '@/attention/agent-subject-read-actions'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -41,6 +39,8 @@ export type PendingSidebarWorktreeReveal = {
   highlight?: boolean
   beginRename?: boolean
   keepFolds?: boolean
+  /** The person asked to see the row, so its section opens even when they folded it. */
+  unfoldSection?: boolean
 }
 
 export type PendingSidebarRowReveal = {
@@ -55,6 +55,7 @@ export type AgentSendPopoverTargetMode = {
   worktreeId: string
   source: 'diff-notes' | 'browser-annotations'
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   eligiblePaneKeys: string[]
@@ -73,6 +74,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   worktreeId: string
   source: AgentSendPopoverTargetMode['source']
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   onPromptDelivered?: () => void
@@ -87,7 +89,7 @@ export type TaskPageData = {
   openGitHubWorkItem?: GitHubWorkItem
   openGitHubSourceContext?: TaskSourceContext | null
   openGitHubInitialTab?: 'conversation' | 'checks' | 'files'
-  /** Bumped by each user open of the item; its dialog may wake a stopped WSL distro once per act (E9). */
+  /** Bumped by each user open of the item; its dialog may wake a stopped WSL distro once per act. */
   openGitHubOpenAct?: GitHubItemOpenAct
   openGitLabWorkItem?: GitLabWorkItem
   openGitLabSourceContext?: TaskSourceContext | null
@@ -95,45 +97,6 @@ export type TaskPageData = {
   openLinearSourceContext?: TaskSourceContext | null
   openJiraIssue?: JiraIssue
   openJiraSourceContext?: TaskSourceContext | null
-}
-
-export type NewWorkspaceDraft = {
-  repoId: string | null
-  // Why: project-first creation uses these when present; old drafts keep using only repoId during the additive migration.
-  projectId?: string | null
-  projectGroupId?: string | null
-  hostId?: ExecutionHostId | null
-  projectHostSetupId?: string | null
-  name: string
-  prompt: string
-  note: string
-  attachments: string[]
-  linkedWorkItem: {
-    provider?: 'github' | 'gitlab' | 'linear' | 'jira'
-    type: 'issue' | 'pr' | 'mr'
-    number: number
-    title: string
-    url: string
-    linearIdentifier?: string
-    linearBranchName?: string
-    jiraIdentifier?: string
-    repoId?: string
-  } | null
-  /** Preserve where provider data came from, separately from the host chosen to run the workspace. */
-  taskSourceContext?: TaskSourceContext | null
-  linkedTaskSourceContext?: TaskSourceContext | null
-  agent: TuiAgent
-  linkedIssue: string
-  linkedPR: number | null
-  /** GitLab parallels — number for an issue, iid for an MR. Optional so pre-GitLab drafts still load without migration. */
-  linkedGitLabIssue?: number | null
-  linkedGitLabMR?: number | null
-  // Why: repo-scoped start ref from the "Start from" picker; absent means "use the repo's effective base ref".
-  baseBranch?: string
-  // False keeps a restored base-ref choice out of the name pill; legacy drafts omit this and restore as a branch pick.
-  baseBranchNamesWorkspace?: boolean
-  // Why: review worktrees start from a head ref/SHA while Source Control compares against the provider target branch.
-  compareBaseRef?: string
 }
 
 export type UiViewHistory =
@@ -148,7 +111,7 @@ export type UiViewHistory =
   | 'artifacts'
   | 'mobile'
 
-export type DiffNotesSendMenuOpenRequest = {
+type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
   fileId: string
   tabId: string
@@ -204,17 +167,16 @@ export type UISliceCore = {
   setTaskListPosition: (position: UISliceCore['taskListPosition']) => void
   githubTaskDrawerWorkItem: GitHubWorkItem | null
   setGithubTaskDrawerWorkItem: (item: GitHubWorkItem | null) => void
-  /** The newest open act a dialog has spent; a remount at or below it reads passively (E9). */
+  /** The newest open act a dialog has spent; a remount at or below it reads passively. */
   consumedGitHubOpenAct: number
   /** True once per act: the first dialog pass that sees it spends it. */
   consumeGitHubOpenAct: (act: number) => boolean
-  newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
-    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list (E9). */
+    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list, so the list's own read stays passive. */
     options?: { recordTasksInteraction?: boolean; inPage?: boolean }
   ) => void
-  /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL (E9). */
+  /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL. */
   taskOpenAct: { nonce: number; source: TaskProvider }
   consumedTaskOpenActNonce: number
   /** Records an entry into Tasks showing the requested source. */
@@ -228,7 +190,7 @@ export type UISliceCore = {
     source?: TaskProvider,
     shownProviders?: readonly TaskProvider[]
   ) => TaskProvider | null
-  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere is no list act (E9). */
+  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere never starts a stopped WSL distro. */
   taskRepoPickNonce: number
   recordTaskRepoPick: () => void
   closeTaskPage: () => void
@@ -277,8 +239,6 @@ export type UISliceCore = {
   closeMobilePage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
-  setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void
-  clearNewWorkspaceDraft: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null
   revealWorktreeInSidebar: (
@@ -289,6 +249,7 @@ export type UISliceCore = {
       highlight?: boolean
       beginRename?: boolean
       keepFolds?: boolean
+      unfoldSection?: boolean
       executionHostId?: ExecutionHostId
     }
   ) => void
@@ -300,6 +261,3 @@ export type UISliceCore = {
     }
   ) => void
 }
-
-export type UISliceSet = Parameters<StateCreator<AppState, [], [], UISliceCore>>[0]
-export type UISliceGet = Parameters<StateCreator<AppState, [], [], UISliceCore>>[1]

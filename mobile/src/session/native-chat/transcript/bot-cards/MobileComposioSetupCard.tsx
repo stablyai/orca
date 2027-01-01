@@ -2,11 +2,12 @@
 // Composio state (the key and the bot's sign-ins), so it moves on as things change on any device.
 // Composio's own pages are ordinary web pages, so the phone opens them in the browser.
 import { useState } from 'react'
+import { View } from 'react-native'
 import { KeyRound, Plug, Unplug } from 'lucide-react-native'
-import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
-import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
-import { useHostBotById } from '../../../../bots/host-bot-store'
-import { useBotPanelOpener } from '../../../../bots/bot-item-open'
+import { COMPOSIO_PAGES } from '#shared/composio/composio-apps'
+import type { ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
+import { useHostBotById } from '../../../../bots/core/host-bot-store'
+import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
@@ -21,6 +22,7 @@ import { rereadMobileComposio, useMobileComposio } from './mobile-composio-store
 import { useComposioCall, type MobileComposioScope } from './MobileComposioCardParts'
 import { MobileComposioConnectCard } from './MobileComposioConnectCard'
 import { MobileComposioEventsCard } from './MobileComposioEventsCard'
+import { spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 function KeyCard({
@@ -145,20 +147,7 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
   const gone =
     view.status !== null &&
     (view.status.key !== 'ok' || !view.status.added || (signIns.length > 0 && !connection))
-  if (gone) {
-    return (
-      <MobileNativeChatStatusCard
-        icon={Unplug}
-        tone="amber"
-        title={t('chat.botCards.composio.goneTitle', '{{bot}} can’t use {{app}} now', {
-          bot: botName,
-          app: app.name
-        })}
-        meta={t('chat.botCards.composio.goneDetail', 'Set it up again from the bot’s Tools.')}
-        fontScale={fontScale}
-      />
-    )
-  }
+  const pending = view.connections?.pending.some((entry) => entry.app === app.slug)
   const label = t('chat.botCards.composio.readyTitle', '{{bot}} can now use {{app}}', {
     bot: botName,
     app: app.name
@@ -174,7 +163,18 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
     'Browse more apps from the bot’s Tools in Orca on your computer.'
   )
   // The desktop's Browse more apps opens the bot's app catalog: the phone's is in Add a connector.
-  return panel ? (
+  const line = gone ? (
+    <MobileNativeChatStatusCard
+      icon={Unplug}
+      tone="amber"
+      title={t('chat.botCards.composio.goneTitle', '{{bot}} can’t use {{app}} now', {
+        bot: botName,
+        app: app.name
+      })}
+      meta={t('chat.botCards.composio.goneDetail', 'Set it up again from the bot’s Tools.')}
+      fontScale={fontScale}
+    />
+  ) : panel ? (
     <MobileNativeChatSettledLine
       label={label}
       detail={account}
@@ -194,6 +194,12 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
       accessibilityLabel={`${label}. ${custody} ${browseOnComputer}`}
       fontScale={fontScale}
     />
+  )
+  return (
+    <View style={{ gap: spacing.xs }}>
+      {line}
+      {pending || (connection && !gone) ? <MobileComposioConnectCard scope={scope} again /> : null}
+    </View>
   )
 }
 
