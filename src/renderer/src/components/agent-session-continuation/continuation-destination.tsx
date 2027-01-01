@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { DynamicAgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
-import { customChatFoldedWordsMatch } from '@/components/agent/custom-chat-picker'
+import { customChatFoldedWordsMatch } from '@/components/agent/picker-catalog/custom-chat-picker'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
