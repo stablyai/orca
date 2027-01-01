@@ -80,6 +80,7 @@ export function continuationDeps(
       host.send({
         ...input,
         continuation: true,
+        restartTurnItemId: options?.restartTurnItemId,
         ...options?.move,
         ...(options?.restartAccount ? { restartAccount: options.restartAccount } : {}),
         beforeRun: async () => {

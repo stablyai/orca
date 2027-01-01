@@ -67,7 +67,10 @@ export function botChatHostDeps(
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
     chatPaused: (sessionId: string, founding?: AgentSessionConversationView) =>
       chatPaused(host.service, sessionId, founding),
-    restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,
+    restartContinued: (sessionId?: string) => {
+      const launch = chats().structuredAgentSessionLaunchContinuation
+      return sessionId ? launch.doneWith(sessionId) : launch.done
+    },
     onMessageAdmitted: (message: AdmittedMessage) => bots.onChatMessageAdmitted(message),
     onPermissionPicked: (sessionId: string, callerKey: string) =>
       noteBotPermissionPicked(bots.records, sessionId, callerKey, (id) =>

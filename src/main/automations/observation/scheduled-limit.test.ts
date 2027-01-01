@@ -1,3 +1,7 @@
+import {
+  continueStructuredAgentSessionsAtLaunch,
+  structuredAgentSessionLaunchContinuationDeps
+} from '../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -75,6 +79,7 @@ async function setup(
   hops: number,
   onSwitch?: () => void,
   options?: {
+    recoveryCapsule?: true
     enabled?: boolean
     asleep?: () => boolean
     pick?: () => number
@@ -95,6 +100,7 @@ async function setup(
     ...(options?.rewinds
       ? { rewind: async () => ({ ok: true as const }) }
       : { agent: 'claude' as const }),
+    recoveryCapsule: options?.recoveryCapsule,
     restartable: true,
     attach: { accountHome: home() },
     acquiredAccountHome: home,
@@ -731,3 +737,31 @@ it.each(['bot run', 'plain chat'] as const)(
     expect(await end).toMatchObject(ok)
   }
 )
+
+it('restart proof plain receipt', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW + 1000 })
+  try {
+    const run = makeAutomationRun({ chatSessionId: SESSION })
+    const t = await setup(0, undefined, { asPlainRun: run, rewinds: true, recoveryCapsule: true })
+    await t.turn(t.id, 'a', 'running', NOW + 500)
+    await t.host.flushAllStreamedEvents({ trigger: 'quit' })
+    await t.rig.crashRestartHostFromDisk()
+    const h = t.rig.host
+    await h.conversation(SESSION)
+    const launch = continueStructuredAgentSessionsAtLaunch({
+      ...structuredAgentSessionLaunchContinuationDeps(h, () => true)!,
+      startedAt: 0,
+      keptRunning: async () => new Set(),
+      previousRunStartedAt: async () => undefined
+    })
+    await eventually(() => expect(t.rig.dispatch.mock.calls.length).toBe(2))
+    await t.turn(t.rig.dispatch.mock.calls.at(-1)![0].clientMessageId, 'b', 'ok', NOW + 1500)
+    expect((await launch).continued.has(SESSION)).toBe(true)
+    expect(await watchRun(t, 'plain chat', run)).toMatchObject({
+      status: 'completed',
+      outputSnapshot: { content: expect.stringContaining('answer b') }
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})

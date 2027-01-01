@@ -78,7 +78,7 @@ export async function observeAutomationChatRun(
     let stopTurnEnds: (() => void) | undefined
     const state: ChatRunState = { settled: false, turnItemId: null }
     let epoch = ''
-    const limit = createLimitFollower(host, sessionId)
+    const limit = createLimitFollower(host, sessionId, () => reread())
     let stopLimit: (() => void) | undefined
     const noticeWatcher = createAutomationChatRunNoticeWatcher({
       run,
@@ -290,7 +290,11 @@ function createChatRunReader({
           }
         }
         if (observation?.status === 'dispatch_failed') {
-          const next = await limit.after(turnItem?.itemId, submissionId)
+          const next = await limit.after(
+            turnItem?.itemId,
+            submissionId,
+            observation.errorCode === 'agentInterruptedOpenChat'
+          )
           if (!current()) {
             continue
           }

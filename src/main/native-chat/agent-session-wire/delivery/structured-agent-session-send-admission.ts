@@ -64,6 +64,7 @@ export type StructuredSendAdmissionParams = {
   userSend?: true
   personsMessage?: true
   continuation?: true
+  restartTurnItemId?: string
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
@@ -73,7 +74,10 @@ export type StructuredSendAdmissionParams = {
   JournalSendParams
 
 export type StructuredSendHostParams = JournalSendParams &
-  Pick<StructuredSendAdmissionParams, 'admitting' | 'failedTurnContinuationOfTurnItemId'>
+  Pick<
+    StructuredSendAdmissionParams,
+    'admitting' | 'failedTurnContinuationOfTurnItemId' | 'restartTurnItemId'
+  >
 
 type SendContext = Pick<
   AgentSessionTurnContext,
@@ -218,6 +222,8 @@ export async function admitStructuredAgentSessionSend(
   assertChatTakesSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
   try {
+    const continuesTurnItemId =
+      params.usageLimitContinuationOfTurnItemId ?? params.restartTurnItemId
     const commit = await ctx.journal.write(
       {
         kind: 'send-admission',
@@ -228,9 +234,7 @@ export async function admitStructuredAgentSessionSend(
           fence: ctx.fence,
           handoverRecorded: true,
           origin: params.userSend ? 'client' : roomOpener ? undefined : 'host',
-          ...(params.usageLimitContinuationOfTurnItemId
-            ? { continuesTurnItemId: params.usageLimitContinuationOfTurnItemId }
-            : {}),
+          ...(continuesTurnItemId ? { continuesTurnItemId } : {}),
           ...(params.usageLimitContinuation
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),

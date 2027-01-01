@@ -7,14 +7,39 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 export type LimitContinuationHost = Pick<
   StructuredAgentSessionHost,
   'journalReads' | 'usageLimitContinue'
->
+> & { deps?: Pick<StructuredAgentSessionHost['deps'], 'restartContinued'> }
 
-export type LimitFollowKind = 'wait' | 'switch'
+export type LimitFollowKind = 'wait' | 'switch' | 'restart'
 
-export function createLimitFollower(host: LimitContinuationHost, sessionId: string) {
+export function createLimitFollower(
+  host: LimitContinuationHost,
+  sessionId: string,
+  wake: () => void
+) {
   const turns: string[] = []
   let followed: LimitFollowKind | undefined
   let waited: string | undefined
+  let launch: 'unasked' | 'continuing' | 'settled' = 'unasked'
+  /** The turn Orca's launch sent to carry on a turn its own restart cut. */
+  const afterRestart = async (cut: string, sentAs: string) => {
+    if (launch === 'unasked') {
+      launch = 'continuing'
+      const settle = () => {
+        launch = 'settled'
+        wake()
+      }
+      void Promise.resolve(host.deps?.restartContinued?.(sessionId)).then(settle, settle)
+    }
+    // Before the read: a link saved during it is found by the wake.
+    const settled = launch === 'settled'
+    const next = await (await host.journalReads(sessionId)).turnContinuation([cut])
+    if (next?.dispatchState === 'accepted' && next.clientMessageId !== sentAs) {
+      followed = 'restart'
+      waited = undefined
+      return next
+    }
+    return settled ? null : 'waiting'
+  }
   return {
     get lastTurn() {
       return turns.at(-1)
@@ -28,7 +53,8 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
     },
     after: async (
       failedTurn: string | undefined,
-      sentAs: string
+      sentAs: string,
+      interrupted = false
     ): Promise<Journal.AgentJournalSubmission | 'waiting' | null> => {
       if (failedTurn && !turns.includes(failedTurn)) {
         turns.push(failedTurn)
@@ -36,6 +62,9 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
       const last = turns.at(-1)
       if (!last) {
         return null
+      }
+      if (interrupted) {
+        return failedTurn ? afterRestart(last, sentAs) : null
       }
       // Before the link: the cut goes once its send is saved.
       const verdict = await host.usageLimitContinue.awaitLimitSwitch(sessionId, last)

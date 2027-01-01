@@ -265,12 +265,18 @@ export function createStructuredAgentSessionRestartResume(
         owner,
         audience,
         async (marker, continuationId) => {
+          const cut =
+            marker.work.kind === 'turn'
+              ? await sessions
+                  .get(marker.sessionId)
+                  ?.journal.reads.namedTurn(marker.work.id)
+                  .catch(() => null)
+              : undefined
           const started = await startStructuredAgentSessionContinuation(
-            continuationDeps(
-              continuationHost,
-              () => continuationHost.stillResumable(marker),
-              verdictTracker
-            ),
+            continuationDeps(continuationHost, () => continuationHost.stillResumable(marker), {
+              ...verdictTracker,
+              restartTurnItemId: cut?.removed ? undefined : cut?.scope?.turnItemId
+            }),
             marker.sessionId,
             marker,
             continuationId
