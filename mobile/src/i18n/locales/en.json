@@ -9481,6 +9481,7 @@
         "expired": "The code expired.",
         "denied": "The sign-in was cancelled on GitHub.",
         "failed": "GitHub couldn’t be reached.",
+        "notSaved": "Orca couldn’t save the account.",
         "newCode": "Get a new code",
         "disconnectTitle": "Disconnect @{{login}}?",
         "disconnectNote": "{{bot}} no longer works on GitHub as @{{login}}.",

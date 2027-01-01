@@ -32696,6 +32696,7 @@
         "expired": "コードの有効期限が切れました。",
         "denied": "GitHub でサインインがキャンセルされました。",
         "failed": "GitHub に接続できませんでした。",
+        "notSaved": "Orca はアカウントを保存できませんでした。",
         "open": "GitHub を開く",
         "newCode": "新しいコードを取得",
         "copyCode": "コードをコピー",

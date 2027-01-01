@@ -35200,6 +35200,7 @@
         "expired": "Kodun süresi doldu.",
         "denied": "Oturum açma GitHub’da iptal edildi.",
         "failed": "GitHub’a ulaşılamadı.",
+        "notSaved": "Orca hesabı kaydedemedi.",
         "open": "GitHub’ı açın",
         "newCode": "Yeni kod alın",
         "copyCode": "Kodu kopyalayın",
