@@ -334,10 +334,16 @@ export function SkillInstallManagementDialog({
       const operations = settled.flatMap((operation) =>
         operation.status === 'fulfilled' ? [operation.value] : []
       )
-      const failed = settled.some((operation) => operation.status === 'rejected')
-      const unsupported = operations.find((operation) => operation.status !== 'ok')
+      const rejected = settled.filter((operation) => operation.status === 'rejected')
+      for (const { reason } of rejected) {
+        console.warn('[skills] managed removal failed:', reason)
+      }
+      const failed = rejected.length > 0
+      const unsupported = operations.find((operation) => operation.status === 'unsupported')
       const summary = summarizeManagedSkillRemoval(operations, selected.installs.length)
-      setResult(summary.lastResult)
+      const complete = summary.complete && !failed && !unsupported
+      const hideRemoved = (failed || unsupported) && summary.lastResult?.status === 'removed'
+      setResult(hideRemoved ? null : summary.lastResult)
       setNotice(summary.notice)
       // A partial removal also deletes the receipt, but the summary only counts `removed`.
       const receiptsChanged = operations.some(
@@ -349,11 +355,11 @@ export function SkillInstallManagementDialog({
         notifyInstalledAgentSkillsChanged()
       }
       const kept = operations.find((operation) => operation.status === 'kept-for-host')
-      if (summary.complete || kept || receiptsChanged) {
+      if (complete || kept || receiptsChanged) {
         await load()
       }
       // load() clears the notice; only a mixed removal still needs it.
-      if (!summary.complete && !kept) {
+      if (!complete && !kept) {
         setNotice(summary.notice)
       }
       if (kept?.status === 'kept-for-host') {
@@ -366,7 +372,7 @@ export function SkillInstallManagementDialog({
             'Orca could not safely remove this skill.'
           )
         )
-      } else if (unsupported?.status === 'unsupported') {
+      } else if (unsupported) {
         setError(unsupported.message)
       }
     } catch (cause) {
