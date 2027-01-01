@@ -10,6 +10,7 @@ import {
   settle
 } from './connector-poll-client.test-fixture'
 import { ConnectorCloud } from '../connector-cloud'
+import { missesFirstAnswer } from '../connector-first-answer'
 import { FAKE_BOT, fakeMachine, fakeSeam } from '../fake-connector-seam.test-fixture'
 
 const h = pollClientHarness()
@@ -133,6 +134,26 @@ describe('ConnectorPollClient', () => {
     expect(cloud.cloudFeatures()).not.toBeNull()
     expect(cloud.awaitsFirstAnswer()).toBe(false)
     cloud.signOutStarted()
+  })
+
+  it('takes no first answer that comes after the five seconds', async () => {
+    const missedWith = async (answerAt: number) => {
+      const startedAt = performance.now()
+      let looks = 0
+      const missed = missesFirstAnswer({
+        awaitsFirstAnswer: () => {
+          // The first look is slow, so the later ones don't fall on the limit by themselves.
+          if (looks++ === 0) {
+            vi.advanceTimersByTime(30)
+          }
+          return performance.now() - startedAt < answerAt
+        }
+      }).then((value) => [value, performance.now() - startedAt])
+      await vi.advanceTimersByTimeAsync(6_000)
+      return missed
+    }
+    expect(await missedWith(5_010)).toEqual([true, 5_000])
+    expect(await missedWith(4_990)).toEqual([false, 5_000])
   })
 
   describe('a call that moved a bot here', () => {

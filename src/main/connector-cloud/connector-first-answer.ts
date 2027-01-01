@@ -11,8 +11,10 @@ export async function missesFirstAnswer(
   signal = new AbortController().signal
 ): Promise<boolean> {
   const until = performance.now() + WAIT_MS
-  while (cloud.awaitsFirstAnswer() && performance.now() < until && !signal.aborted) {
-    await delayUnlessAborted(LOOK_AGAIN_MS, signal)
+  let left = WAIT_MS
+  while (left > 0 && cloud.awaitsFirstAnswer() && !signal.aborted) {
+    await delayUnlessAborted(Math.min(LOOK_AGAIN_MS, left), signal)
+    left = until - performance.now()
   }
   return cloud.awaitsFirstAnswer()
 }
