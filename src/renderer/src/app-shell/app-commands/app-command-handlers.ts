@@ -2,7 +2,10 @@ import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-side
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  selectActiveWorkspaceCovered,
+  selectPendingCreationShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
@@ -76,7 +79,7 @@ export function createAppCommandHandlers(
   const floatingWorkspaceFocused = isFloatingWorkspacePanelFocused()
   const rightSidebarRevealable = rightSidebarVisibility.canRevealRightSidebar({
     activeView,
-    creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
+    creationLayoutActive: selectActiveWorkspaceCovered(useAppStore.getState())
   })
   const claim = (actionId: KeybindingActionId, run: () => void): boolean => {
     input?.preventDefault()
