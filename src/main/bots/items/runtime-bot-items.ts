@@ -8,6 +8,8 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
+import { isArtifactSharingEnabled } from '#shared/artifacts/artifact-sharing-gate'
+import { installBotArtifactSharingReader } from '../turns/bot-artifact-publishing'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   retireAnsweredBotItemQuestions,
@@ -43,6 +45,7 @@ export function runtimeBotItems(runtime: {
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   withdrawReplacedQuestion: (uid: string) => void
 } {
+  installBotArtifactSharingReader(() => isArtifactSharingEnabled(runtime.store()?.getSettings?.()))
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
