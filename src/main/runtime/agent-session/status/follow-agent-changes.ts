@@ -92,6 +92,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
   }
   const terminalLifecycleNews = new TerminalAgentTurnNews({
     readHookRow: (paneKey) => agents.agentTransitions.latestRow(paneKey),
+    everyLeadTurn: true,
     prepare: ({ paneKey, worktreeId, row }) => {
       try {
         return prepareTerminalLifecycle(paneKey, worktreeId, row.connectionId)
