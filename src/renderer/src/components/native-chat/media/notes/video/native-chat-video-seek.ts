@@ -49,7 +49,15 @@ export function nativeChatVideoKeyTarget({
   shownTime: number
   duration: number
 }): number | null {
-  const time = videoTime ?? shownTime
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return null
+  }
+  const time =
+    videoTime !== undefined && Number.isFinite(videoTime)
+      ? videoTime
+      : Number.isFinite(shownTime)
+        ? shownTime
+        : 0
   const step = shift ? 0.1 : 1
   const moves: Record<string, number> = {
     ArrowLeft: time - step,
@@ -63,6 +71,27 @@ export function nativeChatVideoKeyTarget({
   }
   const to = moves[key]
   return to === undefined ? null : Math.min(duration, Math.max(0, to))
+}
+
+/** Where ← / → on the focused video player moves the playhead (1 s, or 0.1 s with Shift), clamped
+ *  to [0, duration]; null for other keys or an unknown length. */
+export function nativeChatVideoArrowKeyTarget({
+  key,
+  shift,
+  videoTime,
+  shownTime,
+  duration
+}: {
+  key: string
+  shift: boolean
+  videoTime: number | undefined
+  shownTime: number
+  duration: number
+}): number | null {
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') {
+    return null
+  }
+  return nativeChatVideoKeyTarget({ key, shift, videoTime, shownTime, duration })
 }
 
 /** Where a tick sits: on the thumb's centre at that time. */

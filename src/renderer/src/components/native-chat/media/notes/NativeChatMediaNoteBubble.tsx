@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Check, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { placeNativeChatNoteBox } from './native-chat-media-note-bubble-place'
 import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-chat-media-notes'
+import { shouldSubmitNativeChatNoteKeyDown } from './native-chat-media-viewport-keys'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { useNativeChatVideoNotes } from './video/use-native-chat-video-notes'
 
@@ -105,13 +105,7 @@ function NoteBubble({
         maxLength={NATIVE_CHAT_NOTE_TEXT_MAX}
         onChange={(event) => editor.setDraftText(event.target.value)}
         onKeyDown={(event) => {
-          if (
-            event.key === 'Enter' &&
-            !isImeCompositionKeyDown(event) &&
-            !event.shiftKey &&
-            !event.metaKey &&
-            !event.ctrlKey
-          ) {
+          if (shouldSubmitNativeChatNoteKeyDown(event)) {
             event.preventDefault()
             save()
           }
