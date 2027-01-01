@@ -128,18 +128,16 @@ function withoutOrcaTomlTables(
   const root = SERVERS_KEY[edit.agent]
   const servers = valueAtKeyPath(parseAgentMcpConfigText(text, 'toml'), [root]) ?? {}
   // Still Orca's after a hand edit, as long as it is pinned to this data folder under Orca's name.
-  const ours = new Set(
-    Object.entries(servers)
-      .filter(([name, value]) => {
-        const pin = valueAtKeyPath(value, ['env', 'ORCA_USER_DATA_PATH'])
-        return (
-          pin === userDataPath &&
-          (Object.hasOwn(owned, name) ||
-            mcpHostServerNameOfEntry(name, { ORCA_USER_DATA_PATH: pin }, userDataPath) !== null)
-        )
-      })
-      .map(([name]) => name)
-  )
+  const ours = Object.entries(servers)
+    .filter(([name, value]) => {
+      const pin = valueAtKeyPath(value, ['env', 'ORCA_USER_DATA_PATH'])
+      return (
+        pin === userDataPath &&
+        (Object.hasOwn(owned, name) ||
+          mcpHostServerNameOfEntry(name, { ORCA_USER_DATA_PATH: pin }, userDataPath) !== null)
+      )
+    })
+    .map(([name]) => name)
   let next = ''
   let cursor = 0
   for (const block of findManagedTomlBlocks(text, edit.markers)) {
@@ -148,7 +146,11 @@ function withoutOrcaTomlTables(
     }
     const bodyStart = text.indexOf('\n', block.markerOffset) + 1
     const bodyEnd = text.lastIndexOf('\n', block.endOffset - 2) + 1
-    const rest = removeTomlMcpServers(text.slice(bodyStart, bodyEnd), root, ours)
+    // One server at a time: removed together, a user's comment between two of them would go too.
+    const rest = ours.reduce<string | null>(
+      (body, name) => body && removeTomlMcpServers(body, root, new Set([name])),
+      text.slice(bodyStart, bodyEnd)
+    )
     if (rest === null) {
       continue
     }
