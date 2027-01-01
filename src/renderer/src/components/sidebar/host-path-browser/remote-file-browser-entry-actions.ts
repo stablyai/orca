@@ -97,15 +97,15 @@ export function shouldDeferRemoteFileBrowserPasteResolve(text: string): boolean 
 function withoutCopyAsPathQuotes(raw: string): string {
   const text = raw.trim()
   const unquoted = text.slice(1)
-  if (!text.startsWith('"') || !isDrivePath(unquoted)) {
+  if (!text.startsWith('"') || !(isDrivePath(unquoted) || isUncBrowsePath(unquoted))) {
     return raw
   }
   return unquoted.endsWith('"') ? unquoted.slice(0, -1) : unquoted
 }
 
-function uncRootOf(path: string): string {
-  const [server, share] = path.split('/').filter(Boolean)
-  return `//${server}/${share}/`
+/** `\\server\share` with nothing after it: the share name may still be half typed. */
+export function isUnfinishedUncShare(raw: string): boolean {
+  return /^(\s*")?[\\/]{2}[^\\/]+[\\/][^\\/]+$/.test(raw)
 }
 
 export function parsePathInput(
@@ -132,14 +132,15 @@ export function parsePathInput(
   let base: 'root' | 'home' | 'cwd' | 'drive'
   let driveRoot: string | undefined
   let remainder: string
+  const unc = pathFlavor === 'win32' ? /^(\/\/[^/]+\/[^/]+)\/?(.*)$/s.exec(path) : null
   if (pathFlavor === 'win32' && isDrivePath(path)) {
     base = 'drive'
     driveRoot = driveRootOf(path)
     remainder = path.slice(2).replace(/^\//, '')
-  } else if (pathFlavor === 'win32' && isUncBrowsePath(path)) {
+  } else if (unc) {
     base = 'drive'
-    driveRoot = uncRootOf(path)
-    remainder = path.slice(driveRoot.length)
+    driveRoot = `${unc[1]}/`
+    remainder = unc[2]
   } else if (path.startsWith('/')) {
     base = 'root'
     remainder = path.slice(1)
@@ -152,11 +153,7 @@ export function parsePathInput(
   }
 
   // Reject repeated separators so the resolved path agrees with the visible input.
-  const unc = base === 'drive' && driveRoot?.startsWith('//')
-  const repeatedSeparators = unc
-    ? remainder.startsWith('/') || remainder.includes('//')
-    : path.includes('//')
-  if (repeatedSeparators) {
+  if (path.includes('//', unc ? 2 : 0)) {
     return {
       mode: 'path',
       base,
@@ -172,7 +169,7 @@ export function parsePathInput(
 
   // Reject controls before directory resolution: quoting alone cannot protect line-based listings or NUL boundaries.
   // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1F]/.test(remainder)) {
+  if (/[\x00-\x1F]/.test(path)) {
     return {
       mode: 'path',
       base,
