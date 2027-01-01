@@ -131,17 +131,24 @@ export class ThreadChanges {
   /** A chat now holds a terminal's conversation: only the chat lists it, so the terminal's row is retired. */
   dropAdoptedTerminals(owned: (record: ThreadRecord) => boolean): void {
     const { store } = this.deps
-    const gone = Object.values(store.records()).filter(
-      (record) =>
-        !record.chat && !!record.provider && record.choice?.state !== 'deleted' && owned(record)
+    const adopted = Object.values(store.records()).filter(
+      (record) => !record.chat && !!record.provider && owned(record)
     )
-    if (gone.length > 0) {
-      store.batch(() => {
-        for (const { choice: _choice, last: _last, ...thread } of gone) {
-          this.markDeleted(thread)
-        }
-      })
+    if (adopted.length === 0) {
+      return
     }
+    store.batch(() => {
+      for (const record of adopted) {
+        if (record.choice?.state !== 'deleted') {
+          const { choice: _choice, last: _last, ...thread } = record
+          this.markDeleted(thread)
+        } else if (record.last) {
+          // A newer desktop report can put a look back on the tombstone: drop it, keeping the delete.
+          const { last: _last, ...tombstone } = record
+          store.put(tombstone)
+        }
+      }
+    })
   }
 
   private markDeleted(thread: ThreadIdentity, turn?: number): void {

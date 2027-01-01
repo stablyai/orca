@@ -217,4 +217,21 @@ describe('thread changes', () => {
     expect(choice()).toBeUndefined()
     expect(Object.values(store.records())[0]?.last).toMatchObject({ title: 'Terminal' })
   })
+
+  it('drops a look a newer desktop report put back on an adopted terminal tombstone', () => {
+    store.put({ ...thread, last: { title: 'Terminal', at: 10 } })
+    changes.dropAdoptedTerminals((record) => record.provider === thread.provider)
+    const deletedAt = Object.values(store.records())[0]?.choice
+    // A desktop that missed the delete reports a newer turn, which restores the look.
+    store.put({
+      ...thread,
+      choice: deletedAt,
+      last: { title: 'Terminal', at: NOW + 500, turn: NOW + 400 }
+    })
+    changes.dropAdoptedTerminals((record) => record.provider === thread.provider)
+
+    const terminal = Object.values(store.records())[0]
+    expect(terminal?.choice).toEqual(deletedAt)
+    expect(terminal?.last).toBeUndefined()
+  })
 })
