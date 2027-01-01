@@ -34,12 +34,27 @@ export function AcpRegistryCustomStep({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const activeMode =
+  // A finished save closes the dialog, so its form stays shown until then.
+  const [savingMode, setSavingMode] = useState<'acp' | 'cli' | null>(null)
+  const saving = savingMode !== null
+  const availableMode =
     mode === 'cli' && onSaveCliAgent && !cliAtLimit
       ? 'cli'
       : acpAtLimit && onSaveCliAgent && !cliAtLimit
         ? 'cli'
         : 'acp'
+  const activeMode = savingMode ?? availableMode
+  const holdModeWhileSaving = async (
+    savedMode: 'acp' | 'cli',
+    save: () => Promise<void> | void
+  ): Promise<void> => {
+    setSavingMode(savedMode)
+    try {
+      await save()
+    } finally {
+      setSavingMode(null)
+    }
+  }
 
   // Both forms stay mounted, so what either holds counts as unsaved.
   const onDirtyChange = useContext(CustomAgentDirtyContext)
@@ -82,7 +97,7 @@ export function AcpRegistryCustomStep({
               type="button"
               role="tab"
               aria-selected={activeMode === 'acp'}
-              disabled={acpAtLimit}
+              disabled={acpAtLimit || saving}
               onClick={() => onModeChange('acp')}
               className={cn(
                 'flex h-8 items-center justify-center rounded-md px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-45',
@@ -97,7 +112,7 @@ export function AcpRegistryCustomStep({
               type="button"
               role="tab"
               aria-selected={activeMode === 'cli'}
-              disabled={cliAtLimit}
+              disabled={cliAtLimit || saving}
               onClick={() => onModeChange('cli')}
               className={cn(
                 'flex h-8 items-center justify-center rounded-md px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-45',
@@ -117,7 +132,7 @@ export function AcpRegistryCustomStep({
             <CustomCliAgentForm
               existingIds={allCustomIds}
               target={target}
-              onSave={onSaveCliAgent}
+              onSave={(agent) => holdModeWhileSaving('cli', () => onSaveCliAgent(agent))}
               onClose={onClose}
               onCancel={onBack}
               embedded
@@ -130,7 +145,7 @@ export function AcpRegistryCustomStep({
           <CustomAcpAgentForm
             existingIds={allCustomIds}
             target={target}
-            onSave={onSaveAgent}
+            onSave={(agent) => holdModeWhileSaving('acp', () => onSaveAgent(agent))}
             onClose={onClose}
             onCancel={onBack}
             embedded
