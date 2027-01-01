@@ -118,7 +118,7 @@ export function resolveContinuationDestination(args: {
     agent: validPick?.agent ?? fallbackAgent,
     selection: selectedCustomAgent
       ? customAgentSelection(selectedCustomAgent)
-      : args.selectionFor(fallbackAgent, validPick?.surface),
+      : args.selectionFor(validPick?.agent ?? fallbackAgent, validPick?.surface),
     draft: validPick?.draft,
     entry: validPick?.entry,
     choices,
