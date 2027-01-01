@@ -50,18 +50,21 @@ function keepFieldFocus(event: React.MouseEvent): void {
 }
 
 function CopyPathMenu({
-  children,
+  children: parts,
   copyValue,
   label
 }: {
-  children: React.ReactElement
+  /** The row, then an optional item shown first in its menu. */
+  children: React.ReactElement | [React.ReactElement, React.ReactNode]
   copyValue: string
   label: string
 }): React.JSX.Element {
+  const [children, firstItem] = Array.isArray(parts) ? parts : [parts]
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent onPointerUpCapture={preventSecondaryMenuSelection}>
+        {firstItem}
         <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
           <Copy className="size-3.5" />
           {label}
@@ -95,7 +98,10 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
   onFocusLost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const copyPathLabel = t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')
+  const copyPathLabel = t(
+    'auto.components.right.sidebar.FileExplorerRow.66a29dde82',
+    'Copy Relative Path'
+  )
   const activateIfPrimary = (event: React.MouseEvent<HTMLElement>, permanent: boolean): void => {
     if (
       event.currentTarget.getAttribute('data-state') !== 'open' &&
@@ -312,6 +318,11 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
       const parentDir = dirname(row.fileResult.relativePath)
       const folder = parentDir === '.' ? '' : parentDir
       const matchCount = normalizeSearchFileMatchCount(row.fileResult)
+      const node = toNode({
+        name: fileName,
+        dir: folder,
+        relativePath: row.fileResult.relativePath
+      })
       const fileAriaLabel = formatFileOptionAriaLabel(t, {
         name: fileName,
         folder,
@@ -339,6 +350,12 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
                 {matchCount}
               </span>
             </div>
+            {node && (
+              <ContextMenuItem onClick={() => rowActions.copyPaths(node, 'absolute')}>
+                <Copy className="size-3.5" />
+                {t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')}
+              </ContextMenuItem>
+            )}
           </CopyPathMenu>
         </div>
       )
