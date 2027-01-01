@@ -35,6 +35,7 @@ import {
   listCodexThreadBackgroundTerminals,
   runCodexBackgroundWorkProbes
 } from '../background-work/codex-background-terminals'
+import { stopCodexCommand } from '../background-work/codex-command-stop'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
@@ -282,6 +283,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = (request) =>
     prompts.interruptCodexStructuredTurn(request, this.sessions, this.deps.requestTimeoutMs)
+
+  stopCommand: NonNullable<SessionAdapter['stopCommand']> = (input) =>
+    stopCodexCommand(this.sessions, input, this.deps.requestTimeoutMs)
 
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 

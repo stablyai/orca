@@ -215,6 +215,21 @@ export async function answerClaudePrompt(
   )
 }
 
+/** The adapter's `stopCommand`: Claude ends the process and answers its call, and the turn goes on. */
+export function stopClaudeCommand(
+  sessions: ReadonlyMap<string, ClaudeSession>,
+  { sessionId, fence, callId }: { sessionId: string; fence: number; callId: string },
+  timeoutMs: number | undefined
+): Promise<{ cancelled: boolean }> {
+  const session = sessions.get(sessionId)
+  const taskIds = [...(session?.childWork.live ?? [])].flatMap(([id, task]) =>
+    task.kind === 'command' && task.toolUseId === callId ? [id] : []
+  )
+  return session && taskIds.length > 0
+    ? stopCurrentClaudeBackgroundTasks({ sessions, session, sessionId, fence, taskIds, timeoutMs })
+    : Promise.resolve({ cancelled: false })
+}
+
 /** Which background-task stops a live chat supports. */
 export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSession>) {
   return (sessionId: string) => {

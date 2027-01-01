@@ -35,7 +35,12 @@ type Command = {
   idReused?: boolean
   /** This accepted start; every restatement of the command carries the same one. */
   occurrence: StructuredCommandOccurrence
+  /** The agent was told that the user stopped it. */
+  stopNoted?: true
 }
+
+const hasProcess = (command: Command): command is Command & { processId: string } =>
+  command.processId !== undefined
 
 export type CodexListedBackgroundTerminals = {
   itemIds: ReadonlySet<string>
@@ -248,6 +253,12 @@ export class CodexBackgroundCommandTracker {
     return [...this.commands.values()].flatMap(({ threadId, backgrounded, task, processId }) =>
       backgrounded && processId !== undefined && named.has(task.id) ? [{ threadId, processId }] : []
     )
+  }
+
+  /** One call's live command, in the background or not, once its process is known. */
+  liveCall(itemId: string): (Command & { processId: string }) | undefined {
+    const command = [...this.commands.values()].find((entry) => entry.itemId === itemId)
+    return command && hasProcess(command) ? command : undefined
   }
 
   /** Live processes, including foreground tools that are absent from the strip. */

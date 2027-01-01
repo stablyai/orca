@@ -160,6 +160,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).stopBackgroundTasks?.(input) ??
     Promise.resolve({ cancelled: false })
 
+  stopCommand: NonNullable<Adapter['stopCommand']> = (input) =>
+    this.owner(input.sessionId).stopCommand?.(input) ?? Promise.resolve({ cancelled: false })
+
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
   private live = (id: string) => this.liveOwnerOrNull(id)

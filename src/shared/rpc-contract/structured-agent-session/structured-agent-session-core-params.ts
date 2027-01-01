@@ -172,6 +172,8 @@ export const CancelParams = lazyZodSchema(() =>
       scope: z.literal('background-tasks').optional(),
       commandsOnly: z.literal(true).optional(),
       taskId: Identifier('Invalid task id').optional(),
+      /** End only this running command; the turn goes on. */
+      callId: Identifier('Invalid call id').optional(),
       prompt: z
         .object({
           itemId: Identifier('Invalid item id'),
@@ -194,6 +196,12 @@ export const CancelParams = lazyZodSchema(() =>
           code: 'custom',
           message: 'Command Stop requires fenced background-task scope without a task or prompt'
         })
+      }
+      if (
+        value.callId !== undefined &&
+        (value.turnId !== undefined || value.scope !== undefined || value.prompt !== undefined)
+      ) {
+        ctx.addIssue({ code: 'custom', message: 'A command stop names only its call' })
       }
       if (value.taskId !== undefined && value.scope !== 'background-tasks') {
         ctx.addIssue({ code: 'custom', message: 'A task id requires background-task scope' })

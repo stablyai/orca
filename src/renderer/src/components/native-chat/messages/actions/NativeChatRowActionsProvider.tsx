@@ -9,6 +9,10 @@ import {
   NativeChatSideChatForkPointContext
 } from '@/components/native-chat/messages/actions/native-chat-fork-context'
 import { NativeChatRewindContext } from '@/components/native-chat/messages/actions/native-chat-rewind-context'
+import {
+  NativeChatCommandStopContext,
+  type NativeChatCommandStop
+} from '@/components/native-chat/tools/runs/native-chat-command-stop'
 import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatRewindSurface } from '@/components/native-chat/messages/actions/use-native-chat-rewind-host'
@@ -25,6 +29,7 @@ export function NativeChatRowActionsProvider({
   pane,
   chat,
   forks,
+  commandStop,
   children
 }: {
   pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
@@ -35,6 +40,8 @@ export function NativeChatRowActionsProvider({
   }
   /** The session's fork, shared with its `/fork` and `/btw` commands. */
   forks: NativeChatPaneForks
+  /** Ends the command a live run names. */
+  commandStop: NativeChatCommandStop | null
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
@@ -67,7 +74,9 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                <NativeChatCommandStopContext value={commandStop}>
+                  {children}
+                </NativeChatCommandStopContext>
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>

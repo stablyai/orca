@@ -36,6 +36,7 @@ import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
 import { NativeChatLiveRunLine, useNativeChatLiveRunLine } from './NativeChatLiveRunLine'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
+import { NativeChatStopCommandButton } from './NativeChatStopCommandButton'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatMcpAppToggles } from '../../mcp-apps/NativeChatMcpAppToggles'
@@ -287,6 +288,7 @@ export function NativeChatToolRun({
               </>
             )}
           </button>
+          <NativeChatStopCommandButton call={liveLine?.call ?? runningCall} />
           <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
           <NativeChatMcpAppToggles blocks={headerBlocks} />
         </div>

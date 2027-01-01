@@ -209,6 +209,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       session: this.session(input.sessionId),
       timeoutMs: this.deps.requestTimeoutMs
     })
+  stopCommand: NonNullable<StructuredAgentSessionAdapter['stopCommand']> = (input) =>
+    controlActions.stopClaudeCommand(this.sessions, input, this.deps.requestTimeoutMs)
   backgroundTaskStops = controlActions.claudeBackgroundTaskStops(this.sessions)
   awaitsSchedule = controlActions.claudeAwaitsScheduleOf(this.sessions)
   relayOpenWork = controlActions.claudeRelayOpenWorkOf(this.sessions)

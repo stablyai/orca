@@ -240,6 +240,7 @@ export type CancelRequest = {
   scope?: 'background-tasks'
   commandsOnly?: true
   taskId?: string
+  callId?: string
   prompt?: { itemId: string; expectedRevision: number }
 }
 
@@ -253,7 +254,7 @@ export function cancelPlan(
   return {
     method: 'agentSession.cancel',
     // Chat Stop needs only conversation access; background/prompt cancels need the live child.
-    ...(params.scope || params.prompt ? {} : { conversationWrite: true as const }),
+    ...(params.scope || params.callId || params.prompt ? {} : { conversationWrite: true as const }),
     // Commit before acting; failed acceptance must interrupt nothing.
     commandReceipt: STOP_COMMAND_RECEIPT,
     fields: {
@@ -261,6 +262,7 @@ export function cancelPlan(
       ...(params.scope ? { scope: params.scope } : {}),
       ...(params.commandsOnly ? { commandsOnly: true } : {}),
       ...(params.taskId ? { taskId: params.taskId } : {}),
+      ...(params.callId ? { callId: params.callId } : {}),
       ...(params.prompt ? { prompt: params.prompt } : {})
     },
     // Chat Stop uses mutateWithChatStop; this path handles targeted and prompt interrupts.

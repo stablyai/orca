@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { useQueuedMessageEditTransport } from '../../queue/editing/use-queued-message-edit-transport'
 import { useNativeChatViewGuardRef } from '../../pane/ownership/native-chat-view-memory'
 import type { StructuredAgentSessionViewArgs } from './structured-agent-session-view-contract'
@@ -44,6 +45,7 @@ import { useSharedBotHeldMessages } from './delivery/shared-bot-held-messages'
 import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
+import { useNativeChatCommandStop } from '../../tools/runs/native-chat-command-stop'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
 export function useStructuredAgentSession(
@@ -248,6 +250,21 @@ export function useStructuredAgentSession(
     admit,
     capturePresentation
   })
+  const turnStop = structuredAgentSessionStopControl({
+    published: transportEnabled,
+    ...legacyLaunchStop,
+    host: stopControl,
+    transportState,
+    sends: { sending, stopSends: sends.stopSends }
+  })
+  const commandStop = useNativeChatCommandStop({
+    agent,
+    target,
+    items: useCallback(() => stateRef.current.items, [stateRef]),
+    mutate,
+    turnStopping: stopControl.stopping,
+    stopTurn: transportState.isWorking && turnStop.canStop ? turnStop.stop : undefined
+  })
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
@@ -327,13 +344,8 @@ export function useStructuredAgentSession(
     backgroundTasks: transportState.backgroundTasks,
     turnId: transportState.turnId,
     fence: transportState.fence,
-    ...structuredAgentSessionStopControl({
-      published: transportEnabled,
-      ...legacyLaunchStop,
-      host: stopControl,
-      transportState,
-      sends: { sending, stopSends: sends.stopSends }
-    }),
+    ...turnStop,
+    commandStop,
     stopPressed: stopControl.pressed,
     queuedMessages: queuedController,
     capturePresentation,

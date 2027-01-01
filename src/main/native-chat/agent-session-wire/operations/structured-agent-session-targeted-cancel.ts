@@ -112,7 +112,21 @@ export async function runTargetedCancel(
     })
     return { ok: true, value: { ...named, cancelled } }
   }
-  return cancelPendingPrompt(ctx, params)
+  return params.callId ? stopCommand(ctx, params.callId) : cancelPendingPrompt(ctx, params)
+}
+
+/** Ends one running command; the agent reads that it was stopped and its turn goes on. */
+async function stopCommand(
+  ctx: AgentSessionTurnContext,
+  callId: string
+): Promise<TurnOutcome<AgentSessionCancelResult>> {
+  const accepted = await acceptStopTarget(ctx)
+  if (!accepted.ok) {
+    return accepted
+  }
+  const { sessionId, fence } = ctx
+  const stopped = await ctx.adapter.stopCommand?.({ sessionId, fence, callId })
+  return { ok: true, value: { cancelled: stopped?.cancelled === true } }
 }
 
 async function cancelPendingPrompt(

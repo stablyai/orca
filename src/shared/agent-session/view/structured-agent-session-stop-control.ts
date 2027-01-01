@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionHostCapabilityState } from '../capabilities/structured-agent-session-host-capability'
 /** A published chat: its running turn, or the whole conversation where the host stops that while working or sending. */
 export function structuredAgentSessionCanStop(input: {
   turnId: string | null
@@ -47,4 +48,15 @@ export function structuredAgentSessionStopControl(input: {
       return host.stop(turnId, stopSends)
     }
   }
+}
+
+/** Agents whose adapter can end one running command (`stopCommand`). */
+const COMMAND_STOP_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
+
+/** What Stop beside a running command ends. An older host refuses a stop that names a command. */
+export function commandStopEnds(
+  host: StructuredAgentSessionHostCapabilityState,
+  agent: string
+): 'command' | 'turn' {
+  return host === 'supported' && COMMAND_STOP_AGENTS.has(agent) ? 'command' : 'turn'
 }
