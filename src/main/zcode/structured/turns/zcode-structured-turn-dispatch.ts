@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  abortSignalReason,
   isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   agentSessionFailureFact,
@@ -214,10 +216,29 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
+    const context = input.instructions?.signal
     const prepared = await beforeSending(dispatch.signal, prepareZcodeTurn(input, body))
+    const writing = connection.pendingWrite
+    if (writing) {
+      const { signal } = dispatch
+      await sharedPromiseSettlementWaiters(writing).wait({
+        signal,
+        createAbortError: signal ? () => abortSignalReason(signal) : undefined,
+        timeoutMs: DISPATCH_TIMEOUT_MS,
+        createTimeoutError: () =>
+          new StructuredAgentSessionInputNotAdmitted({
+            state: 'rejected',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('writeFailed', { neverReachedAgent: true }),
+              {
+                surface: 'rejection'
+              }
+            )
+          })
+      })
+    }
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     let sentPlan: boolean | undefined
-    let context: AbortSignal | undefined
     const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
       mode,
       _inheritRunning,
@@ -245,12 +266,27 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
       if (modeWrites && !modeWrites.canSend(mode)) {
         return { kind: 'acquire', reason: 'permission' }
       }
-      if (input.instructions?.beginDelivery(identity) === false) {
+      const canWrite = () =>
+        !connection.closed &&
+        !connection.pendingWrite &&
+        !context?.aborted &&
+        !modeWrites?.pending &&
+        (!modeWrites || modeWrites.canSend(mode)) &&
+        prepared.useV4 === options.modes.needsPlanSync &&
+        !input.instructions?.pendingBefore(identity)
+      if (!canWrite()) {
         return { kind: 'prepare' }
       }
       sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
-      context = input.instructions?.signal
-      return { kind: 'write', send: () => sendZcodeTurn(input, prepared, identity, context) }
+      return {
+        kind: 'write',
+        canWrite,
+        send: () => {
+          assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
+          input.instructions?.beginDelivery(identity)
+          return sendZcodeTurn(input, prepared, identity, context)
+        }
+      }
     }
     const admission = dispatch.admitFreshInput
       ? await dispatch.admitFreshInput(
