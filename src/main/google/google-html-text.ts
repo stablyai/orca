@@ -76,13 +76,30 @@ function linkAddress(rawHref: string): string | undefined {
   return ellipsizeCodeUnits(address, MAX_ADDRESS_LENGTH)
 }
 
-const bareAddress = (address: string): string =>
-  address.replace(/^(?:https?:\/\/|mailto:)|\/$/gi, '')
+function comparableAddress(value: string): string {
+  // URL parsing would also rewrite spaces and line breaks in the displayed label.
+  const match = /^((?:https?:\/\/)?)([^/?#@\\\s]+)(?=[/?#]|$)/i.exec(value)
+  if (!match) {
+    return value
+  }
+  const [origin, scheme] = match
+  const rest = value.slice(origin.length)
+  return (scheme ? origin.toLowerCase() : origin) + (rest === '/' ? '' : rest)
+}
+
+function labelMatchesAddress(label: string, address: string): boolean {
+  if (/^mailto:/i.test(address)) {
+    return label.replace(/^mailto:/i, '') === address.slice('mailto:'.length)
+  }
+  const scheme = /^https?:\/\//i
+  const target = scheme.test(label) ? address : address.replace(scheme, '')
+  return comparableAddress(label) === comparableAddress(target)
+}
 
 // `label (address)`; a label that shows no words, such as a bare logo, or is the address stays alone.
 function linkText(label: string, address: string): string {
   const words = label.replace(/(?<![\s\0])[\s\0]+$/, '')
-  if (!words || bareAddress(words.replaceAll('\0', '').trim()) === bareAddress(address)) {
+  if (!words || labelMatchesAddress(words.replaceAll('\0', '').trim(), address)) {
     return label
   }
   return `${words} (${address})${label.slice(words.length)}`

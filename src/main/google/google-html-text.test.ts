@@ -56,6 +56,20 @@ describe('htmlToText links', () => {
     ).toBe('https://acme.test (https://evil.test)')
   })
 
+  it('keeps the destination when only a non-root trailing slash differs', () => {
+    expect(
+      htmlToText(
+        '<a href="https://docs.example.org/releases/v2/">https://docs.example.org/releases/v2</a>'
+      )
+    ).toBe('https://docs.example.org/releases/v2 (https://docs.example.org/releases/v2/)')
+  })
+
+  it('keeps the HTTPS destination when the label uses HTTP', () => {
+    expect(htmlToText('<a href="https://example.org">http://example.org</a>')).toBe(
+      'http://example.org (https://example.org)'
+    )
+  })
+
   it('keeps link addresses when href immediately follows a quoted attribute or slash', () => {
     expect(htmlToText('<a class="btn"href="https://acme.test/confirm">Confirm</a>')).toBe(
       'Confirm (https://acme.test/confirm)'
