@@ -114,8 +114,11 @@ export function botDepartures(
   }
 
   return {
-    /** It is being moved, and is still here. */
-    isLeaving: (botId: string) => ['locked', 'open'].includes(rowOf(botId)?.state ?? ''),
+    /** The bots that are being moved and are still here. */
+    leaving: (): string[] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([botId, { state }]) =>
+        state === 'gone' ? [] : [botId]
+      ),
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
         if (rowOf(move.botId)?.state) {
@@ -139,10 +142,8 @@ export function botDepartures(
     },
     /** At start, when nothing copies any more: the move is called off unless the bot went. */
     resume: (): void => {
-      for (const { id } of store().getBots()) {
-        if (rowOf(id)) {
-          void callOff(id)
-        }
+      for (const [botId] of store().parts.bots.getBotDepartures()) {
+        void callOff(botId)
       }
     }
   }

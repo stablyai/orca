@@ -244,7 +244,10 @@ export class BotController {
   )
 
   /** The bots that Orca may start something in by itself. */
-  readonly restingHere = (): Bot[] => this.list().filter(({ id }) => !this.departures.isLeaving(id))
+  readonly restingHere = (): Bot[] => {
+    const leaving = this.departures.leaving()
+    return leaving.length ? this.list().filter(({ id }) => !leaving.includes(id)) : this.list()
+  }
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(

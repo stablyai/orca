@@ -34,7 +34,13 @@ export type BotStore = Pick<
   | 'updateFolderWorkspace'
 > &
   StorePartsPick<{
-    bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotArrivals' | 'getBotMarks' | 'hasBotId'
+    bots:
+      | 'getBotOfferRow'
+      | 'saveBotOfferRow'
+      | 'getBotArrivals'
+      | 'getBotDepartures'
+      | 'getBotMarks'
+      | 'hasBotId'
   }>
 
 // Its home folder is already made or gone on disk, so the record must not wait out the save debounce: a

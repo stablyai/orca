@@ -69,13 +69,13 @@ export async function callOffMoveOfUsedBot(
   method: string,
   params: unknown
 ): Promise<void> {
-  const { records } = runtime.parts.bots
-  const leaving = records.list().filter(({ id }) => records.departures.isLeaving(id))
-  if (!leaving.length || !isUse(method, params)) {
+  if (!isUse(method, params)) {
     return
   }
-  for (const bot of leaving) {
-    if (await names(runtime, bot, params)) {
+  const { records } = runtime.parts.bots
+  for (const botId of records.departures.leaving()) {
+    const bot = records.list().find(({ id }) => id === botId)
+    if (bot && (await names(runtime, bot, params))) {
       await records.departures.free(bot.id)
     }
   }

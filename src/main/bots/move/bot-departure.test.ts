@@ -10,6 +10,7 @@ import { closeTestStores, createSqliteTestStore } from '../../persistence/persis
 import { BotController } from '../core/bot-controller'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botDepartures } from './bot-departure'
+import type { stepBotMove } from './bot-move-server'
 
 let root: string
 beforeEach(() => {
@@ -39,7 +40,9 @@ function fakeCloud() {
     }
     return { ok: true, value: { state: cloud.state, here: false } }
   }
-  return Object.assign(cloud, { call, signedInAccount: () => 'ada' })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these two, and its answers are of its schema.
+  const reached = <Parameters<typeof stepBotMove>[0]>{ call, signedInAccount: () => 'ada' }
+  return Object.assign(cloud, { reached })
 }
 
 /** This computer, started on what the last run left on disk. */
@@ -57,7 +60,7 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
     slackIconsRoot: () => join(root, 'icons'),
     shareRolesFile: () => join(root, 'roles.json'),
     filesystem: { ...localBotHomeFilesystem },
-    connectorCloud: () => cloud,
+    connectorCloud: () => cloud.reached,
     endDepartedChats: async (_move: unknown, answer: string) => void ended.push(answer)
   }
   const bots = new BotController(deps)
@@ -104,7 +107,7 @@ async function locked(cloud = fakeCloud()) {
 describe('a bot that moves away', () => {
   it('stays when somebody uses it before the move is open, and a due automation waits', async () => {
     const { departures, id, held, ended, here, cloud } = await locked()
-    expect([held(), departures.isLeaving(id)]).toEqual([true, true])
+    expect([held(), departures.leaving()]).toEqual([true, [id]])
     await departures.free(id)
     expect([held(), ended, here(), cloud.state]).toEqual([false, ['cancelled'], [id], 'none'])
     await departures.free(id)
@@ -117,20 +120,16 @@ describe('a bot that moves away', () => {
     cloud.away = true
     await expect(departures.free(id)).rejects.toThrow('bot_moving')
     await expect(departures.free(id)).rejects.toThrow('bot_moving')
-    expect([ended, departures.isLeaving(id), here(), again]).toEqual([
+    expect([ended, departures.leaving(), here(), again]).toEqual([
       [],
-      true,
+      [id],
       [id],
       [expect.anything()]
     ])
     cloud.away = false
     again.shift()!()
     await departures.free(id)
-    expect([cloud.state, ended, departures.isLeaving(id)]).toEqual([
-      'cancelled',
-      ['cancelled'],
-      false
-    ])
+    expect([cloud.state, ended, departures.leaving()]).toEqual(['cancelled', ['cancelled'], []])
   })
 
   it('goes when the other computer took it just before the use, also for the next start', async () => {
@@ -168,7 +167,7 @@ describe('a bot that moves away', () => {
     const freed: string[] = []
     const records = {
       list: () => store.getBots(),
-      departures: { isLeaving: departures.isLeaving, free: async (bot: string) => freed.push(bot) }
+      departures: { leaving: departures.leaving, free: async (bot: string) => freed.push(bot) }
     }
     const webhooks = () => null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these
