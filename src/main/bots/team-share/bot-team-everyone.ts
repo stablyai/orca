@@ -5,6 +5,7 @@ import type { Bot } from '#shared/bot-types'
 import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotController } from '../core/bot-controller'
+import { NOT_ON_TEAM_ENDS_MS } from './bot-share-roles'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
 
@@ -13,8 +14,6 @@ const READ_EVERY_MS = 5 * 60 * 1000
 /** Windows opened one after another share a read this new. */
 const WINDOW_GAP_MS = 60 * 1000
 const TICK_MS = 60 * 1000
-/** "Not on that team" ends the sharing only when it still stands after this long. */
-export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
 
 export type BotTeamEveryoneDeps = {
   records: Pick<BotController, 'list' | 'update' | 'shareRoles'>
@@ -56,7 +55,8 @@ export class BotTeamEveryone {
     clearInterval(this.timer)
   }
 
-  /** The row as last known; with `refresh`, after a read of the team. Null when there is no team. */
+  /** The row as last known; with `refresh`, after a read of the team. Null when there is no team, or it
+   *  is off and the team is not known to have a plan. */
   async view(botId: string, refresh: boolean): Promise<BotTeamEveryoneView | null> {
     const { shareRoles } = this.deps.records
     const teamNow = () => shareRoles.teamOf(botId) ?? this.deps.activeTeam()
@@ -67,7 +67,7 @@ export class BotTeamEveryone {
     const on = shareRoles.teamOf(botId)
     const team = teamNow()
     const read = team && this.lists.known(team)
-    if (!team || (!on && read?.kind === 'not-on-it')) {
+    if (!team || (!on && shareRoles.readable() && read?.kind !== 'team')) {
       return null
     }
     const { orgId, ownerId, teamName } = team

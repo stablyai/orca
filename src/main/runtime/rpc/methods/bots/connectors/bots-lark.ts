@@ -84,6 +84,7 @@ export const BOT_LARK_METHODS = [
         if (started.ok) {
           const { sessionId } = started.value
           endSignInWithAccess(ctx, {
+            ownerConnects: true,
             isOpen: () => larkQrBotId(sessionId) !== undefined,
             end: () => cancelLarkQrSession(sessionId)
           })
@@ -170,6 +171,7 @@ export const BOT_LARK_METHODS = [
         const ended = new AbortController()
         let isOpen = true
         endSignInWithAccess(ctx, {
+          ownerConnects: true,
           isOpen: () => isOpen,
           end: () => ended.abort(new Error('denied'))
         })

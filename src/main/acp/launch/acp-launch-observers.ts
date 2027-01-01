@@ -39,6 +39,8 @@ export type AcpChildSessionObserverFactory = (input: {
   deferred?: boolean
   /** True when attaching to an existing provider session (including kept-agent restores). */
   reopening?: boolean
+  /** Subagents a kept agent still counted as running when the earlier app quit. */
+  carriedChildIds?: readonly string[]
   isParentTurnOpen?: () => boolean
   onBackgroundCommandsStopped?: (stoppedAt: number) => void
 }) => AcpChildSessionObserver | null

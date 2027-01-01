@@ -3,6 +3,7 @@ import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '#shared/hashing/orca-hook-content-
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { isFolderWorkspaceInstanceId } from '#shared/worktree/id'
+import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { newWorkspaceUiStateRead } from '../../new-workspace/creation/runtime/new-workspace-operations'
 import {
@@ -17,9 +18,10 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import { worktreeArchiveHookTrustRead } from '../host-screen-operations'
 import type { RowClients } from './use-host-worktree-delete'
 
-type ArchiveHookDecision =
-  /** `unreachable`: a read got no reply, so whether a script must run first is unknown. */
-  | { kind: 'skip' | 'unreachable' }
+export type ArchiveHookDecision =
+  | { kind: 'skip' }
+  /** A read got no reply, so whether a script must run first is unknown. Only the script's asks the row's own host. */
+  | { kind: 'unreachable'; read: 'script' | 'trust' }
   /** The hash is the approved version; whole-project trust and a project without a script have none. */
   | { kind: 'run'; approvedArchiveHash?: string }
   | {
@@ -84,7 +86,7 @@ export async function decideArchiveHookRun(
       worktreeArchiveHookTrustRead.request(args.rowClient, { repo: `id:${repoId}` }, READ_OPTIONS)
     )
     if (!hooksReply) {
-      return { kind: 'unreachable' }
+      return { kind: 'unreachable', read: 'script' }
     }
     const hooks = worktreeArchiveHookTrustRead.interpret(hooksReply)
     if (!hooks.accepted || hooks.value === undefined) {
@@ -109,7 +111,7 @@ export async function decideArchiveHookRun(
       newWorkspaceUiStateRead.request(args.desktopClient, undefined, READ_OPTIONS)
     )
     if (!uiReply) {
-      return { kind: 'unreachable' }
+      return { kind: 'unreachable', read: 'trust' }
     }
     const ui = newWorkspaceUiStateRead.interpret(uiReply)
     if (!ui.accepted) {
@@ -139,6 +141,10 @@ export async function decideArchiveHookRun(
         kind: 'archive',
         repoId: trustRepoId,
         repoName: args.item.repo,
+        workspace: {
+          id: getWorktreeRowIdentity(args.item),
+          name: args.item.displayName || args.item.repo
+        },
         scriptContent: archiveTrust.scriptContent,
         contentHash: archiveTrust.contentHash,
         changed: args.approvedArchiveHash !== undefined,

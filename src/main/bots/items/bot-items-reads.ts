@@ -38,14 +38,15 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
+import {
+  type BotStoppedItemsQuery,
+  type BotStoppedItemsScope,
+  readChatsWithWork,
+  readStoppedItems
+} from './bot-items-stopped-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
-import {
-  peopleScope,
-  readStatusEvents,
-  readUrlsNaming,
-  type BotItemListQuery
-} from './bot-items-list-read'
+import { peopleScope, readUrlsNaming, type BotItemListQuery } from './bot-items-list-read'
 
 export { peopleScope, type BotItemListQuery }
 
@@ -160,7 +161,6 @@ export class BotItemsReads {
   list(query: BotItemListQuery): {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
-    statusEvents?: Record<string, number>
   } {
     const chat = !query.chatIds
       ? ''
@@ -228,13 +228,7 @@ export class BotItemsReads {
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
         .map(itemRecordOf)
-      const statusEvents = query.withStatusEvents
-        ? readStatusEvents(
-            this.db,
-            items.map(({ uid }) => uid)
-          )
-        : undefined
-      return { items, counts, ...(statusEvents ? { statusEvents } : {}) }
+      return { items, counts }
     }
     // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
     const sameAt =
@@ -263,6 +257,11 @@ export class BotItemsReads {
   /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
   chatsHoldingItems = (botId: string, chatIds: readonly string[]) =>
     readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
+
+  chatsWithWork = (scope: BotStoppedItemsScope) => readChatsWithWork(this.db, scope)
+
+  stopped = (query: BotStoppedItemsQuery) =>
+    readStoppedItems(this.db, this.tables.columns.items, query)
 
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
   openInChats = (botId: string, chatIds: readonly string[], limit: number) =>
