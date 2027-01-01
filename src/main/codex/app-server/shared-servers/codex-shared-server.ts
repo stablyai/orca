@@ -255,7 +255,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
             if (deleteFork && !this.closed) {
               await conn
                 .request('thread/delete', { threadId }, { timeoutMs: RELEASE_REQUEST_TIMEOUT_MS })
-                .catch(() => undefined)
+                .catch((error: unknown) =>
+                  console.warn(
+                    `[codex-shared-server] deleting unused thread ${threadId} failed`,
+                    error
+                  )
+                )
             }
             return unsubscribed
           })

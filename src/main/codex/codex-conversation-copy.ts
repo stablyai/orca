@@ -54,10 +54,12 @@ async function isRemovedAccountHome(home: string): Promise<boolean> {
   )
 }
 
-async function turns(
-  rpc: CodexAppServerRpc,
+/** A thread's turns from its first, up to and including turn `through` or that many. */
+export async function readCodexTurns(
+  rpc: Pick<CodexAppServerRpc, 'request'>,
   threadId: string,
-  through: number | string
+  through: number | string,
+  itemsView: 'summary' | 'notLoaded' = 'summary'
 ): Promise<{ id: string; status?: unknown }[]> {
   const all: { id: string; status?: unknown }[] = []
   let cursor: string | null = null
@@ -69,7 +71,7 @@ async function turns(
         cursor,
         sortDirection: 'asc',
         limit: 100,
-        itemsView: 'summary'
+        itemsView
       })
     )
     if (!Array.isArray(page?.data)) {
@@ -184,7 +186,7 @@ export async function copyCodexConversation(
         let native = metadata?.historyMode === 'paginated'
         let sourceTurns =
           native && checkpoint.turnId
-            ? await turns(rpc, input.providerSessionId, checkpoint.turnId)
+            ? await readCodexTurns(rpc, input.providerSessionId, checkpoint.turnId)
             : undefined
         if (!native || !sourceTurns || sourceTurns.at(-1)?.id !== checkpoint.turnId) {
           if (native && !legacy) {
@@ -192,7 +194,7 @@ export async function copyCodexConversation(
           }
           history ??= await physicalHistory(native && legacy ? undefined : checkpoint.turnId)
           if (native && history.selected.id) {
-            sourceTurns = await turns(rpc, input.providerSessionId, history.selected.id)
+            sourceTurns = await readCodexTurns(rpc, input.providerSessionId, history.selected.id)
             if (sourceTurns.at(-1)?.id !== history.selected.id) {
               return missing()
             }
@@ -217,7 +219,7 @@ export async function copyCodexConversation(
           ? sourceTurns!
           : prefix.every((root) => root.id)
             ? prefix.map((root) => ({ id: root.id! }))
-            : await turns(rpc, input.providerSessionId, history!.roots.length)
+            : await readCodexTurns(rpc, input.providerSessionId, history!.roots.length)
         if (
           sourceTurns.length < prefix.length ||
           prefix.some((root, index) => root.id && root.id !== sourceTurns![index]?.id)
@@ -248,7 +250,7 @@ export async function copyCodexConversation(
           return unavailable()
         }
         if (native) {
-          const captured = await turns(rpc, id, lastTurnId!)
+          const captured = await readCodexTurns(rpc, id, lastTurnId!)
           if (
             captured.length !== coverage.ids.length ||
             captured.some((turn, index) => turn.id !== coverage.ids[index])
@@ -284,7 +286,7 @@ export async function copyCodexConversation(
           if (thread?.historyMode !== 'paginated') {
             return unavailable()
           }
-          const childTurns = await turns(rpc, id, captured.roots.length + 1)
+          const childTurns = await readCodexTurns(rpc, id, captured.roots.length + 1)
           if (childTurns.length !== captured.roots.length) {
             return unavailable()
           }
@@ -296,7 +298,7 @@ export async function copyCodexConversation(
           const firstRemoved = childTurns[captured.index + 1]
           if (firstRemoved) {
             await rpc.request('thread/revert', { threadId: id, beforeTurnId: firstRemoved.id })
-            const kept = await turns(rpc, id, captured.index + 2)
+            const kept = await readCodexTurns(rpc, id, captured.index + 2)
             if (
               kept.length !== captured.index + 1 ||
               kept.at(-1)?.id !== childTurns[captured.index]?.id

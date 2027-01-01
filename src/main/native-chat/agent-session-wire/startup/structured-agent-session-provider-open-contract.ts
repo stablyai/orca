@@ -2,6 +2,7 @@ import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
 } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
@@ -29,6 +30,8 @@ export type StructuredAgentSessionProviderOpenResult = {
   /** Which prompts can survive a live compaction on this connection. */
   promptAfterCompaction?: 'opening' | 'opening-or-launch'
   link?: AgentSessionProviderHandleLink
+  /** A line for the transcript about `link`, saved in the same write, so neither exists alone. */
+  linkNotice?: AgentSessionHostStatusPresentation
   reportedOptions: AgentSessionOptionsResult['current']
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */
   steering?: AgentSessionCapabilities['steering']

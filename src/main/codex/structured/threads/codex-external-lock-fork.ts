@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises'
 import { abortSignalReason, throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { asPlainRecord } from '#shared/validation/plain-record'
 import { codexRefusedThreadServer } from '../../../bots/tools/bot-tools-codex-conflicts'
@@ -6,6 +7,7 @@ import {
   codexThreadIsActive,
   readCodexThreadId
 } from '../../app-server/codex-structured-thread-facts'
+import { readCodexTurns } from '../../codex-conversation-copy'
 import { codexForkModelOverrides } from '../../codex-fork-model-overrides'
 import {
   extractCodexDatedPlainRolloutSuffix,
@@ -103,38 +105,66 @@ async function readExternalSourceSnapshot(input: {
   return { sourceThread, suffix, latestTurnId, size: rollout.size }
 }
 
-async function cleanupAbandonedFork(
-  connection: Pick<CodexAppServerConnection, 'request'>,
-  forkThreadId: string
-): Promise<void> {
-  await connection
-    .request(
-      'thread/unsubscribe',
-      { threadId: forkThreadId },
-      { timeoutMs: EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS }
-    )
-    .catch(() => undefined)
-  await connection
-    .request(
-      'thread/delete',
-      { threadId: forkThreadId },
-      { timeoutMs: EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS }
-    )
-    .catch(() => undefined)
+/** What the start that owns a copy must do with one it never gets to use. */
+export type CodexForkCleanup = {
+  /** Called as the fork is sent. `discard` waits for the reply and deletes the copy, once. */
+  onForkSent?: (discard: () => Promise<void>) => void
+  /** The unused copy could not be deleted, so it stays in the user's Codex history. */
+  onForkLeft?: (forkThreadId: string, error: unknown) => void
 }
 
-export async function tryForkIdleExternallyLockedCodexThread(input: {
-  connection: Pick<CodexAppServerConnection, 'request'>
-  sourceThreadId: string
-  rolloutHome: string | null | undefined
-  isHeldByOtherSession?: () => boolean
-  threadSettings: Record<string, unknown>
-  config: Record<string, unknown>
-  threadConfig?: Record<string, unknown>
-  model?: string
-  timeoutMs: number | null | undefined
-  signal?: AbortSignal
-}): Promise<Record<string, unknown> | null> {
+/** Null when Codex made no copy, or none that is surely separate from the source. */
+function readForkThreadId(forked: unknown, sourceThreadId: string): string | null {
+  const id = readCodexThreadId(forked)
+  return id && id !== sourceThreadId ? id : null
+}
+
+async function deleteUnusedFork(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  threadId: string,
+  onForkLeft: CodexForkCleanup['onForkLeft']
+): Promise<void> {
+  const options = { timeoutMs: EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS }
+  // Deleting also unloads it, so a failed unsubscribe alone leaves nothing behind.
+  await connection.request('thread/unsubscribe', { threadId }, options).catch(() => undefined)
+  await connection
+    .request('thread/delete', { threadId }, options)
+    .catch((error: unknown) => onForkLeft?.(threadId, error))
+}
+
+/** The copy holds exactly the source's turns through the one it was pinned to. */
+async function forkHoldsSourceTurns(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  sourceThreadId: string,
+  forkThreadId: string,
+  lastTurnId: string
+): Promise<boolean> {
+  const [source, copy] = await Promise.all(
+    [sourceThreadId, forkThreadId].map((id) =>
+      readCodexTurns(connection, id, Number.POSITIVE_INFINITY, 'notLoaded')
+    )
+  )
+  return (
+    source!.at(-1)?.id === lastTurnId &&
+    source!.length === copy!.length &&
+    source!.every((turn, index) => turn.id === copy![index]!.id)
+  )
+}
+
+export async function tryForkIdleExternallyLockedCodexThread(
+  input: {
+    connection: Pick<CodexAppServerConnection, 'request'>
+    sourceThreadId: string
+    rolloutHome: string | null | undefined
+    isHeldByOtherSession?: () => boolean
+    threadSettings: Record<string, unknown>
+    config: Record<string, unknown>
+    threadConfig?: Record<string, unknown>
+    model?: string
+    timeoutMs: number | null | undefined
+    signal?: AbortSignal
+  } & CodexForkCleanup
+): Promise<Record<string, unknown> | null> {
   const { connection, sourceThreadId, threadSettings, config, timeoutMs, signal } = input
   const home = nonEmptyString(input.rolloutHome)
   if (!home || input.isHeldByOtherSession?.()) {
@@ -157,50 +187,75 @@ export async function tryForkIdleExternallyLockedCodexThread(input: {
     sourceEffort && !Object.hasOwn(config, 'model_reasoning_effort')
       ? { ...config, model_reasoning_effort: sourceEffort }
       : config
+  const sent = connection.request(
+    'thread/fork',
+    {
+      threadId: sourceThreadId,
+      ...threadSettings,
+      ...(Object.keys(forkConfig).length > 0 ? { config: forkConfig } : {}),
+      lastTurnId: pre.latestTurnId,
+      excludeTurns: true,
+      threadSource: 'user',
+      ...codexForkModelOverrides(input.model, pre.sourceThread)
+    },
+    { timeoutMs, deleteIfAbandoned: true }
+  )
+  let discarding: Promise<void> | undefined
+  const discard = (): Promise<void> =>
+    (discarding ??= sent.then(
+      async (reply) => {
+        const id = readForkThreadId(reply, sourceThreadId)
+        if (id) {
+          await deleteUnusedFork(connection, id, input.onForkLeft)
+        }
+      },
+      () => undefined
+    ))
+  input.onForkSent?.(() =>
+    Promise.race([
+      discard(),
+      setTimeout(EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS, undefined, { ref: false })
+    ])
+  )
   let forked: unknown
   try {
-    forked = await connection.request(
-      'thread/fork',
-      {
-        threadId: sourceThreadId,
-        ...threadSettings,
-        ...(Object.keys(forkConfig).length > 0 ? { config: forkConfig } : {}),
-        excludeTurns: true,
-        threadSource: 'user',
-        ...codexForkModelOverrides(input.model, pre.sourceThread)
-      },
-      { timeoutMs }
-    )
+    forked = await sent
   } catch (forkError) {
     if (input.threadConfig && codexRefusedThreadServer(forkError, input.threadConfig)) {
       throw forkError
     }
     return null
   }
-  const forkThreadId = readCodexThreadId(forked)
-  if (!forkThreadId || forkThreadId === sourceThreadId) {
+  const forkThreadId = readForkThreadId(forked, sourceThreadId)
+  if (!forkThreadId) {
     return null
   }
+  const unused = (): boolean =>
+    discarding !== undefined || signal?.aborted === true || input.isHeldByOtherSession?.() === true
   // Recheck thread metadata, latest turn, rollout path, size and tail after fork so a concurrent
   // external turn, rewind, or Orca acquisition never drops work or creates a duplicate copy.
+  const holds =
+    !unused() &&
+    (await forkHoldsSourceTurns(connection, sourceThreadId, forkThreadId, pre.latestTurnId).catch(
+      () => false
+    ))
   const post =
-    signal?.aborted || input.isHeldByOtherSession?.()
-      ? null
-      : await readExternalSourceSnapshot({
+    holds && !unused()
+      ? await readExternalSourceSnapshot({
           connection,
           sourceThreadId,
           home,
           timeoutMs: timeoutMs ?? EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS
         }).catch(() => null)
+      : null
   const settled =
-    !signal?.aborted &&
-    !input.isHeldByOtherSession?.() &&
+    !unused() &&
     post !== null &&
     post.suffix === pre.suffix &&
     post.latestTurnId === pre.latestTurnId &&
     post.size === pre.size
   if (!settled) {
-    await cleanupAbandonedFork(connection, forkThreadId)
+    await discard()
     if (signal?.aborted) {
       throw abortSignalReason(signal)
     }

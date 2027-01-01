@@ -1,5 +1,7 @@
 import type { AgentSessionForkedFrom } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionLinkNoticeId } from '#shared/agent-session/view/agent-session-host-status-rows'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { removeJournalDomainItem } from '../items/journal-domain-item-removal'
 import { retainedFailures } from '../context-epochs/journal-domain-retained-failures'
@@ -13,6 +15,12 @@ import {
   rewindKept,
   type JournalRewindMembership
 } from './journal-domain-rewind-membership'
+
+/** A rewound chat is still in its own copy of the conversation, so the line saying so stays. */
+const COPY_NOTICE_KEY = agentJournalItemKey({
+  provider: 'orca',
+  clientMessageId: agentSessionLinkNoticeId('continued-in-copy', '')
+})
 
 /** Materialize each selection once; uniform rows share the delete while turn-owned effects stay explicit. */
 export function removeJournalDomainRewindSuffix(
@@ -78,10 +86,8 @@ export function removeJournalDomainRewindSuffix(
       item.turn_marker=1 OR item.turn_id IS NOT NULL OR item.queue_failure_report_turn_item_id IS NOT NULL
     FROM rewind_context context CROSS JOIN journal_items item ${JOURNAL_REWIND_JOINS}
     WHERE item.session_id=context.session_id AND item.epoch=context.epoch AND item.sequence>?
-      AND NOT (${kept}) AND NOT (substr(item.item_id,1,5)='orca:' AND COALESCE(send.queued,0)=1)`).run(
-    ...bindings,
-    floor
-  )
+      AND NOT (${kept}) AND NOT (substr(item.item_id,1,5)='orca:' AND COALESCE(send.queued,0)=1)
+      AND item.item_id NOT GLOB '${COPY_NOTICE_KEY}*'`).run(...bindings, floor)
   const removed = db
     .prepare(`SELECT item_id,turn_id,special FROM journal_rewind_removals
     ORDER BY sequence,sequence_index,ordinal`)

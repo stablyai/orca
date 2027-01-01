@@ -281,7 +281,12 @@ export type CodexAcquisitionAttempt = {
   readonly freshness: CodexCliFreshnessSnapshot
   auth?: CodexSessionAuthState
   acquisitionGeneration?: string
+  /** The thread this start continues, known to other chats' starts from its first step. */
   resumeThreadId?: string | null
+  /** Another chat's start found this one on the same thread, so neither may copy it. */
+  threadContested?: true
+  /** Deletes the copy this start made and hasn't handed over yet. */
+  discardFork?: () => Promise<void>
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
   cancelled: boolean
@@ -327,13 +332,15 @@ export class CodexAcquisitionRegistry {
     return this.attempts.get(sessionId)
   }
 
+  /** Two chats starting on one thread both learn of it, whichever asks first. */
   holdsThread(threadId: string, except: CodexAcquisitionAttempt): boolean {
     for (const attempt of this.attempts.values()) {
       if (attempt !== except && !attempt.cancelled && attempt.resumeThreadId === threadId) {
+        attempt.threadContested = true
         return true
       }
     }
-    return false
+    return except.threadContested === true
   }
 
   deleteIfCurrent(sessionId: string, attempt: CodexAcquisitionAttempt): void {

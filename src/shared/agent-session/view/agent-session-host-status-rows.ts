@@ -12,6 +12,9 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** The same, when replies above were dropped from the agent's history elsewhere. */
   'continued-outside-rewound':
     "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+  /** Another app held the saved conversation open, so the chat went on in its own copy. */
+  'continued-in-copy':
+    "Another app has this Codex conversation open, so Orca continued in a copy. New messages in one won't appear in the other.",
   /** A Home Chat whose own turn started a new one, so its last reply was cut as asked. */
   'continued-in-new-home': 'Continued in a new Home Chat.',
   /** An `agy` that can lose a background subagent to the idle stop. */
@@ -29,6 +32,12 @@ export function agentSessionHostStatusBody(
 ): AgentJournalPlainStatusItem {
   return { kind: 'status', text: AGENT_SESSION_HOST_STATUS_COPY[presentation], presentation }
 }
+
+/** One row per provider conversation the chat moved to, however often that move is saved. */
+export const agentSessionLinkNoticeId = (
+  presentation: AgentSessionHostStatusPresentation,
+  nativeId: string
+): string => `${presentation}:${nativeId}`
 
 export function isAgentSessionHostStatusPresentation(
   presentation: string | undefined

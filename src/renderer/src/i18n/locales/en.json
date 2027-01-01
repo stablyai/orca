@@ -23945,6 +23945,7 @@
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+        "continuedInCopy": "Another app has this Codex conversation open, so Orca continued in a copy. New messages in one won't appear in the other.",
         "continuedInNewHome": "Continued in a new Home Chat.",
         "stoppedBeforeStart": "Stopped manually",
         "dismiss": "Dismiss",

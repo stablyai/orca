@@ -5,6 +5,7 @@ import { readTestJournalItems } from '../../../native-chat/agent-session-journal
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { openKeptCodexState } from './codex-kept-snapshot'
+import { spawnOf } from './codex-kept-spawns'
 import {
   chat,
   SESSION,
@@ -570,6 +571,26 @@ it('catches up a forked thread without duplicating prior-thread turns, updates a
   )
   expect(messages).toEqual(['user:ask 0', 'assistant:answer 0', 'user:ask 1', 'assistant:answer 1'])
   expect(await toolRows(c)).toEqual([['{"command":"ls","cwd":"/w"}', 'completed']])
+
+  // A rebuilt server reads settled inherited turns again for the helpers they spawned.
+  const spawn = spawnOf(THREAD, 'helper-1', null).item
+  const turns = [turn(2), t1Outside, { ...t0Settled, items: [...t0Items, COMMAND, spawn] }]
+  const spawned: string[] = []
+  await catchUpCodexThread({
+    connection: {
+      request: async (_method: string, params?: Record<string, unknown>) => ({
+        data: turns.map((t) => (params?.itemsView === 'summary' ? { ...t, items: [] } : t)),
+        nextCursor: null
+      })
+    },
+    threadId: FORK,
+    lineageThreadIds: [FORK, THREAD],
+    paginate: true,
+    sessionId: SESSION,
+    sink: c.deferred.sink,
+    onSpawn: (child, turnId) => spawned.push(`${turnId}:${child}`)
+  })
+  expect(spawned).toEqual(['turn-0:helper-1'])
 
   // Rewind planner accepts both pre-fork (THREAD) and post-fork (FORK) messages and retains THREAD turn-0.
   const firstPostForkUser = items.find(

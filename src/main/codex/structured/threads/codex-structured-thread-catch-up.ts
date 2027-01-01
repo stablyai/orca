@@ -260,16 +260,16 @@ export async function catchUpCodexThread(input: {
           )
           .sort((a, b) => rank(a) - rank(b))
         let next = 0
-        // A helper's settled turns are left as saved (only those discovery picked are restored),
-        // but the helpers they spawned still go under it.
-        const skipped = input.helper
-          ? (turn: Record<string, unknown>) => {
-              if (selectCodexHistoryTurn(turn, view)) {
-                announceCodexSpawns(turn, input.threadId, input.onSpawn)
+        // A helper's settled turns, and those a copied thread inherited, are left as saved (only
+        // those discovery picked are restored), but the helpers they spawned still go under them.
+        const skipped =
+          input.helper || view.turnThreads?.size
+            ? (turn: Record<string, unknown>) => {
+                if (selectCodexHistoryTurn(turn, view)) {
+                  const from = view.turnThreads?.get(String(turn.id)) ?? input.threadId
+                  announceCodexSpawns(turn, from, input.onSpawn)
+                }
               }
-            }
-          : view.turnThreads?.size
-            ? () => undefined
             : undefined
         const pages = loadCodexHistory(read, missing.pages, confirmReceipts, skipped)
         for await (const turn of pages) {

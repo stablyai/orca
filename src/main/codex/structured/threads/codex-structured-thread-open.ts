@@ -5,7 +5,10 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { isPlainRecord } from '#shared/validation/plain-record'
-import { tryForkIdleExternallyLockedCodexThread } from './codex-external-lock-fork'
+import {
+  tryForkIdleExternallyLockedCodexThread,
+  type CodexForkCleanup
+} from './codex-external-lock-fork'
 import {
   isCodexAppServerRequestError,
   type CodexAppServerRequestError
@@ -162,21 +165,23 @@ function isOrcaOwnedActiveWriterError(error: CodexAppServerRequestError): boolea
   return isPlainRecord(error.data) && error.data.orcaOwnedWriter === true
 }
 
-function recoverExternallyLockedThread(input: {
-  connection: Pick<CodexAppServerConnection, 'request'>
-  error: CodexAppServerRequestError
-  stuckWriter: boolean
-  resumeThreadId: string
-  heldByOtherSession?: boolean | (() => boolean)
-  ephemeral?: boolean
-  rolloutHome?: string | null
-  threadSettings: Record<string, unknown>
-  config: Record<string, unknown>
-  threadConfig?: Record<string, unknown>
-  model?: string
-  timeoutMs: number | null | undefined
-  signal?: AbortSignal
-}): Promise<Record<string, unknown> | null> {
+function recoverExternallyLockedThread(
+  input: {
+    connection: Pick<CodexAppServerConnection, 'request'>
+    error: CodexAppServerRequestError
+    stuckWriter: boolean
+    resumeThreadId: string
+    heldByOtherSession?: boolean | (() => boolean)
+    ephemeral?: boolean
+    rolloutHome?: string | null
+    threadSettings: Record<string, unknown>
+    config: Record<string, unknown>
+    threadConfig?: Record<string, unknown>
+    model?: string
+    timeoutMs: number | null | undefined
+    signal?: AbortSignal
+  } & CodexForkCleanup
+): Promise<Record<string, unknown> | null> {
   const isHeldByOtherSession =
     typeof input.heldByOtherSession === 'function'
       ? input.heldByOtherSession
@@ -200,7 +205,9 @@ function recoverExternallyLockedThread(input: {
     threadConfig: input.threadConfig,
     model: input.model,
     timeoutMs: input.timeoutMs,
-    signal: input.signal
+    signal: input.signal,
+    onForkSent: input.onForkSent,
+    onForkLeft: input.onForkLeft
   })
 }
 
@@ -209,7 +216,7 @@ type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
-  launch: {
+  launch: CodexForkCleanup & {
     cwd: string
     /** null is the user's own home. */
     codexHome?: string | null
@@ -354,7 +361,9 @@ export async function openCodexThread(
           threadConfig: launch.threadConfig,
           model: launch.model,
           timeoutMs,
-          signal
+          signal,
+          onForkSent: launch.onForkSent,
+          onForkLeft: launch.onForkLeft
         })
         if (forked) {
           opened = forked

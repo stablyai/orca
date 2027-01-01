@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
+import { CodexAcquisitionRegistry } from './codex-structured-session-state'
+import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
 type Call = {
@@ -333,6 +336,7 @@ describe('external active writer lock recovery via thread/fork', () => {
         model: 'gpt-5-custom',
         modelProvider: 'custom',
         config: { model_reasoning_effort: 'low' },
+        lastTurnId: 'turn-1',
         excludeTurns: true,
         threadSource: 'user'
       })
@@ -421,6 +425,12 @@ describe('external active writer lock recovery via thread/fork', () => {
           if (method === 'thread/read') {
             return { thread: { id: SOURCE_ID, path: rolloutPath } }
           }
+          if (method === 'thread/turns/list') {
+            return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
+          }
+          if (method === 'thread/fork') {
+            return { thread: { id: FORK_ID, turns: [] }, model: 'gpt', serviceTier: null }
+          }
           return undefined
         })
         await expect(
@@ -436,6 +446,80 @@ describe('external active writer lock recovery via thread/fork', () => {
           )
         ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
         expect(server.calls.some((c) => c.method === 'thread/fork')).toBe(false)
+      }
+    })
+  })
+
+  it('sees another chat on the same thread from the first step of its start, and refuses both', () => {
+    const acquisitions = new CodexAcquisitionRegistry()
+    const resolveLaunch = () => new Promise<never>(() => {})
+    for (const sessionId of ['a', 'b']) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields a start reads before its launch resolves
+      void acquireCodexStructuredSession({
+        input: {
+          identity: { sessionId, providerHandle: codexProviderHandle(SOURCE_ID) },
+          fence: 1
+        },
+        deps: { resolveLaunch },
+        sessions: new Map(),
+        acquisitions
+      } as unknown as Parameters<typeof acquireCodexStructuredSession>[0]).catch(() => undefined)
+    }
+    const [a, b] = [acquisitions.get('a')!, acquisitions.get('b')!]
+    expect(acquisitions.holdsThread(SOURCE_ID, b)).toBe(true)
+    b.cancelled = true
+    expect(acquisitions.holdsThread(SOURCE_ID, a)).toBe(true)
+  })
+
+  it('deletes a copy that is missing a turn, or whose start was stopped while Codex made it', async () => {
+    const settled = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })
+    ]
+    await withRollout(settled, async (home, rolloutPath) => {
+      for (const variant of ['missing-turn', 'stopped'] as const) {
+        let stopped: Promise<void> | undefined
+        let discard: (() => Promise<void>) | undefined
+        const server = codexAppServer({}, false, (method, params) => {
+          if (method === 'thread/resume') {
+            throw activeWriterError(false)
+          }
+          if (method === 'thread/read') {
+            return { thread: { id: SOURCE_ID, path: rolloutPath } }
+          }
+          if (method === 'thread/turns/list') {
+            const whole = [{ id: 'turn-0' }, { id: 'turn-1', status: 'completed' }]
+            const short = variant === 'missing-turn' && params?.threadId === FORK_ID
+            const data = short ? whole.slice(1) : whole
+            return { data: params?.sortDirection === 'desc' ? data.toReversed() : data }
+          }
+          if (method === 'thread/fork') {
+            return new Promise((resolve) =>
+              setImmediate(() => {
+                stopped = variant === 'stopped' ? discard?.() : undefined
+                resolve({ thread: { id: FORK_ID, turns: [] }, model: 'gpt', serviceTier: null })
+              })
+            )
+          }
+          return {}
+        })
+        await expect(
+          openCodexThread(
+            server.connection,
+            {
+              cwd: '/work',
+              resumeThreadId: SOURCE_ID,
+              rolloutHome: home,
+              onForkSent: (next) => {
+                discard = next
+              }
+            },
+            null
+          )
+        ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+        await stopped
+        expect(server.calls.filter((c) => c.method === 'thread/delete')).toMatchObject([
+          { params: { threadId: FORK_ID } }
+        ])
       }
     })
   })

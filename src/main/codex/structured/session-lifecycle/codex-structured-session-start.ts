@@ -157,14 +157,28 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
-  attempt.resumeThreadId = launch.resumeThreadId
   const heldByOtherSession = () =>
     codexSessionHeldByOther(sessions, acquisitions, attempt, launch.resumeThreadId)
   const rolloutHome = codexSessionRolloutHome(launch)
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
       connection,
-      { ...prepared.launch, commandEnv, heldByOtherSession, rolloutHome },
+      {
+        ...prepared.launch,
+        commandEnv,
+        heldByOtherSession,
+        rolloutHome,
+        onForkSent: (discard) => {
+          attempt.discardFork = discard
+        },
+        onForkLeft: (forkThreadId, error) =>
+          deps.logger?.warn('deleting an unused copy of a Codex thread failed', {
+            scope: 'codex-lock-fork',
+            sessionId,
+            threadId: forkThreadId,
+            error
+          })
+      },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
       log
     )
@@ -321,6 +335,7 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
+  attempt.discardFork = undefined
   for (const event of attempt.window.drain()) {
     event()
   }
@@ -361,6 +376,7 @@ export async function openCodexStructuredSession(
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()
     }),
+    ...(opened.forkedFromThreadId ? { linkNotice: 'continued-in-copy' as const } : {}),
     reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session),
     // A compaction restores this launch's instructions, but a thread already loaded keeps older ones.
     ...(!resumed || !(keptRunning || rebuilt || start.sharedServer)

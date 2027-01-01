@@ -23925,6 +23925,7 @@
         "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
         "continuedOutside": "已在此聊天外繼續對話。",
         "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+        "continuedInCopy": "另一個應用程式已開啟此 Codex 對話，因此 Orca 已在副本中繼續。其中一個對話的新訊息不會出現在另一個對話中。",
         "continuedInNewHome": "已在新的主聊天中繼續對話。",
         "stoppedBeforeStart": "已手動停止",
         "dismiss": "關閉",

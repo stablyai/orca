@@ -138,7 +138,7 @@ export async function sendCodexLeaseRequest(
               owner.resumedThreads.add(threadId)
             }
           } else {
-            owner.abandon(threadId, method === 'thread/fork')
+            owner.abandon(threadId, options.deleteIfAbandoned)
           }
         }
         if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {

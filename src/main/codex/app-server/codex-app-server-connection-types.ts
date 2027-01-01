@@ -42,6 +42,8 @@ export type CodexAppServerRequestOptions = {
   timeoutMs?: number | null
   onRequestId?: (id: number) => void
   onReply?: (result?: unknown) => void
+  /** Delete the thread this opens if its caller left before the reply; otherwise it is only let go. */
+  deleteIfAbandoned?: boolean
 }
 
 export type CodexAppServerConnection = {
