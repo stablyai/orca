@@ -68,7 +68,9 @@ export async function moveTabToNewWorkspace(
     })
     const owner = resolveCreatedWorkspaceOtherOwner(created, from.hostId, { repoId })
     let inOtherWindow = owner !== null
-    if (created.setup && owner) {
+    const defaultTabs = created.defaultTabs?.tabs.length ? created.defaultTabs : undefined
+    const hasLaunchWork = Boolean(created.setup || defaultTabs)
+    if (hasLaunchWork && owner) {
       const creationId = createNonSecureContextUuid()
       const launch = await dispatchCreatedWorkspaceAgentLaunch({
         requestId: creationId,
@@ -79,22 +81,22 @@ export async function moveTabToNewWorkspace(
           repoId,
           agent: null,
           structuredLaunch: false,
-          setup: created.setup,
-          setupOnly: true,
+          ...(created.setup ? { setup: created.setup } : {}),
+          ...(defaultTabs ? { defaultTabs } : { setupOnly: true }),
           quickPrompt: ''
         }
       })
       if (launch.ok) {
         inOtherWindow = launch.windowKey !== currentWindowKey()
       }
-    } else if (created.setup) {
+    } else if (hasLaunchWork) {
       ensureWorktreeHasInitialTerminal(
         useAppStore.getState(),
         created.worktree.id,
         undefined,
         created.setup,
         undefined,
-        undefined,
+        defaultTabs,
         {
           executionHostId: from.hostId,
           callerProvidesSurface: true,
