@@ -5,7 +5,7 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import type { AppState } from '@/store/types'
 import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-background-read'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 /** `location` is what the grant was minted for, so its readers and its share key stay on that host. */
 export type DocPreviewGrantHandle = {

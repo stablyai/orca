@@ -1,9 +1,13 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import type { Repo } from '#shared/repository/repo-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
-import type { readHostedReviewProperties } from '../integrations/reviews/runtime-hosted-review-properties'
+import type {
+  readHostedReviewLabelCandidates,
+  readHostedReviewProperties,
+  readHostedReviewReviewerCandidates
+} from '../integrations/reviews/runtime-hosted-review-properties'
 import type { RuntimeHostedReviewCommands } from '../integrations/reviews/runtime-hosted-review-commands'
 import type { RuntimeGitHubRepositoryQueryCommands } from '../integrations/github/runtime-github-repository-query-commands'
 import type { RuntimeRepositoryHooksCommands } from './runtime-repository-hooks-commands'
@@ -41,6 +45,12 @@ export type RuntimeHostedReviewSurface = Pick<
   getHostedReviewProperties: (
     params: Parameters<typeof readHostedReviewProperties>[1]
   ) => ReturnType<typeof readHostedReviewProperties>
+  getHostedReviewLabelCandidates: (
+    params: Parameters<typeof readHostedReviewLabelCandidates>[1]
+  ) => ReturnType<typeof readHostedReviewLabelCandidates>
+  getHostedReviewReviewerCandidates: (
+    params: Parameters<typeof readHostedReviewReviewerCandidates>[1]
+  ) => ReturnType<typeof readHostedReviewReviewerCandidates>
 }
 export type RuntimeGitHubRepositoryQuerySurface = Pick<
   RuntimeGitHubRepositoryQueryCommands,
@@ -95,6 +105,18 @@ export class LazyRuntimeHostedReviewCommands implements RuntimeHostedReviewSurfa
     (
       await import('../integrations/reviews/runtime-hosted-review-properties')
     ).readHostedReviewProperties(this.deps, params)
+
+  getHostedReviewLabelCandidates: RuntimeHostedReviewSurface['getHostedReviewLabelCandidates'] =
+    async (params) =>
+      (
+        await import('../integrations/reviews/runtime-hosted-review-properties')
+      ).readHostedReviewLabelCandidates(this.deps, params)
+
+  getHostedReviewReviewerCandidates: RuntimeHostedReviewSurface['getHostedReviewReviewerCandidates'] =
+    async (params) =>
+      (
+        await import('../integrations/reviews/runtime-hosted-review-properties')
+      ).readHostedReviewReviewerCandidates(this.deps, params)
 
   getHostedReviewCreationEligibility: RuntimeHostedReviewSurface['getHostedReviewCreationEligibility'] =
     async (...args) => (await this.load()).getHostedReviewCreationEligibility(...args)

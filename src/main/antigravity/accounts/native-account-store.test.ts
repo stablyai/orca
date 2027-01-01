@@ -7,7 +7,7 @@ import {
   getSecretStore,
   setSecretStore,
   type SecretStore
-} from '../../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { AntigravityAccountService } from './native-account-service'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
@@ -23,7 +23,7 @@ import { openOrcadSecret, sealOrcadSecret } from '../../orcad/credentials/orcad-
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 
 let dir: string
 beforeEach(() => {
@@ -283,6 +283,38 @@ describe('protected Antigravity account snapshots', () => {
     ).rejects.toThrow('Protected secret storage')
     expect(readFileSync(path).equals(before)).toBe(true)
   })
+
+  it.each([
+    credential('b', 2),
+    JSON.stringify(JSON.parse(credential('b', 2)), (key, value) =>
+      key === 'refresh_token' ? undefined : value
+    )
+  ])(
+    'forgets active account #%# without changing agy or saving it again on switch or sign-in',
+    async (login) => {
+      const h = harness()
+      const a = (await h.service.addCurrentAccount()).activeAccountId!
+      h.setNative(login)
+      const b = (await h.service.addCurrentAccount()).activeAccountId!
+      expect((await h.service.selectAccount(b)).selectedAccountId).toBe(b)
+
+      expect(await h.service.removeAccount(b)).toMatchObject({
+        activeAccountId: null,
+        selectedAccountId: null,
+        accounts: [{ id: a }],
+        currentAccount: { subject: 'b' }
+      })
+      expect(h.getNative()).toBe(login)
+      const beforeSignIn = { keepUnidentified: true, skipRemoved: true }
+      expect((await h.service.addCurrentAccount(beforeSignIn)).accounts).toMatchObject([{ id: a }])
+      expect((await h.service.selectAccount(a)).accounts.map(({ id }) => id)).toEqual([a])
+      h.setNative(credential('c', 3))
+      expect((await h.service.addCurrentAccount(beforeSignIn)).accounts).toMatchObject([
+        { id: a },
+        { subject: 'c' }
+      ])
+    }
+  )
 
   it('keeps a removed account removed when agy writes its login back after a restart, but saves a new sign-in', async () => {
     const path = join(dir, 'vault')

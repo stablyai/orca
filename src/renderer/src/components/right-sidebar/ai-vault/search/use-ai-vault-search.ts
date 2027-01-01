@@ -3,27 +3,33 @@ import type {
   AiVaultSearchHit,
   AiVaultSearchRequest,
   AiVaultSearchResponse
-} from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   AiVaultAgent,
   AiVaultSearchSort,
   AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSearchScopeIdentity } from '../../../../../../shared/ai-vault/search/ai-vault-search-scope'
-import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/search/ai-vault-search-settings'
-import { aiVaultSearchQueryHasWords } from '../../../../../../shared/ai-vault/search/ai-vault-search-title-match'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSearchScopeIdentity } from '#shared/ai-vault/search/ai-vault-search-scope'
+import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
+import { aiVaultSearchQueryHasWords } from '#shared/ai-vault/search/ai-vault-search-title-match'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAiVaultAssociationObservation } from '../scanning/ai-vault-association-observation'
 import { aiVaultSearchHitToSession } from './ai-vault-search-session'
 import { terminalSessionsNamed } from '@/lib/agent-session/history/session-names/terminal-session-name-search'
+
+export type AiVaultSearchSend = (
+  request: AiVaultSearchRequest,
+  scope: ExecutionHostScope,
+  isWanted: () => boolean
+) => Promise<AiVaultSearchResponse>
 
 type SearchIdentity = {
   request: AiVaultSearchRequest | null
@@ -49,7 +55,9 @@ export function useAiVaultSearch(
   request: AiVaultSearchRequest | null,
   scope: ExecutionHostScope | null,
   policyKey: string,
-  debounceMs = 250
+  debounceMs = 250,
+  /** Sends one page if it is still wanted then; memoize it, since a new one searches again. */
+  send?: AiVaultSearchSend
 ) {
   const associations = useAiVaultAssociationObservation(request ? scope : null)
   const [page, setPage] = useState<SearchPage | null>(null)
@@ -69,6 +77,8 @@ export function useAiVaultSearch(
     let pending = false
     let followUp = false
     let started = false
+    const searchSessions: AiVaultSearchSend = send ?? window.api.aiVault.searchSessions
+    const isWanted = (): boolean => !cancelled
     async function run(cursor?: string) {
       if (pending || cancelled || !request || !scope) {
         return
@@ -82,14 +92,14 @@ export function useAiVaultSearch(
         previous?.identity === identity ? { ...previous, error: false, loading: true } : previous
       )
       try {
-        let response = await window.api.aiVault.searchSessions({ ...request, cursor }, scope)
+        let response = await searchSessions({ ...request, cursor }, scope, isWanted)
         let append = Boolean(cursor)
         if (!isCurrent()) {
           return
         }
         if (response.kind === 'stale-cursor') {
           append = false
-          response = await window.api.aiVault.searchSessions(request, scope)
+          response = await searchSessions(request, scope, isWanted)
         }
         if (!isCurrent()) {
           return
@@ -150,7 +160,7 @@ export function useAiVaultSearch(
       loadPage.current = null
       clearTimeout(timer)
     }
-  }, [identity, associations, debounceMs])
+  }, [identity, associations, debounceMs, send])
 
   // Leaving search drops its hits so returning cannot revive another request's results or cursor.
   if (page && !(request && scope)) {

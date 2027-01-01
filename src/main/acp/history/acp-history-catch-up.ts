@@ -1,6 +1,7 @@
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { keepToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import { isHistoricalProviderTimelineItem } from '../../native-chat/agent-session-timeline/provider-timeline-history'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -29,7 +30,7 @@ import {
 } from './acp-history-journal-view'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 
-export type AcpHistoryCatchUpInput = AcpHistoryScope & {
+type AcpHistoryCatchUpInput = AcpHistoryScope & {
   frames: readonly AcpLoadHistoryFrame[]
   sink: StructuredAgentSessionEventSink
   assertCurrent: () => void
@@ -164,7 +165,10 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
           }
         } else if (!saved) {
           writes.push({ key, entry: { mutation } })
-        } else if (JSON.stringify(saved.body) !== JSON.stringify(mutation.body)) {
+        } else if (
+          JSON.stringify(saved.body) !==
+          JSON.stringify(keepToolCallTiming(mutation.body, saved.body))
+        ) {
           writes.push({
             key,
             entry: { mutation, expected: { canonicalItemId: key, revision: saved.revision } }

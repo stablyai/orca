@@ -5,23 +5,26 @@ import {
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { isCapCut } from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
-import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import {
+  interruptedAgentJournalToolCall,
+  keepToolCallTiming
+} from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
 import type { CodexHelperName } from '../../structured/items/codex-collab-agent-item-translation'
 import type {
   AgentJournalItemBody,
   AgentJournalRowAttribution,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexItemRunState } from '../../structured/items/codex-item-run-state'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { STATUS_TRACKED_TOOL_TYPES } from './codex-history-source-facts'
-import { generatedImageBlocks } from '../../../../shared/native-chat/transcript/images/native-chat-generated-image'
-import { savedAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { generatedImageBlocks } from '#shared/native-chat/transcript/images/native-chat-generated-image'
+import { savedAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
 
 export function preserveSavedHistoryPayload(
   item: CodexThreadItem,
@@ -103,7 +106,7 @@ export function preserveSavedHistoryPayload(
   if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
     translated = { ...translated, mcpApp: old.mcpApp }
   }
-  return translated
+  return keepToolCallTiming(translated, old)
 }
 
 export function projectCodexHistoryItem(

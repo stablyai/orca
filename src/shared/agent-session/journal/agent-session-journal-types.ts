@@ -99,6 +99,19 @@ export type AgentJournalMessageItem = {
   completedAt?: number
 } & AgentJournalBotMessageFields
 
+/** A message on its way to the agent, never stored. `beside`: the same message with its worker mail
+ *  as one line each in `blocks`, for an agent that takes the mail apart from the words. `text` is
+ *  the workers' words, `orca` what Orca wrote around them. */
+export type OutgoingAgentMessage = AgentJournalMessageItem & {
+  /** Changed standing instructions and the full message without those instructions. */
+  standing?: { text?: string; rules?: string; blocks: NativeChatBlock[] }
+  beside?: {
+    /** Short mail lines, also omitting any standing instructions sent separately. */
+    blocks: NativeChatBlock[]
+    mail: { id: string; text: string; orca: string }
+  }
+}
+
 export type AgentJournalToolCallState = 'running' | 'completed' | 'failed'
 
 /** How a call that did not finish on its own ended, finer than its `failed` state. Persisted and
@@ -129,8 +142,9 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   /** Host clock when the live call was first recorded running; host-written once, never part of
    *  body comparisons, and absent for history or rows first seen already finished. */
   startedAt?: number
-  /** Host-observed transition out of `running`; absent for history or crash recovery without a
-   *  live end, so no duration is claimed. */
+  /** Host-observed transition out of `running` (or host write ending a saved running call, which
+   *  anchors the pause after it); `observedAt` stays its start. Absent for history or crash recovery
+   *  without a live end, so no duration is claimed. */
   completedAt?: number
   output?: AgentJournalBoundedPayload
   /** Saved edges omit or change the pull request URLs from the original result. */
@@ -461,6 +475,8 @@ export type AgentJournalSubmission = {
   queuedMessageId?: string
   /** Who asked for this turn. A snapshot may omit it, so never infer a host retry from the ID. */
   origin?: 'client' | 'host'
+  /** The usage-limited turn this automatic send goes on with. */
+  continuesTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the

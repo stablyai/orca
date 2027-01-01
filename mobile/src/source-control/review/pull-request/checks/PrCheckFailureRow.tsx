@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   Copy,
   CircleX,
@@ -16,14 +16,17 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { LIST_LEADING_SLOT, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
+import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { PRCheckDetailView, type DetailEntry } from './PRCheckDetail'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { MobileStateButton } from '../../../../components/feedback/MobileStateView'
 import { PR_TOUCH_TARGET } from '../comments/PrThreadRow'
 import { presentCheckDetail, presentFailureAnnotation } from './pr-check-detail-content'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // A failing check shows its error under its name and offers the two actions that settle it; the rest sit in ⋯.
 export function PrCheckFailureRow({
@@ -168,12 +171,15 @@ export function PrCheckFailureRow({
           <MoreHorizontal size={MORE_ICON} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       </View>
-      {open ? (
+      <AutoHeight open={open}>
         <View style={styles.body}>
           {!entry || entry.status === 'loading' ? (
-            <ActivityIndicator color={colors.textSecondary} style={styles.loading} />
+            <WaitSpinner style={styles.loading} />
           ) : entry.status === 'error' ? (
-            <Text style={styles.muted}>{entry.message}</Text>
+            <View style={styles.loadError}>
+              <Text style={[styles.muted, styles.loadErrorText]}>{entry.message}</Text>
+              <MobileStateButton inRow label={t('common.retry', 'Retry')} onPress={onOpen} />
+            </View>
           ) : annotation ? (
             <View style={[styles.error, isCancelled && styles.cancelledDetail]}>
               <Text style={styles.codeMuted} numberOfLines={1}>
@@ -207,10 +213,10 @@ export function PrCheckFailureRow({
           {actionable && fixShown ? (
             <MobilePendingButton
               label={fixLabel}
-              icon={<Sparkles size={17} color={colors.bgBase} strokeWidth={2.2} />}
+              icon={<Sparkles size={17} color={colors.onAccent} strokeWidth={2.2} />}
               style={styles.fix}
               labelStyle={styles.fixLabel}
-              spinnerColor={colors.bgBase}
+              spinnerColor={colors.onAccent}
               pending={fixBusy}
               disabled={!fixAvailable}
               onPress={onFix}
@@ -221,9 +227,9 @@ export function PrCheckFailureRow({
               {t('pullRequest.screens.copyErrorFailed', 'Could not copy the error.')}
             </Text>
           ) : null}
-          {showLog ? <PRCheckDetailView entry={entry} /> : null}
+          {showLog && entry?.status === 'loaded' ? <PRCheckDetailView entry={entry} /> : null}
         </View>
-      ) : null}
+      </AutoHeight>
       <PullDownMenu
         visible={menuOpen}
         anchorRef={menuRef}
@@ -267,7 +273,7 @@ const TITLES_GAP = 2
 const TITLES_HEIGHT = type.rowTitle.lineHeight + TITLES_GAP + type.rowSubtitle.lineHeight
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  row: { paddingHorizontal: LIST_ROW_PADDING, paddingVertical: spacing.md, gap: spacing.sm },
+  row: { paddingHorizontal: LIST_ROW_PADDING, paddingVertical: spacing.md },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   leading: { width: LIST_LEADING_SLOT, alignItems: 'center' },
@@ -283,8 +289,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  body: { marginLeft: INDENT, gap: spacing.md },
+  body: { marginLeft: INDENT, paddingTop: spacing.sm, gap: spacing.md },
   loading: { alignSelf: 'flex-start' },
+  loadError: { alignItems: 'flex-start', gap: spacing.sm },
+  // Else a long URL widens the text past the row.
+  loadErrorText: { alignSelf: 'stretch' },
   muted: { ...type.body, color: colors.textSecondary },
   // The failure's one fix, as tall as every tap target, sized to its words.
   fix: {
@@ -294,10 +303,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.control,
-    backgroundColor: colors.surfaceBright
+    borderRadius: radii.button,
+    backgroundColor: colors.accentBlue
   },
-  fixLabel: { ...type.button, color: colors.bgBase },
+  fixLabel: { ...type.button, color: colors.onAccent },
   error: {
     borderLeftWidth: 2,
     borderLeftColor: colors.statusRed,

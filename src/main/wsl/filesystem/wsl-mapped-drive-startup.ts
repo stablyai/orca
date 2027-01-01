@@ -1,8 +1,8 @@
 import { setWslMovedChatCatalog } from '../host-lifecycle/wsl-moved-chat-scope'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { WslBridgeHoldCatalog } from '../host-lifecycle/wsl-bridge-hold-project-roots'
 import type { MainWslBridgeOfflineLaunch } from '../host-lifecycle/wsl-bridge-offline-main-resolve'
-import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import {
   setWslBridgeOfflineProjectRoots,
   wslBridgeOfflineProjectRoots,
@@ -90,14 +90,15 @@ export async function loadWslMappedDriveStartup(
   const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
   const { resolveMainWslBridgeOffline } =
     await import('../host-lifecycle/wsl-bridge-offline-main-resolve')
-  const { loadWslHostSetupFailures } = await import('../host-lifecycle/wsl-host-setup-failures')
+  const { loadWslHostSetupFailures } =
+    await import('../host-lifecycle/setup-failures/wsl-host-setup-failures')
   const { wslBridgeHoldProjectRoots } =
     await import('../host-lifecycle/wsl-bridge-hold-project-roots')
   return async (store) => {
     // This install's offline answer first, before any project is covered.
     if (main && store.getSettings) {
-      const holdBridge = loadWslHostSetupFailures(userDataPath, () =>
-        wslBridgeHoldProjectRoots(store)
+      const holdBridge = loadWslHostSetupFailures(userDataPath, (except) =>
+        wslBridgeHoldProjectRoots(store, except)
       )
       await resolveMainWslBridgeOffline(
         { getSettings: () => store.getSettings?.() ?? {} },

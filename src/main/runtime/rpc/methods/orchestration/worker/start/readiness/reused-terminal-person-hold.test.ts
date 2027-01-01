@@ -10,9 +10,13 @@ import {
   WORKTREE_ID
 } from '../../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { bindPaneFirst } from '../../../../../../terminal/layout/bind-first-pane.test-fixture'
+import {
+  claudeTerminalHost,
+  stubClaudeRows
+} from '../../../../../../../providers/foreground/process-rows.test-support'
 import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
-import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
 import { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -22,7 +26,7 @@ import { handOverWhenReady } from './placed-worker-readiness'
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
-import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../../../../shared/orchestration/workers/worker-auto-close'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '#shared/orchestration/workers/worker-auto-close'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { stopSingleWorker } from '../../stop/single-worker-stop'
 
@@ -523,6 +527,25 @@ it.each(['all', 'part'])(
     expect(briefsTyped(worker)).toBe(1)
   }
 )
+
+it('waits out an editor the person opened from Claude, then types the brief once', async () => {
+  const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_QUESTION, true, 'claude', 'waiting')
+  const { ptyHost } = worker.runtime.parts
+  ptyHost.setPtyController({
+    ...ptyHost.ptyController!,
+    ...claudeTerminalHost(PTY_ID, 'mailbox-incarnation')
+  })
+  stubClaudeRows('open')
+  worker.postHook('done')
+  await worker.paint('\x1b[?1049h\x1b[H\x1b[2Jhalf a thought\r\n~\x1b[H')
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.handOver).not.toHaveBeenCalled()
+  stubClaudeRows()
+  await worker.paint(`\x1b[?1049l${CLAUDE_REST}`)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(briefsTyped(worker)).toBe(1)
+})
 
 it.each(['can', 'cannot'])(
   'never types under a Claude question it %s read when the rest title came after its hook',

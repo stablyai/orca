@@ -6,8 +6,8 @@ import {
 import { capturePRPendingAction } from '../../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from '../output/journal-tool-output-cap'
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import type { JournalLifecycleMutationInput } from '../writing/journal-lifecycle-mutation'
 import { journalLifecycleMutationItemId } from '../writing/journal-lifecycle-mutation'
@@ -115,7 +115,14 @@ export function writeJournalDomainLifecycleItem(
     mutation.linkage,
     position.sequenceIndex
   )
-  const written = previous ? journalItemRevisionValue(previous.item, rendered) : rendered
+  // Codex backdates observedAt to the call's start; the write time is the host's end for it.
+  const written = previous
+    ? journalItemRevisionValue(
+        previous.item,
+        rendered,
+        position.recovered ? null : position.savedAt
+      )
+    : rendered
   const items = writeJournalDomainCurrentItem(db, target, {
     item: written,
     ...(previous ? { previous } : {}),

@@ -186,7 +186,8 @@ export type StructuredAgentSessionEventTarget = {
   publishLiveText?: (read: LiveTextRead) => void
   /** Turn rows any writer's commit left terminal on this journal. */
   observeSettledTurns?: (listener: (turnItemIds: readonly string[]) => void) => () => void
-  onCompacted?: () => void
+  /** `live`: the agent running here did it; imported history can come from a run without our prompt. */
+  onCompacted?: (live: boolean) => void
 }
 
 export type DeferredStructuredAgentSessionEventSink = {

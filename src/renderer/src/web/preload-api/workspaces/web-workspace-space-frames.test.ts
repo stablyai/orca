@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   fitsWorkspaceSpaceSingleFrame,
   sliceWorkspaceSpaceAnalysisPage
-} from '../../../../../shared/workspace-disk-space/workspace-space-analysis-page'
-import { filterHostOwnedWorkspaceSpaceAnalysis } from '../../../../../shared/workspace-disk-space/workspace-space-host-scope'
-import type { WorkspaceSpaceAnalysis } from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-analysis-page'
+import { filterHostOwnedWorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-host-scope'
+import type { WorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-types'
 import {
   createPagedAnalysisAssembler,
   readAnalysisPageResponse,

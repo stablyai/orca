@@ -1,8 +1,6 @@
-import type { Hono } from 'hono'
 import { z } from 'zod'
-import type { RelayConfig } from '../config.js'
-import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
-import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
+import type { PostDirectorAdmin } from './director-admin-post.js'
+import type { RelayAppOperations } from './relay-app-operations.js'
 
 const AdminDrainAttemptPrepareSchema = z
   .object({
@@ -41,107 +39,45 @@ const AdminDrainAttemptRecoverSchema = z
   .strict()
 
 export function registerDrainAttemptRoutes(
-  app: Hono<RelayAppEnv>,
-  config: RelayConfig,
-  operations: Pick<RelayAppOperations, 'assignments'>,
-  rejectAdminOperation: RejectAdminOperation
+  postDirectorAdmin: PostDirectorAdmin,
+  operations: Pick<RelayAppOperations, 'assignments'>
 ): void {
-  app.post('/v1/admin/drain-attempt-prepare', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminDrainAttemptPrepareSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
+  postDirectorAdmin(
+    '/v1/admin/drain-attempt-prepare',
+    AdminDrainAttemptPrepareSchema,
+    async (body) => {
       const result = await operations.assignments.prepareCellDrainAttempt({
-        attemptId: body.data.attemptId,
-        cellId: body.data.cellId,
-        cellIncarnation: body.data.cellIncarnation,
-        traceValue: body.data.traceValue,
-        plannedGraceMs: body.data.graceMs
+        attemptId: body.attemptId,
+        cellId: body.cellId,
+        cellIncarnation: body.cellIncarnation,
+        traceValue: body.traceValue,
+        plannedGraceMs: body.graceMs
       })
-      return context.json({ v: 1, ...result })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
+      return { v: 1, ...result }
     }
-  })
-  app.post('/v1/admin/drain-attempt-send', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
+  )
+  postDirectorAdmin(
+    '/v1/admin/drain-attempt-send',
+    AdminDrainAttemptMutationSchema,
+    async (body) => {
+      const attempt = await operations.assignments.beginCellDrainSend(body)
+      return { v: 1, attempt }
     }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
+  )
+  postDirectorAdmin(
+    '/v1/admin/drain-attempt-receipt',
+    AdminDrainAttemptReceiptSchema,
+    async (body) => {
+      const attempt = await operations.assignments.recordCellDrainApplicationReceipt(body)
+      return { v: 1, attempt }
     }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
+  )
+  postDirectorAdmin(
+    '/v1/admin/drain-attempt-recover-forward',
+    AdminDrainAttemptRecoverSchema,
+    async (body) => {
+      const result = await operations.assignments.prepareCellDrainRecovery(body)
+      return { v: 1, ...result }
     }
-    const body = AdminDrainAttemptMutationSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const attempt = await operations.assignments.beginCellDrainSend(body.data)
-      return context.json({ v: 1, attempt })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
-  app.post('/v1/admin/drain-attempt-receipt', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminDrainAttemptReceiptSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const attempt = await operations.assignments.recordCellDrainApplicationReceipt(body.data)
-      return context.json({ v: 1, attempt })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
-  app.post('/v1/admin/drain-attempt-recover-forward', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminDrainAttemptRecoverSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const result = await operations.assignments.prepareCellDrainRecovery(body.data)
-      return context.json({ v: 1, ...result })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
+  )
 }

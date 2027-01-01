@@ -4,7 +4,7 @@ import type { Components } from 'react-markdown'
 import {
   NATIVE_CHAT_FILE_HREF_PREFIX,
   NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX
-} from '../../../../shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   CommentMarkdownDocumentCode,
   CommentMarkdownDocumentPre
@@ -17,7 +17,7 @@ import {
 import { DocumentMarkdownImage } from './comment-markdown-document-image'
 import { ExpandableMarkdownImage } from './MarkdownImageLightbox'
 import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-github-callout'
-import { readGitHubCalloutKind } from '../../../../shared/github/markdown/github-callouts'
+import { readGitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 import {
   MARKDOWN_TABLE_CELL_COMPONENTS,
   MarkdownList,
@@ -112,7 +112,7 @@ function handleMarkdownAnchorAuxClick(
   }
 }
 
-export function createCompactCommentMarkdownComponents(
+function createCompactCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   expandImages = false
 ): Components {

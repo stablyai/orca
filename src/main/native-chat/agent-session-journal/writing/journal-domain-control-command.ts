@@ -16,6 +16,7 @@ import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import {
   foldJournalQueuePauseMark,
   journalManualStop,
+  journalQueueReopenBoundary,
   type JournalQueuePauseMarks,
   type JournalReopenFloor
 } from '../queued-messages/queued-message-pause-marks'
@@ -30,7 +31,7 @@ import { observeJournalDomainInputStop } from '../input-order/journal-domain-inp
 import { writeJournalDomainQueueReopenMark } from '../queued-messages/journal-domain-queue-reopen-mark'
 import {
   journalDomainQueueAwaitsReopen,
-  readJournalDomainQueuePauses
+  readJournalDomainQueuePauseState
 } from '../queued-messages/journal-domain-queue-reads'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
@@ -45,7 +46,7 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainControlOperation = Extract<
+type JournalDomainControlOperation = Extract<
   JournalWriterOperation,
   {
     kind:
@@ -58,7 +59,7 @@ export type JournalDomainControlOperation = Extract<
   }
 >
 
-export type JournalDomainControlValue =
+type JournalDomainControlValue =
   | AgentJournalCursor
   | JournalStopAcceptance
   | JournalAppendResult
@@ -66,7 +67,7 @@ export type JournalDomainControlValue =
   | null
 
 /** Coordinates are physical; an empty list means the legacy no-op bound no receipt. */
-export type JournalDomainControlCommit = Omit<
+type JournalDomainControlCommit = Omit<
   JournalDomainSubmissionCommit<JournalDomainControlValue>,
   'coordinates'
 > & { coordinates: JournalWriterCoordinate[] }
@@ -127,16 +128,29 @@ export function applyJournalDomainControlCommand(
       return acceptStop(db, target, operation, savedAt, result)
     case 'queue-resume':
       if (operation.onlyRestarted) {
-        const pauses = readJournalDomainQueuePauses(
+        const { context, pauses } = readJournalDomainQueuePauseState(
           db,
           target,
           facts.reopenFloor ?? null,
           undefined,
           facts.releasedMailTurn
-        ).filter((pause) => !pause.released)
-        // A group's other pauses stand on their own; one chat's keep the restart with them.
-        const held = pauses.filter((pause) => pause.reason === 'restarted').length
-        if (!held || (held < pauses.length && !isBotGroupMemberSession(target.sessionId))) {
+        )
+        const active = pauses.filter((pause) => !pause.released)
+        const { epoch, marks, reopenFloor } = context
+        const reopen = journalQueueReopenBoundary(epoch, marks, reopenFloor)
+        const closed = journalQueueReopenBoundary(
+          epoch,
+          { ...marks, restartReleasedSequence: Infinity },
+          reopenFloor
+        )
+        // Close, mail, split and lost-conversation holds ignore queue_restart_released_sequence.
+        const hasReleasableRestart =
+          reopen > closed &&
+          active.some((pause) => pause.reason === 'restarted' && !pause.lostConversation)
+        const blockedByOtherPause =
+          !isBotGroupMemberSession(target.sessionId) &&
+          active.some((pause) => pause.reason !== 'restarted')
+        if (!hasReleasableRestart || blockedByOtherPause) {
           return result
         }
       }

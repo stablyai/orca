@@ -17,7 +17,7 @@ export type PointerSample = {
   clientY: number
 }
 
-export type WheelSample = PointerSample & {
+type WheelSample = PointerSample & {
   deltaMode?: number
   deltaX: number
   deltaY: number
@@ -35,7 +35,7 @@ type StreamSize = {
   height: number
 } | null
 
-export type EmulatorPointerAction =
+type EmulatorPointerAction =
   | { kind: 'tap'; point: EmulatorScreenPoint }
   | { kind: 'gesture'; points: EmulatorGesturePoint[] }
 
@@ -43,7 +43,7 @@ type ContentRect = RectLike
 
 const DOM_DELTA_LINE = 1
 const DOM_DELTA_PAGE = 2
-export const HID_EDGE_BOTTOM = 3
+const HID_EDGE_BOTTOM = 3
 const HOME_INDICATOR_BAND_NORM = 0.93
 
 export function resolveEmulatorHomeIndicatorEdge(

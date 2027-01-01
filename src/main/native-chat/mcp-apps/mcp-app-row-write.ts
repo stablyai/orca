@@ -1,7 +1,7 @@
 import { toolCallTimingReserveBytes } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { JournalRetainedOutput } from '../agent-session-journal/writing/journal-writer-step'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemAppendOptions

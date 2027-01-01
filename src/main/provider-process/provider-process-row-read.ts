@@ -1,16 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { loadLibprocAddon } from '../../shared/process-observation/darwin/libproc-addon'
+import { loadLibprocAddon } from '#shared/process-observation/darwin/libproc-addon'
 import {
   readFreshNativeTable,
   registerNativeRequest,
   isNativeReaderHealthy
-} from '../../shared/process-observation/darwin/libproc-native-reads'
-import { DEADLINE_PASSED, monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
+} from '#shared/process-observation/darwin/libproc-native-reads'
+import { DEADLINE_PASSED, monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import {
   inProcessSliceMs,
   runPsInProcess
-} from '../../shared/process-observation/darwin/libproc-process-table'
+} from '#shared/process-observation/darwin/libproc-process-table'
 import { readProviderExecProcessRow } from './provider-exec-process-row'
 import {
   parseProcessTable,
@@ -72,7 +72,7 @@ export function readPosixProcessRow(
 }
 
 /** Parses /proc/<pid>/stat; the comm field can hold spaces and parentheses, so cut past ") ". */
-export function parseLinuxProcStat(pid: number, stat: string): ProviderProcessRow | null {
+function parseLinuxProcStat(pid: number, stat: string): ProviderProcessRow | null {
   const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ')
   const ppid = Number(fields[1])
   const pgid = Number(fields[2])

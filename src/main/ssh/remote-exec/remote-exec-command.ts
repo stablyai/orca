@@ -16,7 +16,7 @@ import {
   redactRelayInstallMarkerTokens
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
@@ -54,6 +54,9 @@ export type ExecHang = {
   lateMs: number
 }
 
+/** A time limit that fired this late was slept through: it says nothing about the host. */
+export const EXEC_SLEPT_LATE_MS = 5_000
+
 const execHangs = new WeakMap<object, ExecHang>()
 
 export function execHangOf(error: object): ExecHang | undefined {
@@ -70,7 +73,11 @@ export function isUnconfirmedSshCommandTermination(
 }
 
 /** stdout excludes quoted command text so classifiers see host output only. */
-export type SshCommandExitError = Error & { exitCode: number; stdout: string }
+export type SshCommandExitError = Error & {
+  exitCode: number
+  stdout: string
+  stderr?: string
+}
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -97,12 +104,14 @@ export function sshCommandExitError(
   command: string,
   code: number,
   stdout: string,
-  output = stdout.trim()
+  output = stdout.trim(),
+  stderr = ''
 ): SshCommandExitError {
   const message = `Command "${quotedCommandForError(command)}" failed (exit ${code}): ${redactRelayInstallMarkerTokens(output)}`
   return Object.assign(new Error(message), {
     exitCode: code,
-    stdout: redactRelayInstallMarkerTokens(stdout)
+    stdout: redactRelayInstallMarkerTokens(stdout),
+    ...(stderr ? { stderr: redactRelayInstallMarkerTokens(stderr) } : {})
   })
 }
 
@@ -150,7 +159,6 @@ export async function execCommand(
       // The first error itself comes back when no second try was made.
       if (hang && secondError !== error) {
         hang.where = 'both'
-        hang.lateMs = Math.max(hang.lateMs, firstHang.lateMs)
       }
       throw secondError
     }
@@ -329,7 +337,7 @@ async function execCommandOnce(
         // System SSH stderr is local client noise; prefer the remote command's merged stdout.
         const payload = readPayload(stdout)
         const output = [stderr.trim(), payload.trim()].filter(Boolean).join('\n')
-        settle(reject, sshCommandExitError(command, code, payload, output))
+        settle(reject, sshCommandExitError(command, code, payload, output, stderr))
       } else {
         if (stderr && onStderr) {
           onStderr(redactRelayInstallMarkerTokens(stderr))

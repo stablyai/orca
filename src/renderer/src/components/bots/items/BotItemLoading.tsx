@@ -104,7 +104,7 @@ export function BotItemLoading(): React.JSX.Element {
           </div>
         </div>
         <div className="flex flex-1 flex-col gap-4 px-3.5 pt-2 pb-2">
-          <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+          <dl className="grid grid-cols-[minmax(84px,min-content)_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[minmax(72px,min-content)_minmax(0,1fr)]">
             <dt className="leading-6 text-muted-foreground">
               {t('bots.items.field.chat', 'Chat')}
             </dt>

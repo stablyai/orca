@@ -1,11 +1,11 @@
 import {
   KITTY_REPORT_EVENT_TYPES,
   kittyReportsAllKeysAsEscapeCodes
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+} from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import {
   isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly
-} from '../../../../../../shared/terminal/input/terminal-untyped-input'
+} from '#shared/terminal/input/terminal-untyped-input'
 
 // Hangul jamo blocks plus precomposed syllables: text a Korean input method may later rebuild in place.
 const HANGUL_TEXT = /[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿ﾠ-ￜ]/u
@@ -22,7 +22,7 @@ type RetainedRange = {
  * replacing that committed range (#9738). The jamo has already been sent, so keep it in the field for
  * the replacement to land, and erase it from the PTY when the input method replaces it.
  */
-export type TerminalImeRetainedHangulCommit = {
+type TerminalImeRetainedHangulCommit = {
   /** Returns true when the commit stays in the field instead of being cleared. */
   retain: (textarea: HTMLTextAreaElement, committedText: string) => boolean
   dispose: () => void

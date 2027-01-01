@@ -6,6 +6,8 @@ export type TransitionedProperty =
   | 'backgroundColor'
   | 'width'
   | 'height'
+  | 'maxHeight'
+  | 'top'
   | 'opacity'
   | 'filter'
 
@@ -16,11 +18,14 @@ export type TransitionedProperty =
 export function cssTransition(
   properties: readonly TransitionedProperty[],
   ms: number,
-  curve: MotionCurve
+  curve: MotionCurve,
+  /** How far into it the change already is when it starts. */
+  passedMs = 0
 ): CSSTransitionProperties {
   return {
     transitionProperty: [...properties],
     transitionDuration: ms,
+    ...(passedMs > 0 && { transitionDelay: -passedMs }),
     transitionTimingFunction: cubicBezier(...curve)
   }
 }

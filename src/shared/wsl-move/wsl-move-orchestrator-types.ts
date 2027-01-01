@@ -50,6 +50,15 @@ export type WslMoveOrchestratorParkReason =
    */
   | 'path-conflict'
 
+/**
+ * The tabs of the terminals that were open in the projects' folders at the last try, for the user
+ * only. Part of the state, so any later step drops them.
+ */
+export type WslMoveOpenTerminals = string[]
+
+export const WSL_MOVE_OPEN_TERMINALS_MAX = 20
+export const WSL_MOVE_OPEN_TERMINAL_NAME_MAX = 200
+
 export type WslMoveOrchestratorState =
   /** Nothing of the distro left to move. */
   | { kind: 'idle' }
@@ -73,6 +82,7 @@ export type WslMoveOrchestratorState =
       retries?: number
       error?: string
       detail?: string
+      openTerminals?: WslMoveOpenTerminals
       /** The host could not be set up; the wait ends once it is up. */
       hostSetup?: true
     }
@@ -86,6 +96,8 @@ export type WslMoveOrchestratorState =
       stateLost?: true
       /** For `path-conflict`: the path the host already lists under another project. */
       conflictPath?: string
+      /** For `attempts-exhausted`. */
+      openTerminals?: WslMoveOpenTerminals
     }
   /**
    * `nextCheckAt` / `waits` while a newer preview waits on this move to finish settling:
@@ -136,8 +148,18 @@ export type WslMoveOrchestratorRecord = {
    */
   lostMove?: string
   /** Failures that paused nothing since the last finished move, whatever states lay between. */
-  /** `hostSetup`: every one of them was a host that could not be set up. */
-  failing?: { tries: number; since: number; last: number; hostSetup?: true }
+  /**
+   * `hostSetup`: every one of them was a host that could not be set up. `checks`: none was the start
+   * of a move. `passed`: what got through for everything left; a count is also zero for less.
+   */
+  failing?: {
+    tries: number
+    since: number
+    last: number
+    hostSetup?: true
+    checks?: true
+    passed?: 'check' | 'move'
+  }
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number
@@ -196,12 +218,15 @@ export type WslMoveOrchestratorNotice =
    * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
    * `skipped`: projects it left on this computer (ids and reasons only, at most
    * WSL_MOVE_NOTICE_SKIPPED_MAX);
-   * `skippedMore` counts any past that.
+   * `skippedMore` counts any past that. `later`: how many the next move takes.
+   * `byUser`: their Retry moved them; kept only while projects are left.
    */
   | {
       kind: 'moved'
       migrationId: string
       pending?: true
+      later?: number
+      byUser?: true
       skipped?: WslMoveNoticeSkipped[]
       skippedMore?: number
     }

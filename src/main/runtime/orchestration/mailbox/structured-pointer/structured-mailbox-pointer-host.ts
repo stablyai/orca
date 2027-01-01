@@ -10,10 +10,7 @@ import {
 } from './restored-mail-admission'
 import { readBackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
 import { heldMailDistro, holdMailForStoppedDistro } from '../delivery-hold/stopped-distro-mail-hold'
-import type {
-  ChatMailAdmitFacts,
-  UsageLimitContinueOff
-} from '../delivery-hold/mailbox-delivery-hold'
+import type { ChatMailAdmitFacts } from '../delivery-hold/mailbox-delivery-hold'
 /** Adapt host reads/sends for the pure structured-pointer policy; do not decide delivery here. */
 
 import { AGENT_SESSION_NOT_ATTACHED } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
@@ -44,7 +41,7 @@ export function structuredPointerCallerKey(dispatchId: string): string {
 }
 
 /** Scope direct mail by session; preserve existing Dispatch key shape so in-flight nudges still replay. */
-export function structuredSessionPointerCallerKey(sessionId: string): string {
+function structuredSessionPointerCallerKey(sessionId: string): string {
   return `trusted-local:orchestration:session:${sessionId}`
 }
 
@@ -116,28 +113,21 @@ async function readFailedTurnHold(
       return {}
     }
     const state = host.usageLimitContinue.readState(sessionId, cut) ?? { state: 'none' as const }
-    if (state.state === 'failed' && host.deps.usageLimitAutoContinue?.isEnabled() === false) {
-      return { usageLimit: { ...state, state: 'off', off: 'setting' } }
+    if (state.state !== 'off' && state.state !== 'failed') {
+      return { usageLimit: state }
     }
-    return state.state === 'off'
-      ? { usageLimit: { ...state, off: usageLimitContinueOff(host, sessionId) } }
-      : { usageLimit: state }
+    const auto = host.deps.usageLimitAutoContinue
+    const record = host.deps.store.getRecord(sessionId)
+    const enabled = auto?.isEnabled(record?.provider)
+    if (state.state === 'failed' && enabled !== false) {
+      return { usageLimit: state }
+    }
+    const off = !enabled ? 'setting' : usageLimitAsleep(auto, record) ? 'asleep' : 'other'
+    return { usageLimit: { ...state, state: 'off', off } }
   } catch {
     // An unreadable journal proves nothing about a failure.
     return null
   }
-}
-
-/** Why the host publishes `off`: only the setting means a person must continue the chat. */
-function usageLimitContinueOff(
-  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-  sessionId: string
-): UsageLimitContinueOff {
-  const continues = host.deps.usageLimitAutoContinue
-  if (continues?.isEnabled() !== true) {
-    return 'setting'
-  }
-  return usageLimitAsleep(continues, host.deps.store.getRecord(sessionId)) ? 'asleep' : 'other'
 }
 
 export function createStructuredMailboxPointerHost(

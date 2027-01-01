@@ -67,15 +67,6 @@ export function botGoogleDefault(
   }
 }
 
-/** botGoogleDefault, from a default that was read: the account, or null. */
-export function botDefaultGoogleAccount(
-  access: BotGoogleAccess,
-  computerDefault: string | null
-): string | null {
-  const read = botGoogleDefault(access, { email: computerDefault })
-  return 'email' in read ? read.email : null
-}
-
 /** Refusal text for an account outside the bot's list. */
 export function googleAccountNotAllowed(
   botName: string,

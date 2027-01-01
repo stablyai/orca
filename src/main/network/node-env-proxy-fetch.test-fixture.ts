@@ -9,7 +9,7 @@ import { createServer as createHttpsServer, type Server as HttpsServer } from 'n
 import { connect as netConnect, isIP, type Socket } from 'node:net'
 import * as tls from 'node:tls'
 
-const tlv = (tag: number, ...parts: Buffer[]): Buffer => {
+export const tlv = (tag: number, ...parts: Buffer[]): Buffer => {
   const b = Buffer.concat(parts)
   if (b.length < 0x80) {
     return Buffer.concat([Buffer.from([tag, b.length]), b])
@@ -21,7 +21,7 @@ const tlv = (tag: number, ...parts: Buffer[]): Buffer => {
   return Buffer.concat([Buffer.from([tag, 0x80 | len.length, ...len]), b])
 }
 
-const oid = (s: string): Buffer => {
+export const oid = (s: string): Buffer => {
   const [a, b, ...rest] = s.split('.').map(Number)
   const out = [a! * 40 + b!]
   for (const n of rest) {

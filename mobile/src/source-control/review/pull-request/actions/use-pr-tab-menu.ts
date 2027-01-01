@@ -1,17 +1,16 @@
-import { useState } from 'react'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../../../platform/clipboard/use-mobile-copy-feedback'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import { openExternalLink as openMobilePrUrl } from '../../../../platform/external-links/external-link'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { canEditPRTitle } from './pr-title-edit'
-import { resolveGitHubPRMergeMethods } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import { resolveGitHubPRMergeState } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { resolveGitHubPRMergeState } from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import {
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-workspace-client'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 
@@ -21,12 +20,11 @@ export function usePrTabMenuGroups(
   onRefresh: () => void
 ): ActionSheetAction[][] | null {
   const t = useMobileTranslation()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText } = useMobileCopyFeedback()
   const canMarkGitHubReady = useRouteCapability(MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)
   const canMarkGitLabReady = useRouteCapability(GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY)
   // Older hosts lack github.markPRDraft, so they never offer it.
   const canMarkDraft = useRouteCapability(MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY)
-  const [copied, setCopied] = useState(false)
   if (tab.state.kind !== 'ready') {
     return null
   }
@@ -34,6 +32,8 @@ export function usePrTabMenuGroups(
   const isGitLab = tab.state.data.provider === 'gitlab'
   const canMarkReady = isGitLab ? canMarkGitLabReady : canMarkGitHubReady
   const pr = tab.state.data.pr
+  // Copy feedback is keyed by the URL, so it clears on its own and never shows on another PR.
+  const copied = copiedText === pr.url
   const state = actions.resolveState(pr.state)
   const autoMerge = actions.resolveAutoMerge(pr.autoMergeEnabled ?? false)
   const decision = isGitLab
@@ -56,12 +56,7 @@ export function usePrTabMenuGroups(
           label: copied
             ? t('pullRequest.menu.copied', 'Copied')
             : t('pullRequest.menu.copyLink', 'Copy link'),
-          onPress: () => {
-            void clipboard.writeText(pr.url).then(
-              () => setCopied(true),
-              () => triggerError()
-            )
-          }
+          onPress: () => void copyText(pr.url, triggerError)
         }
       ]
     : []

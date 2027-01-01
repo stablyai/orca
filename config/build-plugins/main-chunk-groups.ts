@@ -57,14 +57,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared, +1 worker-zodfree-lazy, +1 worker-job.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +1 worker-zodfree-lazy, +1 worker-job).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  60 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  62 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -217,6 +217,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         sttWorkerIds: reachableFor(STT_WORKER_ENTRY_NAMES),
         sessionScannerIds: reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES),
         zodFreeWorkerIds: reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES),
+        codexTrustWorkerIds: reachableFor(['codex-project-trust-worker-entry']),
         zodLightWorkerIds: reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES),
         zodIsolatedWorkerIds: reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
         zodIsolatedStaticIds: collectReachableModules(
@@ -224,6 +225,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           getModuleInfo,
           false
         ),
+        journalContinuationTranscriptIds: staticClosureForSuffixes([
+          '/src/main/native-chat/conversation-context/agent-session-continuation-transcript.ts',
+          '/src/main/native-chat/agent-session-journal/items/continued-outside-record-id.ts',
+          '/src/shared/native-chat/find/native-chat-find-match-count.ts'
+        ]),
         daemonIds: reachableFor(['daemon-entry']),
         nonDaemonIds,
         cliIds: reachableFor(CLI_ENTRY_SET),
@@ -233,6 +239,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
         ),
         packedWorkerIds: reachableFor(PACKED_WORKER_ENTRY_NAMES),
+        nonUsagePackedWorkerIds: reachableFor(
+          PACKED_WORKER_ENTRY_NAMES.filter((name) => name !== 'usage-scan-worker-entry')
+        ),
         backendIds,
         backendStaticIds: collectReachableModules(idsFor(['backend-entry']), getModuleInfo, false),
         backendUsageIds: usageServiceModuleId
@@ -240,6 +249,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           : new Set<string>()
       }
 
+      const browserRoots: string[] = []
       for (const id of allModuleIds) {
         const info = getModuleInfo(id)
         // Keep non-CLI entries in their own entry files; shared CLI entries stay behind facades.
@@ -254,7 +264,19 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         if (isMainLocaleCatalog(id)) {
           continue
         }
-        chunkNameByModuleId.set(id, classifyMainBuildModule(id, sharedCount, sets))
+        const chunk = classifyMainBuildModule(id, sharedCount, sets)
+        chunkNameByModuleId.set(id, chunk)
+        if (chunk === 'main-lazy-browser') {
+          browserRoots.push(id)
+        }
+      }
+
+      // Keep shared helpers off unrelated lazy domains without pulling Electron into the backend.
+      for (const id of collectReachableModules(browserRoots, getModuleInfo, false)) {
+        const chunk = chunkNameByModuleId.get(id)
+        if (chunk?.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX)) {
+          chunkNameByModuleId.set(id, 'packed-backend-lazy-browser-shared')
+        }
       }
     }
   }

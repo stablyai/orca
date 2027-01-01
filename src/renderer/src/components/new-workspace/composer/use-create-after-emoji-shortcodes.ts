@@ -11,7 +11,8 @@ export function useCreateAfterEmojiShortcodes(
   { name, onNameValueChange }: Pick<NewWorkspaceComposerCardProps, 'name' | 'onNameValueChange'>,
   createDisabled: boolean,
   createNow: () => Promise<void>,
-  prefilled?: PendingWorkspaceEmojiShortcodes
+  prefilled?: PendingWorkspaceEmojiShortcodes,
+  taskUnchanged?: () => boolean
 ): {
   createBlocked: boolean
   /** A create was asked for and has not started yet. */
@@ -33,7 +34,11 @@ export function useCreateAfterEmojiShortcodes(
   })
 
   // Create from an effect: `createNow` reads the name from the render that follows onNameValueChange.
-  const createWithSettledName = useEffectEvent(() => void createNow())
+  const createWithSettledName = useEffectEvent(() => {
+    if (!createDisabled && (taskUnchanged?.() ?? true)) {
+      void createNow()
+    }
+  })
   useEffect(() => {
     if (phase === 'named') {
       setPhase('idle')

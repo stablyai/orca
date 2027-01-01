@@ -4,8 +4,8 @@ import * as z from 'zod'
 import type {
   PairingRelay,
   PairingOffer
-} from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { hashRelayCredential } from '../../../src/shared/remote-runtime/relay/relay-credential-hash'
+} from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { hashRelayCredential } from '#shared/remote-runtime/relay/relay-credential-hash'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
@@ -18,6 +18,7 @@ export const MobileRelayPairingJournalMetadataSchema = z
       .object({
         id: z.string().min(1),
         name: z.string().min(1),
+        lastKnownMachineName: z.string().min(1).optional(),
         endpoint: z.string().min(1),
         publicKeyB64: z.string().min(1),
         lastConnected: z.number().int().nonnegative(),
@@ -56,9 +57,7 @@ export const MobileRelayPairingJournalSecretsSchema = z
 export type MobileRelayPairingJournalMetadata = z.infer<
   typeof MobileRelayPairingJournalMetadataSchema
 >
-export type MobileRelayPairingJournalSecrets = z.infer<
-  typeof MobileRelayPairingJournalSecretsSchema
->
+type MobileRelayPairingJournalSecrets = z.infer<typeof MobileRelayPairingJournalSecretsSchema>
 export type MobileRelayPairingJournal = {
   metadata: MobileRelayPairingJournalMetadata
   secrets: MobileRelayPairingJournalSecrets

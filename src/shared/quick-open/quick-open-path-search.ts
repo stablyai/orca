@@ -18,7 +18,7 @@ import {
 } from './quick-open-result-heap'
 
 export const QUICK_OPEN_RESULT_LIMIT = 50
-export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
+const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
 export const QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS = 256
 export const QUICK_OPEN_SEARCH_VERSION = 3
 const LITERAL_PATH_SCORE = Number.MIN_SAFE_INTEGER
@@ -106,10 +106,7 @@ export function rankQuickOpenFilesWithTotalCount(
     const score = scoreQuickOpenFile(normalizedQuery, file)
     if (score !== null) {
       matches.push(file)
-      // A full heap keeps only better scores; skip building a candidate it would drop.
-      if (results.length < limit || score <= results[0].score) {
-        retainTopResult(results, { path: file.path, score, inputIndex: file.inputIndex }, limit)
-      }
+      retainTopResult(results, file.path, score, file.inputIndex, limit)
     }
   }
   lastMatches.set(files, { terms, matches })
@@ -156,7 +153,7 @@ export class QuickOpenPathRanker {
       return
     }
     this.matchCount++
-    retainTopResult(this.retained, { path, score, inputIndex }, this.limit)
+    retainTopResult(this.retained, path, score, inputIndex, this.limit)
   }
 
   result(): { paths: string[]; totalCount: number } {
@@ -167,7 +164,12 @@ export class QuickOpenPathRanker {
   }
 }
 
-type QuickOpenQueryTerm = { text: string; withoutSeparators: string | undefined }
+type QuickOpenQueryTerm = {
+  text: string
+  withoutSeparators: string | undefined
+  /** What the characters after the first score in an unbroken match; undefined without a `/`. */
+  insideScore: number | undefined
+}
 type QuickOpenQuery = {
   terms: readonly QuickOpenQueryTerm[]
   literalPath: string | undefined
@@ -231,7 +233,10 @@ function normalizeQuickOpenQuery(query: string): QuickOpenQuery {
     .map((text) => ({
       text,
       withoutSeparators:
-        text.includes('-') || text.includes('_') ? text.replace(/[-_]/g, '') : undefined
+        text.includes('-') || text.includes('_') ? text.replace(/[-_]/g, '') : undefined,
+      insideScore: text.includes('/')
+        ? -5 * (text.slice(0, -1).match(/[/.-]/g)?.length ?? 0)
+        : undefined
     }))
   return {
     terms,
@@ -252,11 +257,24 @@ function scoreQuickOpenFile(
   if (exactPath === file.lowerPath) {
     return QUICK_OPEN_EXACT_PATH_SCORE
   }
+  // Why: a typed multiword filename (`Release Notes.md`) must beat fuzzy hits like release-v1-notes.md.
+  if (
+    exactPath !== undefined &&
+    exactPath === file.lowerFilename &&
+    !file.lowerPath.endsWith('/')
+  ) {
+    return QUICK_OPEN_EXACT_PATH_SCORE + 1
+  }
   let score = 0
-  for (const { text: term, withoutSeparators } of terms) {
-    let termScore = fuzzyMatchIndexedFile(term, file)
+  for (const { text: term, withoutSeparators, insideScore } of terms) {
+    const endBonus = pathEndBonus(term, file.lowerPath)
+    const searchStart = endBonus && !term.endsWith('/') ? file.lowerPath.length - term.length : 0
+    let termScore = fuzzyMatchIndexedFile(term, file, undefined, searchStart)
     if (termScore !== null) {
-      termScore -= filenameBonus(term, withoutSeparators, file) + pathEndBonus(term, file.lowerPath)
+      const nestedScore =
+        insideScore === undefined ? null : nestedTermScore(term, insideScore, file)
+      termScore =
+        (nestedScore ?? termScore - filenameBonus(term, withoutSeparators, file)) - endBonus
     } else if (withoutSeparators !== undefined) {
       let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
       // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
@@ -279,6 +297,36 @@ function scoreQuickOpenFile(
     score += termScore
   }
   return score
+}
+
+// Why: the greedy scan spends a `folder/file` term's letters on parent folders, so score it where the path really holds it.
+function nestedTermScore(
+  term: string,
+  insideScore: number,
+  { lowerPath, lowerFilename }: QuickOpenIndexedFile
+): number | null {
+  const isFolder = term.endsWith('/')
+  const nestedAt = isFolder ? lowerPath.indexOf(term) : lowerPath.lastIndexOf(term)
+  if (nestedAt === -1) {
+    return null
+  }
+  let before = nestedAt === 0 ? '/' : lowerPath[nestedAt - 1]
+  if (isFolder && before !== '/') {
+    // `test/` names a whole folder before the end of `latest/`.
+    before = lowerPath.includes(`/${term}`) ? '/' : lowerPath[lowerPath.lastIndexOf(term) - 1]
+  }
+  // As in the scan, a word start earns 5; a whole name earns 1 more, so `ui/` beats `source-control-ui/`.
+  const startBonus = before === '/' ? 6 : before === '.' || before === '-' ? 5 : 0
+  let prefixBonus = 0
+  if (!isFolder) {
+    // Only a term that reaches the last segment names the file; a folder path ends in `/`.
+    const nextSlash = lowerPath.indexOf('/', nestedAt + term.length)
+    if (nextSlash === -1 || nextSlash === lowerPath.length - 1) {
+      const name = term.slice(term.lastIndexOf('/') + 1)
+      prefixBonus = filenamePrefixBonus(lowerFilename, name, undefined)
+    }
+  }
+  return insideScore - startBonus - FILENAME_BONUS - prefixBonus
 }
 
 function startsWord({ lowerPath, boundaries }: QuickOpenIndexedFile, at: number): boolean {
@@ -387,7 +435,7 @@ function prepareFile(path: string, inputIndex: number, scanCamelCase = true): Qu
   // A folder ends in `/`; its name is the segment before it.
   const nameEnd = lowerPath.endsWith('/') ? lowerPath.length - 1 : lowerPath.length
   let boundaries: ReadonlySet<number> | undefined
-  if (scanCamelCase && /[A-Z]/.test(searchPath)) {
+  if (scanCamelCase && (ascii ? /[A-Z]/ : /[\p{Lu}\p{Lt}]/u).test(searchPath)) {
     boundaries = ascii
       ? asciiIdentifierBoundaries(searchPath)
       : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)

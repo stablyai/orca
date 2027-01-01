@@ -25,6 +25,12 @@ export type SecretStore = {
   decryptString(cipher: Buffer): string
   /** Unseals off the caller's thread where the host can; absent stores unseal through decryptString. */
   decryptStringAsync?(cipher: Buffer, format?: SecretStoreFormat): Promise<string>
+  /** Session-only secrets owned by the desktop while its runtime can restart. */
+  sessionMemory?: {
+    read(key: string): Promise<string | null> | undefined
+    write(key: string, value: string, recent?: string[]): Promise<void>
+    delete(key: string): void
+  }
   /** Live capability check for connection-backed stores before falling back to plaintext. */
   refreshStatus?(): Promise<{ encryptionAvailable: boolean; electronSyncAvailable: boolean }>
   /** Report weak/no protection separately from capability: marking weak backends unavailable would skip decryption

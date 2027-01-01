@@ -59,6 +59,20 @@ export function endedRunningAgentJournalToolCall(
     : { ...call, state: 'failed' }
 }
 
+/** Only the host saw the call end, so a provider's own copy never names it. `completedAt` stays last, as saved. */
+export function withSavedToolCallEnd(
+  saved: AgentJournalItemBody | undefined,
+  next: AgentJournalItemBody
+): AgentJournalItemBody {
+  return saved?.kind === 'tool-call' &&
+    saved.completedAt !== undefined &&
+    next.kind === 'tool-call' &&
+    next.state !== 'running' &&
+    next.completedAt === undefined
+    ? { ...next, completedAt: saved.completedAt }
+    : next
+}
+
 /** A call an unverified end closed: still waiting on a proof that its owner died. */
 export function isUnverifiedEndAgentJournalToolCall(call: ToolCallLifecycleFields): boolean {
   return call.state === 'failed' && call.endedAs === 'unverifiable'
