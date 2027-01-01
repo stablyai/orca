@@ -161,7 +161,9 @@ export class DispatchCompletionStore extends OrchestrationStore {
         }
         const failureCount = before.failure_count + (options.uncounted ? 0 : 1)
         const nextStatus =
-          failureCount >= DISPATCH_CIRCUIT_BREAK_FAILURES ? 'circuit_broken' : 'failed'
+          !options.uncounted && failureCount >= DISPATCH_CIRCUIT_BREAK_FAILURES
+            ? 'circuit_broken'
+            : 'failed'
         transitionLifecycleWithDb(this.db, {
           entity: 'dispatch',
           id: ctxId,
