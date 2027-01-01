@@ -17,6 +17,7 @@ import { formatFallbackEntry } from '#shared/bots/fallback/fallback-agent-entry-
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from './worker-start-input'
+import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import type { startLocalWorker } from './local-worker-start'
 import {
   dispatchWithoutGitHub,
@@ -103,6 +104,9 @@ function refuseChangedFallbackEntries(
 
 /** worker-start applies a model only on agents whose catalog takes launch-time preferences. */
 function workerModelLaunchRefusal(agent: string): string | undefined {
+  if (customAcpLaunchSpecFor(agent)) {
+    return 'a custom ACP worker uses its configured chat settings.'
+  }
   if (
     !isTuiAgent(agent) ||
     getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences
