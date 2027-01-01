@@ -21,7 +21,9 @@ import {
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import {
   assertLiveInputTurn,
+  MAX_INPUT_PREPARATION_PASSES,
   refuseLiveInput,
+  refuseUnstableInput,
   type StructuredAgentSessionDispatchInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
@@ -215,7 +217,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
   const { connection, lane, dispatch, options, modeWrites } = input
   let body = dispatch.body
   let previous: Awaited<ReturnType<typeof prepareZcodeTurn>> | undefined
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
     // Wait outside host ordering until a matching event or reply confirms the first input.
     const pending = input.instructions?.pendingBefore(identity)
     if (pending) {
@@ -341,7 +343,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
       throw new StructuredAgentSessionInputNotAdmitted(undefined, admission.reason ?? 'permission')
     }
   }
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  refuseUnstableInput()
 }
 
 export async function dispatchZcodeTurn(input: ZcodeTurn): Promise<AgentSessionDispatchOutcome> {

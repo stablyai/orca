@@ -18,7 +18,9 @@ import {
 import {
   assertLiveInputTurn,
   liveInputNotDelivered,
+  MAX_INPUT_PREPARATION_PASSES,
   refuseLiveInput,
+  refuseUnstableInput,
   type StructuredAgentSessionDispatchInput
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
@@ -115,7 +117,7 @@ async function admitAndStartMuseTurn(ctx: {
   const { input, mspSessionId, connection, approval } = ctx
   let currentBody = ctx.initialBody
   let currentParts = ctx.initialParts
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
     throwIfSignalAborted(input.signal)
     if (connection.closed || (input.isCurrent && !input.isCurrent())) {
       return liveInputNotDelivered()
@@ -211,7 +213,7 @@ async function admitAndStartMuseTurn(ctx: {
       }
     }
   }
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  refuseUnstableInput()
 }
 
 async function trySteerMuseTurn(ctx: {
@@ -232,7 +234,7 @@ async function trySteerMuseTurn(ctx: {
   const liveSteer = input.liveTurnId !== undefined
   const activeJournalTurnId = () => activeJournalTurn(mspSessionId, timeline, lane)
 
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
     throwIfSignalAborted(input.signal)
     if (connection.closed || (input.isCurrent && !input.isCurrent())) {
       ctx.heldSends.delete(input.clientMessageId)
@@ -369,10 +371,7 @@ async function trySteerMuseTurn(ctx: {
       }
     }
   }
-  if (liveSteer) {
-    refuseLiveInput()
-  }
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  refuseUnstableInput()
 }
 
 export async function dispatchMuseMspTurn(ctx: {
