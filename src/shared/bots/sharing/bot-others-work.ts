@@ -21,7 +21,7 @@ export type BotOthersWork = {
   /** Open chats (Homes included), by the chat ids its chats tree uses. */
   chatIds: string[]
   /** Somebody else's too, but shared with the reader: theirs in lists and status, not theirs to rename,
-   *  delete or rewind. Absent when none. */
+   *  delete or rewind. A continued one by its live session's id too, as its tab names it. Absent when none. */
   sharedChatIds?: string[]
   /** Those chats' panes and other people's worker chats' panes, as status rows key them. */
   paneKeys: string[]

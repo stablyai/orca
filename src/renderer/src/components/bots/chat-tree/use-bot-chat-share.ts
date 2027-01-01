@@ -1,5 +1,5 @@
 // Whom a chat is shared with, as its own person ticks it in "Share chat".
-import { useRef, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
@@ -10,8 +10,12 @@ import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
-
-type ChatShare = { everyone: boolean; accountIds: readonly string[] }
+import {
+  chatSharePick,
+  sendChatSharePick,
+  subscribeToChatSharePicks,
+  type ChatShare
+} from './chat-share-picks'
 
 export type BotChatSharePerson = {
   accountId: string
@@ -57,11 +61,6 @@ export function useBotChatSharePeople(
   return people.length > 0 ? people : null
 }
 
-// A choice the list may not show yet: its next read can take a second, and ticking again meanwhile
-// must start from this, or the host would be sent a list without it.
-const SENT_KEPT_MS = 5_000
-const sent = new Map<string, ChatShare>()
-
 /** The ticks of one open menu, and how to change them. */
 export function useBotChatShare(
   bot: Bot,
@@ -70,36 +69,22 @@ export function useBotChatShare(
 ): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
   const t = useTranslate()
   const key = `${botRefKey(bot)}:${chat.chatId}`
-  const [picked, setPicked] = useState<ChatShare | null>(() => sent.get(key) ?? null)
-  const sending = useRef<Promise<void>>(Promise.resolve())
+  const picked = useSyncExternalStore(subscribeToChatSharePicks, () => chatSharePick(key))
   const share = picked ?? {
     everyone: chat.sharedWith?.everyone === true,
     accountIds: chat.sharedWith?.people.map(({ accountId }) => accountId) ?? []
   }
   const save = (next: ChatShare): void => {
-    setPicked(next)
-    sent.set(key, next)
-    const forget = (): void => {
-      if (sent.get(key) === next) {
-        sent.delete(key)
-      }
-    }
-    // One after the other, so the last tick is the one that counts.
-    sending.current = sending.current.then(async () => {
-      try {
-        await callBotRpc(bot, 'bots.chats.share', {
-          botId: bot.id,
-          chatId: chat.chatId,
-          everyone: next.everyone,
-          accountIds: [...next.accountIds]
-        })
-        setTimeout(forget, SENT_KEPT_MS)
-      } catch (error) {
-        console.error('[bots] could not share a chat:', error)
-        forget()
-        setPicked((current) => (current === next ? null : current))
-        toast.error(t('bots.chatShare.failed', "Couldn't change who this chat is shared with"))
-      }
+    sendChatSharePick(key, next, () =>
+      callBotRpc(bot, 'bots.chats.share', {
+        botId: bot.id,
+        chatId: chat.chatId,
+        everyone: next.everyone,
+        accountIds: [...next.accountIds]
+      })
+    ).catch((error: unknown) => {
+      console.error('[bots] could not share a chat:', error)
+      toast.error(t('bots.chatShare.failed', "Couldn't change who this chat is shared with"))
     })
   }
   return {

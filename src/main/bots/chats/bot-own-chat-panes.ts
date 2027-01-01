@@ -231,7 +231,7 @@ function readOthersWork(
         others.chatIds.push(chat.chatId)
         others.paneKeys.push(chat.paneKey)
       } else if (theirs(people.chats.get(chat.chatId))) {
-        shared.push(chat.chatId)
+        shared.push(chat.chatId, ...(chat.liveSessionId ? [chat.liveSessionId] : []))
       }
     }
     if (shared.length > 0) {
