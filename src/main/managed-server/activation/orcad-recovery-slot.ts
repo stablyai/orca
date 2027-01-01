@@ -16,7 +16,7 @@ import {
   orcadLivenessProvenExited,
   parseOrcadLiveness,
   type OrcadLiveness
-} from '../install/orcad-remote-launch'
+} from '../install/launch/orcad-remote-launch'
 import {
   orcadStopFreedTheHost,
   type OrcadStopOutcome
@@ -28,7 +28,7 @@ import {
 } from '../install/orcad-remote-runtime-control'
 import { stopInterruptedBunSlot, stopOrcadSlot } from './orcad-slot-stop'
 import { stopNeverReadyOrcadSlot } from './orcad-interrupted-start'
-import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
+import type { OrcadSlotProcess } from '../install/launch/orcad-never-ready-process'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
 import { heldDataRootOwnerFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {

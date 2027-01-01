@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { HostInstance } from 'react-native'
 import { ChevronLeft, MoreHorizontal } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -17,6 +17,8 @@ type Props = {
   subtitleLead?: string
   onBack: () => void
   onOpenFiles: () => void
+  /** Before ⋯, where the buttons stand in the side strip. */
+  railButtons?: ReactNode
 }
 
 export function MobileDiffReviewHeader({
@@ -25,7 +27,8 @@ export function MobileDiffReviewHeader({
   subtitle,
   subtitleLead,
   onBack,
-  onOpenFiles
+  onOpenFiles,
+  railButtons
 }: Props) {
   const t = useMobileTranslation()
   const moreRef = useRef<HostInstance>(null)
@@ -59,16 +62,19 @@ export function MobileDiffReviewHeader({
             }
           : { title: t('components.diffReviewHeader.title', 'Changes') })}
         trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={MoreHorizontal}
-            onPress={() => setMenuOpen(true)}
-            active={menuOpen}
-            accessibilityLabel={t(
-              'components.diffReviewHeader.openReviewActions',
-              'Open review actions'
-            )}
-          />
+          <>
+            {railButtons}
+            <NavBarButton
+              ref={moreRef}
+              icon={MoreHorizontal}
+              onPress={() => setMenuOpen(true)}
+              active={menuOpen}
+              accessibilityLabel={t(
+                'components.diffReviewHeader.openReviewActions',
+                'Open review actions'
+              )}
+            />
+          </>
         }
       />
       <PullDownMenu

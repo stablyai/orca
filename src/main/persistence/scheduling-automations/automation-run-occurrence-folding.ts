@@ -24,16 +24,11 @@ export function touchAutomation(state: PersistedState, automationId: string, now
 /** Count a repeat event on a thread, PR or issue into its unfinished run instead of starting another. */
 export function foldAutomationEvent(
   operations: AutomationRunOperations,
-  automationId: string,
+  runId: string,
   event: AutomationRunEvent
 ): AutomationRun | null {
   const active = (operations.state.automationRuns ?? []).find(
-    (run) =>
-      run.automationId === automationId &&
-      run.trigger === 'event' &&
-      event.subject !== undefined &&
-      run.event?.subject === event.subject &&
-      !isFinalAutomationRunStatus(run.status)
+    (run) => run.id === runId && !isFinalAutomationRunStatus(run.status)
   )
   return active ? foldOccurrence(operations, active, event.occurredAt, event) : null
 }
