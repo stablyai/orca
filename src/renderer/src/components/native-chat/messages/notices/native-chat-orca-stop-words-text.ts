@@ -48,17 +48,9 @@ export function nativeChatOrcaStopWords(
           ? t('components.native-chat.notices.stopTitleServerReboot', 'The remote server restarted')
           : t('components.native-chat.notices.stopTitleReboot', 'Your computer restarted')
         : t('components.native-chat.notices.stopTitleInterrupted', 'Response interrupted')
-  if (cause === 'move') {
-    return {
-      title,
-      detail: t(
-        'components.native-chat.notices.stopDetailMoved',
-        'The chat moved during this response.'
-      )
-    }
-  }
   const where =
-    machine === null
+    // Where the app ran says nothing about a move.
+    machine === null || cause === 'move'
       ? ''
       : cause === 'update' || cause === 'reboot'
         ? t(
@@ -69,7 +61,7 @@ export function nativeChatOrcaStopWords(
         : stopWhere(cause, { machine, remoteHost }, t)
   const next = continued
     ? t('components.native-chat.notices.stopDetailContinued', 'The agent was asked to continue.')
-    : continueAvailable || machine === null
+    : cause !== 'move' && (continueAvailable || machine === null)
       ? ''
       : t('components.native-chat.notices.orcaStopCanContinue', COPY.canContinue)
   return { title, detail: joinSentences([where, next]) || undefined }
