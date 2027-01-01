@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
+import { onFramePointer } from './browser-guest-frame-pointer'
 import {
   BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
   type BrowserGuestLinkChordClick
@@ -344,47 +345,50 @@ export function trackBrowserGuestInputGesture(
     { at: number; byAgent: boolean }
   >()
   try {
+    const observeInput = (
+      ...[kind, input]: Parameters<BrowserInputListener>
+    ): BrowserInputCommit => {
+      const seq = ++nextInputSeq
+      const observedAt = now()
+      const byAgent = isAgentInjectingInput(guest)
+      const fromThisDesktop = !byAgent || isAgentCommandShownHere?.(guest.id) === true
+      const domActivations = domActivationsByGuest.get(guest) ?? 0
+      return () => {
+        if (
+          !unsubscribe ||
+          seq < lastCommittedSeq ||
+          domActivations !== (domActivationsByGuest.get(guest) ?? 0)
+        ) {
+          return
+        }
+        lastCommittedSeq = seq
+        lastGestureAt = observedAt
+        lastGestureKind = kind
+        lastGestureSystemBrowserChord = false
+        noOpener.record(null)
+        lastGestureDomActivations = domActivations
+        lastGestureByAgent = byAgent
+        lastGestureFromThisDesktop = fromThisDesktop
+        let startedAt = observedAt
+        if (kind === 'mouse' && input.type === 'mouseDown') {
+          mousePresses.set(input.button, { at: startedAt, byAgent })
+        } else if (kind === 'mouse' && input.type === 'mouseUp') {
+          const press = mousePresses.get(input.button)
+          mousePresses.delete(input.button)
+          if (press?.byAgent === byAgent) {
+            startedAt = press.at
+          }
+        }
+        noteSessionInput(guest, input, observedAt, byAgent, startedAt, seq)
+        onActivatingInput?.(byAgent)
+      }
+    }
     stopInput = onBrowserInputOfTypes(
       guest,
       ACTIVATING_MOUSE_TYPES,
       ACTIVATING_KEY_TYPES,
       ACTIVATING_OTHER_INPUT_TYPES,
-      (kind, input) => {
-        const seq = ++nextInputSeq
-        const observedAt = now()
-        const byAgent = isAgentInjectingInput(guest)
-        const fromThisDesktop = !byAgent || isAgentCommandShownHere?.(guest.id) === true
-        const domActivations = domActivationsByGuest.get(guest) ?? 0
-        return () => {
-          if (
-            !unsubscribe ||
-            seq < lastCommittedSeq ||
-            domActivations !== (domActivationsByGuest.get(guest) ?? 0)
-          ) {
-            return
-          }
-          lastCommittedSeq = seq
-          lastGestureAt = observedAt
-          lastGestureKind = kind
-          lastGestureSystemBrowserChord = false
-          noOpener.record(null)
-          lastGestureDomActivations = domActivations
-          lastGestureByAgent = byAgent
-          lastGestureFromThisDesktop = fromThisDesktop
-          let startedAt = observedAt
-          if (kind === 'mouse' && input.type === 'mouseDown') {
-            mousePresses.set(input.button, { at: startedAt, byAgent })
-          } else if (kind === 'mouse' && input.type === 'mouseUp') {
-            const press = mousePresses.get(input.button)
-            mousePresses.delete(input.button)
-            if (press?.byAgent === byAgent) {
-              startedAt = press.at
-            }
-          }
-          noteSessionInput(guest, input, observedAt, byAgent, startedAt, seq)
-          onActivatingInput?.(byAgent)
-        }
-      }
+      observeInput
     )
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
     const onGuestIpcMessage = (e: Electron.IpcMainEvent, ch: string, payload: unknown): void => {

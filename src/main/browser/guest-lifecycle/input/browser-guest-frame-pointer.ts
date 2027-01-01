@@ -5,7 +5,7 @@ type FramePointerInput = 'mouseDown' | 'mouseUp'
 // Frame-session CDP input bypasses this widget's own input events, so the route reports it here.
 const observers = new WeakMap<WebContents, (type: FramePointerInput) => void>()
 
-export function noteGuestFramePointer(guest: WebContents, type: FramePointerInput): void {
+function noteGuestFramePointer(guest: WebContents, type: FramePointerInput): void {
   observers.get(guest)?.(type)
 }
 
