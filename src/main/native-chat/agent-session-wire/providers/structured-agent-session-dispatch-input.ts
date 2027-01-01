@@ -99,10 +99,17 @@ export function isPickedSteer(journal: AgentSessionJournal, id: string): boolean
 export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
   journal: AgentSessionJournal,
   submission: S,
-  run: (submission: S & { liveTurnId?: string }) => Promise<T>
+  run: (
+    submission: S & Pick<StructuredAgentSessionDispatchInput, 'liveTurnId' | 'sentNow'>
+  ) => Promise<T>
 ): Promise<T> {
   const liveTurnId = liveBatchTurns.get(journal)?.get(submission.clientMessageId)
-  const result = await run(liveTurnId === undefined ? submission : { ...submission, liveTurnId })
+  const sentNow = liveTurnId !== undefined || isPickedSteer(journal, submission.clientMessageId)
+  const result = await run({
+    ...submission,
+    ...(liveTurnId === undefined ? {} : { liveTurnId }),
+    ...(sentNow ? { sentNow } : {})
+  })
   unbindLiveBatchTurn(journal, submission.clientMessageId)
   pickedSteers.get(journal)?.delete(submission.clientMessageId)
   return result

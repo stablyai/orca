@@ -17,7 +17,10 @@ import {
   structuredAgentSessionPermissionRequiresAcquisition,
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
-import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
+import {
+  liveInputNotDelivered,
+  type StructuredAgentSessionDispatchInput
+} from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -52,7 +55,8 @@ export async function beginStructuredAgentSessionInputHandover(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   awaitedChild: StructuredAgentSessionProviderChild,
-  next: AgentJournalSubmission & { liveTurnId?: string },
+  next: AgentJournalSubmission &
+    Pick<StructuredAgentSessionDispatchInput, 'liveTurnId' | 'sentNow'>,
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild

@@ -12,7 +12,10 @@ import {
   type AgentJournalMessageItem,
   type AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
+import {
+  liveInputNotDelivered,
+  type StructuredAgentSessionDispatchInput
+} from '../providers/structured-agent-session-dispatch-input'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -54,7 +57,8 @@ export type StructuredAgentSessionPendingHandover = {
  * Pending before dispatch makes crash delivery uncertain, never provably unwritten. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
-  submission: AgentJournalSubmission & { liveTurnId?: string },
+  submission: AgentJournalSubmission &
+    Pick<StructuredAgentSessionDispatchInput, 'liveTurnId' | 'sentNow'>,
   stillCurrent: () => boolean,
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
