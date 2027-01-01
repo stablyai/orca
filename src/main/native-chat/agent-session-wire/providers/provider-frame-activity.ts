@@ -192,10 +192,6 @@ function claudeProviderFrameActivity(
     return null
   }
   if (kind === 'message:system:status') {
-    // Claude reports success seconds before the boundary whose row takes the line's place.
-    if (stringField(source, 'compact_result') === 'success') {
-      return undefined
-    }
     return textActivity(
       stringField(source, 'status') === 'compacting' ? NATIVE_CHAT_COMPACTING_ACTIVITY : null
     )
@@ -219,8 +215,23 @@ export function createClaudeProviderActivityReader(): (
   observedAt?: number
 ) => ProviderFrameActivityUpdate {
   let retrying = false
+  let compacted = false
   return (kind, payload, observedAt) => {
+    // Claude reports success seconds before the boundary whose row takes the line's place.
+    if (
+      kind === 'message:system:status' &&
+      stringField(asPlainRecord(payload), 'compact_result') === 'success'
+    ) {
+      compacted = true
+      return undefined
+    }
     const update = claudeProviderFrameActivity(kind, payload, observedAt)
+    // Work going on clears the line too, in case no boundary comes.
+    if (compacted && (update !== undefined || isClaudeRetryClearingFrameKind(kind))) {
+      compacted = false
+      retrying = Boolean(update?.retry)
+      return update ?? null
+    }
     if (retrying) {
       if (update) {
         retrying = Boolean(update.retry)
