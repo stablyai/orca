@@ -104,7 +104,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
   ]
   const tags = await fetchReleaseFeedTags(AbortSignal.any(feedSignals))
   if (!tags || signal?.aborted) {
-    return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+    return feedUnavailable()
   }
 
   const minimum = options.minimumVersion
@@ -132,12 +132,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
       options
     )
     if (signal?.aborted || (older.tags === null && options.failOnHistoryError)) {
-      return {
-        tags: [],
-        state: 'unavailable',
-        unavailableReason: 'feed',
-        ...(older.codedFailure ? { codedFailure: older.codedFailure } : {})
-      }
+      return feedUnavailable(older.codedFailure)
     }
     return resolveNewerReleaseTags(
       candidates(mergeDatedReleaseTags(tags, older.tags ?? [])),
@@ -168,7 +163,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
       )
     : null
   if (signal?.aborted) {
-    return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+    return feedUnavailable()
   }
   const olderTags = olderResult?.tags ?? null
   const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
@@ -188,20 +183,29 @@ export async function fetchNewerReleaseTagsWithReadiness(
     resolveOptions
   )
   const historyFailed = needsOlderTags && (olderResult === null || olderResult.tags === null)
-  const hasUsableTarget =
+  const hasUsableTarget = offersNewerTag(result, currentVersion)
+  if (historyFailed && options.failOnHistoryError && !hasUsableTarget) {
+    return feedUnavailable(olderResult?.codedFailure)
+  }
+  return { ...result, releaseDelay }
+}
+
+function feedUnavailable(codedFailure?: UpdaterCodedMessage): FetchNewerReleaseTagsResult {
+  return {
+    tags: [],
+    state: 'unavailable',
+    unavailableReason: 'feed',
+    ...(codedFailure ? { codedFailure } : {})
+  }
+}
+
+function offersNewerTag(result: FetchNewerReleaseTagsBaseResult, currentVersion: string): boolean {
+  return (
     result.tags.length > 0 ||
     (result.state === 'not-ready' &&
       result.lastGoodTag !== undefined &&
       compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0)
-  if (historyFailed && options.failOnHistoryError && !hasUsableTarget) {
-    return {
-      tags: [],
-      state: 'unavailable',
-      unavailableReason: 'feed',
-      ...(olderResult?.codedFailure ? { codedFailure: olderResult.codedFailure } : {})
-    }
-  }
-  return { ...result, releaseDelay }
+  )
 }
 
 // Perf builds require explicit opt-in, even when semver considers them newer.
@@ -259,6 +263,23 @@ async function resolveNewerReleaseTags(
       return { tag, version, readiness: manifest.readiness, held, abandoned }
     })
   )
+  return offerFromProbedReleases(probed, currentVersion, maxTags)
+}
+
+type ProbedRelease = {
+  tag: string
+  version: string
+  readiness: PlatformManifestStatus['readiness']
+  held: boolean
+  abandoned: boolean
+}
+
+/** Newest first: which probed releases to offer, or why an update has to wait. */
+function offerFromProbedReleases(
+  probed: ProbedRelease[],
+  currentVersion: string,
+  maxTags: number
+): FetchNewerReleaseTagsBaseResult {
   // Held and abandoned releases are skipped outright so they never become the offer, fallback, or
   // last-good feed, and never make a client wait.
   const manifestResults = probed.filter(({ held, abandoned }) => !held && !abandoned)
