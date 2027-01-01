@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import type { Bot } from '#shared/bot-types'
 import {
   botSharePageTitle,
@@ -30,7 +31,7 @@ import {
   BotShareUpdatedLine
 } from './BotShareDialog'
 import { BODY, Contents, Footer, type Phase } from './BotShareFooter'
-import { useBotShareCandidate } from './use-bot-share-candidate'
+import { useBotShareCandidate, type BotShareCandidateState } from './use-bot-share-candidate'
 import type { BotShareCandidateSummary } from '#shared/bots/sharing/bot-package'
 import { useBotShareLink, type BotShareLink, type BotShareStart } from './use-bot-share-link'
 
@@ -58,17 +59,27 @@ export function BotSharePreview({
   onClose,
   onChanged
 }: BotShareFlowProps & { linkState: ReturnType<typeof useBotShareLink> }): React.JSX.Element {
+  const { read } = linkState
+  const link = read.kind === 'read' ? read.link : null
+  // A bot with a live link starts from what it was last published with; one without starts from the
+  // defaults (memory off), whatever an older link left behind.
+  const state = useBotShareCandidate(
+    bot,
+    read.kind === 'read' ? (link ? 'last' : 'defaults') : 'local'
+  )
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         size="flush"
         showCloseButton={false}
         className="grid max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden sm:max-w-[520px]"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => state.hasUnpublishedEdits())}
       >
         <ShareBody
           bot={bot}
           start={start}
           linkState={linkState}
+          state={state}
           onClose={onClose}
           onChanged={onChanged}
         />
@@ -91,24 +102,20 @@ function ShareBody({
   bot,
   start,
   linkState,
+  state,
   onClose,
   onChanged
 }: {
   bot: Bot
   start: BotShareStart
   linkState: ReturnType<typeof useBotShareLink>
+  state: BotShareCandidateState
   onClose: () => void
   onChanged?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { read, setLink, reread } = linkState
   const link = read.kind === 'read' ? read.link : null
-  // A bot with a live link starts from what it was last published with; one without starts from the
-  // defaults (memory off), whatever an older link left behind.
-  const state = useBotShareCandidate(
-    bot,
-    read.kind === 'read' ? (link ? 'last' : 'defaults') : 'local'
-  )
   const { candidate } = state
   const [phase, setPhase] = useState<Phase>(
     start === 'stop' ? { kind: 'confirmStop' } : { kind: 'idle' }
@@ -192,6 +199,7 @@ function ShareBody({
     }
     const { share, version } = result.value
     const first = !link
+    state.markPublished()
     setLink({
       shareId: share.id,
       url: share.url,
