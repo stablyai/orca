@@ -301,11 +301,15 @@ export function createWslMoveDriverDeps(
             outcomes.filter((outcome) => slept.failedWorktreeIds.includes(outcome.worktreeId))
           )
         }
-        return slept.missingWorkspaceReason === 'terminal_running'
+        const namedIds =
+          slept.missingWorkspaceReason === 'terminal_running'
+            ? slept.failedWorktreeIds
+            : slept.terminalsToCloseIn
+        return namedIds
           ? {
               ...slept,
               terminalNames: wslMoveTerminals
-                .list(slept.failedWorktreeIds)
+                .list(namedIds)
                 .flatMap(({ ptyId }) => terminalName(decodeSavedLocalPtyId(ptyId)) ?? [])
             }
           : slept

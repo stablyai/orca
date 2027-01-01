@@ -112,6 +112,15 @@ function wslMoveLiveTerminalProps(refusal: WslMoveRefusal): Pick<Props, 'live_te
     : {}
 }
 
+/** Why a workspace stayed awake; nothing for any other reason. */
+function wslMoveTerminalStopProps(refusal: WslMoveRefusal): Pick<Props, 'terminal_stop_cause'> {
+  return refusal.code === 'wsl_move_pause_failed' &&
+    refusal.pauseReason === 'terminal_stop' &&
+    refusal.terminalStopCause
+    ? { terminal_stop_cause: refusal.terminalStopCause }
+    : {}
+}
+
 /** Why a `host_unavailable` host could not be set up or reached; nothing for any other refusal. */
 export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'host_failure'> {
   return refusal.code === 'wsl_move_host_unavailable'
@@ -228,6 +237,7 @@ export function wslMoveOutcomeProps(
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
         ...wslMoveLiveTerminalProps(result),
+        ...wslMoveTerminalStopProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
         ...wslMoveChangedPartProps(result),

@@ -12,6 +12,7 @@ import type { WorkspaceSleepOutcome } from '#shared/workspace/lifecycle/workspac
 import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type { WslMoveSleepResult } from './wsl-move-quiesce'
+import { wslMoveTerminalStop } from './wsl-move-terminal-stop'
 import {
   wslMoveRemovedWorkspaces,
   type WslMoveRemovedWorkspaceFacts
@@ -62,6 +63,11 @@ export async function wslMoveSleepFailures(
     ...unproven,
     failedWorktreeIds: failed.map((outcome) => outcome.worktreeId),
     pauseReason,
+    ...(pauseReason === 'terminal_stop'
+      ? wslMoveTerminalStop(
+          failed.filter((outcome) => failureReasons(outcome).includes('terminal_stop'))
+        )
+      : {}),
     ...(pauseReason === 'workspace_not_found' && missing && missing !== 'removed'
       ? { missingWorkspaceReason: missing }
       : {})
