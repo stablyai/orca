@@ -38,8 +38,12 @@ function contentText(update: ToolCallUpdate): string | undefined {
   return text?.length ? text.join('\n') : undefined
 }
 
+const hasTextBlock = (update: ToolCallUpdate): boolean =>
+  update.content?.some((block) => block.type === 'content' && block.content.type === 'text') ??
+  false
+
 function outputText(update: ToolCallUpdate): string | undefined {
-  if (update.content?.some((block) => block.type === 'content' && block.content.type === 'text')) {
+  if (hasTextBlock(update)) {
     return contentText(update)
   }
   // An agent with nothing to report may send null rather than leave the field out.
@@ -208,7 +212,7 @@ export class AcpToolTimeline {
     const input = update.rawInput ?? held?.input
     const suppliedOutput = outputText(update)
     const output = suppliedOutput ?? held?.output
-    const suppliedResources = contentText(update)
+    const suppliedResources = hasTextBlock(update) ? undefined : contentText(update)
     const resources = suppliedResources ?? held?.resources
     const state = toolCallState(update.status, previous)
     if (state === 'running' && retain) {

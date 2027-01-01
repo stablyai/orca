@@ -226,4 +226,20 @@ describe('ACP anonymous text channel transitions', () => {
       })
     )
   })
+
+  it('lets an empty result replace the progress text of a call', () => {
+    const { items } = runUpdates([
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't',
+        title: 'Build',
+        status: 'in_progress',
+        content: [{ type: 'content', content: { type: 'text', text: 'Waiting for lock...' } }]
+      },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'completed', rawOutput: '' }
+    ])
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({ kind: 'tool-call', output: expect.objectContaining({ head: '' }) })
+    )
+  })
 })
