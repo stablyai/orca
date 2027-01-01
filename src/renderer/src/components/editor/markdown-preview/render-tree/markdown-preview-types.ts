@@ -51,4 +51,5 @@ export type MarkdownPreviewSourceOpenFile = {
 export type MarkdownPreviewBlockRange = {
   startLine: number
   endLine: number
+  nestedNodes?: MarkdownPreviewPositionNode[]
 }

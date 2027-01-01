@@ -3921,6 +3921,10 @@
       "defaultSaveFailed": "Não foi possível salvar esta configuração para seus bots.",
       "trackTasksDescription": "Os bots as listam em “Precisa de você” e “Em andamento”. Quando desativado, elas aparecem apenas no chat.",
       "onlyForBot": "Apenas para {{name}}",
+      "moreBots": "mais {{count}}",
+      "keepOwnSetting_one": "{{names}} mantém a própria configuração.",
+      "keepOwnSetting_other": "{{names}} mantêm a própria configuração.",
+      "keepOwnSetting_many": "{{names}} mantêm a própria configuração.",
       "permissionDefaultTooltipTeamDisabled": "Sua equipe desativou o modo “{{configured}}”, então o bot inicia no modo “{{mode}}”.",
       "muteNotifications": "Silenciar notificações",
       "muteNotificationsDescription": "Parar de enviar notificações do sistema. Os indicadores de não lido continuam aparecendo.",
@@ -4157,7 +4161,10 @@
         "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
         "undoAction": "Desfazer",
         "nothingToUndo": "Nada para desfazer: essas linhas mudaram desde então.",
-        "empty": "Nenhuma mudança ainda."
+        "empty": "Nenhuma mudança ainda.",
+        "approved": "{{name}} aprovou o que {{asker}} pediu",
+        "theOwner": "O proprietário",
+        "somebody": "alguém"
       },
       "notifyNeedsPermission": "Precisa de permissão",
       "notifyNeedsPermissionDescription": "Quando o bot ou um worker precisa da sua aprovação.",
@@ -4848,6 +4855,7 @@
         "importedOne": "1 variável adicionada",
         "importedMany": "{{count}} variáveis adicionadas",
         "invalidNameShort": "Use A–Z, 0–9 e _",
+        "invalidNameMixedCase": "Use A–Z, a–z, 0–9 e _",
         "duplicateName": "{{key}} já existe",
         "removedToast": "{{key}} removida",
         "title": "Variáveis de ambiente",
@@ -25973,7 +25981,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automações",
-        "itemsSender": "Itens",
         "backgroundTasksSender": "Tarefas em segundo plano",
         "sideChatSender": "Chat paralelo",
         "unnamedSender": "um agente",
@@ -27755,6 +27762,9 @@
           "chatDrafts_one": "{{count}} mensagem não enviada do chat será excluída.",
           "chatDrafts_many": "{{count}} mensagens não enviadas do chat serão excluídas.",
           "chatDrafts_other": "{{count}} mensagens não enviadas do chat serão excluídas.",
+          "commitMessages_one": "{{count}} mensagem de commit não enviada será excluída.",
+          "commitMessages_many": "{{count}} mensagens de commit não enviadas serão excluídas.",
+          "commitMessages_other": "{{count}} mensagens de commit não enviadas serão excluídas.",
           "savedTerminals_one": "O texto salvo de {{count}} terminal será excluído.",
           "savedTerminals_many": "O texto salvo de {{count}} terminais será excluído.",
           "savedTerminals_other": "O texto salvo de {{count}} terminais será excluído.",
@@ -35341,6 +35351,7 @@
         "view": "Ver convite",
         "sharedWithYou": "{{owner}} compartilhou com você",
         "uses": "Usa",
+        "ownChats": "Você tem suas próprias conversas no computador de {{owner}}, usando as contas de {{owner}}.",
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado."
@@ -36331,6 +36342,8 @@
       "noMatch": "Nenhum resultado para {{query}}",
       "owner": "Proprietário",
       "peopleWithAccess": "Pessoas com acesso",
+      "accessWarningTeam": "As pessoas com quem você compartilha podem ter o mesmo acesso que você a {{host}} e às suas contas.",
+      "fullAccess": "Acesso total",
       "remove": "Remover",
       "removePerson": "Remover {{name}}",
       "resendInvite": "Reenviar convite",
@@ -36350,6 +36363,7 @@
       "discardTitleOne": "Descartar convite?",
       "discardTitleMany": "Descartar {{count}} convites?",
       "removeAccess": {
+        "stillTeam": "{{firstName}} pode receber {{agent}} de novo pela equipe.",
         "title": "Remover o acesso de {{name}}?",
         "body": "{{firstName}} perde o acesso a {{agent}} e seus dispositivos são desconectados dele. O espaço de trabalho dessa pessoa no seu computador é fechado, incluindo seus terminais, e as automações criadas para ela são pausadas. Os chats dela permanecem.",
         "confirm": "Remover acesso"
@@ -36369,7 +36383,17 @@
         "confirm": "Dar acesso",
         "warning": "Elas terão o mesmo acesso que você tem neste computador."
       },
-      "teammate": "Colega de equipe"
+      "teammate": "Colega de equipe",
+      "everyone": {
+        "title": "Todos da equipe",
+        "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
+        "paused": "Em pausa, porque o Orca não consegue verificar agora quem está em {{team}}.",
+        "unreadable": "O Orca não consegue ler agora quem tem {{agent}} pela equipe.",
+        "leftOutOne": "1 pessoa de {{team}} ainda não tem {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
+        "leftOutMany": "{{people}} pessoas de {{team}} ainda não têm {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
+        "what": "Os membros de {{team}} podem usar {{agent}}. Os administradores também podem alterá-lo e usar {{host}}."
+      },
+      "member": "Membro"
     },
     "sharingPage": {
       "teammates": "Colegas",

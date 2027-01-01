@@ -3785,6 +3785,8 @@
       "unpin": "Desafixar",
       "rename": "Renomear",
       "deleteFailed": "Falha ao excluir \"{{name}}\"",
+      "archiveScriptFailed": "O script de arquivamento falhou.",
+      "archiveScriptUnconfirmed": "Não foi possível confirmar que o script de arquivamento terminou.",
       "markRead": "Marcar como Lido",
       "markUnread": "Marcar como Não Lido",
       "muteNotifications": "Silenciar Notificações",
@@ -5807,6 +5809,9 @@
         "tidied_other": "Arrumou {{count}} linhas",
         "tidied_many": "Arrumou {{count}} linhas",
         "tidyUp": "Arrumação · Desfazer restaura todas as alterações dela no MEMORY.md",
+        "approved": "Quem aprovou: {{name}}; quem pediu: {{asker}}",
+        "theOwner": "o proprietário",
+        "somebody": "alguém",
         "undo": "Desfazer"
       },
       "githubStatus": {
@@ -7449,7 +7454,9 @@
       "letBotReactHelp": "Cada resultado inicia um turno para que {{name}} possa agir sobre ele.",
       "time": "Horário",
       "minute": "Minuto",
-      "runs": "Execuções"
+      "runs": "Execuções",
+      "changedSinceTyped": "O texto salvo mudou desde que você digitou isto. Salvar o substitui.",
+      "useStoredText": "Usar o texto salvo"
     },
     "botEvents": {
       "label": "Eventos",
@@ -10037,6 +10044,7 @@
         "invitedYou": "{{owner}} convidou você",
         "view": "Ver convite",
         "sharedWithYou": "{{owner}} compartilhou com você",
+        "ownChats": "Você tem suas próprias conversas no computador de {{owner}}, usando as contas de {{owner}}.",
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado.",

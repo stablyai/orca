@@ -16,7 +16,12 @@ import { isOrcasContinue } from '../turns/bot-orcas-continue'
 import { isOrcasOwnMessage, personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '#shared/bot-types'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
-import { readTurnWindow, reportIsFor, turnWriters } from '../turns/bot-turn-window'
+import {
+  isPersonsMessage,
+  readTurnWindow,
+  reportIsFor,
+  turnWriters
+} from '../turns/bot-turn-window'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = {
@@ -64,6 +69,8 @@ export type BotActingTurn = {
    *  wrote in it and in those Orca goes on with, whoever's chat it is. A worker's report counts as whom
    *  the work is for, an automation as whom it was made for. Someone unknown wherever Orca can't tell. */
   wrote?: readonly BotRequestAsker[]
+  /** People wrote every one of those messages themselves: none is mail, an automation's or another bot's. */
+  onlyPeopleWrote?: boolean
   /** Who asked the messages this turn's carried in, beside `askedBy`; for a turn Orca's own continue
    *  opened, whoever wrote in the one it goes on with too. */
   carried?: BotRequestAsker[]
@@ -197,6 +204,7 @@ export function readBotActingTurnWithin(
   let reported = false
   let reportFor: Pick<BotActingTurn, 'reportFor' | 'nobodysMail'> | undefined
   const wrote: BotRequestAsker[] = []
+  let onlyPeopleWrote = true
   let goesBack = true
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
     const [opening] = window
@@ -211,6 +219,7 @@ export function readBotActingTurnWithin(
     if (goesBack) {
       const theirs = wentOn ? window.slice(1) : window
       wrote.push(...(opening ? turnWriters(theirs, lookups) : [{ kind: 'unknown' as const }]))
+      onlyPeopleWrote &&= theirs.every(isPersonsMessage)
       goesBack = mayGoOn
     }
     if (!turn) {
@@ -239,7 +248,7 @@ export function readBotActingTurnWithin(
       : { ...turn, ...reportFor }
     continues &&= wentOn
     if (!continues && !mayGoOn) {
-      return { ...newest, wrote }
+      return { ...newest, wrote, onlyPeopleWrote }
     }
   }
   if (newestTurns !== null) {
@@ -248,13 +257,14 @@ export function readBotActingTurnWithin(
   if (newest) {
     // Only Orca's own continues followed the mail, as after /clear.
     return continues && reportFor?.reportFor
-      ? { ...newest, wrote, goesOn: undefined, ...reportFor }
-      : { ...newest, wrote }
+      ? { ...newest, wrote, onlyPeopleWrote, goesOn: undefined, ...reportFor }
+      : { ...newest, wrote, onlyPeopleWrote }
   }
   // No message has opened a turn: the turn acts for the conversation.
   return {
     rootItemId: null,
     wrote,
+    onlyPeopleWrote,
     ...reportFor,
     askers: distinctAskers(lookups.conversationActsFor),
     askedBy: distinctAskers(lookups.conversationActsFor),
