@@ -49,6 +49,7 @@ import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-hos
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
 import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
+import { normalizeHoldQuitMode } from '#shared/mac-hold-quit'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 import {
   hasDamagedPreNormalizedSettings,
@@ -219,6 +220,7 @@ export function normalizeLoadedGlobalSettings(
     minimizeToTrayOnClose: parsed.settings?.minimizeToTrayOnClose === true,
     // Default-on values round-trip off-platform; macOS consumers gate the actual effect.
     showMenuBarIcon: parsed.settings?.showMenuBarIcon !== false,
+    holdQuitWhileAgentsWork: normalizeHoldQuitMode(parsed.settings?.holdQuitWhileAgentsWork),
     linuxTilingWindowMode: parsed.settings?.linuxTilingWindowMode === true,
     ...migratedPortugueseUiLanguage,
     nativeChatInheritShellEnvironment: parsed.settings?.nativeChatInheritShellEnvironment !== false,

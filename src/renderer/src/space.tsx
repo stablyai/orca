@@ -25,6 +25,7 @@ import { useAppStore } from './store/index'
 import { sanitizeTrustedOrcaHooks } from './store/slices/ui/ui-slice-hydration-sanitizers'
 import { readTrustBeforeEachPrompt } from './runtime/repo-hooks/hook-trust-prompt-queue'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { HoldQuitNotice } from './components/HoldQuitNotice'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
 import { registerBackgroundWorkerPausedIpcBridge } from '@/app-shell/ipc-events/native-app/background-worker-paused-ipc-bridge'
@@ -102,6 +103,7 @@ function SpaceWindowRoot(): React.JSX.Element {
           {activeModal === 'confirm-orca-yaml-hooks' ? <OrcaYamlTrustDialog /> : null}
         </ConfirmationDialogProvider>
         <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />
+        <HoldQuitNotice />
       </TooltipProvider>
     </RecoverableRenderErrorBoundary>
   )
