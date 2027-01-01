@@ -55,10 +55,34 @@ function applyRegistryUpdate(
   }
 }
 
+/** Keeps what an update brought in after the form was opened; the form still holds the old version. */
+function applyFormEdit(
+  current: CustomAcpAgentConfig | undefined,
+  opened: CustomAcpAgentConfig | null | undefined,
+  saved: CustomAcpAgentConfig
+): CustomAcpAgentConfig {
+  if (!opened || !saved.registry || current?.registry?.id !== saved.registry.id) {
+    return saved
+  }
+  const addedEnv = Object.entries(current.env ?? {}).filter(
+    ([key]) => !Object.hasOwn(opened.env ?? {}, key)
+  )
+  const { iconUrl, iconMonochrome } = saved.iconUrl === opened.iconUrl ? current : saved
+  return {
+    ...saved,
+    command: current.command,
+    args: current.args,
+    registry: current.registry,
+    env: { ...Object.fromEntries(addedEnv), ...saved.env },
+    iconUrl,
+    iconMonochrome
+  }
+}
+
 type AcpMutationTarget = {
   ownerKey: string
-  /** Null until this host's list was read: saving replaces the whole list. */
-  loadedAgents: CustomAcpAgentConfig[] | null
+  /** Saving replaces the whole list, so each save starts from what the host has now. */
+  readSaved: () => Promise<CustomAcpAgentConfig[] | null>
   update: (value: CustomAcpAgentConfig[]) => Promise<boolean>
   hostLabel: string
   environmentId: string | null
@@ -88,7 +112,7 @@ export function useCustomAcpAgentsController({
   const runtimeId = environmentId ? (verified?.runtimeId ?? undefined) : null
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
 
-  const { setting, update } = useHostSetting({
+  const { setting, update, readSaved } = useHostSetting({
     owner: hostScope.target,
     settingKey: 'customAcpAgents',
     localSettings: settings,
@@ -143,7 +167,7 @@ export function useCustomAcpAgentsController({
 
   const currentMutationTarget = (): AcpMutationTarget => ({
     ownerKey,
-    loadedAgents: setting.state === 'ready' ? setting.value : null,
+    readSaved,
     update,
     hostLabel,
     environmentId,
@@ -158,8 +182,7 @@ export function useCustomAcpAgentsController({
   ): Promise<void> => {
     const previous = writeChainByOwnerRef.current.get(dest.ownerKey) ?? Promise.resolve()
     const run = previous.then(async () => {
-      const current =
-        dest.loadedAgents && (agentsByOwnerRef.current.get(dest.ownerKey) ?? dest.loadedAgents)
+      const current = await dest.readSaved()
       const next = current && mutate(current)
       if (!next || !(await dest.update(next))) {
         throw new Error(getHostSettingUpdateFailedMessage(dest.hostLabel, t))
@@ -182,10 +205,15 @@ export function useCustomAcpAgentsController({
     return run
   }
 
-  const saveAgent = async (saved: CustomAcpAgentConfig): Promise<void> => {
-    await enqueueOwnerMutation(currentMutationTarget(), (current) =>
-      upsertCustomAcpAgent(current, saved)
-    )
+  /** `opened` is the agent as its edit form was opened. */
+  const saveAgent = async (
+    saved: CustomAcpAgentConfig,
+    opened?: CustomAcpAgentConfig | null
+  ): Promise<void> => {
+    await enqueueOwnerMutation(currentMutationTarget(), (current) => {
+      const item = current.find(({ id }) => id === saved.id)
+      return upsertCustomAcpAgent(current, applyFormEdit(item, opened, saved))
+    })
   }
 
   const removeAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {

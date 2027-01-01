@@ -66,7 +66,7 @@ function WorkspaceItems({
   const dismiss = useRef<HTMLDivElement>(null)
   const [{ from, targets, sharedNames, project }] = useState(() => {
     const from = workspaceTabCanLeave(worktreeId, tabId)
-    const project = from && tabMoveProject(from)
+    const project = from && tabMoveProject(from, tabId)
     const targets = listTabMoveTargets(worktreeId, tabId)
     return {
       from,

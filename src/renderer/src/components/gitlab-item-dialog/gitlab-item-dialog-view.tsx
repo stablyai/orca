@@ -272,7 +272,11 @@ export function GitLabItemDialogView({
                         ) : null
                       }
                     >
-                      <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onCreateWorkspace({ ...item, title: visibleTitle })}
+                      >
                         {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                       </Button>
                     </TaskStartSplit>
