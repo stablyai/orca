@@ -43,7 +43,7 @@ import {
   buildRuntimeWorktreeSummaryPathIndex,
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
-import { adoptedTerminalCheck } from './adopted-terminal-threads'
+import { adoptingChatLookup } from './adopted-terminal-threads'
 import { closedThreads, closedThreadTitles, loosePath } from './closed-thread-list'
 import { openThreadState, placedAt, runningPanes, withChatFacts } from './open-thread-states'
 import { ThreadRecordStore } from './thread-record-store'
@@ -371,7 +371,7 @@ export class ThreadsPart implements Threads {
   }
 
   dropAdoptedTerminals(): void {
-    this.changes.dropAdoptedTerminals(adoptedTerminalCheck(this.deps))
+    this.changes.dropAdoptedTerminals(adoptingChatLookup(this.deps, (pane) => this.isWorker(pane)))
   }
 
   sync(request: ThreadsSyncRequest): ThreadsSyncResult {

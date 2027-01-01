@@ -199,7 +199,7 @@ describe('thread changes', () => {
     store.put({ ...thread, last: { title: 'Terminal', at: 10 } })
     store.saveSnooze(thread, false, { ...thread, until: NOW + 60_000, sentAt: 0 })
     store.put({ ...chat, last: { title: 'Chat', at: 20 } })
-    changes.dropAdoptedTerminals((record) => record.provider === thread.provider)
+    changes.dropAdoptedTerminals(() => ({ thread: chat, needsLook: true }))
 
     const records = Object.values(store.records())
     const terminal = records.find((record) => !record.chat)

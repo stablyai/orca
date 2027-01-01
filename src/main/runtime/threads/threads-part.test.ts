@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { threadKey, type ThreadRecord } from '#shared/threads/thread-record'
 import { installChats } from '../../ai-vault/structured-sessions/structured-session-ownership.test-support'
@@ -18,10 +19,14 @@ const thread = {
 const last = { title: 'Fix it', at: 2_000, turn: 1_500 }
 const done: ThreadRecord = { ...thread, last, choice: { state: 'done', at: 3_000, turn: 1_500 } }
 
-function threadsWith(record: ThreadRecord | undefined, rows: AgentStatusIpcPayload[]) {
-  let ui: Partial<PersistedUIState> = record
-    ? { threadRecords: { [threadKey(record)]: record } }
-    : {}
+function threadsWith(
+  saved: ThreadRecord | readonly ThreadRecord[] | undefined,
+  rows: AgentStatusIpcPayload[]
+) {
+  const records = [saved ?? []].flat()
+  let ui: Partial<PersistedUIState> = {
+    threadRecords: Object.fromEntries(records.map((record) => [threadKey(record), record]))
+  }
   const store = {
     getActivityMarkRecords: () => ui,
     updateUI: (updates: Partial<PersistedUIState>) => {
@@ -32,7 +37,7 @@ function threadsWith(record: ThreadRecord | undefined, rows: AgentStatusIpcPaylo
   const deps = {
     host: { store, requireStore: () => store },
     agents: { paneAgentStatuses: { list: () => rows }, readPaneAgentIdentity: () => undefined },
-    bots: { botOfWorkspace: () => undefined }
+    bots: { botOfWorkspace: () => undefined, agentOrchestrationByPaneKey: () => undefined }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a sync reads only these members.
   return new ThreadsPart(deps as unknown as ThreadsDeps)
@@ -71,5 +76,25 @@ describe('terminal threads whose conversation a chat holds', () => {
     // The same conversation id in another workspace is not that chat's.
     const elsewhere = { ...thread, workspace: 'workspace-2', last }
     expect(synced(threadsWith(undefined, []), [elsewhere])[0]?.last).toEqual(last)
+  })
+
+  it('keeps a chat that has no turn of its own yet listed as its terminal last looked', () => {
+    installChats([chat])
+    const own = {
+      workspace: thread.workspace,
+      agent: chat.provider,
+      chat: chat.sessionId,
+      pane: chatPaneKey(chat.sessionId)
+    }
+    const find = (threads: ThreadRecord[], isChat: boolean) =>
+      threads.find((record) => !!record.chat === isChat)
+    const answer = synced(threadsWith(done, []))
+    expect(find(answer, false)?.choice?.state).toBe('deleted')
+    expect(find(answer, true)).toEqual({ ...own, last })
+
+    const deleted: ThreadRecord = { ...own, choice: { state: 'deleted', at: 4_000 } }
+    const kept = synced(threadsWith([done, deleted], []))
+    expect(find(kept, false)?.choice?.state).toBe('deleted')
+    expect(find(kept, true)).toEqual(deleted)
   })
 })

@@ -41,6 +41,13 @@ type SavedState = {
   snooze?: ThreadNotificationSnooze
 }
 
+/** The chat that holds a terminal's conversation now. */
+export type AdoptingChat = {
+  thread: ThreadIdentity
+  /** Nothing else tells how the chat looks once its status is gone. */
+  needsLook: boolean
+}
+
 type Change = {
   thread: ThreadIdentity
   madeAt: number
@@ -115,26 +122,41 @@ export class ThreadChanges {
 
   /** Nothing can open a deleted chat again, so no device may go on listing it. */
   dropDeletedChats(deleted: Pick<DeletedChats, 'hasSession'> | undefined): void {
-    this.markAllDeleted(({ chat }) => !!chat && !!deleted?.hasSession(chat))
+    const gone = this.undeleted().filter(({ chat }) => chat && deleted?.hasSession(chat))
+    this.deps.store.batch(() => gone.forEach((record) => this.retire(record)))
   }
 
-  /** `isAdopted`: a chat holds its conversation now, and no terminal has it open. */
-  dropAdoptedTerminals(isAdopted: (record: ThreadRecord) => boolean): void {
-    this.markAllDeleted((record) => !record.chat && isAdopted(record))
+  /** `chatOf` answers only for a thread that no terminal has open. */
+  dropAdoptedTerminals(chatOf: (record: ThreadRecord) => AdoptingChat | undefined): void {
+    const adopted = this.undeleted().flatMap((record) => {
+      const chat = record.chat ? undefined : chatOf(record)
+      return chat ? [{ record, chat }] : []
+    })
+    this.deps.store.batch(() => {
+      for (const { record, chat } of adopted) {
+        this.handLook(record, chat)
+        this.retire(record)
+      }
+    })
   }
 
-  private markAllDeleted(isGone: (record: ThreadRecord) => boolean): void {
+  /** Without a look, a chat that nobody has used yet would be listed nowhere after a restart. */
+  private handLook({ last }: ThreadRecord, { thread, needsLook }: AdoptingChat): void {
     const { store } = this.deps
-    const gone = Object.values(store.records()).filter(
-      (record) => record.choice?.state !== 'deleted' && isGone(record)
-    )
-    if (gone.length > 0) {
-      store.batch(() => {
-        for (const { choice: _choice, last: _last, ...thread } of gone) {
-          this.markDeleted(thread)
-        }
-      })
+    const known = findThreadRecord(store.records(), thread)
+    if (last && needsLook && !known?.last && known?.choice?.state !== 'deleted') {
+      store.put({ ...known, ...thread, last })
     }
+  }
+
+  private undeleted(): ThreadRecord[] {
+    return Object.values(this.deps.store.records()).filter(
+      ({ choice }) => choice?.state !== 'deleted'
+    )
+  }
+
+  private retire({ choice: _choice, last: _last, ...thread }: ThreadRecord): void {
+    this.markDeleted(thread)
   }
 
   private markDeleted(thread: ThreadIdentity, turn?: number): void {
