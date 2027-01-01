@@ -19,6 +19,7 @@ import * as opt from '../catalog/codex-structured-session-options'
 import { CODEX_SKILLS_CHANGED_METHOD } from '../catalog/codex-skill-list'
 import * as messageOptions from '../turns/codex-structured-message-options'
 import {
+  cancelCodexAcquisitionAttempt,
   CodexAcquisitionRegistry,
   requireLiveCodexSession,
   type CodexAcquisitionAttempt,
@@ -159,7 +160,13 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       // Overflow fails acquisition; close the child so callers can retry. A kept run rebuilt from
       // Codex goes on as it was instead, for the next open: closing it would stop its work.
       const relay = acquisition.connection?.relay
-      void (relay?.rebuilt === true && relay.keep ? relay.keep() : acquisition.connection?.close())
+      const attempt = this.acquisitions.get(sessionId)
+      void (relay?.rebuilt === true && relay.keep
+        ? relay.keep()
+        : // Cancelling deletes the copy this start made before it closes.
+          attempt?.window === acquisition && attempt.discardFork
+          ? cancelCodexAcquisitionAttempt(attempt, false)
+          : acquisition.connection?.close())
     }
   }
 

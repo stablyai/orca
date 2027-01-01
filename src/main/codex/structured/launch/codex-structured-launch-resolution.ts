@@ -43,6 +43,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import {
   activeCodexLineageThreadIds,
+  agentSessionProviderHandleChainFitsFork,
   agentSessionProviderHandleChainHead
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
@@ -192,7 +193,10 @@ export function codexStructuredLaunchPart(
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
     const rewindPhase = record.rewind?.phase
-    const rewindPending = rewindPhase === 'prepared' || rewindPhase === 'provider-succeeded'
+    const copyBlocked =
+      rewindPhase === 'prepared' ||
+      rewindPhase === 'provider-succeeded' ||
+      !agentSessionProviderHandleChainFitsFork(record.providerHandleChain)
     const priorThreadIds = activeCodexLineageThreadIds(record.providerHandleChain)
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.
     const model = record.options?.model
@@ -310,7 +314,7 @@ export function codexStructuredLaunchPart(
         ...(checkNamed ? { checkNamed } : {}),
         resumeThreadId,
         ...(priorThreadIds.length > 0 ? { priorThreadIds } : {}),
-        ...(rewindPending ? { rewindPending } : {}),
+        ...(copyBlocked ? { copyBlocked } : {}),
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'

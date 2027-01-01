@@ -412,7 +412,7 @@ describe('external active writer lock recovery via thread/fork', () => {
 
   it.each([
     ['another Orca chat holds it', { held: true }, false],
-    ['a rewind of it is not settled', { launch: { rewindPending: true } }, false],
+    ['a rewind of it is not settled', { launch: { copyBlocked: true } }, false],
     ['its server is shared', { sharedServer: true }, false],
     ['only another app holds it', {}, true]
   ])('continues a locked thread in a copy only when safe: %s', async (_name, on, copies) => {

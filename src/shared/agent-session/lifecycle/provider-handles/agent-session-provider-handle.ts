@@ -284,6 +284,24 @@ function appendNewLink(
   return [...elided, link]
 }
 
+/** Whether the chain can take a fork and the resume after it; without both, a copied chat could
+ *  never start again. */
+export function agentSessionProviderHandleChainFitsFork(
+  chain: AgentSessionProviderHandleChain
+): boolean {
+  const head = agentSessionProviderHandleChainHead(chain)
+  if (!head) {
+    return true
+  }
+  const fork = { ...head, linkId: 'fork', origin: 'forked', mintedAtFence: Infinity } as const
+  try {
+    appendNewLink(appendNewLink(chain, fork), { ...fork, linkId: 'resume', origin: 'resumed' })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Why: every restart of a long-lived chat appends a resume, so a full chain must not refuse the
  *  next start. A resume followed by a resume of the same conversation is named by no later link
  *  and adds no identity, so the oldest such link makes room. Null when none can go. */

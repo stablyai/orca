@@ -126,7 +126,7 @@ function codexCopyPolicy(
     heldByOtherSession: () =>
       codexSessionHeldByOther(sessions, acquisitions, attempt, launch.resumeThreadId),
     // A shared server's late reply can't be cleaned up without racing its other chats.
-    copyBlocked: launch.rewindPending === true || sharedServer,
+    copyBlocked: launch.copyBlocked === true || sharedServer,
     rolloutHome: codexSessionRolloutHome(launch),
     onForkSent: (discard) => {
       attempt.discardFork = discard

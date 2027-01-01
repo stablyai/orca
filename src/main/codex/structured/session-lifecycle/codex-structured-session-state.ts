@@ -48,8 +48,9 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   resumeThreadId: string | null
   /** Codex thread IDs in the active conversation lineage before this start. */
   priorThreadIds?: readonly string[]
-  /** A rewind of the saved thread is not settled; only that thread can settle it. */
-  rewindPending?: boolean
+  /** The chat must stay on its saved thread: a rewind of it is not settled, or the handle chain has
+   *  no room for a copy. */
+  copyBlocked?: boolean
   /** Replace an unsaved thread created by this session; never supersede a proven resume. */
   supersedeIfUnsaved?: boolean
   permissionPolicy?: CodexStructuredPermissionPolicy
