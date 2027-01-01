@@ -136,7 +136,10 @@ export function mobileQueuedMessageCards(
     hostUpdate?: string
   } = {}
 ): MobileQueuedMessageCard[] {
-  return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
+  return projectQueuedMessageCards(queuedMessages, submissions, {
+    ...facts,
+    steersInTranscript: true
+  }).map((card) => ({
     ...card,
     ...queuedMessageCardWords(card, t),
     needsAttention: queuedMessageCardNeedsAttention(card),

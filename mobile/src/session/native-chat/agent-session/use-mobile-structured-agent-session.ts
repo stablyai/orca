@@ -49,6 +49,7 @@ import {
   useMobileStructuredThreadGoalSend
 } from '../input/tasks/use-mobile-structured-thread-goal'
 import { useMobileStructuredTranscript } from '../transcript/ingestion/use-mobile-structured-transcript'
+import { useMobileStructuredTranscriptPending } from '../transcript/sending/use-mobile-structured-transcript-pending'
 import { useMobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
@@ -114,11 +115,15 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
-  const optimistic = sends.optimistic
+  const isWorking = mobileStructuredAgentSessionWorking(state)
+  const optimistic = useMobileStructuredTranscriptPending(
+    { ...sessionState, submissions: state.submissions },
+    sends.optimistic,
+    isWorking
+  )
   const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
-  const isWorking = mobileStructuredAgentSessionWorking(state)
   const backgroundTasks = useMobileStructuredBackgroundTasks({
     sessionKey,
     state,
