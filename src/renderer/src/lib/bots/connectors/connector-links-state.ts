@@ -6,8 +6,8 @@ import {
   type ConnectorLink
 } from '#shared/connectors/connector-links-contract'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { connectorLinksCalls } from './bot-connector-host-calls'
-import { createConnectorHostState } from './connector-host-state'
+import { connectorLinksCalls } from '../../bot-connector-host-calls'
+import { createConnectorHostState } from '../../connector-host-state'
 
 /** `off`: a cloud from before linked accounts, so there is nothing to show. */
 type ConnectorLinksView =
