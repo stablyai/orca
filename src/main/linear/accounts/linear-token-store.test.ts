@@ -16,8 +16,9 @@ vi.mock('node:os', async (actual) => ({
   homedir: () => home.dir
 }))
 
-const { keepConnectedLinearLogin, readWorkspaceLogin, saveWorkspaceLogin } =
+const { disconnectLinearLogin, keepConnectedLinearLogin, readWorkspaceLogin, saveWorkspaceLogin } =
   await import('./linear-login-store')
+const { readLinearSignIn } = await import('./linear-sign-in')
 const { connect, getClients, getStatus, selectWorkspace, testConnection } =
   await import('./linear-account-client')
 const { clearToken } = await import('./linear-token-store')
@@ -98,6 +99,22 @@ describe('a saved Linear login whose expired token cannot be refreshed', () => {
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
     expect(await readWorkspaceLogin(WORKSPACE)).toBeNull()
     expect(await getStatus()).toMatchObject({ connected: false })
+    // Gone without a sign-out: it stays known as stopped, also after a restart, until one.
+    resetCredentialCaches()
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: true })
+    await disconnectLinearLogin(WORKSPACE)
+    expect(await readLinearSignIn(WORKSPACE)).toBeNull()
+  })
+
+  it('is named by whoever signed in last', async () => {
+    await keepConnectedLinearLogin(
+      { ...EXPIRED, accessToken: 'new' },
+      {
+        identity: { userId: 'u2', name: 'Grace', handle: 'grace' },
+        workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+      }
+    )
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
   })
 
   it.each<[string, () => Response]>([
@@ -157,6 +174,19 @@ describe('a saved Linear API key', () => {
       proxySession: () => null
     })
     expect(await connect('key-1')).toMatchObject({ ok: true })
+  })
+
+  it('is the one named until Linear refuses it, then the login that replaces it', async () => {
+    await keepConnectedLinearLogin(
+      { accessToken: 'new', refreshToken: 'r2', expiresAt: 4_000_000_000_000, clientId: 'c' },
+      {
+        identity: { userId: 'u2', name: 'Grace', handle: 'grace' },
+        workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+      }
+    )
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: false })
+    await saveApiKeyRefusal(WORKSPACE, async () => true)
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
   })
 
   const signIn = (): Promise<void> =>

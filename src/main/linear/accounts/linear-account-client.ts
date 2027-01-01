@@ -238,7 +238,7 @@ export async function testConnection(
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
     if (!('apiKey' in credential)) {
-      await upsertWorkspace(workspace, { select: true })
+      await upsertWorkspace(workspace, { select: true, loginName: workspace.displayName })
     } else if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {
       await replaceLegacyWorkspace(workspace, credential.apiKey)
     } else {

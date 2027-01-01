@@ -211,12 +211,31 @@ export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
   )
 }
 
+/** Keeps that Linear ended the login, or (`null`) forgets whose it was once the person signs out. */
+export async function saveLoginEnd(workspaceId: string, ended: true | null): Promise<void> {
+  await inCredentialFileOrder(registryOrderKey(), async () => {
+    const file = await getWorkspaceFile()
+    await writeWorkspaceFile({
+      ...file,
+      workspaces: file.workspaces.map((workspace) =>
+        workspace.id !== workspaceId
+          ? workspace
+          : ended
+            ? { ...workspace, loginEnded: true }
+            : { ...workspace, loginName: undefined, loginEnded: undefined }
+      )
+    })
+  })
+}
+
 type UpsertOptions = {
   select?: boolean
   /** A workspace added in the background (Connect Linear's login) leaves the active one. */
   keepActive?: boolean
   /** Linear accepted this API key, so an earlier refusal no longer holds. */
   keyAccepted?: boolean
+  /** The person signed in with a login, by name. */
+  loginName?: string
 }
 
 export async function upsertWorkspace(
@@ -236,7 +255,10 @@ async function upsertWorkspaceInOrder(
   const workspaceWithRevision = {
     ...workspace,
     credentialRevision,
-    apiKeyRefused: options.keyAccepted ? undefined : current?.apiKeyRefused
+    apiKeyRefused: options.keyAccepted ? undefined : current?.apiKeyRefused,
+    keyName: options.keyAccepted ? workspace.displayName : current?.keyName,
+    loginName: options.loginName ?? current?.loginName,
+    loginEnded: options.loginName === undefined ? current?.loginEnded : undefined
   }
   const withoutCurrent = file.workspaces.filter((entry) => entry.id !== workspace.id)
   const workspaces = [...withoutCurrent, workspaceWithRevision].sort((a, b) =>

@@ -6,7 +6,7 @@ import {
   type HostOAuthRefreshDeps,
   type HostOAuthRefreshOutcome
 } from '../../host-oauth/host-oauth-refresh'
-import { getWorkspaceFile } from './linear-workspace-registry'
+import { getWorkspaceFile, saveLoginEnd } from './linear-workspace-registry'
 import {
   clearWorkspaceLogin,
   hasWorkspaceLogin,
@@ -34,7 +34,11 @@ const refresher = createHostOAuthRefresher<LinearLogin>({
     ),
   // Revoked or expired for good: forget it, so Orca says to connect again instead of failing.
   // Offline needs nothing: the next read or wake tries again; Linear replays a refresh for 30 minutes.
-  ended: (workspaceId, login) => clearWorkspaceLogin(workspaceId, login.refreshToken)
+  // Noted first: a login still there makes the note moot, while a lost note would read as signed out.
+  ended: async (workspaceId, login) => {
+    await saveLoginEnd(workspaceId, true)
+    await clearWorkspaceLogin(workspaceId, login.refreshToken)
+  }
 })
 
 /**

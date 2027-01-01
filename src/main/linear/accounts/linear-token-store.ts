@@ -112,12 +112,17 @@ async function readLoginOverRefusedKey(workspaceId: string): Promise<LinearLogin
   return readWorkspaceLogin(workspaceId).catch(() => null)
 }
 
-/** What is wrong with the credential loadCredential picks. */
-export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
-  const usesKey =
+/** Whether loadCredential picks the API key, not the login. */
+export async function usesApiKey(workspaceId: string): Promise<boolean> {
+  return (
     (await workspaceTokenFileCache.has(workspaceId)) &&
     !(await readLoginOverRefusedKey(workspaceId))
-  if (!usesKey) {
+  )
+}
+
+/** What is wrong with the credential loadCredential picks. */
+export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
+  if (!(await usesApiKey(workspaceId))) {
     return workspaceLoginFileCache.error(workspaceId)
   }
   return (
