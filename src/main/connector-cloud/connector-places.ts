@@ -92,8 +92,9 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   return people.length > 0 ? { sharedWith: people } : {}
 }
 
-function everyoneField(orgId: string | undefined): { sharedWithEveryoneOf?: string } {
-  return orgId && teamSharingOn() ? { sharedWithEveryoneOf: orgId } : {}
+// Only beside people: a bot left with none may end the connection, and the cloud would keep the team.
+function everyoneField(bot: Bot, orgId: string | undefined): { sharedWithEveryoneOf?: string } {
+  return orgId && sharedWith(bot.shares).sharedWith ? { sharedWithEveryoneOf: orgId } : {}
 }
 
 // Only a shared bot's, so none while sharing is off.
@@ -301,7 +302,7 @@ export function connectorBots(
         ...teamsCompanies(bot)
       ],
       ...sharedWith(bot.shares),
-      ...everyoneField(everyoneOf(bot.id)),
+      ...everyoneField(bot, everyoneOf(bot.id)),
       ...purposeField(purposeOf(bot.id)),
       ...cardField(bot, googleWorks(bot.id))
     }))
