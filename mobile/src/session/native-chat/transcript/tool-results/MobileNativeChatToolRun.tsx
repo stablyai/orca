@@ -15,6 +15,8 @@ import { isShellActivityToolCall } from '../../../../../../src/shared/native-cha
 import { pairNativeChatToolResults } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
+import { selectActiveToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
+import { formatNativeChatLiveToolLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import { nativeChatCommandDescription } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
 import { callsWithDiffRow } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
@@ -28,6 +30,7 @@ import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolLine } from './MobileNativeChatToolLine'
+import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
 import { MobileNativeChatTaskList } from '../../input/tasks/MobileNativeChatTaskList'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
@@ -67,17 +70,22 @@ export const ToolRun = memo(function ToolRun({
       }),
     [activeTurnIsWorking, awaitingAnswer, blocks, trailing]
   )
-  const { live, latestCallLabel, iconName: headerIcon } = header
+  const { live, iconName: headerIcon } = header
   // A run with a failure opens, so the failed step and its last output line show without a tap.
   const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
   const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
-  const sentence = nativeChatToolRunSentence(header.work, { live }, words)
-  const latestCall = live ? calls.at(-1) : undefined
-  const latestWords =
-    (latestCall ? nativeChatCommandDescription(latestCall.input) : null) ??
-    (latestCallLabel || null)
+  const runningCall = selectActiveToolCall(header.work, { activeTurnIsWorking })
+  const running = runningCall !== null
+  const sentence = nativeChatToolRunSentence(header.work, { live: running }, words)
+  const latestWords = runningCall
+    ? (nativeChatCommandDescription(runningCall.input) ??
+      formatNativeChatLiveToolLabel(runningCall, {
+        running: true,
+        translateVerb: (verb) => nativeChatToolRowVerbCopy(t)[verb]
+      }).label)
+    : null
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
@@ -141,7 +149,7 @@ export const ToolRun = memo(function ToolRun({
       >
         {/* The step running now breathes, glyph and words, in place of a spinner. */}
         {headerIcon ? (
-          <MobileNativeChatBreathing active={live} style={styles.glyphSlot}>
+          <MobileNativeChatBreathing active={!open && running} style={styles.glyphSlot}>
             <MobileNativeChatToolGlyph
               name={failed ? 'alert' : headerIcon}
               size={iconSize}
@@ -149,17 +157,17 @@ export const ToolRun = memo(function ToolRun({
             />
           </MobileNativeChatBreathing>
         ) : null}
-        {/* While it runs, the run says the step it is on; settled, what it did. */}
-        <MobileNativeChatBreathing active={live} style={HEADER_WORDS}>
+        {/* While a step runs collapsed, show that step; opened or thinking, show the run summary. */}
+        <MobileNativeChatBreathing active={!open && running} style={HEADER_WORDS}>
           <Text
             style={[
               type.row,
               styles.headerSentence,
-              live && latestWords && styles.headerSentenceLive
+              !open && running && latestWords && styles.headerSentenceLive
             ]}
             numberOfLines={1}
           >
-            {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
+            {(!open && running ? latestWords : null) ?? sentence ?? fallbackLabel}
           </Text>
         </MobileNativeChatBreathing>
         {marks.length > 0 ? (

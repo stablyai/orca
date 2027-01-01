@@ -1,6 +1,7 @@
 import { nativeChatAskRunBlocks } from '../input/questions/native-chat-ask-row'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
-import { describeLatestToolCall, selectActiveToolCall } from './native-chat-tool-activity'
+import { selectActiveToolCall } from './native-chat-tool-activity'
+import { formatNativeChatLiveToolLabel } from './native-chat-tool-line-label'
 import { nativeChatToolRunIconName, type NativeChatToolIconName } from './native-chat-tool-icon'
 import {
   nativeChatToolRunOutcome,
@@ -46,7 +47,7 @@ export function nativeChatToolRunHeader(
   const callCount = calls.length
   // Keep the latest call named between calls, even if it finished within one frame.
   const latestCall = live ? calls.at(-1) : undefined
-  const latest = latestCall ? describeLatestToolCall(latestCall) : null
+  const latest = latestCall ? formatNativeChatLiveToolLabel(latestCall) : null
   return {
     ...nativeChatToolRunOutcome(work, { activeTurnIsWorking }),
     asks,

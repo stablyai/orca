@@ -318,10 +318,7 @@ export function NativeChatTurnActivityLine({
   const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
   // Nothing stands below text still appearing, except what stops or holds up the turn. An open
   // thought's own words count too, but they are the line's.
-  const drawnInRun =
-    thinking &&
-    line.waitingFor === null &&
-    (pauseInRun === 'collapsed' || (pauseInRun === 'opened' && reasoning === null))
+  const drawnInRun = thinking && line.waitingFor === null && pauseInRun === 'collapsed'
   if (line.space || drawnInRun || (textsAppearing > 0 && waits && !open)) {
     return <NativeChatLiveLineSpace above={above} thinking={thinking} />
   }

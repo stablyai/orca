@@ -94,8 +94,10 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   ['web_fetch', 'webSearch'],
   ['todowrite', 'todoList'],
   ['update_plan', 'todoList'],
-  // Antigravity's plan tool; its manage_task and schedule stay uncategorized and get their verbs from the row label.
+  // Antigravity's plan tools; manage_task and schedule stay uncategorized and get their verbs from the row label.
   ['update_steps', 'todoList'],
+  ['enter_plan_mode', 'todoList'],
+  ['exit_plan_mode', 'todoList'],
   ['web search', 'webSearch'],
   ['websearch', 'webSearch'],
   ['web_search', 'webSearch']

@@ -144,7 +144,7 @@ function StepSeconds({ seconds }: { seconds: number }): React.JSX.Element {
 }
 
 /** Most real pauses are 4-6 seconds, so only a longer one is worth a change on the line. */
-const LONG_PAUSE_SECONDS = 10
+export const LONG_PAUSE_SECONDS = 10
 const LONG_CALL_SECONDS = 5
 
 /** What stands after the call a live run names: how long it has run, or how long the agent has since thought. */

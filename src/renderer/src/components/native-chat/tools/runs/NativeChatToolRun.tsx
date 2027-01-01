@@ -273,7 +273,7 @@ export function NativeChatToolRun({
                     <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
                   </span>
                 ) : null}
-                {callLabel ? (
+                {running && callLabel ? (
                   <span
                     className={cn(
                       'min-w-0 font-sans text-sm text-chat-foreground-faint',
