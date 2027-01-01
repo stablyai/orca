@@ -293,6 +293,27 @@ it('keeps expanded manual order when the Bots section is not collapsed or stands
   expect(resolveBotNumberShortcutTarget(0)).toMatchObject({ kind: 'bot', bot: { id: 'a' } })
 })
 
+it('ranks a paused pinned bot by its original record when the Bots section is saved collapsed', () => {
+  env.bots = [
+    bot('a', 'home-a', { paused: true }),
+    bot('b', 'home-b')
+  ]
+  env.homes = [home('home-a'), home('home-b')]
+  env.needsYou.set('a', 1)
+  env.homeStatus.set('folder:home-b', 'permission')
+  env.pins = { keys: ['local/a'], folded: false }
+  env.state.collapsedGroups = new Set(['bots'])
+
+  expect(resolveBotNumberShortcutTarget(0)).toMatchObject({
+    kind: 'bot',
+    bot: { id: 'b' }
+  })
+  expect(resolveBotNumberShortcutTarget(1)).toMatchObject({
+    kind: 'bot',
+    bot: { id: 'a', paused: true }
+  })
+})
+
 it('resolves no target in a secondary window until its scoped sidebar publishes', () => {
   env.bots = [bot('a', 'home-a')]
   env.homes = [home('home-a')]

@@ -341,9 +341,12 @@ function computeOrderedTargets(): BotNumberTarget[] {
     poppedOutKeys,
     smartSort: view.sortBy === 'smart'
   }
+  // Pinned bots are ordered as unpaused copies (to outlast Hide paused), but drawn and ranked as the
+  // original records, as useBotSidebarArrangement restores them.
+  const originalById = new Map(rawEntries.map((entry) => [entry.id, entry]))
   const arranged = arrangeBotSidebarEntries(entries, view, (entry) =>
     botActivity(state, entry, context, infos.get(entry.id)!)
-  )
+  ).map((entry) => originalById.get(entry.id) ?? entry)
   // Mirror use-bot-sidebar-list: folders fold/reorder the arranged rows, then pins lift and fold.
   const sharedLayout = readBotFolderLayout()
   const ownFolds = isSecondaryAppWindow() ? state.collapsedGroups : null
