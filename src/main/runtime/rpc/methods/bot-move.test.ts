@@ -50,7 +50,7 @@ function start() {
       return 'here'
     },
     open: async (): Promise<unknown> => null,
-    leftBehind: () => undefined
+    leftBehind: (): unknown => undefined
   }
   const arrivals = {
     take: async () => {
@@ -88,6 +88,25 @@ it('lets a bot go again that began to work before it was locked', async () => {
     throw new Error('bot_move_busy')
   }
   expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
+})
+
+// A desktop that went away meanwhile never hears of the lock, and would not end it.
+it('ends the lock when it cannot look at the bot any more', async () => {
+  const { ask, done } = start()
+  mocks.chats.mockImplementationOnce(() => {
+    throw new Error('no chats')
+  })
+  await expect(ask({ action: 'lock', move })).rejects.toThrow('no chats')
+  expect(done).toEqual(['lock', 'call-off'])
+})
+
+// The last answer of a move that succeeds is the only one that the person reads.
+it('says at the end what the new computer does not have', async () => {
+  const { ask, departures } = start()
+  const left = { files: ['SOUL.md'], records: [] }
+  departures.callOff = async () => 'gone'
+  departures.leftBehind = () => left
+  expect(await ask({ action: 'call-off', move })).toEqual({ state: 'gone', left })
 })
 
 it('takes along each chat once, and none that a group or an earlier chat keeps', async () => {

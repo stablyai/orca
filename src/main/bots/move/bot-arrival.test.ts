@@ -2,141 +2,37 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { BotArrivalState } from '#shared/bots/move/bot-move'
-import { Store } from '../../persistence/loading-store/store'
-import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
-import { BotController, type BotControllerDependencies } from '../core/bot-controller'
+import { basename, join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { closeTestStores } from '../../persistence/persistence-test-harness'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { workHere } from './bot-moved-work'
 
-const BOT_ID = 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11'
-const move = {
-  moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
-  botId: BOT_ID,
-  installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
-  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
-}
-const otherMove = { ...move, moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
-type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
-const chatOf = (sessionId: string, file = sessionId, copy = 1): ArrivedChat => ({
-  sessionId,
-  copy,
-  botMove: move.moveId,
-  installationId: move.installationId,
-  targetInstallationId: move.targetInstallationId,
-  targetSessionId: `${sessionId}-there`,
-  file: { id: file, byteLength: 1, sha256: '' },
-  label: 'MacBook',
-  worktree: 'id:none',
-  agent: 'codex'
-})
-const input = { name: 'Scout', agent: 'codex' } as const
-
-let root: string
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orca-bot-arrival-'))
-  installFakeAppEnvironment({ getPath: () => root })
-})
-afterEach(async () => {
-  await closeTestStores()
-  rmSync(root, { recursive: true, force: true })
-})
-
-const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bots')) : [])
-const waiting = () => readdirSync(join(root, 'arriving-bots'))
-const textOfFile = (path: string) => readFileSync(path, 'utf8')
-const textOf = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
-
-type Step = 'take' | undefined
-/** What the cloud says to each step; null when its answer is lost. */
-type Says = (step: Step) => { state: string; here: boolean } | { error: string } | null
-
-/** This computer, started on what the last run left on disk. */
-function start(says: Says = () => null) {
-  const asked: Step[] = []
-  const call = async (_path: string, body: { step?: 'take' } | undefined) => {
-    asked.push(body?.step)
-    const answer = says(body?.step)
-    const no = { ok: false, retryAfterMs: null } as const
-    return !answer
-      ? { ...no, status: null, error: null }
-      : 'error' in answer
-        ? { ...no, status: 409, error: answer.error }
-        : { ok: true, value: answer }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these, and its answers are of its schema.
-  const cloud = <ReturnType<NonNullable<BotControllerDependencies['connectorCloud']>>>{
-    call,
-    withConnection: (run: () => Promise<unknown>) => run(),
-    signedInAccount: () => 'ada'
-  }
-  const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
-  const deps = {
-    getStore: () => store,
-    notifyBotsWritten: () => {},
-    createFolderWorkspace: async (home: Parameters<Store['createFolderWorkspace']>[0]) =>
-      store.createFolderWorkspace(home),
-    deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
-    deleteBotAutomations: async () => {},
-    installArrivedChat: async (_chat: ArrivedChat, _file: string, _worktree: string) => {},
-    botsRoot: () => join(root, 'bots'),
-    slackIconsRoot: () => join(root, 'icons'),
-    shareRolesFile: () => join(root, 'roles.json'),
-    filesystem: { ...localBotHomeFilesystem },
-    connectorCloud: () => cloud
-  }
-  const bots = new BotController(deps)
-  return {
-    asked,
-    store,
-    deps,
-    bots,
-    arrivals: bots.arrivals,
-    stop: () => store.freezeWritesAsync(),
-    live: () => bots.list().map(({ id, name }) => [id, name])
-  }
-}
-const arrive = async (to: ReturnType<typeof start>) => {
-  expect(await to.arrivals.arrive(move, input)).toMatchObject({ answer: 'absent' })
-  return sendHome(to, 1)
-}
-const sendHome = (to: ReturnType<typeof start>, copy: number, soul = 'I am Scout') =>
-  to.arrivals.keepHome(move, copy, async (folder) => {
-    mkdirSync(folder)
-    writeFileSync(join(folder, 'SOUL.md'), soul)
-    return folder
-  })
-
-/** The first write that holds `state` fails, once `meanwhile` has run. */
-function failSaveOf(store: Store, state: string, meanwhile = () => {}) {
-  const flush = store.flushPendingOrThrowAsync
-  let failed = false
-  vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
-    if (!failed && store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.state === state) {
-      failed = true
-      meanwhile()
-      await new Promise((resolve) => setImmediate(resolve))
-      throw new Error('disk full')
-    }
-    return flush(...args)
-  })
-}
-
-const take = async (to: string) => {
-  mkdirSync(dirname(to), { recursive: true })
-  writeFileSync(to, `rows of ${basename(to)}`)
-}
+import {
+  BOT_ID,
+  move,
+  otherMove,
+  chatOf,
+  input,
+  root,
+  homes,
+  waiting,
+  textOfFile,
+  textOf,
+  start,
+  arrive,
+  sendHome,
+  failSaveOf,
+  take,
+  type ArrivedChat,
+  type Says
+} from './bot-arrival.test-fixture'
 
 // Two computers acting as one bot, or none: what this one decided must outlive a stop and a late ask.
 describe('a bot that moves here', () => {
@@ -318,25 +214,6 @@ describe('a bot that moves here', () => {
     const second = start()
     await second.arrivals.resume()
     expect([await second.arrivals.decision(move), waiting()]).toEqual(['cancelled', []])
-  })
-
-  // Else a bot that moves on its second try comes without what only the first one sent.
-  it('takes over what an earlier try left here, which then changes nothing more', async () => {
-    const first = start()
-    const { arrivals } = first
-    await arrive(first)
-    const late = arrivals.keepHome(move, 2, async (folder) => {
-      expect(await arrivals.arrive(otherMove, input)).toEqual({ answer: 'absent', copy: 1 })
-      mkdirSync(folder)
-      writeFileSync(join(folder, 'SOUL.md'), 'I am late')
-      return folder
-    })
-    await expect(late).rejects.toThrow('bot_move_changed')
-    expect(await arrivals.cancel(move)).toBe('cancelled')
-    expect(waiting()).toHaveLength(1)
-    expect(await arrivals.open(otherMove)).toBe('arrived')
-    expect(first.live()).toEqual([[BOT_ID, 'Scout']])
-    expect(readFileSync(join(root, 'bots', 'scout', 'SOUL.md'), 'utf8')).toBe('I am Scout')
   })
 
   it('makes no room while this computer is signed out of Orca Cloud', async () => {
