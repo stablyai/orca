@@ -4,6 +4,7 @@ import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structu
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { gitHubIsHandledOutside } from '../../../bots/github/bot-github-sign-in'
 import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
 import {
   chatStartsWithoutGitHub,
@@ -72,6 +73,7 @@ export function botChatHostDeps(
       if (
         bot &&
         !sharesToolProcess(record.provider) &&
+        !gitHubIsHandledOutside(env) &&
         (await botGitHubOf(bots).isNeverItsPerson(bot))
       ) {
         noteChatStart(record.sessionId, true)
