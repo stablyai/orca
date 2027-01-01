@@ -112,7 +112,8 @@ export class BotController {
     this.shareRoles = new BotShareRoles({
       file: deps.shareRolesFile,
       bots: () => this.list(),
-      changed: () => deps.notifyBotsWritten(false)
+      changed: () => deps.notifyBotsWritten(false),
+      ...(deps.accountUserId ? { account: deps.accountUserId } : {})
     })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(

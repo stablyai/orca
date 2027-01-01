@@ -26,7 +26,7 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
   unfocusedSplitGroup,
   onFocusOwningGroup
 }: SimulatorOverlaySlotProps): React.JSX.Element {
-  const paneFrame = useTabGroupOverlayFrame(tab.worktreeId)
+  const paneFrame = useTabGroupOverlayFrame(tab.worktreeId, groupId)
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
   const style: React.CSSProperties = useMemo(
     () =>

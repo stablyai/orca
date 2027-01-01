@@ -556,6 +556,7 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     })
 
     const uploadedBatches: string[][] = []
+    const isCopyCommand = (command: string): boolean => command.includes('ORCA_COPIES_DONE')
     let transport!: ShTransportHandle
     transport = createShSshTransport({
       maxSessions: 2,
@@ -570,9 +571,15 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         transport.openChannels.add(slot)
         try {
           uploadedBatches.push(listFiles(src).sort())
-          await new Promise<void>((r) => setTimeout(r, 0))
           mkdirSync(dst, { recursive: true })
           cpSync(src, dst, { recursive: true })
+          // A fast upload deliberately cancels unfinished host copies.
+          await vi.waitFor(() => {
+            expect(transport.commands.some(isCopyCommand)).toBe(true)
+            expect([...transport.openChannels].some(({ command }) => isCopyCommand(command))).toBe(
+              false
+            )
+          })
         } finally {
           transport.openChannels.delete(slot)
         }

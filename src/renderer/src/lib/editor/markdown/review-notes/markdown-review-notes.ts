@@ -123,6 +123,27 @@ export function getMarkdownReviewHighlightedText(
   return excerpt.replace(/^> ?/gm, '').trim()
 }
 
+/** A note on a whole quote keeps its source lines; a card shows them without their `>`. */
+export function getMarkdownReviewCardText(
+  content: string,
+  note: Pick<DiffComment, 'lineNumber' | 'selectedText' | 'startLine'>
+): string | undefined {
+  const text = note.selectedText
+  if (!text?.startsWith('>') || /\n(?![ \t]*>)/.test(text)) {
+    return text
+  }
+  const sourceLines = getReviewExcerptLines(content, note)
+  if (!sourceLines[0]?.trimStart().startsWith('>')) {
+    return text
+  }
+  // Keep a `>` only when its source line shows it typed after the quote and list markers; edited lines may not match.
+  const [firstLine] = text.split(/\r?\n/, 1)
+  const sourceLine = sourceLines.find((line) => line.includes(firstLine)) ?? ''
+  const markers = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])))*/.exec(sourceLine)?.[0] ?? ''
+  const typed = sourceLine.indexOf(firstLine) >= markers.length ? firstLine : ''
+  return typed + text.slice(typed.length).replace(/^(?:[ \t]*>)+/gm, '') || text
+}
+
 export function formatMarkdownReviewCardQuote(text: string | null | undefined): string | undefined {
   if (text === null || text === undefined) {
     return undefined
