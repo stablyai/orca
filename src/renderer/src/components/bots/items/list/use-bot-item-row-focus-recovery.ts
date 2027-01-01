@@ -153,8 +153,8 @@ export function useBotItemRowFocusRecovery(
   return { onFocus, onBlur }
 }
 
-/** Returns focus to the search box when a focused search group empties and drops focus to the page. */
-export function useEmptySearchGroupFocus(
+/** An empty group has no surviving row. Keep focus in the panel or return it to active search. */
+export function useEmptyGroupFocus(
   section: React.RefObject<HTMLElement | null>,
   list: React.RefObject<HTMLDivElement | null>,
   searching: boolean,
@@ -166,16 +166,16 @@ export function useEmptySearchGroupFocus(
     const prev = prevSection.current
     prevSection.current = section.current
     if (
-      searching &&
       !present &&
       prev?.contains(focusedAtRender) &&
       !focusedAtRender?.isConnected &&
       focusFellToNothing()
     ) {
-      list.current
-        ?.closest('[data-bot-items-scroller]')
-        ?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
-        ?.focus({ preventScroll: true })
+      const panel = list.current?.closest<HTMLElement>('[data-bot-items-scroller]')
+      const target = searching
+        ? panel?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
+        : panel
+      target?.focus({ preventScroll: true })
     }
   }, [searching, present, focusedAtRender, section, list])
 }
