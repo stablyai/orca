@@ -140,8 +140,9 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { arch: arm64, os: macos-15 }
-    name: killed start ${{ matrix.os }}
+          - { side: with, os: macos-15 }
+          - { side: without, os: macos-15 }
+    name: killed start ${{ matrix.side }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -164,12 +165,13 @@ jobs:
       - name: Check
         env:
           ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
+          SIDE: ${{ matrix.side }}
         run: |
           node lab-src/lab/macd/killed-start.mjs
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: killed-start-${{ matrix.os }}
+          name: killed-start-${{ matrix.side }}
           path: |
             ${{ runner.temp }}/killed-start-*
           retention-days: 30

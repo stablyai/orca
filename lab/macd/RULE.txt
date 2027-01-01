@@ -731,3 +731,8 @@ KILLED START  Added before its run, asked for by the coordinator. PR #102254 at 
           If Bun wasn't stopped after its run file, that side is a script fault, not a result. Repeated once after a fix of the script.
           Recorded, not judged: whether freeze.c (for SLOWSTART HOURLY) compiles and stops a test process.
           Not covered: Intel, macOS 26, the real signed app, a gap that arises by itself.
+          Run 53193587797 (dedc909c34a4): WITH held every line. WITHOUT is a SCRIPT FAULT and proves nothing: the second app was never built, as codesign found two certificates named "Orca Launchd
+          Proof", the first side's keychain being still on the search list. Worse, the script printed "PASS without: the case fails" for that, and kept the first side's report as the second's.
+          freeze.c compiled and stopped its test process after 4 ms.
+          Changed before the repeat: each side is a job of its own on its own macOS 15 arm64 Mac, both run again; each side must also have reached the kill of the frozen Bun ("the app killed it"),
+          and "the case fails" counts only then; an older report is deleted before a side starts; freeze.c is not tried again. Same commit, and every other line of the rule as it was.
