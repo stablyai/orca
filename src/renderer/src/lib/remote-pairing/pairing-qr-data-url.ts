@@ -1,3 +1,6 @@
+/** White the bitmap carries on each side, as in the desktop's own encoder; the Orca Mobile page aligns to it. */
+const QUIET_ZONE_PX = 8
+
 /** Renders a pairing URL as a QR data URL where no main process can; nulls when it will not fit. */
 export async function encodePairingQrDataUrl(
   pairingUrl: string
@@ -9,7 +12,8 @@ export async function encodePairingQrDataUrl(
     const qrDataUrl = await QRCode.toDataURL(pairingUrl, {
       errorCorrectionLevel: 'M',
       width: qrSize,
-      margin: 2,
+      // In modules, as the library wants it.
+      margin: (QUIET_ZONE_PX * qrCode.modules.size) / (qrSize - 2 * QUIET_ZONE_PX),
       color: { dark: '#000000', light: '#ffffff' }
     })
     return { qrDataUrl, qrSize }

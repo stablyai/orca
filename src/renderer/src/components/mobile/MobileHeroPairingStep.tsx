@@ -129,13 +129,10 @@ export function MobileHeroPairingStep({
   })
   const CopyIcon = copyStatus === 'copied' ? Check : Copy
 
-  const pairingLayoutStyle =
-    pairQrSize == null
-      ? undefined
-      : ({
-          '--mp-pairing-qr-image-size': `${pairQrSize}px`,
-          '--mp-pairing-qr-frame-size': `${pairQrSize + 20}px`
-        } as React.CSSProperties)
+  const pairingLayoutStyle:
+    | (React.CSSProperties & Record<'--mp-pairing-qr-image-size', string>)
+    | undefined =
+    pairQrSize == null ? undefined : { '--mp-pairing-qr-image-size': `${pairQrSize}px` }
   const copyPairingCodeRef = useRef<HTMLButtonElement | null>(null)
   const pairingWasReadyRef = useRef(pairingUrl != null && !pairLoading)
   const usingRelay = connectionMode === 'automatic'
@@ -272,9 +269,6 @@ export function MobileHeroPairingStep({
               </span>
             </p>
           ) : null}
-          <span className="text-[12px] text-muted-foreground">
-            {t('auto.components.mobile.MobileHero.4c1df4eba7', "Can't scan?")}
-          </span>
           <button
             ref={copyPairingCodeRef}
             type="button"

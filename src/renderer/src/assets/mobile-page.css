@@ -36,7 +36,6 @@
   --mp-flow-shell-height: 400px;
   --mp-qr-large-size: 184px;
   --mp-pairing-qr-image-size: 164px;
-  --mp-pairing-qr-frame-size: calc(var(--mp-pairing-qr-image-size) + 20px);
   --m-bg-base: #111111;
   --m-bg-panel: #1a1a1a;
   --m-bg-raised: #242424;
@@ -585,15 +584,39 @@
   height: calc(var(--mp-qr-large-size) - 20px);
 }
 
+/* The box ends where the eye sees the code end: at its squares in light mode, at its white tile in dark mode. */
 .mobile-page-root .mp-pairing-qr .mp-qr-large {
-  width: var(--mp-pairing-qr-frame-size);
-  height: var(--mp-pairing-qr-frame-size);
+  width: var(--mp-pairing-qr-box-size);
+  height: var(--mp-pairing-qr-box-size);
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
 }
 
 .mobile-page-root .mp-pairing-qr .mp-qr-large img {
+  max-width: none;
+  margin: calc(-1 * var(--mp-pairing-qr-overhang));
   width: var(--mp-pairing-qr-image-size);
   height: var(--mp-pairing-qr-image-size);
   image-rendering: pixelated;
+}
+
+.dark .mobile-page-root .mp-pairing-qr .mp-qr-large img {
+  border-radius: 6px;
+}
+
+.mobile-page-root .mp-pairing-qr .mp-qr-loading {
+  inset: 0;
+}
+
+/* Nothing to dim while the first code is being made. */
+.mobile-page-root .mp-pairing-qr .mp-qr-loading:first-child {
+  background: transparent;
+}
+
+.dark .mobile-page-root .mp-pairing-qr .mp-qr-loading {
+  border-radius: 6px;
 }
 
 .mobile-page-root .mp-qr-refreshing {
@@ -641,14 +664,23 @@
   flex-direction: column;
   gap: 24px;
   container: mp-pairing / inline-size;
+  /* Both encoders leave 8px of white around the squares; on the white card that reads as the card itself. */
+  --mp-pairing-qr-overhang: 8px;
+  --mp-pairing-qr-box-size: calc(
+    var(--mp-pairing-qr-image-size) - 2 * var(--mp-pairing-qr-overhang)
+  );
   /* The code is never scaled: on a page too narrow for it the page scrolls sideways instead. */
-  min-width: var(--mp-pairing-qr-frame-size);
+  min-width: var(--mp-pairing-qr-box-size);
+}
+
+.dark .mobile-page-root .mp-pairing {
+  --mp-pairing-qr-overhang: 0px;
 }
 
 /* DOM order is the narrow order, so the code comes before the fallbacks on every width. */
 .mobile-page-root .mp-pairing-code {
   display: grid;
-  gap: 20px 32px;
+  gap: 20px 24px;
 }
 
 .mobile-page-root .mp-pairing-copy {
@@ -658,8 +690,13 @@
   min-width: 0;
 }
 
+.mobile-page-root .mp-pairing-copy .mp-step-label {
+  text-box: trim-start cap alphabetic;
+}
+
 .mobile-page-root .mp-pairing-copy .mp-lead-sm {
   margin: 0;
+  text-wrap: balance;
 }
 
 .mobile-page-root .mp-pairing-copy .mp-h2 {
@@ -675,10 +712,16 @@
   min-width: 0;
 }
 
+/* The last line stands on the code's bottom edge with its letters, not with its line box. */
+.mobile-page-root .mp-pairing-actions > .mp-quiet-action:last-child {
+  margin-bottom: -5px;
+}
+
 @container mp-pairing (min-width: 450px) {
   .mobile-page-root .mp-pairing-code {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 1fr auto;
+    row-gap: 8px;
   }
 
   .mobile-page-root .mp-pairing-qr {
