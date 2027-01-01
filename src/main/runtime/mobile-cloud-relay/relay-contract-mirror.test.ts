@@ -10,6 +10,7 @@ import {
 import * as phone from '#shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import { RELAY_HOST_CLOSE_REASON } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import * as control from './control-channel/relay-control-protocol'
+import { RelayControlRequests } from './control-channel/relay-control-requests'
 import { RelayRegionCorrectionResponseSchema } from './region-selection/relay-region-correction-protocol'
 import { RELAY_REGIONS, RelayRegionCatalogSchema } from './region-selection/relay-region-probe'
 
@@ -32,6 +33,14 @@ type MeantToDiffer = { at: string; cloud: unknown; app: unknown }
 
 const isShape = (value: unknown): value is Shape => typeof value === 'object' && value !== null
 
+// The order of keys and values, and descriptions, don't change what is accepted.
+const inOneOrder = (key: string, value: unknown): unknown => {
+  if (key === 'description' && typeof value === 'string') {
+    return undefined
+  }
+  return (key === 'required' || key === 'enum') && Array.isArray(value) ? value.toSorted() : value
+}
+
 /** What a schema accepts, without the `type` name the relay adds outside its contract. */
 function shapeOf(schema: z.ZodType): Shape {
   const { $schema: _dialect, ...shape } = z.toJSONSchema(schema, { io: 'input' })
@@ -40,7 +49,7 @@ function shapeOf(schema: z.ZodType): Shape {
     delete variant.properties?.type
     variant.required = variant.required?.filter((key: string) => key !== 'type')
   }
-  return shape
+  return JSON.parse(JSON.stringify(shape, inOneOrder))
 }
 
 function take(shape: Shape, path: string): unknown {
@@ -168,6 +177,8 @@ describe('the relay contract and the copies of it in the app', () => {
         cloud[name]
       )
     }
+    const answer: unknown = JSON.parse(String(cloud.RELAY_CLIENT_KEEPALIVE_ACK_FRAME))
+    expect(control.RelayKeepaliveAckMessageSchema.safeParse(answer).success).toBe(true)
     expect(cloud.RELAY_PROTOCOL_LIMITS).toMatchObject({
       hostAttachDeadlineMs: control.RELAY_HOST_ATTACH_DEADLINE_MS
     })
@@ -198,6 +209,7 @@ describe('the relay contract and the copies of it in the app', () => {
       v: 1,
       regions: [{ region: RELAY_REGIONS[0], probeOrigins: [origin] }]
     })
+    const moved = (cellUrl: string) => ({ v: 1, cellUrl, assignmentEpoch: 1 })
     for (const [origin, exact] of Object.entries(origins)) {
       expect(isCanonicalHttpsOrigin(origin), origin).toBe(exact)
       expect(schemaOf('CanonicalHttpsOriginSchema').safeParse(origin).success, origin).toBe(exact)
@@ -207,6 +219,9 @@ describe('the relay contract and the copies of it in the app', () => {
       ]) {
         expect(schema.safeParse(catalog(origin)).success, origin).toBe(exact)
       }
+      expect(schemaOf('RelayMovedSchema').safeParse(moved(origin)).success, origin).toBe(exact)
+      const received = { type: 'relay-moved', ...moved(origin) }
+      expect(phone.RelayMovedSchema.safeParse(received).success, origin).toBe(exact)
     }
   })
 
@@ -221,6 +236,48 @@ describe('the relay contract and the copies of it in the app', () => {
       const { type, ...sent } = JSON.parse(control.encodeRelayHostHello({ ...hello, ...optional }))
       expect(type).toBe('host-hello')
       expect(schemaOf('HostHelloSchema').parse(sent)).toEqual({ v: 1, ...hello, ...optional })
+    }
+  })
+
+  it('the relay reads the requests the desktop writes', () => {
+    const requests = new RelayControlRequests()
+    const sent: Record<string, unknown>[] = []
+    const send = (payload: Record<string, unknown>) => sent.push(payload)
+    const hash = 'h'.repeat(43)
+    const install = { relayDeviceId: 'device-1', newResumeTokenHash: hash }
+    const answers = [
+      requests.createInvite('1', 'device-1', send),
+      requests.revokeDevice('2', 'device-1', send),
+      requests.installCredential(
+        '3',
+        { ...install, authorization: { mode: 'relay-basis', basisConnId: 'conn-1' } },
+        send
+      ),
+      requests.installCredential(
+        '4',
+        {
+          ...install,
+          expectedCurrentHash: hash,
+          authorization: { mode: 'authenticated-direct', directAuthId: 'auth-1' }
+        },
+        send
+      ),
+      requests.credentialInstallStatus('5', 'device-1', send),
+      requests.confirmResume('6', 'conn-1', send)
+    ]
+    requests.rejectAll(new Error('done'))
+    void Promise.allSettled(answers)
+    const readers = [
+      'InviteCreateSchema',
+      'DeviceRevokeSchema',
+      'DeviceCredentialInstallSchema',
+      'DeviceCredentialInstallSchema',
+      'DeviceCredentialInstallStatusSchema',
+      'DeviceResumeConfirmSchema'
+    ]
+    expect(sent).toHaveLength(readers.length)
+    for (const [index, { type: _, ...message }] of sent.entries()) {
+      expect(schemaOf(readers[index]).parse(message), readers[index]).toEqual(message)
     }
   })
 })
