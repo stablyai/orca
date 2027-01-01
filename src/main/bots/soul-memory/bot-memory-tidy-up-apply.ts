@@ -99,7 +99,9 @@ async function withoutEmptyTopics(
     }
   }
   // A new line may be what a removed one became: then only its reference goes, never its words.
-  const corrects = plan.change.removed.some((line) => !plan.filed.has(botMemoryLineKey(line) ?? ''))
+  const corrects =
+    plan.replaced.size > 0 ||
+    plan.change.removed.some((line) => !plan.filed.has(botMemoryLineKey(line) ?? ''))
   const added = plan.change.added.flatMap((entry) => {
     const named = [...entry.line.matchAll(TOPIC_REFERENCE)].map(([, name]) => name)
     if (named.length === 0 || named.some((name) => !missing.has(name))) {

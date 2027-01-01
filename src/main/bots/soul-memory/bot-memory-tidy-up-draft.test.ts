@@ -180,14 +180,20 @@ describe('lines with the same words, which are one fact', () => {
     expect(files.size).toBe(0)
   })
 
-  it('keep a correction written on the pointer line, without its pointer', async () => {
-    const old = '- 2026-01-02 Ship on Monday\n'
-    const fixed = '- 2026-11-22 Ship on Tuesday'
-    const reply = `${index(`${fixed}: memory/release.md\n`)}${topic('# Release\n[L1]\n[L2]\n')}BEGIN REPLACED\n[L3]\nEND REPLACED\n`
-    const { file, files } = await tidy(a + b + old, '', reply)
-    expect(file.trimEnd().split('\n').toSorted()).toEqual([a.trimEnd(), b.trimEnd(), fixed])
-    expect([...files.keys()]).toEqual([join('/home', 'memory', 'archive.md')])
-  })
+  it.each([
+    ['archived', '', 'archive'],
+    ['filed', 'BEGIN memory/history.md\n[L3]\nEND memory/history.md\n', 'history']
+  ])(
+    'keep a correction written on the pointer line, its old fact %s',
+    async (_case, more, kept) => {
+      const old = '- 2026-01-02 Ship on Monday\n'
+      const fixed = '- 2026-11-22 Ship on Tuesday'
+      const reply = `${index(`${fixed}: memory/release.md\n`)}${topic('# Release\n[L1]\n[L2]\n')}${more}BEGIN REPLACED\n${old}END REPLACED\n`
+      const { file, files } = await tidy(a + b + old, '', reply)
+      expect(file.trimEnd().split('\n').toSorted()).toEqual([a.trimEnd(), b.trimEnd(), fixed])
+      expect([...files.keys()]).toEqual([join('/home', 'memory', `${kept}.md`)])
+    }
+  )
 
   it('keep the new pointer to a topic that has its file already', async () => {
     const release = join('/home', 'memory', 'release.md')
