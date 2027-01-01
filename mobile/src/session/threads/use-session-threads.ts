@@ -91,9 +91,14 @@ export function useSessionThreads(hostId: string): {
     )
     return sections.flatMap((section) => (isThreadPlaceSection(section) ? [] : section.rows))
   }, [hostId, hostStates, now, worktreeInfo])
-  const servers = useMemo(
-    () => new Set(worktreeInfo[hostId]?.threadHosts?.map(({ id }) => id)),
-    [hostId, worktreeInfo]
-  )
+  const servers = useMemo(() => {
+    const info = worktreeInfo[hostId]
+    // An older computer names no thread hosts, only the threads.
+    const named = [
+      ...(info?.threadHosts ?? []),
+      ...(info?.agents ?? []).map((entry) => entry.executionHost)
+    ]
+    return new Set(named.flatMap((host) => (host ? [host.id] : [])))
+  }, [hostId, worktreeInfo])
   return { threads, servers, readAt: live && data ? dataUpdatedAt : null, failed: isError }
 }

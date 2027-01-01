@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { useNavigation } from 'expo-router'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
@@ -6,6 +7,8 @@ import {
   type HostStackSetParamsAction
 } from '../../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
+import { workspaceExecutionHostsMatch } from '../../navigation/route-param-reader'
+import { WorkspacePeerContext } from '../../navigation/workspace-peer-route'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import {
   hostStackOf,
@@ -36,7 +39,13 @@ export function useOpenOtherWorkspace(
   const navigation = useNavigation<
     StackNavigation & { dispatch: (action: HostStackPopAction | HostStackSetParamsAction) => void }
   >()
+  const peer = useContext(WorkspacePeerContext)
   return ({ worktreeId, name, paneKey, executionHost }) => {
+    // As the link below names it, so an open one is found.
+    const expectedPeerFingerprint =
+      peer?.hostId === hostId && workspaceExecutionHostsMatch(peer.executionHost, executionHost)
+        ? peer.expectedPeerFingerprint
+        : undefined
     // A workspace already under this one is gone back to, as the shell does, so it is never mounted twice.
     const host = hostStackOf(navigation)
     const here = host.stack[host.current]
@@ -48,7 +57,12 @@ export function useOpenOtherWorkspace(
             (entry, index) =>
               index <= host.current &&
               entry.name === HOST_SESSION_ROUTE &&
-              showsSession(entry, { hostId: hostKey, worktreeId, executionHost })
+              showsSession(entry, {
+                hostId: hostKey,
+                worktreeId,
+                executionHost,
+                expectedPeerFingerprint
+              })
           )
     const entry = host.stack[below]
     if (entry?.key && here?.key && host.key) {

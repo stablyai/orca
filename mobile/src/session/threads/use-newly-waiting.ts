@@ -9,7 +9,13 @@ export const waitKey = ({ key, entry }: AgentListRow): string =>
 
 // For as long as this page lives, so no session of it brings the same request up twice.
 const raised = new Set<string>()
-const NOWHERE: ReadonlySet<string | null> = new Set()
+
+/** The WSL host or server a thread runs on; null for the computer itself. */
+type Place = string | null
+type Wait = { key: string; place: Place }
+const placeOf = ({ entry }: AgentListRow): Place => entry.executionHost?.id ?? null
+const NOWHERE: ReadonlySet<Place> = new Set()
+const SERVER_CLOCK_SLACK_MS = 60_000
 
 /**
  * The thread that started waiting on the user while this chat was in front, one at a time. What already waited
@@ -36,8 +42,8 @@ export function useNewlyWaiting({
   keep: (key: string) => void
 } {
   const shown = useRouteShown()
-  const [queue, setQueue] = useState<readonly string[]>([])
-  const [up, setUp] = useState<string | null>(null)
+  const [queue, setQueue] = useState<readonly Wait[]>([])
+  const [up, setUp] = useState<Wait | null>(null)
   const [kept, setKept] = useState<string | null>(null)
   const shownAt = useRef(Infinity)
   useEffect(() => {
@@ -47,8 +53,8 @@ export function useNewlyWaiting({
       setUp(null)
     }
   }, [shown])
-  // The places read before, by server; null is the computer itself. What a place's first read finds waiting is only counted.
-  const counted = useRef<ReadonlySet<string | null>>(NOWHERE)
+  // The places read since the chat came to the front. What a place's first read finds waiting is only counted.
+  const counted = useRef<ReadonlySet<Place>>(NOWHERE)
   const waiting = threads.filter((row) => rowNeedsYou(row))
   useEffect(() => {
     if (!shown) {
@@ -57,24 +63,32 @@ export function useNewlyWaiting({
       // A read this recent is not made again.
       const fresh = waiting.filter((row) => !raised.has(waitKey(row)))
       fresh.forEach((row) => raised.add(waitKey(row)))
-      const began = fresh.filter(({ entry }) =>
-        counted.current.has(entry.executionHost?.id ?? null)
+      const began = fresh.filter(
+        (row) =>
+          counted.current.has(placeOf(row)) &&
+          // A server's first rows can be ones kept from before, and the read after them brings what began since.
+          (placeOf(row) === null ||
+            row.entry.agent.stateStartedAt >= shownAt.current - SERVER_CLOCK_SLACK_MS)
       )
       if (began.length > 0) {
-        setQueue((before) => [...before, ...began.map(waitKey)])
+        setQueue((before) => [
+          ...before,
+          ...began.map((row) => ({ key: waitKey(row), place: placeOf(row) }))
+        ])
       }
-      counted.current = new Set([null, ...servers])
+      counted.current = new Set([...counted.current, null, ...servers])
     }
   }, [readAt, servers, shown, threads])
-  const rowOf = (key: string | null | undefined): AgentListRow | null =>
-    waiting.find((row) => waitKey(row) === key && !isOpen(row)) ?? null
+  const rowOf = (wait: Wait | null): AgentListRow | null =>
+    waiting.find((row) => waitKey(row) === wait?.key && !isOpen(row)) ?? null
   // Gone once it was answered elsewhere, its thread opened, or the user began to write: it has been seen. One
-  // answered here can still come back, by Undo or a send that fails, and a computer out of reach says nothing.
-  const isOver = (key: string) => readAt !== null && rowOf(key) === null
-  const waitsStill = queue.filter((key) => !isOver(key))
+  // answered here can still come back, by Undo or a send that fails, and a place out of reach says nothing.
+  const isOver = (wait: Wait) =>
+    readAt !== null && (wait.place === null || servers.has(wait.place)) && rowOf(wait) === null
+  const waitsStill = queue.filter((wait) => !isOver(wait))
   if (waitsStill.length < queue.length) {
     setQueue(waitsStill)
-  } else if (up !== null && (isOver(up) || (quiet && up !== kept))) {
+  } else if (up !== null && (isOver(up) || (quiet && up.key !== kept))) {
     setUp(null)
   } else if (up === null && !quiet && queue.length > 0) {
     setUp(queue[0] ?? null)
