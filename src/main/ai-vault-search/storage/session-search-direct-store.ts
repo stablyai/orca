@@ -3,6 +3,7 @@ import { createAiVaultScanCancelledError } from '../../ai-vault/scan-lifecycle/a
 import type { SessionCommittedStat } from '../../ai-vault/discovery/session-discovery-stat-cache'
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchFileIdentity } from './session-search-file-cursor'
 import { readIndexGeneration } from './session-search-index-generation'
@@ -17,6 +18,7 @@ import type {
   SessionSearchFileRow,
   SessionSearchFileState,
   SessionSearchIndexStore,
+  SessionSearchRecentRetirementArgs,
   SessionSearchResumableCursor,
   SessionSearchStateCounts
 } from './session-search-store-types'
@@ -28,6 +30,38 @@ const EMPTY_COUNTS: SessionSearchStateCounts = {
   failed: 0,
   messages: 0,
   sessionsByAgent: {}
+}
+const STAT_DIR_CACHE_MAX_DIRS = 32
+const STAT_DIR_CACHE_MAX_ROWS_PER_DIR = 4_096
+const STAT_DIR_CACHE_MAX_TOTAL_ROWS = 8_192
+const COMMITTED_STAT_COLUMNS =
+  'mtime_ms, size_bytes, CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino'
+const COMMITTED_STAT_FILTER =
+  "state = 'current' AND size_bytes IS NOT NULL AND byte_offset = size_bytes"
+
+function statDirRange(path: string): { prefix: string; upper: string } | null {
+  const lastSep = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  if (lastSep <= 0) {
+    return null
+  }
+  return {
+    prefix: path.slice(0, lastSep + 1),
+    upper: `${path.slice(0, lastSep)}${String.fromCharCode(path.charCodeAt(lastSep) + 1)}`
+  }
+}
+
+function mapCommittedStat(row: SqliteRow | undefined): SessionCommittedStat | undefined {
+  if (!row || typeof row.mtime_ms !== 'number' || typeof row.size_bytes !== 'number') {
+    return undefined
+  }
+  return {
+    mtimeMs: row.mtime_ms,
+    sizeBytes: row.size_bytes,
+    identity:
+      typeof row.dev === 'number' && typeof row.ino === 'number'
+        ? { dev: row.dev, ino: row.ino }
+        : null
+  }
 }
 
 /**
@@ -41,6 +75,10 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
   private deferredCommits = Promise.resolve()
   private readonly deferredCommitCounts = new Map<string, number>()
   private committedStatStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private committedDirStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  // Per-pass directory prefix cache avoids repeated point queries during discovery walks.
+  private readonly statDirCache = new Map<string, Map<string, SessionCommittedStat> | null>()
+  private statDirCacheRows = 0
   private dataVersion: unknown = undefined
   private cachedMessages: number | undefined = undefined
   private lastGeneration = 0
@@ -111,6 +149,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     const observed = this.store.connection.pragma('data_version', { simple: true })
     if (observed !== this.dataVersion) {
       this.dataVersion = observed
+      this.clearStatDirCache()
       this.cachedMessages = this.store.stateCounts().messages
       this.onInvalidated()
       this.requestToolPurge()
@@ -136,27 +175,90 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
       return undefined
     }
     try {
+      const range = statDirRange(path)
+      if (range) {
+        let bucket = this.statDirCache.get(range.prefix)
+        if (bucket === undefined) {
+          bucket = this.loadCommittedStatDir(this.store, range.prefix, range.upper)
+          this.cacheStatDir(range.prefix, bucket)
+        } else {
+          this.statDirCache.delete(range.prefix)
+          this.statDirCache.set(range.prefix, bucket)
+        }
+        if (bucket !== null) {
+          return bucket.get(path)
+        }
+      }
       this.committedStatStmt ??= this.store.connection.prepare(
-        `SELECT mtime_ms, size_bytes, CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino
-         FROM files
-         WHERE path = ? AND state = 'current' AND size_bytes IS NOT NULL AND byte_offset = size_bytes`
+        `SELECT ${COMMITTED_STAT_COLUMNS} FROM files WHERE path = ? AND ${COMMITTED_STAT_FILTER}`
       )
-      const row = this.committedStatStmt.get(path)
-      if (!row || typeof row.mtime_ms !== 'number' || typeof row.size_bytes !== 'number') {
-        return undefined
-      }
-      return {
-        mtimeMs: row.mtime_ms,
-        sizeBytes: row.size_bytes,
-        identity:
-          typeof row.dev === 'number' && typeof row.ino === 'number'
-            ? { dev: row.dev, ino: row.ino }
-            : null
-      }
+      return mapCommittedStat(this.committedStatStmt.get(path))
     } catch (error) {
       this.onError(error)
       return undefined
     }
+  }
+
+  private loadCommittedStatDir(
+    store: SessionSearchStore,
+    prefix: string,
+    upper: string
+  ): Map<string, SessionCommittedStat> | null {
+    this.committedDirStmt ??= store.connection.prepare(
+      `SELECT path, ${COMMITTED_STAT_COLUMNS} FROM files
+       WHERE path >= ? AND path < ? AND ${COMMITTED_STAT_FILTER} LIMIT ?`
+    )
+    const rows = this.committedDirStmt.all(prefix, upper, STAT_DIR_CACHE_MAX_ROWS_PER_DIR + 1)
+    if (rows.length > STAT_DIR_CACHE_MAX_ROWS_PER_DIR) {
+      return null
+    }
+    const bucket = new Map<string, SessionCommittedStat>()
+    for (const row of rows) {
+      const path = typeof row.path === 'string' ? row.path : null
+      const stat = path ? mapCommittedStat(row) : undefined
+      if (
+        path &&
+        stat &&
+        !path.includes('/', prefix.length) &&
+        !path.includes('\\', prefix.length)
+      ) {
+        bucket.set(path, stat)
+      }
+    }
+    return bucket
+  }
+
+  private cacheStatDir(prefix: string, bucket: Map<string, SessionCommittedStat> | null): void {
+    this.dropStatDir(prefix)
+    const added = bucket?.size ?? 0
+    while (
+      this.statDirCache.size >= STAT_DIR_CACHE_MAX_DIRS ||
+      (this.statDirCache.size > 0 && this.statDirCacheRows + added > STAT_DIR_CACHE_MAX_TOTAL_ROWS)
+    ) {
+      const oldest = this.statDirCache.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      this.dropStatDir(oldest)
+    }
+    this.statDirCache.set(prefix, bucket)
+    this.statDirCacheRows += added
+  }
+
+  private dropStatDir(prefix: string | undefined): void {
+    if (!prefix) {
+      return
+    }
+    const existing = this.statDirCache.get(prefix)
+    if (existing !== undefined) {
+      this.statDirCacheRows -= existing?.size ?? 0
+      this.statDirCache.delete(prefix)
+    }
+  }
+
+  private clearStatDirCache(): void {
+    this.statDirCache.clear()
+    this.statDirCacheRows = 0
   }
 
   indexedFile(path: string, identity: SessionSearchFileIdentity) {
@@ -179,6 +281,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     indexing?: boolean,
     signal?: AbortSignal
   ): SessionSearchFileWrite | null {
+    this.dropStatDir(statDirRange(candidate.file.path)?.prefix)
     return (
       this.store?.beginWrite(candidate, mode, previousByteOffset, identity, indexing, signal) ??
       null
@@ -195,11 +298,13 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
       try {
         const committed = await run()
         if (committed && !this.closed) {
+          this.dropStatDir(statDirRange(path)?.prefix)
           this.store?.writeCommitted(candidate)
         }
       } catch (error) {
         this.onError(error)
         if (!this.closed) {
+          this.dropStatDir(statDirRange(path)?.prefix)
           this.store?.setFileState(path, 'failed', candidate.file.mtimeMs)
         }
       } finally {
@@ -214,6 +319,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
   }
 
   writeCommitted(candidate: SessionFileCandidate): void {
+    this.dropStatDir(statDirRange(candidate.file.path)?.prefix)
     if (this.deferredCommitCounts.has(candidate.file.path)) {
       return
     }
@@ -228,7 +334,20 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     return this.store?.files() ?? []
   }
 
+  filesByPaths(paths: readonly string[]): SessionSearchFileRow[] {
+    return this.closed || !this.store ? [] : this.store.filesByPaths(paths)
+  }
+
+  filesPaged(signal?: AbortSignal): Promise<SessionSearchFileRow[]> {
+    return this.closed || !this.store ? Promise.resolve([]) : this.store.filesPaged(signal)
+  }
+
+  recentRetirementPaths(args: SessionSearchRecentRetirementArgs): Promise<string[]> {
+    return this.closed || !this.store ? Promise.resolve([]) : this.store.recentRetirementPaths(args)
+  }
+
   setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
+    this.dropStatDir(statDirRange(path)?.prefix)
     this.store?.setFileState(path, state, atMtimeMs)
   }
 
@@ -237,6 +356,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
   }
 
   removeFile(path: string): void {
+    this.dropStatDir(statDirRange(path)?.prefix)
     this.store?.removeFile(path)
   }
 
@@ -247,6 +367,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
   async purgeOlderThan(cutoffMs: number | null, signal?: AbortSignal): Promise<void> {
     await this.prepare()
     await this.store?.purgeOlderThan(cutoffMs, signal)
+    this.clearStatDirCache()
   }
 
   async flush(): Promise<void> {
@@ -255,6 +376,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
   }
 
   shrinkMemory(): void {
+    this.clearStatDirCache()
     if (this.closed || !this.store) {
       return
     }
@@ -275,6 +397,8 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     }
     this.closed = true
     this.committedStatStmt = null
+    this.committedDirStmt = null
+    this.clearStatDirCache()
     this.toolPurge = null
     const store = this.store
     this.store = null
