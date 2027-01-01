@@ -9,21 +9,49 @@ import type {
   ConnectorActionResponse,
   ConnectorActionVerb
 } from '#shared/connector-action-contract'
+import type { BotResultPlace } from '#shared/bots/connectors/bot-result-places'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalConnectorSource } from './admission'
 import type { LocalTriggerRef, LocalTriggerRole } from './message-trigger-refs'
-import type { PostToOwnerRuntime } from './post-to-owner'
+import type { OwnerPlaceRuntime } from './post-to-owner'
 
-export type LocalChatActionRuntime = Partial<PostToOwnerRuntime> & {
-  getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
+export type LocalChatActionRuntime = OwnerPlaceRuntime & {
+  parts: {
+    bots: {
+      getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
+    }
+  }
 }
 
 export type LocalActionContext = {
   readonly bot: Bot
+  /** The chat that acts. */
+  readonly sessionId?: string
   readonly runtime: LocalChatActionRuntime
   readonly wakingTarget: ReplyTarget | null
+  /** Whom a read by this run is for. */
+  readonly readIsFor: () => Promise<BotRequestAsker>
+  /** Whether Orca verified that the chat itself acts; else a post counts as nobody's. */
+  readonly verified?: boolean
   readonly signal?: AbortSignal
+}
+
+/** The app looked through all its places and has none by those words. */
+export class NoSuchLocalPlaceError extends Error {}
+
+/** A group a bot's results may go to, as its app names it. */
+export type LocalResultPlace = {
+  ref: string
+  label: string
+  /** Whether that person is in it; rejects when the app can't say. */
+  hasPerson(person: { workspaceId: string | null; userId: string }): Promise<boolean>
+}
+
+export type LocalResultPlaces = {
+  places: Omit<BotResultPlace, 'app'>[]
+  state: 'complete' | 'more' | 'failed'
 }
 
 export type LocalChatActions = {
@@ -39,6 +67,10 @@ export type LocalChatActions = {
     role: LocalTriggerRole,
     written: string
   ): Promise<LocalTriggerRef>
+  /** The group a name or ref means, once the bot may post there; throws, in words, when it may not. */
+  resultPlace(runtime: LocalChatActionRuntime, bot: Bot, written: string): Promise<LocalResultPlace>
+  /** Every group results may go to now. */
+  resultPlaces(runtime: LocalChatActionRuntime, bot: Bot): Promise<LocalResultPlaces>
   /** Why the app may keep these places' messages from the bot, or null; no places means anywhere. */
   hearingNote?(
     runtime: LocalChatActionRuntime,
@@ -94,7 +126,9 @@ export function createLazyLocalChatActions(
         throw new Error(`${source} messages can't start automations.`)
       }
       return find(runtime, bot, role, written)
-    }
+    },
+    resultPlace: async (...asked) => (await load()).resultPlace(...asked),
+    resultPlaces: async (...asked) => (await load()).resultPlaces(...asked)
   }
 }
 

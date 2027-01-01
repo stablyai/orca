@@ -4,7 +4,7 @@ import { parseGitRepositoryIdentity } from '../catalog/plugin-marketplace'
 
 export const GIT_AUTH_FAILED_CODE = 'git_auth_failed'
 
-export type PluginGitAccessFailure = {
+type PluginGitAccessFailure = {
   url: string
   transport: 'https' | 'ssh'
   /** The Git server, e.g. github.com. */
@@ -15,7 +15,7 @@ export type PluginGitAccessFailure = {
   nextSteps: string[]
 }
 
-export function pluginGitTransport(url: string): 'https' | 'ssh' {
+function pluginGitTransport(url: string): 'https' | 'ssh' {
   return url.startsWith('https://') ? 'https' : 'ssh'
 }
 

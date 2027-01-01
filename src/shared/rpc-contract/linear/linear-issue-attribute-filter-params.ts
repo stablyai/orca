@@ -7,7 +7,7 @@ import {
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_STATE_IDS
 } from '../../linear/issue-attribute-filter'
 
-export const LinearAttributeFilterId = lazyZodSchema(() =>
+const LinearAttributeFilterId = lazyZodSchema(() =>
   z.string().trim().min(1).max(LINEAR_ISSUE_ATTRIBUTE_FILTER_ID_MAX_LENGTH)
 )
 

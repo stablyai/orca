@@ -11,12 +11,12 @@ import {
 } from './automation-list-scope'
 import { isRecord } from '../../validation/record'
 
-export type AutomationListResponseFailure = {
+type AutomationListResponseFailure = {
   code: 'unsupported_host_scope' | 'invalid_response'
   message: string
 }
 
-export type AutomationListResponseValidation =
+type AutomationListResponseValidation =
   | { ok: true; result: AutomationListResult; invalidRows: number }
   | { ok: false; error: AutomationListResponseFailure }
 

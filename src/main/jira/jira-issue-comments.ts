@@ -1,11 +1,11 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { requireStrictJiraSite } from './jira-read-failure'
-import type { JiraComment } from '../../shared/jira/jira-types'
+import type { JiraComment } from '#shared/jira/jira-types'
 import {
   JIRA_IMAGE_MAX_BYTES,
   JIRA_IMAGE_MAX_REFERENCES,
   type JiraMediaFormat
-} from '../../shared/jira/jira-attachment-image'
+} from '#shared/jira/jira-attachment-image'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
 import { clearToken, getClients, isAuthError } from './client'

@@ -2,11 +2,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type {
-  GitStatusEntry,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitStatusEntry, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { useAppStore } from '@/store/index'
 import type { ChecksPanelGitStatusSnapshot } from './checks-panel-git-status-snapshot'
 

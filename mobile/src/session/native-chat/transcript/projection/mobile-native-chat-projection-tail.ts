@@ -1,13 +1,13 @@
-import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { noteMobileNativeChatRowTail } from './mobile-native-chat-row-tail'
-import { isOrphanRowId } from '../../../../../../src/shared/native-chat/tools/native-chat-folded-tool-results'
-import { subagentItemBlock } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
+import { isOrphanRowId } from '#shared/native-chat/tools/native-chat-folded-tool-results'
+import { subagentItemBlock } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
   hasImagePromptMarker,
   imageSourcePathsFromMessage,
   normalizeImageTranscriptUnit
-} from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+} from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import type { MobileNativeChatProjection } from './mobile-native-chat-projection'
 import {
   prepareMobileNativeChatSource,
@@ -17,7 +17,7 @@ import {
   buildNativeChatFoldUnit,
   groupNativeChatFoldUnitMembers,
   type NativeChatFoldUnit as Unit
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-fold-units'
+} from '#shared/native-chat/transcript/folding/native-chat-fold-units'
 import { finishMobileNativeChatMessages } from './mobile-native-chat-render-data'
 
 // A tail harness row that is its own image unit and no roster member leaves every earlier unit as it was.
@@ -34,23 +34,23 @@ function rowStaysInTail(row: NativeChatMessage): boolean {
 
 /** Streaming replaces the last message or appends one: re-project only the last unit or two, or null for a full pass. */
 export function projectMobileNativeChatTail(
-  input: readonly NativeChatMessage[],
+  recorded: readonly NativeChatMessage[],
   agent: AgentType,
   previous: MobileNativeChatProjection
-): MobileNativeChatProjection | null {
-  const candidate = input.at(-1)
-  const kept = input.length - 1
-  if (!candidate || (kept !== previous.input.length && kept !== previous.input.length - 1)) {
+): Omit<MobileNativeChatProjection, 'input'> | null {
+  const candidate = recorded.at(-1)
+  const kept = recorded.length - 1
+  if (!candidate || (kept !== previous.recorded.length && kept !== previous.recorded.length - 1)) {
     return null
   }
-  const replaced = previous.input[kept]
+  const replaced = previous.recorded[kept]
   if (replaced && replaced.id !== candidate.id) {
     return null
   }
   for (let index = 0; index < kept; index += 1) {
     if (
-      input[index] !== previous.input[index] ||
-      (!replaced && input[index]!.id === candidate.id) ||
+      recorded[index] !== previous.recorded[index] ||
+      (!replaced && recorded[index]!.id === candidate.id) ||
       previous.sources[index]!.parentId === candidate.id
     ) {
       return null
@@ -137,7 +137,7 @@ export function projectMobileNativeChatTail(
     noteMobileNativeChatRowTail(rows, previous.rows, keptRows, 'all')
   }
   return {
-    input,
+    recorded,
     agent,
     sources: replaceTail(previous.sources, kept, [source]),
     images: replaceTail(

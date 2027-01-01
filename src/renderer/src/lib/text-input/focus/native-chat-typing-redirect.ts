@@ -1,4 +1,4 @@
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 
 const previews = new Map<string, symbol>()
 

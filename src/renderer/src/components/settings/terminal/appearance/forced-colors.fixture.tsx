@@ -4,7 +4,7 @@ import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { TerminalSettingsPreview } from './TerminalSettingsPreview'
 
 const SAMPLE = `// Forced colors sample

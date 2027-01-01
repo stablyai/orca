@@ -3,6 +3,7 @@ import { revokeDeletedBotShareDevices } from '../../../bots/team-share/bot-share
 import type { BotController } from '../../../bots/core/bot-controller'
 import type { UnsettledBotSessions } from '../../../bots/chats/bot-unsettled-sessions'
 import type { BotLookAroundStore } from '../../../bots/look-around/bot-look-around-store'
+import type { InstalledChatAppHost } from '../../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../../lark/lark-host-install'
 import type {
   InstalledTelegramHost,
@@ -11,6 +12,7 @@ import type {
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
+import type { BotWishes } from '../../../bots/wishes/bot-wishes'
 import type { BotWorkStores } from './bot-work-stores'
 
 /** The chat apps a bot may be connected to; each is null until this host runs it. */
@@ -19,6 +21,7 @@ export type BotMessagingHosts = {
   telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null
   larkHost: LarkHostService | null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null
+  chatAppHostLifecycle: InstalledChatAppHost | null
 }
 
 /** Everything the runtime keeps for a bot outside its record. */
@@ -28,10 +31,14 @@ type BotLeftovers = {
   lookAround: BotLookAroundStore
   unsettledSessions: UnsettledBotSessions
   work: BotWorkStores
+  wishes: Pick<BotWishes, 'forget'>
   messaging: BotMessagingHosts
 }
 
-export async function leaveBotGroups({ host }: RuntimeBotsDeps, botId: string): Promise<void> {
+export async function leaveBotGroups(
+  { host }: { host: Pick<RuntimeBotsDeps['host'], 'service'> },
+  botId: string
+): Promise<void> {
   const { forgetPairedServerAsksOf } =
     await import('../../orchestration/federation/paired-server-asks/paired-server-ask-removal')
   forgetPairedServerAsksOf(host.service, botId)
@@ -41,7 +48,7 @@ export async function leaveBotGroups({ host }: RuntimeBotsDeps, botId: string): 
 /** Clears what a deleted bot leaves behind. The delete waits for its items and its teammates' access only. */
 export async function forgetDeletedBot(
   { host, workspaceRemoval }: RuntimeBotsDeps,
-  { bots, shares, lookAround, unsettledSessions, work, messaging }: BotLeftovers,
+  { bots, shares, lookAround, unsettledSessions, work, wishes, messaging }: BotLeftovers,
   botId: string
 ): Promise<void> {
   const pendingPicks = shares.picks()
@@ -49,6 +56,7 @@ export async function forgetDeletedBot(
   lookAround.forget(botId)
   unsettledSessions.forget(botId)
   void work.botWork.forgetBot(botId)
+  void wishes.forget(botId).catch(() => undefined)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
   const salvage = hostSalvageStore()

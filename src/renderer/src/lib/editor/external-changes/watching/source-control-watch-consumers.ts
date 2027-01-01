@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 const consumers = new Map<string, EditorExternalWatchTarget>()
 const listeners = createListenerSet()
 let snapshot: readonly EditorExternalWatchTarget[] = []

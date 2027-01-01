@@ -8,27 +8,27 @@ import {
   normalizePtyTty
 } from '../../pty/process-retirement/terminal-process-rows'
 import type { IPty } from 'node-pty'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/shell/command-resolution/command-token-scanner'
+} from '#shared/shell/command-resolution/command-token-scanner'
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../shared/process-observation/tables/process-table-index'
-import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
+} from '#shared/process-observation/tables/process-table-index'
+import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
 import {
   unreadableArgvName,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/tables/process-table-snapshot'
 import {
   getFreshProcessTableSnapshot,
   getProcessTableSnapshot
-} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
-import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
-import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
+} from '#shared/process-observation/tables/process-table-snapshot-reader'
+import { selectForegroundProcessCandidate } from '#shared/agent-status/process/foreground-process-selection'
+import { resolveOuterWrapperForegroundProcess } from '#shared/agent-status/process/foreground-wrapper-agent'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import {
   resolveAgentForegroundProcessWithAvailability,
   type AgentForegroundProcessResolution

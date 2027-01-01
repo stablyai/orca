@@ -25,7 +25,7 @@ const InstalledClient = lazyZodSchema(() =>
   })
 )
 
-export type ParsedGoogleClient =
+type ParsedGoogleClient =
   | { ok: true; clientId: string; clientSecret: string; projectId?: string }
   /** `message` is the English; `messageCode` and `messageParams` let a client show it in its own language. */
   | { ok: false; message: string; messageCode: HostCopyCode; messageParams: Record<string, string> }

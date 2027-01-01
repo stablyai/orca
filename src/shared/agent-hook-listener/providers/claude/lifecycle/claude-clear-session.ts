@@ -7,7 +7,7 @@ export type ClaudeClearSessionState = {
   consumed?: string
 }
 
-export type ClaudeContinuationMarkers = {
+type ClaudeContinuationMarkers = {
   continuesOwnerSession?: true
   continuesFromSession?: string
 }

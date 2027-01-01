@@ -18,7 +18,7 @@ function workspaceIdOfSelector(selector: string): string {
   return selector.startsWith('id:') ? selector.slice('id:'.length) : selector
 }
 
-export type StructuredSessionLocationsHost = {
+type StructuredSessionLocationsHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   resolveFileTarget: RuntimeWorkspaceFileTargets['resolveFileTarget']

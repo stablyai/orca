@@ -56,10 +56,7 @@ const READ_TIER_ORDER = ['needs-you', 'working', 'done'] as const satisfies read
 
 /** Most demanding pane wins; unread Done outranks Working, read Done does not. Use the tier’s latest time.
  * Read Done alone remains Done on disk but readers show Rest. */
-export function workspaceSmartStamp(
-  panes: readonly AgentPaneState[],
-  isUnread = true
-): SmartStampFields {
+function workspaceSmartStamp(panes: readonly AgentPaneState[], isUnread = true): SmartStampFields {
   const tier = (isUnread ? SMART_TIERS : READ_TIER_ORDER).find((candidate) =>
     panes.some((pane) => pane.phase === candidate)
   )

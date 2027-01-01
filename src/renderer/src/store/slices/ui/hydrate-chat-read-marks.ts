@@ -1,6 +1,6 @@
-import { CHAT_READ_MARK_FIELDS } from '../../../../../shared/agent-session/view/chat-read-mark-move'
-import { capPaneKeyTimestampRecord } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { CHAT_READ_MARK_FIELDS } from '#shared/agent-session/view/chat-read-mark-move'
+import { capPaneKeyTimestampRecord } from '#shared/agent-session/view/pane-key-timestamp-record'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   adoptChatReadMarkAliases,
   capWebChatReadMarkRecord,

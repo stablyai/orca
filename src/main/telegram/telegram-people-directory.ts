@@ -2,7 +2,8 @@
 import type {
   ConnectorTelegramPeopleResult,
   ConnectorTelegramPerson
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { TelegramHostService } from './telegram-host-service'
 
 export async function listTelegramCandidatePeople(
@@ -35,14 +36,14 @@ export async function listTelegramCandidatePeople(
   if (ownerId) {
     byId.delete(ownerId)
   }
-  const q = query.trim().toLowerCase()
+  const q = foldSearchText(query.trim())
   return {
     people: [...byId.values()].filter(
       (p) =>
         !q ||
-        p.name.toLowerCase().includes(q) ||
-        (p.username?.toLowerCase().includes(q) ?? false) ||
-        p.userId.includes(q)
+        foldSearchText(p.name).includes(q) ||
+        (p.username ? foldSearchText(p.username).includes(q) : false) ||
+        foldSearchText(p.userId).includes(q)
     )
   }
 }

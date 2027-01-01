@@ -11,7 +11,7 @@ import { takeRenamedBufferLineEnding } from '@/lib/editor/monaco/editor-model-re
 type ModelRegistry = NonNullable<ReturnType<typeof editorModelRegistry.get>>
 
 /** On rekey, seed from the record draft before old model text, which may belong to a pre-detach sibling. Existing destination models win; undo resets as on rename, and the close controller later disposes unused models. */
-export function carryEditorModelText(
+function carryEditorModelText(
   registry: ModelRegistry,
   fromUri: string,
   toUri: string,

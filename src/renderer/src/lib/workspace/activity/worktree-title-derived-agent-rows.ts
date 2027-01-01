@@ -1,42 +1,39 @@
 import type { TitleDerivedAgentRowsInput } from './title-derived-agent-row-input'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   isClaudeManagementTitle,
   isCursorAgentTitle
-} from '../../../../../shared/agent-status/title/agent-title-core'
+} from '#shared/agent-status/title/agent-title-core'
 
-import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
-import { getAgentLabel } from '../../../../../shared/agent-status/title/agent-title-identity'
-import { jcodePaneTitleStatus } from '../../../../../shared/agent-status/title/providers/jcode-terminal-title'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import { getAgentLabel } from '#shared/agent-status/title/agent-title-identity'
+import { jcodePaneTitleStatus } from '#shared/agent-status/title/providers/jcode-terminal-title'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext,
   AgentStatusState,
   AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { FIRST_PANE_ID } from '../../../../../shared/workspace-layout/pane-key'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { FIRST_PANE_ID } from '#shared/workspace-layout/pane-key'
 import {
   resolveRuntimePaneTitleLeafIdFromRoot,
   resolveRuntimePaneTitleLeafIdFromSparseSlots,
   collectRuntimePaneLeafIds,
   liveSlotIdsAreDense
-} from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import {
   normalizeCompatibleAgentTitleForOwner,
   resolveCompatibleAgentTypeForOwner,
   type CompatibleAgentOwnerOptions
-} from '../../../../../shared/agent-status/title/agent-title-owner'
-import { resolvePaneAgentOwner } from '../../../../../shared/agent-status/identity/pane-agent-owner'
+} from '#shared/agent-status/title/agent-title-owner'
+import { resolvePaneAgentOwner } from '#shared/agent-status/identity/pane-agent-owner'
 import {
   resolveTitleDerivedAgentType,
   resolveTitleDerivedPaneAgent,
@@ -46,7 +43,7 @@ import {
 import { translate } from '@/i18n/i18n'
 
 /** Title snapshots use one restart-stable authority; revisions are comparable only within it, never across authorities. */
-export const TITLE_DERIVED_AGENT_ROW_AUTHORITY_ID = 'renderer-title-projection'
+const TITLE_DERIVED_AGENT_ROW_AUTHORITY_ID = 'renderer-title-projection'
 
 const EMPTY_RUNTIME_TITLES: Record<string, Record<number, string>> = {}
 const EMPTY_LIVE_PTY_IDS: Record<string, string[]> = {}

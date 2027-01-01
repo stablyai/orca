@@ -4,8 +4,8 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   formatResetDuration,
   validResetAt
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { formatWindowLabel as formatSharedWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
+} from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { formatWindowLabel as formatSharedWindowLabel } from '#shared/agent-usage/rate-limits/rate-limit-window-label'
 
 const WEEK_MINUTES = 60 * 24 * 7
 

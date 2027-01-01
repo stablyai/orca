@@ -10,11 +10,11 @@ export const SCRCPY_CONTROL_MSG_TYPE = {
   UHID_INPUT: 13
 } as const
 
-export type ScrcpyKeyAction = 'down' | 'up'
+type ScrcpyKeyAction = 'down' | 'up'
 export type ScrcpyTouchAction = 'down' | 'up' | 'move'
 
 // POINTER_ID_GENERIC_FINGER (-2 as u64): the server injects it as a touchscreen finger.
-export const SCRCPY_POINTER_ID_GENERIC_FINGER = BigInt.asUintN(64, -2n)
+const SCRCPY_POINTER_ID_GENERIC_FINGER = BigInt.asUintN(64, -2n)
 // The official client caps one inject-text message at this many UTF-8 bytes.
 export const SCRCPY_INJECT_TEXT_MAX_BYTES = 300
 // CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH: the server's 256 KiB message buffer minus the header.

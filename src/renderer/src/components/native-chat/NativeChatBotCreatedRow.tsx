@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { ArrowRightLeft } from 'lucide-react'
-import type { TookOverNotice } from '../../../../shared/native-chat/took-over-notice'
+import type { TookOverNotice } from '#shared/native-chat/took-over-notice'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatDividerRow } from './NativeChatDividerRow'

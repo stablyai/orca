@@ -1,7 +1,7 @@
 // A runtime host's OS, from its own status entry: a paired server's, or a relayed WSL host's.
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'

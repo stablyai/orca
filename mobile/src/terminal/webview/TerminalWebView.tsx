@@ -5,7 +5,7 @@ import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTyp
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { TerminalWebViewHandle, TerminalWebViewProps } from './terminal-webview-contract'
 import { TerminalWebViewEngineErrorOverlay } from './terminal-webview-engine-error-state'
-import { TERMINAL_WEBVIEW_FRAME_STYLES } from './terminal-webview-frame-styles'
+import { terminalFrameStyle } from './terminal-webview-frame-styles'
 import { xtermWebViewSource } from '../document/native-terminal-html'
 import { terminalBundledFontCss } from '../fonts/terminal-bundled-font-css'
 import {
@@ -126,13 +126,14 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
       webViewRef.current?.reload()
     }, [clearEngineError, resetReadiness])
 
+    const frame = terminalFrameStyle(props.terminalTheme)
     return (
-      <View style={[TERMINAL_WEBVIEW_FRAME_STYLES.container, props.style]}>
+      <View style={[frame, props.style]}>
         <WebView
           key={mountKey}
           ref={webViewRef}
           source={source}
-          style={TERMINAL_WEBVIEW_FRAME_STYLES.webview}
+          style={frame}
           originWhitelist={INLINE_WEBVIEW_ORIGIN_WHITELIST}
           onShouldStartLoadWithRequest={allowInlineDocumentNavigation}
           cacheEnabled={false}

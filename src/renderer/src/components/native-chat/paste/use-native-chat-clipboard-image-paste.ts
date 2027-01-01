@@ -32,18 +32,12 @@ import {
 } from './native-chat-clipboard-image-save'
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
 
-type NotesImage = {
-  png: Uint8Array
-  fileName?: string
-  before?: ReturnType<typeof readNativeChatComposerDraft>
-}
-
 // Normal chip removal consumes the following space. An appended notes chip can
 // also have inserted a leading separator. Never undo edits made during the save.
 function notesImageDrop(
   scope: string | undefined,
   id: string | null,
-  before: NotesImage['before'],
+  before: ReturnType<typeof readNativeChatComposerDraft> | undefined,
   drop: () => void
 ): () => void {
   if (!scope || !id || !before || !/\S$/.test(before.text)) {
@@ -168,13 +162,23 @@ export function useNativeChatClipboardImagePaste({
       besideText: boolean,
       ready?: () => void,
       eventImage?: Blob,
-      notes?: NotesImage
+      {
+        png,
+        fileName,
+        before,
+        paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
+      }: {
+        png?: Uint8Array
+        /** The name a drawn image is saved under. */
+        fileName?: string
+        before?: ReturnType<typeof readNativeChatComposerDraft>
+        /** Images of one paste share a capture, so all of them follow a pane that moves meanwhile. */
+        paneDestination?: ReturnType<typeof capturePaneAttachmentDestination>
+      } = {}
     ): Promise<boolean> => {
-      const { png, fileName } = notes ?? {}
-      const drop = notesImageDrop(attachmentScopeKey, pendingId, notes?.before, () =>
+      const drop = notesImageDrop(attachmentScopeKey, pendingId, before, () =>
         dropImagePaste(pendingId)
       )
-      const paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
       const stageLocally =
         acceptsImages &&
         owner.kind === 'runtime-session' &&

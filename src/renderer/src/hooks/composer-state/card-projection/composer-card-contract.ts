@@ -34,22 +34,17 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
   > &
   Pick<
     ComposerGroups['asyncComposerState'],
-    | 'createMultiple'
-    | 'advancedOpen'
-    | 'setupChoiceRevealRequest'
-    | 'creating'
-    | 'setupDecision'
-    | 'createError'
+    'createMultiple' | 'advancedOpen' | 'setupChoiceRevealRequest' | 'creating' | 'createError'
   > &
   Pick<
-    ComposerGroups['derivedComposerState'],
+    ComposerGroups['setupScript'],
     | 'setupConfig'
     | 'requiresExplicitSetupChoice'
     | 'shouldWaitForSetupCheck'
     | 'resolvedSetupDecision'
   > &
   Pick<ComposerGroups, 'detectedAgentIds'> &
-  Pick<ComposerGroups['hostRuntimeEffects'], 'onConnectSelectedRepo'> &
+  Pick<ComposerGroups['sshConnectActions'], 'onConnectSelectedRepo'> &
   Pick<ComposerGroups['issueSourceActions'], 'smartNameSelection'>
 
 export type ComposerCardActionProps = {
@@ -74,6 +69,7 @@ export type ComposerCardActionProps = {
   onSmartJiraIssueSelect: ComposerGroups['issueSourceActions']['handleSmartJiraIssueSelect']
   onOpenJiraSettings: ComposerGroups['composerNavigationActions']['handleOpenJiraSettings']
   smartNameGitHubSourceContext?: ComposerGroups['sourceContextState']['selectedRepoGitHubSourceContext']
+  githubNumberChoice?: ComposerGroups['githubSubmitResolution']['numberChoice']
   smartNameJiraSourceContext?: ComposerGroups['sourceContextState']['smartNameJiraSourceContext']
   onClearSmartNameSelection: ComposerGroups['issueSourceActions']['handleClearSmartNameSelection']
   reuseEligibleBranch?: ComposerGroups['workspaceIdentityState']['reuseEligibleBranch']
@@ -89,13 +85,15 @@ export type ComposerCardActionProps = {
   onBaseBranchChange: ComposerGroups['branchStartPointActions']['handleBaseBranchChange']
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean
-  defaultSetupDecision?: 'run' | 'skip' | null
-  onSetupDecisionChange: ComposerGroups['asyncComposerState']['chooseSetupDecision']
+  setupDecision: ComposerGroups['setupScript']['decision']
+  defaultSetupDecision?: ComposerGroups['setupScript']['defaultDecision']
+  onSetupDecisionChange: ComposerGroups['setupScript']['setDecision']
   setupAgentStartupPolicy: ComposerGroups['setupAgentStartupPolicy']['policy']
   onSetupAgentStartupPolicyChange: ComposerGroups['setupAgentStartupPolicy']['changePolicy']
   canUseSparseCheckout: boolean
   sparsePresets: ComposerGroups['sparseCheckout']['presets']
   sparseSelectedPresetId: ComposerGroups['sparseCheckout']['selectedPresetId']
+  sparseSelectedPresetName: ComposerGroups['sparseCheckout']['selectedPresetName']
   onSparseSelectPreset: ComposerGroups['sparseCheckout']['select']
   sparseControlsEnabled?: boolean
 }

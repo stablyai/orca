@@ -22,7 +22,8 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     ],
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
-    ['dispatch_contexts', ['creator_answer_delivery_id']]
+    ['peer_mail_messages', ['teammate_asker']],
+    ['dispatch_contexts', ['creator_answer_delivery_id', 'handoff_message_id']]
   ] as const) {
     const existing = new Set(
       db
@@ -137,7 +138,7 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
       ON worker_dispatches(dispatch_id, worktree_id);
     CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
       ON worker_terminal_resources(owner_dispatch_id, worktree_id);
-    -- Named by INDEXED BY in listUnreadBotRequests, so they must exist however the file was made.
+    -- Named by INDEXED BY in listUnreadBotRequests and readChatHandoffs, so they must exist however the file was made.
     CREATE INDEX IF NOT EXISTS idx_bot_requests_to_bot
       ON bot_requests(to_bot_id, message_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id

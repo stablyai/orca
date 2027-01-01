@@ -1,4 +1,5 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { ChildWorkFilter } from '../observations/structured-agent-session-open-child-work'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { UsageLimitContinueSendCut } from './structured-agent-session-usage-limit-send'
 import type {
   MigratedUsageLimitCutRead,
@@ -10,6 +11,10 @@ import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structu
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
+
+export type ContinueStartReport = (
+  result: 'turn_started' | 'not_continued' | 'failed_other' | 'start_unconfirmed'
+) => void
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
@@ -26,9 +31,14 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   }) => { kind: 'unchanged' } | { kind: 'wait' } | { kind: 'move'; target: TargetAccount }
   host: Pick<
     HostDeps,
-    'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession' | 'isBotHome'
+    | 'usageLimitAutoContinue'
+    | 'logger'
+    | 'launchAccountHome'
+    | 'ephemeralSession'
+    | 'isBotHome'
+    | 'chatPaused'
   > & {
-    adapter?: Pick<HostDeps['adapter'], 'usageLimitResetRead'>
+    adapter?: Pick<HostDeps['adapter'], 'usageLimitResetRead' | 'usageLimitWork'>
     store: Pick<
       AgentSessionRecordStore,
       | 'listVisibleSessionIds'
@@ -42,18 +52,22 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     >
   }
   serialize: <T>(id: string, run: () => Promise<T>) => Promise<T>
-  /** Whether the chat's live agent ran the turn at `fence` and still has open work. A wake-up owed
-   *  for a settled task does not count: an agent that never runs it would hold the chat until the
-   *  old account resets, while a send to it ends that debt in one turn. */
-  agentHasOpenWork?: (id: string, fence: number) => Promise<boolean>
+  /** Only outstanding task answers hold a quota switch, never historical settlement alone. */
+  agentHasOpenWork?: (id: string, fence: number, quota: boolean) => Promise<boolean>
   send: (
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]
   ) => ReturnType<typeof sendStructuredAgentSessionTurn>
   publish: (id: string) => void
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
-  resumeStoppedGoal?: (id: string, continueId: string) => Promise<void>
-  /** True while the chat is starting or running a turn; when set, caps the chats a sweep restarts. */
-  agentBusy?: (id: string) => boolean
+  resumeStoppedGoal?: (
+    id: string,
+    continueId: string,
+    report?: ContinueStartReport
+  ) => Promise<void>
+  /** True while the chat is starting or running a turn; when set, caps the chats a sweep restarts.
+   *  `filter` says which child work counts. */
+  agentBusy?: (id: string, filter?: ChildWorkFilter) => boolean
+  hasRunningCommands?: (id: string) => boolean
   /** True when the session already owns a live provider child (so continuing spawns no new process). */
   hasLiveAgent?: (id: string) => boolean
   /** True while the chat's WSL distro is stopped or its state unknown: Orca never starts one by itself. */

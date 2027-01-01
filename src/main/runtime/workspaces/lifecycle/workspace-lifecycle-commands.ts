@@ -46,6 +46,8 @@ type RemovalFlag =
   | 'allowUnverifiedPtyStop'
   | 'allowFailedArchiveHook'
   | 'requireMissingCheckout'
+  | 'keepCompanionChanges'
+  | 'keepUncommittedChanges'
 
 export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: string): string {
   return hostSleepKey(hostId, worktreeId)
@@ -263,21 +265,25 @@ export function queueWorkspaceDelete<T>(
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
       replyBeforeCallerStop?: boolean
+      approvedArchiveHash?: string
     },
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
     target: RuntimeWorktreeRemovalTarget,
     removal: Record<RemovalFlag, boolean> &
-      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch'>
+      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch' | 'approvedArchiveHash'>
   ) => Promise<T>
 ): Promise<T> {
   const removal = {
     ...(requested.deleteBranch !== undefined ? { deleteBranch: requested.deleteBranch } : {}),
+    approvedArchiveHash: requested.approvedArchiveHash,
     force: requested.force === true,
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true,
-    requireMissingCheckout: requested.requireMissingCheckout === true
+    requireMissingCheckout: requested.requireMissingCheckout === true,
+    keepCompanionChanges: requested.keepCompanionChanges === true,
+    keepUncommittedChanges: requested.keepUncommittedChanges === true
   }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.

@@ -5,7 +5,7 @@ import {
   RepoLabelsParams,
   RepoIdentityRead,
   RepoWithGitHubAccountExpectation
-} from '../../../../../../shared/rpc-contract/github/github-repo-target-params'
+} from '#shared/rpc-contract/github/github-repo-target-params'
 import {
   IssuesList,
   RateLimit,
@@ -15,7 +15,7 @@ import {
   WorkItemsCount,
   WorkItemsList,
   WorkItemsListBatch
-} from '../../../../../../shared/rpc-contract/github/github-repo-work-item-params'
+} from '#shared/rpc-contract/github/github-repo-work-item-params'
 
 export const GITHUB_REPO_WORK_ITEM_METHODS = [
   defineMethod({
@@ -69,7 +69,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
         params.query,
         params.page,
         params.noCache,
-        { wakeWslDistro: params.wakeWslDistro }
+        { wakeWslDistro: params.wakeWslDistro, skipExhausted: params.skipExhausted }
       )
   }),
   defineMethod({

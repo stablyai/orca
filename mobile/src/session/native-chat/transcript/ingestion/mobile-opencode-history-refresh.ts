@@ -1,6 +1,6 @@
-import type { NativeChatMerger } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
-import type { NativeChatTranscriptPage } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
-import { isRecord } from '../../../../../../src/shared/validation/record'
+import type { NativeChatMerger } from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import type { NativeChatTranscriptPage } from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+import { isRecord } from '#shared/validation/record'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { RPC_REQUEST_MIN_ACK_MS } from '../../../../transport/rpc/rpc-request-budget'
 import { nativeChatSessionPageRead } from '../../agent-session/mobile-native-chat-page-read-operations'
@@ -27,7 +27,8 @@ function isOlderPage(
     typeof value.beforeOffset !== 'number' ||
     !Number.isSafeInteger(value.beforeOffset) ||
     value.beforeOffset < 0 ||
-    value.beforeOffset >= before ||
+    // SQLite returns the requested cursor when the older range is empty.
+    value.beforeOffset > before ||
     !Array.isArray(value.messages) ||
     (value.hasMore && !value.messages.length)
   ) {
@@ -61,6 +62,7 @@ export function createOpenCodeHistoryRefresh(args: {
   sessionId: string
   transcriptPath: string | null
   merger: NativeChatMerger
+  retryPageSize: number
   publish: (page: NativeChatTranscriptPage) => void
 }) {
   const { client, agent, sessionId, transcriptPath, merger } = args
@@ -71,6 +73,7 @@ export function createOpenCodeHistoryRefresh(args: {
   let active: { id: string; controller: AbortController } | undefined
   let boundary: { id: string; beforeOffset: number } | undefined
   let repeat = false
+  let retryAvailable = true
   let deadline = 0
   const cancel = () => {
     clearTimeout(timer)
@@ -78,6 +81,7 @@ export function createOpenCodeHistoryRefresh(args: {
     active = undefined
     boundary = undefined
     repeat = false
+    retryAvailable = true
     deadline = 0
   }
 
@@ -86,11 +90,13 @@ export function createOpenCodeHistoryRefresh(args: {
     const expires = Date.now() + OLDER_PAGE_BUDGET_MS
     const pages: NativeChatTranscriptPage['messages'][] = []
     const seen = new Set<string>()
+    // A range loaded in small pages can exceed SQLite's byte limit in a single read.
+    const pageSize = retryAvailable ? limit : args.retryPageSize
     let hasMore = true
     while (hasMore && seen.size < limit && !signal.aborted) {
       const timeoutMs = expires - Date.now()
       if (timeoutMs < RPC_REQUEST_MIN_ACK_MS) {
-        break
+        return null
       }
       const response = await nativeChatSessionPageRead
         .request(
@@ -98,7 +104,7 @@ export function createOpenCodeHistoryRefresh(args: {
           {
             agent,
             sessionId,
-            limit: limit - seen.size,
+            limit: Math.min(pageSize, limit - seen.size),
             beforeOffset,
             capabilities: { transcriptSourceOrder: 1 },
             ...(transcriptPath ? { transcriptPath } : {})
@@ -108,7 +114,7 @@ export function createOpenCodeHistoryRefresh(args: {
         .catch(() => null)
       const reply = response && nativeChatSessionPageRead.interpret(response)
       if (!reply?.accepted || !isOlderPage(reply.value, beforeOffset, merger, limit, seen)) {
-        break
+        return null
       }
       pages.push(reply.value.messages)
       hasMore = reply.value.hasMore
@@ -145,9 +151,16 @@ export function createOpenCodeHistoryRefresh(args: {
       void read()
       return
     }
-    args.publish({ ...page, messages: [...page.messages, ...merger.list.slice(limit)] })
+    // Only a complete read can prove that older rows disappeared.
+    if (page) {
+      args.publish({ ...page, messages: [...page.messages, ...merger.list.slice(limit)] })
+    }
+    const retry = !page && retryAvailable
+    retryAvailable = !!page
     if (repeat) {
       void read()
+    } else if (retry && !deadline) {
+      timer = setTimeout(() => void read(), MAX_WAIT_MS)
     }
   }
 

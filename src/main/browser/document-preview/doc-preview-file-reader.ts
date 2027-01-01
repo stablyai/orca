@@ -1,3 +1,4 @@
+import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
@@ -44,9 +45,6 @@ const UNSERVABLE_ASSET_PREVIEW_MESSAGE = 'This workspace cannot send this file t
 
 // Reject clamped text rather than rendering a partial document.
 const TRUNCATED_PREVIEW_MESSAGE = 'This document is too large for the server to send in full.'
-
-const RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE =
-  'Secure document previews require a newer Orca on the paired machine. Update it and try again.'
 
 function isTooLargeReadError(error: unknown): boolean {
   return error instanceof Error && error.message === RUNTIME_TOO_LARGE_ERROR
@@ -141,7 +139,7 @@ async function readRuntimeDocPreviewFile(
   params: RuntimeDocPreviewReadParams,
   intent: DocPreviewReadIntent
 ): Promise<PreviewFileBytes> {
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
     'files.readDocPreview',
@@ -152,12 +150,7 @@ async function readRuntimeDocPreviewFile(
     intent
   )
   if (!response.ok) {
-    // Old hosts lack scoped reads; report the required update instead of method_not_found.
-    throw new Error(
-      response.error.code === 'method_not_found'
-        ? RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE
-        : response.error.message
-    )
+    throw new Error(response.error.message)
   }
   const preview = response.result as RuntimeFilePreviewResult
   return {
@@ -224,7 +217,7 @@ export async function readDocPreviewFile(
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
-  const intent = takeDocPreviewReadIntent(grant, relativePath)
+  const intent = takeDocPreviewReadIntent(grant, relativePath, mediaRequest.signal)
   try {
     const runtimeOwner = grant.owner
     const terminalRead =

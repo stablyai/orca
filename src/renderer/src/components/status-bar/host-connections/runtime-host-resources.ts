@@ -8,7 +8,6 @@ import type {
   WorktreeMemory
 } from '../../../../../shared/diagnostics/process-stats-types'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-import { hasErrorCode } from '../../../../../shared/errors/errno-code'
 
 export type RuntimeHostResourceResult =
   | { status: 'sampled'; snapshot: MemorySnapshot }
@@ -16,7 +15,7 @@ export type RuntimeHostResourceResult =
   | { status: 'unreachable' }
   | { status: 'update-required' }
 
-export type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
+type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
 
 /** Null when the reply arrives after the asking view stopped wanting it, so it is never parsed. */
 export async function readRuntimeHostResources(
@@ -31,10 +30,8 @@ export async function readRuntimeHostResources(
     }
     const snapshot = parseRuntimeHostSnapshot(reply)
     return snapshot ? { status: 'sampled', snapshot } : { status: 'update-required' }
-  } catch (error) {
-    return hasErrorCode(error, 'method_not_found')
-      ? { status: 'update-required' }
-      : { status: 'unreachable' }
+  } catch {
+    return { status: 'unreachable' }
   }
 }
 

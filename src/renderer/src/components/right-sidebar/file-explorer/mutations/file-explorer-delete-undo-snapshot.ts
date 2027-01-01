@@ -9,12 +9,12 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { translate } from '@/i18n/i18n'
 import { basename, dirname } from '@/lib/path'
 import { useAppStore } from '@/store/index'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
-import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../../../../../shared/file-listing/file-dir-page'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '#shared/file-listing/file-dir-page'
 import {
   isConfirmedFileNotFoundError,
   isFileTooLargeToReadError
-} from '../../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 
 type DeleteUndoSnapshot = { content: string; mode: number | undefined }
 

@@ -1,4 +1,5 @@
-import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { agentStartCeilingText } from './deliver-worker-dispatch-preamble'
 import { readWorkerStartScreen } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import type { OrchestrationWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
@@ -8,7 +9,7 @@ import {
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
 import { deadlineText } from './worker-start-ready-clock'
-import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
+import { SETUP_WAIT_GATE_MAX_MS } from '#shared/agent-launch/startup/setup-wait-output-gate'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
 /** Leaves the start waiting on its agent in the background and returns the caller's receipt: the
@@ -23,7 +24,7 @@ export async function continueWorkerStartInBackground(
     effects: WorkerEffect[]
     warning?: string
   }
-): Promise<unknown> {
+): Promise<WorkerStartReceipt> {
   const { dispatchId, terminalHandle, blockedReason } = args
   const awaited = awaitWorkerAgentInBackground(args)
   // A structured worker has no screen of its own; the Setup it waits on does.

@@ -1,5 +1,5 @@
-import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { RuntimeCapability } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
+import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { RuntimeRpcCallError } from '../../../rpc/calls/runtime-rpc-result'
 import { runtimeEnvironmentSupportsCapability } from '../../../rpc/compatibility/runtime-capability-proof'
 import { isRuntimeCompatBlockError } from '../../../rpc/compatibility/runtime-protocol-compat'
@@ -33,11 +33,8 @@ export async function runRemoteAgentSessionLaunch<TResult>(args: {
   try {
     return await args.hostAuthority()
   } catch (error) {
-    if (
-      error instanceof RuntimeRpcCallError &&
-      (error.code === 'agent_session_legacy_required' || error.code === 'method_not_found')
-    ) {
-      // Both refusals prove no dispatch: new host rejected old ownership or old host did not recognize the method.
+    if (error instanceof RuntimeRpcCallError && error.code === 'agent_session_legacy_required') {
+      // The host refused before it dispatched anything.
       return await args.legacy({ skipCompatibilityCheck: true })
     }
     throw error

@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { BotChatRow } from '../../../../../shared/bots/chats/bot-chat-row'
-import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
+import { reuseEqualJson } from '#shared/reuse-equal-json'
 
 export type BotMentionChatsRead =
   | { status: 'loading' }
@@ -76,7 +76,7 @@ export function requestBotMentionChats(ref: BotRef, caller: string | null): void
   }
   entry.inFlight = true
   const asked = entry
-  void callBotRpc<{ chats: BotChatRow[] }>(asked.ref, 'bots.chats', {
+  void callBotRpc(asked.ref, 'bots.chats', {
     botId: ref.id,
     ...(caller ? { callerSessionId: caller } : {}),
     all: true

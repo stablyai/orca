@@ -3,10 +3,11 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { resolveQualifiedFolderWorkspaceResult } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 
 type RunCatalog = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'repos'>
 
@@ -16,11 +17,14 @@ const folderIndexes = new WeakMap<
   Map<string, RunCatalog['folderWorkspaces']>
 >()
 
-// Runs can predate an ID change. Keep all collisions for the host and pane checks, even on the same host.
+// Runs can predate an ID change. Keep live collisions for the host and pane checks; activation rejects retired rows.
 function indexWorktrees(buckets: RunCatalog['worktreesByRepo']): Map<string, Worktree[]> {
   const index = new Map<string, Worktree[]>()
   for (const rows of Object.values(buckets)) {
     for (const row of rows) {
+      if (isWorktreeRetiredByRemoval(row)) {
+        continue
+      }
       const ids = row.priorWorktreeIds?.length
         ? new Set([row.id, ...row.priorWorktreeIds])
         : [row.id]

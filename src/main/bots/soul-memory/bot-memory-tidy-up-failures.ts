@@ -10,7 +10,7 @@ import {
 import type { BotTidyUpState } from './bot-memory-tidy-up'
 
 /** Its runs since the owner last turned it on: a streak of failures from before never counts. */
-export function tidyUpRunsSinceOn(state: BotTidyUpState, bot: Pick<Bot, 'tidyUp'>): BotTidyUpState {
+function tidyUpRunsSinceOn(state: BotTidyUpState, bot: Pick<Bot, 'tidyUp'>): BotTidyUpState {
   const since = botTidyUp(bot).since ?? 0
   return { ...state, runs: state.runs.filter((run) => run.startedAt >= since) }
 }

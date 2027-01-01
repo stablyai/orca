@@ -1,7 +1,7 @@
 import type { LocalSymbolImport } from './import-path-resolver'
 
 export const NAMED_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export\s+(?:type\s+)?\{([^};]{0,2048})\}\s*from\s*['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*export(?:\s+type)?\s*\{([^};]{0,2048})\}\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const ALIAS_EXPORT_PATTERN = /^([$\w]+)\s+as\s+([$\w]+)$/
 // Same-length blanking keeps specifier offsets aligned with the cursor.
 const SCRIPT_COMMENT_PATTERN = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g

@@ -1,8 +1,8 @@
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import { translate } from '@/i18n/i18n'
 import type { BotGitHubView } from '@/lib/bot-github-state'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import {
   botGitHubErrorMessage,
@@ -100,7 +100,9 @@ function gitHubStateFace(
             { login: account.login }
           ),
       status: {
-        label: translate('settings.bots.githubStatus.notInstalled', 'Orca not installed'),
+        label: view.github.ipAllowListBlocked
+          ? translate('settings.bots.githubStatus.ipAllowList', 'Blocked by IP allow list')
+          : translate('settings.bots.githubStatus.notInstalled', 'Orca not installed'),
         tone: 'attention'
       },
       ready: false

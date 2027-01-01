@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isCombinedDiffSource } from '#shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import type { OpenFile } from '../types/open-file'
 import { translate } from '@/i18n/i18n'
 
@@ -24,6 +25,16 @@ export function isEditorTabContentType(
 /** Editor tabs with no file behind them: their path is a synthetic id, never a workspace path. */
 export function isVirtualEditorFile(file: Pick<OpenFile, 'mode'>): boolean {
   return file.mode === 'check-details' || file.mode === 'git-graph' || file.mode === 'pull-request'
+}
+
+// Why: combined diffs and Conflict Review store a display title in relativePath and the worktree root in filePath.
+export function editorRelativePathForCopy(
+  file: Pick<OpenFile, 'mode' | 'diffSource' | 'relativePath'>
+): string {
+  return file.mode === 'conflict-review' ||
+    (file.mode === 'diff' && isCombinedDiffSource(file.diffSource))
+    ? '.'
+    : file.relativePath
 }
 
 export function editorTabContentTypeForMode(mode: OpenFile['mode']): EditorTabContentType {

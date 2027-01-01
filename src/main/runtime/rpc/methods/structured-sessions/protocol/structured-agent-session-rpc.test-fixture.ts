@@ -7,7 +7,7 @@ import {
   request
 } from './structured-agent-session-rpc-client.test-fixture'
 import { availableRevealWorkspace } from '../../../../session-tabs/chat/structured-workspace-authority.test-fixture'
-import { EVERY_AGENT_CHAT } from '../../../../../../shared/native-chat/every-agent-chat.test-fixture'
+import { EVERY_AGENT_CHAT } from '#shared/native-chat/every-agent-chat.test-fixture'
 import { vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -22,10 +22,10 @@ import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
-// Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
+// Share one dispatcher harness; repopulate stable hostCalls/chatHostCalls objects per test so imports keep their identities.
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
-export const runtimeCalls: Record<string, ReturnType<typeof vi.fn>> = {}
+export const chatHostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
 
 function reset(record: Record<string, ReturnType<typeof vi.fn>>): void {
   for (const key of Object.keys(record)) {
@@ -147,15 +147,16 @@ export function hostStub(): StructuredAgentSessionHost {
   return hostCalls as unknown as StructuredAgentSessionHost
 }
 
+type RuntimeOverrides = Record<string, unknown> & { parts?: object }
+
 export function dispatcher(
-  runtimeOverrides: Record<string, unknown> = {},
+  runtimeOverrides: RuntimeOverrides = {},
   methods: readonly RpcAnyMethodDeclaration[] = STRUCTURED_AGENT_SESSION_METHODS
 ): RpcDispatcher {
-  reset(runtimeCalls)
-  Object.assign(runtimeCalls, {
+  reset(chatHostCalls)
+  Object.assign(chatHostCalls, {
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
-    openAgentSessionRecordStore: vi.fn(async () => ({})),
     resolveStructuredAgentSessionCreateIntent: vi.fn(async (params) => ({
       envelope: params.envelope,
       location: {
@@ -177,19 +178,30 @@ export function dispatcher(
       runtimeKind: 'native'
     }))
   })
+  const { parts, ...overrides } = runtimeOverrides
   const runtime = {
-    structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
-    getRuntimeId: () => 'runtime-1',
-    pairedDeviceName: () => null,
-    getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
-    // The host reads saved settings privately; follow the client settings each test chose.
-    requireStore: () => ({ getSettings: () => runtime.getClientSettings() }),
-    registerSubscriptionCleanup: vi.fn(),
-    cleanupSubscription: vi.fn(),
-    cleanupSubscriptionsByPrefix: vi.fn(),
-    bots: { list: () => [] },
     parts: {
+      events: {
+        subscriptions: {
+          registerOwned: vi.fn(() => ({ releaseIfCurrent: vi.fn() })),
+          cleanup: vi.fn(),
+          cleanupByPrefix: vi.fn()
+        }
+      },
+      bots: { records: { list: () => [] } },
+      host: {
+        openAgentSessionRecordStore: vi.fn(async () => ({})),
+        getRuntimeId: () => 'runtime-1',
+        pairedDeviceName: () => null,
+        getClientSettings: () => ({ nativeChatProviders: EVERY_AGENT_CHAT }),
+        // The host reads saved settings privately; follow the client settings each test chose.
+        requireStore: () => ({ getSettings: () => runtime.parts.host.getClientSettings() })
+      },
       browser: noClientBrowserPages,
+      chatHost: {
+        structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
+        ...chatHostCalls
+      },
       chats: {
         prepareStructuredAgentSessionRevealWorkspace: vi.fn(availableRevealWorkspace),
         currentLocalStructuredSessionPresentation: vi.fn(() => null),
@@ -209,10 +221,10 @@ export function dispatcher(
           frameSeq: 0
         })
       },
-      tabClose: { closeChatTabs: async () => ({ hostList: true }) }
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+      ...parts
     },
-    ...runtimeCalls,
-    ...runtimeOverrides
+    ...overrides
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this partial runtime supplies the dispatcher methods under test and runtimeOverrides; a missing access fails the test.
   return new RpcDispatcher({ runtime: runtime as unknown as OrcaRuntimeService, methods })
@@ -226,7 +238,7 @@ export async function call(
     RpcContext,
     'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'callerScope' | 'signal'
   >,
-  runtimeOverrides: Record<string, unknown> = {},
+  runtimeOverrides: RuntimeOverrides = {},
   methods?: readonly RpcAnyMethodDeclaration[]
 ): Promise<RpcResponse> {
   const replies = await openStream(method, params, client, runtimeOverrides, methods)
@@ -242,7 +254,7 @@ export async function openStream(
   method: string,
   params: unknown,
   client: Parameters<typeof call>[2],
-  runtimeOverrides: Record<string, unknown> = {},
+  runtimeOverrides: RuntimeOverrides = {},
   methods?: readonly RpcAnyMethodDeclaration[]
 ): Promise<RpcResponse[]> {
   if (method === 'agentSession.subscribeStatus') {

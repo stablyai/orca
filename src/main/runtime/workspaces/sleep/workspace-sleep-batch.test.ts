@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepTarget } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -52,6 +52,9 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
   }
   const runtime: WorkspaceSleepRuntime = {
     parts: {
+      chatHost: {
+        ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
+      },
       catalog: {
         listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
         showManagedWorktree: async (selector) => {
@@ -72,8 +75,7 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
         workspaceLifecycle: lifecycle,
         workspaceSleepPlatform: platform
       }
-    },
-    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
+    }
   }
   const sleeps = new WorkspaceSleepCoordinator(runtime, {
     restoredPanes: { ensureRestoredPaneStarted: async () => null },

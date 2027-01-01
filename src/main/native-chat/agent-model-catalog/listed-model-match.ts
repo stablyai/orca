@@ -1,5 +1,5 @@
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import { listedModelDescribing } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { antigravityListedFamilySelection } from '../../acp/acp-dialects/antigravity-dialect'
 import { CURSOR_ACP_DIALECT } from '../../acp/acp-dialects/cursor-dialect'
 import { DSH_ACP_DIALECT } from '../../acp/acp-dialects/dsh-dialect'

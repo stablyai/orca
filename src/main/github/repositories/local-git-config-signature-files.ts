@@ -10,7 +10,7 @@ import {
 } from '../../git/source-control/input-stamps/stamped-git-config-parser'
 import { getDiscoveredSystemConfigFiles } from '../../git/source-control/input-stamps/discovered-system-git-config'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../../git/source-control/input-stamps/worktree-diff-stamp'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const MAX_RACY_CONFIG_HASH_BYTES = 64 * 1024
 

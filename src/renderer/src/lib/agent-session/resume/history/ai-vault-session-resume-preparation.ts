@@ -1,3 +1,9 @@
+import {
+  findDataAccountRefusal,
+  isDataAccountRefusal,
+  type DataAccountRefusal
+} from '#shared/agent-launch/environment/managed-data-account-resume'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -24,7 +30,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FilesystemPathFlavor } from '../../../../../../shared/file-access/filesystem-path-flavor'
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { readIpcErrorMessage } from '../../../../runtime/errors/ipc-error'
+import { readIpcErrorDetail } from '../../../../runtime/errors/ipc-error'
 import type { AiVaultResumeCommandSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { agentForksThroughChat } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { translate } from '@/i18n/i18n'
@@ -44,10 +50,11 @@ export async function prepareAiVaultSessionForCopy(
   session: AiVaultSession,
   commandOverride?: string | null
 ): Promise<AiVaultSession> {
-  if (session.agent !== 'opencode2' || commandOverride?.trim()) {
+  const host = parseRoutableExecutionHostId(session.executionHostId)
+  const clientCommand = host?.kind !== 'runtime' && commandOverride?.trim()
+  if (session.agent !== 'opencode2' || clientCommand) {
     return prepareAiVaultSessionForResume(session)
   }
-  const host = parseRoutableExecutionHostId(session.executionHostId)
   if (!host || host.kind === 'ssh') {
     return session
   }
@@ -55,7 +62,7 @@ export async function prepareAiVaultSessionForCopy(
   const result = await withTimeout(
     window.api.aiVault
       .prepareSessionResume({
-        agent: session.agent,
+        agent: 'opencode2',
         filePath: session.filePath,
         executionHostId: session.executionHostId,
         hostPairingRevision: session.hostPairingRevision,
@@ -89,32 +96,31 @@ export async function prepareAiVaultTerminalResumeRequest(
       await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
     )
   } catch (error) {
-    if (
-      !args.fork &&
-      parseExecutionHostId(args.executionHostId)?.kind === 'runtime' &&
-      !aiVaultSessionNeedsResumePreparation(args) &&
-      isMissingPairedResumePreparation(error)
-    ) {
-      return { useRealCodexHome: false }
+    const detail = readIpcErrorDetail(error)
+    const refusal = isDataAccountRefusal(detail) ? findDataAccountRefusal(detail) : null
+    if (refusal) {
+      throw new Error(dataAccountRefusalText(refusal))
     }
     throw error
   }
 }
 
-function isMissingPairedResumePreparation(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false
+/** The refusal's own sentence in the app's language; hosts send it in English. */
+function dataAccountRefusalText({ provider, reason }: DataAccountRefusal): string {
+  const agent = TUI_AGENT_DISPLAY_NAMES[provider]
+  if (reason === 'unreadable') {
+    return translate('terminal.accountRefusal.unreadable', "Couldn't read the {{agent}} account", {
+      agent
+    })
   }
-  const desktopPrepareError =
-    error.message.startsWith("Error invoking remote method 'aiVault:prepareSessionResume':") ||
-    error.message.startsWith("Error occurred in handler for 'aiVault:prepareSessionResume':")
-  return (
-    (desktopPrepareError &&
-      readIpcErrorMessage(error) === 'aiVault.prepareSessionResume: method_not_found') ||
-    ('code' in error &&
-      error.code === 'method_not_found' &&
-      error.message === 'Unknown method: aiVault.prepareSessionResume')
+  const removed = translate('terminal.accountRefusal.removed', '{{agent}} account removed', {
+    agent
+  })
+  const detail = translate(
+    'terminal.accountRefusal.removedDetail',
+    "This terminal's conversation was deleted with it."
   )
+  return `${removed}\n${detail}`
 }
 
 /** Prepare Switch to Terminal under the chosen account. CLI-forking agents copy at launch (copied:false); chat-forking agents need a host-created independent copy first (copied:true). */

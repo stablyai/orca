@@ -1,12 +1,7 @@
-import type {
-  GitStatusEntry,
-  GitStatusResult
-} from '../../../../shared/git/status/git-status-types'
-import {
-  capGitStatusEntries,
-  resolveGitStatusLimit
-} from '../../../../shared/git/status/git-status-limit'
-import { gitChangeListArgs, parseGitChangeList } from '../../../../shared/git/diff/git-change-list'
+import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
+import { capGitStatusEntries, resolveGitStatusLimit } from '#shared/git/status/git-status-limit'
+import { gitChangeListArgs, parseGitChangeList } from '#shared/git/diff/git-change-list'
+import { parseNumstat } from '#shared/git/status/git-uncommitted-line-stats'
 
 import {
   type GitRuntimeOptions,
@@ -70,14 +65,61 @@ export async function getSubmoduleStatus(
         ...(rangeReadError === undefined ? {} : { readError: rangeReadError })
       }
     }
-    const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
-    // A range row already compares against disk. The submodule's index is a separate comparison.
-    const entries = [
-      ...rangeEntries,
-      ...workingResult.entries.filter(
-        (entry) => entry.area === 'staged' || !rangePaths.has(entry.path)
-      )
-    ]
+    const rangeIndex = new Map(rangeEntries.map((entry, index) => [entry.path, index]))
+    let entries = [...rangeEntries]
+    const localNetStatus = new Map<string, 'modified' | 'deleted'>()
+    for (const entry of workingResult.entries) {
+      const index = rangeIndex.get(entry.path)
+      const rangeStatus = index === undefined ? undefined : rangeEntries[index].status
+      if (
+        ((rangeStatus === 'modified' && entry.status === 'modified') ||
+          ((rangeStatus === 'modified' || rangeStatus === 'added') &&
+            entry.area === 'unstaged' &&
+            entry.status === 'deleted')) &&
+        entry.conflictStatus !== 'unresolved' &&
+        !entry.submodule
+      ) {
+        localNetStatus.set(entry.path, entry.status)
+      }
+      if (entry.area === 'staged' || index === undefined) {
+        entries.push(entry)
+      } else if (entry.conflictStatus === 'unresolved') {
+        const { oldPath } = rangeEntries[index]
+        entries[index] = oldPath === undefined ? entry : { ...entry, oldPath }
+      }
+    }
+    if (localNetStatus.size > 0) {
+      try {
+        // The committed delta can be undone by a local edit. Numstat omits identical files.
+        const { stdout } = await gitExecFileAsync(
+          [
+            '-c',
+            'diff.autoRefreshIndex=false',
+            'diff',
+            '--numstat',
+            '-z',
+            '--no-renames',
+            fromOid,
+            '--'
+          ],
+          gitOptionsForWorktree(submoduleWorktreePath, options)
+        )
+        const stats = parseNumstat(stdout)
+        entries = entries.flatMap((entry) => {
+          const status = localNetStatus.get(entry.path)
+          if (entry.area !== 'unstaged' || status === undefined) {
+            return [entry]
+          }
+          const net = stats.get(entry.path)
+          return net ? [{ ...entry, ...net, status }] : []
+        })
+      } catch (error) {
+        if (options.signal?.aborted) {
+          throw error
+        }
+        rangeReadError = describeStatusReadError(error)
+      }
+    }
     return {
       ...workingResult,
       ...capGitStatusEntries(entries, limit, workingResult),

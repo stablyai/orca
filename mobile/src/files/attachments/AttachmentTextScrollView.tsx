@@ -3,8 +3,8 @@ import { Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance }
 import type {
   AttachmentTextSource,
   AttachmentTextWindow
-} from '../../../../src/shared/attachment-text/attachment-text-source'
-import { AttachmentTextViewport } from '../../../../src/shared/attachment-text/attachment-text-viewport'
+} from '#shared/attachment-text/attachment-text-source'
+import { AttachmentTextViewport } from '#shared/attachment-text/attachment-text-viewport'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 

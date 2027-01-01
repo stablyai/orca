@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { isKeyboardOrVirtualFocus } from './keyboard-input-modality'
 
-export type OpeningFocusRing = {
+type OpeningFocusRing = {
   focusFeedback: 'default' | 'border'
   onPointerDown: () => void
   onFocus: () => void

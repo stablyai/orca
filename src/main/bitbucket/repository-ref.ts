@@ -1,7 +1,7 @@
-import { foldComparableBitbucketHost } from '../../shared/git/remotes/git-remote-host-alias'
-import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
+import { foldComparableBitbucketHost } from '#shared/git/remotes/git-remote-host-alias'
+import { isLocalFilesystemRemote, parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { localGitRuntimeDistro } from '../git/command-runner/host-routing/local-git-runtime-router'
 import {
   createRemoteRefProbeCache,
@@ -42,9 +42,9 @@ function parseBitbucketRemote(remoteUrl: string): BitbucketRemote | null {
   if (isLocalFilesystemRemote(trimmed)) {
     return null
   }
-  const scp = /^(?:[^@/:\s\\]+@)?([^@:\s/\\]+):(?!\/\/|:)(\S+)$/.exec(trimmed)
+  const scp = parseScpRemoteUrl(trimmed)
   if (scp) {
-    return remoteForHost(scp[1], scp[2], true)
+    return remoteForHost(scp.host, scp.path, true)
   }
   try {
     const url = new URL(trimmed)

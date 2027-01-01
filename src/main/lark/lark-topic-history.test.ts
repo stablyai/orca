@@ -5,12 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_SESSION_ATTACHMENTS_DIR_NAME,
   isCommittedAgentSessionAttachmentPath
-} from '../../shared/agent-session/agent-session-attachments'
-import {
-  connectorAskerPrompt,
-  connectorMessageShownText
-} from '../../shared/connector-asker-prompt'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/agent-session/agent-session-attachments'
+import { connectorAskerPrompt, connectorMessageShownText } from '#shared/connector-asker-prompt'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { larkChatActions } from './lark-actions'
@@ -212,7 +209,18 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     ).toBe('please inspect this')
 
     // larkChatActions --download fetches the admitted screenshot, sniffs PNG, and stages bytes on disk.
-    const actCtx = { bot: bots[0]!, runtime: { larkHost: service }, wakingTarget: null }
+    const actCtx = {
+      bot: bots[0]!,
+      runtime: {
+        parts: {
+          bots: {
+            larkHost: service
+          }
+        }
+      },
+      wakingTarget: null,
+      readIsFor: async () => ({ kind: 'owner' as const })
+    }
     const dlRes = await larkChatActions.act(
       { verb: 'read', ref: rootRef, args: { download: 'img_root_shot' } },
       actCtx

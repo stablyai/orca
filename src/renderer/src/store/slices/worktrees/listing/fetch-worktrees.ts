@@ -1,18 +1,18 @@
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { DirectSshWorktreeFetchOptions, WorktreeFetchOptions } from './worktree-fetch-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import type { HostQualifiedDetectedWorktreeResult } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import type { HostQualifiedDetectedWorktreeResult } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
-import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
 import {

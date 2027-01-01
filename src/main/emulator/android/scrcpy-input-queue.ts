@@ -1,4 +1,4 @@
-import { isUSKeyboardText } from '../../../shared/emulator/emulator-keyboard-frame'
+import { isUSKeyboardText } from '#shared/emulator/emulator-keyboard-frame'
 import { EmulatorError } from '../emulator-errors'
 import { planEmulatorTextInput } from '../emulator-text-input-plan'
 import { sendScrcpyButton } from './scrcpy-control-input'

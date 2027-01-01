@@ -8,6 +8,7 @@ import {
 import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { normalizeSourceControlActionRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import {
@@ -16,6 +17,7 @@ import {
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
 import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
+import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { chatNamingFailure } from '../../../../shared/text-generation/chat-naming-failure-copy'
@@ -46,13 +48,39 @@ type StructuredChatNamingRuntime = {
   retitleOpenTab: RetitleOpenTab
 }
 
+type StructuredChatNamingSettings = Parameters<typeof resolveTextGenerationParams>[0] &
+  AgentLaunchProfileSettings &
+  ReturnType<StructuredChatNamingDeps['getSettings']> &
+  Pick<GlobalSettings, 'antigravityChatNaming'>
+
+function canRegenerateConversationName(
+  record: Parameters<NonNullable<StructuredChatNamingDeps['canGenerate']>>[0],
+  current: StructuredChatNamingSettings
+): boolean {
+  if (record.location.wslDistro !== null) {
+    return false
+  }
+  const recipe = resolveSourceControlActionRecipe({
+    settings: current,
+    actionId: 'conversationName'
+  })
+  if (usesChatAgentForNaming(recipe)) {
+    return !(
+      acpLaunchSpecFor(record.provider)?.custom === true ||
+      !canChatAgentGenerateName(record.provider, current)
+    )
+  }
+  return resolveSourceControlAiForOperation({
+    settings: current,
+    operation: 'conversationName',
+    discoveryHostKey: LOCAL_COMMIT_MESSAGE_HOST_KEY
+  }).ok
+}
+
 export function structuredChatNamingDeps(
   getStore: () => {
     getBots: () => readonly Bot[]
-    getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
-      AgentLaunchProfileSettings &
-      ReturnType<StructuredChatNamingDeps['getSettings']> &
-      Pick<GlobalSettings, 'antigravityChatNaming'>
+    getSettings: () => StructuredChatNamingSettings
   },
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
@@ -84,7 +112,8 @@ export function structuredChatNamingDeps(
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {
-      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
+      const bots = getStore().getBots?.()
+      const bot = bots ? botOfHomeWorkspace(bots, record.location.workspaceId) : null
       return bot
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
@@ -100,6 +129,7 @@ export function structuredChatNamingDeps(
           ))
       )
     },
+    canGenerate: (record) => canRegenerateConversationName(record, getStore().getSettings()),
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
@@ -120,7 +150,12 @@ export function structuredChatNamingDeps(
       })
       const useChatAgent = usesChatAgentForNaming(recipe)
       const log = { scope: 'conversation-name', sessionId: record.sessionId }
-      if (useChatAgent && !canChatAgentGenerateName(record.provider, current)) {
+      // Check against the post-await recipe so mid-resolution settings flips cannot run skipped providers.
+      if (
+        useChatAgent &&
+        (acpLaunchSpecFor(record.provider)?.custom === true ||
+          !canChatAgentGenerateName(record.provider, current))
+      ) {
         return null
       }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
@@ -153,8 +188,10 @@ export function structuredChatNamingDeps(
             return { name }
           }
           return chatNamingFailure('chatNameEmptyAfterSanitization')
-        } catch (error) {
-          logger.warn('Native chat naming failed', { ...log, error })
+        } catch {
+          // An agent exit's message is its stderr, so only this fixed line is logged; the person
+          // sees the fixed native failure copy, without that stderr.
+          logger.warn('Native chat naming failed', { scope: 'conversation-name' })
           return chatNamingFailure(
             record.provider === 'grok'
               ? 'grokFailed'
@@ -222,10 +259,17 @@ export function structuredChatNamingDeps(
       if (result.success) {
         return { name: result.name }
       }
-      logger.warn(result.error, log)
-      return result.canceled
-        ? null
-        : { error: result.error, errorCode: result.errorCode, failureOutput: result.failureOutput }
+      if (result.canceled) {
+        return null
+      }
+      // The error can quote the agent's stderr, so it stays out of the log. The person sees it
+      // only when this is the final, still-current attempt and its output is still retained.
+      logger.warn('Chat name generation returned a failure', { scope: 'conversation-name' })
+      return {
+        error: result.error,
+        errorCode: result.errorCode,
+        failureOutput: result.failureOutput
+      }
     },
     onNamed: (workspaceId, sessionId) => {
       try {

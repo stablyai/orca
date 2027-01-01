@@ -16,7 +16,7 @@ import type {
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
-import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyMainRowStatusMembersScope } from '../terminal/surface/graph-sync-cache-oracle'
 
 export type MainRowStatusMembersContext = {
@@ -127,6 +127,25 @@ function verifyMainRowStatusMembersAgainstFullRecompute(
   verifyMainRowStatusMembersScope(diffs)
 }
 
+/** The workspaces whose members may have changed, or null when a bound tab's workspace is unknown. */
+function findCandidates(
+  changed: readonly ReadonlySet<string>[],
+  boundTabIds: ReadonlySet<string>,
+  tabs: MainRowStatusMembersContext['tabs'],
+  boundWorktrees: ReadonlySet<string> | undefined
+): ReadonlySet<string> | null {
+  const candidates = new Set([...changed, boundWorktrees ?? []].flatMap((ids) => [...ids]))
+  for (const tabId of boundTabIds) {
+    const worktreeId = tabs.get(tabId)?.worktreeId
+    if (worktreeId) {
+      candidates.add(worktreeId)
+    } else if (!boundWorktrees) {
+      return null
+    }
+  }
+  return candidates
+}
+
 /** Tracks which main-owned workspaces' replica status members are current so steady syncs scan only dirty workspaces. */
 export class MainRowStatusMembersCollector {
   private readonly statusMembersFrom = new Map<string, RuntimeMobileSessionTabsSnapshot>()
@@ -149,6 +168,61 @@ export class MainRowStatusMembersCollector {
     }
   }
 
+  private forgetAll(): void {
+    this.statusMembersFrom.clear()
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      this.oracle?.emitted.clear()
+      this.oracle?.tabPtyIds.clear()
+    }
+  }
+
+  private forgetRemoved(snapshots: MobileSessionSnapshotsByWorktree): void {
+    for (const worktreeId of this.statusMembersFrom.keys()) {
+      if (!snapshots.has(worktreeId)) {
+        this.forget(worktreeId)
+      }
+    }
+  }
+
+  /** Forgets the workspaces main no longer owns and returns the ones it owns since the last sync. */
+  private updateOwnership(owned: ReadonlySet<string>): ReadonlySet<string> {
+    const previous = this.lastOwnership ?? new Set<string>()
+    this.lastOwnership = owned
+    if (previous === owned) {
+      return new Set()
+    }
+    for (const worktreeId of previous) {
+      if (!owned.has(worktreeId)) {
+        this.forget(worktreeId)
+      }
+    }
+    return new Set([...owned].filter((worktreeId) => !previous.has(worktreeId)))
+  }
+
+  /** The check starts at the first sync that visits every workspace. */
+  private prepareOracle(
+    snapshots: MobileSessionSnapshotsByWorktree,
+    snapshotsReplaced: boolean,
+    visitsAll: boolean
+  ): void {
+    // Why a positive `if`: after an early return the bundler keeps the check's imports in shipped builds.
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      if (
+        !isMainLayoutCacheOracleEnabled() ||
+        snapshots.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+      ) {
+        this.oracle = null
+        return
+      }
+      const oracle = (this.oracle ??= { emitted: new Map(), tabPtyIds: new Map(), seeded: false })
+      if (snapshotsReplaced) {
+        oracle.emitted.clear()
+        oracle.tabPtyIds.clear()
+      }
+      oracle.seeded ||= visitsAll
+    }
+  }
+
   collect(
     context: MainRowStatusMembersContext,
     members: Map<string, RendererStatusMember>,
@@ -160,102 +234,31 @@ export class MainRowStatusMembersCollector {
   ): void {
     const { owned, snapshots, tabs, leaves, getLeafKey } = context
     const sameSnapshots = this.snapshots === snapshots
-    const wasSeeded = this.seeded
-    const nextCursor = snapshots.changeCursor
     const dirty =
-      wasSeeded && sameSnapshots ? snapshots.changedWorktreesSince(this.heldCursor) : null
+      this.seeded && sameSnapshots ? snapshots.changedWorktreesSince(this.heldCursor) : null
     this.snapshots = snapshots
-    this.heldCursor = nextCursor
+    this.heldCursor = snapshots.changeCursor
     if (!owned || owned.size === 0) {
-      this.statusMembersFrom.clear()
       this.lastOwnership = owned
-      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-        this.oracle?.emitted.clear()
-        this.oracle?.tabPtyIds.clear()
-      }
+      this.forgetAll()
       return
     }
-    const boundTabIds =
-      rawBindings.size > 0
-        ? new Set([...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? []))
-        : null
-    let candidates: Iterable<string> | null = null
-    if (wasSeeded && dirty !== null) {
-      let allBoundWorktreesKnown = true
-      const scoped = new Set<string>()
-      for (const worktreeId of changedMobileWorktrees) {
-        scoped.add(worktreeId)
-      }
-      for (const worktreeId of dirty) {
-        scoped.add(worktreeId)
-      }
-      if (this.lastOwnership !== owned) {
-        for (const worktreeId of owned) {
-          if (!this.lastOwnership?.has(worktreeId)) {
-            scoped.add(worktreeId)
-          }
-        }
-        if (this.lastOwnership) {
-          for (const worktreeId of this.lastOwnership) {
-            if (!owned.has(worktreeId)) {
-              this.forget(worktreeId)
-            }
-          }
-        }
-      }
-      if (boundTabIds) {
-        if (boundWorktrees) {
-          for (const worktreeId of boundWorktrees) {
-            scoped.add(worktreeId)
-          }
-        }
-        for (const tabId of boundTabIds) {
-          const worktreeId = tabs.get(tabId)?.worktreeId
-          if (worktreeId) {
-            scoped.add(worktreeId)
-          } else if (!boundWorktrees) {
-            allBoundWorktreesKnown = false
-            break
-          }
-        }
-      }
-      if (allBoundWorktreesKnown) {
-        candidates = scoped
-      }
-    }
+
+    const newlyOwned = this.updateOwnership(owned)
+    const boundTabIds = new Set(
+      [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
+    )
+    const candidates =
+      dirty &&
+      findCandidates([changedMobileWorktrees, dirty, newlyOwned], boundTabIds, tabs, boundWorktrees)
     this.seeded = true
-    this.lastOwnership = owned
-    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-      if (
-        !isMainLayoutCacheOracleEnabled() ||
-        snapshots.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-      ) {
-        this.oracle = null
-      } else {
-        const oracle = (this.oracle ??= { emitted: new Map(), tabPtyIds: new Map(), seeded: false })
-        if (!sameSnapshots || (!wasSeeded && !oracle.seeded)) {
-          oracle.emitted.clear()
-          oracle.tabPtyIds.clear()
-          oracle.seeded = true
-        } else if (!oracle.seeded && candidates === null) {
-          oracle.seeded = true
-        }
-      }
-    }
+    this.prepareOracle(snapshots, !sameSnapshots, candidates === null)
     if (candidates === null) {
-      for (const worktreeId of this.statusMembersFrom.keys()) {
-        if (!snapshots.has(worktreeId)) {
-          this.forget(worktreeId)
-        }
-      }
+      this.forgetRemoved(snapshots)
     }
-    const worktreesToCheck = candidates ?? snapshots.keys()
-    for (const worktreeId of worktreesToCheck) {
-      if (!owned.has(worktreeId)) {
-        this.forget(worktreeId)
-        continue
-      }
-      const stored = snapshots.get(worktreeId)
+
+    for (const worktreeId of candidates ?? snapshots.keys()) {
+      const stored = owned.has(worktreeId) ? snapshots.get(worktreeId) : undefined
       if (!stored) {
         this.forget(worktreeId)
         continue
@@ -263,8 +266,7 @@ export class MainRowStatusMembersCollector {
       const changed =
         changedMobileWorktrees.has(worktreeId) ||
         this.statusMembersFrom.get(worktreeId) !== stored ||
-        (boundTabIds !== null &&
-          stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId)))
+        stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId))
       if (!changed) {
         continue
       }

@@ -4,4 +4,4 @@ export {
   createDesktopEditorEntityIdResolver,
   serverEditorFileId,
   serverEditorViewFile
-} from '../../../../../shared/workspace-layout/published-layout/server-layout-ids'
+} from '#shared/workspace-layout/published-layout/server-layout-ids'

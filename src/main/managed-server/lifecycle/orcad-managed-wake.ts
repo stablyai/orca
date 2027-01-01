@@ -216,12 +216,36 @@ async function wakeAfterPrior(
       if (!mayLaunch()) {
         return { outcome: 'launch-refused' }
       }
-      const identity = await resolveOrcadSlotIdentity(options, active)
-      onStarting()
-      return { outcome: 'started', readiness: await ensureOrcadSlotServing(options, identity) }
+      return {
+        outcome: 'started',
+        readiness: await startRepairingOnce(options, active, onStarting)
+      }
     },
     (): OrcadManagedWake => ({ outcome: 'fenced' })
   )
+}
+
+/** Still under the fence, so no other desktop starts or changes this server meanwhile. */
+async function startRepairingOnce(
+  options: OrcadSlotOptions,
+  version: string,
+  onStarting: () => void
+): Promise<ServeReadiness> {
+  const start = async (): Promise<ServeReadiness> => {
+    // The launcher itself may be the file a repair replaced, so its hash is read for each start.
+    const identity = await resolveOrcadSlotIdentity(options, version)
+    onStarting()
+    return ensureOrcadSlotServing(options, identity)
+  }
+  try {
+    return await start()
+  } catch (failure) {
+    const { repairAlteredOrcadSlot } = await import('./orcad-altered-slot-repair')
+    if (!(await repairAlteredOrcadSlot(options, version, failure))) {
+      throw failure
+    }
+    return start()
+  }
 }
 
 /** Recover abandoned journals under stale, previous-boot or proven-exited fences; busy runs retain ownership. */

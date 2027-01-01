@@ -1,16 +1,10 @@
 import type { OrchestrationAgentView } from '../agent-view'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-
-export type TaskReceiptResult = RpcResultByMethod['orchestration.taskCreate'] & {
-  dispatchId?: string
-  progressNote?: string
-  progressUpdatedAt?: string
-}
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // The task row echoes the caller's spec back; the id, status, and optional passive note are what it acts on.
 export const TASK_RECEIPT_VIEW: OrchestrationAgentView<
-  TaskReceiptResult,
+  RpcResultByMethod['orchestration.taskUpdate'],
   {
     taskId: string
     status: string
@@ -41,7 +35,10 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<
       deps: task.deps && task.deps !== '[]' ? task.deps : undefined,
       parentId: task.parent_id ?? undefined,
       dispatchId: task.dispatch_id ?? undefined,
-      assignee: task.assignee_handle ?? undefined
+      assignee: task.assignee_handle ?? undefined,
+      lastAttempt: task.failed_attempt_status,
+      lastFailure:
+        task.last_failure == null ? undefined : sliceAtCodeUnitLimit(task.last_failure, 200)
     })),
     runId: r.runId,
     legacyReadOnly: r.legacyReadOnly || undefined

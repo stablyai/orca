@@ -1,9 +1,13 @@
 import { revealAgentPaneUntilShown } from '@/lib/workspace/activation/reveal-agent-pane'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '@/store/index'
 import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type {
+  TerminalPaneRevealTarget,
+  TerminalRevealTarget
+} from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
@@ -27,12 +31,23 @@ function toWindowTarget(target: TerminalPaneRevealTarget): TerminalPaneRevealTar
     : target
 }
 
+async function revealTarget({ tabId, ...target }: TerminalRevealTarget): Promise<boolean> {
+  if (tabId) {
+    return revealAgentPaneUntilShown(toWindowTarget({ ...target, tabId }))
+  }
+  const { worktreeId, executionHostId } = target
+  return (
+    activateAndRevealWorkspace(worktreeId, executionHostId ? { executionHostId } : undefined) !==
+    false
+  )
+}
+
 export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onRevealTerminalPane(async ({ requestId, ...target }) => {
       let revealed = false
       try {
-        revealed = await revealAgentPaneUntilShown(toWindowTarget(target))
+        revealed = await revealTarget(target)
       } catch (error) {
         console.error('Failed to reveal terminal pane:', error)
       } finally {

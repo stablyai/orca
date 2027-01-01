@@ -7,7 +7,7 @@ import type { AntigravityTranscriptSource } from './antigravity-transcript-sourc
 const FAILURE_COOLDOWN_MS = 30_000
 const MAX_CACHED_STAMPS = 512
 
-export type ReconcileCacheEntry = {
+type ReconcileCacheEntry = {
   source?: AntigravityTranscriptSource
   cacheKey: string
   stamp: string

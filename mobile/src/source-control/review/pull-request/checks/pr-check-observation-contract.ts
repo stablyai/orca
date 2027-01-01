@@ -14,7 +14,7 @@ import {
 } from '../../../../transport/connection/runtime-status-probe'
 import { hostConnectionEpoch } from '../../../../query/host-status-query'
 import { readViewBase } from '../../../../query/host-read-client'
-import { GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY } from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
+import { GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 
 type Status = Awaited<ReturnType<ReturnType<typeof captureGitHubInvocation>['status']>>
 type Discovery = {

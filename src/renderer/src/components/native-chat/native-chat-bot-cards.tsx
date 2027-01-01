@@ -1,11 +1,11 @@
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 // The cards a bot's chat draws in place of a status line: offers, import plans, setup cards, requests.
-import type { NativeChatTextBlock } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatBotCardOf,
   type NativeChatMessageBotCard
-} from '../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
+} from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 
 const NativeChatBotBlockCardSurface = lazy(() =>
   import('./NativeChatBotCardSurface').then((module) => ({

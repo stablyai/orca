@@ -1,4 +1,4 @@
-// A stream's live copy of a shared agent's workspace set (`agentWorkspaceSet`) for a workspace
+// A stream's live copy of a shared agent's workspace set (`AgentWorkspaceSet`) for a workspace
 // teammate, re-read as the host's workspaces change, and the order its events and tab changes are
 // judged in.
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
@@ -8,13 +8,13 @@ import {
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { teammateClientEvent } from './teammate-client-events'
 
 type AgentWorkspaceReads = Pick<WorkspaceLookupsPart, 'readAgentWorkspaceSet'>
-type TrackerRuntime = Pick<OrcaRuntimeService, 'onClientEvent'> & {
-  parts: { catalog: AgentWorkspaceReads }
+type TrackerRuntime = {
+  parts: { catalog: AgentWorkspaceReads; events: Pick<RuntimeEvents, 'clientEvents'> }
 }
 
 export const NO_WORKSPACES: AgentWorkspaceSet = {
@@ -92,7 +92,7 @@ export class AgentWorkspaceTracker {
   ) {
     this.reading = this.read()
     // Registered before any stream's own listener, so a stream sees this event's read already pending.
-    this.stopListening = runtime.onClientEvent((event) => {
+    this.stopListening = runtime.parts.events.clientEvents.on((event) => {
       if (movesTheSet(event)) {
         this.reread()
       }

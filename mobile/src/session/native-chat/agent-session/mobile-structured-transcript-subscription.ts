@@ -1,6 +1,7 @@
 import type { AgentSessionSubscribeEvent } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLiveSubscribe } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { askableRead } from '../../../query/askable-reads'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import {
   cachedHostSubscribeCapabilities,
@@ -31,7 +32,10 @@ export function subscribeTranscriptAfterHold(
     if (isEnded()) {
       return { unsubscribe: () => {} }
     }
-    const close = client.subscribe('agentSession.subscribe', params, (raw) => {
+    let close = (): void => {}
+    let answered = (): void => {}
+    const listen = (raw: unknown): void => {
+      answered()
       if (typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'error') {
         // A stream's error frame carries the host's error, refusal and all, under `error`.
         onError('error' in raw && raw.error !== undefined ? raw.error : raw)
@@ -40,8 +44,22 @@ export function subscribeTranscriptAfterHold(
       if (isSubscribeEvent(raw)) {
         onEvent(raw)
       }
-    })
-    return { unsubscribe: close }
+    }
+    // A stream that never says anything counts as a late read, so the waiting chat offers Retry.
+    void askableRead(
+      () =>
+        new Promise<void>((resolve) => {
+          close()
+          answered = resolve
+          close = client.subscribe('agentSession.subscribe', params, listen)
+        })
+    )
+    return {
+      unsubscribe: () => {
+        answered()
+        close()
+      }
+    }
   }
 }
 
@@ -83,7 +101,7 @@ export function startMobileTranscriptHold(
   }
 }
 
-export function releaseHeldAgentSession(
+function releaseHeldAgentSession(
   client: RpcClient,
   held: Promise<unknown> | null,
   sessionId: string,

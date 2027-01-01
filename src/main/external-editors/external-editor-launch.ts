@@ -1,18 +1,22 @@
-import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
-import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
+import {
+  parseWindowsCommandLine,
+  quoteWindowsCmdArgument,
+  validateWindowsCmdArguments
+} from '@orca/process-host/windows-command-line'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   isCursorLauncherExecutable,
   isVsCodeLauncherExecutable
-} from '../../shared/editor/launch/remote-ssh-editor-launcher'
+} from '#shared/editor/launch/remote-ssh-editor-launcher'
 import {
   expandLeadingHome,
   resolveCliCommand
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -26,10 +30,7 @@ import {
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
 import { showWindowsGuiExecutableWindow } from './windows-gui-executable'
 import { waitForEditorStart } from './external-editor-start'
-import {
-  getCmdExePath,
-  getSpawnArgsForWindows
-} from '../../shared/shell/launch/windows-batch-spawn'
+import { getCmdExePath, getSpawnArgsForWindows } from '#shared/shell/launch/windows-batch-spawn'
 
 export const EXTERNAL_EDITOR_CLI_COMMAND = 'code'
 const WINDOWS_CONSOLE_EDITORS = new Set(['nvim', 'vim'])
@@ -54,6 +55,12 @@ export type ExternalEditorShellLaunchSpec = {
 export type ExternalEditorLaunchSpec =
   | ExternalEditorExecutableLaunchSpec
   | ExternalEditorShellLaunchSpec
+
+type EditorTargetOptions = {
+  /** The file's `\\wsl.localhost` form, when the target is its Windows drive path. */
+  wslSharePath?: string
+  targetIsDirectory?: boolean
+}
 
 function escapeWindowsPathForShell(pathValue: string): string {
   return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : quoteWindowsCmdArgument(pathValue)
@@ -107,7 +114,7 @@ function buildExecutableArgs(
   editorCommand: string,
   pathValue: string,
   platform: NodeJS.Platform,
-  wslSharePath?: string
+  targetOptions: EditorTargetOptions
 ): string[] {
   const isCursor = isCursorLauncherExecutable(editorCommand)
   const targetArgs = buildWslRemoteTargetArgs(
@@ -115,10 +122,11 @@ function buildExecutableArgs(
     pathValue,
     platform,
     isCursor,
-    wslSharePath
+    targetOptions
   )
-  // Cursor may reuse the last workbench; a new window preserves this workspace target.
-  return isCursor ? ['--new-window', ...targetArgs] : targetArgs
+  // Reusing the last window can leave a WSL project unopened in VS Code.
+  const isWslFolder = targetOptions.targetIsDirectory && targetArgs[0] === '--remote'
+  return isCursor || isWslFolder ? ['--new-window', ...targetArgs] : targetArgs
 }
 
 function buildWslRemoteTargetArgs(
@@ -126,14 +134,28 @@ function buildWslRemoteTargetArgs(
   pathValue: string,
   platform: NodeJS.Platform,
   isCursor: boolean,
-  wslSharePath = pathValue
+  { wslSharePath = pathValue, targetIsDirectory }: EditorTargetOptions
 ): string[] {
   if (platform !== 'win32' || !(isCursor || isVsCodeLauncherExecutable(editorCommand))) {
     return [pathValue]
   }
   const wslPath = parseWslUncPath(wslSharePath)
   // Both editors interpret WSL UNC paths as local Windows folders without --remote.
-  return wslPath ? ['--remote', `wsl+${wslPath.distro}`, wslPath.linuxPath] : [pathValue]
+  if (!wslPath) {
+    return [pathValue]
+  }
+  const { distro, linuxPath } = wslPath
+  const remoteArgs = ['--remote', `wsl+${distro}`]
+  // Editors never stat a remote path: a dot in its name means file, anything else means folder.
+  const looksLikeFile = posix.basename(linuxPath).includes('.')
+  if (targetIsDirectory === true && looksLikeFile && !linuxPath.endsWith('/')) {
+    return [...remoteArgs, `${linuxPath}/`]
+  }
+  // --goto rejects or misreads a path containing a colon.
+  if (targetIsDirectory === false && !looksLikeFile && !linuxPath.includes(':')) {
+    return [...remoteArgs, '--goto', linuxPath]
+  }
+  return [...remoteArgs, linuxPath]
 }
 
 function isCompoundShellCommand(command: string): boolean {
@@ -184,13 +206,13 @@ function buildExecutableLaunchSpec(
   editorCommand: string,
   pathValue: string,
   platform: NodeJS.Platform,
-  wslSharePath?: string
+  targetOptions: EditorTargetOptions
 ): ExternalEditorExecutableLaunchSpec {
   const spec: ExternalEditorExecutableLaunchSpec = {
     kind: 'executable',
     hideWindowsConsole: !shouldShowWindowsConsole(editorCommand, platform),
     spawnCmd: editorCommand,
-    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform, wslSharePath)
+    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform, targetOptions)
   }
   if (spec.hideWindowsConsole && isJetBrainsConsoleShim(editorCommand, platform)) {
     spec.detachedGui = true
@@ -205,12 +227,61 @@ function exposeLeadingHomeToShell(command: string, platform: NodeJS.Platform): s
     : command.replace(/^(["'])~\//, '~/$1')
 }
 
+const EDITOR_STANDALONE_FLAG =
+  /^(?:-[nrw]+|--(?:new-window|reuse-window|wait|verbose|(?:disable|skip|no)-(?!extension$)[\w-]+))$/
+// These change how the target is read, or (--transient) drop the installed WSL extension.
+const EDITOR_LOCAL_TARGET_FLAG = /^--(?:add|diff|goto|merge|remote|remove|transient)(?:=|$)/
+
+function canAppendWslRemote(command: string): boolean {
+  // cmd counts double quotes for shell operators, but the editor receives parsed arguments.
+  if (
+    /[\r\n]/.test(command) ||
+    command.split('"').some((part, index) => index % 2 === 0 && /[&|;<>]/.test(part))
+  ) {
+    return false
+  }
+  const args = parseWindowsCommandLine(command).slice(1)
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if (EDITOR_STANDALONE_FLAG.test(arg)) {
+      continue
+    }
+    if (!/^--[^-]/.test(arg) || EDITOR_LOCAL_TARGET_FLAG.test(arg)) {
+      return false
+    }
+    if (!arg.includes('=')) {
+      // Any other flag needs its own value, or it would take the target as its value.
+      index += 1
+      if (index === args.length || args[index].startsWith('-')) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
 function buildShellLaunchSpec(
   command: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  targetOptions: EditorTargetOptions
 ): ExternalEditorLaunchSpec {
-  const shellCommand = `${exposeLeadingHomeToShell(command, platform)} ${escapePathForShell(pathValue, platform)}`
+  let targetArgs = [pathValue]
+  if (platform === 'win32' && canAppendWslRemote(command)) {
+    const launcher = getLauncherBaseName(command, { shellCommand: true })
+    targetArgs = buildWslRemoteTargetArgs(
+      launcher,
+      pathValue,
+      platform,
+      isCursorLauncherExecutable(launcher),
+      targetOptions
+    )
+  }
+  if (platform === 'win32') {
+    validateWindowsCmdArguments(targetArgs)
+  }
+  const target = targetArgs.map((arg) => escapePathForShell(arg, platform)).join(' ')
+  const shellCommand = `${exposeLeadingHomeToShell(command, platform)} ${target}`
   if (platform === 'win32') {
     // Do not wrap shell commands in start: it consumes quoted titles and can leave cmd /K running.
     return {
@@ -237,9 +308,7 @@ export function resolveExternalEditorLaunchSpec(
     platform?: NodeJS.Platform
     fileExists?: (path: string) => boolean
     homePath?: string
-    /** The file's `\\wsl.localhost` form, when `pathValue` is its Windows drive path. */
-    wslSharePath?: string
-  } = {}
+  } & EditorTargetOptions = {}
 ): ExternalEditorLaunchSpec {
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
@@ -257,19 +326,19 @@ export function resolveExternalEditorLaunchSpec(
       preferJetBrainsGuiExecutable(directExecutable, platform, fileExists),
       pathValue,
       platform,
-      options.wslSharePath
+      options
     )
   }
 
   if (isCompoundShellCommand(trimmed)) {
-    return buildShellLaunchSpec(trimmed, pathValue, platform)
+    return buildShellLaunchSpec(trimmed, pathValue, platform, options)
   }
 
   return buildExecutableLaunchSpec(
     resolveSimpleEditorCommand(trimmed, platform, fileExists, options.homePath),
     pathValue,
     platform,
-    options.wslSharePath
+    options
   )
 }
 

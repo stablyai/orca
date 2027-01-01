@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -33,7 +33,7 @@ describe('importPairedServerItem', () => {
     db = new OrchestrationDb(join(dir, 'computer.db'))
     const runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue("Alice's Mac")
-    vi.spyOn(runtime.bots, 'list').mockReturnValue([])
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
     const callServer = vi
       .spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer')
       .mockResolvedValue({
