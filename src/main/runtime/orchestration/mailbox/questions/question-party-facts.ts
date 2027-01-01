@@ -22,6 +22,8 @@ export type QuestionPartyReads = {
   /** The chat a structured delivery pass would send this mailbox's mail to now, if it can take it. */
   chatReceiving(mailbox: string): string | null
   chatHandingOver(mailbox: string): boolean
+  /** The chat takes no mail until a person continues it. */
+  mailNeedsPerson?(sessionId: string): Promise<boolean>
   /** A live terminal agent: its pty, panes, whether typed input would answer a prompt, whether a
    *  person is being asked (its hook says so before the prompt is painted), whether delivery would
    *  type into it now (an agent that exited to its shell would not), its hook phase, and
@@ -96,9 +98,10 @@ export async function readQuestionPartyFacts(
       if (turn === 'awaits-person') {
         awaitingPerson.set(party, all)
       }
+      const needsPerson = turn === null && (await reads.mailNeedsPerson?.(live))
       mailboxes.set(
         party,
-        [...all].filter((mailbox) => reads.chatReceiving(mailbox) === live)
+        needsPerson ? [] : [...all].filter((mailbox) => reads.chatReceiving(mailbox) === live)
       )
     } else if (party.startsWith('terminal:')) {
       const handle = party.slice('terminal:'.length)

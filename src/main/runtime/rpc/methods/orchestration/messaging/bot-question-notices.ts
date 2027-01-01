@@ -13,8 +13,7 @@ import {
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
 import { botTurnFailuresReported } from '../../../../../bots/requests/bot-turn-failure-reports'
-import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { limitedChatContinues } from '../../../../../bots/chats/limited-chat-continues'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -50,14 +49,6 @@ type NoticeWords = {
   goesOn?: boolean
 }
 
-/** Only the plan as it stands now counts: whatever ends it has the question decided again. */
-async function continuesByItself(runtime: OrcaRuntimeService, sessionId: string): Promise<boolean> {
-  const limits = getStructuredAgentSessionHost()?.usageLimitContinue
-  const wait = await limits?.readCleanupUsageLimitWait(sessionId).catch(() => null)
-  // A paused bot's chat rests until someone resumes it.
-  return wait === 'waiting' && !botOfSession(runtime.parts.bots.records, sessionId)?.paused
-}
-
 async function noticeWords(
   runtime: OrcaRuntimeService,
   taker: string,
@@ -73,7 +64,7 @@ async function noticeWords(
   const live = liveLineageSession(taker.slice('session:'.length))
   // A chat reads as failed before its report knows why, and whether it moves to another account.
   await botTurnFailuresReported(live)
-  if (await continuesByItself(runtime, live)) {
+  if (await limitedChatContinues(runtime, live)) {
     return { why: 'failed', goesOn: true }
   }
   // A read that fails words the notice generically and never holds it.

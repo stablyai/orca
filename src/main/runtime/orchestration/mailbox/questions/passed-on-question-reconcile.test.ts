@@ -13,6 +13,7 @@ import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-a
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionPartyReads } from './question-party-facts'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
+import { botMailNeedsPerson } from '../../../../bots/chats/limited-chat-continues'
 import { trackBotTurnFailure } from '../../../../bots/requests/bot-turn-failure-reports'
 import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
 import {
@@ -127,7 +128,8 @@ class Harness {
   startReconciler(): void {
     const reads: QuestionPartyReads = {
       liveSession: (root) => root,
-      chatRunning: async (sessionId) => this.running.has(sessionId),
+      chatRunning: async (sessionId) =>
+        this.running.has(sessionId) || (this.failed.has(sessionId) ? null : false),
       chatReceiving: (mailbox) => {
         const sessionId = mailbox.startsWith('orca_session_id:')
           ? mailbox.slice('orca_session_id:'.length)
@@ -137,6 +139,7 @@ class Harness {
         return sessionId && this.receiving.has(sessionId) ? sessionId : null
       },
       chatHandingOver: () => false,
+      mailNeedsPerson: (sessionId) => botMailNeedsPerson(this.runtime(), sessionId),
       terminal: () => null,
       terminalHandingOver: () => false,
       botDeleted: (botId) => this.deletedBots.has(botId)
@@ -536,6 +539,7 @@ function limitedHome(continuesAt: () => number | undefined, planRead: () => void
       }
     },
     readUsageLimitContinue: async () => undefined,
+    conversation: async () => ({ journal: { queuedMessages: { failureHolds: async () => true } } }),
     journalReads: async () => ({
       turnAttribution: async () => ({ messages: [] }),
       turnContinuation: async () => null,
@@ -576,6 +580,8 @@ it.each(['cancelled', 'cancelled while the plan is read', 'paused', 'no plan'])(
 
       if (story === 'cancelled' || story === 'paused') {
         expect([outcome(), told()]).toEqual([null, []])
+        // Later mail queues behind the limit, and would wait for a person once the plan ends.
+        harness.askQuestion('Queued meanwhile')
         harness.restart()
         await harness.quiesce()
         expect([outcome(), told()]).toEqual([null, []])

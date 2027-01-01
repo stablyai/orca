@@ -1,3 +1,4 @@
+import { botMailNeedsPerson } from '../../../bots/chats/limited-chat-continues'
 import { watchBotHandoffLimits } from './bot-handoff-limits'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailTakerKey, sessionMailTaker } from '../../orchestration/db/messages/mail-taker'
@@ -78,6 +79,7 @@ export class AgentQuestionChecks {
       liveSession: liveLineageSession,
       chatReceiving: (mailbox) => chatMail.receiving(mailbox),
       chatHandingOver: (mailbox) => chatMail.handingOver(mailbox),
+      mailNeedsPerson: (sessionId) => botMailNeedsPerson(host.service, sessionId),
       terminal: (handle) => {
         const terminal = mail().mailboxTerminals.forHandle(handle)
         if (!terminal) {
