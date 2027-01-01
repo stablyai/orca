@@ -31,6 +31,7 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+import { useThemeWallpaperHint } from './theme-wallpaper-hint-toast'
 
 export function useDocumentAppearance(): void {
   const {
@@ -123,6 +124,15 @@ export function useDocumentAppearance(): void {
       applyThemeBackground(paintsBackground ? themeBackground : null, surfaceOpacity)
     }
   }, [pluginThemesLoaded, paintsBackground, surfaceOpacity, themeBackground])
+
+  // Why here: applying a wallpaper theme while its image stays hidden gets one hint, right at apply.
+  useThemeWallpaperHint({
+    loaded: pluginThemesLoaded,
+    themeId: pluginTheme?.id ?? null,
+    hasWallpaper: themeBackground !== undefined,
+    backgroundOpacity: surfaceOpacity,
+    reduceEffects
+  })
 
   const reduceMotion = usePrefersReducedMotion()
   const video =
