@@ -177,8 +177,8 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     onWorkError,
     readAnswers
   )
-  const syncWork = (id: string) => {
-    backgroundWork.sync(id)
+  const syncWork = (id: string, sessionEnded = false) => {
+    backgroundWork.sync(id, sessionEnded)
     args.onChildWorkChanged?.(id)
   }
   const feed = new StructuredAgentSessionStatusFeed({
@@ -205,9 +205,9 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     namingActiveSessionIds: () => args.deps().conversationNaming?.activeSessionIds() ?? [],
     namingFailure: (sessionId) => args.deps().conversationNaming?.failure(sessionId),
     ...(args.onAgentStarted ? { onAgentStarted: args.onAgentStarted } : {}),
-    onChildWorkChanged: (sessionId, producer) => {
+    onChildWorkChanged: (sessionId, producer, sessionEnded) => {
       subagentRows.changed(sessionId, producer)
-      syncWork(sessionId)
+      syncWork(sessionId, sessionEnded)
     },
     drainChildWork: (sessionId) => subagentRows.drain(sessionId),
     // Forget removes the subject's children, which can withdraw a reader's exact command.

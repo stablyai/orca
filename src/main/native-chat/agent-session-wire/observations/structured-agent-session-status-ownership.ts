@@ -247,7 +247,8 @@ export class StructuredAgentSessionStatusOwnership {
       return false
     }
     try {
-      deps.onChildWorkChanged?.(sessionId, producer)
+      const sessionEnded = evidence.some((edge) => edge.type === 'session-ended')
+      deps.onChildWorkChanged?.(sessionId, producer, sessionEnded)
     } catch (error) {
       deps.logger.warn('child work observer failed', {
         scope: 'child-work-observer',

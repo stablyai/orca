@@ -33,7 +33,8 @@ const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = {
 export function summarizeLiveBackgroundWork(
   records: readonly AgentChildWorkRecord[] | undefined,
   firstSeen?: FirstSeen,
-  answers?: BackgroundTaskAnswers
+  answers?: BackgroundTaskAnswers,
+  openCodeResultAfterRevision?: number
 ): LiveBackgroundWorkSummary {
   let count = 0
   let openCodeLiveSince: number | undefined
@@ -57,7 +58,11 @@ export function summarizeLiveBackgroundWork(
     if (r.kind === 'agent' && isOpenCodeAgent(r.provider)) {
       if (live) {
         openCodeLiveSince = Math.max(openCodeLiveSince ?? 0, r.firstObservedAt)
-      } else if (r.outcome === 'succeeded' && r.settledAt !== undefined) {
+      } else if (
+        r.outcome === 'succeeded' &&
+        r.settledAt !== undefined &&
+        (openCodeResultAfterRevision === undefined || r.revision > openCodeResultAfterRevision)
+      ) {
         openCodeResultAt = Math.max(openCodeResultAt ?? 0, r.settledAt)
       }
       continue
@@ -156,6 +161,7 @@ export type BackgroundTaskAnswers = {
 export class LiveBackgroundWorkSignal {
   private readonly state = new Map<string, LiveBackgroundWorkSummary>()
   private readonly firstSeen = new Map<string, FirstSeen>()
+  private readonly endedRevisions = new Map<string, number>()
   private readonly listeners = new Set<{ id?: string; fn: LiveBackgroundWorkListener }>()
 
   constructor(
@@ -169,7 +175,8 @@ export class LiveBackgroundWorkSignal {
     summarizeLiveBackgroundWork(
       this.readRecords(id),
       this.firstSeen.get(id),
-      this.taskAnswers?.(id)
+      this.taskAnswers?.(id),
+      this.endedRevisions.get(id)
     )
 
   subscribe = (fn: LiveBackgroundWorkListener, id?: string): (() => void) => {
@@ -196,10 +203,21 @@ export class LiveBackgroundWorkSignal {
     return placed
   }
 
-  sync = (id: string): void => {
+  sync = (id: string, sessionEnded = false): void => {
     const records = this.readRecords(id) ?? []
+    if (records.length === 0) {
+      this.endedRevisions.delete(id)
+    } else if (sessionEnded) {
+      const maxRevision = records.reduce((max, record) => Math.max(max, record.revision), 0)
+      this.endedRevisions.set(id, Math.max(this.endedRevisions.get(id) ?? 0, maxRevision))
+    }
     const answers = this.taskAnswers?.(id)
-    const next = summarizeLiveBackgroundWork(records, this.place(id, records), answers)
+    const next = summarizeLiveBackgroundWork(
+      records,
+      this.place(id, records),
+      answers,
+      this.endedRevisions.get(id)
+    )
     const prev = this.state.get(id) ?? EMPTY_LIVE_BACKGROUND_WORK
     if (
       next.count === 0 &&

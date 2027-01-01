@@ -668,34 +668,39 @@ async function setupChatLeavingRunning(
   return { ...chat, publish, end }
 }
 
-it('holds an ask across the gap between an OpenCode subagent finishing and its parent waking', async () => {
-  const { told, publish, end, decided, rig } = await setupChatLeavingRunning(
-    'Check the docs',
-    'agent',
-    'opencode2'
-  )
-  expect(told()).toBeNull()
-  const finishedAt = Math.max(HOST_TEST_NOW + 1, end.observedAt)
-  publish({ ...end, observedAt: finishedAt })
-  await rig.host.collaboratorsForTests().clientDelivery.drainChildWork(DOCS_CHAT)
-  await decided()
-  expect(told()).toBeNull()
-
-  await rig.journal().appendItem(
-    { provider: 'legacy', agent: 'opencode2', sessionId: DOCS_CHAT, recordId: 'wake' },
-    {
-      kind: 'turn',
-      turnId: 'wake',
-      startedAt: finishedAt + 1,
-      completedAt: finishedAt + 2,
-      state: 'completed',
-      outcome: 'success'
-    },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await decided()
-  await vi.waitFor(() => expect(told()).toBe('unanswered'))
-})
+it.each(['wake turn without answering', 'session end', '10 minutes without waking'] as const)(
+  'holds an ask after an OpenCode subagent finishes, until %s',
+  async (until) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    vi.setSystemTime(HOST_TEST_NOW)
+    const chat = await setupChatLeavingRunning('Check the docs', 'agent', 'opencode2')
+    const { told, publish, end, decided, rig } = chat
+    expect(told()).toBeNull()
+    const finishedAt = Math.max(HOST_TEST_NOW + 1, end.observedAt, Date.now())
+    const flush = () =>
+      rig.host.collaboratorsForTests().clientDelivery.drainChildWork(DOCS_CHAT).then(decided)
+    publish({ ...end, observedAt: finishedAt })
+    await flush()
+    expect(told()).toBeNull()
+    if (until === 'session end') {
+      publish({ type: 'session-ended', observedAt: finishedAt + 1 })
+      await flush()
+    } else if (until.startsWith('10 minutes')) {
+      vi.advanceTimersByTime(10 * 60_000)
+    } else {
+      const turn = { kind: 'turn', turnId: 'wake', state: 'completed', outcome: 'success' } as const
+      await rig
+        .journal()
+        .appendItem(
+          { provider: 'legacy', agent: 'opencode2', sessionId: DOCS_CHAT, recordId: 'wake' },
+          { ...turn, startedAt: finishedAt + 1, completedAt: finishedAt + 2 },
+          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+      await decided()
+    }
+    await vi.waitFor(() => expect(told()).toBe('unanswered'))
+  }
+)
 
 it("holds an ask for a check its chat coordinator left running, until the coordinator's reaction to it answers nothing", async () => {
   const { rig, told, decided, end } = await setupChatLeavingRunning('npm test')

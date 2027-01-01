@@ -47,7 +47,10 @@ export function installQuestionReconciler(
   const workLimits = new Map<string, ReturnType<typeof setTimeout>>()
   /** Background work the chat's finished turn left running wakes it again, so it may still answer. */
   const awaitsOwnWork = (sessionId: string, turnEndedAt: number | undefined): boolean => {
-    const work = getStructuredAgentSessionHost()?.reads.readBackgroundWork(sessionId)
+    const host = getStructuredAgentSessionHost()
+    const work = host?.reads.agentRunning(sessionId)
+      ? host.reads.readBackgroundWork(sessionId)
+      : undefined
     const waitMs = work ? backgroundAnswerWaitMs(work, Date.now(), turnEndedAt) : 0
     clearTimeout(workLimits.get(sessionId))
     workLimits.delete(sessionId)

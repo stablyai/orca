@@ -79,7 +79,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
   /** Republish changed child records; producer identifies their write path. */
   onChildWorkChanged?: (
     sessionId: string,
-    producer?: StructuredAgentSessionChildWorkProducer
+    producer?: StructuredAgentSessionChildWorkProducer,
+    sessionEnded?: boolean
   ) => void
   drainChildWork?: (sessionId?: string) => Promise<void>
   /** After a subject's children were forgotten (synchronously, cascade included). */
