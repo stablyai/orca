@@ -711,10 +711,12 @@
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 /* The last line stands on the code's bottom edge with its letters, not with its line box. */
-.mobile-page-root .mp-pairing-actions > .mp-quiet-action:last-child {
+.mobile-page-root .mp-pairing-actions > button:last-child {
   margin-bottom: -5px;
 }
 
@@ -770,6 +772,12 @@
   font-size: 15px;
   font-weight: 450;
   line-height: 1.55;
+}
+
+/* In the two steps, the same text style as the step line. */
+.mobile-page-root .mp-flow-screen .mp-lead-sm {
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .mobile-page-root .mp-tab-toggle {

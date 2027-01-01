@@ -15431,7 +15431,6 @@
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Telefon mobil veri veya herhangi bir Wi-Fi üzerinde olabilir. Yalnızca Relay için oturum açma gerekir.",
           "signedInDescription": "Telefon mobil veri veya herhangi bir Wi-Fi üzerinde olabilir.",
-          "descriptionWithBeta": "{{reach}} Orca Relay beta aşamasındadır.",
           "relayUnavailable": "Orca Relay bu sürümde kullanılamıyor. LAN kullanın.",
           "signIn": "Relay için oturum aç",
           "signInAgain": "Tekrar oturum aç",
@@ -15473,9 +15472,6 @@
           "howToUseDescription": "Linear becerisi yüklü, bağlantılı bir worktree için istem kopyalamak üzere tıklayın.",
           "manageConnectionHint": "Bağlı Linear çalışma alanlarını ve API anahtarlarını şurada inceleyin:",
           "manageConnectionLink": "Entegrasyonlar"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay beta aşamasındadır."
         },
         "EditorFontFamilySetting": {
           "description": "Düzenleyiciler, fark görünümleri ve Markdown kodu için geçerlidir. Terminal yazı tipini kullanmak için boş bırakın.",
@@ -19378,6 +19374,7 @@
           "65b3f2e8bc": "Oluşturuluyor…",
           "27735e5f4e": "Eşleştirme QR",
           "010dddcf27": "Eşleştirme kodunu kopyala",
+          "pasteOnPhone": "Orca Mobile’da “Kodu yapıştır” seçeneğine dokunun.",
           "85067b9e06": "Ağ arabirimlerini yenile",
           "dfd2aa9d5d": "Ağ",
           "3960f5c339": "Adım 2/2",

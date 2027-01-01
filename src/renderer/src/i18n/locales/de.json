@@ -15428,7 +15428,6 @@
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Das Smartphone kann Mobilfunk oder ein beliebiges WLAN nutzen. Eine Anmeldung ist nur für Relay erforderlich.",
           "signedInDescription": "Das Smartphone kann Mobilfunk oder ein beliebiges WLAN nutzen.",
-          "descriptionWithBeta": "{{reach}} Orca Relay befindet sich in der Betaphase.",
           "relayUnavailable": "Orca Relay ist in diesem Build nicht verfügbar. LAN verwenden.",
           "signIn": "Für Relay anmelden",
           "signInAgain": "Erneut anmelden",
@@ -15470,9 +15469,6 @@
           "howToUseDescription": "Klicken, um einen Prompt für einen verknüpften Worktree mit installiertem Linear-Skill zu kopieren.",
           "manageConnectionHint": "Verbundene Linear-Arbeitsbereiche und API-Schlüssel prüfen unter",
           "manageConnectionLink": "Integrationen"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay befindet sich in der Betaphase."
         },
         "EditorFontFamilySetting": {
           "description": "Gilt für Editoren, Diffs und Markdown-Code. Leer lassen, um die Terminalschrift zu verwenden.",
@@ -19378,6 +19374,7 @@
           "65b3f2e8bc": "Wird generiert…",
           "27735e5f4e": "QR-Code zum Koppeln",
           "010dddcf27": "Kopplungscode kopieren",
+          "pasteOnPhone": "In Orca Mobile auf „Code einfügen“ tippen.",
           "85067b9e06": "Netzwerkschnittstellen aktualisieren",
           "dfd2aa9d5d": "Netzwerk",
           "3960f5c339": "Schritt 2 von 2",

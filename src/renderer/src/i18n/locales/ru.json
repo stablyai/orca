@@ -15972,7 +15972,6 @@
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Телефон может использовать мобильную сеть или любой Wi‑Fi. Вход нужен только для Relay.",
           "signedInDescription": "Телефон может использовать мобильную сеть или любой Wi‑Fi.",
-          "descriptionWithBeta": "{{reach}} Orca Relay находится в бета-тестировании.",
           "relayUnavailable": "Orca Relay недоступен в этой сборке. Используйте локальную сеть.",
           "signIn": "Войти для Relay",
           "signInAgain": "Войти снова",
@@ -16014,9 +16013,6 @@
           "howToUseDescription": "Нажмите, чтобы скопировать запрос для связанного рабочего дерева с установленным навыком Linear.",
           "manageConnectionHint": "Просмотрите подключённые рабочие пространства Linear и API-ключи в",
           "manageConnectionLink": "Интеграции"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay находится в бета-тестировании."
         },
         "EditorFontFamilySetting": {
           "description": "Применяется к редакторам, сравнению изменений и коду Markdown. Оставьте пустым для использования шрифта терминала.",
@@ -20052,6 +20048,7 @@
           "65b3f2e8bc": "Создание…",
           "27735e5f4e": "QR-код сопряжения",
           "010dddcf27": "Копировать код сопряжения",
+          "pasteOnPhone": "В Orca Mobile нажмите «Вставить код».",
           "85067b9e06": "Обновить сетевые интерфейсы",
           "dfd2aa9d5d": "Сеть",
           "3960f5c339": "Шаг 2 из 2",

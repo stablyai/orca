@@ -14106,7 +14106,6 @@
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "スマートフォンはモバイル回線または任意の Wi‑Fi から接続できます。サインインが必要なのは Relay のみです。",
           "signedInDescription": "スマートフォンはモバイル回線または任意の Wi‑Fi から接続できます。",
-          "descriptionWithBeta": "{{reach}}Orca Relay はベータ版です。",
           "relayUnavailable": "このビルドでは Orca Relay を利用できません。LAN をご利用ください。",
           "signInAgain": "再度サインイン",
           "localTitle": "LAN",
@@ -14146,9 +14145,6 @@
           "howToUseDescription": "クリックすると、Linear スキルをインストール済みのリンク済みワークツリー向けのプロンプトをコピーします。",
           "manageConnectionHint": "接続済みの Linear ワークスペースと API キーは次の場所で確認できます：",
           "manageConnectionLink": "連携"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay はベータ版です。"
         },
         "EditorFontFamilySetting": {
           "description": "エディター、差分、Markdown のコードに適用します。空欄にするとターミナルのフォントを使います。",
@@ -18037,6 +18033,7 @@
           "65b3f2e8bc": "生成中…",
           "27735e5f4e": "ペアリングQR",
           "010dddcf27": "ペアリングコードをコピー",
+          "pasteOnPhone": "Orca Mobile で「コードを貼り付け」をタップしてください。",
           "85067b9e06": "ネットワークインターフェースを更新",
           "dfd2aa9d5d": "ネットワーク",
           "3960f5c339": "ステップ 2/2",

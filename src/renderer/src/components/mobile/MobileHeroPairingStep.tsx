@@ -4,6 +4,7 @@ import { Trans } from 'react-i18next'
 import { ChevronDown, CircleAlert, Check, Copy, RefreshCw } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '../../lib/class-names'
+import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { NetworkInterfacePicker } from './NetworkInterfacePicker'
@@ -143,6 +144,17 @@ export function MobileHeroPairingStep({
     }
   })
   const CopyIcon = copyStatus === 'copied' ? Check : Copy
+  const copyPairingCode = async (): Promise<void> => {
+    if (!(await copyText())) {
+      return
+    }
+    toast.success(t('auto.components.mobile.MobilePage.3c1f7168bb', 'Pairing code copied'), {
+      description: t(
+        'auto.components.mobile.MobileHero.pasteOnPhone',
+        'In Orca Mobile, tap “Paste code”.'
+      )
+    })
+  }
 
   const pairingLayoutStyle = pairQrSize == null ? undefined : pairingQrLayout(pairQrSize)
   const copyPairingCodeRef = useRef<HTMLButtonElement | null>(null)
@@ -281,34 +293,34 @@ export function MobileHeroPairingStep({
               </span>
             </p>
           ) : null}
-          <button
+          <Button
             ref={copyPairingCodeRef}
             type="button"
-            className="mp-text-link"
-            onClick={() => void copyText()}
+            variant="link-quiet-muted"
+            size="inlineInherit"
+            className="whitespace-normal text-start"
+            onClick={() => void copyPairingCode()}
             disabled={!pairingUrl || pairLoading}
           >
-            <CopyIcon className="size-3.5" />
+            <CopyIcon className="size-[14px]" />
             {t('auto.components.mobile.MobileHero.010dddcf27', 'Copy pairing code')}
-          </button>
-          <span role="status" className="sr-only">
-            {copyStatus === 'copied' &&
-              t('auto.components.mobile.MobilePage.3c1f7168bb', 'Pairing code copied')}
-          </span>
+          </Button>
           {relayMintFailure == null ? (
-            <button
+            <Button
               type="button"
-              className="mp-quiet-action"
+              variant="link-quiet-muted"
+              size="inlineInherit"
+              className="whitespace-normal text-start"
               onClick={onRegeneratePairing}
               disabled={pairLoading || !canGeneratePairing}
             >
-              <RefreshCw />
+              <RefreshCw className="size-[14px]" />
               {pairLoading
                 ? t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')
                 : pairQrDataUrl
                   ? t('auto.components.mobile.MobileHero.e59a252eca', 'Regenerate code')
                   : t('auto.components.mobile.MobileHero.a6cffbbb0b', 'Generate code')}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

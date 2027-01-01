@@ -14329,7 +14329,6 @@
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi. El inicio de sesión solo es necesario para Relay.",
           "signedInDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi.",
-          "descriptionWithBeta": "{{reach}} Orca Relay está en fase beta.",
           "relayUnavailable": "Orca Relay no está disponible en esta compilación. Usa LAN.",
           "signInAgain": "Iniciar sesión nuevamente",
           "localTitle": "LAN",
@@ -14369,9 +14368,6 @@
           "howToUseDescription": "Haz clic para copiar un prompt para un worktree vinculado con la habilidad de Linear instalada.",
           "manageConnectionHint": "Revisa los espacios de trabajo de Linear conectados y las claves de API en",
           "manageConnectionLink": "Integraciones"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay está en fase beta."
         },
         "EditorFontFamilySetting": {
           "description": "Se aplica a editores, diferencias y código Markdown. Déjalo vacío para usar la fuente del terminal.",
@@ -18325,6 +18321,7 @@
           "65b3f2e8bc": "Generando…",
           "27735e5f4e": "QR de emparejamiento",
           "010dddcf27": "Copiar código",
+          "pasteOnPhone": "En Orca Mobile, toca «Pegar código».",
           "85067b9e06": "Actualizar interfaces de red",
           "dfd2aa9d5d": "Red",
           "3960f5c339": "Paso 2 de 2",

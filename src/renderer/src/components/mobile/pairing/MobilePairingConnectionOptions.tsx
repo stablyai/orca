@@ -138,13 +138,7 @@ export function MobilePairingConnectionOptions({
           'auto.components.settings.MobilePairingConnectionOptions.relayUnavailable',
           'Orca Relay isn’t available in this build. Use LAN.'
         )
-      : columns
-        ? t(
-            'auto.components.settings.MobilePairingConnectionOptions.descriptionWithBeta',
-            '{{reach}} Orca Relay is in beta.',
-            { reach: relayReach }
-          )
-        : relayReach
+      : relayReach
   const groupLabel = t(
     'auto.components.settings.MobilePairingConnectionOptions.pathGroup',
     'How the phone reaches this computer'

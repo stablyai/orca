@@ -15442,7 +15442,6 @@
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Phone can be on cellular or any Wi‑Fi. Sign-in required for Relay only.",
           "signedInDescription": "Phone can be on cellular or any Wi‑Fi.",
-          "descriptionWithBeta": "{{reach}} Orca Relay is in beta.",
           "relayUnavailable": "Orca Relay isn’t available in this build. Use LAN.",
           "signIn": "Sign in for Relay",
           "signInAgain": "Sign in again",
@@ -15484,9 +15483,6 @@
           "howToUseDescription": "Click to copy a prompt for a linked worktree with the Linear skill installed.",
           "manageConnectionHint": "Review connected Linear workspaces and API keys in",
           "manageConnectionLink": "Integrations"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay is in beta."
         },
         "EditorFontFamilySetting": {
           "description": "Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.",
@@ -19392,6 +19388,7 @@
           "65b3f2e8bc": "Generating…",
           "27735e5f4e": "Pairing QR",
           "010dddcf27": "Copy pairing code",
+          "pasteOnPhone": "In Orca Mobile, tap “Paste code”.",
           "85067b9e06": "Refresh network interfaces",
           "dfd2aa9d5d": "Network",
           "3960f5c339": "Step 2 of 2",

@@ -14108,7 +14108,6 @@
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "휴대폰이 모바일 네트워크 또는 모든 Wi‑Fi에서 연결할 수 있습니다. 로그인은 Relay에만 필요합니다.",
           "signedInDescription": "휴대폰이 모바일 네트워크 또는 모든 Wi‑Fi에서 연결할 수 있습니다.",
-          "descriptionWithBeta": "{{reach}} Orca Relay는 베타 버전입니다.",
           "relayUnavailable": "이 빌드에서는 Orca Relay를 사용할 수 없습니다. LAN을 사용하세요.",
           "signInAgain": "다시 로그인",
           "localTitle": "LAN",
@@ -14148,9 +14147,6 @@
           "howToUseDescription": "클릭하면 Linear 스킬이 설치된 연결 워크트리용 프롬프트를 복사합니다.",
           "manageConnectionHint": "연결된 Linear 워크스페이스와 API 키는 다음에서 확인할 수 있습니다.",
           "manageConnectionLink": "연동"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay는 베타 버전입니다."
         },
         "EditorFontFamilySetting": {
           "description": "편집기, 변경 비교 및 Markdown 코드에 적용됩니다. 비워 두면 터미널 글꼴을 사용합니다.",
@@ -18039,6 +18035,7 @@
           "65b3f2e8bc": "생성 중…",
           "27735e5f4e": "페어링 QR",
           "010dddcf27": "페어링 코드 복사",
+          "pasteOnPhone": "Orca Mobile에서 ‘코드 붙여넣기’를 탭하세요.",
           "85067b9e06": "네트워크 인터페이스 새로고침",
           "dfd2aa9d5d": "네트워크",
           "3960f5c339": "2/2단계",
