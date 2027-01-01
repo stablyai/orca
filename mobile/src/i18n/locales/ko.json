@@ -5673,6 +5673,9 @@
         "tidied_other": "{{count}}줄 정리",
         "tidied_one": "{{count}}줄 정리",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
+        "approved": "{{asker}}이(가) 요청하고 {{name}}이(가) 승인함",
+        "theOwner": "소유자",
+        "somebody": "누군가",
         "undo": "실행 취소"
       },
       "githubStatus": {
@@ -7280,7 +7283,9 @@
       "letBotReactHelp": "결과마다 턴을 시작해 {{name}}이(가) 결과에 따라 행동할 수 있게 합니다.",
       "time": "시간",
       "minute": "분",
-      "runs": "실행"
+      "runs": "실행",
+      "changedSinceTyped": "입력한 이후 저장된 텍스트가 변경되었습니다. 저장하면 대체됩니다.",
+      "useStoredText": "저장된 텍스트 사용"
     },
     "botEvents": {
       "label": "이벤트",
