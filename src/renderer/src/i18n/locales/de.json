@@ -35696,6 +35696,7 @@
       "teammate": "Teammitglied",
       "everyone": {
         "offTitle": "Zugriff für alle bei {{team}} ausschalten?",
+        "offTitleUnnamed": "Zugriff für alle in deinem Team ausschalten?",
         "offBody": "Sie verlieren den Zugriff auf {{agent}}. Ihre Arbeitsbereiche auf deinem Computer werden geschlossen, und für sie erstellte Automatisierungen werden pausiert. Ihre Chats bleiben erhalten. Personen, die du einzeln hinzugefügt hast, behalten ihren Zugriff.",
         "offConfirm": "Ausschalten",
         "title": "Alle im Team",

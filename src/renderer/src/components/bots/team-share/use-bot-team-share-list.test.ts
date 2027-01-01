@@ -52,7 +52,11 @@ it('takes the bot from a team at work only after a yes', async () => {
   })
   await waitFor(() => expect(result.current.everyone?.on).toBe(true))
 
-  act(() => result.current.everyone?.onSwitch(false))
+  // A double click asks once.
+  act(() => {
+    result.current.everyone?.onSwitch(false)
+    result.current.everyone?.onSwitch(false)
+  })
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(switched).toEqual([])

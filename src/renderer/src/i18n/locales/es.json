@@ -36498,6 +36498,7 @@
       "teammate": "Compañero",
       "everyone": {
         "offTitle": "¿Desactivar el acceso para todo el equipo {{team}}?",
+        "offTitleUnnamed": "¿Desactivar el acceso para todo tu equipo?",
         "offBody": "Pierden el acceso a {{agent}}. Sus espacios de trabajo en tu equipo se cierran y las automatizaciones creadas para ellos se pausan. Sus chats se conservan. Las personas que añadiste a mano mantienen su acceso.",
         "offConfirm": "Desactivar",
         "title": "Todo el equipo",

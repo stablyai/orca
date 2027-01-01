@@ -35587,6 +35587,7 @@
       "teammate": "Ekip arkadaşı",
       "everyone": {
         "offTitle": "{{team}} ekibindeki herkesin erişimi kapatılsın mı?",
+        "offTitleUnnamed": "Ekibinizdeki herkesin erişimi kapatılsın mı?",
         "offBody": "Ekiptekiler artık {{agent}} ajanına erişemeyecek. Bilgisayarınızdaki çalışma alanları kapanacak ve onlar için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak. Tek tek eklediğiniz kişilerin erişimi sürecek.",
         "offConfirm": "Kapat",
         "title": "Ekipteki herkes",

@@ -35823,6 +35823,7 @@
       "teammate": "Teammate",
       "everyone": {
         "offTitle": "Turn off access for everyone at {{team}}?",
+        "offTitleUnnamed": "Turn off access for everyone on your team?",
         "offBody": "They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.",
         "offConfirm": "Turn off",
         "title": "Everyone on the team",
