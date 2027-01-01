@@ -779,7 +779,8 @@ it.each([
         expect(saved).toContain('exited 7')
         expect(saved).not.toContain('PRIVATE-MARKER')
       } finally {
-        await chmod(join(path, 'blocked'), 0o755)
+        const trash = failedWorktreeRemovals.get(`${repo.id}::${canonicalPath}`)?.trashPath
+        await chmod(join(trash ?? path, 'blocked'), 0o755)
         failedWorktreeRemovals.clear()
       }
       return
