@@ -65,6 +65,10 @@ export const UPDATER_FAILURE_COPY = {
     "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit."
 } as const
 
+/** The update is fine and only waits until no chat moves. */
+export const waitsForChatMove = ({ messageCode }: { messageCode?: string }): boolean =>
+  messageCode === ('chatMoveInstallHeld' satisfies UpdaterFailureCode)
+
 export type UpdaterFailureCode = keyof typeof UPDATER_FAILURE_COPY
 
 export type UpdaterFailureParams = Record<string, string | number>
@@ -84,6 +88,17 @@ export function updaterFailureText(
   return UPDATER_FAILURE_COPY[code].replace(/\{\{(\w+)\}\}/g, (slot, name: string) =>
     Object.hasOwn(params, name) ? String(params[name]) : slot
   )
+}
+
+/** A refusal in Orca's own words: the English message, and in `data` the code a newer reader
+ *  translates, which the runtime RPC sends along. */
+export class UpdaterFailureError extends Error {
+  readonly data: UpdaterCodedMessage
+
+  constructor(code: UpdaterFailureCode) {
+    super(updaterFailureText(code))
+    this.data = updaterCodedMessage(code)
+  }
 }
 
 export function updaterCodedMessage(

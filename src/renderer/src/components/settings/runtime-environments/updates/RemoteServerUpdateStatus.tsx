@@ -1,5 +1,14 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Download, Info, Loader2, ServerOff, Wrench } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock3,
+  Download,
+  Info,
+  Loader2,
+  ServerOff,
+  Wrench
+} from 'lucide-react'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
@@ -41,6 +50,8 @@ export function getRemoteServerUpdatePhaseLabel(
       return t('auto.components.settings.RemoteServerUpdateStatus.updated', 'Updated')
     case 'failed':
       return t('auto.components.settings.RemoteServerUpdateStatus.failed', 'Update failed')
+    case 'waiting':
+      return t('updates.installBlock.waitingLabel', 'Update waiting')
   }
 }
 
@@ -73,6 +84,8 @@ function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
       return <ServerOff />
     case 'failed':
       return <AlertCircle />
+    case 'waiting':
+      return <Clock3 />
     case 'available':
       return <Download />
   }

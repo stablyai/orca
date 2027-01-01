@@ -131,10 +131,17 @@ export function serverUpdatesNotice(
   }
   const name = t('statusBar.attention.servers', 'Servers')
   if (running) {
+    const waiting = entries.filter((entry) => entry.phase === 'waiting').length
     const cohort = entries.filter((entry) =>
-      ['queued', 'checking-update', 'downloading', 'restarting', 'updated', 'failed'].includes(
-        entry.phase
-      )
+      [
+        'queued',
+        'checking-update',
+        'downloading',
+        'restarting',
+        'updated',
+        'failed',
+        'waiting'
+      ].includes(entry.phase)
     ).length
     return {
       id: 'servers',
@@ -147,7 +154,7 @@ export function serverUpdatesNotice(
       status: t(
         'auto.components.status.bar.RemoteServerUpdateStatusSegment.updating',
         'Updating {{value0}}/{{value1}}',
-        { value0: updated + failed, value1: cohort }
+        { value0: updated + failed + waiting, value1: cohort }
       ),
       tooltip: t(
         'auto.components.status.bar.RemoteServerUpdateStatusSegment.updatingTooltip',

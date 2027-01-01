@@ -10,7 +10,10 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
 import { remoteOutcomesEventSchemas } from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
+import { useAppStore } from '@/store/index'
 import { createTestStore } from '../../testing/app-store-test-fixture'
+import { checkingRemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-checking-entry'
+import { followWaitingEntry } from './remote-server-update-store-transport'
 
 const HOST = 'fixture-host'
 const SUPPORT: RemoteServerUpdateSupport = {
@@ -67,7 +70,10 @@ function setup() {
   }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 it('does not start an update on a server that has revoked this pairing', async () => {
   const { store, state, call } = setup()
@@ -260,4 +266,102 @@ it('classifies releaseNotReady and requested-version-unavailable errors with sch
       }).success
     ).toBe(true)
   }
+})
+
+/** A row waiting for a chat move on a server that `online` connects and disconnects. */
+function setupWaiting() {
+  vi.useFakeTimers()
+  const { result } = createCompatibleRuntimeStatusResponse()
+  const { runtimeId } = result
+  const answer = (status: object) => ({ ok: true, result: { status, runtimeId } })
+  const call = vi
+    .fn()
+    .mockResolvedValue(
+      answer({ state: 'error', message: 'Waits', messageCode: 'chatMoveInstallHeld' })
+    )
+  vi.stubGlobal('window', { setTimeout, api: { runtimeEnvironments: { call } } })
+  const { getState, setState } = useAppStore
+  const [environment] = paired(1)
+  const waiting = {
+    ...checkingRemoteServerUpdateEntry(environment!),
+    runtimeId,
+    phase: 'waiting' as const,
+    error: 'Waits'
+  }
+  setState({
+    runtimeEnvironments: [environment!],
+    runtimeEnvironmentCatalogHydrated: true,
+    remoteServerUpdates: new Map([[HOST, waiting]])
+  })
+  const online = (sequence: number, up: boolean) =>
+    getState().applyRuntimeHostStatusSnapshot({
+      environmentId: HOST,
+      pairingRevision: 1,
+      sequence,
+      checkedAt: sequence,
+      status: result,
+      verification: up ? 'verified' : 'unavailable',
+      transport: up ? 'ready' : 'disconnected'
+    })
+  return { call, answer, waiting, online, getState, setState }
+}
+
+it('asks a waiting server nothing while it is offline, and at once when it is back', async () => {
+  const { call, answer, waiting, online, getState, setState } = setupWaiting()
+  online(1, true)
+  void followWaitingEntry(getState, setState, waiting)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(call).toHaveBeenCalledTimes(1)
+
+  online(2, false)
+  call.mockRejectedValue(new Error('Fixture server offline'))
+  await vi.advanceTimersByTimeAsync(30 * 5000)
+  expect(call).toHaveBeenCalledTimes(1)
+  expect(getState().remoteServerUpdates.get(HOST)?.phase).toBe('waiting')
+
+  call.mockResolvedValue(answer({ state: 'downloaded', version: '1.4.276' }))
+  online(3, true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(call).toHaveBeenCalledTimes(2)
+  expect(getState().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    error: null
+  })
+})
+
+it('stops watching for an offline server once its row was replaced or removed', async () => {
+  const { waiting, online, getState, setState } = setupWaiting()
+  // Later than what the tests above told this shared store.
+  online(10, false)
+  let evaluated = 0
+  setState({
+    wslHostStatuses: {
+      get [HOST]() {
+        evaluated += 1
+        return undefined!
+      }
+    }
+  })
+  const evaluationsPerCatalog = () => {
+    evaluated = 0
+    setState({ runtimeEnvironments: [...getState().runtimeEnvironments] })
+    return evaluated
+  }
+  for (let i = 0; i < 30; i++) {
+    const row = { ...waiting }
+    setState({ remoteServerUpdates: new Map([[HOST, row]]) })
+    void followWaitingEntry(getState, setState, row)
+    await vi.advanceTimersByTimeAsync(5000)
+  }
+  expect(evaluationsPerCatalog()).toBe(1)
+  setState({ remoteServerUpdates: new Map([[HOST, { ...waiting }]]) })
+  expect(evaluationsPerCatalog()).toBe(0)
+
+  const last = { ...waiting }
+  setState({ remoteServerUpdates: new Map([[HOST, last]]) })
+  void followWaitingEntry(getState, setState, last)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(evaluationsPerCatalog()).toBe(1)
+  setState({ remoteServerUpdates: new Map() })
+  expect(evaluationsPerCatalog()).toBe(0)
 })

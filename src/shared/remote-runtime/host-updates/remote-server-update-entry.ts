@@ -28,6 +28,8 @@ export type RemoteServerUpdatePhase =
   | 'restarting'
   | 'updated'
   | 'failed'
+  /** Refused only until no chat moves there; `error` says so. */
+  | 'waiting'
 
 export type RemoteServerUpdateEntry = {
   environmentId: string
@@ -58,9 +60,13 @@ export type RemoteServerUpdateEntry = {
   updateAnyway?: OrcadManagedPastLiveTerminals
 }
 
-/** Rows Update all runs: offered or failed, and not held for the user's Update anyway. */
+/** Rows whose own button starts an update or tries it again. */
+export const isRemoteServerUpdatable = ({ phase }: RemoteServerUpdateEntry): boolean =>
+  phase === 'available' || phase === 'failed' || phase === 'waiting'
+
+/** Rows Update all runs: not held for the user's Update anyway. */
 export const isRemoteServerBatchUpdatable = (entry: RemoteServerUpdateEntry): boolean =>
-  (entry.phase === 'available' || entry.phase === 'failed') && !entry.updateAnyway
+  isRemoteServerUpdatable(entry) && !entry.updateAnyway
 
 export type RemoteServerUpdateTransport = {
   getRuntimeStatus: (

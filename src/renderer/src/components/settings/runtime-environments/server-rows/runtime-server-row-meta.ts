@@ -11,7 +11,10 @@ import type { Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RuntimeServerRowState } from './runtime-server-row-state'
-import { isOldOrcadManualUpdate } from '../updates/RemoteServerUpdateStatus'
+import {
+  getRemoteServerUpdatePhaseLabel,
+  isOldOrcadManualUpdate
+} from '../updates/RemoteServerUpdateStatus'
 
 type RuntimeServerProblemLine = {
   text: string
@@ -134,10 +137,10 @@ export function getRuntimeServerProblemLine(
   if (managedSummary) {
     return { text: managedSummary, destructive: false }
   }
-  if (remoteUpdate?.phase === 'failed') {
+  if (remoteUpdate?.phase === 'failed' || remoteUpdate?.phase === 'waiting') {
     return {
-      text: t('auto.components.settings.RemoteServerUpdateStatus.failed', 'Update failed'),
-      destructive: true
+      text: getRemoteServerUpdatePhaseLabel(remoteUpdate.phase, t),
+      destructive: remoteUpdate.phase === 'failed'
     }
   }
   if (row.probeFailed) {
