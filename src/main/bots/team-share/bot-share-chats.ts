@@ -57,7 +57,8 @@ export function botShareScopeOf(
   return context.callerScope?.kind === 'bot-share' ? context.callerScope : null
 }
 
-/** A team's Member, who sees their own chats and those shared with them; undefined for anyone who sees them all. */
+/** A team's Member, who sees their own chats and those shared with them; undefined for anyone who
+ *  sees them all. */
 export function botShareMemberOf(
   context: Pick<RpcContext, 'callerScope'>
 ): { accountId: string } | undefined {

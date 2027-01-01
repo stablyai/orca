@@ -319,7 +319,8 @@ export async function readBotChatTreeParts(
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()
 
-/** The tree's host for a Member, held to what is theirs or in a chat shared with them before anything is placed, paged or counted;
+/** The tree's host for a Member, held to what is theirs or in a chat shared with them before
+ *  anything is placed, paged or counted;
  *  a worker of theirs under somebody else's chat lists under their Home. */
 function memberTreeHost(
   runtime: OrcaRuntimeService,

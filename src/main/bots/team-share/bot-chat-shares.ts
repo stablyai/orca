@@ -157,8 +157,9 @@ async function withdrawMessagesOf(
   })
 }
 
-/** After the bots' people changed (a deleted bot's go with it, `cleanupDeletedBotOrchestration`): nobody without the bot keeps a chat shared with them, and a chat whose
- *  own person lost the bot is shared with nobody, so neither comes back with it. */
+/** After the bots' people changed: nobody without the bot keeps a chat shared with them, and a chat
+ *  whose own person lost the bot is shared with nobody, so neither comes back with it. A bot missing
+ *  from the list may only be switched off; a deleted one's go in `cleanupDeletedBotOrchestration`. */
 export async function endChatSharesOfFormerTeammates(runtime: OrcaRuntimeService): Promise<void> {
   const shared =
     runtime.parts.orchestration
@@ -166,10 +167,10 @@ export async function endChatSharesOfFormerTeammates(runtime: OrcaRuntimeService
       ?.botChatShares.listEveryBotChatShare() ?? []
   for (const { botId, sessionId, share } of shared) {
     const bot = runtime.parts.bots.records.list().find(({ id }) => id === botId)
-    const whose = chatWorkPerson(readBotConversationActsFor(runtime, sessionId))
     if (!bot) {
       continue
     }
+    const whose = chatWorkPerson(readBotConversationActsFor(runtime, sessionId))
     const people = new Set(teammatesOf(bot))
     const next =
       whose !== 'owner' && !people.has(whose.accountId)
