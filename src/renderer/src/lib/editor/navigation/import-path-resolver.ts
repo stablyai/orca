@@ -11,7 +11,11 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
-import { ES_IDENTIFIER_PATTERN, stripInlineTypeModifier } from './named-reexport-specifiers'
+import {
+  ES_ALIAS_PATTERN,
+  ES_IDENTIFIER_PATTERN,
+  stripInlineTypeModifier
+} from './named-reexport-specifiers'
 import { resolveTsconfigAliasTarget } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
@@ -46,6 +50,10 @@ const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
 const ES_NAMED_IMPORT_STATEMENT = new RegExp(
   String.raw`^[^\S\r\n]*import(?:\s+|(?=[{*]))(?:type(?:\s+|(?=[{*])))?((?:${ES_IDENTIFIER_PATTERN}\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s*as\s+${ES_IDENTIFIER_PATTERN})|${ES_IDENTIFIER_PATTERN})(?:\s+|(?<=\}))from\s*['"]([^'"\n]{1,512})['"]`,
   'gmu'
+)
+const ES_NAMESPACE_BINDING = new RegExp(
+  `(?:^|,)\\s*\\*\\s*as\\s+(${ES_IDENTIFIER_PATTERN})\\s*$`,
+  'u'
 )
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
@@ -240,9 +248,7 @@ function matchEsImportClause(
   clause: string,
   symbolName: string
 ): Omit<LocalSymbolImport, 'specifier'> | null {
-  const namespaceMatch = new RegExp(`(?:^|,)\\s*\\*\\s*as\\s+(${ES_IDENTIFIER_PATTERN})\\s*$`, 'u').exec(
-    clause
-  )
+  const namespaceMatch = ES_NAMESPACE_BINDING.exec(clause)
   if (namespaceMatch?.[1] === symbolName) {
     return { importedName: symbolName, isNamespace: true }
   }
@@ -256,10 +262,7 @@ function matchEsImportClause(
       if (!item) {
         continue
       }
-      const aliasMatch = new RegExp(
-        `^(${ES_IDENTIFIER_PATTERN})\\s+as\\s+(${ES_IDENTIFIER_PATTERN})$`,
-        'u'
-      ).exec(item)
+      const aliasMatch = ES_ALIAS_PATTERN.exec(item)
       if (aliasMatch) {
         if (aliasMatch[2] === symbolName) {
           return { importedName: aliasMatch[1] }
