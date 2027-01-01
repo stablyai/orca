@@ -127,6 +127,9 @@ function readCodeLines(code: Element): string {
   // Set after a line that did not end in a line break: whatever follows needs one.
   let owesBreak = false
   const read = (node: Node): void => {
+    if (node.nodeName === 'STYLE' || node.nodeName === 'SCRIPT') {
+      return
+    }
     if (node instanceof Text || node.nodeName === 'BR') {
       const part = node instanceof Text ? node.data : '\n'
       if (part) {
