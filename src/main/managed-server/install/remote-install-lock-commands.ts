@@ -166,7 +166,7 @@ export function posixStealInstallLockCommand(
     `if [ "\${age:-0}" -le ${staleAfterSeconds} ] 2>/dev/null && [ "$rebooted" != 1 ] && [ "$exited" != 1 ]${holder.gate}; then echo BUSY; else`,
     `steal_root=${escapedStealLockPrefix}; steal_generation=0; steal="$steal_root.$steal_generation"; owns_steal=0; lock_tombstone=;`,
     'while [ "$owns_steal" != 1 ]; do',
-    'if mkdir "$steal" 2>/dev/null; then owns_steal=1; break; fi;',
+    `if mkdir "$steal" 2>/dev/null; then if ${posixCreateAlone('"$steal/.holder"')} 2>/dev/null; then owns_steal=1; else rmdir "$steal" 2>/dev/null; fi; break; fi;`,
     `steal_mtime=$(stat -c %Y "$steal" 2>/dev/null || stat -f %m "$steal" 2>/dev/null) && steal_now=$(date +%s) && steal_age=$((steal_now - steal_mtime)) || break;`,
     'if [ "${steal_age:-0}" -le 120 ] 2>/dev/null; then break; fi;',
     'steal_generation=$((steal_generation + 1)); steal="$steal_root.$steal_generation";',
@@ -195,7 +195,7 @@ export function posixStealInstallLockCommand(
           `lock_made_at=$(date +%s); if mkdir ${escapedLockDir} 2>/dev/null; then`,
           ...(owner
             ? [
-                `if ${LOCK_STILL_OURS} && mv "$steal/.next-owner" ${posixOwnerPath(lockDir, owner)} 2>/dev/null; then :; else ${posixUndoEmptyLock(lockDir)} echo BUSY; exit 0; fi;`
+                `if ${LOCK_STILL_OURS} && { ${posixNameOwner('"$steal/.next-owner"', posixOwnerPath(lockDir, owner))}; } 2>/dev/null; then :; else ${posixUndoEmptyLock(lockDir)} echo BUSY; exit 0; fi;`
               ]
             : []),
           posixWriteBootIdentity(lockDir, 'current_boot_id'),
@@ -335,6 +335,7 @@ function posixCreateOwnedLock(
   const lock = quotePosixShell(lockDir)
   const next = quotePosixShell(`${lockDir}.owner-${owner.token}`)
   const exists = `[ -e ${lock} ] || [ -L ${lock} ]`
+  const ownerPath = posixOwnerPath(lockDir, owner)
   const fail = `rm -f ${next}; exit ${INSTALL_LOCK_UNWRITABLE_EXIT_CODE};`
   return [
     'lock_made=; lock_error=;',
@@ -342,7 +343,10 @@ function posixCreateOwnedLock(
     `{ ${posixPrepareOwner(next, owner)}; } || { ${fail} };`,
     `lock_made_at=$(date +%s); lock_error=$(LC_ALL=C mkdir ${lock} 2>&1) && lock_made=1; fi;`,
     'if [ -n "$lock_made" ]; then',
-    `{ ${LOCK_STILL_OURS} && mv ${next} ${posixOwnerPath(lockDir, owner)}; } || { ${posixUndoEmptyLock(lockDir)} ${fail} };`,
+    `lock_error=$({ ${LOCK_STILL_OURS} && ${posixNameOwner(next, ownerPath)}; } 2>&1) || {`,
+    // Another process named itself first, or already let the lock go again.
+    `if [ -e ${ownerPath} ] || [ ! -d ${lock} ]; then rm -f ${next}; echo BUSY; exit 0; fi;`,
+    `printf '%s\\n' "$lock_error" >&2; ${posixUndoEmptyLock(lockDir)} ${fail} };`,
     posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
     posixWriteBootIdentity(lockDir, 'current_boot_id'),
     'echo OK;',
@@ -356,6 +360,16 @@ function posixCreateOwnedLock(
 function posixPrepareOwner(path: string, owner: InstallLockOwnerFile): string {
   const token = quotePosixShell(owner.token)
   return `printf %s ${token} | LC_ALL=C cat > ${path} && [ "$(cat ${path})" = ${token} ]`
+}
+
+/** Fails when the file exists, so one process wins it even where `mkdir` told two that they made the folder. */
+function posixCreateAlone(path: string): string {
+  return `(set -C; : > ${path})`
+}
+
+/** Only the process that created the owner file puts its token there, or removes it, still empty, when that fails. */
+function posixNameOwner(from: string, ownerPath: string): string {
+  return `${posixCreateAlone(ownerPath)} && { mv -f ${from} ${ownerPath} || { [ -s ${ownerPath} ] || rm -f ${ownerPath}; false; }; }`
 }
 
 /** `rmdir` spares a lock that holds anything. */
