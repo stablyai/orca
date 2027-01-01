@@ -74,7 +74,8 @@ const BOT_ITEMS_WRITE_OPS = [
   'prWatchForgetBot',
   'forgetBot',
   'readMovingItems',
-  'writeMovedItems'
+  'writeMovedItems',
+  'openMovedCards'
 ] as const
 
 export const BOT_ITEMS_OPS = [

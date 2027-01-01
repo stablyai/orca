@@ -1,5 +1,5 @@
 // What a moving bot has in Orca's own files, sent in one file with its home.
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
@@ -19,7 +19,10 @@ const Records = lazyZodSchema(() =>
   })
 )
 type Records = z.infer<typeof Records>
-type Items = Pick<RuntimeBotsPart['botItems'], 'existingStore' | 'store' | 'chatRootOf' | 'numbers'>
+type Items = Pick<
+  RuntimeBotsPart['botItems'],
+  'existingStore' | 'store' | 'chatRootOf' | 'numbers' | 'eachCardDrain'
+>
 
 export async function readMovingRecords(
   botItems: Items,
@@ -29,7 +32,7 @@ export async function readMovingRecords(
 ): Promise<Records> {
   const store = await botItems.existingStore(false)
   return {
-    items: store ? await store.readMovingItems(botId, home) : null,
+    items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
     chats: Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)])),
     host: await resolveBotItemRuntimeHostId()
   }
@@ -64,8 +67,17 @@ export async function writeMovedRecords(
   if (host && here) {
     ids.push([host, here])
   }
-  const { newest } = await botItems
-    .store(false)
-    .writeMovedItems(move, items, Object.fromEntries(ids))
-  botItems.numbers.saw(newest)
+  const store = botItems.store(false)
+  botItems.numbers.saw(await store.writeMovedItems(move, items, Object.fromEntries(ids)))
+}
+
+export async function openMovedCards(botItems: Items, botId: string): Promise<void> {
+  const [store, here] = await Promise.all([
+    botItems.existingStore(false),
+    resolveBotItemRuntimeHostId()
+  ])
+  if (store && here) {
+    await store.openMovedCards(botId, here)
+    botItems.eachCardDrain((drain) => drain.nudge())
+  }
 }

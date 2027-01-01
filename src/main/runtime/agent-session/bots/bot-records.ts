@@ -41,6 +41,10 @@ export function createBotRecords(
       const { writeMovedRecords } = await import('../../../bots/move/bot-move-records')
       await writeMovedRecords(host.service.parts.bots.botItems, ...args)
     },
+    openMovedCards: async (botId) => {
+      const { openMovedCards } = await import('../../../bots/move/bot-move-records')
+      await openMovedCards(host.service.parts.bots.botItems, botId)
+    },
     installArrivedChat: async (...args) => {
       const { installBotChat } = await import('../../rpc/methods/chat-move-install')
       await installBotChat({ runtime: host.service }, ...args)

@@ -470,7 +470,10 @@ describe('a bot that moves here', () => {
     const writeMovedRecords = async (_move: typeof move, path: string) => {
       written.push(readFileSync(path, 'utf8'))
     }
-    Object.assign(first.deps, { writeMovedRecords })
+    // A card whose bot isn't there is given up for good.
+    const opened: string[][][] = []
+    const openMovedCards = async () => void opened.push(first.live())
+    Object.assign(first.deps, { writeMovedRecords, openMovedCards })
     await first.arrivals.arrive(move, input)
     await first.arrivals.keepHome(move, 1, async (folder, records) => {
       mkdirSync(folder)
@@ -484,6 +487,7 @@ describe('a bot that moves here', () => {
       }
     }
     await first.arrivals.open(move)
+    expect(opened).toEqual([[[BOT_ID, 'Scout']]])
     await first.stop()
 
     const second = start()

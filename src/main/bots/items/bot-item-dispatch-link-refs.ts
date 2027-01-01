@@ -51,6 +51,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   commentAttachmentUploads: 'neutral',
   prWatchByPr: 'neutral',
   readMovingItems: 'neutral',
+  openMovedCards: 'neutral',
   takesMovedItems: 'neutral',
   prWatchArm: 'neutral',
   prWatchUpdate: 'neutral',

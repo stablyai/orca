@@ -25,7 +25,7 @@ import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
-import { readMovingItems, takesMovedItems, writeMovedItems } from './bot-items-move'
+import { openMovedCards, readMovingItems, takesMovedItems, writeMovedItems } from './bot-items-move'
 import type { MovedItems } from './bot-moved-items'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
@@ -266,10 +266,10 @@ export class BotItemsStore {
     this.slackIntents.reconcile(...args)
 
   // A bot that moves between two computers
-  readMovingItems = (botId: string, home: string) => {
+  readMovingItems = (botId: string, homes: string[]) => {
     // A question an older Orca wrote has no card planned yet.
     this.slackIntents.reconcile()
-    return readMovingItems(this.db, botId, home)
+    return readMovingItems(this.db, botId, homes)
   }
   takesMovedItems = (moved: MovedItems) => !this.readOnly && takesMovedItems(this.db, moved)
   writeMovedItems = (
@@ -277,6 +277,8 @@ export class BotItemsStore {
     moved: MovedItems,
     ids: Readonly<Record<string, string>>
   ) => this.transactions.run(() => writeMovedItems(this.db, move, moved, ids))
+  openMovedCards = (botId: string, hostId: string) =>
+    this.transactions.run(() => openMovedCards(this.db, botId, hostId))
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(

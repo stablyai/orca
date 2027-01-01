@@ -242,6 +242,9 @@ export function botArrivals(
           deps().notifyBotsWritten(true)
         }
       })
+      if (state === 'arrived') {
+        await deps().openMovedCards?.(move.botId)
+      }
       if (!left.length) {
         await deps().filesystem.removeTree(path)
         await queue((store) => save(store, { move, state }))

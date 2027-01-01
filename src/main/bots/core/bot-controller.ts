@@ -85,6 +85,8 @@ export type BotControllerDependencies = {
     path: string,
     moved: Readonly<Record<string, string>>
   ) => Promise<void>
+  /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
+  openMovedCards?: (botId: string) => Promise<void>
   /** Installs a chat of a bot that moved here from its kept file. */
   installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */

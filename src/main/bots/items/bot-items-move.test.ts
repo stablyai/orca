@@ -67,7 +67,9 @@ describe('the items of a bot that moves', () => {
     ).uid
   /** As sent: through JSON. */
   const sent = (from: BotItemsStore) =>
-    MovedItems.parse(JSON.parse(JSON.stringify(from.readMovingItems('scout', HOME))))
+    MovedItems.parse(
+      JSON.parse(JSON.stringify(from.readMovingItems('scout', ['/link/bots/scout', HOME])))
+    )
   /** One question answered, one open, one item that waits. */
   function filled() {
     const old = computer()
@@ -116,7 +118,7 @@ describe('the items of a bot that moves', () => {
     const before = Number(rows('SELECT MAX(id) AS id FROM item_events')[0].id)
     expect(store.takesMovedItems(sent(old.store))).toBe(true)
     const by = store.writeMovedItems(MOVE, sent(old.store), IDS)
-    expect(by).toEqual({ events: before, newest: 6 })
+    expect(by).toBe(6)
 
     for (const [n, uid] of [old.asks, old.waits].entries()) {
       const [there, here] = [old.store.get(uid)!, store.get(uid)!]
@@ -144,7 +146,12 @@ describe('the items of a bot that moves', () => {
       ownerEventId: was.ownerEventId ? was.ownerEventId + before : 0,
       scannedEventId: was.scannedEventId + before
     })
-    const open = store.slackIntentsForItem(old.asks).find(({ state }) => state === 'open')!
+    const openCard = () =>
+      store.slackIntentsForItem(old.asks).find(({ state }) => state === 'open')!
+    // Nobody here touches a card of another computer, and this one's bot isn't here yet.
+    expect(openCard()).toMatchObject({ hostId: 'old-host', ackedRevision: 1 })
+    store.openMovedCards('scout', 'new-host')
+    const open = openCard()
     expect(open).toMatchObject({
       hostId: 'new-host',
       rootChatId: 'new-chat',
@@ -227,7 +234,7 @@ describe('the items of a bot that moves', () => {
       of.events(first, 0, 50).flatMap(({ kind, data }) => (kind === 'commented' ? [data.text] : []))
     expect([first, third].map((uid) => there.store.get(uid)!.number)).toEqual([2, 3])
     expect(said(there.store)).toEqual([
-      'See [third](item:3), another, item 3, old-chat',
+      'See [third](item:3), [another], item 3, old-chat',
       'old-chat'
     ])
     expect(

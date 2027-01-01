@@ -4,7 +4,7 @@
 import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type SyncDatabase from '../../sqlite/sync-database'
-import { hasItemSlackIntentsTable, reconcileSlackIntents } from './bot-item-slack-intents'
+import { reconcileSlackIntents } from './bot-item-slack-intents'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 import type { MovedItemRow as Row, MovedItems } from './bot-moved-items'
@@ -12,44 +12,36 @@ import type { MovedItemRow as Row, MovedItems } from './bot-moved-items'
 type Table = keyof MovedItems['rows']
 const OF_ITEMS = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
 /** The bot's rows by table, in the order they are written: a trigger on links reads items and events.
- *  `events`: the columns that hold an event's id, and `json` the ones that may hold ids in their JSON. Every other table is made from these. */
+ *  `events`: the columns that hold an event's id; `json`: those with ids in their JSON. Every other table is
+ *  made from these. */
 const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = {
   items: {
     of: 'owner_bot_id = ?',
     json: ['made_by'],
-    events: [
-      'question_event',
-      'wait_event',
-      'reassign_event',
-      'last_event_id',
-      'others_last_event_id'
-    ]
+    events: 'question_event wait_event reassign_event last_event_id others_last_event_id'.split(' ')
   },
   item_events: { of: OF_ITEMS, json: ['actor', 'data'], events: ['id', 'action'] },
   item_links: { of: OF_ITEMS, json: [], events: ['added_event'] },
-  bot_pr_watches: { of: 'bot_id = ?', json: ['data'], events: [] },
+  bot_pr_watches: { of: OF_ITEMS, json: ['data'], events: [] },
   item_slack_intents: { of: OF_ITEMS, json: ['card'], events: ['cycle', 'desired_event'] }
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a literal
 const NAMES = Object.keys(TABLES) as Table[]
 /** What names a chat or the computer, as a column and in the JSON; no other text is ever changed for one. */
-const IDS =
-  'chat_id root_chat_id host_id chatId rootChatId hostId sessionId askedInConversation'.split(' ')
+const IDS = 'chat_id root_chat_id chatId rootChatId hostId sessionId askedInConversation'.split(' ')
 /** A link to an item, as an agent writes one. */
-const ITEM_LINK = /\[([^\]]*)\]\(item:(\d+)\)/g
+const ITEM_LINK = /\]\(item:(\d+)\)/g
 /** Numbers in the JSON that name an event; `ask` is a card's question. */
 const JSON_EVENTS = ['ownerEventId', 'scannedEventId', 'ask']
 
-/** What was added here to the bot's event ids, and the newest item number since. */
-type MovedItemsBy = { events: number; newest: number }
-
-/** `home`: a link to a file in it is kept as one from the home, wherever that is. */
-export function readMovingItems(db: SyncDatabase, botId: string, home: string): MovedItems {
+/** `homes`: the paths of its home. A link to a file in it is kept as one from the home, wherever that is. */
+export function readMovingItems(db: SyncDatabase, botId: string, homes: string[]): MovedItems {
   const read = (table: Table) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these tables hold no blobs, and numbers are read as such
     db.prepare(`SELECT * FROM ${table} WHERE ${TABLES[table].of}`).all(botId) as Row[]
   const inHome = (row: Row): Row => {
-    const ref = row.kind === 'file' ? relativePathInsideRoot(home, String(row.ref)) : null
+    const paths = homes.map((home) => relativePathInsideRoot(home, String(row.ref)))
+    const ref = row.kind === 'file' ? paths.find(Boolean) : null
     return ref ? { ...row, ref } : row
   }
   return {
@@ -77,27 +69,25 @@ export function takesMovedItems(db: SyncDatabase, { version, rows }: MovedItems)
 }
 
 /** In the caller's transaction, once for each move. `ids`: what the bot's chats, and the computer itself, are
- *  called here instead. */
+ *  called here instead. Returns the newest item number since. */
 export function writeMovedItems(
   db: SyncDatabase,
   { moveId, botId }: { moveId: string; botId: string },
   { rows }: MovedItems,
   ids: Readonly<Record<string, string>>
-): MovedItemsBy {
+): number {
   db.exec(
     'CREATE TABLE IF NOT EXISTS item_moves (move_id TEXT PRIMARY KEY, events INTEGER NOT NULL) WITHOUT ROWID'
   )
   const newest = () => Number(db.prepare('SELECT MAX(number) AS n FROM items').get()?.n ?? 0)
-  const done = db.prepare('SELECT events FROM item_moves WHERE move_id = ?').get(moveId)
-  if (done) {
-    return { events: Number(done.events), newest: newest() }
+  if (db.prepare('SELECT 1 FROM item_moves WHERE move_id = ?').get(moveId)) {
+    return newest()
   }
-  const hasIntents = hasItemSlackIntentsTable(db)
-  if (hasIntents) {
-    // Before the events below, which plan no card here: what they asked was asked there.
-    reconcileSlackIntents(db)
-  }
-  const uids = JSON.stringify(rows.items.map(({ uid }) => uid))
+  // Before the events below, which plan no card here: what they asked was asked there.
+  reconcileSlackIntents(db)
+  // What the bot left here when it went goes: it brings its newer ones.
+  const left = db.prepare('SELECT uid FROM items WHERE owner_bot_id = ?').all(botId)
+  const uids = JSON.stringify([...rows.items, ...left].map(({ uid }) => uid))
   const among = 'IN (SELECT value FROM json_each(?))'
   // An item that was here before keeps the number that links here name it by.
   const before = db.prepare(`SELECT uid, number FROM items WHERE uid ${among}`).all(uids)
@@ -108,14 +98,12 @@ export function writeMovedItems(
       .toSorted((a, b) => Number(a.number) - Number(b.number))
       .map(({ uid, number }) => [Number(number), known.get(uid!) ?? ++next])
   )
-  // What the bot left here when it went: it brings its newer ones.
   const derived = hasKeptWaitingAsks(db) ? ['item_waiting_asks'] : []
   for (const table of [...NAMES.filter((name) => name !== 'items'), ...derived, 'items']) {
     const uid = table === 'items' ? 'uid' : 'item_uid'
-    const its =
-      table === 'bot_pr_watches' ? 'bot_id = ?' : table === 'items' ? 'owner_bot_id = ?' : OF_ITEMS
-    db.prepare(`DELETE FROM ${table} WHERE ${its} OR ${uid} ${among}`).run(botId, uids)
+    db.prepare(`DELETE FROM ${table} WHERE ${uid} ${among}`).run(uids)
   }
+  db.prepare('DELETE FROM bot_pr_watches WHERE bot_id = ?').run(botId)
 
   const last = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'item_events'").get()
   const events = Number(last?.seq ?? 0)
@@ -127,10 +115,10 @@ export function writeMovedItems(
     }
     const event = key === 'answers' ? parseBotItemEventId(text) : null
     return event === null
-      ? text.replace(ITEM_LINK, (_link, words: string, number: string) => {
+      ? text.replace(ITEM_LINK, (_link, number: string) => {
           const here = numbers.get(Number(number))
           // Another bot's item, which stayed there.
-          return here === undefined ? words : `[${words}](item:${here})`
+          return here === undefined ? ']' : `](item:${here})`
         })
       : botItemEventId(eventHere(event))
   }
@@ -170,17 +158,20 @@ export function writeMovedItems(
       ).run(...columns.map((column) => valueHere(table, column, row[column]!)))
     }
   }
-  if (hasIntents) {
-    // An open card is drawn again, as its buttons name the question as the old computer did.
-    db.prepare(
-      `UPDATE item_slack_intents SET acked_revision = 0
-       WHERE state = 'open' AND item_uid IN (SELECT value FROM json_each(?))`
-    ).run(uids)
-    db.prepare(
-      `UPDATE item_slack_intents SET desired_event = (SELECT COALESCE(MAX(id), 0) FROM item_events)
-       WHERE item_uid = '' AND cycle = 0`
-    ).run()
-  }
+  db.prepare(
+    `UPDATE item_slack_intents SET desired_event = (SELECT COALESCE(MAX(id), 0) FROM item_events)
+     WHERE item_uid = '' AND cycle = 0`
+  ).run()
   db.prepare('INSERT INTO item_moves VALUES (?, ?)').run(moveId, events)
-  return { events, newest: newest() }
+  return newest()
+}
+
+/** Once the bot is here: until then its question cards are still the old computer's, as one whose bot isn't
+ *  there is given up for good. An open one is drawn again: its buttons name the question by its old number. */
+export function openMovedCards(db: SyncDatabase, botId: string, hostId: string): void {
+  db.prepare(
+    `UPDATE item_slack_intents SET host_id = ?,
+       acked_revision = CASE state WHEN 'open' THEN 0 ELSE acked_revision END
+     WHERE bot_id = ? AND host_id <> ?`
+  ).run(hostId, botId, hostId)
 }
