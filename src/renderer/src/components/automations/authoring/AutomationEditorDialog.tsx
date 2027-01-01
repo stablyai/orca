@@ -93,7 +93,11 @@ type AutomationEditBaseline = { draftKey: string; hostKey: string | null }
 
 function automationDraftKey(draft: AutomationDraft): string {
   // Leaving Custom keeps its cron text, which no longer affects a non-custom schedule.
-  return JSON.stringify(draft.preset === 'custom' ? draft : { ...draft, customSchedule: '' })
+  return JSON.stringify({
+    ...draft,
+    ...(draft.preset === 'custom' ? {} : { customSchedule: '' }),
+    eventsOnly: draft.eventsOnly === true
+  })
 }
 
 type AutomationEditorDialogProps = {

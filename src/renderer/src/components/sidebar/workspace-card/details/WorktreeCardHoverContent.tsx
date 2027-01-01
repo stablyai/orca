@@ -27,8 +27,8 @@ import { WorktreeCardOriginDetailSections } from './WorktreeCardBotDetailSection
 import { WorktreeCardHoverIdentityHeader } from './WorktreeCardHoverIdentityHeader'
 import type { WorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
-import { WslMoveStayedWorkspaceText } from '../../../wsl-move/WslMoveStayedWorkspaceNotice'
-import { useStayedWorkspace } from '../../../wsl-move/wsl-move-stayed-workspace-store'
+import { WslMoveStayedWorkspaceText } from '../../../wsl-move/after-move/WslMoveStayedWorkspaceNotice'
+import { useStayedWorkspace } from '../../../wsl-move/after-move/wsl-move-stayed-workspace-store'
 
 const LazyWorktreeCardAutoNameFailureSection = lazyWithRetry(
   () =>

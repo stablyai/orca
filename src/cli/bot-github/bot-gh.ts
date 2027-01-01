@@ -1,5 +1,5 @@
-// `gh` in a bot's chat whose computer has no gh sign-in: the real gh, with the Orca app's sign-in for
-// the one repository the command is about. Orca is asked at each command, so none is ever too old.
+// `gh` in a bot's chat that doesn't work with the computer's own sign-in: the real gh, with the account
+// connected to the bot, or the Orca app's sign-in for the one repository the command is about. Orca is asked at each command, so none is ever too old.
 import { runProcess, spawnProcess } from '@orca/process-host'
 import { fstatSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
@@ -43,11 +43,12 @@ export async function runBotGh(given: readonly string[], ask: AskSignIn): Promis
     return refuse('gh and git are signed in for this bot; the sign-in itself is not shown.')
   }
   const inputs = new ReadInputs()
-  if (onlyAPersonMay(args, (file) => inputs.read(file))) {
+  // A connected account is a person's own, or one the team chose.
+  if (signIn.as === 'app' && onlyAPersonMay(args, (file) => inputs.read(file))) {
     return refuse(PERSON_ONLY)
   }
   return await inputs.handOn(given, (again, input) =>
-    runGh(again, { ...env, ...appEnv(signIn.token) }, input)
+    runGh(again, { ...env, ...signedInEnv(signIn.token) }, input)
   )
 }
 
@@ -57,7 +58,7 @@ function refuse(message: string): number {
 }
 
 /** gh's own folder for these, so that no setting or alias of the person's changes the command. */
-function appEnv(token: string): NodeJS.ProcessEnv {
+function signedInEnv(token: string): NodeJS.ProcessEnv {
   const root = process.env[BOT_GITHUB_DIR_ENV]
   return {
     GH_TOKEN: token,
