@@ -8,10 +8,14 @@ import { isAgentSessionAttachmentPartFile } from '../../native-chat/agent-sessio
 import { MovedItems } from '../items/bot-moved-items'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { Bot } from '#shared/bot-types'
 import { BotFolderRefused } from './bot-move-folder'
+import { movingSettings, settingsHere, takesSettings } from './bot-moved-settings'
 
 const Records = lazyZodSchema(() =>
   z.strictObject({
+    /** Its record without what stays (bot-moved-settings.ts). */
+    settings: z.record(z.string(), z.unknown()),
     /** Null without an items file. */
     items: MovedItems.nullable(),
     /** The chats that come along, and the id the bot's items name each by. */
@@ -45,11 +49,12 @@ const storeHere = (root: string) => ({ root, windows: process.platform === 'win3
 
 export async function readMovingRecords(
   botItems: Items,
-  botId: string,
+  bot: Bot,
   home: string,
   sessionIds: readonly string[],
   root: string
 ): Promise<Records> {
+  const botId = bot.id
   const store = await botItems.existingStore(false)
   const names: Record<string, string[]> = {}
   for (const id of (await store?.botCommentUploads(botId, root)) ?? []) {
@@ -61,6 +66,7 @@ export async function readMovingRecords(
       .toSorted((a, b) => b.length - a.length)
   }
   return {
+    settings: movingSettings(bot),
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
     chats: Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)])),
     host: await hostHere(),
@@ -73,23 +79,26 @@ const readRecords = async (path: string): Promise<Records> =>
 
 /** Refuses what could not be written once the move is decided. */
 export async function checkMovedRecords(botItems: Items, path: string): Promise<void> {
-  const { items } = await readRecords(path)
+  const { items, settings } = await readRecords(path)
+  if (!takesSettings(settings)) {
+    throw new BotFolderRefused('needs-update', 'settings')
+  }
   if (items && !(await botItems.store(false).takesMovedItems(items))) {
     throw new BotFolderRefused('needs-update', 'items')
   }
 }
 
-/** Safe to repeat. `moved`: each chat's id here by its old one. */
+/** Safe to repeat. `moved`: each chat's id here by its old one. Returns the bot's settings here. */
 export async function writeMovedRecords(
   botItems: Items,
   move: BotMoveIdentity,
   path: string,
   moved: Readonly<Record<string, string>>,
   root: string
-): Promise<void> {
-  const { items, chats, host, uploads } = await readRecords(path)
+): Promise<Partial<Bot>> {
+  const { settings, items, chats, host, uploads } = await readRecords(path)
   if (!items) {
-    return
+    return settingsHere(settings, moved, 0)
   }
   const ids = Object.entries(chats).flatMap(([id, root]) =>
     moved[id] ? [id, root].map((old) => [old, moved[id]]) : []
@@ -98,6 +107,8 @@ export async function writeMovedRecords(
   const store = botItems.store(false)
   const files = { from: uploads, to: storeHere(root) }
   botItems.numbers.saw(await store.writeMovedItems(move, items, Object.fromEntries(ids), files))
+  const { events } = (await store.movedItemIds(move.moveId))!
+  return settingsHere(settings, moved, events)
 }
 
 export async function openMovedCards(botItems: Items, botId: string): Promise<void> {
