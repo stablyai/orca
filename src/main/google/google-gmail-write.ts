@@ -127,6 +127,11 @@ async function prepareHeaderRevision(
   // Gmail gives a draft a new message ID on each revision; the raw read is the later one.
   const current =
     message.id === existing.id ? existing : (await readDraft(api, draftId, 'full')).message
+  if (current.id !== message.id) {
+    throw new GoogleToolError(
+      'The draft changed during this command; nothing was saved. Try again.'
+    )
+  }
   const mail = revisionMail(args, current)
   return {
     write: draftUpload(draftId, current.threadId, reviseMimeHeaders(message.raw, args, mail.bcc)),
