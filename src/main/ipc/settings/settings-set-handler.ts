@@ -210,7 +210,8 @@ export async function handleSettingsSet(
   } else if (
     hooks ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+    'nativeChatRewindRestoresFiles' in sanitizedArgs
   ) {
     result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
   } else {

@@ -1,15 +1,23 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 const SAVE_FAILED_TOAST_ID = 'native-chat-rewind-files-choice-save-failed'
 let latestSave = 0
-// The latest confirmed choice while its save is in flight; the store publishes it only after IPC.
-let pendingRestoreFiles: boolean | null = null
+// The latest confirmed choice, until the store holds it. `savedOver` is the settings the store
+// still held once the save finished: another settings write can skip this save's own publish.
+let pending: { restoreFiles: boolean; savedOver?: GlobalSettings | null } | null = null
 
-/** The choice a newly opened dialog should start from: an unsaved confirmation wins over settings. */
+/** The choice a newly opened dialog starts from: a confirmation the store lacks wins over settings. */
 export function nativeChatRewindRestoresFilesStart(saved: boolean): boolean {
-  return pendingRestoreFiles ?? saved
+  if (!pending) {
+    return saved
+  }
+  // Settings published after the save carry it, or a newer choice from another window.
+  const published =
+    pending.savedOver !== undefined && pending.savedOver !== useAppStore.getState().settings
+  return published ? saved : pending.restoreFiles
 }
 
 /**
@@ -20,7 +28,7 @@ export function nativeChatRewindRestoresFilesStart(saved: boolean): boolean {
  */
 export function rememberNativeChatRewindRestoresFiles(restoreFiles: boolean): void {
   const save = ++latestSave
-  pendingRestoreFiles = restoreFiles
+  pending = { restoreFiles }
   toast.dismiss(SAVE_FAILED_TOAST_ID)
   void useAppStore
     .getState()
@@ -28,7 +36,9 @@ export function rememberNativeChatRewindRestoresFiles(restoreFiles: boolean): vo
     .then(
       () => {
         if (save === latestSave) {
-          pendingRestoreFiles = null
+          const { settings } = useAppStore.getState()
+          const held = settings?.nativeChatRewindRestoresFiles === restoreFiles
+          pending = held ? null : { restoreFiles, savedOver: settings }
         }
       },
       () => {
@@ -37,7 +47,7 @@ export function rememberNativeChatRewindRestoresFiles(restoreFiles: boolean): vo
           return
         }
         // New dialogs fall back to the saved value, which is what the next rewind will remember.
-        pendingRestoreFiles = null
+        pending = null
         showSaveFailedToast(save, restoreFiles)
       }
     )
