@@ -56,7 +56,7 @@ function emptyPairingQrMessage(
   if (args.pairingQrError && args.pairingUrl != null) {
     return t(
       'auto.components.mobile.MobileHero.qrRenderFailed',
-      'QR couldn’t be rendered — copy the code below'
+      'QR couldn’t be rendered. Copy the pairing code instead.'
     )
   }
   if (!args.canGeneratePairing) {

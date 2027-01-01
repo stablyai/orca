@@ -56,8 +56,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: auto;
   color: var(--foreground);
 }
 
@@ -642,6 +641,8 @@
   flex-direction: column;
   gap: 24px;
   container: mp-pairing / inline-size;
+  /* The code is never scaled: on a page too narrow for it the page scrolls sideways instead. */
+  min-width: var(--mp-pairing-qr-frame-size);
 }
 
 /* DOM order is the narrow order, so the code comes before the fallbacks on every width. */
@@ -1961,7 +1962,7 @@
   }
 }
 
-/* The pairing code is never scaled, so the narrowest pages give up their side padding instead. */
+/* Leaves the unscaled pairing code as much of a narrow page as possible. */
 @container (max-width: 380px) {
   .mobile-page-root .mp-hero {
     --mp-flow-card-padding: 16px;
