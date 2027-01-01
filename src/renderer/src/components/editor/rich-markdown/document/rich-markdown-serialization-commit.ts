@@ -2,10 +2,11 @@ import type { MutableRefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { reconcileRichMarkdownBlockSource } from './rich-markdown-block-source'
 import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
+import { extractFrontMatter, keepDelimitersInBody } from '#shared/markdown/markdown-front-matter'
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
-} from './rich-markdown-source-reconcile'
+} from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 
 type RichMarkdownReconcileRefs = {
   /** Source-style baseline, advanced by each serialization commit. */
@@ -115,6 +116,11 @@ export function commitRichMarkdownSerialization(
     if (preserved !== null) {
       reconciled = preserved
     }
+  }
+
+  // A body that was loaded like this stands behind the front matter of its file.
+  if (!extractFrontMatter(refs.originalSourceRef.current)) {
+    reconciled = keepDelimitersInBody(reconciled)
   }
 
   rememberCommittedSource(sources, edited, reconciled)

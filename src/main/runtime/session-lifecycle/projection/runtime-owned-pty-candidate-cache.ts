@@ -162,6 +162,15 @@ const EMPTY_EXPIRED_SSH_LEASES: ReadonlyMap<string, ReadonlySet<string | undefin
 export class PartitionRuntimeOwnedPtyCandidateCache {
   private readonly byHostId = new Map<string, RuntimeOwnedPtyCandidateCache>()
 
+  /** Drops removed hosts, whose slots would otherwise hold their last session forever. */
+  retainHosts(liveHostIds: { has(hostId: string): boolean }): void {
+    for (const hostId of this.byHostId.keys()) {
+      if (!liveHostIds.has(hostId)) {
+        this.byHostId.delete(hostId)
+      }
+    }
+  }
+
   getWorktreeIdsForPartition(
     hostId: string,
     session: WorkspaceSessionState,

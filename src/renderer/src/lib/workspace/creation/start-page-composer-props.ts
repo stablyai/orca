@@ -4,7 +4,6 @@ import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { LinkedPromptSource } from './linked-prompt-source'
@@ -18,7 +17,7 @@ export type StartPageQuickTab = 'terminal' | 'file' | 'browser'
 
 export type StartPageTaskBoxProps = {
   disabled: boolean
-  agent: TuiAgent
+  agent: string
   /** The bot or group being written to, in place of an agent. */
   contactName?: string
   /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
@@ -103,7 +102,7 @@ export type StartPageComposerProps = {
   /** The bots and groups the agent menu lists too. */
   contacts: StartPageContactsProps
   /** Set once one is picked: it stands in for the project, the workspace and the agent. */
-  contact: { name: string; agent: TuiAgent | null; unavailable: boolean } | null
+  contact: { name: string; agent: string | null; unavailable: boolean } | null
   /** Where the finished task goes for the create to read. */
   prompt: {
     value: string

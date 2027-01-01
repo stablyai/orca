@@ -79,7 +79,7 @@ export function CodexResetCreditAction({
 const stylesSheet = themedStyleSheet((colors) => ({
   button: {
     minHeight: 44,
-    width: 104,
+    minWidth: 104,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
