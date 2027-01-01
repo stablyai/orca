@@ -23,6 +23,7 @@ import type {
   HeadlessTerminalSnapshots
 } from './headless-terminal-snapshots'
 import type { PaintedTerminalReads } from './painted-terminal-reads'
+import { normalizeTerminalChunk } from './terminal-ansi-normalization'
 import {
   providerSnapshotLead,
   type AttachProviderSequence
@@ -149,8 +150,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     if (pty && lossSequence < (pty.tailOwedThrough ?? 0) && sequence <= copyEnd) {
       // The end never came live: this copy is stored anew, even if some of it still comes.
       pty.tailOwedThrough = providerSnapshotLead(providerSequence) > 0 ? undefined : 0
-      const records = [pty, ...this.deps.records.getLeavesForPty(ptyId)]
-      records.forEach(restartTerminalTail)
+      this.tailRecords(ptyId).forEach(restartTerminalTail)
     } else if (pty && providerSnapshotLead(providerSequence) > 0) {
       pty.tailOwedThrough = copyEnd
       this.seedTailFromAttachScreen(ptyId)
@@ -244,6 +244,13 @@ export class HeadlessScreensPart implements HeadlessScreens {
       // Zero: the lines start anew with this copy, so live output goes on inside its cut escape.
       this.seedRestoredTail(ptyId, restore.text, isScreen, owed === 0 ? restore.cutEscape : '')
     }
+    if (owed === 0 && restore.cutEscape) {
+      // A blank copy stores no line, but live output still goes on inside its cut escape.
+      const { pendingAnsi } = normalizeTerminalChunk(restore.cutEscape)
+      for (const record of this.tailRecords(ptyId).filter(restoredTerminalTailSeedAllowed)) {
+        record.tailPendingAnsi = pendingAnsi
+      }
+    }
     if (restore.lastTitle) {
       // A title main already tracked live outranks the saved one.
       const title = this.deps.records.terminalTitles.raw(ptyId) ?? restore.lastTitle
@@ -251,6 +258,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
       // An adopting runtime may already have published this tab under its default title.
       this.deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
     }
+  }
+
+  private tailRecords(ptyId: string) {
+    const pty = this.deps.records.ptysById.get(ptyId)
+    return [...(pty ? [pty] : []), ...this.deps.records.getLeavesForPty(ptyId)]
   }
 
   /** The saved lines up to where the attach's live output starts. Call before that output is stored. */
