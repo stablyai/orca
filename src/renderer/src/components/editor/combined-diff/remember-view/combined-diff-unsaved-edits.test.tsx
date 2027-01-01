@@ -98,11 +98,13 @@ async function openReview(file = reviewFile) {
     const [viewSeedConsumed, setViewSeedConsumed] = useState(viewSeed.unsavedEntries.length === 0)
     const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
     const registry = useCombinedDiffSectionLoadRegistry(sections)
+    const [shownSnapshot, setShownSnapshot] = useState(file.uncommittedEntriesSnapshot)
     const entrySet = useCombinedDiffEntrySet({
       file,
       gitStatusEntries,
       liveBranchEntries: [],
       sectionsRef: registry.sectionsRef,
+      shownSnapshot,
       viewSeed,
       viewSeedConsumed
     })
@@ -116,6 +118,7 @@ async function openReview(file = reviewFile) {
       setSections,
       succession,
       viewSeed,
+      onSnapshotShown: setShownSnapshot,
       onViewSeedConsumed: markViewSeedConsumed,
       viewStateKey: file.id
     })

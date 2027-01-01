@@ -104,11 +104,13 @@ export default function CombinedDiffViewer({
   )
   const [viewSeedConsumed, setViewSeedConsumed] = useState(false)
   const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
+  const [shownSnapshot, setShownSnapshot] = useState(file.uncommittedEntriesSnapshot)
   const entrySet = useCombinedDiffEntrySet({
     file,
     gitStatusEntries,
     liveBranchEntries,
     sectionsRef: registry.sectionsRef,
+    shownSnapshot,
     viewSeed,
     viewSeedConsumed
   })
@@ -131,6 +133,7 @@ export default function CombinedDiffViewer({
     setSections,
     succession,
     viewSeed,
+    onSnapshotShown: setShownSnapshot,
     onViewSeedConsumed: markViewSeedConsumed,
     viewStateKey
   })
@@ -201,14 +204,13 @@ export default function CombinedDiffViewer({
     virtualizer
   })
 
+  const { holdToggledSection } = anchors
   const toggleSection = useCallback(
     (index: number) => {
       const section = registry.sectionsRef.current[index]
       const shouldLoadAfterExpand = section?.collapsed ?? false
-      const anchor = restore.scrollAnchorRef.current
-      if (section && !section.collapsed && anchor?.key === section.key) {
-        // The offset points into the body being removed; restore would land on later sections.
-        anchor.offset = Math.min(anchor.offset, 0)
+      if (section) {
+        holdToggledSection(section)
       }
       setSections((prev) =>
         prev.map((s, i) => (i === index ? { ...s, collapsed: !s.collapsed } : s))
@@ -217,7 +219,7 @@ export default function CombinedDiffViewer({
         registry.loadSchedulerRef.current.request(index)
       }
     },
-    [registry.loadSchedulerRef, registry.sectionsRef, restore.scrollAnchorRef]
+    [holdToggledSection, registry.loadSchedulerRef, registry.sectionsRef]
   )
 
   const treeNavigation = useCombinedDiffTreeNavigation({

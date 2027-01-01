@@ -69,6 +69,7 @@ export function useCombinedDiffViewRestore({
   setSections,
   succession,
   viewSeed,
+  onSnapshotShown,
   onViewSeedConsumed,
   viewStateKey
 }: {
@@ -82,6 +83,7 @@ export function useCombinedDiffViewRestore({
   /** Set for tab-scoped keys so a reopened tab restores the view its closed predecessor left. */
   succession?: CombinedDiffViewSuccession
   viewSeed: CombinedDiffViewSeed
+  onSnapshotShown: (snapshot: OpenFile['uncommittedEntriesSnapshot']) => void
   /** Resolve rows again after mounting with a previewed or claimed draft. */
   onViewSeedConsumed: () => void
   viewStateKey: string
@@ -155,6 +157,7 @@ export function useCombinedDiffViewRestore({
   // Cache sections and scroll by pane so remount restores them before repaint.
   const initializedEntryStateRef = useRef<InitializedEntryState | null>(null)
   useLayoutEffect(() => {
+    onSnapshotShown(uncommittedEntriesSnapshot)
     const initializedEntryState = initializedEntryStateRef.current
     const previousView =
       initializedEntryState?.viewStateKey === viewStateKey ? initializedEntryState : null
@@ -330,6 +333,7 @@ export function useCombinedDiffViewRestore({
     shouldAutoReloadFromGitStatus,
     treeMode,
     uncommittedEntriesSnapshot,
+    onSnapshotShown,
     onViewSeedConsumed,
     viewSeed,
     ownerKey,
