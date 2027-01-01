@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { errorMessage } from '#shared/errors/error-message'
 import {
@@ -17,27 +18,40 @@ export type SessionSearchDirectoryReader = {
   /** Listed spellings equal to `name` ignoring case; empty until namesIn has listed `directory`. */
   caseVariantsIn(directory: string, name: string): readonly string[]
   entryExists(path: string, signal?: AbortSignal): Promise<SessionSearchEntryLookup>
+  recordListed?(directory: string, entries: readonly { name: string }[]): void
 }
+
+type DirectoryListingSlot = SessionSearchDirectoryListing | readonly { name: string }[]
 
 /** Reuse per-pass directory verdicts so retirement rows share consistent evidence. */
 export class SessionSearchDirectoryListings implements SessionSearchDirectoryReader {
-  private readonly listings = new Map<string, SessionSearchDirectoryListing>()
+  private readonly listings = new Map<string, DirectoryListingSlot>()
   // Folded once per directory so case-variant checks stay O(1) per row.
   private readonly foldedNames = new Map<string, ReadonlyMap<string, readonly string[]>>()
 
+  recordListed(directory: string, entries: readonly { name: string }[]): void {
+    directory = directoryKey(directory)
+    this.listings.set(directory, entries)
+    this.foldedNames.delete(directory)
+  }
+
   async namesIn(directory: string, signal?: AbortSignal): Promise<SessionSearchDirectoryListing> {
+    directory = directoryKey(directory)
     const cached = this.listings.get(directory)
-    if (cached) {
+    if (cached && 'listed' in cached) {
       return cached
     }
-    const listing = await readDirectory(directory, signal)
+    const listing: SessionSearchDirectoryListing = cached
+      ? { listed: true, names: new Set(cached.map((entry) => entry.name)) }
+      : await readDirectory(directory, signal)
     this.listings.set(directory, listing)
     return listing
   }
 
   caseVariantsIn(directory: string, name: string): readonly string[] {
+    directory = directoryKey(directory)
     const listing = this.listings.get(directory)
-    if (!listing?.listed) {
+    if (!listing || !('listed' in listing) || !listing.listed) {
       return []
     }
     let folded = this.foldedNames.get(directory)
@@ -78,4 +92,8 @@ async function readDirectory(
       message: errorMessage(error)
     }
   }
+}
+
+function directoryKey(path: string): string {
+  return path.length > 1 && /[\\/]$/.test(path) ? dirname(join(path, '-')) : path
 }

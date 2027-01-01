@@ -2,7 +2,7 @@
 // Warm Antigravity chunk discovery must not readdir/stat every chunk on unchanged series,
 // and chunked Antigravity transcripts must resume incrementally on tail append and chunk rotation.
 
-import { appendFile, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm, unlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -12,7 +12,13 @@ import {
   parseAgentSessionFileCached
 } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
 import { antigravityDiscoveries } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-sources'
+import { resolveCachedConversationLogs } from '../../ai-vault/scanners/antigravity/antigravity-slot-layout-cache'
+import { isolatedScanRoots } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import * as wslFs from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
+import { SessionSearchStore } from '../storage/session-search-store'
+import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
+import { runSessionSearchPass } from './session-search-pass'
 
 const QUIET_TIME_MS = Date.parse('2026-05-01T10:00:00.000Z')
 const QUIET_CUTOFF_MS = Date.parse('2026-05-02T10:00:00.000Z')
@@ -153,6 +159,108 @@ it('avoids full chunk readdir/stat on warm scans and resumes chunked parses incr
     expect(stats3.fullParses).toBe(0)
     expect(stats3.bytesRead).toBe(135)
   } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('reuses dev=0 nonzero-ino stats, observes slot logs dirs, and shares discovery listings with retirement', async () => {
+  // A & B: dev=0 with nonzero inode reuses; dev=0 & ino=0 does not; slot logs observation feeds statCache.
+  const logsDir = join('/slot-root', 'brain', 'conv-1', '.system_generated', 'logs')
+  const wslPath = join(logsDir, 'transcript.jsonl')
+  const zeroPath = join(logsDir, 'transcript_full.jsonl')
+  const rows = new Map([
+    [wslPath, { mtimeMs: QUIET_TIME_MS, sizeBytes: 42, identity: { dev: 0, ino: 99 } }],
+    [zeroPath, { mtimeMs: QUIET_TIME_MS, sizeBytes: 42, identity: { dev: 0, ino: 0 } }]
+  ])
+  const statCache = new SessionDiscoveryStatCache((path) => rows.get(path))
+  const brain = {
+    brainDev: 1,
+    brainIno: 1,
+    brainMtimeMs: QUIET_TIME_MS,
+    observedAt: QUIET_CUTOFF_MS,
+    conversationIds: ['conv-1'],
+    conversationsById: new Map(),
+    logsByConversationId: new Map()
+  }
+  const dirFs = {
+    lstatDirIdentity: async () => ({ dev: 1, ino: 2, mtimeMs: QUIET_TIME_MS }),
+    readDirSafe: async () => []
+  }
+  statCache.beginPass(QUIET_CUTOFF_MS, false)
+  await resolveCachedConversationLogs(
+    brain,
+    join('/slot-root', 'brain'),
+    'conv-1',
+    dirFs,
+    statCache
+  )
+  statCache.endPass()
+  statCache.beginPass(QUIET_CUTOFF_MS, true)
+  await resolveCachedConversationLogs(
+    brain,
+    join('/slot-root', 'brain'),
+    'conv-1',
+    dirFs,
+    statCache
+  )
+  expect(statCache.reusable(wslPath)?.file.sizeBytes).toBe(42)
+  expect(statCache.reusable(zeroPath)).toBeUndefined()
+  statCache.endPass()
+
+  // C: retirement reuses this pass's discovery listing without a second readdir, yet still retires deleted files.
+  const root = await mkdtemp(join(tmpdir(), 'orca-search-pass-listings-'))
+  const store = new SessionSearchStore(join(root, 'search.sqlite'))
+  const unregister = registerSessionSearchIndexConsumer(store)
+  const readdirSpy = vi.spyOn(wslFs, 'wslGatedReaddir')
+  try {
+    const roots = isolatedScanRoots(root)
+    const projDir = join(roots.claudeProjectsDir, 'proj')
+    await mkdir(projDir, { recursive: true })
+    const paths = ['a', 'b', 'c'].map((id) =>
+      join(projDir, `00000000-0000-4000-8000-00000000000${id}.jsonl`)
+    )
+    for (const [i, filePath] of paths.entries()) {
+      await writeFile(
+        filePath,
+        `${JSON.stringify({ type: 'user', sessionId: `s-${i}`, cwd: '/repo', timestamp: new Date(QUIET_TIME_MS + i * 1000).toISOString(), message: { role: 'user', content: `tok-${i}` } })}\n`
+      )
+      const t = new Date(QUIET_TIME_MS + i * 1000)
+      await utimes(filePath, t, t)
+    }
+    await runSessionSearchPass({
+      store,
+      roots,
+      full: true,
+      recentPerAgent: 1,
+      listings: new SessionSearchDirectoryListings()
+    })
+    expect(store.files()).toHaveLength(3)
+
+    readdirSpy.mockClear()
+    await runSessionSearchPass({
+      store,
+      roots,
+      full: false,
+      recentPerAgent: 1,
+      listings: new SessionSearchDirectoryListings()
+    })
+    expect(readdirSpy.mock.calls.filter(([dir]) => dir === projDir)).toHaveLength(1)
+
+    await unlink(paths[0]!)
+    readdirSpy.mockClear()
+    await runSessionSearchPass({
+      store,
+      roots,
+      full: false,
+      recentPerAgent: 1,
+      listings: new SessionSearchDirectoryListings()
+    })
+    expect(readdirSpy.mock.calls.filter(([dir]) => dir === projDir)).toHaveLength(1)
+    expect(store.files().map((row) => row.path)).not.toContain(paths[0])
+  } finally {
+    readdirSpy.mockRestore()
+    unregister()
+    store.close()
     await rm(root, { recursive: true, force: true })
   }
 })

@@ -93,6 +93,8 @@ export type AiVaultScanOptions = {
   executionHostId?: ExecutionHostId
   /** Search indexing reuses stats of quiet files between complete sweeps. */
   statCache?: SessionDiscoveryStatCache
+  /** Pass-local callback for search indexing to reuse directory listings already read during discovery. */
+  onDirectoryListed?: (dirPath: string, entries: readonly Dirent[]) => void
   /** Receives admitted sessions as they are parsed so callers can show results progressively. */
   onSessionFound?: (session: AiVaultSession) => void
   signal?: AbortSignal

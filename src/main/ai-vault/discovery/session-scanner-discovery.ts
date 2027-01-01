@@ -59,6 +59,7 @@ export async function discoverFiles(args: {
   excludeFile?: (file: Omit<FileWithMtime, 'modifiedAt'>, signal?: AbortSignal) => Promise<boolean>
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
+  onDirectoryListed?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
   keepScopeFiles?: boolean
   // Unlimited scans stream files past `limit` here instead of keeping them.
@@ -206,6 +207,7 @@ export async function discoverFiles(args: {
       source.close = openAiVaultScanSource(args.signal, args.agent)
     }
     args.onDirectoryEntries?.(path, entries)
+    args.onDirectoryListed?.(path, entries)
     return entries
   }
 

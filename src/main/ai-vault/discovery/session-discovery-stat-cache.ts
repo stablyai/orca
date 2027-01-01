@@ -164,8 +164,9 @@ export class SessionDiscoveryStatCache {
       return undefined
     }
     const row = this.committed(path)
-    // Device 0 comes from filesystems whose inodes may repeat, so only a fresh link count is proof.
-    return row && isQuiet(row, this.quietBeforeMs) && row.identity?.dev !== 0 ? row : undefined
+    // Device 0 with inode 0 cannot prove file identity; a nonzero inode (e.g. WSL 9P) can.
+    const validId = row?.identity?.dev !== 0 || row?.identity?.ino !== 0
+    return row && isQuiet(row, this.quietBeforeMs) && validId ? row : undefined
   }
 }
 

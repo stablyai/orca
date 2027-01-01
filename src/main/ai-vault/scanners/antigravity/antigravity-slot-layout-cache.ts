@@ -223,6 +223,7 @@ export async function resolveCachedConversationLogs(
     brain.logsByConversationId.delete(convId)
     return null
   }
+  statCache?.observeDirectory(logsDir, logsStat.mtimeMs)
   const cached = brain.logsByConversationId.get(convId)
   if (
     cached &&

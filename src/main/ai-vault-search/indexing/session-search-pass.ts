@@ -99,6 +99,7 @@ export async function runSessionSearchPass(
     const swept = await discoverSessionSearchCandidates(args.roots, {
       limitPerAgent: args.full ? Number.POSITIVE_INFINITY : args.recentPerAgent,
       statCache: args.statCache,
+      onDirectoryListed: (directory, entries) => args.listings.recordListed?.(directory, entries),
       signal
     })
     const issues: AiVaultScanIssue[] = [...swept.issues]
