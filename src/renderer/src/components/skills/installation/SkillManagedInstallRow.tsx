@@ -46,6 +46,7 @@ export function SkillManagedInstallRow({
   details,
   versionId,
   busy,
+  mutating,
   confirmRemove,
   installActive,
   editedWarning,
@@ -63,6 +64,7 @@ export function SkillManagedInstallRow({
   details: SkillCloudPackageDetails | null
   versionId: string
   busy: boolean
+  mutating: boolean
   confirmRemove: boolean
   installActive: boolean
   editedWarning: boolean
@@ -85,7 +87,12 @@ export function SkillManagedInstallRow({
 
   return (
     <li>
-      <Collapsible open={open} onOpenChange={onOpenChange} className="group/install">
+      <Collapsible
+        open={open}
+        onOpenChange={onOpenChange}
+        disabled={mutating}
+        className="group/install"
+      >
         <CollapsibleTrigger className="flex w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring">
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">
@@ -112,7 +119,7 @@ export function SkillManagedInstallRow({
               <span className="text-xs text-muted-foreground">
                 {t('auto.components.skills.managedInstall.versionLabel', 'Version')}
               </span>
-              <Select value={versionId} onValueChange={onVersionChange}>
+              <Select value={versionId} onValueChange={onVersionChange} disabled={busy}>
                 <SelectTrigger className="h-8">
                   <SelectValue />
                 </SelectTrigger>

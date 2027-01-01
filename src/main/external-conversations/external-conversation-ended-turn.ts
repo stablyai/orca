@@ -1,3 +1,4 @@
+import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
@@ -33,6 +34,7 @@ import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
+  continuedMessages?: AgentJournalRenderItem[]
   originOpener?: AgentJournalRenderItem | null
   /** The openers of the other turns whose background work the same reply answers. */
   otherOriginOpeners?: (AgentJournalRenderItem | null | undefined)[]
@@ -86,6 +88,35 @@ function isTurnAsyncQuestion(item: AgentJournalRenderItem, turnItemId: string): 
   )
 }
 
+// A host Continue has no new mirror post. Follow only the sends the journal ties to earlier turns.
+async function continuedMessages(
+  journal: ReturnType<ConversationChat['journalReads']>,
+  opener: AgentJournalRenderItem,
+  cursor: AgentJournalCursor
+) {
+  const reads = await journal
+  const seen = new Set<string>()
+  while (true) {
+    const send = await reads.acceptedSendOfRow(opener.itemId)
+    const parent = send?.continuesTurnItemId
+    if (send?.origin !== 'host' || !parent || seen.has(parent)) {
+      return
+    }
+    seen.add(parent)
+    const turn = await reads.turnAttribution(parent, cursor.sequence)
+    if (turn.cursor.epoch !== cursor.epoch || !turn.opener || !turn.messages) {
+      return
+    }
+    if (!isNativeChatUsageLimitContinue(turn.opener.body)) {
+      return turn.messages
+    }
+    if (turn.messages.length !== 1) {
+      return
+    }
+    opener = turn.opener
+  }
+}
+
 export async function endedTurn(
   chat: ConversationChat,
   sessionId: string,
@@ -129,6 +160,12 @@ export async function endedTurn(
     : row && !answered.includes(row.itemId)
       ? answered
       : []
+  const continued =
+    opener?.body.kind === 'message' &&
+    !opener.body.connectorClaim &&
+    isNativeChatUsageLimitContinue(opener.body)
+      ? await continuedMessages(chat.journalReads(sessionId), opener, cursor).catch(() => undefined)
+      : undefined
   const origins = await readOriginTurns(chat, sessionId, journal, openerRows, originIds)
   const [originOpener, ...otherOriginOpeners] = origins.map((origin) => origin.opener)
   const originAttributionSuppressed = origins.some(
@@ -142,6 +179,7 @@ export async function endedTurn(
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
+    ...(continued ? { continuedMessages: continued } : {}),
     ...(originOpener === undefined ? {} : { originOpener }),
     ...(otherOriginOpeners.length ? { otherOriginOpeners } : {}),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),

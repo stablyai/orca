@@ -37,7 +37,8 @@ export function AgentLaunchOpenIn({
   onChoose
 }: {
   entry: AgentPickerEntry
-  surface: AgentPickerSurface
+  /** Absent while the form holds another agent. */
+  surface?: AgentPickerSurface
   disabled?: boolean
   onChoose: (surface: AgentPickerSurface) => void
 }) {
@@ -68,12 +69,12 @@ export function AgentLaunchOpenIn({
           size="xs"
           className="w-52"
           aria-label={t('agentPicker.openIn', 'Open in')}
-          value={entry.surfaces.includes(surface) ? surface : ''}
+          value={surface && entry.surfaces.includes(surface) ? surface : ''}
           disabled={disabled}
           onValueChange={(next) => {
             // Re-clicking the active surface passes empty string; still confirm and close with it.
             const chosen = next === 'chat' || next === 'terminal' ? next : surface
-            if (entry.surfaces.includes(chosen)) {
+            if (chosen && entry.surfaces.includes(chosen)) {
               onChoose(chosen)
             }
           }}

@@ -10,6 +10,7 @@ import { BrowserError } from '../browser-error'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
 import { readBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
+import { isBrowserDocumentUsable, untilLoadedOrUsable } from './browser-guest-document'
 import { waitForBrowserGuestLoad } from './browser-guest-load'
 import {
   claims,
@@ -245,27 +246,33 @@ export function closeBrowserMemoryPage(pageId: string): void {
 export async function waitForBrowserPageReady(
   pageId: string,
   guest: Electron.WebContents,
-  recoverFromLoadError = false
+  mode: 'ordinary' | 'recover' | 'replace' = 'ordinary'
 ): Promise<void> {
   if (isRetiredBrowserGuest(pageId, guest.id)) {
     throw new BrowserError('browser_no_tab', 'The browser page is restoring')
   }
   const page = pages.get(pageId)
   const load = guestLoads.get(guest)
+  // A goto replaces the page's load, which may never end. Only a restore or a load held until its
+  // session is ready must end first.
+  if (mode === 'replace' && (!load || (load === page?.restoring && !page.history))) {
+    return
+  }
   if (load) {
     try {
-      await load
+      // The end of its load tells whether a page was restored, so commands wait for that.
+      await (page?.history ? load : untilLoadedOrUsable(guest, load))
     } catch (error) {
-      if (!recoverFromLoadError) {
+      if (mode === 'ordinary') {
         throw error
       }
     }
-  } else if (page?.history && !recoverFromLoadError) {
+  } else if (page?.history && mode === 'ordinary') {
     throw new BrowserError(
       'browser_navigation_failed',
       'The browser page could not be restored. Try reloading it.'
     )
-  } else if (guest.isLoadingMainFrame()) {
-    await waitForBrowserGuestLoad(guest)
+  } else if (guest.isLoadingMainFrame() && !isBrowserDocumentUsable(guest)) {
+    await untilLoadedOrUsable(guest, waitForBrowserGuestLoad(guest))
   }
 }

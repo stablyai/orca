@@ -130,3 +130,17 @@ it('keeps a pasted table when the selection runs from a table cell to the text b
     'intro<br>\\| A \\| B \\|<br>\\| --- \\| --- \\|<br>\\| 1 \\| 2 \\|<br>end'
   )
 })
+
+it('keeps the tick of the first task pasted from a task to the text below', () => {
+  const secondTask = 9
+  expect(pasteText('- [x] c\n- [ ] d', false, '- [ ] aa\n- [ ] bb\n\nend', secondTask)).toBe(
+    '- [ ] aa\n- [x] c\n- [ ] d'
+  )
+})
+
+it('keeps the ticks of tasks pasted over the second paragraph of a task', () => {
+  const secondParagraph = 7
+  expect(pasteText('1. [x] pp\n2. [ ] qq', false, '- [x] aa\n\n  more', secondParagraph)).toBe(
+    '- [x] aa\n  1. [x] pp\n  2. [ ] qq'
+  )
+})
