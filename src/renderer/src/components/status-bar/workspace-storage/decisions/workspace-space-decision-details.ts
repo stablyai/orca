@@ -302,7 +302,7 @@ export function getWorkspaceDecisionDetails(
     isActive: isActiveSidebarWorkspace(
       {
         id: worktree.worktreeId,
-        hostId: worktree.executionHostId,
+        hostId,
         runtimeOwnerEnvironmentId: workspaceRecord?.runtimeOwnerEnvironmentId
       },
       {
