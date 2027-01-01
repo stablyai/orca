@@ -31,21 +31,27 @@ export function withoutPastedUrlWrapping(typed: string): string {
 const SCHEME_ADDRESS_START = /^["'`<([\u201C\u2018]?[a-z][a-z\d+.-]*:\/\/[^\s/?#]*[/?#]/i
 // A dotted or ported host: a.com/b, localhost:3000/c.
 const HOST_ADDRESS_START = /^[^\s/?#.:]*[.:][^\s/?#]*(?:[?#]|\/(?!\/))/
-const HTTP_URL_START = /^["'`<([\u201C\u2018]?https?:\/\//i
+const SCHEME_START = /^["'`<([\u201C\u2018]?[a-z][a-z\d+.-]*:\/\//i
+// Broken right after the scheme, or after the host when the next line starts the path.
+const SCHEME_ONLY = /^["'`<([\u201C\u2018]?[a-z][a-z\d+.-]*:\/\/$/i
+const SCHEME_AND_HOST = /^["'`<([\u201C\u2018]?[a-z][a-z\d+.-]*:\/\/[^\s/?#]+$/i
 
 /** Joins an address that was broken over lines where it was copied: the breaks go, with the indent around
- *  them. In any other text, like words or a list of
- *  addresses with paths, each break becomes one space. */
+ *  them. In any other text, like words or a list of addresses with paths, each break becomes one
+ *  space. */
 export function withoutLineBreaks(pasted: string): string {
   const lines = pasted
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter(Boolean)
   const [first = '', ...rest] = lines
-  const hasScheme = SCHEME_ADDRESS_START.test(first)
+  const [second = ''] = rest
+  const startsOnNextLine =
+    SCHEME_ONLY.test(first) || (SCHEME_AND_HOST.test(first) && /^[/?#]/.test(second))
+  const hasScheme = SCHEME_ADDRESS_START.test(startsOnNextLine ? first + second : first)
   // After a scheme, a line like ghi.jkl&next=/home is part of a token, not a second address.
   const startsNextAddress = (line: string): boolean =>
-    HTTP_URL_START.test(line) || (!hasScheme && HOST_ADDRESS_START.test(line))
+    SCHEME_START.test(line) || (!hasScheme && HOST_ADDRESS_START.test(line))
   const isOneAddress =
     (hasScheme || HOST_ADDRESS_START.test(first)) &&
     !lines.some((line) => /\s/.test(line)) &&
