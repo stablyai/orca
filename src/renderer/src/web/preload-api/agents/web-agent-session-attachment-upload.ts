@@ -205,6 +205,8 @@ async function* browserFileAppends(file: Blob): AsyncGenerator<AttachmentAppend>
 }
 
 const MAX_MEGABYTES = AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES / (1024 * 1024)
+// In-flight snapshots share the pinned image budget so concurrent uploads cannot each hold a full one.
+let reservedSnapshotBytes = 0
 
 /** Upload picked/dropped file tokens concurrently while preserving input order, matching desktop path uploads. */
 export async function uploadBrowserFilesToWebAgentSessionAttachments(
@@ -243,6 +245,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
               sourceIndex
             })
         }
+        let snapshotReservation = 0
         try {
           const environment = resolveEnvironment(target.environmentId)
           const pairingRevision =
@@ -251,8 +254,12 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
             environment.createdAt
           const imageMimeType = file.size > 0 ? agentInlineImageMimeType(file.name) : null
           // Snapshot seedable images into memory so later disk edits or deletions cannot break the cached blob URL.
+          if (imageMimeType && localImageBlobFits('', reservedSnapshotBytes + file.size)) {
+            snapshotReservation = file.size
+            reservedSnapshotBytes += snapshotReservation
+          }
           const imageSnapshot =
-            imageMimeType && localImageBlobFits('', file.size)
+            imageMimeType && snapshotReservation > 0
               ? new Blob([await file.arrayBuffer()], { type: imageMimeType })
               : null
           if (imageSnapshot && imageSnapshot.size > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES) {
@@ -304,6 +311,8 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
         } catch (error) {
           const reason = errorMessage(error)
           return () => result.failed.push({ sourcePath, reason, sourceIndex })
+        } finally {
+          reservedSnapshotBytes -= snapshotReservation
         }
       }
     )
