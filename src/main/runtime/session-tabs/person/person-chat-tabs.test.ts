@@ -109,3 +109,15 @@ it('closes a teammate’s tab for a chat whose open is still saving', async () =
   expect(h.live()).toEqual([])
   expect(h.queued).toMatchObject([{ open: { sessionId: 's1' } }, { close: 's1' }])
 })
+
+it('closes only the chats a person may no longer see', async () => {
+  const h = harness()
+  for (const sessionId of ['theirs', 'owners']) {
+    void h.tabs.open(LIST, { sessionId, agent: 'codex', activate: false })
+  }
+
+  h.tabs.closeUnseen(LIST, (sessionId) => sessionId === 'theirs')
+
+  expect(h.live()).toEqual(['theirs'])
+  expect(h.queued.at(-1)).toMatchObject({ close: 'owners' })
+})
