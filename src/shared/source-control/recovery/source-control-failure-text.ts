@@ -1,3 +1,8 @@
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
+
 // Why: hook output names the lint step even when it passed or was killed, so only the linter's own verdict (ESLint, oxlint) proves it failed. Unanchored: monorepo runners prefix every line.
 export const LINT_FAILURE_PATTERN =
   /(?:✖ \d+ problems? \(|Found \d+ warnings? and )[1-9]\d* errors?\b|ESLint found too many warnings\b|Exceeded maximum number of warnings\b/
@@ -28,8 +33,8 @@ export function truncatePromptText(value: string, limit: number): string {
   const headLength = Math.floor(limit * 0.35)
   const tailLength = limit - headLength
   return [
-    value.slice(0, headLength),
+    sliceAtCodeUnitLimit(value, headLength),
     `\n[...${omitted} characters omitted...]\n`,
-    value.slice(value.length - tailLength)
+    sliceTailAtCodeUnitLimit(value, tailLength)
   ].join('')
 }
