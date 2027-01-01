@@ -33,6 +33,7 @@ it('clears a failed check without using up its nudge, and keeps a downloaded upd
     state: 'error',
     message: 'Could not prepare the session for restart.',
     version: '1.6.0',
+    failurePhase: 'install',
     retryAction: 'install'
   }
   setUpdateStatus(installFailed)

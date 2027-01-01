@@ -126,7 +126,13 @@ export class UpdateStatusPublisher {
         message: 'Windows update signature check could not run'
       })
     }
-    const failurePhase = this.status.state === 'downloading' ? 'download' : undefined
+    // A failed check clears its offer first, so a download still on offer failed to install.
+    const failurePhase =
+      this.status.state === 'downloading'
+        ? 'download'
+        : this.status.state === 'downloaded' && this.updater.available.version !== null
+          ? 'install'
+          : undefined
     if (failurePhase === 'download' && isMissingReleaseArtifactFailure(message, sourceError)) {
       this.updater.available.markMissingArtifact()
     }
