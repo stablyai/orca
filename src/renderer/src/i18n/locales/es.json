@@ -29123,7 +29123,8 @@
         "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo.",
         "laterTitle": "Prueba la vista Hilos cuando quieras"
       }
-    }
+    },
+    "agentElsewhere": "en {{workspace}}"
   },
   "rendererRecovery": {
     "restart": "Reiniciar Orca",

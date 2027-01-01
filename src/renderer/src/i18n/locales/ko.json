@@ -27762,7 +27762,8 @@
         "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
         "laterTitle": "언제든지 스레드 보기를 사용해 보세요"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}}에서"
   },
   "editor": {
     "recoveredText": {

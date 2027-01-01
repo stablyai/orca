@@ -478,7 +478,8 @@
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
         "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} içinde"
   },
   "app": {
     "saving": {

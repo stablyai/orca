@@ -27769,7 +27769,8 @@
         "failed": "无法保存新侧边栏设置。请重试",
         "laterTitle": "随时可以试用对话视图"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "editor": {
     "recoveredText": {
