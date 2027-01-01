@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { agentCliManualUpdate } from '#shared/agent-launch/installation/agent-cli-update'
 import {
@@ -24,10 +24,10 @@ import type { AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 import { openAgentCliUpdateFailure } from './agent-cli-update-failure-modal'
 import { useAgentCliUpdateGroups } from './use-agent-cli-update-groups'
 import { useAgentCliUpdateOffer } from './use-agent-cli-update-offer'
+import { useFadingClose } from './use-fading-close'
 
 // Same pause as Orca's "you're up to date" card before it leaves on its own.
 const DONE_HIDE_MS = 3000
-const EXIT_MS = 150
 
 /** An Update all run, with the releases its offer showed; only those count as seen when it closes. */
 type RunSession = { targets: readonly RunTarget[]; shownKeys: readonly string[] }
@@ -43,8 +43,6 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   const { wait, dismissOffer } = useAgentCliUpdateOffer(offerKeys)
   const [session, setSession] = useState<RunSession | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [exiting, setExiting] = useState(false)
-  const exitTimer = useRef<number | null>(null)
 
   const rowsByKey = useMemo(() => agentCliUpdateRowsByKey(allRows), [allRows])
   const targets = session?.targets ?? []
@@ -53,34 +51,15 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   const offerRows = rows.filter((row) => row.update !== null)
   const visible = view !== 'offer' || (offerRows.length > 0 && wait === 0)
 
-  const close = useCallback(
+  const finishClose = useCallback(
     (shownKeys: readonly string[]): void => {
-      const finish = (): void => {
-        exitTimer.current = null
-        dismissOffer(shownKeys)
-        setSession(null)
-        setDetailsOpen(false)
-        setExiting(false)
-      }
-      if (prefersReducedMotion) {
-        finish()
-        return
-      }
-      if (exitTimer.current === null) {
-        setExiting(true)
-        exitTimer.current = window.setTimeout(finish, EXIT_MS)
-      }
+      dismissOffer(shownKeys)
+      setSession(null)
+      setDetailsOpen(false)
     },
-    [prefersReducedMotion, dismissOffer]
+    [dismissOffer]
   )
-  useEffect(
-    () => () => {
-      if (exitTimer.current !== null) {
-        window.clearTimeout(exitTimer.current)
-      }
-    },
-    []
-  )
+  const { exiting, close } = useFadingClose(finishClose, prefersReducedMotion)
 
   const sessionShownKeys = session?.shownKeys
   useEffect(() => {
