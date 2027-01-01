@@ -335,8 +335,8 @@ describe('Relay after the account’s team changed elsewhere', () => {
     known = { team: 'org-1', token: 'token-1' }
     asked = 0
     coordinator = new RelayAuthCoordinator({
-      readContext: async (rejected) => {
-        if (rejected === known.token) {
+      readContext: async (rejected, reason) => {
+        if (rejected === known.token && reason === 'team-changed') {
           asked++
           known = { team: relay.team, token: `token-${asked + 1}` }
         }

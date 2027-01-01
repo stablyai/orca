@@ -4,6 +4,7 @@ import {
 } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import * as RelayStatus from '#shared/remote-runtime/relay/mobile-relay-status'
 import { errorMessage } from '#shared/errors/error-message'
+import type { ForcedRefreshReason } from '../../../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
 import { RelayHostProofTeamChangedError } from '../control-channel/relay-host-proof'
@@ -18,7 +19,10 @@ import { sameRelayAccount } from './same-relay-account'
 
 type RelayAuthCoordinatorOptions = {
   /** `rejectedAccessToken`: the server refused it, so it must not be answered again if avoidable. */
-  readContext: (rejectedAccessToken?: string) => Promise<relayIdentity.RelayAuthContext | null>
+  readContext: (
+    rejectedAccessToken?: string,
+    reason?: ForcedRefreshReason
+  ) => Promise<relayIdentity.RelayAuthContext | null>
   hasDemand?: (context: relayIdentity.RelayAuthContext) => boolean
   openBroker: (input: {
     context: relayIdentity.RelayAuthContext
@@ -184,7 +188,7 @@ export class RelayAuthCoordinator {
     let retryIdentityKey: string | undefined
     let accessToken: string | undefined
     try {
-      const context = await this.options.readContext(this.outdatedAccessToken)
+      const context = await this.options.readContext(this.outdatedAccessToken, 'team-changed')
       if (!this.isEpochCurrent(epoch)) {
         return
       }
