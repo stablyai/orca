@@ -1,3 +1,4 @@
+import { privateAntigravityAccountsEnabled } from '../../antigravity/accounts/agy-account-selection'
 import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
@@ -247,7 +248,8 @@ export function commitAgySwitchSelection(args: {
                 !personal ||
                 !stillEligible(deps.now()) ||
                 trigger.spentHost?.() === false ||
-                !(releaseWrite = reserveAntigravityAutomaticLoginWrite())
+                (!privateAntigravityAccountsEnabled() &&
+                  !(releaseWrite = reserveAntigravityAutomaticLoginWrite()))
               ) {
                 throw new AntigravitySelectionSuperseded()
               }

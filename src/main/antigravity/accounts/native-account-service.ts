@@ -77,7 +77,8 @@ export class AntigravityAccountService {
     briefAccessFailed: this.logins.briefAccessFailed,
     pending: this.pendingFor
   }))
-  readonly automaticSelectionBlock = this.automaticSelection.check
+  readonly automaticSelectionBlock = async (kind?: commit.AntigravitySelectionKind) =>
+    this.privateUserData ? null : this.automaticSelection.check(kind)
   private pendingFor = (kind?: commit.AntigravitySelectionKind) =>
     kind === 'terminal' ? this.selectionBlockers : this.pending
 
@@ -141,7 +142,10 @@ export class AntigravityAccountService {
     duringPrompt: 'parallel' | 'skip' = 'skip',
     signal?: AbortSignal
   ): Promise<T | undefined> {
-    if (signal?.aborted || (this.prompting > 0 && duringPrompt === 'skip')) {
+    if (
+      signal?.aborted ||
+      (this.prompting > 0 && duringPrompt === 'skip' && !this.privateUserData)
+    ) {
       return Promise.resolve(undefined)
     }
     if (this.prompting > 0) {
@@ -184,6 +188,7 @@ export class AntigravityAccountService {
   }
 
   private usageReadDeps = () => ({
+    privateUserData: this.privateUserData,
     savedAccounts: this.savedAccounts,
     store: this.store,
     withVaultWrite: this.withVaultWrite,
@@ -248,10 +253,8 @@ export class AntigravityAccountService {
     guard?: commit.AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
     if (this.privateUserData) {
-      if (guard) {
-        return Promise.reject(new commit.AntigravitySelectionSuperseded())
-      }
-      const select = () => profiles.selectPrivateAccount(this.store, id, switched)
+      const select = () =>
+        profiles.selectPrivateAccount(this.store, id, switched, guard, this.accountSwitchingEnabled)
       return this.serialize(() => this.withVaultWrite(select).then(this.summary), false)
     }
     if (id === null) {

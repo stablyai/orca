@@ -208,10 +208,13 @@ async function runInactiveAntigravityPass(
       snapshot.activeAccountId ?? (snapshot.hasActiveLogin ? snapshot.selectedAccountId : null)
     const unsupportedSignIns: string[] = []
     const eligible = snapshot.accounts.filter((account) => {
-      if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (
+        account.id === skipActiveId ||
+        (!account.profile && AGY_HOST_SELECTION.hasTrackedProcess(account.id))
+      ) {
         return false
       }
-      if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
+      if (!account.profile && !isEligibleInactiveAntigravityCredential(account.credentials)) {
         unsupportedSignIns.push(account.id)
         return false
       }
@@ -252,7 +255,7 @@ async function runInactiveAntigravityPass(
       if (isCancelled()) {
         break
       }
-      if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (!account.profile && AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
         reads.set([account.id], null)
         continue
       }
@@ -262,7 +265,7 @@ async function runInactiveAntigravityPass(
       if (isCancelled() || (await waitActiveIdle())) {
         break
       }
-      if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (!account.profile && AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
         reads.set([account.id], null)
         continue
       }
@@ -311,6 +314,7 @@ async function runInactiveAntigravityPass(
         pendingUpdates.push({
           accountId: account.id,
           originalCredentials: account.credentials,
+          ...(account.profile && { profile: account.profile }),
           limits: outcome.limits
         })
       }

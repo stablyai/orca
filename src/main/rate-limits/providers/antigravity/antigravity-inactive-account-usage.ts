@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
+import { savedAgyMinimum } from '../../../antigravity/antigravity-cli-version'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityUsageRecordInput } from '../../../antigravity/accounts/native-account-inactive-usage'
@@ -19,7 +20,16 @@ import {
   antigravityUsageArgsForVersion,
   supportsInactiveAntigravityUsageOnPlatform
 } from './antigravity-usage-command'
-import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
+import {
+  antigravityUsageTimedOut,
+  antigravityUsageFailed,
+  antigravityUsageUnavailable
+} from './antigravity-usage-credential-gate'
+import {
+  buildMissingAntigravityReadingResult,
+  ANTIGRAVITY_NO_QUOTA_REASON,
+  stderrShowsInteractiveSignIn
+} from './antigravity-usage-error'
 import {
   isAntigravityUsageRuntimeUnsupported,
   markAntigravityUsageRuntimeUnsupported
@@ -37,8 +47,7 @@ import {
   sweepStaleInactiveAntigravityHomes
 } from './antigravity-inactive-homes'
 
-// AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
-export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
+export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = savedAgyMinimum()
 export { sweepStaleInactiveAntigravityHomes }
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
@@ -73,7 +82,7 @@ export type InactiveAntigravityReadResult =
   | { kind: 'sign-in-hold' }
   | { kind: 'unsupported-runtime' }
   | { kind: 'skipped'; probed?: true }
-  | { kind: 'error' }
+  | { kind: 'error'; limits?: ProviderRateLimits }
 
 /** Only Google OAuth credentials carry Antigravity account quota; skip API-key/gcloud logins. */
 export function isEligibleInactiveAntigravityCredential(credentials: string): boolean {
@@ -149,7 +158,11 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
 }
 
 export async function fetchInactiveAntigravityAccountUsage(
-  account: { id: string; credentials: string },
+  account: {
+    id: string
+    credentials: string
+    profile?: InactiveAntigravityUsageRecordInput['profile']
+  },
   runner: HostAntigravityRunner & { verifiedVersion: string },
   options: {
     signal?: AbortSignal
@@ -165,10 +178,23 @@ export async function fetchInactiveAntigravityAccountUsage(
   if (isAntigravityUsageRuntimeUnsupported(runtimeKey)) {
     return { kind: 'unsupported-runtime' }
   }
-  if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
+  if (
+    runner.platform === 'darwin' &&
+    (!account.profile ||
+      !hasReachedAppVersion(runner.verifiedVersion, savedAgyMinimum(runner.platform)))
+  ) {
     return { kind: 'skipped' }
   }
-  const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(account.credentials))
+  let credentials = account.credentials
+  if (account.profile) {
+    const { prepareProfileUsage } =
+      await import('../../../antigravity/accounts/native-account-profile')
+    credentials = await prepareProfileUsage(account.profile)
+  }
+  if (!account.profile && !isEligibleInactiveAntigravityCredential(credentials)) {
+    return { kind: 'skipped' }
+  }
+  const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(credentials))
   // An older agy reads only the legacy file, so it would find no login and may start a browser one.
   if (
     slot === 'unified' &&
@@ -189,7 +215,7 @@ export async function fetchInactiveAntigravityAccountUsage(
   try {
     await mkdir(cliDir, { recursive: true, mode: 0o700 })
     await chmod(privateHome, 0o700)
-    await writeFile(tokenPath, account.credentials, { mode: 0o600 })
+    await writeFile(tokenPath, credentials, { mode: 0o600 })
     await chmod(tokenPath, 0o600)
     // The probe keeps agy on its file store, where this flag selects the unified slot.
     if (slot === 'unified') {
@@ -201,13 +227,24 @@ export async function fetchInactiveAntigravityAccountUsage(
         })
       )
     }
-    const hasInstallationId = await copyInstallationId(runner.homePath, cliDir)
+    let hasInstallationId = await copyInstallationId(runner.homePath, cliDir)
+    if (!hasInstallationId && account.profile?.appData) {
+      const { shareAntigravityInstallationId } =
+        await import('../../../antigravity/orca-home/antigravity-installation-id')
+      await shareAntigravityInstallationId(account.profile.appData, cliDir)
+      hasInstallationId = Boolean(
+        await readBoundedFile(
+          join(cliDir, ANTIGRAVITY_INSTALLATION_ID_FILE),
+          MAX_INSTALLATION_ID_BYTES
+        )
+      )
+    }
 
     if (!hasInstallationId || options.signal?.aborted) {
       return { kind: 'skipped' }
     }
 
-    const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
+    const privateEnv = isolatedUsageEnvironment(runner, privateHome)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
     const startedAt = now()
     let limits: ProviderRateLimits | undefined
@@ -234,7 +271,7 @@ export async function fetchInactiveAntigravityAccountUsage(
         return { kind: 'sign-in-hold' }
       }
       if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
-        return { kind: 'error' }
+        return probeFailure(result, Boolean(reading), Boolean(account.profile), now())
       }
 
       const projected = projectAntigravityUsageLimits(reading, startedAt)
@@ -244,11 +281,12 @@ export async function fetchInactiveAntigravityAccountUsage(
       }
       return { kind: 'ok', limits }
     } finally {
-      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
+      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, credentials)
       if (refreshedCredentials) {
         await options.saveRenewal?.({
           accountId: account.id,
           originalCredentials: account.credentials,
+          ...(account.profile && { profile: account.profile }),
           refreshedCredentials,
           limits
         })
@@ -258,4 +296,44 @@ export async function fetchInactiveAntigravityAccountUsage(
     await rm(privateHome, { recursive: true, force: true }).catch(() => {})
     activeInactiveAntigravityHomeNames.delete(dirName)
   }
+}
+
+function probeFailure(
+  result: Awaited<ReturnType<HostAntigravityRunner['run']>>,
+  hasReading: boolean,
+  profile: boolean,
+  at: number
+): InactiveAntigravityReadResult {
+  if (!profile) {
+    return { kind: 'error' }
+  }
+  const failure = result.proxyError
+    ? antigravityUsageFailed(result.proxyError, 'network', at)
+    : result.timedOut
+      ? antigravityUsageTimedOut(at)
+      : !hasReading
+        ? buildMissingAntigravityReadingResult(result, at)
+        : antigravityUsageUnavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', at)
+  return { kind: 'error', limits: failure }
+}
+
+function isolatedUsageEnvironment(runner: HostAntigravityRunner, privateHome: string) {
+  const base =
+    runner.platform === 'darwin'
+      ? Object.fromEntries(
+          Object.entries(runner.env).filter(([key]) =>
+            /^(PATH|HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|ORCA_BACKGROUND_LAUNCH)$/i.test(key)
+          )
+        )
+      : runner.env
+  const privateEnv = buildInactiveAntigravityProbeEnv(base, privateHome)
+  if (runner.platform === 'darwin') {
+    Object.assign(privateEnv, {
+      TMPDIR: privateHome,
+      TMP: privateHome,
+      TEMP: privateHome,
+      BROWSER: 'false'
+    })
+  }
+  return privateEnv
 }

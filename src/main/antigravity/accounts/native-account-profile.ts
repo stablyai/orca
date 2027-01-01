@@ -2,11 +2,18 @@ import {
   AntigravityKeychainAccessError,
   withBriefKeychainAccess
 } from '../credentials/native-macos-credentials'
-import type {
-  AntigravityAccountSwitchedCallback,
-  AntigravityCredentialBackend as NativeBackend
+import { AGY_HOST_SELECTION } from './agy-account-selection'
+import {
+  AntigravitySelectionSuperseded,
+  type AntigravitySelectionGuard,
+  type AntigravityAccountSwitchedCallback,
+  type AntigravityCredentialBackend as NativeBackend
 } from '../credentials/native-account-selection-commit'
-import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
+import type {
+  AntigravityAccountStore,
+  AntigravityAccountVault,
+  StoredAntigravityAccount
+} from './native-account-store'
 import { resolveAntigravityLogin } from './native-account-match'
 import { removeAntigravityVaultAccount } from './native-account-state'
 
@@ -24,13 +31,30 @@ export function privateAccountLogin(vault: AntigravityAccountVault) {
 export async function selectPrivateAccount(
   store: AntigravityAccountStore,
   id: string | null,
-  switched?: AntigravityAccountSwitchedCallback
+  switched?: AntigravityAccountSwitchedCallback,
+  guard?: AntigravitySelectionGuard,
+  eligible?: () => boolean
 ) {
   const vault = await store.read()
-  if (id !== null && !vault.accounts.some((account) => account.id === id)) {
+  const selected = vault.accounts.find((account) => account.id === id)
+  if (id !== null && !selected) {
     throw new Error('Antigravity account was not found.')
   }
   const previous = vault.selectedAccountId
+  if (guard) {
+    const commit =
+      previous === guard.source &&
+      id !== previous &&
+      selected &&
+      !selected.profileOwnerMismatch &&
+      selected.updatedAt > (selected.signedOutAt ?? -1) &&
+      eligible?.() &&
+      (await guard.prepare())
+    if (!commit || !eligible?.()) {
+      throw new AntigravitySelectionSuperseded()
+    }
+    commit()
+  }
   if (previous !== id || vault.pendingAutomaticSelection || vault.pendingManualSelection) {
     vault.selectedAccountId = id
     delete vault.pendingAutomaticSelection
@@ -150,4 +174,64 @@ export async function removePrivateAccount(
     })
   )
   return { vault, removeCopies: () => removeAccountChatLogins(userData, id, accounts) }
+}
+
+export function profileUsageRead(
+  root: string,
+  row: StoredAntigravityAccount,
+  activeAccountId: string | null
+) {
+  const revision = AGY_HOST_SELECTION.selectionRevision()
+  return { root, row, activeAccountId, revision, credentials: row.credentials }
+}
+
+export type ProfileUsageRead = ReturnType<typeof profileUsageRead> & {
+  folder?: string | null
+  appData?: string
+}
+
+export async function prepareProfileUsage(read: ProfileUsageRead) {
+  const { ensureAntigravityProfileDir, withAntigravityProfileLock, antigravityProfileAppDataDir } =
+    await import('../profiles/antigravity-profile-paths')
+  const { matchesProfileOwner, withProfileCredentialFile } =
+    await import('../profiles/antigravity-profile-credential')
+  const { parseAntigravityNativeCredential } =
+    await import('../credentials/native-credential-codec')
+  const { profileDir } = await ensureAntigravityProfileDir(read.root, read.row.id)
+  read.appData = antigravityProfileAppDataDir(profileDir)
+  return withAntigravityProfileLock(profileDir, () =>
+    withProfileCredentialFile(profileDir, async (file) => {
+      const live = await file.read()
+      const saved = parseAntigravityNativeCredential(read.credentials)
+      if (live && !matchesProfileOwner(read.row, saved, live)) {
+        throw new Error('Sign in again with the original Antigravity account.')
+      }
+      read.folder = live?.contents ?? null
+      const expiry = saved.accessTokenExpiresAt
+      return live && !(expiry && live.accessTokenExpiresAt && expiry > live.accessTokenExpiresAt)
+        ? live.contents
+        : read.credentials
+    })
+  )
+}
+
+export async function confirmProfileUsage(read: ProfileUsageRead, renewal?: string | null) {
+  const { antigravityProfileDir, withAntigravityProfileLock } =
+    await import('../profiles/antigravity-profile-paths')
+  const { withProfileCredentialFile } = await import('../profiles/antigravity-profile-credential')
+  const dir = antigravityProfileDir(read.root, read.row.id)
+  return withAntigravityProfileLock(dir, () =>
+    withProfileCredentialFile(dir, async (file, check) => {
+      const current = (await file.read())?.contents ?? null
+      if (current !== read.folder && !(read.folder === null && current === read.credentials)) {
+        return false
+      }
+      if (renewal) {
+        await check()
+        await file.write(renewal, current)
+        read.folder = read.credentials = renewal
+      }
+      return true
+    })
+  )
 }

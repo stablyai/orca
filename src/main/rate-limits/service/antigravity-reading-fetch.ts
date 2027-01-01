@@ -1,3 +1,5 @@
+import { privateAntigravityAccountsEnabled } from '../../antigravity/accounts/agy-account-selection'
+import type { ProfileUsageRead } from '../../antigravity/accounts/native-account-profile'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
@@ -96,6 +98,9 @@ export type AntigravityAccountRead = {
 export function beforeUsage(
   read: Pick<AntigravityAccountRead, 'readDirect' | 'isStillValid' | 'login' | 'recorder'> | null
 ) {
+  if (read?.login?.profile) {
+    return { profile: read.login.profile, recorder: read.recorder }
+  }
   if (!read?.readDirect) {
     return undefined
   }
@@ -110,7 +115,7 @@ export function beforeUsage(
     } catch {
       return isStillValid()
     }
-    if (!isStillValid() || !direct) {
+    if (!isStillValid() || !direct || direct.login?.profile) {
       return false
     }
     read.login = direct.login
@@ -189,11 +194,15 @@ export async function readAntigravitySnapshotDecision(
 ) {
   const snapshot =
     (await readSnapshot().catch((error: unknown) =>
-      error instanceof AntigravityAccountsUnreadableError && !error.savedAccounts.loaded
+      error instanceof AntigravityAccountsUnreadableError &&
+      (!error.savedAccounts.loaded || privateAntigravityAccountsEnabled())
         ? error
         : null
     )) ?? null
   if (snapshot instanceof AntigravityAccountsUnreadableError) {
+    if (target.runtime === 'host' && privateAntigravityAccountsEnabled()) {
+      return { snapshot: null, unconfirmed: await savedLoginFailure(snapshot), unreadable: null }
+    }
     return { snapshot: null, unconfirmed: null, unreadable: snapshot }
   }
   const ok =
@@ -309,7 +318,7 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
+  beforeUsage?: ReturnType<typeof beforeUsage>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
@@ -322,12 +331,16 @@ export function fetchAntigravityReadingForTarget(options: {
     options.origin === 'usage-menu' &&
     options.target.runtime === 'host' &&
     process.platform === 'darwin'
+  const preparation = options.beforeUsage
+  if (typeof preparation === 'object') {
+    return fetchProfileUsage(options, preparation)
+  }
   return import('../providers/antigravity/antigravity-usage-fetcher')
     .then(({ fetchAntigravityRateLimits }) =>
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
-            beforeUsage: options.beforeUsage,
+            beforeUsage: preparation,
             target: options.target,
             networkProxySettings: options.networkProxySettings,
             refreshProxy: options.refreshProxy,
@@ -359,4 +372,74 @@ export function withSwitchProvenance(
   return previous?.usageMetadata?.failureKind === 'missing-credentials'
     ? { ...pending, usageMetadata: { failureKind: 'missing-credentials' } }
     : pending
+}
+
+async function fetchProfileUsage(
+  options: Parameters<typeof fetchAntigravityReadingForTarget>[0],
+  { profile, recorder }: { profile: ProfileUsageRead; recorder: AntigravityAccountUsageRecorder }
+) {
+  const { prepareInactiveRunner } = await import('./service-inactive-antigravity-runner')
+  const { fetchInactiveAntigravityAccountUsage, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION } =
+    await import('../providers/antigravity/antigravity-inactive-account-usage')
+  const { antigravityUsageUnavailable: unavailable, antigravityUsageSignInHold } =
+    await import('../providers/antigravity/antigravity-usage-credential-gate')
+  const { ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON } =
+    await import('../providers/antigravity/antigravity-usage-error')
+  let old = false
+  try {
+    const runner = await prepareInactiveRunner(
+      { networkProxySettings: () => options.networkProxySettings },
+      options.signal,
+      () => !options.isStillValid(),
+      (status) => {
+        old = status === 'old-agy'
+      }
+    )
+    if (!runner) {
+      return unavailable(
+        old
+          ? `Update agy to ${ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION} or newer to check saved account usage.`
+          : 'The Antigravity CLI (agy) could not be found or verified.',
+        'cli-unavailable',
+        Date.now()
+      )
+    }
+    const result = await fetchInactiveAntigravityAccountUsage(
+      { id: profile.row.id, credentials: profile.credentials, profile },
+      runner,
+      {
+        signal: options.signal,
+        saveRenewal: async (input) => {
+          await recorder.recordInactiveReadings!(options.target, [{ ...input, limits: null }])
+        }
+      }
+    )
+    if (result.kind === 'ok' || (result.kind === 'error' && result.limits)) {
+      return result.limits!
+    }
+    if (result.kind === 'sign-in-hold') {
+      return antigravityUsageSignInHold(Number.MAX_SAFE_INTEGER, Date.now())
+    }
+    return unavailable(
+      result.kind === 'unsupported-runtime'
+        ? ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON
+        : 'The Antigravity CLI cannot read this saved login. Update agy and try again.',
+      'usage-unavailable',
+      Date.now()
+    )
+  } catch (error) {
+    return savedLoginFailure(error)
+  }
+}
+
+async function savedLoginFailure(error: unknown) {
+  const { antigravityUsageUnavailable } =
+    await import('../providers/antigravity/antigravity-usage-credential-gate')
+  return antigravityUsageUnavailable(
+    error instanceof Error && /locked/i.test(error.message)
+      ? 'Unlock the saved Antigravity login and refresh usage.'
+      : 'The saved Antigravity login could not be read.',
+    'usage-unavailable',
+    Date.now()
+  )
 }

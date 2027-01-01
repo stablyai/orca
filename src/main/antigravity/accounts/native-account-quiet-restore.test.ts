@@ -340,6 +340,48 @@ privateTest(
   }
 )
 
+privateTest(
+  'drops a quota answer after an automatic move away and back without touching the system login',
+  async () => {
+    const { a, b, h, reopen, row } = await privateAccounts()
+    const service = reopen()
+    const { AGY_HOST_SELECTION } = await import('./agy-account-selection')
+    onTestFinished(() => AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] }))
+    const write = h.store.write
+    h.store.write = async (vault) => {
+      await write(vault)
+      AGY_HOST_SELECTION.note(vault)
+    }
+    await service.selectAccount(a)
+    const { createAntigravityAccountUsageRecorderForService } =
+      await import('../../rate-limits/providers/antigravity/antigravity-account-usage')
+    const recorder = createAntigravityAccountUsageRecorderForService(service)
+    const target = { runtime: 'host' as const, wslDistro: null }
+    const before = await recorder.readSnapshot(target)
+    expect(before.login?.accountId).toBe(a)
+    const { prepareProfileUsage } = await import('./native-account-profile')
+    await prepareProfileUsage(before.login!.profile!)
+    const move = (source: string, to: string) =>
+      service.selectAccount(to, undefined, { source, prepare: async () => () => {} })
+    expect((await move(a, b)).activeAccountId).toBe(b)
+    expect((await move(b, a)).activeAccountId).toBe(a)
+    const limits = {
+      provider: 'antigravity' as const,
+      session: null,
+      weekly: null,
+      status: 'ok' as const,
+      error: null,
+      updatedAt: 123
+    }
+    expect((await recorder.finish(target, before.login!, limits))?.switched).toBe(true)
+    expect(row().usage).toBeUndefined()
+    const current = await recorder.readSnapshot(target)
+    await prepareProfileUsage(current.login!.profile!)
+    expect((await recorder.finish(target, current.login!, limits))?.account?.id).toBe(a)
+    expect(row().usage?.[0].rateLimits.updatedAt).toBe(123)
+    expect(h.getNative()).toBe(credential('b', 2))
+  }
+)
 privateTest('recreates shared folders removed between terminal starts', async () => {
   const home = await mkdtemp(join(tmpdir(), 'agy-home-'))
   onTestFinished(() => rm(home, { recursive: true, force: true }))
@@ -381,4 +423,50 @@ privateTest('shares model and trusted folders in the first terminal after Add', 
   const settings = '{"model":"new","trustedWorkspaces":["project"]}'
   await writeFile(join(shared, 'settings.json'), settings)
   expect(await readFile(join(app(a), 'settings.json'), 'utf8')).toBe(settings)
+})
+
+privateTest(
+  'skips a changed folder owner both when choosing a backup and when committing it',
+  async () => {
+    const { a, b, h, file, reopen } = await privateAccounts()
+    const { readAgySwitchBackups } = await import('./agy-quota-group')
+    const { parseAntigravityNativeCredential } =
+      await import('../credentials/native-credential-codec')
+    const { AntigravitySelectionSuperseded } =
+      await import('../credentials/native-account-selection-commit')
+    const service = reopen()
+    await service.selectAccount(a)
+    const backups = () =>
+      readAgySwitchBackups(
+        h.getVault(),
+        parseAntigravityNativeCredential,
+        new Set(),
+        0
+      )?.backups.map(({ account }) => account.id)
+    expect(backups()).toEqual([b])
+    await service.prepareProfile(b)
+    await writeFile(file(b), credential('other'))
+    await expect(service.prepareProfile(b)).rejects.toThrow(/sign in/i)
+    expect.soft(backups()).toEqual([])
+    await expect(
+      service.selectAccount(b, undefined, { source: a, prepare: async () => () => {} })
+    ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+    expect(h.getVault().selectedAccountId).toBe(a)
+  }
+)
+
+privateTest('finishes an automatic switch when a read queues during preparation', async () => {
+  const { a, b, reopen } = await privateAccounts()
+  const service = reopen()
+  await service.selectAccount(a)
+  let queued
+  const state = await service.selectAccount(b, undefined, {
+    source: a,
+    prepare: async () => {
+      queued = service.settled()
+      return () => {}
+    }
+  })
+  await queued
+  expect(state.activeAccountId).toBe(b)
 })

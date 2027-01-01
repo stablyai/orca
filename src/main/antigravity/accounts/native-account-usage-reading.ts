@@ -1,3 +1,4 @@
+import { profileUsageRead, type ProfileUsageRead } from './native-account-profile'
 import { errorMessage } from '#shared/errors/error-message'
 import type {
   AntigravityAccountUsage,
@@ -45,7 +46,7 @@ export type AntigravityUsageLoginToken = (
       accountId: string | null
       email: string | null
     }
-) & { oauthGrant?: string }
+) & { oauthGrant?: string; profile?: ProfileUsageRead }
 
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
@@ -60,6 +61,7 @@ export type AntigravityUsageRecordResult = {
 }
 
 export type AntigravityUsageReadDeps = {
+  privateUserData?: string
   savedAccounts: { loaded: boolean }
   store: AntigravityAccountStore
   withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
@@ -92,17 +94,24 @@ export async function resolvePromptFreeLogin(
     return { login: null, activeAccountId: null }
   }
   const credentialLogin = (
-    credential: AntigravityNativeCredential | null
+    credential: AntigravityNativeCredential | null,
+    selected?: AntigravityAccountVault['accounts'][number]
   ): PromptFreeLoginResult => {
     if (!credential) {
       return { login: null, activeAccountId: null }
     }
-    const resolved = deps.resolveLogin(vault.accounts, credential)
+    const resolved = selected
+      ? ({ status: 'match', account: selected } as const)
+      : deps.resolveLogin(vault.accounts, credential)
     const matched = resolved.status === 'match' ? resolved.account : undefined
     return {
       login: {
         kind: 'credential',
         credential,
+        ...(selected &&
+          deps.privateUserData && {
+            profile: profileUsageRead(deps.privateUserData, selected, selected.id)
+          }),
         oauthGrant: deps.accountSwitchingEnabled() ? antigravityOAuthGrant(credential) : undefined,
         key: antigravityCredentialLoginKey(matched, credential),
         accountId: matched?.id ?? null,
@@ -112,6 +121,12 @@ export async function resolvePromptFreeLogin(
       subjectKnown: credential.identity !== null,
       verified: resolved.status !== 'ambiguous'
     }
+  }
+  if (deps.privateUserData && vault.selectedAccountId) {
+    const row = vault.accounts.find((a) => a.id === vault.selectedAccountId)
+    return row
+      ? credentialLogin(deps.parseCredential(row.credentials), row)
+      : { login: null, activeAccountId: null }
   }
   // Never call backend.read() when readWithoutPrompt exists (macOS Keychain would prompt).
   if (deps.backend.readWithoutPrompt) {
@@ -221,6 +236,28 @@ export async function recordAntigravityUsageReading(
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
   }
+  if (before.profile) {
+    const { recordInactiveAntigravityUsageReadings } =
+      await import('./native-account-inactive-usage')
+    const profile = before.profile
+    let switched = true
+    const accounts = await recordInactiveAntigravityUsageReadings(deps, target, [
+      {
+        profile,
+        accountId: profile.row.id,
+        originalCredentials: profile.credentials,
+        limits,
+        onActive: () => {
+          switched = false
+        }
+      }
+    ])
+    return {
+      switched,
+      account: switched ? null : { id: profile.row.id, email: before.email },
+      accounts: accounts ?? []
+    }
+  }
   const vault = await deps.store.read()
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
@@ -229,7 +266,11 @@ export async function recordAntigravityUsageReading(
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
   }
-  if (!after.login || (vault.accounts.length > 0 && !after.verified && limits.status === 'ok')) {
+  if (
+    !after.login ||
+    after.login.profile ||
+    (vault.accounts.length > 0 && !after.verified && limits.status === 'ok')
+  ) {
     return {
       switched: true,
       ...(vault.accounts.length > 0 ? { unconfirmed: true } : {}),
