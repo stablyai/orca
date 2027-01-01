@@ -38,11 +38,6 @@ export async function readRecordedDefaultBaseRefViaExec(exec: GitExec): Promise<
   return DEFAULT_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs ?? null
 }
 
-async function listRefs(exec: GitExec, args: string[]): Promise<string[]> {
-  const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...args])
-  return Array.from(iterateProcessOutputLines(stdout), (line) => line.trim())
-}
-
 /**
  * For a repo without origin/HEAD, main or master, such as one that was published with a push, which records
  * no origin/HEAD: init.defaultBranch, else the primary checkout's branch. As with the probes, the one on origin
@@ -50,13 +45,13 @@ async function listRefs(exec: GitExec, args: string[]): Promise<string[]> {
  * remote ref.
  */
 export async function readUnrecordedDefaultBranchViaExec(exec: GitExec): Promise<string | null> {
-  const isEmpty = async (folder: string): Promise<boolean> =>
-    (await listRefs(exec, ['--count=1', folder])).length === 0
+  const config = await readGitConfigSnapshot(exec)
+  const hasRemote = [...config.keys()].some((key) => /^remote\..+\.url$/.test(key))
   // A repo that only knows another remote may have its default branch there.
-  if (!(await isEmpty('refs/remotes/')) && (await isEmpty('refs/remotes/origin/'))) {
+  if (hasRemote && !config.has('remote.origin.url')) {
     return null
   }
-  const initDefaultBranch = (await readGitConfigSnapshot(exec)).get('init.defaultbranch')?.at(-1)
+  const initDefaultBranch = config.get('init.defaultbranch')?.at(-1)
   const primaryHead = await exec(['symbolic-ref', '--quiet', 'main-worktree/HEAD'])
     .then(({ stdout }) => stdout.trim())
     .catch(() => '')
@@ -66,12 +61,13 @@ export async function readUnrecordedDefaultBranchViaExec(exec: GitExec): Promise
   if (candidates.length === 0) {
     return null
   }
-  const present = await listRefs(
-    exec,
-    // The character class forces exact matching, as above.
-    candidates.map((ref) => ref.replace(/[*?[\]\\]/g, '\\$&').replace(/^(refs\/\w+)s\//, '$1[s]/'))
+  // The character class forces exact matching, as above.
+  const patterns = candidates.map((ref) =>
+    ref.replace(/[*?[\]\\]/g, '\\$&').replace(/^(refs\/\w+)s\//, '$1[s]/')
   )
-  const found = candidates.find((ref) => present.includes(ref))
+  const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...patterns])
+  const present = new Set(Array.from(iterateProcessOutputLines(stdout), (line) => line.trim()))
+  const found = candidates.find((ref) => present.has(ref))
   return found?.replace(/^refs\/remotes\//, '') ?? null
 }
 
