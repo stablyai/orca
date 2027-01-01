@@ -14,6 +14,8 @@ type Vault = {
     email: string | null
     displayName?: string
     updatedAt?: number
+    signedOutAt?: number
+    profileOwnerMismatch?: boolean
   }[]
 }
 type Process = TrackedAgyProcess
@@ -30,7 +32,13 @@ export const privateAntigravityAccountsEnabled = (): boolean => false
 export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
+  private signedOut = false
   private revision = 0
+
+  savedLoginPresent(key: string): boolean | undefined {
+    return key && key === this.selected ? !this.signedOut : undefined
+  }
+
   private choice = 0
   get choiceRevision() {
     return this.choice
@@ -97,6 +105,9 @@ export class AgyAccountSelection {
     if (clearedPreReadStuck) {
       this.stuck = null
     }
+    const row = vault.accounts.find((entry) => entry.id === vault.selectedAccountId)
+    this.signedOut =
+      !row || row.profileOwnerMismatch === true || (row.signedOutAt ?? -1) >= (row.updatedAt ?? 0)
     this.selected = vault.selectedAccountId ?? null
     if (needsDriftSync) {
       this.emitDriftingChanged()

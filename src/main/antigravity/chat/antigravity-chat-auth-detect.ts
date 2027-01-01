@@ -1,6 +1,10 @@
 // What credentials the host's Antigravity chat could use, read from files and caches only: no
 // gcloud, no agy.
 
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../accounts/agy-account-selection'
 import { stat } from 'node:fs/promises'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type {
@@ -47,10 +51,19 @@ export async function detectAntigravityChatAuth(
   const method = config?.method ?? null
   const agyLogin =
     sources.agyLogin ??
-    (async (homePath: string, env: Readonly<Record<string, string>>) =>
-      (await agyCredentialPresence(homePath, {
-        env: resolveProviderChildEnv({ env }, process.env)
-      })) === 'present')
+    (async (homePath: string, env: Readonly<Record<string, string>>) => {
+      if (privateAntigravityAccountsEnabled()) {
+        const key = await AGY_HOST_SELECTION.atLaunch().catch(() => null)
+        if (key !== '') {
+          return key !== null && AGY_HOST_SELECTION.savedLoginPresent(key) === true
+        }
+      }
+      return (
+        (await agyCredentialPresence(homePath, {
+          env: resolveProviderChildEnv({ env }, process.env)
+        })) === 'present'
+      )
+    })
   const agyGateway = sources.agyGateway ?? agyHomeUsesGateway
   const [env, key] = await Promise.all([sources.launchEnv(), sources.apiKeyStatus()])
   const homePath = antigravityUserHome(env)

@@ -5,6 +5,7 @@
 // Orca's homes too. Not a link: agy rewrites the file in place on refresh, and through a link a
 // running chat would write its login back into `~/.gemini`, undoing a logout or an account switch.
 
+import { privateAntigravityAccountsEnabled } from '../accounts/agy-account-selection'
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
@@ -158,6 +159,19 @@ export async function copyAgyLoginIntoAppDataDir(
   }
   let recoveredFromSwitch = false
   let staleCopyNeedsReplacement = false
+  const onFailure = async (): Promise<'pending' | false> => {
+    if (recoveredFromSwitch || staleCopyNeedsReplacement) {
+      return 'pending'
+    }
+    // A chat slot can still hold a saved login after switching to the computer's login.
+    const stale =
+      privateAntigravityAccountsEnabled() &&
+      (await readdir(folder).then(
+        (names) => names.some(isAgyLoginArtifactFileName),
+        () => true
+      ))
+    return stale ? 'pending' : false
+  }
   try {
     await sweepTemps(folder)
     // Before the copy below replaces or removes it.
@@ -207,7 +221,7 @@ export async function copyAgyLoginIntoAppDataDir(
       } else if (settlement === 'settled') {
         source = await readTarget()
       } else {
-        return false
+        return await onFailure()
       }
       if (source === null && (await hasCrossProcessAntigravityCredentialSwitch(target))) {
         return 'pending'
@@ -215,7 +229,7 @@ export async function copyAgyLoginIntoAppDataDir(
     }
     const login = wholeLogin(source)
     if (login === 'unreadable') {
-      return staleCopyNeedsReplacement ? 'pending' : false
+      return await onFailure()
     }
     if (!login) {
       staleCopyNeedsReplacement ||= Boolean(entry)
@@ -249,6 +263,6 @@ export async function copyAgyLoginIntoAppDataDir(
     return true
   } catch (error) {
     console.warn("[antigravity] agy's login not copied into the chat home:", error)
-    return recoveredFromSwitch || staleCopyNeedsReplacement ? 'pending' : false
+    return onFailure()
   }
 }
