@@ -55,11 +55,14 @@ export function captureNativeChatGallery(
       if (element === clicked) {
         index = entries.length
       }
+      const { annotate } = record
       entries.push({
         key: `${nextEntryKey++}`,
         messageId: record.messageId,
         image: record.image,
-        trigger: element
+        trigger: element,
+        // Web images would need a cross-origin read to draw, so only local ones take notes.
+        ...(annotate && record.image.source.kind === 'local' ? { annotate } : {})
       })
       continue
     }

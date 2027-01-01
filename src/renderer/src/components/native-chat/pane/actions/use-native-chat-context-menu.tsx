@@ -14,7 +14,8 @@ import {
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
-import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
+import { Clipboard, Copy, Image as ImageIcon, MessageSquare, SquareTerminal } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,6 +30,7 @@ import {
   readNativeChatCopyImage,
   type NativeChatCopyImage
 } from '../../media/images/native-chat-image-copy'
+import { readNativeChatImageAnnotate } from '../../media/images/native-chat-image-annotate'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -69,6 +71,8 @@ type NativeChatContextMenuState = {
   selectedText: string
   canPaste: boolean
   image?: NativeChatCopyImage
+  /** Opens the annotator for the image under the pointer; absent when it can't be drawn on. */
+  annotateImage?: () => boolean
   target: NativeChatContextMenuTarget
   returnFocusTo: Element | null
 }
@@ -161,10 +165,11 @@ export function useNativeChatContextMenu({
   })
   const keybindings = useAppStoreKey('keybindings')
   const shortcutLabel = formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings)
-  const { image, target } = state
+  const { image, annotateImage, target } = state
   const hasSelection = state.selectedText.trim().length > 0
   const hasEditItems =
     image !== undefined ||
+    annotateImage !== undefined ||
     hasSelection ||
     state.canPaste ||
     Boolean(target.quoteText ?? target.link ?? target.codeText ?? target.messageText) ||
@@ -175,7 +180,7 @@ export function useNativeChatContextMenu({
     hasEditItems || hasSessionItems || chatPane !== undefined || resolveOrcaSessionId !== undefined
 
   if (state.open && (!enabled || state.shownChat !== shownChat)) {
-    setState({ ...state, open: false, image: undefined })
+    setState({ ...state, open: false, image: undefined, annotateImage: undefined })
   }
 
   const onContextMenuCapture = useCallback(
@@ -212,6 +217,7 @@ export function useNativeChatContextMenu({
         canPaste: isEditableTarget(event.target),
         returnFocusTo: rootRef.current?.ownerDocument.activeElement ?? null,
         image: readNativeChatCopyImage(event.target),
+        annotateImage: readNativeChatImageAnnotate(event.target),
         target: readNativeChatContextMenuTarget(event.target, {
           root: rootRef.current,
           composer: composerRef.current,
@@ -263,12 +269,30 @@ export function useNativeChatContextMenu({
                 : {
                     ...prev,
                     image: undefined,
+                    annotateImage: undefined,
                     target: noNativeChatContextMenuTarget,
                     returnFocusTo: null
                   }
             )
           }}
         >
+          {annotateImage ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                if (!annotateImage()) {
+                  toast.error(
+                    t(
+                      'components.native-chat.notes.annotateUnavailable',
+                      'Notes can’t be drawn on this image.'
+                    )
+                  )
+                }
+              }}
+            >
+              <MessageSquare />
+              {t('components.native-chat.notes.annotate', 'Annotate')}
+            </DropdownMenuItem>
+          ) : null}
           {image ? (
             <DropdownMenuItem onSelect={() => void copyNativeChatImage(image)}>
               <ImageIcon />

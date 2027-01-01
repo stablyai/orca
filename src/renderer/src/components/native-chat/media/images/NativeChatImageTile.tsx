@@ -15,6 +15,7 @@ import {
 } from './native-chat-image-thumbnail'
 import { useOtherImageVersion } from './transcript-image-saved-copy'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
+import { registerNativeChatImageAnnotate } from './native-chat-image-annotate'
 import {
   classifyRemoteImageRefBlock,
   isApprovedRemoteChatImageUrl
@@ -51,6 +52,7 @@ export function NativeChatImageTile({
   onRemoteImageLoaded,
   swapVersion,
   remoteLoaded = false,
+  annotate,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -58,6 +60,8 @@ export function NativeChatImageTile({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  /** Opens this image's viewer ready to place notes; absent when notes can't be drawn on it. */
+  annotate?: () => boolean
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
@@ -94,6 +98,7 @@ export function NativeChatImageTile({
             runtimeContext={runtimeContext}
             stagedScope={stagedScope}
             onOpen={onOpen}
+            annotate={annotate}
             unavailable={unavailable}
             viewed={viewed}
             preview={preview}
@@ -110,6 +115,7 @@ export function NativeChatImageTile({
       runtimeContext={runtimeContext}
       stagedScope={stagedScope}
       onOpen={onOpen}
+      annotate={annotate}
       unavailable={unavailable}
       viewed={viewed}
       unreachable={unreachable}
@@ -181,6 +187,7 @@ function NativeChatImageTileContent({
   runtimeContext,
   stagedScope,
   onOpen,
+  annotate,
   unavailable,
   viewed,
   unreachable,
@@ -193,6 +200,8 @@ function NativeChatImageTileContent({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
+  /** Opens this image's viewer ready to place notes; absent when notes can't be drawn on it. */
+  annotate?: () => boolean
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
@@ -213,6 +222,10 @@ function NativeChatImageTileContent({
     height: number
   } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    registerNativeChatImageAnnotate(buttonRef.current, annotate)
+  })
   if (!paneVisible && near) {
     setNear(false)
   }
@@ -364,6 +377,7 @@ function NativeChatImageTileContent({
   return (
     <div ref={ref} className={cn('relative shrink-0', className)}>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}
         title={tooltip}

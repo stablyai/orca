@@ -323,7 +323,7 @@ export function NativeChatImageAttachments({
   if (!selected && annotateOnOpen) {
     setAnnotateOnOpen(false)
   }
-  // Annotate from the image set acts on the row's images as they are when it is pressed.
+  // Annotate from the image set or context menu acts on the row's images as they are when it is pressed.
   const latestAllImages = useRef(images)
   const latestViewableImages = useRef(viewableImages)
   useLayoutEffect(() => {
@@ -332,6 +332,19 @@ export function NativeChatImageAttachments({
   })
   const group = useRef<HTMLDivElement>(null)
   const galleryMessageId = useContext(NativeChatGalleryMessageContext)
+  const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
+  const annotateBlock = (block: ImageRef): boolean => {
+    const tileAt = nativeChatCapturedImageIndex(latestAllImages.current, block)
+    const at = nativeChatCapturedImageIndex(latestViewableImages.current, block)
+    if (!mounted.current || at === -1 || tileAt === -1) {
+      return false
+    }
+    setAnnotateOnOpen(true)
+    // Esc in the viewer returns to this image's unfiltered tile position.
+    nominateNativeChatMediaViewerTile(group.current, tileAt)
+    setViewing(tileAt, latestAllImages.current)
+    return true
+  }
   // A near group contributes its pending siblings too. The gallery inspects each on selection.
   const shown =
     galleryMessageId && candidates.some(({ key }) => previews.get(key))
@@ -350,18 +363,7 @@ export function NativeChatImageAttachments({
           messageId: galleryMessageId,
           blocks: shown.map(({ block }) => block),
           images: shown.map(({ image }) => image),
-          annotate: (block) => {
-            const tileAt = nativeChatCapturedImageIndex(latestAllImages.current, block)
-            const at = nativeChatCapturedImageIndex(latestViewableImages.current, block)
-            if (!mounted.current || at === -1 || tileAt === -1) {
-              return false
-            }
-            setAnnotateOnOpen(true)
-            // Esc in the viewer returns to this image's unfiltered tile position.
-            nominateNativeChatMediaViewerTile(group.current, tileAt)
-            setViewing(tileAt, latestAllImages.current)
-            return true
-          }
+          annotate: annotateBlock
         }
       : null
   )
@@ -407,6 +409,12 @@ export function NativeChatImageAttachments({
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
           swapVersion={swapVersion}
+          // Web images and still-uploading staged images stay view-only, as in the viewer.
+          annotate={
+            image.path && !image.url?.trim() && !isStagedTranscriptImage(image, stagedPaths)
+              ? () => annotateBlock(image)
+              : undefined
+          }
           unavailable={renderUnavailable?.(sentPathAt(index))}
           onOpen={() => {
             if (!(group.current && gallery?.tryOpen(group.current, image))) {

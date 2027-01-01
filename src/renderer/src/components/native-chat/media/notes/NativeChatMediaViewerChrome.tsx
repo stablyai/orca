@@ -29,6 +29,7 @@ export function NativeChatMediaViewerDock({
   onAnnotate,
   onToggleList,
   onOpenInEditor,
+  toolbarActions = null,
   zoomLockedReason = null,
   transport = null,
   notice,
@@ -57,6 +58,8 @@ export function NativeChatMediaViewerDock({
   onToggleList: () => void
   /** A video opened from a link: its editor tab, in place of Copy and Download. */
   onOpenInEditor?: () => void
+  /** Extra controls after Copy and Download, e.g. a Markdown image's File/Link actions. */
+  toolbarActions?: React.ReactNode
   /** Why zoom is off right now (a video being annotated); null when it isn't. */
   zoomLockedReason?: string | null
   /** A video's playback bar, shown above the dock. */
@@ -285,12 +288,15 @@ export function NativeChatMediaViewerDock({
           </Button>
         ) : null}
         {!inVideoTab && (
-          <NativeChatMediaViewerFileActions
-            downloadName={downloadName}
-            src={src}
-            onOpenInEditor={onOpenInEditor}
-            noteCount={noteCount}
-          />
+          <>
+            <NativeChatMediaViewerFileActions
+              downloadName={downloadName}
+              src={src}
+              onOpenInEditor={onOpenInEditor}
+              noteCount={noteCount}
+            />
+            {toolbarActions}
+          </>
         )}
       </div>
       {statusBelow}

@@ -74,6 +74,12 @@ function ViewerDialogShell(props: Viewer.NativeChatMediaViewerProps): React.JSX.
       surface="media-canvas"
       data-native-chat-copy-image-src={picture.copySrc}
       {...focusHandlers}
+      onCloseAutoFocus={(event) => {
+        props.onCloseAutoFocus?.(event)
+        if (!event.defaultPrevented) {
+          focusHandlers.onCloseAutoFocus(event)
+        }
+      }}
       onInteractOutside={(event) => {
         props.onInteractOutside?.(event)
         if (event.defaultPrevented) {
@@ -119,6 +125,7 @@ function ViewerBody({
   kind = 'image',
   videoTab,
   onOpenInEditor,
+  toolbarActions,
   actionsRef,
   picture: { frame, src: currentSrc, imageFailed, stepped: animateSwap, onImageLoaded },
   frozenDockTop,
@@ -428,6 +435,7 @@ function ViewerBody({
           onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
           onToggleList={listOpen ? () => setPanelHidden(true) : showList}
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
+          toolbarActions={toolbarActions}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? videoNotice : placementReason}
