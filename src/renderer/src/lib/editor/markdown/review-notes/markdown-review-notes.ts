@@ -124,8 +124,15 @@ export function getMarkdownReviewHighlightedText(
 }
 
 /** A note on a whole quote keeps its source lines; a card shows them without their `>`. */
-export function withoutBlockquoteMarkers(text: string | undefined): string | undefined {
-  return text?.startsWith('>') && !/\n(?![ \t]*>)/.test(text)
+export function getMarkdownReviewCardText(
+  content: string,
+  note: Pick<DiffComment, 'lineNumber' | 'selectedText' | 'startLine'>
+): string | undefined {
+  const text = note.selectedText
+  // A selection may hold a typed `>`, such as from a code block: only a quote's own lines lose theirs.
+  return text?.startsWith('>') &&
+    !/\n(?![ \t]*>)/.test(text) &&
+    getReviewExcerptLines(content, note)[0]?.trimStart().startsWith('>')
     ? text.replace(/^(?:[ \t]*>)+/gm, '')
     : text
 }
