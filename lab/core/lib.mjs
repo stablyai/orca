@@ -11,10 +11,22 @@ export const must = (c, m) => { if (!c) throw new Error(m) }
 export const sh = (c) => { const r = spawnSync('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 28 }); must(r.status === 0, `${c.slice(0, 90)}: ${r.stderr.slice(-300)}`); return r.stdout.trim() }
 export const until = async (what, f, ms, every = 50) => { const end = Date.now() + ms; let last; for (;;) { try { const v = await f(); if (v) return v; last = v } catch (e) { last = e.message } if (Date.now() > end) throw new Error(`timed out: ${what}: ${String(last).slice(0, 200)}`); await sleep(every) } }
 const SHIPPED = `${ROOT}/out/shipped/orca-runtime`, CORE = `${ROOT}/out/desktop-bun-aot-core/orca-runtime-core`
+// Packaged apps keep the terminal daemon on Node; the development override alone would put it on Bun. exec leaves no extra process.
+const helperLauncher = (program) => {
+  const file = `${LAB}/launch-${path.basename(program)}`
+  fs.writeFileSync(file, `#!/bin/bash
+if [ "$1 $2" = "--orca-internal-child daemon-entry" ]; then
+  shift 2; unset BUN_OPTIONS BUN_BE_BUN ORCA_TERMINAL_HOST_BIN; export ELECTRON_RUN_AS_NODE=1
+  exec '${createRequire(`${ROOT}/package.json`)('electron')}' --max-semi-space-size=4 '${ROOT}/out/main/daemon-entry.js' "$@"
+fi
+exec '${program}' "$@"
+`, { mode: 0o755 })
+  return file
+}
 export const sideEnv = (side) => ({
   ORCA_DESKTOP_CORE_OWNER: side.startsWith('main') ? 'main' : 'backend',
   // One Bun program per side: what ships today, or the one that also holds the core.
-  ORCA_DESKTOP_BUN_AOT_RUNTIME: side.startsWith('bun') ? CORE : SHIPPED,
+  ORCA_DESKTOP_BUN_AOT_RUNTIME: helperLauncher(side.startsWith('bun') ? CORE : SHIPPED),
   ...(side.startsWith('bun') ? { ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: CORE } : {})
 })
 export async function launch(side, log) {
