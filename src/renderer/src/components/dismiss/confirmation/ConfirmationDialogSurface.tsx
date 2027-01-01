@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { ignoreRepeatedClick } from '@/components/ui/held-key-guard'
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -183,13 +184,8 @@ export function ConfirmationDialogSurface({
             confirmButtonRef.current?.focus()
           }
         }}
-        onCloseAutoFocus={() => {
-          // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
-          const active = document.activeElement
-          if (!active || active === document.body) {
-            restoreTarget(displayedRequest?.opener)?.focus({ preventScroll: true })
-          }
-        }}
+        // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
+        onCloseAutoFocus={() => returnFocusAfterCancel(restoreTarget(displayedRequest?.opener))}
       >
         {options?.media ? (
           <div className="flex min-w-0 items-center gap-3">
