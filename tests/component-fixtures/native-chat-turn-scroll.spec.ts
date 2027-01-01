@@ -33,16 +33,7 @@ const TURN: Step[] = [
 ]
 
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
-async function playTurn(steps: Step[]): Promise<{
-  comparedFrames: number
-  emptySamples: number
-  unsharedTransitions: number
-  upwardPx: number
-  scrollDelta: number
-  drops: string[]
-  /** Frames that drew Thinking right after a reply, or over it. */
-  hastyThinking: number
-}> {
+async function playTurn(steps: Step[]) {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
   const put = (
@@ -102,6 +93,7 @@ async function playTurn(steps: Step[]): Promise<{
   let unsharedTransitions = 0
   let upwardPx = 0
   let step = ''
+  const seen = { replySeen: false, thinkingSeen: false }
   let [hastyThinking, repliedAt, reply] = [0, 0, '']
   const boxOf = (at: string) => scroller.querySelector(at)?.getBoundingClientRect()
   // Reads in the render step, after the page's own size observers and right before the paint. Read
@@ -168,6 +160,8 @@ async function playTurn(steps: Step[]): Promise<{
     }
     const replyBox = boxOf(`[data-native-chat-row-key="${reply}"]`)
     const line = replyBox && boxOf('[data-native-chat-activity-line]')
+    seen.replySeen ||= !!replyBox
+    seen.thinkingSeen ||= !!line
     if (line && (performance.now() < repliedAt + 250 || replyBox.bottom > line.top + 0.6)) {
       hastyThinking += 1
     }
@@ -217,6 +211,7 @@ async function playTurn(steps: Step[]): Promise<{
     emptySamples,
     unsharedTransitions,
     upwardPx,
+    ...seen,
     hastyThinking,
     scrollDelta: scroller.scrollTop - startScrollTop,
     drops
@@ -260,7 +255,11 @@ for (const [name, steps] of Object.entries(ONE_WORD_REPLIES)) {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.goto('/fixtures.html?id=native-chat/viewport/scroll/NativeChatTurnScroll:turn')
     await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
-    expect(await page.evaluate(playTurn, steps)).toMatchObject({ hastyThinking: 0 })
+    const played = await page.evaluate(playTurn, steps)
+    expect(played).toMatchObject({ replySeen: true, hastyThinking: 0 })
+    if (steps.at(-1)?.play !== 'end') {
+      expect(played.thinkingSeen).toBe(true)
+    }
   })
 }
 
