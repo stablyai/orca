@@ -2,8 +2,10 @@ import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-di
 import { MAX_TAIL_CHARS } from './terminal-tail-limits'
 import { retainedRowSnapshot, type RetainedTerminalRow } from './terminal-tail-redraw-row'
 
+type RowBelow = Readonly<Pick<RetainedTerminalRow, 'text' | 'completed' | 'cut'>>
+
 /** Rows under the cursor, nearest first; no read shows them until the cursor comes back down. */
-export type RetainedTailRowsBelow = readonly Readonly<{ text: string; completed: boolean }>[]
+export type RetainedTailRowsBelow = readonly RowBelow[]
 
 // Wide cells only start here, apart from rare symbols; most rows skip the slow exact count.
 const MAYBE_WIDE_RE = /[\u2e80-\uffff]/
@@ -22,7 +24,7 @@ export function takeRowsBelow(
   rows: RetainedTerminalRow[],
   cursorRow: number
 ): RetainedTailRowsBelow {
-  const rowsBelow: { text: string; completed: boolean }[] = []
+  const rowsBelow: RowBelow[] = []
   let characters = 0
   for (const row of rows.splice(cursorRow + 1)) {
     const text = retainedRowSnapshot(row)
@@ -30,7 +32,7 @@ export function takeRowsBelow(
     if (characters > MAX_TAIL_CHARS) {
       break
     }
-    rowsBelow.push({ text, completed: row.completed })
+    rowsBelow.push({ text, completed: row.completed, cut: row.cut })
   }
   return rowsBelow
 }
@@ -58,7 +60,9 @@ export function rowsBelowMatch(
     (left.length === right.length &&
       left.every((row, index) => {
         const other = right[index]
-        return other?.text === row.text && other.completed === row.completed
+        return (
+          other?.text === row.text && other.completed === row.completed && other.cut === row.cut
+        )
       }))
   )
 }

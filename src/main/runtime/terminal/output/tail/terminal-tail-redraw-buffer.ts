@@ -25,19 +25,6 @@ import {
   type RetainedTailRowsBelow
 } from './terminal-tail-rows-below'
 
-export const EMPTY_CUT_LINE_OFFSETS: readonly number[] = []
-
-export function completedCutLineOffsets(cut: boolean, count: number): readonly number[] {
-  if (!cut || count <= 0) {
-    return EMPTY_CUT_LINE_OFFSETS
-  }
-  const offsets: number[] = []
-  for (let index = 0; index < count; index += 1) {
-    offsets.push(index)
-  }
-  return offsets
-}
-
 export function appendNormalizedToMultilineTailBufferUnwindowed(
   previousLines: string[],
   boundedPreviousPartialLine: string,
@@ -58,16 +45,21 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
 } {
   const rows: RetainedTerminalRow[] = [
     ...previousLines.map((line) => retainedRow(line, true)),
-    retainedRow(boundedPreviousPartialLine, false)
+    retainedRow(boundedPreviousPartialLine, false, previousPartialLineCut)
   ]
   let cursorRow = previousRedrawCursor
     ? Math.max(0, rows.length - 1 - previousRedrawCursor.rowFromEnd)
     : rows.length - 1
   let cursorColumn = previousRedrawCursor?.column ?? boundedPreviousPartialLine.length
   const rowsBefore = previousRedrawCursor?.rowsBelow ?? []
-  rows.splice(cursorRow + 1, 1, ...rowsBefore.map((row) => retainedRow(row.text, row.completed)))
+  rows.splice(
+    cursorRow + 1,
+    1,
+    ...rowsBefore.map((row) => retainedRow(row.text, row.completed, row.cut))
+  )
   let newCompleteLines = 0
   const newlyCompletedLines: string[] = []
+  const newlyCompletedCutLineOffsets: number[] = []
   let newlyCompletedLineCharacters = 0
   let newlyCompletedLineStart = 0
   let truncated = previousPartialLineCut
@@ -157,6 +149,9 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     const row = rows[cursorRow]!
     if (!row.completed) {
       row.completed = true
+      if (row.cut) {
+        newlyCompletedCutLineOffsets.push(newCompleteLines)
+      }
       newCompleteLines += 1
       retainNewlyCompletedLine(retainedRowSnapshot(row))
     }
@@ -234,6 +229,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   }
 
   spliceTrimmedRows()
+  const cursorRowCut = rows[cursorRow]!.cut
   const rowsBelow = takeRowsBelow(rows, cursorRow)
   const finalized = finalizeRetainedTerminalRows(
     rows,
@@ -248,8 +244,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
       : newlyCompletedLines
   )
   const partialLineCut =
-    finalized.partialLineSliced ||
-    (previousPartialLineCut && newCompleteLines === 0 && finalized.partialLine.length > 0)
+    finalized.partialLineSliced || (cursorRowCut && finalized.partialLine.length > 0)
   const cursor = finalized.redrawCursor ?? { rowFromEnd: 0, column: finalized.partialLine.length }
   return {
     lines: finalized.lines,
@@ -260,7 +255,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     droppedLeadingRows: finalized.droppedLeadingRows,
     newCompleteLines: finalized.newCompleteLines,
     newlyCompletedLines: finalized.newlyCompletedLines,
-    newlyCompletedCutLineOffsets: completedCutLineOffsets(previousPartialLineCut, newCompleteLines)
+    newlyCompletedCutLineOffsets
   }
 }
 
