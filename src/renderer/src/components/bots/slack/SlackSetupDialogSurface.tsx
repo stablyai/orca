@@ -8,7 +8,7 @@ import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-fo
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { botSlackApps, type Bot } from '#shared/bot-types'
 import { inAnySlackWorkspace } from '#shared/bots/slack-orca-setup'
-import type { BotSlackView } from '@/lib/bot-slack-state'
+import type { BotSlackView } from '@/lib/bots/connectors/bot-slack-state'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import type { SlackBrowserHandoff, SlackConfigTokenForm } from './SlackConfigTokenForm'

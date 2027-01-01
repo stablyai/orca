@@ -61,7 +61,8 @@ export function customAgentIdOfLaunch(
 /** Whether a custom agent, as it was started or as a restart would start it, may use a login of its own
  *  instead of the selected Claude account. */
 export function customAgentKeepsOwnClaudeLogin(
-  launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv'> | null | undefined
+  launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv'> | null | undefined,
+  harness?: AgentStatusHarness
 ): boolean {
   const id = customAgentIdOfLaunch(launchConfig)
   if (!id) {
@@ -70,7 +71,9 @@ export function customAgentKeepsOwnClaudeLogin(
   const config = getCustomCliAgentConfig(id)
   return (
     envNamesOwnClaudeLogin(launchConfig?.agentEnv) ||
-    (config !== null && configKeepsOwnClaudeLogin(config))
+    (config !== null &&
+      // Only Claude's hooks report a harness, so the agent started with them whatever Settings say now.
+      configKeepsOwnClaudeLogin(harness ? { ...config, hookPreset: 'claude-hooks' } : config))
   )
 }
 
@@ -101,11 +104,12 @@ export function savedLaunchConfigOf(
  *  that outlived the app may have neither its launch nor a saved record left. */
 export function launchConfigNamedByStatus(
   launchConfig: SleepingAgentLaunchConfig | undefined,
-  agentType: string | undefined
+  agentType: string | undefined,
+  harness?: AgentStatusHarness
 ): SleepingAgentLaunchConfig | undefined {
   return customAgentIdOfLaunch(launchConfig)
     ? launchConfig
-    : savedLaunchConfigOf(agentType, launchConfig)
+    : savedLaunchConfigOf(agentType, launchConfig, harness)
 }
 
 type ResumeLaunch = {

@@ -1,3 +1,7 @@
+import {
+  AGENT_MODEL_MAX_LENGTH,
+  normalizeOptionalField
+} from '../../../agent-status/contracts/agent-status-field-normalization'
 import { readJsonlCursor, readTranscriptDirectory } from './codex-rollout-jsonl-cursor'
 import { record, type JsonlCursor, type JsonRecord } from './codex-rollout-jsonl-format'
 import {
@@ -82,6 +86,8 @@ export type CodexSubagentTranscriptState = {
   reviewersByPath: Map<string, CodexApprovalsReviewer>
   /** Who resolves this turn's approvals in the parent rollout. */
   approvalsReviewer?: CodexApprovalsReviewer
+  /** Latest unconsumed turn_context model seen in the parent rollout. */
+  pendingTurnModel?: string
 }
 
 export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptState {
@@ -94,6 +100,17 @@ export function createCodexSubagentTranscriptState(): CodexSubagentTranscriptSta
     reviewerCursorsByPath: new Map(),
     reviewersByPath: new Map()
   }
+}
+
+export function consumeCodexFreshTurnModel(
+  state: CodexSubagentTranscriptState | undefined
+): string | undefined {
+  if (!state || state.pendingTurnModel === undefined) {
+    return undefined
+  }
+  const model = state.pendingTurnModel
+  state.pendingTurnModel = undefined
+  return model
 }
 
 export function codexTranscriptTurnEnd(
@@ -142,6 +159,7 @@ function beginCodexTranscriptReconcile(
   state.reviewersByPath.clear()
   // Why: a different rollout is a different session, so its predecessor's reviewer is void.
   state.approvalsReviewer = undefined
+  state.pendingTurnModel = undefined
   return { path: normalizedPath, changed: true }
 }
 
@@ -162,6 +180,13 @@ export function applyCodexParentTranscript(
     parentRecords === undefined
       ? undefined
       : (readApprovalsReviewer(parentRecords) ?? state.approvalsReviewer)
+  const turnModel =
+    parentRecords !== undefined
+      ? normalizeOptionalField(readChildModel(parentRecords), AGENT_MODEL_MAX_LENGTH)
+      : undefined
+  if (turnModel !== undefined) {
+    state.pendingTurnModel = turnModel
+  }
   // Hook-only and restored children may predate the bounded parent transcript read.
   for (const [id, child] of roster) {
     if (!state.subagents.has(id)) {

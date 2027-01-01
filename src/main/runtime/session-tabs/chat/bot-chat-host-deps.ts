@@ -3,7 +3,9 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { takesAppSignIn } from '../../../bots/github/bot-github-sign-in'
-import { botGitHubOf } from '../../../bots/github/bot-github-runtime'
+import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
+import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { chatStartsWithoutGitHub } from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
@@ -48,12 +50,14 @@ export function botChatHostDeps(
       })
     },
     resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
-      // A server's own gh stays what its bots work with.
+      const db = orchestration.getExistingOrchestrationDbForReceipts()
+      if (db && chatStartsWithoutGitHub(db, record.sessionId)) {
+        return noGitHubEnv(env)
+      }
       if (
         !takesAppSignIn(record.provider) ||
-        host.servesWithoutWindow() ||
-        !botGitHubOf(bots).isOn() ||
-        wired.readOnlySession(record.sessionId)
+        wired.readOnlySession(record.sessionId) ||
+        !(await botGitHubOf(bots).mayChangeChats())
       ) {
         return {}
       }
@@ -62,7 +66,7 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
-      return bot ? botGitHubOf(bots).launchEnv(bot, env) : {}
+      return botGitHubOf(bots).launchEnv(record.sessionId, bot, env, host.servesWithoutWindow())
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
@@ -113,6 +117,8 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
+    ownNames: (bot, chat) =>
+      knownBotOwnNames(bots, bot, { ...chat, onServer: host.servesWithoutWindow() }),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }

@@ -74,8 +74,16 @@ export function applyJournalWriterStoreEffect(
   }
   if (input.kind === 'command' && input.command.kind === 'forget-chat' && resolved.value === true) {
     // In the deletion's own transaction: nothing can see the records gone without the tombstone.
-    const { chatId, sessionIds, conversations } = input.command
-    writeDeletedChat(db, { chatId, sessionIds: [...sessionIds], conversations: [...conversations] })
+    const { chatId, sessionIds, conversations, copiesOwed } = input.command
+    writeDeletedChat(db, {
+      chatId,
+      sessionIds: [...sessionIds],
+      conversations: [...conversations],
+      copiesOwed
+    })
+  }
+  if (input.kind === 'command' && input.command.kind === 'deleted-chats') {
+    input.command.chats.forEach((chat) => writeDeletedChat(db, chat))
   }
   return {
     kind: 'store',
