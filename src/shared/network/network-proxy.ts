@@ -128,7 +128,8 @@ export function firstNonEmptyEnv(
 export function getProxyUrlFromEnvironment(
   env: Record<string, string | undefined>
 ): ProxyUrlValidationResult {
-  const rawProxy = firstNonEmptyEnv(env, PROXY_ENV_KEYS)
+  // Chromium has no socks5h scheme; its socks5 already resolves names at the proxy.
+  const rawProxy = firstNonEmptyEnv(env, PROXY_ENV_KEYS)?.replace(/^socks5h:\/\//i, 'socks5://')
   return rawProxy
     ? normalizeProxyUrl(withDefaultHttpProxyScheme(rawProxy))
     : { ok: true, value: '' }

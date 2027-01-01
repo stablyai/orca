@@ -1,5 +1,5 @@
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
-import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { AgentConversationNotCopiedError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { isLocalCommandCaveatRow } from './claude-local-command-caveat'
@@ -38,8 +38,9 @@ export function claudeConversationForkBoundary(
   checkpoint: ClaudeForkCheckpoint
 ): string {
   const unavailable = (): never => {
-    throw new AgentConversationCopyError(
-      'Claude could not find the saved context for this response. Open the source chat and try again.'
+    throw new AgentConversationNotCopiedError(
+      'Claude could not find the saved context for this response. Open the source chat and try again.',
+      'savedConversationMissing'
     )
   }
   const byUuid = new Map<string, Record<string, unknown>>()
@@ -177,8 +178,9 @@ export function claudeConversationForkBoundary(
     !terminalStop &&
     !root.some((row) => row.type === 'system' && row.subtype === 'turn_duration')
   ) {
-    throw new AgentConversationCopyError(
-      "Claude hasn't finished this response yet. Wait for it to finish, then try again."
+    throw new AgentConversationNotCopiedError(
+      "Claude hasn't finished this response yet. Wait for it to finish, then try again.",
+      'turnActive'
     )
   }
   return typeof endpoint?.uuid === 'string' ? endpoint.uuid : unavailable()
