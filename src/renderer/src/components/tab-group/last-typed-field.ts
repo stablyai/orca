@@ -16,12 +16,16 @@ export function noteTypedField(slot: Element, target: EventTarget): void {
 }
 
 /** Gives the keyboard back to the slot's last typed field, or calls `otherwise` when that is gone or stays out of
- *  view. Does nothing once something else has taken the keyboard. */
-export function returnToTypedField(slot: Element | null, otherwise: () => void): void {
+ *  view. Does nothing once something else has taken the keyboard or the tab is no longer in front. */
+export function returnToTypedField(
+  slot: Element | null,
+  isInFront: () => boolean,
+  otherwise: () => void
+): void {
   const field = slot && lastTypedFields.get(slot)
   let frames = 0
   const claim = (): void => {
-    if (document.activeElement !== document.body) {
+    if (document.activeElement !== document.body || !isInFront()) {
       return
     }
     if (!field || !slot.contains(field) || frames === FRAMES_UNTIL_SHOWN) {

@@ -68,7 +68,8 @@ export function focusFrontPane(
       }
       return
     }
-    returnToTypedField(document.querySelector(scope), () => {
+    const isInFront = (): boolean => useAppStore.getState().getActiveTab(worktreeId)?.id === tab.id
+    returnToTypedField(document.querySelector(scope), isInFront, () => {
       // A notebook cell being edited takes precedence over its scroll container.
       const surface =
         document.querySelector<HTMLElement>(`${scope} ${EDITOR_SURFACE}`) ??
