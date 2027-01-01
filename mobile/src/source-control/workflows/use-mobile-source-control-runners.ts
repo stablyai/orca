@@ -26,8 +26,8 @@ import type {
 } from '../commits/mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
 import { runMobileGitSteps } from '../git/use-mobile-git-requests'
-
-type GitStep = { method: string; params?: Record<string, unknown> }
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useForcePushConfirm, type GitStep } from './use-force-push-confirm'
 
 type Params = {
   client: RpcClient | null
@@ -311,6 +311,11 @@ export function useMobileSourceControlRunners(params: Params) {
     [runGitWorkflow, sendGitRequest, setShowBranchPicker]
   )
 
+  const { forcePushQuestion, confirmForcePush, answerForcePush } = useForcePushConfirm(
+    status,
+    useMobileTranslation()
+  )
+
   const actionSheetRunners = useMobileSourceControlActionSheetRunners({
     client,
     sendGitRequest,
@@ -320,6 +325,7 @@ export function useMobileSourceControlRunners(params: Params) {
     commit,
     runCommitSequence,
     runCommitSyncSequence,
+    confirmForcePush,
     setShowActionSheet
   })
 
@@ -338,6 +344,8 @@ export function useMobileSourceControlRunners(params: Params) {
     loadLocalBranches,
     openHistory,
     checkoutBranch,
+    forcePushQuestion,
+    answerForcePush,
     ...conflictRunners,
     ...actionSheetRunners
   }

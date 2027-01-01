@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
+import { matchCustomAgents } from './custom-agent-selector-match'
 import { configKeepsOwnClaudeLogin, CUSTOM_CLAUDE_OWN_LOGIN_ENV } from './custom-claude-own-login'
 import type { RuntimeTerminalCreate } from '../terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -230,14 +231,11 @@ export function toPublicCustomCliTerminal(
 
 export function resolveCustomCliAgentSelector(
   entries: readonly CustomCliAgentConfig[],
-  selector: string
-): { ok: true; entry: CustomCliAgentConfig } | { ok: false; error: string } {
+  selector: string,
+  foldNames = true
+): { ok: true; entry: CustomCliAgentConfig } | { ok: false; error: string; ambiguous?: true } {
   const trimmed = selector.trim()
-  const exact = entries.filter((entry) => entry.id === trimmed)
-  const matches =
-    exact.length > 0
-      ? exact
-      : entries.filter((entry) => entry.name.trim().toLowerCase() === trimmed.toLowerCase())
+  const matches = matchCustomAgents(entries, trimmed, foldNames)
   const [first] = matches
   if (!first) {
     return {
@@ -248,6 +246,7 @@ export function resolveCustomCliAgentSelector(
   if (matches.length > 1) {
     return {
       ok: false,
+      ambiguous: true,
       error: `Custom CLI agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
         .map((entry) => entry.id)
         .join(', ')}.`
