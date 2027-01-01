@@ -8,6 +8,8 @@ import type {
   MobileImageSource,
   PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
+import { pressLandedAt } from '../../platform/repeat-tap'
+import { terminalQuestionSeen } from '../../terminal/input-delivery/terminal-question'
 import { nativeChatTerminalWrite } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
@@ -58,6 +60,7 @@ export async function attachMobileImageToTerminal(
     isCurrent = () => true
   }: AttachMobileImageDeps
 ): Promise<boolean> {
+  const pressedAt = pressLandedAt()
   const picked = await pickImages(source)
   if (!isCurrent()) {
     return false
@@ -110,6 +113,9 @@ export async function attachMobileImageToTerminal(
   }
   if (!isCurrent()) {
     return false
+  }
+  if (!terminalQuestionSeen(terminal, { pressedAt })) {
+    throw new Error('Terminal input was not accepted')
   }
   // Always bracket injected image paths atomically and separate following typing with a space.
   const normalizedAgent = agent?.trim()

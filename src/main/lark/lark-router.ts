@@ -252,7 +252,7 @@ export class LarkRouter {
       writtenFor: event.writtenFor?.openId
     })
     if (decision.kind === 'notice') {
-      if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
+      if ((await this.deps.sendNotice(app, event, decision.text, decision.noticeKind)) === false) {
         decision.releaseNotice()
       }
       return
