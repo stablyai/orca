@@ -64,6 +64,10 @@ export type {
 
 export const CLAUDE_SESSION_STATE_EVENTS_ENV = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
 
+// By default the first turn waits until every server Orca passes has connected or timed out (30 s).
+// With a limit it starts without a slow one, whose tools join once it connects.
+const MCP_STARTUP_WAIT_ENV = { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '2000' }
+
 /** Replay acknowledgements require an explicit flag; the SDK supplies the other transport flags. */
 export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
   includePartialMessages: true,
@@ -313,7 +317,10 @@ export function claudeStructuredLaunchPart(
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})
       },
-      env: withSessionMcpToolsEnv(baseEnv, delivered),
+      env: withSessionMcpToolsEnv(
+        delivered.servers.length > 0 ? { ...MCP_STARTUP_WAIT_ENV, ...baseEnv } : baseEnv,
+        delivered
+      ),
       configDir: launchHome,
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
