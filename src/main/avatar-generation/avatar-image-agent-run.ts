@@ -12,6 +12,7 @@ import {
   resolveGrokSessionsDir
 } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { managedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../codex-cli/codex-read-only-app-server-args'
 import {
   findSourceControlAgentBinary,
@@ -207,11 +208,14 @@ export async function runAvatarImageAgent(input: {
       }
     }
     const launch = { cwd, env, useCwdForNative: true }
-    const binary = await findSourceControlAgentBinary({
+    const found = await findSourceControlAgentBinary({
       ...launch,
       binary: AGENT_BINARIES[agent],
       signal
     }).catch((error: unknown) => (signal.aborted ? null : Promise.reject(error)))
+    const binary =
+      found ??
+      (agent === 'antigravity' && !signal.aborted ? managedAgentCommand('antigravity') : null)
     // An abort before the spawn has no listener to hear it.
     if (signal.aborted) {
       return { ok: false, error: 'canceled' }

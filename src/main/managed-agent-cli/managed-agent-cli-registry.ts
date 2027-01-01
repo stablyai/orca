@@ -1,6 +1,7 @@
 // Orca's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
 
 import { basename, delimiter, dirname } from 'node:path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import type { ManagedAgentCli } from '../node-runtime/managed-runtime-release'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -13,6 +14,7 @@ import {
   codexManagedTarget
 } from '../codex/managed-runtime/codex-managed-runtime'
 import { acpRegistryManagedRuntime } from '../acp/registry/acp-registry-managed-runtime'
+import { AGY_MANAGED_CLI } from '../antigravity/agy-managed-runtime'
 import { COPILOT_MANAGED_CLI } from '../copilot/copilot-managed-runtime'
 import { GROK_MANAGED_CLI } from '../grok/grok-managed-runtime'
 import { KIMI_MANAGED_CLI } from '../kimi/kimi-managed-runtime'
@@ -29,11 +31,11 @@ import {
   peekCachedCodexAppBinDirectory
 } from '#shared/shell/command-resolution/codex-app-launcher'
 
-// Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
-// agy current itself, so both stay the user's own install.
+// Hermes ships only as a git checkout its installer builds with uv, so it stays the user's own install.
 export const MANAGED_AGENT_CLI_IDS = [
   'claude',
   'codex',
+  'antigravity',
   'opencode',
   'opencode2',
   'cursor',
@@ -58,6 +60,7 @@ const MANAGED_AGENT_CLIS: Record<ManagedAgentCliId, ManagedAgentCli> = {
     available: () => codexManagedTarget() !== null,
     executable: codexManagedExecutable
   },
+  antigravity: AGY_MANAGED_CLI,
   opencode: acpRegistryManagedRuntime({
     label: 'OpenCode',
     agent: 'opencode',
@@ -136,6 +139,12 @@ export function installedManagedAgentCommand(agent: ManagedAgentCliId): string |
 export function installedManagedAgentVersion(agent: ManagedAgentCliId): string | null {
   const folder = installedFolders.get(agent)
   return folder ? basename(folder) : null
+}
+
+/** Whether `program` lives under Orca's managed folder for `agent`. */
+export function isManagedAgentCommand(agent: ManagedAgentCliId, program: string): boolean {
+  const folder = installedFolders.get(agent)
+  return folder !== undefined && isPathInsideOrEqual(dirname(folder), program)
 }
 
 /** Orca's installed copy of `agent` on this host, used only when the user has none of their own. */

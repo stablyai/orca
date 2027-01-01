@@ -18,7 +18,9 @@ import {
   CLAUDE_MANAGED_RUNTIME,
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
-import { isMuslHost } from '../node-runtime/linux-libc-probe'
+import { agyManifestPlatform, fetchAgyManifest } from '../antigravity/agy-managed-runtime'
+
+export { agyManifestPlatform }
 import { invalidateMiseTools } from './agent-cli-mise-tool'
 import { invalidateSystemPackages } from './agent-cli-system-package'
 import {
@@ -52,8 +54,6 @@ export type AgentCliReleaseSource =
     }
 
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
-const AGY_MANIFESTS =
-  'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
 /** No release feed is waited for longer than this, so a version check always settles; mise and system packages set their own limits. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -177,24 +177,8 @@ export function invalidateAgentCliReleaseCache(): void {
   CLAUDE_MANAGED_RUNTIME.invalidatePin?.()
 }
 
-/** The manifest naming this host's agy build; null where Google ships none. */
-export function agyManifestPlatform(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
-  musl: boolean = isMuslHost()
-): string | null {
-  const cpu = arch === 'x64' ? 'amd64' : arch === 'arm64' ? 'arm64' : null
-  if (!cpu) {
-    return null
-  }
-  if (platform === 'darwin' || platform === 'win32') {
-    return `${platform === 'darwin' ? 'darwin' : 'windows'}_${cpu}`
-  }
-  return platform === 'linux' ? `linux_${cpu}${musl ? '_musl' : ''}` : null
-}
-
 async function agyLatest(platform: string): Promise<string> {
-  return versionFieldSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
+  return (await fetchAgyManifest(platform, AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS))).version
 }
 
 // The managed pin owns the hourly TTL. Back off failed CLI checks without delaying manual installs.

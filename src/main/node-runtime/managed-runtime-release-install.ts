@@ -201,7 +201,10 @@ async function extractWholeArchive(
     EXTRACT_TIMEOUT_MS
   )
   signal.throwIfAborted()
-  if (result.code !== 0 || result.timedOut) {
+  if (result.timedOut) {
+    throw new InstallTimeoutError(`Unpacking ${label} timed out.`)
+  }
+  if (result.code !== 0) {
     const detail = (result.stderr || result.stdout).trim()
     throw new Error(`Couldn't unpack the ${label} download.${detail ? ` ${detail}` : ''}`)
   }
@@ -241,6 +244,20 @@ function assertFreeSpace(
 class ArchiveHashMismatchError extends Error {}
 class ArchiveDownloadError extends Error {}
 class DiskSpaceError extends Error {}
+/** Release manifest lookup failed before any archive download began. */
+export class ReleaseLookupError extends Error {}
+/** Install exceeded its overall deadline or unpacking timed out. */
+export class InstallTimeoutError extends Error {}
+
+type ManagedRuntimeInstallFailureKind =
+  | 'lookup_failed'
+  | 'download_failed'
+  | 'checksum'
+  | 'disk'
+  | 'did_not_start'
+  | 'wrong_version'
+  | 'timed_out'
+  | 'other'
 
 /** The downloaded release ran in its check and refused to start, or answered as another version. */
 class RuntimeStartRefusedError extends Error {
@@ -263,17 +280,27 @@ export function isFinalInstallFailure(error: unknown): boolean {
 }
 
 /** Only what the error's type proves; anything else is `other`. */
-export function installFailureKind(
-  error: unknown
-): 'checksum' | 'disk' | 'download_failed' | 'other' {
+export function installFailureKind(error: unknown): ManagedRuntimeInstallFailureKind {
   if (error instanceof DiskSpaceError || storageCapacityErrorCode(error) !== null) {
     return 'disk'
   }
-  return error instanceof ArchiveHashMismatchError
-    ? 'checksum'
-    : error instanceof ArchiveDownloadError
-      ? 'download_failed'
-      : 'other'
+  if (error instanceof ArchiveHashMismatchError) {
+    return 'checksum'
+  }
+  if (error instanceof ReleaseLookupError) {
+    return 'lookup_failed'
+  }
+  if (error instanceof ArchiveDownloadError) {
+    return 'download_failed'
+  }
+  if (error instanceof InstallTimeoutError) {
+    return 'timed_out'
+  }
+  if (error instanceof RuntimeStartRefusedError) {
+    const kind = error.cause instanceof ManagedRuntimeStartError ? error.cause.failure?.kind : null
+    return kind === 'version' ? 'wrong_version' : kind === 'timeout' ? 'timed_out' : 'did_not_start'
+  }
+  return 'other'
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {

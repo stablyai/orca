@@ -3,6 +3,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { noteStockAgyVersion } from '../../../antigravity/accounts/agy-account-selection'
+import {
+  installedManagedAgentCommand,
+  isManagedAgentCommand
+} from '../../../managed-agent-cli/managed-agent-cli-registry'
+import { managedAgyMayMarkReady } from '../../../acp/launch/acp-launch-command'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
@@ -131,7 +136,7 @@ export function buildAntigravityHostProbeEnv(
   return env
 }
 
-/** Resolve host `agy` on PATH first, then in `~/.gemini/bin` and the other installer folders. */
+/** Resolve host `agy` on PATH first, then in installer folders, else Orca's managed copy. */
 export async function resolveAntigravityHostProgram(
   command: string,
   options: {
@@ -140,13 +145,19 @@ export async function resolveAntigravityHostProgram(
     resolveCommand?: typeof resolveCommandOnLocalPath
   }
 ): Promise<string | null> {
-  return (options.resolveCommand ?? resolveCommandOnLocalPath)(command, {
+  const found = await (options.resolveCommand ?? resolveCommandOnLocalPath)(command, {
     platform: options.platform,
     env: envWithInstallDirectoriesOnPath(options.env, options.platform)
   })
+  if (found) {
+    return found
+  }
+  return command === 'agy' || command === 'agy.exe'
+    ? installedManagedAgentCommand('antigravity')
+    : null
 }
 
-async function hostBinaryFingerprint(program: string): Promise<string | null> {
+export async function hostBinaryFingerprint(program: string): Promise<string | null> {
   try {
     const info = await stat(program)
     return info.isFile()
@@ -209,6 +220,7 @@ export async function verifyHostAntigravityVersion(
 export type HostAntigravityRunOptions = { env?: NodeJS.ProcessEnv; cwd?: string }
 
 export type HostAntigravityRunner = {
+  program?: string
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
@@ -326,8 +338,20 @@ export async function prepareHostAntigravityRunner(
     const check = await verifyHostAntigravityVersion(program, runCommand, () =>
       runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
     )
-    noteStockAgyVersion(check.version)
+    if (
+      !isManagedAgentCommand('antigravity', program) ||
+      (await managedAgyMayMarkReady(platform))
+    ) {
+      noteStockAgyVersion(check.version)
+    }
     return check
   }
-  return { homePath: resolveAntigravityHostHome(env, platform), env, platform, run, verifyVersion }
+  return {
+    program,
+    homePath: resolveAntigravityHostHome(env, platform),
+    env,
+    platform,
+    run,
+    verifyVersion
+  }
 }

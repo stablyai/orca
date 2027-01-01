@@ -163,7 +163,7 @@ async function runInactiveAntigravityPass(
 ): Promise<void> {
   const target = host.target()
   const targetKey = localAccountRuntimeTargetKey(target)
-  if (isAntigravityUsageRuntimeUnsupported(targetKey)) {
+  if (await isAntigravityUsageRuntimeUnsupported(targetKey)) {
     return
   }
   const startGeneration = host.antigravityGeneration()

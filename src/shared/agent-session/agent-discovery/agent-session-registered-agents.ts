@@ -5,10 +5,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AgentSessionCapabilities } from '../capabilities/agent-session-capabilities'
 import { isStructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { openEnum } from '../../validation/zod-salvage'
-import {
-  MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,
-  managedRuntimeRetired
-} from '../../agent-launch/installation/managed-runtime-install'
+import { MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY } from '../../agent-launch/installation/managed-runtime-install'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
@@ -110,7 +107,7 @@ export function decodeAgentSessionAgentsResult(
       } = parsed.data
       decoded.push({
         ...rest,
-        ...(managedRuntime && !managedRuntimeRetired(rest.agent) ? { managedRuntime } : {}),
+        ...(managedRuntime ? { managedRuntime } : {}),
         ...(displayName !== undefined ? { displayName } : {}),
         ...(iconUrl !== undefined ? { iconUrl } : {}),
         ...(iconUrl !== undefined && iconMonochrome ? { iconMonochrome } : {}),

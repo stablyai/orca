@@ -42,6 +42,8 @@ export type ManagedRuntime = {
   invalidatePin?(unlessAskedWithinMs?: number): boolean
   /** An installed copy older than pin() is brought up to it without a click, as this build ships it. */
   updatesToPin?: true
+  /** Wait this long after installing a copy that meets `minimumVersion()` before auto-updating. */
+  autoUpdateCooldown?: { intervalMs: number; minimumVersion: () => string }
   /** Validate startup without user credentials before publishing/reusing this pinned copy. */
   validate?(folder: string, pin: ManagedRuntimePin, signal: AbortSignal): Promise<void>
   /** Add files the unpacked release needs before it is checked and published, e.g. a second command name. */

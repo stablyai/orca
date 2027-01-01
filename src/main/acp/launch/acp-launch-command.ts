@@ -1,12 +1,19 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
-import { delimiter, isAbsolute } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import {
+  installedManagedAgentCommand,
+  isManagedAgentCli,
+  isManagedAgentCommand
+} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { captureLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { windowsLocalAppDataBinDirectories } from './acp-windows-install-directories'
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
@@ -210,6 +217,29 @@ export async function findHostProgram(
   return isWslGuest && WINDOWS_DRIVE_MOUNT.test(resolved) ? null : resolved
 }
 
+/** Whether Orca's agy copy may mark private logins ready: the login shell was read and shows no own agy. */
+export async function managedAgyMayMarkReady(
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  const shell = await captureLoginShellEnvironment({ cachedOnly: true })
+  if (shell.status === 'fallback') {
+    return false
+  }
+  const env = Object.fromEntries(
+    Object.entries(shell.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+  const homePath =
+    (platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : (env.HOME ?? env.USERPROFILE)) ??
+    homedir()
+  const dirs = [
+    ...(platform === 'win32' ? windowsLocalAppDataBinDirectories(env, homePath, 'agy') : []),
+    join(homePath, '.gemini', 'bin'),
+    join(homePath, '.local', 'bin')
+  ]
+  const found = await findHostProgram(platform === 'win32' ? 'agy.exe' : 'agy', env, dirs)
+  return !found || isManagedAgentCommand('antigravity', found)
+}
+
 /** `startsProgram`: someone is using the agent, so answering may start its program. */
 export type AcpHostQuestion = { startsProgram?: boolean; inherited?: NodeJS.ProcessEnv }
 
@@ -262,7 +292,12 @@ export async function acpHostBackendInput(
       env,
       backend.spec.installDirectories({ env, homePath })
     )
-    resolvedCommand = found ?? command
+    resolvedCommand =
+      found ??
+      (isManagedAgentCli(backend.spec.agent)
+        ? installedManagedAgentCommand(backend.spec.agent)
+        : null) ??
+      command
   }
   return {
     command: resolvedCommand,

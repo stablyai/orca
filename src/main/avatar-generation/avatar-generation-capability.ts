@@ -10,6 +10,7 @@ import {
 import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { withCliCommandLookupPass } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
 import {
   findSourceControlAgentBinary,
   spawnSourceControlAgent
@@ -103,7 +104,13 @@ export type AvatarAgentEnv = (
 
 /** Only that agy runs: whether it is signed in is asked later, by `antigravityAvatarSignIn`. */
 async function probeAntigravity(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe> {
-  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'checking'
+  const command =
+    (await findSourceControlAgentBinary({ binary: 'agy', env, useCwdForNative: false })) ??
+    installedManagedAgentCommand('antigravity')
+  if (!command) {
+    return 'unavailable'
+  }
+  return (await quickOutput(command, ['--version'], env)) === null ? 'unavailable' : 'checking'
 }
 
 const AGENT_PROBES: Record<

@@ -1,6 +1,9 @@
 // Decides when an installed copy is brought up to date without a click: a runtime that follows its
 // latest release retries hourly in memory; one kept at its pin keeps a record on disk.
 
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation
@@ -12,6 +15,7 @@ import {
   type InstallOutcome
 } from './managed-runtime-auto-update'
 import {
+  RUNTIME_RELEASE_RECEIPT,
   runtimeReleaseId,
   type ManagedRuntime,
   type ManagedRuntimePin
@@ -39,7 +43,7 @@ export type AutomaticRunFlags = {
 }
 
 export type AutomaticInstall = {
-  automatic: true
+  automatic?: true
   /** Told how the run ended once it is over; nothing waits for it. */
   onSettled?: (run: AutomaticRunFlags & { committed: boolean; controller: AbortController }) => void
 }
@@ -70,7 +74,7 @@ export class ManagedRuntimeAutoUpdater {
 
   constructor(
     private readonly runtime: ManagedRuntime,
-    root: string,
+    private readonly root: string,
     private readonly host: AutoUpdateHost
   ) {
     this.pinned = runtime.updatesToPin
@@ -140,6 +144,17 @@ export class ManagedRuntimeAutoUpdater {
     ) {
       return false
     }
+    const cooldown = runtime.autoUpdateCooldown
+    if (cooldown && hasReachedAppVersion(state.installedVersion, cooldown.minimumVersion())) {
+      const receipt = await stat(
+        join(this.root, state.installedVersion, RUNTIME_RELEASE_RECEIPT)
+      ).catch(() => null)
+      const age = receipt ? Date.now() - receipt.mtimeMs : Number.POSITIVE_INFINITY
+      // Allow minor filesystem mtime skew ahead of Date.now() on freshly written receipts.
+      if (age >= -60_000 && age < cooldown.intervalMs) {
+        return false
+      }
+    }
     if (pinned) {
       const pin = runtime.pin()
       if (!pin || !(await pinned.take(pin, state)) || host.busy() || !host.enabled()) {
@@ -187,7 +202,7 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** Marks a run the check started, and watches the kill switch while it runs. */
-  adopt(run: AutomaticRunFlags, options: { automatic: true } | undefined, stop: () => void): void {
+  adopt(run: AutomaticRunFlags, options: { automatic?: true } | undefined, stop: () => void): void {
     if (options?.automatic) {
       run.automatic = true
       run.counted = true
@@ -206,7 +221,7 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** The user's Update joined this run: it is theirs now, so the kill switch leaves it alone. */
-  joined(run: AutomaticRunFlags, options: { automatic: true } | undefined): void {
+  joined(run: AutomaticRunFlags, options: { automatic?: true } | undefined): void {
     if (!options?.automatic && run.automatic) {
       run.automatic = undefined
       run.unwatch?.()

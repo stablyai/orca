@@ -50,7 +50,6 @@ import {
 } from './managed-runtime-install-stream'
 import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
-import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -101,14 +100,8 @@ function selectedInstallation(
   return installationOf(agent, selected, runtime)
 }
 
-// An older client may still offer Install for agy, which Orca no longer downloads.
 function noRuntimeError(agent: string): Error {
-  const command = agent === 'antigravity' && agentSessionInstallCommand(agent, process.platform)
-  return new Error(
-    command
-      ? `Orca no longer installs agy. Install it with: ${command}`
-      : `Orca installs no runtime for ${agent}.`
-  )
+  return new Error(`Orca installs no runtime for ${agent}.`)
 }
 
 function managedRuntimeUpdatePolicy(
@@ -243,13 +236,15 @@ export function reclaimManagedRuntimeReleasesAtLaunch(runtime: OrcaRuntimeServic
   noteManagedReleasesRead()
 }
 
-/** Orca's own agy and its retired ACP server; a file Windows still holds open goes next launch. */
-function removeRetiredAgyCopies(dataDirectory: string): void {
-  for (const name of ['agy', 'antigravity']) {
-    void removeTree(join(dataDirectory, 'agent-runtimes', name)).catch((error: unknown) =>
-      console.warn(`[managed-runtime] Orca's old ${name} copy not removed yet:`, error)
+/** Orca's retired agy copies; a file Windows still holds open goes next launch. */
+export function removeRetiredAgyCopies(dataDirectory: string): Promise<void[]> {
+  return Promise.all(
+    ['agy', 'antigravity'].map((name) =>
+      removeTree(join(dataDirectory, 'agent-runtimes', name)).catch((error: unknown) =>
+        console.warn(`[managed-runtime] Orca's old ${name} copy not removed yet:`, error)
+      )
     )
-  }
+  )
 }
 
 const AUTO_UPDATE_FIRST_CHECK_MS = 2 * 60_000
@@ -290,27 +285,41 @@ async function checkModelsThenUpdate(agent: 'claude' | 'codex'): Promise<void> {
   checkForUpdateOnUse(`cli:${agent}`, modelNeedsIt ? 'model_needed' : 'ordinary')
 }
 
-type UpdateTrigger = 'model_needed' | 'ordinary'
+type UpdateTrigger = 'model_needed' | 'ordinary' | 'first_install'
+type TrackedUpdateAgent = 'claude' | 'codex' | 'antigravity'
+const TRACKED_KEYS: Record<string, TrackedUpdateAgent> = {
+  'cli:claude': 'claude',
+  'cli:codex': 'codex',
+  'cli:antigravity': 'antigravity'
+}
+
+const trackManagedAgentUpdate =
+  (agent: TrackedUpdateAgent, trigger: UpdateTrigger) =>
+  ({
+    committed,
+    controller,
+    failure
+  }: {
+    committed: boolean
+    controller: AbortController
+    failure?: unknown
+  }) =>
+    void track('managed_agent_update', {
+      agent,
+      trigger,
+      result: committed
+        ? 'updated'
+        : controller.signal.aborted
+          ? 'cancelled'
+          : installFailureKind(failure),
+      sample_rate: HEALTH_SAMPLE_RATE
+    })
 
 function checkForUpdate(key: string, trigger: UpdateTrigger = 'ordinary'): void {
-  const agent = key === 'cli:claude' ? 'claude' : key === 'cli:codex' ? 'codex' : null
+  const agent = TRACKED_KEYS[key]
   void installations
     .get(key)
-    ?.updateIfBehind(
-      agent
-        ? ({ committed, controller, failure }) =>
-            void track('managed_agent_update', {
-              agent,
-              trigger,
-              result: committed
-                ? 'updated'
-                : controller.signal.aborted
-                  ? 'cancelled'
-                  : installFailureKind(failure),
-              sample_rate: HEALTH_SAMPLE_RATE
-            })
-        : undefined
-    )
+    ?.updateIfBehind(agent ? trackManagedAgentUpdate(agent, trigger) : undefined)
     .catch((error: unknown) => console.warn(`[managed-runtime] ${key} update check failed:`, error))
 }
 
@@ -377,7 +386,13 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
       { runtime }
     ): Promise<RpcResultByMethod['managedRuntime.install']> => {
       const installation = selectedInstallation(agent, runtime, program)
-      installation.install()
+      const firstAgy =
+        agent === 'antigravity' && installedManagedAgentVersion('antigravity') === null
+      installation.install(
+        firstAgy
+          ? { onSettled: trackManagedAgentUpdate('antigravity', 'first_install') }
+          : undefined
+      )
       return installation.status()
     }
   }),
