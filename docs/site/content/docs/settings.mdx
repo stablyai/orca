@@ -96,7 +96,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - Ghostty import.
 - Warp theme import — bring in your Warp YAML themes with **Import from Warp** (auto-discovers Warp's themes folder per OS) or **Import from YAML** for any folder of Warp-format theme files.
 - JIS Yen (¥) to Backslash (\\) for macOS Japanese keyboards.
-- **Terminal shell / Default shell** — choose the default shell for new local terminal tabs (blank = system default; Windows also offers PowerShell, Command Prompt, and WSL when available). For a custom Unix shell, open **Advanced → Shell arguments / Custom args** to keep **-l (default)** or enter replacement arguments one per line (empty = no arguments). See [startup files and argument limits](/docs/terminal#macos-and-linux-shell).
+- **Terminal shell / Default shell** — choose the default shell for new local terminal tabs (blank = system default; Windows also offers PowerShell, Command Prompt, and Git Bash when installed, plus WSL only when it is already the default). For a custom Unix shell, open **Advanced → Shell arguments / Custom args** to keep **-l (default)** or enter replacement arguments one per line (empty = no arguments). See [startup files and argument limits](/docs/terminal#macos-and-linux-shell).
 - **Predict typing in remote terminals** — opt in to show predicted typing on remote terminals before the host echoes it. Choose Auto or Always, optionally override the mode per host, and set the predicted text style. See [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
 - **Maximum running terminals** — set a limit per computer under **Advanced**. The default is half the system terminal limit, up to 4096, or 256 when Orca cannot read the system limit. Changing it does not close running terminals. After updating, open a new terminal to use the new terminal host; older remote servers must update before their limit can be changed.
 - **Allow clipboard writes (OSC 52)** — **on by default**. Lets Zellij, tmux, Neovim, fzf, Grok (and similar) write the system clipboard over the PTY, including over SSH. Turn off if you prefer the older lockdown.
@@ -114,7 +114,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
 - **Auto-update** — by default, Orca installs updates for native Claude Code installations on macOS and Linux while Claude is idle, and offers reminders for other agents and installations. Your saved choice and team policy take precedence; you can switch to reminders in Settings.
 - **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
-- **Permissions** — choose **Ask for approval**, **Approve for me**, or **Full access** for new terminal and structured-chat sessions. **Approve for me** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Agents without Approve for me** to set **Full access** or **Each agent's own settings** for agents that do not support it. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
+- **Permissions** — choose **Ask for approval**, **Approve for me**, or **Full access** for new terminal and structured-chat sessions. **Approve for me** lets supported agents approve routine actions themselves; when you choose it, use **Agents without Approve for me** to set **Full access** or **Each agent's own settings** for agents that do not support it. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
 - **Automatically trust folders for agents** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let agents ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
 - **Share Codex history across accounts** — on by default. History from Orca-managed accounts also appears in `~/.codex` when you switch back to the Codex CLI login. Accounts migrate to a shared conversation store before their next launch, which can delay the first launch; busy accounts migrate later. Turning sharing off leaves shared history in place, and long conversations started while sharing was on need it enabled to resume. Older SSH or WSL hosts need an update before this setting is available there.
 - **Separate server per Codex terminal** — **on by default**. Keeps Orca's status and tab-closing correct for Codex tabs; turn it off to use Codex's shared server and its agents overview. Applies to new terminals. A companion **Warn about shared Codex servers** notice appears when a Codex you started yourself shares a server. See [Codex in Orca](/docs/agents/codex).
@@ -170,8 +170,6 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Agent task complete**, **Agent needs input**, and **Terminal bell** — turn each notification type on or off.
 - **Notification sound** — pick one sound for desktop notifications.
 - **Machines** — choose which machines can show notifications on this computer (this computer, SSH targets, paired Orca Servers). A paired server's switch also covers work reached through it; a newly added machine still notifies. See [Notifications & Inbox](/docs/notifications#per-machine).
-- PR check failures.
-- Update available.
 
 ## Voice
 
@@ -183,12 +181,9 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Language** — choose the language used by Whisper, SenseVoice, and OpenAI dictation models.
 - **Speech model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
   - **Parakeet TDT v3** (recommended) — multilingual European languages, offline.
-  - **Parakeet TDT v2** — English, faster.
+  - **Parakeet TDT v2** — English, faster; hidden unless it is already selected or downloaded.
   - **Parakeet Unified EN** — English-only streaming; download it in Voice settings.
   - **Nemotron 3.5** — streaming transcription with live text.
-  - **Zipformer** family — bilingual ZH+EN streaming; streaming ZH; **Zipformer Streaming KO** (Korean). **Zipformer Streaming EN** is no longer offered; existing selections move to Parakeet v2, which you may need to download.
-  - **Paraformer Bilingual** — Chinese dialects + English.
-  - **Parakeet TDT-CTC JA** — Japanese.
   - **SenseVoice** — ZH / EN / JA / KO / Cantonese with auto language detection.
   - **Whisper Tiny** — 90+ languages, lower accuracy.
   - **GPT Transcribe** — cloud; needs an OpenAI key under the same pane. A saved GPT-4o mini or GPT-4o Transcribe choice moves to it, since OpenAI shuts those down on 2027-02-26.
