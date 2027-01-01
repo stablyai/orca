@@ -54,7 +54,7 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { followedLimit?: LimitFollowKind } & (
+export type BotTurnEnd = { followedLimit?: LimitFollowKind; gaveUpWait?: true } & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -420,7 +420,14 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     ? unavailable('shared')
                     : { ...end, shared, message: '' }
                   : end
-              return limit?.followed ? { ...result, followedLimit: limit.followed } : result
+              return limit?.followed
+                ? {
+                    ...result,
+                    followedLimit: limit.followed,
+                    ...('outcome' in result &&
+                      limit.gaveUp(result.turnItemId) && { gaveUpWait: true })
+                  }
+                : result
             }
           }
           while (!ended && changes === before) {

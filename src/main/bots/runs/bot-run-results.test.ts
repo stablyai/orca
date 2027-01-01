@@ -201,13 +201,4 @@ describe('deliverBotRunResult status table', () => {
       expect(h.notes[0]?.resultWithPages?.split('\n')).toEqual([page, ' '.repeat(7_930), '…'])
     }
   )
-
-  it('allows phone push when a waited usage-limit run later fails', async () => {
-    const h = harness()
-    const target = { runsIn: 'new' as const, resultsTo: 'none' as const, letBotReact: false }
-    const ended = { outcome: 'failure' as const, message: '', followedLimit: 'wait' as const }
-    await deliverBotRunResult(h.deps, makeResult({ target, ended }))
-    expect(h.notices).toHaveLength(1)
-    expect(h.notices[0]!.phone).toBeUndefined()
-  })
 })

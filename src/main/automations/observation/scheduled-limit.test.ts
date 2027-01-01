@@ -484,6 +484,7 @@ function trackDispositionChecks(host: Setup['host']) {
 it.each([
   'overdue',
   'overdue after a switch',
+  'fails after continuing',
   'overdue while asleep',
   'overdue while paused',
   'five refusals',
@@ -544,6 +545,9 @@ it.each([
     }
     t.clock(NOW + 25 * HOUR + 60_000)
     await tick()
+  } else if (reason === 'fails after continuing') {
+    t.clock(NOW + HOUR + 60_000)
+    await t.turn(await t.continued(2), 'b', 'failed', NOW + HOUR + 60_500)
   } else if (reason === 'five refusals') {
     vi.spyOn(t.host, 'send').mockResolvedValue({
       ok: false,
@@ -558,8 +562,14 @@ it.each([
     t.clock(NOW + HOUR + 60_000)
     await tick()
   }
-  expect(wakes).toBe(wakesAfterFirstPass + 1)
-  expect(await end).toMatchObject({ outcome: 'failure', followedLimit: 'wait' })
+  if (reason !== 'fails after continuing') {
+    expect(wakes).toBe(wakesAfterFirstPass + 1)
+  }
+  const ended = await end
+  expect(ended).toMatchObject({ outcome: 'failure', followedLimit: 'wait' })
+  const phone: (false | undefined)[] = []
+  await makeDeliveryDeps((notice) => phone.push(notice.phone)).deliver(ended)
+  expect(phone).toEqual([reason === 'fails after continuing' ? false : undefined])
   if (reason.startsWith('overdue')) {
     expect(t.rig.dispatch).toHaveBeenCalledTimes(switched ? 2 : 1)
   }

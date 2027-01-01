@@ -14,9 +14,14 @@ export type LimitFollowKind = 'wait' | 'switch'
 export function createLimitFollower(host: LimitContinuationHost, sessionId: string) {
   const turns: string[] = []
   let followed: LimitFollowKind | undefined
+  let waited: string | undefined
   return {
     get lastTurn() {
       return turns.at(-1)
+    },
+    /** The run's last turn waited here, so its own push is long past. */
+    gaveUp(turn: string | undefined) {
+      return waited !== undefined && waited === turn
     },
     get followed() {
       return followed
@@ -45,6 +50,11 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
         followed ??= 'switch'
       } else if (owed === 'pending' || next) {
         followed = 'wait'
+      }
+      if (next) {
+        waited = undefined
+      } else if (owed === 'pending') {
+        waited = last
       }
       return next ?? (owed === 'pending' ? 'waiting' : null)
     }
