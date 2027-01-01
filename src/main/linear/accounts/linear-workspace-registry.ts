@@ -150,7 +150,7 @@ export async function getLegacyWorkspace(): Promise<LinearWorkspace | null> {
   if (!(await hasStoredToken(LEGACY_WORKSPACE_ID))) {
     return null
   }
-  const viewer = getLegacyViewer()
+  const viewer = await getLegacyViewer()
   return {
     id: LEGACY_WORKSPACE_ID,
     organizationId: viewer?.organizationId ?? LEGACY_WORKSPACE_ID,

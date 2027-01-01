@@ -205,17 +205,17 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
       await clearTokenFile(workspace.id)
     }
     resetCredentialCaches()
-    resetLegacyViewerCache()
     resetWorkspaceFileCacheToEmpty()
-    clearLegacyViewerOnDisk()
+    await clearLegacyViewerOnDisk()
+    resetLegacyViewerCache()
     await writeWorkspaceFile(emptyWorkspaceFile())
     return
   }
 
   await clearTokenFile(workspaceId)
   if (workspaceId === LEGACY_WORKSPACE_ID) {
+    await clearLegacyViewerOnDisk()
     resetLegacyViewerCache()
-    clearLegacyViewerOnDisk()
     return
   }
 
@@ -240,7 +240,7 @@ export async function replaceLegacyWorkspace(
   await inWorkspaceRegistryOrder(async (upsert) => {
     await saveWorkspaceToken(workspace.id, token)
     await clearTokenFile(LEGACY_WORKSPACE_ID)
-    clearLegacyViewerOnDisk()
+    await clearLegacyViewerOnDisk()
     forgetLegacyViewer()
     await upsert(workspace, { select: true, keyAccepted: true })
   })
