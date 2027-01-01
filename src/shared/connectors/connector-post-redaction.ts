@@ -8,7 +8,7 @@ const PRIVATE_KEY =
 // A key is `orcawh_` and 43 ASCII characters. Whole, it ends before non-ASCII prose, unless a fullwidth
 // `?name=` follows. Otherwise the URL runs to its last ASCII character, so no part of a broken key stays.
 const WEBHOOK_URL =
-  /(?:https?(?::|%3[Aa])(?:\/|\\\/|%2[Ff])(?:\/|\\\/|%2[Ff])[A-Za-z0-9.-]+(?::\d+)?)?(?:\/|\\\/|%2[Ff])hooks(?:\/|\\\/|%2[Ff])wh_[A-Za-z0-9]{16}(?:\/|\\\/|%2[Ff])(?:orcawh_[\w-]{43}(?=[.,;:!?]*(?![\uFF03\uFF06\uFF1F][\w.-]+[=\uFF1D])\P{ASCII})|[^\s"\x27<>|()[\]{}\x60*]*(?=\p{ASCII})[^\s"\x27<>|()[\]{}\x60*.,;:!?])/gu
+  /(?:https?(?::|%3[Aa])(?:\/|\\\/|%2[Ff])(?:\/|\\\/|%2[Ff])[A-Za-z0-9.-]+(?::\d+)?)?(?:\/|\\\/|%2[Ff])hooks(?:\/|\\\/|%2[Ff])wh_[A-Za-z0-9]{16}(?:\/|\\\/|%2[Ff])(?:orcawh_[\w-]{43}(?=[.,;:!]*(?![\uFF03\uFF06\uFF1F][\p{L}\p{N}_.-]+[=\uFF1D])\P{ASCII})|[^\s"\x27<>|()[\]{}\x60*]*(?=\p{ASCII})[^\s"\x27<>|()[\]{}\x60*.,;:!?])/gu
 const WEBHOOK_KEY = /orcawh_[\w-]+/g
 // Taken out only with a digit in them, so worded placeholders and names stay. A GitLab token also
 // goes with mixed case alone, as in the log redactor: at 20 characters, some have no digit.

@@ -90,8 +90,11 @@ describe('redactPostText', () => {
     }
     expect(redactPostText(`${url}和${url}。`)).toBe('[orca webhook URL]和[orca webhook URL]。')
 
-    const broken = [url.replace(/.{9}$/, '…$&'), url.replace(/.{9}$/, '，$&'), `${url}？key=madeup`]
-    for (const written of broken) {
+    const broken = [url.replace(/.{9}$/, '…$&'), url.replace(/.{9}$/, '，$&')]
+    const queries = ['？key=madeup', '?名字=madeup', '？名字=madeup'].map(
+      (query) => `${url}${query}`
+    )
+    for (const written of [...broken, ...queries]) {
       expect(redactPostText(`${written}。`)).toBe('[orca webhook URL]。')
     }
   })
