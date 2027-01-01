@@ -114,7 +114,11 @@ describe('Resume of a request its agent died in', () => {
   })
   afterEach(() => rig.dispose())
 
-  const ask = () => rig.workingSend({ internal: true, personsMessage: true })
+  const ask = async () => {
+    const id = await rig.workingSend({ internal: true, personsMessage: true })
+    await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
+    return id
+  }
   const openTurn = async (id: string) => {
     await rig.settleAccepted(id, id)
     await rig.journal().appendItem(
@@ -144,7 +148,6 @@ describe('Resume of a request its agent died in', () => {
       reason: 'killed'
     })
   const end = async (id: string, shape: string) => {
-    await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
     if (shape === 'open turn') {
       await openTurn(id)
     }
