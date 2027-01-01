@@ -1,8 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { LayoutApplyParams } from '#shared/rpc-contract/workspace-layout/workspace-layout-params'
 import { renameTab } from '#shared/workspace-layout/commands/workspace-layout-tab-rename'
 import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
@@ -71,19 +68,22 @@ function applyClear(environmentId: string, executionHostId: string) {
     throw new Error('Expected custom renameTab command')
   }
   const model = localServerModel()
-  return { command, model, applied: renameTab(model, command) }
+  return {
+    executionHostId: command.expected.executionHostId,
+    model,
+    applied: renameTab(model, command)
+  }
 }
 
 it('maps matching plain, WSL, and relayed-WSL hosts to local and clears customTitle', () => {
-  const relayedWsl = 'relayed-wsl:desktopB:wsl%3AUbuntu'
   const cases: [string, string][] = [
     ['env-1', 'runtime:env-1'],
     ['wsl:Ubuntu', 'runtime:wsl:Ubuntu'],
-    [relayedWsl, toRuntimeExecutionHostId(relayedWsl)]
+    ['relayed-wsl:desktopB:wsl%3AUbuntu', 'runtime:relayed-wsl%3AdesktopB%3Awsl%253AUbuntu']
   ]
   for (const [envId, hostId] of cases) {
-    const { command, applied } = applyClear(envId, hostId)
-    expect(command.expected.executionHostId).toBe('local')
+    const { executionHostId, applied } = applyClear(envId, hostId)
+    expect(executionHostId).toBe('local')
     expect(applied.ok).toBe(true)
     if (applied.ok) {
       expect(applied.model.workspaces[WS]?.tabs[0]?.customTitle).toBeNull()
@@ -93,8 +93,8 @@ it('maps matching plain, WSL, and relayed-WSL hosts to local and clears customTi
 
 it('maps mismatched hosts to empty string and refuses tab_not_found without clearing', () => {
   for (const hostId of ['local', 'runtime:other-env']) {
-    const { command, model, applied } = applyClear('env-1', hostId)
-    expect(command.expected.executionHostId).toBe('')
+    const { executionHostId, model, applied } = applyClear('env-1', hostId)
+    expect(executionHostId).toBe('')
     expect(applied).toEqual({ ok: false, code: 'tab_not_found' })
     expect(model.workspaces[WS]?.tabs[0]?.customTitle).toBe(ALIAS)
   }
