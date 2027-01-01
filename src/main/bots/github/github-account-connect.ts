@@ -27,10 +27,13 @@ type Connecting = {
 
 export class GitHubAccountConnects {
   private readonly open = new Map<string, Connecting>()
+  // Each bot's last one, from before GitHub gave its code; only that one may still connect.
+  private readonly latest = new Map<string, string>()
 
   constructor(
     private readonly http: GitHubHttp,
-    private readonly accounts: Pick<GitHubAccounts, 'connect'>
+    private readonly accounts: Pick<GitHubAccounts, 'connect'>,
+    private readonly mayConnect: (botId: string) => boolean
   ) {}
 
   private now(): number {
@@ -38,13 +41,13 @@ export class GitHubAccountConnects {
   }
 
   async start(botId: string): Promise<BotGitHubConnectStart> {
-    const code = await askGitHubDeviceCode(this.http)
-    for (const [id, one] of this.open) {
-      if (one.botId === botId || one.code.expiresAt <= this.now()) {
-        this.open.delete(id)
-      }
-    }
+    this.drop(botId)
     const connectId = randomUUID()
+    this.latest.set(botId, connectId)
+    const code = await askGitHubDeviceCode(this.http)
+    if (!this.isWanted(botId, connectId)) {
+      throw new Error('This GitHub sign-in was ended.')
+    }
     this.open.set(connectId, { botId, code, askAgainAt: this.now() + code.intervalMs })
     return {
       connectId,
@@ -57,7 +60,8 @@ export class GitHubAccountConnects {
 
   async state(connectId: string): Promise<BotGitHubConnectState> {
     const one = this.open.get(connectId)
-    if (!one) {
+    if (!one || !this.isWanted(one.botId, connectId)) {
+      this.cancel(connectId)
       return { kind: 'ended', reason: 'expired' }
     }
     one.asking ??= this.ask(connectId, one).finally(() => delete one.asking)
@@ -97,13 +101,37 @@ export class GitHubAccountConnects {
     if (!one?.tokens || !one.user) {
       return false
     }
-    await this.accounts.connect(one.botId, one.user, one.tokens)
-    this.open.delete(connectId)
-    return true
+    const isConnected = await this.accounts.connect(one.botId, one.user, one.tokens, () =>
+      this.isWanted(one.botId, connectId)
+    )
+    this.cancel(connectId)
+    return isConnected
   }
 
   cancel(connectId: string): void {
+    const botId = this.open.get(connectId)?.botId
     this.open.delete(connectId)
+    if (botId && this.latest.get(botId) === connectId) {
+      this.latest.delete(botId)
+    }
+  }
+
+  /** The bot's own, or every bot's: nothing that still runs connects an account any more. */
+  drop(botId?: string): void {
+    for (const [id, one] of this.open) {
+      if (botId === undefined || one.botId === botId) {
+        this.open.delete(id)
+      }
+    }
+    if (botId === undefined) {
+      this.latest.clear()
+    } else {
+      this.latest.delete(botId)
+    }
+  }
+
+  private isWanted(botId: string, connectId: string): boolean {
+    return this.latest.get(botId) === connectId && this.mayConnect(botId)
   }
 }
 

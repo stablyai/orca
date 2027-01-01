@@ -85,6 +85,11 @@ export class GitHubAccounts {
   }
 
   private note(accounts: Record<string, Account>): void {
+    for (const userId of this.looked.keys()) {
+      if (!accounts[userId]) {
+        this.looked.delete(userId)
+      }
+    }
     this.known = new Map(
       Object.values(accounts).flatMap(({ userId, login, stopped, botIds }) =>
         botIds.map((botId) => [botId, { userId, login, stopped: stopped === true }] as const)
@@ -92,12 +97,22 @@ export class GitHubAccounts {
     )
   }
 
-  /** The bot works as this account from now on. Its sign-in takes the place of an older one. */
-  connect(botId: string, user: GitHubAccountUser, tokens: GitHubTokens): Promise<void> {
+  /** The bot works as this account from now on. Its sign-in takes the place of an older one.
+   *  `isWanted` is asked as it is saved; false where it no longer was. */
+  connect(
+    botId: string,
+    user: GitHubAccountUser,
+    tokens: GitHubTokens,
+    isWanted: () => boolean
+  ): Promise<boolean> {
     return this.file.serialized(async () => {
       const others = without(await this.read(), botId)
+      if (!isWanted()) {
+        return false
+      }
       const botIds = [...(others[user.userId]?.botIds ?? []), botId]
       await this.write({ ...others, [user.userId]: { ...user, ...tokens, botIds } })
+      return true
     })
   }
 
@@ -152,10 +167,15 @@ export class GitHubAccounts {
         return { kind: 'signed-in', login, token: answer.tokens.token }
       }
       if (account.expiresAt > this.now()) {
-        return { kind: 'signed-in', login, token: account.token }
-      }
-      // Any other word may be GitHub's trouble or ours, which passes.
-      if (answer?.kind !== 'refused' || answer.error !== 'bad_refresh_token') {
+        // A renewal whose answer was lost has ended this one too, so only GitHub can say.
+        const user = await this.look(account)
+        if (user !== null) {
+          return user
+            ? { kind: 'signed-in', login, token: account.token }
+            : { kind: 'unreachable', login }
+        }
+      } else if (answer?.kind !== 'refused' || answer.error !== 'bad_refresh_token') {
+        // Any other word may be GitHub's trouble or ours, which passes.
         return { kind: 'unreachable', login }
       }
       await keep({ ...account, stopped: true })
@@ -169,10 +189,15 @@ export class GitHubAccounts {
     if (last?.token === token && this.now() - last.at < LOOK_EVERY_MS) {
       return true
     }
+    return (await this.look({ userId, token })) !== null
+  }
+
+  /** Null when GitHub takes it no longer, undefined when GitHub couldn't be asked. */
+  private async look({ userId, token }: Pick<Account, 'userId' | 'token'>) {
     const user = await gitHubUserOf(this.http, token).catch(() => undefined)
     if (user) {
       this.looked.set(userId, { token, at: this.now() })
     }
-    return user !== null
+    return user
   }
 }

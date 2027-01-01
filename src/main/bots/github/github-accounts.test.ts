@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { askGitHubDeviceCode, askGitHubTokens } from './github-account-client'
+import { GitHubAccountConnects } from './github-account-connect'
 import { GitHubAccounts } from './github-accounts'
 
 const HOUR = 60 * 60_000
@@ -15,8 +16,10 @@ function pretendGitHub(now: () => number) {
   const live = new Map<string, number>()
   let renewable = ''
   let made = 0
-  const state = { confirmed: false, down: false, renewals: 0 }
+  const state = { confirmed: false, down: false, loseRenewal: false, renewals: 0 }
   const pair = () => {
+    // A new pair ends the old one at once.
+    live.clear()
     made += 1
     renewable = `renew-${made}`
     live.set(`token-${made}`, now() + 8 * HOUR)
@@ -48,6 +51,9 @@ function pretendGitHub(now: () => number) {
       throw new Error('offline')
     }
     const body = answer(url, init)
+    if (state.loseRenewal && String(init.body).includes('"refresh_token"')) {
+      throw new Error('the answer was lost')
+    }
     return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 401 })
   }
   return { state, fetch, revoke: () => live.clear() }
@@ -84,7 +90,8 @@ async function connected() {
   await new GitHubAccounts(path, http).connect(
     'scout',
     { userId: '42', login: 'acme-bot' },
-    answer.tokens
+    answer.tokens,
+    () => true
   )
   // A new one, as after Orca starts again.
   return { github, path, accounts: new GitHubAccounts(path, http) }
@@ -119,4 +126,47 @@ it('stops an account only when GitHub says so, never because GitHub is away', as
   expect(await accounts.signIn('scout')).toEqual({ kind: 'stopped', login: 'acme-bot' })
   expect((await accounts.byBot()).get('scout')?.stopped).toBe(true)
   expect(await accounts.signIn('ranger')).toBeNull()
+})
+
+it('never hands out a token that a renewal without an answer has ended', async () => {
+  const { github, accounts } = await connected()
+  time += 8 * HOUR - 5 * 60_000
+  github.state.loseRenewal = true
+  expect(await accounts.signIn('scout')).toEqual({ kind: 'stopped', login: 'acme-bot' })
+})
+
+it('connects nothing once the account was taken off the bot, the bot deleted or Orca signed out', async () => {
+  const { github, accounts } = await connected()
+  const http = { fetch: github.fetch, clientId: 'pretend', now: () => time }
+  let mayConnect = true
+  const connects = new GitHubAccountConnects(http, accounts, () => mayConnect)
+  const signedIn = async () => {
+    const { connectId } = await connects.start('ranger')
+    time += 6_000
+    expect(await connects.state(connectId)).toEqual({ kind: 'signed-in', login: 'acme-bot' })
+    return connectId
+  }
+  const off = await signedIn()
+  connects.drop('ranger')
+  expect(await connects.use(off)).toBe(false)
+
+  const out = await signedIn()
+  connects.drop()
+  expect(await connects.use(out)).toBe(false)
+
+  const deleted = await signedIn()
+  mayConnect = false
+  expect(await connects.use(deleted)).toBe(false)
+  mayConnect = true
+
+  const starting = connects.start('ranger')
+  connects.drop('ranger')
+  await expect(starting).rejects.toThrow()
+
+  // Taken off while it is being saved.
+  const saving = connects.use(await signedIn())
+  connects.drop('ranger')
+  await accounts.disconnect('ranger')
+  expect(await saving).toBe(false)
+  expect((await accounts.byBot()).has('ranger')).toBe(false)
 })

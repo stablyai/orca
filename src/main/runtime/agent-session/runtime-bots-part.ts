@@ -216,7 +216,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         unsettledSessions: this.unsettledBotSessions,
         work: this.work,
         wishes: this.botWishes,
-        gitHubAccounts: botGitHubOf(this).accounts,
+        gitHub: botGitHubOf(this),
         messaging: this
       },
       botId

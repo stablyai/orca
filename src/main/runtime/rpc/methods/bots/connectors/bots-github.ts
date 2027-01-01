@@ -169,7 +169,7 @@ export const BOT_GITHUB_METHODS = [
       { botId },
       { runtime }
     ): Promise<RpcResultByMethod['bots.github.disconnectAccount']> => {
-      await botGitHubOf(runtime.parts.bots).accounts.disconnect(botId)
+      await botGitHubOf(runtime.parts.bots).disconnect(botId)
       return null
     }
   }),
