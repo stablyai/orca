@@ -124,7 +124,7 @@ export const moveGivenUpWithOpenTerminals = defineFixture({
     waitingMove({
       kind: 'parked',
       reason: 'attempts-exhausted',
-      openTerminals: ['Notes', 'build (Side window)']
+      openTerminals: [`/home/me/${'long-folder-name-'.repeat(11)}`, 'Notes', 'build', 'logs', 'api']
     })
 })
 
