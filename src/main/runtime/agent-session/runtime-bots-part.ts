@@ -72,7 +72,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<
     ConnectorGitHubInstallations,
-    'track' | 'ids' | 'firstAnswer'
+    'track' | 'ids' | 'firstAnswer' | 'appUser'
   > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
