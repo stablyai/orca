@@ -29,10 +29,10 @@ export function withHistoryIsolation(
     return opts
   }
   const env = { ...opts.env }
-  const preferredShell = wslDistro
+  const shellPath = wslDistro
     ? 'bash'
-    : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
-  const shellPath = resolveUnixShell(preferredShell, env.PATH).path
+    : resolveUnixShell(opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh', env.PATH)
+        .path
   const result = injectHistoryEnv(
     env,
     opts.worktreeId,

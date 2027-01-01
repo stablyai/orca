@@ -271,7 +271,7 @@ export class DaemonPtySessionSpawn {
       const barrier = resolveDaemonPtyStartupBarrier(
         launchOpts,
         wslDistro,
-        (shell) => resolveUnixShell(shell).path
+        (shell) => resolveUnixShell(shell, launchOpts.env?.PATH).path
       )
       return {
         opts: barrier.opts,
