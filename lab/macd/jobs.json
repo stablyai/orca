@@ -1,8 +1,5 @@
 {
-  "adhoc": "1.4.329",
+  "adhoc": "1.4.330-adhoc.20270101145906",
   "helper_run": "",
-  "check": [
-    { "os": "macos-15", "part": "ends-more ends", "extra": "term,kill" },
-    { "os": "macos-26", "part": "ends-more" }
-  ]
+  "check": [{ "os": "macos-15", "part": "ends-build", "old": "1.4.330-hourly.202701011401" }]
 }

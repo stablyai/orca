@@ -582,6 +582,7 @@ ENDS    Added before any run, asked for by the coordinator. Which ends of the Bu
           No file, not counted: TERM, INT, bootout (gone after 2.2 s). Didn't end: simulated pressure, stop/continue. Memory limit: macOS refused the call (errno 22), so nothing is known.
           PRIVACY: its control FAILED. The Desktop was listed without any logged decision, so the clean result for the crash report folder proves nothing. Stays failed.
           Script faults: the terminal count file was looked for in the wrong folder, and the second user's domain refused the stand-in jobs (error 5), so it showed nothing.
+          The same run on macOS 26.7.3 (job 164585354058): every end as on 15.8.3, run file, count and launchd's words alike, on Bun and on Node; the same one failed control.
 ENDS 2  Added before its run, because of that control. Same signed app, its own launchd job, first undecided, then with full disk access, Desktop, Documents and Downloads denied in the CI Mac's list.
           Judged, all needed or the crash report field is left out: in both states it lists the user's crash report folder and reads a report, and no decision, prompt or row comes of it.
           Controls: the same program is refused (EPERM) the com.apple.TCC folder in both states, and the Desktop once denied. A control that isn't refused = nothing proven.
