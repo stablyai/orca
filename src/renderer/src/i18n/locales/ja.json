@@ -2818,7 +2818,6 @@
       "cba0fafda5": "アクティブなページは開いたままになります。リストを再試行するか、ビューを切り替えます。",
       "1468601e7b": "ワークスペースリストでエラーが発生しました。",
       "bdc71dddc9": "アクティブなワークスペースは開いたままになります。リストを再試行するか、ビューを切り替えます。",
-      "c1cf0b0e4a": "ペインを折りたたむ",
       "8504ddf267": "アプリはまだ実行中です。シェルを再試行するか、メニューを使用してクラッシュの詳細を報告します。",
       "df1d56bf87": "ワークスペースシェルでエラーが発生しました。",
       "9e0b441a91": "右サイドバーを切り替えます",
@@ -6071,7 +6070,6 @@
             "inputClosedRestart": "再起動"
           },
           "TerminalPane": {
-            "ac112e9036": "タイトルを削除",
             "f984ab2a30": "ペインのタイトルを削除: {{value0}}",
             "cc5a2dc706": "ペインのタイトルを編集: {{value0}}",
             "7dbbfcbecc": "ペインのタイトル"
@@ -30423,7 +30421,9 @@
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
       "editorNavigateForward": "進む",
-      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動",
+      "chatMoveEarlier": "チャットを前のペインの前に移動",
+      "chatMoveLater": "チャットを次のペインの後ろに移動"
     },
     "group": {
       "global": "グローバル",
@@ -30773,7 +30773,11 @@
         "hostRestarted": "添付ファイルのアップロード中にホストが再起動しました。",
         "overLimit": "「{{fileName}}」は {{fileSize}} で、チャット添付の上限（{{limit}}）を超えています"
       }
-    }
+    },
+    "moveLeft": "チャットを左に移動",
+    "moveRight": "チャットを右に移動",
+    "moveUp": "チャットを上に移動",
+    "moveDown": "チャットを下に移動"
   },
   "runtime": {
     "health": {

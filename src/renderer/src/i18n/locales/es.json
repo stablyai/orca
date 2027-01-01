@@ -2873,7 +2873,6 @@
       "cba0fafda5": "La página activa sigue abierta. Vuelve a intentarlo con la lista o cambia de vista.",
       "1468601e7b": "La lista de espacios de trabajo tuvo un error.",
       "bdc71dddc9": "El espacio de trabajo activo sigue abierto. Vuelve a intentarlo con la lista o cambia de vista.",
-      "c1cf0b0e4a": "Contraer panel",
       "8504ddf267": "La aplicación sigue ejecutándose. Vuelve a intentar cargar el espacio de trabajo o usa el menú para informar los detalles del fallo.",
       "df1d56bf87": "La vista del espacio de trabajo tuvo un error.",
       "9e0b441a91": "Alternar barra lateral derecha",
@@ -6173,7 +6172,6 @@
             "inputClosedRestart": "Reiniciar"
           },
           "TerminalPane": {
-            "ac112e9036": "Quitar título",
             "f984ab2a30": "Quitar título del panel: {{value0}}",
             "cc5a2dc706": "Editar título del panel: {{value0}}",
             "7dbbfcbecc": "Título del panel"
@@ -31017,7 +31015,9 @@
       "pageSearch": "Buscar en esta página",
       "editorNavigateBack": "Navegar hacia atrás",
       "editorNavigateForward": "Navegar hacia adelante",
-      "editorGoToSymbolInWorkspace": "Ir al símbolo en el espacio de trabajo"
+      "editorGoToSymbolInWorkspace": "Ir al símbolo en el espacio de trabajo",
+      "chatMoveEarlier": "Mover el chat antes del panel anterior",
+      "chatMoveLater": "Mover el chat después del panel siguiente"
     },
     "group": {
       "global": "Global",
@@ -31370,7 +31370,11 @@
         "hostRestarted": "El host se reinició durante la subida del archivo adjunto.",
         "overLimit": "'{{fileName}}' ocupa {{fileSize}} y supera el límite de {{limit}} para archivos adjuntos del chat"
       }
-    }
+    },
+    "moveLeft": "Mover el chat a la izquierda",
+    "moveRight": "Mover el chat a la derecha",
+    "moveUp": "Mover el chat hacia arriba",
+    "moveDown": "Mover el chat hacia abajo"
   },
   "runtime": {
     "health": {

@@ -5146,7 +5146,6 @@
       "cba0fafda5": "A página ativa permanece aberta. Tente novamente na lista ou alterne de visualização.",
       "1468601e7b": "A lista de espaços de trabalho encontrou um erro.",
       "bdc71dddc9": "O espaço de trabalho ativo permanece aberto. Tente novamente na lista ou alterne de visualização.",
-      "c1cf0b0e4a": "Recolher painel",
       "8504ddf267": "O aplicativo continua em execução. Tente novamente a visualização ou use o menu para relatar os detalhes da falha.",
       "df1d56bf87": "A visualização do espaço de trabalho encontrou um erro.",
       "9e0b441a91": "Alternar barra lateral direita",
@@ -21108,7 +21107,6 @@
             "terminalNotFoundBody": "O Orca reconectará quando ele voltar. Reconecte para tentar agora."
           },
           "TerminalPane": {
-            "ac112e9036": "Remover título",
             "f984ab2a30": "Remover título do painel: {{value0}}",
             "cc5a2dc706": "Editar título do painel: {{value0}}",
             "7dbbfcbecc": "Título do painel"
@@ -31033,7 +31031,9 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "chatMoveEarlier": "Mover chat para antes do painel anterior",
+      "chatMoveLater": "Mover chat para depois do próximo painel"
     },
     "group": {
       "global": "Global",
@@ -31270,7 +31270,11 @@
         "hostRestarted": "O host reiniciou durante o envio do anexo.",
         "overLimit": "'{{fileName}}' tem {{fileSize}} e excede o limite de {{limit}} para anexos no chat"
       }
-    }
+    },
+    "moveLeft": "Mover chat para a esquerda",
+    "moveRight": "Mover chat para a direita",
+    "moveUp": "Mover chat para cima",
+    "moveDown": "Mover chat para baixo"
   },
   "wslRuntimeRetired": {
     "hint": "Para executar agentes no WSL, adicione o projeto no host WSL dele.",

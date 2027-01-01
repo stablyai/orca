@@ -4141,7 +4141,6 @@
       "cba0fafda5": "目前的頁面保持開啟狀態。重試清單或切換檢視。",
       "1468601e7b": "工作區清單出現錯誤。",
       "bdc71dddc9": "目前的工作區仍保持開啟。請重新載入清單或切換檢視。",
-      "c1cf0b0e4a": "收合窗格",
       "8504ddf267": "應用程式仍在執行。請重試工作區介面，或透過選單回報當機詳情。",
       "df1d56bf87": "工作區介面遇到錯誤。",
       "9e0b441a91": "切換右側邊欄",
@@ -7410,7 +7409,6 @@
             "inputClosedRestart": "重新啟動"
           },
           "TerminalPane": {
-            "ac112e9036": "刪除標題",
             "f984ab2a30": "刪除窗格標題：{{value0}}",
             "cc5a2dc706": "編輯窗格標題：{{value0}}",
             "7dbbfcbecc": "窗格標題"
@@ -30406,7 +30404,11 @@
         "hostRestarted": "上傳附件期間主機已重新啟動。",
         "overLimit": "「{{fileName}}」大小為 {{fileSize}}，超過 {{limit}} 的聊天附件大小上限"
       }
-    }
+    },
+    "moveLeft": "將聊天移至左側",
+    "moveRight": "將聊天移至右側",
+    "moveUp": "將聊天移至上方",
+    "moveDown": "將聊天移至下方"
   },
   "quitAndStopAllSessions": {
     "confirm": "停止並結束",
@@ -30532,7 +30534,9 @@
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
       "editorNavigateForward": "往前導覽",
-      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號",
+      "chatMoveEarlier": "將聊天移至上一個窗格之前",
+      "chatMoveLater": "將聊天移至下一個窗格之後"
     },
     "group": {
       "global": "全域",
