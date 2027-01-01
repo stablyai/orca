@@ -30,6 +30,7 @@ import type {
 import type { RuntimeReviewCommands } from '../repositories/runtime-review-commands'
 import type { TabListFileOpen } from '../session-tabs/person/tab-list-file-open'
 import { createLazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
+import { RuntimeDictationVocabularyController } from '../speech/runtime-dictation-vocabulary-controller'
 import { listHostPRCacheWorktrees } from '../workspaces/catalog/host-pr-cache-worktrees'
 import {
   createKnownWorkspaceFileLookup,
@@ -65,6 +66,14 @@ export class RuntimeCommandsPart implements RuntimeCommands {
 
   readonly artifacts = new RuntimeArtifactController(() => this.deps.host.store?.getSettings?.())
   readonly mobileSpeechOwners = createLazyMobileSpeechOwners(() => this.deps.host.store)
+  readonly dictationVocabulary = new RuntimeDictationVocabularyController({
+    getStore: () => this.deps.host.store,
+    resolveWorkspaceSelector: (selector, options) =>
+      this.deps.catalog.resolveWorkspaceSelector(selector, options),
+    resolveWorkspacePath: (worktreeId) => this.deps.catalog.resolveRuntimeWorkspacePath(worktreeId),
+    getWorkspaceSessionForWorktree: (worktreeId) =>
+      this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
+  })
   readonly aiVault = new LazyRuntimeAiVaultCommands(
     () => this.deps.host.inputs.prepareAiVaultSessionResume
   )

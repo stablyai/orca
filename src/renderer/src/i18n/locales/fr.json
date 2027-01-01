@@ -26662,7 +26662,9 @@
           "add": "Ajouter",
           "repoNameHint": "Utiliser le nom du dépôt comme indice",
           "repoNameHintDescription": "Aide à reconnaître le nom du dépôt.",
-          "repoSaveFailed": "Impossible d’enregistrer les termes du dépôt. L’hôte de ce dépôt doit peut-être mettre Orca à jour."
+          "repoSaveFailed": "Impossible d’enregistrer les termes du dépôt. L’hôte de ce dépôt doit peut-être mettre Orca à jour.",
+          "workspaceSymbols": "Générer le vocabulaire depuis les symboles de l'espace de travail",
+          "workspaceSymbolsDescription": "Extrait les identifiants des fichiers ouverts et récemment modifiés dans l'espace de travail actif. Les graphies manuelles ont toujours la priorité. Le partage externe est activé sur option par projet dans les paramètres du projet."
         },
         "micTest": {
           "test": "Tester",
@@ -27704,6 +27706,15 @@
     "paneHeader": {
       "split": "Scinder",
       "buttons": "Boutons de l’en-tête"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "Partager le vocabulaire de dictée",
+      "description": "Autorise les outils de dictée externes à lire des termes de symboles nettoyés et des alias vocaux pour ce projet via la CLI locale ou RPC. Ne partage jamais le code source ni les transcriptions de chat.",
+      "keywordDictation": "dictée",
+      "keywordVocabulary": "vocabulaire",
+      "keywordSymbols": "symboles de l'espace de travail",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "Impossible d'enregistrer le partage du vocabulaire de dictée. Orca sur l'hôte de ce projet doit peut-être être mis à jour."
     }
   },
   "dashboardPopout": {

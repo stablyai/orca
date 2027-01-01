@@ -1,5 +1,6 @@
 import type { SecretAtRestProtection } from '../../secure-storage/secret-at-rest-protection'
 import type { DictationTranscriptSnapshot } from '../../speech/dictation/dictation-transcript'
+import type { DictationVocabularySnapshot } from '../../speech/dictation/dictation-vocabulary-types'
 
 export type OpenAiSpeechKeyStatus = {
   configured: boolean
@@ -13,6 +14,7 @@ export type SpeechRpcResults = {
     audioLimitReached?: true
   } & Partial<DictationTranscriptSnapshot>
   'speech.dictation.finish': { dictationId: string; text: string }
+  'speech.dictation.vocabulary': DictationVocabularySnapshot
   'speech.openAiKey.clear': OpenAiSpeechKeyStatus
   'speech.openAiKey.set': OpenAiSpeechKeyStatus
   'speech.openAiKey.status': OpenAiSpeechKeyStatus

@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest'
+import {
+  extractConversationIdentifiers,
+  extractWorkspaceIdentifiers,
+  generateSpokenAliases,
+  isSensitiveOrExcludedPath
+} from './dictation-symbol-extractor'
+import {
+  buildDictationVocabularyEntries,
+  mergeDictationTermsWithWorkspaceVocabulary
+} from './dictation-vocabulary-merge'
+import { dictationVocabulary } from './dictation-dictionary'
+import { createDictationDictionary } from './dictation-term-spelling'
+
+describe('generateSpokenAliases', () => {
+  it('generates normalized spoken aliases for PascalCase, camelCase, snake_case, SCREAMING_SNAKE_CASE, kebab-case, and acronyms', () => {
+    expect(generateSpokenAliases('PitchLimit')).toEqual(['pitch limit'])
+    expect(generateSpokenAliases('pitch_limit')).toEqual(['pitch limit'])
+    expect(generateSpokenAliases('PITCH_LIMIT')).toEqual(['pitch limit'])
+    expect(generateSpokenAliases('pitch-limit')).toEqual(['pitch limit'])
+    expect(generateSpokenAliases('HTTPServer')).toEqual(['http server'])
+    expect(generateSpokenAliases('XMLHttpRequest')).toEqual(['xml http request'])
+    expect(generateSpokenAliases('useAudioCapture')).toEqual(['use audio capture'])
+  })
+
+  it('omits redundant single-word lowercase aliases', () => {
+    expect(generateSpokenAliases('Supabase')).toEqual([])
+    expect(generateSpokenAliases('voltip')).toEqual([])
+  })
+})
+
+describe('extractWorkspaceIdentifiers', () => {
+  it('extracts multi-word code identifiers and counts occurrences', () => {
+    const source = `
+      export interface PitchLimitConfig {
+        readonly pitch_limit: number
+        readonly maxRetryCount: number
+      }
+      const HTTPServer = createServer({ 'dictation-vocabulary': true })
+      const PITCH_LIMIT = 42
+    `
+    const counts = extractWorkspaceIdentifiers(source)
+    expect(counts.get('PitchLimitConfig')).toBeGreaterThanOrEqual(1)
+    expect(counts.get('pitch_limit')).toBeGreaterThanOrEqual(1)
+    expect(counts.get('maxRetryCount')).toBeGreaterThanOrEqual(1)
+    expect(counts.get('HTTPServer')).toBeGreaterThanOrEqual(1)
+    expect(counts.get('dictation-vocabulary')).toBeGreaterThanOrEqual(1)
+    expect(counts.get('PITCH_LIMIT')).toBeGreaterThanOrEqual(1)
+  })
+
+  it('filters out language keywords, short tokens, numbers, URLs, UUIDs, hex hashes, JWTs, and API key patterns', () => {
+    const fakeOpenAiKey = ['sk', 'proj', 'abc123DEF456ghi789JKL012mno345'].join('-')
+    const fakeGhToken = ['ghp', '1234567890abcdefghijklmnopqrstuvwxyz'].join('_')
+    const fakeAwsKey = ['AKIA', 'IOSFODNN7EXAMPLE'].join('')
+    const fakeSlackToken = ['xoxb', '123456789012', '1234567890123', 'abcdefghijklmno'].join('-')
+    const source = `
+      const id = 123456
+      const ok = true
+      const url = "https://api.example.com/v1/pitch_limit/secret_token"
+      const email = "user_name@example.com"
+      const uuid = "550e8400-e29b-41d4-a716-446655440000"
+      const sha = "deadbeefcafebabe0123456789abcdef"
+      const jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+      const openaiKey = "${fakeOpenAiKey}"
+      const ghToken = "${fakeGhToken}"
+      const awsKey = "${fakeAwsKey}"
+      const slackToken = "${fakeSlackToken}"
+      export async function PitchLimit() { return undefined }
+    `
+    const counts = extractWorkspaceIdentifiers(source)
+    expect(counts.has('PitchLimit')).toBe(true)
+    for (const forbidden of [
+      'id',
+      'ok',
+      '123456',
+      'true',
+      'const',
+      'export',
+      'async',
+      'function',
+      'return',
+      'undefined',
+      '550e8400-e29b-41d4-a716-446655440000',
+      'deadbeefcafebabe0123456789abcdef',
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+      fakeOpenAiKey,
+      fakeGhToken,
+      fakeAwsKey,
+      fakeSlackToken,
+      'secret_token',
+      'user_name'
+    ]) {
+      expect(counts.has(forbidden), `expected "${forbidden}" to be excluded`).toBe(false)
+    }
+  })
+})
+
+describe('extractConversationIdentifiers', () => {
+  it('extracts only technical identifier tokens and never raw prose or secrets', () => {
+    const fakeKey = ['sk', 'proj', 'AbCdEf1234567890GhIjKl'].join('-')
+    const counts = extractConversationIdentifiers([
+      `Please refactor \`PitchLimit\` and \`pitch_limit\` in the audio pipeline, ignoring ${fakeKey} and https://secret.internal/private_route.`
+    ])
+    expect(counts.has('PitchLimit')).toBe(true)
+    expect(counts.has('pitch_limit')).toBe(true)
+    expect(counts.has('Please')).toBe(false)
+    expect(counts.has('refactor')).toBe(false)
+    expect(counts.has('pipeline')).toBe(false)
+    expect(counts.has('private_route')).toBe(false)
+    expect(counts.has(fakeKey)).toBe(false)
+  })
+})
+
+describe('isSensitiveOrExcludedPath', () => {
+  it('blocks secret, credential, key, env, lock, binary, and ignored build/vendor paths', () => {
+    for (const blocked of [
+      '.env',
+      '.env.local',
+      'config/.env.production',
+      'certs/server.pem',
+      'tls/private.key',
+      'keys/cert.p12',
+      'keys/cert.pfx',
+      'keys/trust.jks',
+      'config/app_secret.ts',
+      'config/credentials.json',
+      '.ssh/id_rsa',
+      '.ssh/id_ed25519',
+      '.npmrc',
+      '.netrc',
+      'auth.json',
+      'node_modules/foo/index.ts',
+      '.git/HEAD',
+      'dist/bundle.js',
+      'build/output.js',
+      'target/debug/app.rs',
+      '.venv/lib/mod.py',
+      'assets/logo.png',
+      'package-lock.json'
+    ]) {
+      expect(isSensitiveOrExcludedPath(blocked), `expected "${blocked}" to be blocked`).toBe(true)
+    }
+
+    for (const allowed of [
+      'src/audio/PitchLimit.ts',
+      'packages/core/pitch_limit.py',
+      'cmd/http_server.go',
+      'README.md'
+    ]) {
+      expect(isSensitiveOrExcludedPath(allowed), `expected "${allowed}" to be allowed`).toBe(false)
+    }
+  })
+})
+
+describe('buildDictationVocabularyEntries and manual override priority', () => {
+  it('gives manually defined spellings strict precedence over conflicting inferred workspace symbols', () => {
+    const entries = buildDictationVocabularyEntries({
+      manualTerms: [
+        { term: 'CustomPitch', heardAs: 'pitch limit' },
+        { term: 'Orca', heardAs: 'orka' }
+      ],
+      workspaceCandidates: [
+        { term: 'PitchLimit', score: 100 },
+        { term: 'pitch_limit', score: 90 },
+        { term: 'AudioPipeline', score: 50 }
+      ],
+      limit: 50
+    })
+
+    expect(entries).toEqual([
+      { term: 'CustomPitch', aliases: ['pitch limit', 'custom pitch'], source: 'manual' },
+      { term: 'Orca', aliases: ['orka'], source: 'manual' },
+      { term: 'AudioPipeline', aliases: ['audio pipeline'], source: 'workspace' }
+    ])
+  })
+
+  it('drops inferred alternative casing/separator variants when a manual term defines the same spoken form', () => {
+    const entries = buildDictationVocabularyEntries({
+      manualTerms: [{ term: 'PitchLimit' }],
+      workspaceCandidates: [
+        { term: 'pitch_limit', score: 100 },
+        { term: 'PITCH_LIMIT', score: 90 },
+        { term: 'HTTPServer', score: 40 }
+      ],
+      limit: 50
+    })
+
+    expect(entries).toEqual([
+      { term: 'PitchLimit', aliases: ['pitch limit'], source: 'manual' },
+      { term: 'HTTPServer', aliases: ['http server'], source: 'workspace' }
+    ])
+  })
+
+  it('resolves workspace collisions deterministically in favor of higher-priority candidates and respects limit', () => {
+    const entries = buildDictationVocabularyEntries({
+      manualTerms: [{ term: 'ManualOne' }],
+      workspaceCandidates: [
+        { term: 'pitch_limit', score: 20 },
+        { term: 'PitchLimit', score: 80 },
+        { term: 'AudioBuffer', score: 60 },
+        { term: 'ZebraWorker', score: 10 }
+      ],
+      limit: 3
+    })
+
+    expect(entries).toEqual([
+      { term: 'ManualOne', aliases: ['manual one'], source: 'manual' },
+      { term: 'PitchLimit', aliases: ['pitch limit'], source: 'workspace' },
+      { term: 'AudioBuffer', aliases: ['audio buffer'], source: 'workspace' }
+    ])
+  })
+
+  it('integrates with built-in dictation spelling replacement while keeping manual priority', () => {
+    const camelProjectTerms = mergeDictationTermsWithWorkspaceVocabulary(
+      [],
+      [{ term: 'PitchLimit', aliases: ['pitch limit'], source: 'workspace' }]
+    )
+    const snakeProjectTerms = mergeDictationTermsWithWorkspaceVocabulary(
+      [],
+      [{ term: 'pitch_limit', aliases: ['pitch limit'], source: 'workspace' }]
+    )
+    const manualOverrideTerms = mergeDictationTermsWithWorkspaceVocabulary(
+      [{ term: 'CustomPitch', heardAs: 'pitch limit' }],
+      [{ term: 'PitchLimit', aliases: ['pitch limit'], source: 'workspace' }]
+    )
+
+    expect(createDictationDictionary(camelProjectTerms)?.('update pitch limit now')).toBe(
+      'update PitchLimit now'
+    )
+    expect(createDictationDictionary(snakeProjectTerms)?.('update pitch limit now')).toBe(
+      'update pitch_limit now'
+    )
+    expect(createDictationDictionary(manualOverrideTerms)?.('update pitch limit now')).toBe(
+      'update CustomPitch now'
+    )
+    expect(dictationVocabulary(manualOverrideTerms)).toContain('CustomPitch')
+    expect(dictationVocabulary(manualOverrideTerms)).not.toContain('PitchLimit')
+  })
+})

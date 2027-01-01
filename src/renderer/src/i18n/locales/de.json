@@ -26768,7 +26768,9 @@
           "add": "Hinzufügen",
           "repoNameHint": "Repo-Namen als Hinweis verwenden",
           "repoNameHintDescription": "Hilft, den Namen des Repos zu erkennen.",
-          "repoSaveFailed": "Die Begriffe des Repos konnten nicht gespeichert werden. Auf dem Host dieses Repos ist eventuell ein Orca-Update nötig."
+          "repoSaveFailed": "Die Begriffe des Repos konnten nicht gespeichert werden. Auf dem Host dieses Repos ist eventuell ein Orca-Update nötig.",
+          "workspaceSymbols": "Vokabular aus Workspace-Symbolen erzeugen",
+          "workspaceSymbolsDescription": "Extrahiert Bezeichner aus geöffneten und kürzlich bearbeiteten Dateien im aktiven Workspace. Manuelle Schreibweisen haben immer Vorrang. Die externe Freigabe erfolgt pro Projekt optional in den Projekteinstellungen."
         },
         "micTest": {
           "test": "Testen",
@@ -27802,6 +27804,15 @@
     "paneHeader": {
       "split": "Bereich teilen",
       "buttons": "Kopfzeilen-Schaltflächen"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "Diktat-Vokabular teilen",
+      "description": "Erlaubt externen Diktierwerkzeugen, bereinigte Symbolbegriffe und gesprochene Aliase für dieses Projekt über lokale CLI oder RPC zu lesen. Quellcode und Chat-Transkripte werden niemals geteilt.",
+      "keywordDictation": "Diktat",
+      "keywordVocabulary": "Vokabular",
+      "keywordSymbols": "Workspace-Symbole",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "Die Freigabe des Diktat-Vokabulars konnte nicht gespeichert werden. Orca auf dem Host dieses Projekts benötigt möglicherweise ein Update."
     }
   },
   "dashboardPopout": {

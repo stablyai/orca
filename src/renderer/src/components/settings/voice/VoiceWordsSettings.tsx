@@ -47,6 +47,22 @@ export function VoiceWordsSettings({
           })
         }
       />
+      <SettingsSwitchRow
+        label={t(
+          'components.settings.voice.vocabulary.workspaceSymbols',
+          'Generate vocabulary from workspace symbols'
+        )}
+        description={t(
+          'components.settings.voice.vocabulary.workspaceSymbolsDescription',
+          'Extracts identifiers from open and recently edited files in the active workspace. Manual spellings always take priority. External sharing is opt-in per project in Project Settings.'
+        )}
+        checked={voiceSettings.dictationWorkspaceVocabulary !== false}
+        onChange={() =>
+          onUpdateVoiceSettings({
+            dictationWorkspaceVocabulary: voiceSettings.dictationWorkspaceVocabulary === false
+          })
+        }
+      />
     </SettingsGroup>
   )
 }

@@ -14,7 +14,7 @@ import {
   type MobileDictationChunk
 } from './mobile-dictation-chunk-order'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { hostDictationTerms } from './runtime-dictation-terms'
+import { hostDictationTermsWithWorkspace } from './runtime-dictation-terms'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
 import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
@@ -103,7 +103,7 @@ export class RuntimeMobileDictationController {
     }
 
     const owner = `mobile:${clientId}:${params.dictationId}`
-    const terms = hostDictationTerms(store, params.worktreeId)
+    const terms = await hostDictationTermsWithWorkspace(store, params.worktreeId)
     const session: MobileDictationSession = {
       id: params.dictationId,
       owner,

@@ -29,5 +29,21 @@ export const SPEECH_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca speech openai-key clear [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     examples: ['orca speech openai-key clear']
+  },
+  {
+    path: ['speech', 'vocabulary'],
+    summary: 'Read sanitized dictation vocabulary terms and spoken aliases for a workspace',
+    usage: 'orca speech vocabulary [--worktree <selector>] [--limit <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'limit'],
+    notes: [
+      'Defaults to Orca’s active worktree when --worktree is omitted.',
+      'Works even when Orca’s built-in voice dictation engine is disabled.',
+      'Opt-in per repository: returns shared=false and no entries unless dictation vocabulary sharing is enabled in Project Settings.',
+      'Returns only sanitized symbol terms and spoken aliases — never source code, file paths, or chat transcripts.'
+    ],
+    examples: [
+      'orca speech vocabulary --json',
+      'orca speech vocabulary --worktree branch:main --limit 100 --json'
+    ]
   }
 ]

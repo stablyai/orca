@@ -25447,7 +25447,9 @@
           "add": "追加",
           "repoNameHint": "リポジトリ名をヒントとして使う",
           "repoNameHintDescription": "リポジトリ名を認識しやすくします。",
-          "repoSaveFailed": "リポジトリの用語を保存できませんでした。このリポジトリのホストで Orca の更新が必要かもしれません。"
+          "repoSaveFailed": "リポジトリの用語を保存できませんでした。このリポジトリのホストで Orca の更新が必要かもしれません。",
+          "workspaceSymbols": "ワークスペースシンボルから語彙を生成",
+          "workspaceSymbolsDescription": "アクティブなワークスペースで開いているファイルや最近編集したファイルから識別子を抽出します。手動登録した表記が常に優先されます。外部共有はプロジェクト設定でプロジェクトごとにオプトインできます。"
         },
         "micTest": {
           "test": "テスト",
@@ -26468,6 +26470,15 @@
     "paneHeader": {
       "split": "分割",
       "buttons": "ヘッダーのボタン"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "ディクテーション語彙を共有",
+      "description": "外部のディクテーションツールがローカル CLI または RPC 経由でこのプロジェクトの安全なシンボル用語と音声エイリアスを読み取ることを許可します。ソースコードやチャット履歴は一切共有されません。",
+      "keywordDictation": "ディクテーション",
+      "keywordVocabulary": "語彙",
+      "keywordSymbols": "ワークスペースシンボル",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "ディクテーション語彙の共有設定を保存できませんでした。このプロジェクトのホスト上の Orca の更新が必要な場合があります。"
     }
   },
   "dashboardPopout": {

@@ -26805,7 +26805,9 @@
           "add": "Add",
           "repoNameHint": "Use the repo name as a hint",
           "repoNameHintDescription": "Helps recognize the repo's name.",
-          "repoSaveFailed": "Couldn't save the repo's terms. The host running this repo may need an Orca update."
+          "repoSaveFailed": "Couldn't save the repo's terms. The host running this repo may need an Orca update.",
+          "workspaceSymbols": "Generate vocabulary from workspace symbols",
+          "workspaceSymbolsDescription": "Extracts identifiers from open and recently edited files in the active workspace. Manual spellings always take priority. External sharing is opt-in per project in Project Settings."
         },
         "micTest": {
           "test": "Test",
@@ -27817,6 +27819,15 @@
     "paneHeader": {
       "split": "Split",
       "buttons": "Header buttons"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "Share dictation vocabulary",
+      "description": "Let external dictation tools read sanitized symbol terms and spoken aliases for this project through local CLI or RPC. Never shares source code or chat transcripts.",
+      "keywordDictation": "dictation",
+      "keywordVocabulary": "vocabulary",
+      "keywordSymbols": "workspace symbols",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "Couldn't save dictation vocabulary sharing. The Orca on this project's host may need an update."
     }
   },
   "dashboardPopout": {

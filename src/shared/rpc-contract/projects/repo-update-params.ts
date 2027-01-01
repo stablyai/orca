@@ -80,6 +80,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       kind: z.enum(['git', 'folder']).optional(),
       symlinkPaths: z.array(z.string()).optional(),
       dictationTerms: z.unknown().transform(normalizeDictationTerms).optional(),
+      dictationVocabularySharing: z.boolean().optional(),
       issueSourcePreference: z.enum(ISSUE_SOURCE_PREFERENCES).optional(),
       defaultJiraProject: z.unknown().optional().transform(normalizeJiraProjectReference),
       ghAccount: z

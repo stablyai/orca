@@ -141,6 +141,8 @@ export type VoiceSettings = {
   dictationTerms?: DictationTerm[]
   /** Adds the current repo's name as a hint (DictationTerm.hint). Absent = on. */
   dictationRepoNameHint?: boolean
+  /** Generates dynamic built-in dictation terms from symbols in the active workspace. Absent = on. */
+  dictationWorkspaceVocabulary?: boolean
   /** Sends each dictation's text through the AI cleanup agent before it lands. Absent = off. */
   aiCleanup?: boolean
   /** The agent the user agreed to send dictated text to; cleanup stays off for any other. */
@@ -154,6 +156,11 @@ export type VoiceSettings = {
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */
 export type DictationContext = {
   worktreeId?: string
+  worktreePath?: string
+  /** Open files in the active worktree (active editor file first) for prioritized symbol extraction. */
+  openFilePaths?: string[]
+  /** Pre-sanitized technical identifiers from active conversation context (never raw prose). */
+  conversationTerms?: string[]
   repoTerms?: DictationTerm[]
   repoName?: string
 }

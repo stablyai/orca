@@ -1439,6 +1439,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'speech.dictation.finish': CALLERS_2,
   'speech.dictation.setup': CALLERS_2,
   'speech.dictation.start': CALLERS_2,
+  'speech.dictation.vocabulary': CALLERS_2,
   'speech.models.delete': CALLERS_2,
   'speech.models.download': CALLERS_2,
   'speech.models.list': CALLERS_2,

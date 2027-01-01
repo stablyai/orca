@@ -131,6 +131,14 @@ export function createRepoUpdateActions(
           ) {
             return false
           }
+          // A host from before external dictation vocabulary sharing drops the field and still answers with its row.
+          if (
+            sanitizedUpdates.dictationVocabularySharing !== undefined &&
+            Boolean(updatedRepo?.dictationVocabularySharing) !==
+              sanitizedUpdates.dictationVocabularySharing
+          ) {
+            return false
+          }
           // A host from before hidden projects drops the field, which would otherwise read as hidden.
           if (
             sanitizedUpdates.hiddenAt !== undefined &&

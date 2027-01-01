@@ -25437,7 +25437,9 @@
           "add": "添加",
           "repoNameHint": "将仓库名用作提示",
           "repoNameHintDescription": "帮助识别仓库名称",
-          "repoSaveFailed": "无法保存仓库的术语，运行此仓库的主机可能需要更新 Orca"
+          "repoSaveFailed": "无法保存仓库的术语，运行此仓库的主机可能需要更新 Orca",
+          "workspaceSymbols": "根据工作区符号生成词汇表",
+          "workspaceSymbolsDescription": "从当前工作区中打开及最近编辑的文件提取标识符。手动定义的拼写始终优先。对外共享需在项目设置中按项目单独开启。"
         },
         "micTest": {
           "test": "测试",
@@ -26476,6 +26478,15 @@
     "paneHeader": {
       "split": "拆分",
       "buttons": "窗格标题栏按钮"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "共享听写词汇表",
+      "description": "允许外部听写工具通过本地 CLI 或 RPC 读取此项目脱敏后的符号术语和口语别名。绝不共享源代码或对话记录。",
+      "keywordDictation": "听写",
+      "keywordVocabulary": "词汇表",
+      "keywordSymbols": "工作区符号",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "无法保存听写词汇表共享设置。此项目所在主机上的 Orca 可能需要更新。"
     }
   },
   "dashboardPopout": {

@@ -4,6 +4,7 @@ import {
   DictationHandle,
   DictationSetup,
   DictationStart,
+  DictationVocabularyRead,
   OpenAiSpeechKeySet,
   SpeechModelAction,
   SpeechModelDelete,
@@ -92,6 +93,18 @@ export const SPEECH_METHODS = [
     params: DictationHandle,
     handler: async (params, { runtime, clientId }) =>
       runtime.cancelMobileDictation({ ...params, clientId })
+  }),
+  defineMethod({
+    name: 'speech.dictation.vocabulary',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
+    params: DictationVocabularyRead,
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['speech.dictation.vocabulary']> =>
+      runtime.getDictationVocabulary(params ?? {})
   }),
   defineMethod({
     name: 'speech.openAiKey.status',

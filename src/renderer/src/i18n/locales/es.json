@@ -25722,7 +25722,9 @@
           "add": "Añadir",
           "repoNameHint": "Usar el nombre del repo como pista",
           "repoNameHintDescription": "Ayuda a reconocer el nombre del repo.",
-          "repoSaveFailed": "No se pudieron guardar los términos del repo. Puede que el host de este repo necesite actualizar Orca."
+          "repoSaveFailed": "No se pudieron guardar los términos del repo. Puede que el host de este repo necesite actualizar Orca.",
+          "workspaceSymbols": "Generar vocabulario a partir de símbolos del espacio de trabajo",
+          "workspaceSymbolsDescription": "Extrae identificadores de los archivos abiertos y editados recientemente en el espacio de trabajo activo. Las grafías manuales siempre tienen prioridad. El uso compartido externo es opcional por proyecto en Ajustes del proyecto."
         },
         "micTest": {
           "test": "Probar",
@@ -26920,6 +26922,15 @@
     "paneHeader": {
       "split": "Dividir",
       "buttons": "Botones del encabezado"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "Compartir vocabulario de dictado",
+      "description": "Permite que herramientas externas de dictado lean términos de símbolos depurados y alias hablados de este proyecto mediante CLI o RPC local. Nunca comparte código fuente ni transcripciones de chat.",
+      "keywordDictation": "dictado",
+      "keywordVocabulary": "vocabulario",
+      "keywordSymbols": "símbolos del espacio de trabajo",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "No se pudo guardar la configuración para compartir el vocabulario de dictado. Es posible que Orca en el host de este proyecto necesite una actualización."
     }
   },
   "dashboardPopout": {

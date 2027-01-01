@@ -343,6 +343,8 @@ export const speechApi = {
     coreIpc.invoke('speech:cleanUpDictation', { text, context, requestId }),
   cancelDictationCleanup: (requestId: string): Promise<void> =>
     coreIpc.invoke('speech:cancelDictationCleanup', requestId),
+  refreshDictationVocabulary: (context: DictationContext | undefined): Promise<void> =>
+    coreIpc.invoke('speech:refreshDictationVocabulary', context),
 
   onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void) =>
     subscribeCore('speech:partial', callback),

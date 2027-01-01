@@ -49,7 +49,8 @@ export const SPEECH_IPC_CHANNELS = [
   'speech:startDictation',
   'speech:feedAudio',
   'speech:stopDictation',
-  'speech:cancelDictation'
+  'speech:cancelDictation',
+  'speech:refreshDictationVocabulary'
 ] as const
 
 export const SPEECH_REPLAY_CHANNELS = ['speech:replaceAudio', 'speech:audioBehind'] as const

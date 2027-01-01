@@ -25449,7 +25449,9 @@
           "add": "추가",
           "repoNameHint": "저장소 이름을 힌트로 사용",
           "repoNameHintDescription": "저장소 이름을 더 잘 인식하도록 돕습니다.",
-          "repoSaveFailed": "저장소 용어를 저장하지 못했습니다. 이 저장소의 호스트에서 Orca 업데이트가 필요할 수 있습니다."
+          "repoSaveFailed": "저장소 용어를 저장하지 못했습니다. 이 저장소의 호스트에서 Orca 업데이트가 필요할 수 있습니다.",
+          "workspaceSymbols": "작업 공간 심볼에서 어휘 생성",
+          "workspaceSymbolsDescription": "활성 작업 공간에서 열려 있거나 최근에 편집한 파일의 식별자를 추출합니다. 수동으로 등록한 표기가 항상 우선합니다. 외부 공유는 프로젝트 설정에서 프로젝트별로 선택하여 활성화할 수 있습니다."
         },
         "micTest": {
           "test": "테스트",
@@ -26470,6 +26472,15 @@
     "paneHeader": {
       "split": "분할",
       "buttons": "헤더 버튼"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "받아쓰기 어휘 공유",
+      "description": "외부 받아쓰기 도구가 로컬 CLI 또는 RPC를 통해 이 프로젝트의 정제된 심볼 용어와 발음 별칭을 읽을 수 있도록 허용합니다. 소스 코드와 채팅 기록은 절대 공유되지 않습니다.",
+      "keywordDictation": "받아쓰기",
+      "keywordVocabulary": "어휘",
+      "keywordSymbols": "작업 공간 심볼",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "받아쓰기 어휘 공유 설정을 저장할 수 없습니다. 이 프로젝트 호스트의 Orca를 업데이트해야 할 수 있습니다."
     }
   },
   "dashboardPopout": {

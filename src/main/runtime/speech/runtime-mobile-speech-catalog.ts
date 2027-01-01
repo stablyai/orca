@@ -25,7 +25,7 @@ import {
   getSpeechModelDeletionErrorCode
 } from '../../speech/speech-model-deletion'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { hostDictationTerms } from './runtime-dictation-terms'
+import { hostDictationTermsWithWorkspace } from './runtime-dictation-terms'
 import {
   clearOpenAiSpeechApiKey,
   getOpenAiSpeechApiKeyProtection,
@@ -85,6 +85,9 @@ export class RuntimeMobileSpeechCatalog {
         progress: state?.progress ?? null
       }
     })
+    const dictationTerms = (await hostDictationTermsWithWorkspace(store, worktreeId)).filter(
+      (entry) => !entry.hint || Boolean(entry.heardAs)
+    )
     return {
       enabled: voice.enabled === true,
       selectedModelId: voice.sttModel ?? '',
@@ -92,9 +95,9 @@ export class RuntimeMobileSpeechCatalog {
       dictationHoldToRecord: voice.dictationHoldToRecord !== false,
       removeFillerWords: voice.removeFillerWords !== false,
       stopAfterSilenceSeconds: stopAfterSilenceSeconds(voice),
-      // The phone has no Whisper prompt to bias, and its text pass would only join the name; keeping the
-      // hint out also spares a phone page from before hints, which would treat the name as a full term.
-      dictationTerms: hostDictationTerms(store, worktreeId).filter((entry) => !entry.hint),
+      // The phone has no Whisper prompt to bias, and its text pass would only join a bare hint;
+      // keeping bare repo-name hints out spares older phone pages while passing workspace alias terms.
+      dictationTerms,
       models
     }
   }
