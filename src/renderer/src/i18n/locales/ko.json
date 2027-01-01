@@ -2818,7 +2818,6 @@
       "cba0fafda5": "활성 페이지는 계속 열려 있습니다. 목록을 다시 시도하거나 보기를 전환하세요.",
       "1468601e7b": "워크스페이스 목록에 오류가 발생했습니다.",
       "bdc71dddc9": "활성 워크스페이스는 계속 열려 있습니다. 목록을 다시 시도하거나 보기를 전환하세요.",
-      "c1cf0b0e4a": "창 축소",
       "8504ddf267": "앱이 아직 실행 중입니다. 셸을 다시 시도하거나 메뉴를 사용하여 크래시 세부 정보를 보고하세요.",
       "df1d56bf87": "워크스페이스 셸에 오류가 발생했습니다.",
       "9e0b441a91": "오른쪽 사이드바 표시/숨기기",
@@ -6072,7 +6071,6 @@
             "dismiss": "닫기"
           },
           "TerminalPane": {
-            "ac112e9036": "제목 삭제",
             "f984ab2a30": "창 제목 제거: {{value0}}",
             "cc5a2dc706": "창 제목 수정: {{value0}}",
             "7dbbfcbecc": "창 제목"
@@ -14115,6 +14113,7 @@
           "pathGroup": "휴대폰이 이 컴퓨터에 연결되는 방식",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "휴대폰이 모바일 네트워크 또는 모든 Wi‑Fi에서 연결할 수 있습니다. 로그인은 Relay에만 필요합니다.",
+          "signedInDescription": "휴대폰이 모바일 네트워크 또는 모든 Wi‑Fi에서 연결할 수 있습니다.",
           "relayUnavailable": "이 빌드에서는 Orca Relay를 사용할 수 없습니다. LAN을 사용하세요.",
           "signInAgain": "다시 로그인",
           "localTitle": "LAN",
@@ -14154,9 +14153,6 @@
           "howToUseDescription": "클릭하면 Linear 스킬이 설치된 연결 워크트리용 프롬프트를 복사합니다.",
           "manageConnectionHint": "연결된 Linear 워크스페이스와 API 키는 다음에서 확인할 수 있습니다.",
           "manageConnectionLink": "연동"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay는 베타 버전입니다."
         },
         "EditorFontFamilySetting": {
           "description": "편집기, 변경 비교 및 Markdown 코드에 적용됩니다. 비워 두면 터미널 글꼴을 사용합니다.",
@@ -18045,7 +18041,7 @@
           "65b3f2e8bc": "생성 중…",
           "27735e5f4e": "페어링 QR",
           "010dddcf27": "페어링 코드 복사",
-          "4c1df4eba7": "스캔할 수 없나요?",
+          "pasteOnPhone": "Orca Mobile에서 ‘코드 붙여넣기’를 탭하세요.",
           "85067b9e06": "네트워크 인터페이스 새로고침",
           "dfd2aa9d5d": "네트워크",
           "3960f5c339": "2/2단계",
@@ -18072,12 +18068,11 @@
           "d0b52871ce": "휴대폰이 페어링되었습니다.",
           "051978a785": "휴대폰이 페어링되었습니다.",
           "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 코드를 복사해 Orca Mobile에 붙여넣으세요.",
-          "directAddressDisclosure": "로컬 연결",
           "directAddressHint": "Wi-Fi 또는 Tailscale을 통해 더 빠른 근거리 연결을 선택하세요. 멀리 있을 때도 Relay를 사용할 수 있습니다.",
           "noRelayCode": "사용 가능한 페어링 코드가 없습니다.",
           "noPairingCode": "사용 가능한 페어링 코드가 없습니다.",
           "qrSignInRequired": "Relay 페어링 코드를 생성하려면 로그인하세요.",
-          "qrRenderFailed": "QR 코드를 표시할 수 없습니다. 아래 코드를 복사하세요.",
+          "qrRenderFailed": "QR 코드를 표시할 수 없습니다. 대신 페어링 코드를 복사하세요.",
           "qrGeneratePrompt": "계속하려면 페어링 코드를 생성하세요.",
           "pairingCodeReady": "페어링 코드 준비됨",
           "pairThisMac": "이 Mac을 페어링하세요.",
@@ -30349,6 +30344,8 @@
       "tabReopenClosed": "닫은 탭 다시 열기",
       "tabMoveLeft": "활성 탭을 왼쪽으로 이동",
       "tabMoveRight": "활성 탭을 오른쪽으로 이동",
+      "tabFocusNextPane": "다음 창에 포커스 (모든 유형)",
+      "tabFocusPreviousPane": "이전 창에 포커스 (모든 유형)",
       "tabNextSameType": "다음 탭(같은 유형)",
       "tabPreviousSameType": "이전 탭(같은 유형)",
       "tabNextAllTypes": "다음 탭(모든 유형)",
@@ -30439,7 +30436,9 @@
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
       "editorNavigateForward": "앞으로 이동",
-      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
+      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동",
+      "chatMoveEarlier": "채팅을 이전 창 앞으로 이동",
+      "chatMoveLater": "채팅을 다음 창 뒤로 이동"
     },
     "group": {
       "global": "글로벌",
@@ -30789,7 +30788,11 @@
         "hostRestarted": "첨부 파일을 업로드하는 동안 호스트가 다시 시작되었습니다.",
         "overLimit": "'{{fileName}}' 파일의 크기({{fileSize}})가 채팅 첨부 용량 한도({{limit}})를 초과합니다"
       }
-    }
+    },
+    "moveLeft": "채팅을 왼쪽으로 이동",
+    "moveRight": "채팅을 오른쪽으로 이동",
+    "moveUp": "채팅을 위로 이동",
+    "moveDown": "채팅을 아래로 이동"
   },
   "runtime": {
     "health": {
@@ -33625,6 +33628,7 @@
       "markUnread": "읽지 않음으로 표시",
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
+      "noLongerShared": "더 이상 공유되지 않음",
       "disconnected": "연결 끊김",
       "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",
@@ -36277,7 +36281,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
-      "unshared": "이 에이전트는 더 이상 공유되지 않습니다."
+      "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
+      "ownerLeft": "{{owner}}님이 더 이상 {{team}} 팀에 없어 {{bot}} 공유가 종료되었습니다.",
+      "removeEnded": "{{bot}} 제거"
     },
     "windowMenu": {
       "busy": "봇이 이미 창 간에 이동 중입니다.",
@@ -36635,7 +36641,8 @@
     "member": {
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다.",
-      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
+      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다.",
+      "teamOwnerLeft": "{{owner}}님이 더 이상 {{team}} 팀에 없어 지금은 {{bot}}을(를) 사용할 수 없습니다."
     },
     "delete": {
       "chats": "{{name}} 봇과 모든 채팅이 영구적으로 삭제됩니다.",

@@ -52,6 +52,21 @@ export function focusFrontPane(
     requestBrowserFocus({ pageId, target: 'webview' })
   } else {
     const scope = `[${EDITOR_PARK_SCOPE_ATTR}="${CSS.escape(tab.id)}"]`
+    // Virtual tabs have no text editor to claim a deferred focus request.
+    if (
+      tab.contentType === 'git-graph' ||
+      tab.contentType === 'check-details' ||
+      tab.contentType === 'pull-request'
+    ) {
+      const slot = document.querySelector<HTMLElement>(scope)
+      const target = slot?.querySelector<HTMLElement>('[data-editor-viewer-focus]') ?? slot
+      target?.focus({ preventScroll: true })
+      const request = state.pendingEditorFocusRequest
+      if (request?.viewStateId === tab.id && request.fileId === tab.entityId) {
+        state.consumeEditorFocusRequest(request.token)
+      }
+      return
+    }
     // A notebook cell being edited takes precedence over its scroll container.
     const surface =
       document.querySelector<HTMLElement>(`${scope} ${EDITOR_SURFACE}`) ??

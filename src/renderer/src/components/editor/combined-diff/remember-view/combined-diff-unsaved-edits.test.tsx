@@ -76,7 +76,7 @@ function publishStatus(entries: GitStatusEntry[]): void {
     .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' }, 'local')
 }
 
-async function openReview(file = reviewFile) {
+async function openReview(file = reviewFile, renderedIndices = [0, 1]) {
   const succession: CombinedDiffViewSuccession = {
     contentKey: 'uncommitted',
     scopeId: file.id,
@@ -132,8 +132,8 @@ async function openReview(file = reviewFile) {
       setSectionHeights,
       setSections
     })
-    // No virtualizer here: the files the tab was opened with are on screen, later ones are below it.
-    registry.renderedIndicesRef.current = new Set([0, 1])
+    // No virtualizer here: by default only the files the tab was opened with are on screen.
+    registry.renderedIndicesRef.current = new Set(renderedIndices)
     const { baselineReloads } = useCombinedDiffSectionRowKeys({ generation, sections })
     useCombinedDiffStaleBaselineRefresh({ baselineReloads, registry })
     const { requestSectionReload } = useCombinedDiffSectionRetry({
@@ -436,4 +436,49 @@ it('keeps a committed review when a listed file with a draft moves to another ar
     { path: other.path },
     { path: created.path, modifiedContent: 'draft\n', dirty: true }
   ])
+})
+
+// Data loss: a reload left over from the status change would read the committed file as an empty diff.
+it('keeps the review of a collapsed file whose status changed before it was committed', async () => {
+  const stagedFiles: GitStatusEntry[] = [
+    { ...edited, area: 'staged' },
+    { ...other, area: 'staged' }
+  ]
+  const copied: GitStatusEntry = {
+    path: 'copy.ts',
+    oldPath: 'removed.ts',
+    status: 'renamed',
+    area: 'staged'
+  }
+  publishStatus(stagedFiles)
+  const { result } = await openReview(
+    { ...changesFile, combinedAreaFilter: 'staged', uncommittedEntriesSnapshot: stagedFiles },
+    [0, 1, 2]
+  )
+  await act(async () => publishStatus([...stagedFiles, copied]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  const setCopyCollapsed = (collapsed: boolean): void =>
+    act(() =>
+      result.current.setSections((sections) =>
+        sections.map((section) =>
+          section.path === copied.path ? { ...section, collapsed } : section
+        )
+      )
+    )
+  setCopyCollapsed(true)
+  await act(async () =>
+    publishStatus([...stagedFiles, { ...copied, status: 'added', oldPath: undefined }])
+  )
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus(stagedFiles))
+  setCopyCollapsed(false)
+  await act(async () => result.current.loadSection(2))
+
+  expect(result.current.sections[2]).toMatchObject({
+    status: 'added',
+    originalContent: 'base\n',
+    modifiedContent: 'on disk\n'
+  })
 })
