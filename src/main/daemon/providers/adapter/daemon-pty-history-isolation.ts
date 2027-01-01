@@ -1,5 +1,5 @@
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../../providers/local-pty/local-pty-executable-spawn'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import {
   injectHistoryEnv,
@@ -32,7 +32,7 @@ export function withHistoryIsolation(
   const preferredShell = wslDistro
     ? 'bash'
     : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
-  const shellPath = resolveUnixShellPath(preferredShell)
+  const shellPath = resolveUnixShell(preferredShell, env.PATH).path
   const result = injectHistoryEnv(
     env,
     opts.worktreeId,
