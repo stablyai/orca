@@ -1,6 +1,5 @@
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
-import { isFolderRepo } from '#shared/repository/repo-kind'
 import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import { scopeHooksToRepoKind } from '#shared/folder-workspaces/folder-workspace-hooks'
 import { getSetupRunnerCommandPlatformForPath } from '#shared/agent-launch/startup/setup-runner-command'
@@ -21,13 +20,17 @@ import {
 } from '../../../workspace-hooks/worktree-runner-script'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { readResolvedWorktreeRepo } from '../catalog/resolved-worktree-repo'
 import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
 import type { WorkspaceCreationsPart } from './workspace-creations-part'
 
 type ApprovedSetupRuntime = {
   parts: {
     host: {
-      requireStore: () => Pick<RuntimeStore, 'getRepo' | 'getSettings' | 'getProjectGroups'>
+      requireStore: () => Pick<
+        RuntimeStore,
+        'getRepoForHost' | 'getRepoRegistrations' | 'getSettings' | 'getProjectGroups'
+      >
     }
     catalog: Pick<WorkspaceLookups, 'showManagedWorktree'>
   }
@@ -50,10 +53,10 @@ export async function runApprovedCreatedWorktreeSetup(
   const store = runtime.parts.host.requireStore()
   const groupId = projectGroupIdFromRepoId(worktree.repoId)
   const group = groupId ? store.getProjectGroups().find((entry) => entry.id === groupId) : undefined
-  const storedRepo = groupId ? undefined : store.getRepo(worktree.repoId)
+  const storedRepo = groupId ? undefined : readResolvedWorktreeRepo(store, worktree)
   const repo = group ? projectGroupHookOwner(group) : storedRepo
   const hooksRoot = group ? group.parentPath : worktree.path
-  if (!repo || !hooksRoot || (isFolderRepo(repo) && !isRepoOnCatalogHost(repo))) {
+  if (!repo || !hooksRoot || !isRepoOnCatalogHost(repo)) {
     return { status: 'not_configured' }
   }
   const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(hooksRoot))
@@ -81,7 +84,9 @@ export async function runApprovedCreatedWorktreeSetup(
     return { status: 'not_configured' }
   }
   const provisioned = await workspaceCreation.provisionManagedWorktreeTerminals({
-    worktreeSelector: `id:${worktree.id}`,
+    worktreeSelector: worktree.identity?.key
+      ? `identity:${worktree.identity.key}`
+      : worktreeSelector,
     worktreeId: worktree.id,
     worktreePath: worktree.path,
     ...(setup ? { setup: { ...setup, ...(group ? { cwd: hooksRoot } : {}) } } : {}),

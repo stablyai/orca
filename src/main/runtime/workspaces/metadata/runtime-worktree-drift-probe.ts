@@ -1,5 +1,7 @@
-import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
-import type { Repo } from '#shared/repository/repo-types'
+import {
+  getWorktreeExecutionHostId,
+  isRepoOnCatalogHost
+} from '#shared/execution-host/execution-host'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../../git/refs/resolution/repo-default-base-ref'
 import { getRecentDriftSubjects, getRemoteDrift } from '../../../git/remotes/repo-remote-queries'
 import {
@@ -9,6 +11,7 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RemoteTrackingBase } from '../../repositories/runtime-remote-fetch-controller'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import { readResolvedWorktreeRepo } from '../catalog/resolved-worktree-repo'
 
 const DRIFT_PROBE_SUBJECT_LIMIT = 5
 
@@ -27,13 +30,16 @@ export async function probeRuntimeWorktreeDrift(args: {
   if (!args.store) {
     return null
   }
-  const repo = args.store.getRepos().find((candidate: Repo) => candidate.id === worktree.repoId)
-  if (!repo || getRepoRoutingConnectionId(repo)) {
+  const repo = readResolvedWorktreeRepo(args.store, worktree)
+  if (!repo || !isRepoOnCatalogHost(repo)) {
     return null
   }
   const gitExecOptions = getLocalProjectGitExecOptions(args.store, repo)
   const worktreeGitOptions = getLocalProjectWorktreeGitOptions(args.store, repo)
-  const meta = args.store.getWorktreeMeta(worktree.id)
+  const meta = args.store.getWorktreeMetaForHost(
+    worktree.id,
+    getWorktreeExecutionHostId(worktree, repo)
+  )
   const base =
     meta?.baseRef ||
     meta?.sparseBaseRef ||

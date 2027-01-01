@@ -20,6 +20,8 @@ import {
 } from '../../persistence/persistence-test-harness'
 import { removeWorktreeMetaRow } from '../../persistence/host-qualified-worktree-meta'
 import { recreateArchivedCheckout } from '../../runtime/workspaces/archive/workspace-archive-checkout'
+import { probeRuntimeWorktreeDrift } from '../../runtime/workspaces/metadata/runtime-worktree-drift-probe'
+import { mergeWorktree } from './worktree-metadata-merge'
 
 describe('host-qualified worktree metadata', () => {
   const worktreeId = 'repo-1::/workspace/feature'
@@ -54,6 +56,49 @@ describe('host-qualified worktree metadata', () => {
     expect(reloaded.getWorktreeMetaForHost(worktreeId, 'ssh:build-box')?.displayName).toBe(
       'Remote feature'
     )
+  })
+
+  it('checks local drift against the local base when the SSH twin is registered first', async () => {
+    const root = realpathSync(testState.dir)
+    const repo = makeRepo({ path: join(root, 'repo') })
+    git(root, ['init', '-q', '-b', 'main', repo.path])
+    git(repo.path, ['commit', '--allow-empty', '-qm', 'initial'])
+    const topicPath = join(root, 'topic')
+    git(repo.path, ['worktree', 'add', '-b', 'topic', topicPath])
+    git(repo.path, ['commit', '--allow-empty', '-qm', 'advance main'])
+    git(repo.path, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+
+    const store = createStore()
+    store.addRepo({ ...repo, path: '/remote/repo', connectionId: 'build-box' })
+    store.addRepo(repo)
+    const id = composeWorktreeId(repo.id, topicPath)
+    store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'ssh:build-box' }), {
+      baseRef: 'origin/remote-base'
+    })
+    store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), { baseRef: 'origin/main' })
+    const checkout = {
+      path: topicPath,
+      branch: 'refs/heads/topic',
+      head: git(topicPath, ['rev-parse', 'HEAD']),
+      isBare: false,
+      isMainWorktree: false
+    }
+    const drift = await probeRuntimeWorktreeDrift({
+      selector: `id:${id}`,
+      store,
+      resolveWorktree: async () => ({
+        ...mergeWorktree(repo.id, checkout, store.getWorktreeMetaForHost(id, 'local')),
+        hostId: 'local',
+        git: checkout,
+        parentWorktreeId: null,
+        childWorktreeIds: [],
+        lineage: null
+      }),
+      resolveRemoteTrackingBase: async (_path, base) =>
+        base === 'origin/main' ? { remote: 'origin', branch: 'main', ref: base, base } : null,
+      fetchRemote: async () => {}
+    })
+    expect(drift).toEqual({ base: 'origin/main', behind: 1, recentSubjects: ['advance main'] })
   })
 
   it('resumes an archive restore after reopening the store only in the original directory', async () => {

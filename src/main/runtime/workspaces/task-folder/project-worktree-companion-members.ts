@@ -44,7 +44,7 @@ export type ProjectMultiMemberWorktreePlan = {
 
 /** Returns a multi-member plan for Git-rooted projects with 2+ members, or plain-folder projects with 1+ Git member. */
 export function resolveProjectPrimaryMembersForWorktree(
-  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getRepos' | 'getRepo'>,
+  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getRepoForHost'>,
   repo: Repo,
   { selectedGitMemberIds }: { selectedGitMemberIds?: readonly string[] } = {}
 ): ProjectMultiMemberWorktreePlan | null {
@@ -67,22 +67,10 @@ export function resolveProjectPrimaryMembersForWorktree(
 
   const normalizedRepoPath = normalizeRuntimePathForComparison(repo.path)
   for (const member of members) {
-    const linkedRepo = member.repoId
-      ? (store
-          .getRepos()
-          .find(
-            (candidate) =>
-              candidate.id === member.repoId && getRepoExecutionHostId(candidate) === anchorHostId
-          ) ?? store.getRepo(member.repoId))
-      : undefined
+    const linkedRepo = member.repoId ? store.getRepoForHost(member.repoId, anchorHostId) : undefined
     if (member.repoId && !linkedRepo) {
       throw new Error(
         `Project member "${member.displayName}" (${member.repoId}) is not registered on this host`
-      )
-    }
-    if (linkedRepo && getRepoExecutionHostId(linkedRepo) !== anchorHostId) {
-      throw new Error(
-        `Project member "${member.displayName}" belongs to a different host than "${repo.displayName}"`
       )
     }
     if (!linkedRepo && member.sourcePath && member.sourceHostId !== anchorHostId) {

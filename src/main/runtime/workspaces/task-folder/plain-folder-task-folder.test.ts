@@ -359,8 +359,7 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
       store: {
         getProjects: () => [project],
         getProjectHostSetups: () => [setup],
-        getRepos: () => [repo],
-        getRepo: () => repo
+        getRepoForHost: (id, hostId) => (id === repo.id && hostId === 'local' ? repo : undefined)
       },
       repo,
       settings: {

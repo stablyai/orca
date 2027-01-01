@@ -75,8 +75,8 @@ function memberFolders(names: readonly string[]): string[] {
     {
       getProjects: () => [project],
       getProjectHostSetups: () => [setup],
-      getRepos: () => repos,
-      getRepo: (id) => repos.find((repo) => repo.id === id)
+      getRepoForHost: (id, hostId) =>
+        hostId === 'local' ? repos.find((repo) => repo.id === id) : undefined
     },
     repos[0]
   )

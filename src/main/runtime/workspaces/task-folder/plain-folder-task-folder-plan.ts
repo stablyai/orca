@@ -46,14 +46,16 @@ type PlainFolderTaskSettings = Parameters<typeof getWorktreePathSettings>[1] &
 
 /** The plain parent folder has no Git remote, so the username comes from the first Git member. */
 async function resolveMemberGitUsername(
-  store: Pick<Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0], 'getRepo'>,
+  store: Pick<Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0], 'getRepoForHost'>,
   plan: ProjectMultiMemberWorktreePlan
 ): Promise<string> {
   const member = plan.companions.find((companion) => companion.kind === 'git')
   if (!member) {
     return ''
   }
-  const memberRepo = member.repoId ? store.getRepo(member.repoId) : undefined
+  const memberRepo = member.repoId
+    ? store.getRepoForHost(member.repoId, LOCAL_EXECUTION_HOST_ID)
+    : undefined
   return resolveLocalGitUsername({
     id: member.memberId,
     path: member.sourcePath,

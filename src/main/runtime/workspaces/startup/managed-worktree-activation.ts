@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import { readResolvedWorktreeRepo } from '../catalog/resolved-worktree-repo'
 import type { RuntimeWorkspaceNavigation } from './runtime-workspace-navigation'
 import {
   navigationTargetsClients,
@@ -7,7 +8,7 @@ import {
   resolveRuntimeNavigationTarget
 } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import {
-  getRepoExecutionHostId,
+  getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { phoneWakeReport } from '#shared/workspace/lifecycle/workspace-sleep'
@@ -47,8 +48,9 @@ export class ManagedWorktreeActivation {
     const worktree = await this.host.resolveWorktree(worktreeSelector)
     opts.signal?.throwIfAborted()
     opts.plugin?.assertActive?.()
-    const repo = this.host.getStore()?.getRepo(worktree.repoId)
-    if (!repo) {
+    const store = this.host.getStore()
+    const repo = store && readResolvedWorktreeRepo(store, worktree)
+    if (!store || !repo) {
       throw new Error('repo_not_found')
     }
     // A workspace this host runs on a recipe VM (over its SSH target) wakes with its opening;
@@ -60,16 +62,16 @@ export class ManagedWorktreeActivation {
     const targetsHost = navigationTargetsHost(navigation)
     const targetsClients = navigationTargetsClients(navigation)
 
-    const store = this.host.getStore()
-    const target = store ? worktreeRowTarget(store, worktree) : undefined
+    const hostId = getWorktreeExecutionHostId(worktree, repo)
+    const target = worktreeRowTarget(store, worktree)
     if (
       !targetsHost &&
       ownsHostReadMarks(opts.reader) &&
       target &&
-      this.host.getStore()?.getWorktreeMetaForHost(target.id, target.hostId)?.isUnread
+      store.getWorktreeMetaForHost(target.id, target.hostId)?.isUnread
     ) {
       // Mobile/web activation bypasses renderer selection, so main must acknowledge unread state.
-      this.host.getStore()?.setWorktreeMeta(target, { isUnread: false })
+      store.setWorktreeMeta(target, { isUnread: false })
       this.host.notifyWorktreesChanged(repo.id)
     }
 
@@ -87,8 +89,8 @@ export class ManagedWorktreeActivation {
           undefined,
           undefined,
           {
-            hostId: getRepoExecutionHostId(repo),
-            ...(opts.plugin && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+            hostId,
+            ...(opts.plugin && hostId === LOCAL_EXECUTION_HOST_ID
               ? { allowRuntimeEnvironment: true as const }
               : {})
           }
@@ -112,7 +114,7 @@ export class ManagedWorktreeActivation {
         const worktreeId = worktree.id
         void this.host.queueSleepingAgentWake(worktreeId)
         // Wake records live in the repo host's partition, including SSH.
-        const records = this.host.getStore()?.getWorkspaceSession(getRepoExecutionHostId(repo))
+        const records = store.getWorkspaceSession(hostId)
         sleepingAgentWake = phoneWakeReport(
           records?.sleepingAgentSessionsByPaneKey,
           worktreeId,
