@@ -71,11 +71,6 @@ export function isWslMoveUnsavedTextSaved(): boolean {
   return held && (!rewritten || typing)
 }
 
-/** The lock limit gave input back, so an open window may hold text newer than its last locked save. */
-export function isWslMoveWindowInputBack(): boolean {
-  return typing && openWindows().length > 0
-}
-
 function openWindows(): WslMoveReloadableWindow[] {
   return getWindows().filter((window) => !window.isDestroyed())
 }
@@ -132,6 +127,33 @@ export async function lockWslMoveWindows(
   return { saved: saved && (reason === 'move' || (lock.owned() && lock.coversAll())), unsavedFiles }
 }
 
+/** Give-back must keep the saved pages locked until the backend flush completes. */
+export async function lockWslMoveWindowsForGiveBack(flush?: () => Promise<void>): Promise<void> {
+  const windows = openWindows()
+  const pages = flush ? watchPages(windows) : null
+  try {
+    const lock = await lockWindows(windows, 'give-back')
+    if (
+      !lock.saved ||
+      !lock.owned() ||
+      !lock.coversAll() ||
+      held ||
+      unsavedFilesReloadLoses(lock.unsavedFiles).length > 0
+    ) {
+      throw new Error('window_not_saved')
+    }
+    if (flush && pages) {
+      await flush()
+      const open = openWindows()
+      if (open.length > 0 && (!lock.owned() || !open.every((window) => pages.has(window)))) {
+        throw new Error('window_not_saved')
+      }
+    }
+  } finally {
+    pages?.forEach((stopWatching) => stopWatching())
+  }
+}
+
 async function lockWindows(
   windows: readonly WslMoveReloadableWindow[],
   reason: WslMoveTypingLockReason
@@ -164,6 +186,20 @@ export function isWslMoveCommitReloadDue(migrationIds: readonly string[]): boole
   return migrationIds.some((id) => commits.get(id)?.requested === true)
 }
 
+function watchPages(
+  windows: readonly WslMoveReloadableWindow[]
+): Map<WslMoveReloadableWindow, () => void> {
+  const pages = new Map<WslMoveReloadableWindow, () => void>()
+  for (const window of windows) {
+    const stopWatching = window.onPageLeft(() => {
+      stopWatching()
+      pages.delete(window)
+    })
+    pages.set(window, stopWatching)
+  }
+  return pages
+}
+
 /**
  * A late rewrite, which can wait: false, with input back, unless every window saved and main holds
  * all its unsaved text. Looks before it locks, so an edit left open does not
@@ -181,14 +217,7 @@ export async function rewriteWithWslMoveWindowsLocked(rewrite: () => void): Prom
     return false
   }
   const windows = openWindows()
-  const pages = new Map<WslMoveReloadableWindow, () => void>()
-  for (const window of windows) {
-    const stopWatching = window.onPageLeft(() => {
-      stopWatching()
-      pages.delete(window)
-    })
-    pages.set(window, stopWatching)
-  }
+  const pages = watchPages(windows)
   const { saved, unsavedFiles, owned, coversAll } = await lockWindows(windows, 'late-rewrite')
   const locked = owned() && coversAll() && pages.size === windows.length
   if (!saved || !locked || taken() || unsavedFilesReloadLoses(unsavedFiles).length > 0) {

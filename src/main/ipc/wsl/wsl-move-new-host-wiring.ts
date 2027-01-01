@@ -1,6 +1,6 @@
 import {
   flushWslMoveProfile,
-  flushWslMoveWindows
+  getWslMoveWindowFlush
 } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
 /** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
@@ -33,13 +33,10 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
-  isWslMoveWindowInputBack,
-  isWslMoveWindowWriteHeld,
-  lockWslMoveWindows,
+  lockWslMoveWindowsForGiveBack,
   reloadWslMoveWindowsNow,
   unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
-import { unsavedFilesReloadLoses } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
@@ -204,24 +201,7 @@ export function releaseWslMovesForNewHostNow(
           .filter(isLocalWslMoveRow)
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
-    lockWindow: async () => {
-      const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
-      // A later window save can remove an earlier draft, so the store has the last word.
-      if (
-        !saved ||
-        isWslMoveWindowWriteHeld() ||
-        unsavedFilesReloadLoses(unsavedFiles).length > 0
-      ) {
-        throw new Error('window_not_saved')
-      }
-      const flushed = flushWslMoveWindows()
-      if (flushed) {
-        await flushed
-        if (isWslMoveWindowInputBack()) {
-          throw new Error('window_not_saved')
-        }
-      }
-    },
+    lockWindow: () => lockWslMoveWindowsForGiveBack(getWslMoveWindowFlush()),
     unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow
   })
