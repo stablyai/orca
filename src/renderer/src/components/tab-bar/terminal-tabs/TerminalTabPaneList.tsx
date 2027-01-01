@@ -31,7 +31,9 @@ export function TerminalTabPaneList({
   onActivate,
   dismiss
 }: PaneListProps) {
-  const [preview, setPreview] = useState<string | null>(null)
+  const [hoveredLeaf, setHoveredLeaf] = useState<string | null>(null)
+  const [focusedLeaf, setFocusedLeaf] = useState<string | null>(null)
+  const preview = hoveredLeaf ?? focusedLeaf
   const layout = useAppStoreEntry('terminalLayoutsByTabId', tabId)
   const folderPath = useWorktreeById(worktreeId)?.path ?? ''
   const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
@@ -52,7 +54,8 @@ export function TerminalTabPaneList({
         leafId === current ? null : (
           <PaneRow
             key={leafId}
-            onPreview={setPreview}
+            onHoverLeaf={setHoveredLeaf}
+            onFocusLeaf={setFocusedLeaf}
             executionHostId={executionHostId}
             titleInputs={{
               tabId,
@@ -91,11 +94,13 @@ export function TerminalTabPaneList({
 
 function PaneRow({
   titleInputs,
-  onPreview,
+  onHoverLeaf,
+  onFocusLeaf,
   executionHostId,
   onSelect
 }: {
-  onPreview: (leafId: string | null) => void
+  onHoverLeaf: (leafId: string | null) => void
+  onFocusLeaf: (leafId: string | null) => void
   titleInputs: Parameters<typeof usePaneHeaderTitle>[0]
   executionHostId?: string
   onSelect: () => void
@@ -120,11 +125,11 @@ function PaneRow({
           type="button"
           data-tab-pane-id={titleInputs.leafId}
           className="flex w-full items-center gap-2 rounded-sm px-1.5 py-1.5 text-left text-xs hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-          onPointerEnter={() => onPreview(titleInputs.leafId)}
-          onPointerLeave={() => onPreview(null)}
-          onPointerCancel={() => onPreview(null)}
-          onFocus={() => onPreview(titleInputs.leafId)}
-          onBlur={() => onPreview(null)}
+          onPointerEnter={() => onHoverLeaf(titleInputs.leafId)}
+          onPointerLeave={() => onHoverLeaf(null)}
+          onPointerCancel={() => onHoverLeaf(null)}
+          onFocus={() => onFocusLeaf(titleInputs.leafId)}
+          onBlur={() => onFocusLeaf(null)}
           onClick={onSelect}
         >
           <span
