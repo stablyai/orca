@@ -16,7 +16,8 @@ export type RemovableTeammate = { shareId: string; name: string }
 type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
 
 export type TeammateAccessRemoval = {
-  copy: (person: RemovableTeammate) => RemoveAccessCopy
+  /** `called`: the name its sentences use, the first one by default. */
+  copy: (person: RemovableTeammate, called?: string) => RemoveAccessCopy
   /** Whether Remove access asks first; off once Don't ask again was ticked. */
   asks: () => boolean
   /** Removes now; resolves true once the host removed them. `dontAskAgain` saves the skip. */
@@ -33,8 +34,8 @@ export function useRemoveTeammateAccess(
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const copy = useCallback(
-    (person: RemovableTeammate): RemoveAccessCopy => {
-      const firstName = person.name.trim().split(/\s+/)[0] || person.name
+    (person: RemovableTeammate, called?: string): RemoveAccessCopy => {
+      const firstName = called ?? (person.name.trim().split(/\s+/)[0] || person.name)
       return {
         title: t('bots.teamShare.removeAccess.title', 'Remove {{name}}’s access?', {
           name: person.name

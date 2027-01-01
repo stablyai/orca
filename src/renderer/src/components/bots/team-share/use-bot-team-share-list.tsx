@@ -81,6 +81,25 @@ export function useBotTeamShareList(
   const account = useBotHostOrcaAccount(bot.hostId)
   const everyone = useBotTeamEveryone(bot, readsTeam)
   const removal = useRemoveTeammateAccess(bot, everyone?.roles)
+  // Like Remove for one person: once somebody is in, turning the team off ends their work, so it asks.
+  const switchTeam = async (on: boolean): Promise<void> => {
+    const team = everyone?.teamName ?? ''
+    const ends =
+      !on &&
+      bot.shares?.some(
+        (share) =>
+          share.kind === 'account' && share.acceptedAt !== undefined && isTeamShareId(share.shareId)
+      )
+    if (
+      !ends ||
+      (await confirm({
+        ...removal.copy({ shareId: '', name: team }, team),
+        confirmVariant: 'destructive'
+      }))
+    ) {
+      everyone?.onSwitch(on)
+    }
+  }
   const owner =
     account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
@@ -161,7 +180,7 @@ export function useBotTeamShareList(
   })
   return {
     owner: beyondTeam ? null : owner,
-    everyone,
+    everyone: everyone && { ...everyone, onSwitch: (on) => void switchTeam(on) },
     people,
     beyondTeam,
     query,

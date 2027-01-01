@@ -358,8 +358,8 @@ function PeopleList({
                   icon: <ArrowRight />,
                   onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
                 },
-                // The team gives it to them: nothing to take away here.
-                ...(manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
+                // The team gives it to them, also while it can't be read: nothing to take away here.
+                ...(manage && person.shareId && !isTeamShareId(person.shareId)
                   ? [
                       {
                         key: 'remove',
