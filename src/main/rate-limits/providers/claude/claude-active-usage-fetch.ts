@@ -205,9 +205,11 @@ async function readActiveClaudeRateLimits(
   }
   const savedPlan = await readClaudePlan(
     auth?.readingAccount,
-    `${credentials.signedInAs ?? dig}/${credentials.planType}`,
+    `${credentials.signedInAs ?? credentials.refreshTokenHash ?? dig}/${credentials.planType}`,
     tok,
-    proxy
+    proxy,
+    // Without account ids the sign-in is named by a token hash, which is never written to disk.
+    credentials.signedInAs !== undefined
   )
   const planType = savedPlan ?? credentials.planType
   return {

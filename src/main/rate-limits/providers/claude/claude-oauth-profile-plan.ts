@@ -11,10 +11,10 @@ import { requestClaudeOAuth, type ClaudeUsageAccount } from './claude-oauth-usag
 const OAUTH_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile'
 const ASK_EVERY_MS = 60 * 60 * 1000
 const ANSWER_WAIT_MS = 2000
-const KNOWN_PLAN = /^(pro|team|enterprise|free|max(_\d+x)?)$/i
+const KNOWN_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
 
 let store: UsageReadingsStore | null = null
-// Used only where no readings file is configured.
+// For answers that must not be written, and hosts without a readings file.
 const unsaved: Record<string, SavedAccountPlan> = {}
 const asking = new WeakMap<SavedAccountPlan, Promise<void>>()
 
@@ -45,10 +45,11 @@ export async function readClaudePlan(
   who: UsageReadingAccount | undefined,
   login: string,
   token: string,
-  account: ClaudeUsageAccount | undefined
+  account: ClaudeUsageAccount | undefined,
+  lasting: boolean
 ): Promise<string | undefined> {
   const key = `${readingsAccountKey('local', 'claude', who?.accountId ?? null)}|${who ? `${who.runtime}:${who.wslDistro}` : account?.configDir}`
-  const plans = store ? await store.plans() : unsaved
+  const plans = store && lasting ? await store.plans() : unsaved
   let entry = plans[key]
   if (entry?.login !== login || Math.abs(Date.now() - entry.askedAt) >= ASK_EVERY_MS) {
     // Marked as asked before the request, so a failed or slow one is not repeated within the hour.
