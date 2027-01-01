@@ -289,7 +289,7 @@ export function MobileBotShareReceiveSheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
-      dismissible={!props.creating}
+      dismissible={!props.creating && link.trim() === ''}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
       scrollResetKey={page}

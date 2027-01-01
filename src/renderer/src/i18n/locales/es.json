@@ -902,7 +902,7 @@
       "defaultSurfaceServerDescription": "Los agentes iniciados por {{host}} usan este valor predeterminado, incluidos la CLI y los trabajadores de orquestación. Los agentes que abres desde este equipo usan la configuración de este equipo.",
       "cliUpdateCheck": {
         "title": "Actualizaciones de CLI de agentes",
-        "description": "Actualiza entre sesiones las CLI locales compatibles",
+        "description": "Muestra recordatorios de actualización o actualiza automáticamente las CLI compatibles (macOS, Linux); actualiza las demás manualmente.",
         "keywordCli": "cli",
         "keywordUpdate": "actualizar",
         "keywordUpdates": "actualizaciones",
@@ -31546,6 +31546,7 @@
         "commentFailed": "No se pudo crear el comentario",
         "projectCreateFailed": "Error al crear el proyecto de Linear",
         "noApiKey": "No hay ninguna clave de API guardada.",
+        "changedWhileTested": "Esta conexión de Linear cambió mientras se probaba.",
         "workspaceAuthExpired": "La autenticación de Linear ha caducado para este espacio de trabajo.",
         "projectNameRequired": "El nombre del proyecto es obligatorio",
         "projectIdRequired": "El ID del proyecto es obligatorio",
@@ -31954,6 +31955,7 @@
         "hostUpdate": "primero hay que actualizar el host",
         "attemptsExhausted": "no se completó después de varios intentos"
       },
+      "openAtLastTry": "En el último intento, estas terminales estaban abiertas en las carpetas de los proyectos: {{names}}. Cierra las que sigan abiertas y vuelve a intentarlo.",
       "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con «Verificar de nuevo».",
       "pathConflict": "El traslado de proyectos al host {{distro}} está en pausa: en el host, {{path}} ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
       "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: en el host, la carpeta de uno de los proyectos ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
@@ -33258,6 +33260,13 @@
         "status": "gh sin sesión en {{host}}",
         "line": "gh no tiene la sesión iniciada en {{host}}. Ejecuta <code>gh auth login</code> allí.",
         "copy": "Copiar {{text}}"
+      },
+      "worksAs": {
+        "account": "Trabaja como @{{name}}, con gh en {{host}}.",
+        "app": "Trabaja como orca-bots. Ejecuta <code>gh auth login</code> en {{host}} para que trabaje como tú.",
+        "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests.",
+        "copy": "Copiar {{text}}",
+        "thisComputer": "este equipo"
       }
     },
     "upcoming": {
@@ -35192,7 +35201,10 @@
       "reachTeams": "Publicar en Microsoft Teams como {{name}}",
       "controlBriefOwnName": "Pueden hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
       "controlBriefIfAddedOwnName": "Cualquier persona que añadas puede hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
-      "reachOwnName": "Trabajar en {{service}} como {{name}}"
+      "reachOwnName": "Trabajar en {{service}} como {{name}}",
+      "controlBriefAsApp": "Pueden hacer que {{name}} trabaje en GitHub como orca-bots.",
+      "controlBriefIfAddedAsApp": "Cualquier persona que añadas puede hacer que {{name}} trabaje en GitHub como orca-bots.",
+      "reachGitHubAs": "Comentar, revisar y hacer push en GitHub como {{account}}"
     },
     "accessRequest": {
       "toast": "{{person}} ha pedido acceso a {{name}}",
@@ -36663,7 +36675,8 @@
       "tab": "Personas",
       "search": "Buscar personas",
       "youOwner": "Tú · propietario",
-      "viewTabs": "Ver pestañas",
+      "lastChat": "Último chat {{when}}",
+      "notOpened": "Aún no ha abierto {{name}}",
       "removeAccess": "Quitar acceso…",
       "noMatch": "No hay coincidencias.",
       "newSinceLooked": "Nuevo desde tu última visita",
@@ -36791,11 +36804,9 @@
         "copyAdminLink": "Copiar enlace de aprobación para el administrador",
         "checkAgain": "Comprobar de nuevo",
         "useQrInstead": "Usar código QR en su lugar",
-        "step1Title": "Elige Feishu o Lark",
         "step2Title": "Escanea el código QR en {{service}}",
         "manualShort": "Configurar manualmente",
         "openInBrowser": "Abrir en el navegador",
-        "showQr": "Mostrar código QR",
         "tryIt": "Pruébalo en {{service}}",
         "tryItDm": "Envía un mensaje directo a {{name}}",
         "tryItGroup": "o menciónalo en cualquier grupo donde esté {{name}}",
@@ -36833,38 +36844,30 @@
       },
       "manual": {
         "devConsole": "Abrir la consola para desarrolladores de {{service}}",
-        "step1Tail": "y haz clic en <strong>Create Custom App</strong> con el nombre <strong>{{name}}</strong>, o usa una app existente.",
-        "step2": "En <strong>Add Features</strong>, activa <strong>Bot</strong>. En <strong>Permissions & Scopes</strong>, importa en lote este JSON de permisos:",
-        "copyPermissions": "Copiar JSON de permisos",
-        "step3": "En <strong>Credentials & Basic Info</strong>, pega abajo <strong>App ID</strong> y <strong>App Secret</strong> y haz clic en <strong>Conectar</strong>.",
-        "back": "Atrás",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Pega el App Secret",
-        "storageNote": "Se guarda en {{host}}. Nunca se envía a Orca Cloud. Después de conectar, Orca muestra los pasos restantes de la consola.",
         "connect": "Conectar",
         "copyPairingCode": "Copiar mensaje de emparejamiento",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "Envía este mensaje por mensaje directo a {{name}} en {{service}} para que Orca sepa que eres el propietario de la aplicación.",
         "updateStorageNote": "Se guarda en {{host}}. Nunca se envía a Orca Cloud.",
         "saveAndReconnect": "Guardar y reconectar",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> y pega abajo el nuevo <strong>App Secret</strong>. Para usar otra app, elimina este conector y vuelve a configurarlo."
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> y pega abajo el nuevo <strong>App Secret</strong>. Para usar otra app, elimina este conector y vuelve a configurarlo.",
+        "serverLabel": "Dirección de {{service}} (opcional)",
+        "serverHint": "Para {{service}} autoalojado: la dirección de su Developer Console. Déjalo vacío para {{site}}.",
+        "serverUnreachable": "Ningún servidor de {{service}} respondió en {{address}}. Comprueba la dirección y tu red.",
+        "serverCertificate": "El certificado de {{address}} no es de confianza en {{host}}. Instala allí el certificado de tu empresa e inténtalo de nuevo.",
+        "serverNeedsUpdate": "{{service}} autoalojado necesita una versión más reciente de Orca. Actualiza Orca en {{host}}.",
+        "serverOf": "Dirección de {{service}}: {{address}}"
       },
       "manualFinish": {
         "title": "Finalizar en {{service}}",
         "connectedLine": "Conectado · la conexión persistente está activa",
-        "step1": "<strong>Events & Callbacks → Event configuration:</strong> establece Subscription mode en <strong>Receive events through persistent connection</strong>, luego haz clic en <strong>Verify</strong> y <strong>Save</strong>.",
-        "step2": "<strong>Add Events:</strong> agrega el evento de mensaje",
-        "copyMessageEvent": "Copiar im.message.receive_v1",
-        "step2Hint": "Pestaña Messenger → «Message received», o busca el nombre.",
-        "step3": "<strong>Callback configuration:</strong> elige conexión persistente, haz clic en <strong>Save</strong> y luego agrega",
-        "copyCallbackEvent": "Copiar card.action.trigger",
-        "step4": "<strong>Version Management & Release:</strong> crea una versión y publícala.",
-        "step5": "<strong>Envía un mensaje directo a {{name}} en {{service}}</strong> para probar.",
-        "step5Pairing": "<strong>Envía un mensaje directo a {{name}} en {{service}}</strong> con este código para verificar y vincular tu cuenta.",
         "waiting": "Esperando tu primer mensaje…",
         "openConsole": "Abrir consola de {{service}}",
-        "newCodeSoon": "Pronto aparecerá aquí un código nuevo."
+        "newCodeSoon": "Pronto aparecerá aquí un código nuevo.",
+        "socketWaitingLine": "Claves aceptadas · esperando la conexión en vivo con {{address}}"
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
@@ -36938,6 +36941,27 @@
         "planLimitReached": "Límite del plan de {{service}} alcanzado",
         "planLimitDetail": "El plan de {{service}} de tu empresa ya no tiene uso de aplicaciones disponible este mes.",
         "openAdmin": "Abrir la administración de {{service}}"
+      },
+      "steps": {
+        "createTitle": "Crea la app",
+        "openConsole": "Abrir consola",
+        "create": "Elige <strong>Create Custom App</strong> y luego agrega <strong>Bot</strong> en <strong>Add Features</strong>.",
+        "permissionsTitle": "Agrega los permisos",
+        "copyPermissions": "Copiar permisos",
+        "permissions": "En <strong>Permissions & Scopes</strong>, pega en <strong>Batch import/export scopes</strong>.",
+        "keysTitle": "Pega las claves",
+        "keys": "Están en <strong>Credentials & Basic Info</strong>. Se quedan en {{host}}.",
+        "eventsTitle": "Recibe mensajes",
+        "copyEvent": "Copiar evento",
+        "events": "En <strong>Events & Callbacks</strong>, elige <strong>Receive events through persistent connection</strong>, luego <strong>Verify</strong> y <strong>Save</strong>. En <strong>Add Events</strong>, busca <strong>{{event}}</strong>.",
+        "callbackTitle": "Activa los botones",
+        "copyCallback": "Copiar callback",
+        "callback": "En <strong>Callback configuration</strong>, elige la conexión persistente y <strong>Save</strong>. Luego agrega <strong>{{callback}}</strong>.",
+        "publishTitle": "Publica la app",
+        "publish": "En <strong>Version Management & Release</strong>, crea una versión y publícala.",
+        "testTitle": "Envía un mensaje a {{name}}",
+        "pairTitle": "Envía este mensaje a {{name}} en {{service}}",
+        "copyMessage": "Copiar mensaje"
       }
     },
     "toolOauth": {
@@ -36955,7 +36979,6 @@
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido.",
-      "ownerLeft": "{{owner}} ya no está en {{team}}, así que {{bot}} ya no está compartido.",
       "removeEnded": "Quitar {{bot}}"
     },
     "windowMenu": {
@@ -37609,7 +37632,7 @@
     "unconfirmed": "Sin confirmar",
     "loading": "Cargando…",
     "choose": "Elegir…",
-    "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticHelp": "Actualiza las CLI compatibles. Actualiza las demás manualmente.",
     "automaticDefaultHelp": "Actualiza Claude Code. Selecciona de nuevo para añadir más.",
     "autoHelpLabel": "Acerca de las actualizaciones automáticas de las CLI de agentes",
     "autoHelpTitle": "Qué abarca «Actualización automática»",
@@ -38828,9 +38851,7 @@
     "alreadyOpen": "Este archivo ya está abierto en ese espacio de trabajo.",
     "failed": "No se pudo mover la pestaña a ese espacio de trabajo.",
     "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host.",
-    "menuItem": "Mover a espacio de trabajo…",
-    "title": "Mover pestaña a espacio de trabajo",
-    "description": "Elige un espacio de trabajo del mismo host."
+    "menuItem": "Mover a espacio de trabajo"
   },
   "pullRequestSidebar": {
     "changes": "Cambios",
@@ -38847,6 +38868,16 @@
     "statusRefreshFailed": "No se pudo actualizar el estado",
     "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
     "writeUnreachable": "No se puede conectar con {{host}}.",
-    "writeFailureDetails": "Detalles"
+    "writeFailureDetails": "Detalles",
+    "branchNotCheckedOut": "No se ha hecho checkout de esta rama aquí.",
+    "convertToDraft": "Convertir en borrador",
+    "fixChecks": "Arreglar checks",
+    "inMergeQueue": "En la cola de fusión",
+    "leaveQueue": "Salir de la cola",
+    "moreConflictingFiles": "+{{count}} más",
+    "queued": "En cola",
+    "readyForReview": "Pasar a revisión",
+    "resolveComments": "Resolver comentarios",
+    "resolveConflicts": "Resolver conflictos"
   }
 }
