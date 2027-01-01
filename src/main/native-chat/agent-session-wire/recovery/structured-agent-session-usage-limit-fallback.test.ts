@@ -116,6 +116,9 @@ function harness(initialOrder: Step[], unavailable: StructuredAgentId[] = []) {
   }
 }
 
+const runnerOf = ({ deps, cold }: ReturnType<typeof harness>) =>
+  new UsageLimitProviderFallbackRunner(deps, cold, (_id, read) => read, new Map())
+
 /** Sends through the admission guard after `meanwhile`, refusing only when the guard supersedes it. */
 function admitAfter(rig: ReturnType<typeof harness>, meanwhile: () => void) {
   const admitted: boolean[] = []
@@ -480,12 +483,7 @@ describe('usage-limit provider fallback', () => {
             : { ok: true }
         }
       })
-      const runner = new UsageLimitProviderFallbackRunner(
-        rig.deps,
-        rig.cold,
-        (_id, read) => read,
-        new Map()
-      )
+      const runner = runnerOf(rig)
       expect(await runner.moveUnresponsive('chat-1')).toBe('waiting')
       await vi.advanceTimersByTimeAsync(60_000)
       expect(rig.sends).toHaveLength(1)
@@ -499,18 +497,46 @@ describe('usage-limit provider fallback', () => {
     }
   })
 
+  it('tries a failed chat’s same-agent move again when its send was never made, and keeps its run waiting', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: RESET_AT - 500 })
+    try {
+      const rig = harness([{ agent: 'claude', model: 'sonnet' }])
+      rig.setCut(null)
+      let taken = false
+      Object.assign(rig.deps, {
+        now: () => Date.now(),
+        readUnresponsiveCut: async () => limited,
+        moveSubmitted: async () => false,
+        moveTaken: async () => taken,
+        send: async (params: Record<string, unknown>) => {
+          rig.sends.push(params)
+          if (rig.sends.length === 1) {
+            throw new Error('fault before commit')
+          }
+          taken = true
+          return { ok: true }
+        }
+      })
+      const runner = runnerOf(rig)
+      expect(await runner.moveUnresponsive('chat-1')).toBe('waiting')
+      expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
+      expect(await runner.moveOf('chat-1', 'another-turn')).toEqual({ kind: 'none' })
+      await vi.advanceTimersByTimeAsync(FALLBACK_RETRY_MS)
+      expect(rig.sends).toHaveLength(2)
+      expect(runner.isMovingUnresponsive('chat-1')).toBe(false)
+      expect(await runner.moveOf('chat-1', 'turn-1')).toMatchObject({ kind: 'moved' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps a run on its turn until the move switches, and lets it follow the replacement of a refused switch', async () => {
     const rig = harness(['codex', 'gemini'])
     const refusedSends = new Set<string>()
     Object.assign(rig.deps, {
       moveRefused: async (_id: string, clientMessageId: string) => refusedSends.has(clientMessageId)
     })
-    const runner = new UsageLimitProviderFallbackRunner(
-      rig.deps,
-      rig.cold,
-      (_id, read) => read,
-      new Map()
-    )
+    const runner = runnerOf(rig)
     const sendIds = () =>
       rig.sends.map((send) => (send as { envelope: { clientOperationId: string } }).envelope)
     await runner.remaining(['chat-1'])
@@ -536,12 +562,7 @@ describe('usage-limit provider fallback', () => {
     Object.assign(rig.deps, {
       moveTaken: async (_id: string, clientMessageId: string) => taken.has(clientMessageId)
     })
-    const runner = new UsageLimitProviderFallbackRunner(
-      rig.deps,
-      rig.cold,
-      (_id, read) => read,
-      new Map()
-    )
+    const runner = runnerOf(rig)
     await runner.remaining(['chat-1'])
     const sent = (rig.sends[0] as { envelope: { clientOperationId: string } }).envelope
     // Codex took the move and then moved the chat on to gemini before the run read again.
@@ -560,12 +581,7 @@ describe('usage-limit provider fallback', () => {
         turnItemId === 'turn-1' ? 'move-1' : undefined
     })
     // A fresh runner, as after a restart, while the chat runs the fallback agent's own turn.
-    const runner = new UsageLimitProviderFallbackRunner(
-      rig.deps,
-      rig.cold,
-      (_id, read) => read,
-      new Map()
-    )
+    const runner = runnerOf(rig)
     rig.setRecord({ ...record, provider: 'codex' } as AgentSessionRecord)
     rig.setCut({ ...limited, turnItemId: 'turn-2' })
     expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({

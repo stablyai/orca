@@ -256,8 +256,8 @@ export class ChatWorkerModelWait {
     if (body.kind === 'tool-call' && !isRootAgentJournalItem(item)) {
       if (body.state === 'running') {
         if (!watch.childTools.has(itemId)) {
-          // A started tool ends the stall, so a move queued for it leaves the worker running.
-          clearChatWorkerModelWaitStalls(watch)
+          // A started tool is progress: it ends the stall, and its own quiet wait starts now.
+          this.recordActivity(watch)
         }
         watch.childTools.set(itemId, body.name)
       } else if (watch.childTools.delete(itemId)) {

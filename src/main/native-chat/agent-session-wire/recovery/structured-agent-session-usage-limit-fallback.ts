@@ -242,6 +242,8 @@ export class UsageLimitProviderFallbackRunner {
   /** Kept apart from usage-limit cuts, which the sweep clears for chats it reads none in. */
   private readonly unresponsiveAttempts = new Map<string, UsageLimitFallbackAttempt>()
   private readonly unresponsiveRetries = new Map<string, ReturnType<typeof setTimeout>>()
+  /** The turn each chat's latest unresponsive move answers, for a run that waits on that turn. */
+  private readonly unresponsiveTurns = new Map<string, string>()
   /** Rechecks of each chat's sent move whose switch has not settled, so one that never does stops. */
   private readonly switchRechecks = new Map<string, number>()
   /** Calls still deciding a chat's move, so nothing reads it as ended meanwhile. */
@@ -341,8 +343,10 @@ export class UsageLimitProviderFallbackRunner {
     const cut = read && deps.host.usageLimitProviderFallback ? await read(id) : null
     if (!cut || !read) {
       attempts.delete(id)
+      this.unresponsiveTurns.delete(id)
       return 'none'
     }
+    this.unresponsiveTurns.set(id, cut.turnItemId)
     pruneUsageLimitRestarts(deps, restarts, deps.now())
     const outcome = await sendUsageLimitProviderFallback({
       deps,
@@ -357,7 +361,7 @@ export class UsageLimitProviderFallbackRunner {
     // An accepted send can still lose its agent switch, so its move stays pending until it switches.
     if (
       (outcome === 'waiting' || outcome === 'sent') &&
-      this.movePending(id, outcome) &&
+      (await this.movePending(id, outcome)) &&
       generation === this.generation
     ) {
       const current = () => generation === this.generation
@@ -374,14 +378,20 @@ export class UsageLimitProviderFallbackRunner {
   }
 
   /** Whether the chat's move is still to be made, or was sent and has not switched agents yet. */
-  private movePending(id: string, outcome: UsageLimitFallbackOutcome): boolean {
+  private async movePending(id: string, outcome: UsageLimitFallbackOutcome): Promise<boolean> {
     const attempt = this.unresponsiveAttempts.get(id)
     if (attempt?.sent !== true) {
       this.switchRechecks.delete(id)
       return true
     }
     const move = attempt.sentMove
-    if (move === undefined || this.deps.host.store.getRecord(id)?.provider === move.agent) {
+    // A move that stays on its agent has no switch to tell by, only its send.
+    const made =
+      move === undefined ||
+      (move.sameAgent
+        ? await this.deps.moveTaken?.(id, move.clientMessageId)
+        : this.deps.host.store.getRecord(id)?.provider === move.agent)
+    if (made) {
       this.switchRechecks.delete(id)
       return false
     }
@@ -404,10 +414,24 @@ export class UsageLimitProviderFallbackRunner {
     return !!record && nextFallbackEntry(this.deps, record) !== undefined
   }
 
-  /** Whether the usage limit that ended `turnItemId` moved the chat on, or still may. */
-  moveOf(id: string, turnItemId: string): Promise<UsageLimitFallbackMoveOf> {
+  /** Whether the limit or failure that ended `turnItemId` moved the chat on, or still may. */
+  async moveOf(id: string, turnItemId: string): Promise<UsageLimitFallbackMoveOf> {
     const { deps, cold, moves, activeCut, attempts } = this
-    return usageLimitFallbackMoveOf({ deps, cold, moves, activeCut, attempts, id, turnItemId })
+    const move = await usageLimitFallbackMoveOf({
+      deps,
+      cold,
+      moves,
+      activeCut,
+      attempts,
+      id,
+      turnItemId
+    })
+    // The usage-limit read above never sees a failed turn whose move is to be tried again.
+    return move.kind === 'none' &&
+      this.isMovingUnresponsive(id) &&
+      this.unresponsiveTurns.get(id) === turnItemId
+      ? { kind: 'due' }
+      : move
   }
 
   clear(): void {
@@ -417,6 +441,7 @@ export class UsageLimitProviderFallbackRunner {
     this.unresponsiveAttempts.clear()
     this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))
     this.unresponsiveRetries.clear()
+    this.unresponsiveTurns.clear()
     this.switchRechecks.clear()
   }
 

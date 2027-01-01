@@ -42,6 +42,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--fallback-agent <list> Agents that take the task on a usage limit or sign-in, in order: agent[:model[@effort]],… or none',
   fallback:
     '--fallback <list>      Where a bot chat moves on a usage limit: shared, none, or an ordered list of agent[:model[@effort]]',
+  'bot-fallback':
+    "--bot-fallback on|off  Whether runs on an agent you picked move through the bot's fallback agents on a usage limit",
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
