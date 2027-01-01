@@ -84,7 +84,7 @@ export function savedBotShare(share: BotShare): Record<string, unknown> {
 }
 
 /** A saved row with a Member's kind as the kind and level it stands for. */
-export function botShareRowOf(saved: unknown): unknown {
+function botShareRowOf(saved: unknown): unknown {
   const kind =
     isPlainRecord(saved) &&
     (['account', 'invite'] as const).find((known) => MEMBER_KINDS[known] === saved.kind)
