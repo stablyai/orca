@@ -47,7 +47,10 @@ export function useNativeChatStartFailureNotice(input: {
       ? structuredAgentSessionStatusBlock(item.body, item.turnScope, item.itemId)
       : null
   }, [rows, itemId])
-  const failure = block ? readWholeAgentSessionFailureFact(block.failure) : undefined
+  const failure = useMemo(
+    () => (block ? readWholeAgentSessionFailureFact(block.failure) : undefined),
+    [block]
+  )
   const { fork } = input
   const contextFloorSequence = fork?.contextFloorSequence
   const openElsewhere = failure?.kind === 'conversationOpenElsewhere'
@@ -62,40 +65,63 @@ export function useNativeChatStartFailureNotice(input: {
         : undefined,
     [openElsewhere, contextFloorSequence, rows]
   )
-  if (!block || itemId === dismissedId) {
-    return null
-  }
-  const { agentName, host } = input
-  const forking = fork?.pendingItemId != null
-  const action =
-    forkThrough && fork?.support.kind === 'known'
-      ? {
-          label: forking
-            ? t('components.native-chat.fork.pending', 'Forking this chat…')
-            : t('components.native-chat.fork.lockedAction', 'Fork chat'),
-          disabled: forking,
-          onClick: () => void fork.request(forkThrough)
-        }
-      : undefined
-  const text = nativeChatFailureNoticeText({ text: block.text, failure, agentName, ...host, t })
-  const report = agentSessionFailureDetails(failure, sayAgentSessionFailureTranslated)
-  const detail =
-    report && report.trim() !== text.trim() ? nativeChatHostDetailText(report, t) : undefined
-  return {
-    key: 'start-failure',
-    kind: 'error',
-    text: action
-      ? joinSentences([
-          text,
-          t(
-            'components.native-chat.fork.lockedHint',
-            'Or fork from the last reply and send your message in the new chat.'
-          )
-        ])
-      : text,
-    action,
-    details: nativeChatProviderDetails(block, detail, t)?.body,
-    failure: { block, agentName },
-    onDismiss: () => setDismissedId(itemId)
-  }
+  const { agentName } = input
+  const { hostLabel, remoteHost, wslDistro } = input.host
+  return useMemo(() => {
+    if (!block || itemId === dismissedId) {
+      return null
+    }
+    const forking = fork?.pendingItemId != null
+    const action =
+      forkThrough && fork?.support.kind === 'known'
+        ? {
+            label: forking
+              ? t('components.native-chat.fork.pending', 'Forking this chat…')
+              : t('components.native-chat.fork.lockedAction', 'Fork chat'),
+            disabled: forking,
+            onClick: () => void fork.request(forkThrough)
+          }
+        : undefined
+    const text = nativeChatFailureNoticeText({
+      text: block.text,
+      failure,
+      agentName,
+      hostLabel,
+      remoteHost,
+      wslDistro,
+      t
+    })
+    const report = agentSessionFailureDetails(failure, sayAgentSessionFailureTranslated)
+    const detail =
+      report && report.trim() !== text.trim() ? nativeChatHostDetailText(report, t) : undefined
+    return {
+      key: 'start-failure',
+      kind: 'error',
+      text: action
+        ? joinSentences([
+            text,
+            t(
+              'components.native-chat.fork.lockedHint',
+              'Or fork from the last reply and send your message in the new chat.'
+            )
+          ])
+        : text,
+      action,
+      details: nativeChatProviderDetails(block, detail, t)?.body,
+      failure: { block, agentName },
+      onDismiss: () => setDismissedId(itemId)
+    }
+  }, [
+    block,
+    itemId,
+    dismissedId,
+    forkThrough,
+    fork,
+    failure,
+    agentName,
+    hostLabel,
+    remoteHost,
+    wslDistro,
+    t
+  ])
 }
