@@ -17,6 +17,7 @@ import type {
 } from '#shared/window-ownership/window-ownership-contracts'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -30,7 +31,7 @@ export function staysInItsWindow(
 ): boolean {
   return (
     isBotChatTab(tab, state) ||
-    state.openFiles.some((file) => file.id === tab.entityId && file.hostBrowse === true)
+    openFileIndex(state.openFiles).get(tab.entityId)?.hostBrowse === true
   )
 }
 

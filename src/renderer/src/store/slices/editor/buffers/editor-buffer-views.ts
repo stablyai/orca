@@ -1,4 +1,5 @@
 import type { OpenFile } from '../types/open-file'
+import { openFileIndex } from '../tabs/workspace-editor-files'
 
 /** Record middleware updates view index atomically with openFiles so every entry point resolves the same sharing graph. */
 export type EditorBufferViewIndex = {
@@ -46,9 +47,7 @@ export function editorBufferSiblingViewIds(
   return editorBufferViewIds(index, editorBufferIdOfView(index, viewId))
 }
 
-type OpenBufferViews = EditorBufferViewIndex & {
-  openFiles: readonly Pick<OpenFile, 'id' | 'hostBrowse'>[]
-}
+type OpenBufferViews = EditorBufferViewIndex & { openFiles: readonly OpenFile[] }
 
 /** The views unsaved text can live on in: an Explorer Host tab is never saved, so it holds none. */
 export function textKeepingSiblingViewIds(
@@ -57,7 +56,7 @@ export function textKeepingSiblingViewIds(
 ): readonly string[] {
   return editorBufferSiblingViewIds(state, viewId).filter(
     (id, _, { length }) =>
-      length === 1 || !state.openFiles.some((file) => file.id === id && file.hostBrowse === true)
+      length === 1 || openFileIndex(state.openFiles).get(id)?.hostBrowse !== true
   )
 }
 
