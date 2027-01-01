@@ -150,24 +150,28 @@ export function onlyAPersonMay(args: readonly string[], read: (file: string) => 
   if (!isReview && !isGraphql) {
     return false
   }
-  const body = requestBody(args, read)
-  if (body === null) {
+  const sent = requestFields(args, read)
+  if (sent === null) {
     return true
   }
-  // The event itself, never the word in a comment's text; a query may name its variable anything.
-  const approves = isReview
-    ? /^event=APPROVE$|"event"\s*:\s*"APPROVE"/im.test(body)
-    : /^[\w[\]]+=APPROVE$|\bevent:\s*APPROVE\b|"APPROVE"/im.test(body)
-  return isReview
-    ? approves
-    : /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)(\s|,|#.*\n)*\(/.test(
-        body
-      ) ||
-        (approves && /\b(add|submit)PullRequestReview\b/.test(body))
+  // The event itself, never the word in a comment's text.
+  if (isReview) {
+    return sent.some((field) => /^event=APPROVE\s*$/i.test(field))
+  }
+  const query = sent.filter((field) => field.startsWith('query=')).join('\n')
+  return (
+    /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)(\s|,|#.*\n)*\(/.test(
+      query
+    ) ||
+    (/\b(add|submit)PullRequestReview\b/.test(query) &&
+      // A query may name its variable anything.
+      (/\bevent\s*:\s*APPROVE\b/.test(query) ||
+        sent.some((field) => /^[\w[\]]+=APPROVE\s*$|"APPROVE"/.test(field))))
+  )
 }
 
-/** The fields and files a `gh api` call sends, as one text; null when one can't be read. */
-function requestBody(args: readonly string[], read: (file: string) => string): string | null {
+/** What a `gh api` call sends, as `name=value` each; null when a file can't be read. */
+function requestFields(args: readonly string[], read: (file: string) => string): string[] | null {
   try {
     return [
       ...flagValues(args, '-f', '--raw-field'),
@@ -175,10 +179,24 @@ function requestBody(args: readonly string[], read: (file: string) => string): s
         const [, name, file] = /^([^=]+)=@(.+)$/s.exec(field) ?? []
         return file === undefined ? field : `${name}=${read(file)}`
       }),
-      ...flagValues(args, null, '--input').map(read)
-    ].join('\n')
+      ...flagValues(args, null, '--input').flatMap((file) => jsonFields(read(file)))
+    ]
   } catch {
     return null
+  }
+}
+
+/** Every text in a JSON body under its own name, as GitHub reads it: escapes decoded. */
+function jsonFields(body: string): string[] {
+  const texts = (name: string, value: unknown): string[] =>
+    typeof value === 'string'
+      ? [`${name}=${value}`]
+      : Object.entries(value ?? {}).flatMap(([key, inner]) => texts(key, inner))
+  try {
+    return texts('', JSON.parse(body.replace(/^\uFEFF/, '')))
+  } catch {
+    // No JSON, which GitHub refuses itself.
+    return [body]
   }
 }
 
