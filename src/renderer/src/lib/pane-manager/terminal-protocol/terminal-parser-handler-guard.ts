@@ -1,7 +1,7 @@
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { errorMessage } from '#shared/errors/error-message'
 
-// Custom CSI/OSC throws escape xterm’s write loop, skip rescheduling and permanently freeze a nonempty buffer, latching replay/input guards (xterm-write-buffer-stall.repro.test.ts).
+// Custom CSI/OSC throws escape xterm’s write loop, skip rescheduling and permanently freeze a nonempty buffer, latching replay/input guards.
 const MAX_REPORTS_PER_HANDLER = 5
 const reportCountsByHandler = new Map<string, number>()
 

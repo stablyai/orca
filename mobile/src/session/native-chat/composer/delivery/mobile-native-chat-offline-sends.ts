@@ -156,7 +156,7 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       seq: Number.NEGATIVE_INFINITY,
       text,
       skills,
-      skillOrigin: null,
+      skillOrigin: send.skillOrigin ?? null,
       images: restoredImages(images),
       files: restoredFiles(files),
       ...(targetSelection ? { targetSelection } : {}),
@@ -283,6 +283,19 @@ export function settleMobileNativeChatOfflineSend(scope: string, id: string, sen
   })
 }
 
+function restoredSend(send: MobileNativeChatSavedQueuedSend): MobileNativeChatOfflineSend {
+  return {
+    ...send,
+    images: restoredImages(send.images),
+    files: restoredFiles(send.files),
+    id: createUuidV4(),
+    seq: 0,
+    ...(send.paused || queuedSendIdStands(send.clientMessageId)
+      ? {}
+      : { paused: 'closed' as const })
+  }
+}
+
 /** Messages left with the page go by themselves for a day; after that, not without a tap. */
 export function restoreMobileNativeChatOfflineSends(
   scope: string,
@@ -295,16 +308,41 @@ export function restoreMobileNativeChatOfflineSends(
     // Live sends start at zero, even in a reopened tab this queue may move to.
     const first = Math.min(0, ...current.map((send) => send.seq).filter(Number.isFinite))
     const restored = saved.map((send, index) => ({
-      ...send,
-      images: restoredImages(send.images),
-      files: restoredFiles(send.files),
-      id: createUuidV4(),
-      seq: first - saved.length + index,
-      ...(send.paused || queuedSendIdStands(send.clientMessageId)
-        ? {}
-        : { paused: 'closed' as const })
+      ...restoredSend(send),
+      seq: first - saved.length + index
     }))
     return [...current, ...restored].sort((a, b) => a.seq - b.seq)
+  })
+}
+
+/** Follows another page through the queue it saved, keeping what was queued, paused or removed here since `before`. */
+export function adoptMobileNativeChatOfflineSends(
+  scope: string,
+  saved: readonly MobileNativeChatSavedQueuedSend[],
+  before: readonly MobileNativeChatSavedQueuedSend[]
+): void {
+  type Named = { readonly clientMessageId?: string; readonly text: string }
+  // Each is matched once: two failed messages can say the same with different photos.
+  const take = <T extends Named>(sends: T[], { clientMessageId, text }: Named) => {
+    const at = sends.findIndex(
+      (send) => (send.clientMessageId ?? send.text) === (clientMessageId ?? text)
+    )
+    return at === -1 ? undefined : sends.splice(at, 1)[0]
+  }
+  write(scope, (current) => {
+    const [here, gone] = [[...current], [...before]]
+    const followed = saved.flatMap((send) => {
+      const live = take(here, send)
+      const was = take(gone, send)
+      if (!live) {
+        return was ? [] : [restoredSend(send)]
+      }
+      const own = live.sending || live.editKey || live.paused !== was?.paused
+      return [own ? live : { ...live, paused: send.paused }]
+    })
+    // One going out or being edited here stays until that ends.
+    const kept = here.filter((send) => !take(gone, send) || send.sending || send.editKey)
+    return [...followed, ...kept].map((send, at, all) => ({ ...send, seq: at - all.length }))
   })
 }
 

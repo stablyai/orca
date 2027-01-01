@@ -24,6 +24,8 @@ export type WorktreeCatalogWitness = {
 
 export type WorktreeCatalogObservation = {
   readonly outcome: WorktreeCatalogOutcome
+  /** Resolved canonical path for `repo.path` when rows lack a direct match (symlink or casing alias). */
+  readonly selectedCheckoutCanonicalPath?: string
   /** Scan start: verification never moves it, so the full-list ceiling cannot slide. */
   readonly startedAt: number
   /** Scan end: freshness windows run from here, so a scan slower than the window still yields usable rows. */

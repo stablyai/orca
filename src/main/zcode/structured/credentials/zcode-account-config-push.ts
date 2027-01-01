@@ -18,6 +18,10 @@ import { readZcodePlanApiKey } from '../../zcode-plan-api-key-store'
 import { writableZcodeCatalogPath } from './zcode-writable-catalog'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
 import {
+  ZcodeAppServerRequestError,
+  ZcodeAppServerTimeoutError
+} from '../../app-server/zcode-app-server-errors'
+import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
@@ -207,16 +211,29 @@ export async function prepareZcodeAccount(
     account: {
       credentials: () => credentials,
       push: async (connection, signal) => {
-        await connection.request(
-          'provider/updateAccountConfig',
-          {
-            revision: `orca-${Date.now()}`,
-            basedOnZCodeBuiltinRevision: catalog.revision,
-            providers: { [providerId]: { access: { type: 'zhipu-account', entitled: true } } },
-            states: { [providerId]: { availability: 'available', entitled: true, current: true } }
-          },
-          { timeoutMs: 10_000, signal }
-        )
+        try {
+          await connection.request(
+            'provider/updateAccountConfig',
+            {
+              revision: `orca-${Date.now()}`,
+              basedOnZCodeBuiltinRevision: catalog.revision,
+              providers: { [providerId]: { access: { type: 'zhipu-account', entitled: true } } },
+              states: { [providerId]: { availability: 'available', entitled: true, current: true } }
+            },
+            { timeoutMs: 10_000, signal }
+          )
+        } catch (error) {
+          // A standalone CLI may keep its own sign-in and refuse this, so the session can still open.
+          if (
+            runtime.kind !== 'standalone-cli' ||
+            !(
+              error instanceof ZcodeAppServerRequestError ||
+              error instanceof ZcodeAppServerTimeoutError
+            )
+          ) {
+            throw error
+          }
+        }
       }
     }
   }

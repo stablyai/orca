@@ -20,6 +20,7 @@ let resolvedPaneHandle = 'terminal-1'
 
 const {
   runtimeCall,
+  runtimeSubscribe,
   subscriptionSendBinary,
   latestSubscribePayload,
   emitSnapshot,
@@ -577,4 +578,42 @@ describe('a bound server pane whose terminal is replaced while it reconnects', (
       expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('retries the stream when subscribing to the replacement of an expired SSH terminal fails', async () => {
+    const transport = await createServerPaneTransport()
+    const answer = runtimeCall.getMockImplementation()!
+    runtimeCall.mockImplementation(async (request: { method: string }) => {
+      if (request.method === 'terminal.recoverPane') {
+        resolvedPaneHandle = 'terminal-2'
+        return { ok: true, result: { terminal: { handle: 'terminal-2' } } }
+      }
+      return answer(request)
+    })
+    transport.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+    runtimeSubscribe.mockRejectedValueOnce(
+      Object.assign(new Error('The host is not available.'), {
+        code: 'remote_runtime_unavailable'
+      })
+    )
+    subscriptionCallbacks?.onResponse({
+      ok: true,
+      result: {
+        type: 'error',
+        streamId: latestSubscribePayload().streamId,
+        message: 'SSH_SESSION_EXPIRED: pty-1'
+      }
+    })
+    await completeSubscribe(2)
+    await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+    expect(latestSubscribePayload().terminal).toBe('terminal-2')
+  })
 })

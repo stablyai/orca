@@ -58,7 +58,7 @@ function heldHomeHost(modes: Record<string, string>) {
 }
 
 describe("a bot's Permissions pick applies to its existing Home chat", () => {
-  it('moves the Home chat to the pick, to the default on reset, and to a teammate’s with full access', async () => {
+  it('moves the Home chat to the pick, to the default on reset, and refuses a teammate', async () => {
     let saved = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -96,7 +96,6 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
               list: () => [saved],
               workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
               update,
-              shareRoles: { roleOf: () => undefined, adminNames: () => [] },
               setHomePermissionFollowed: async (
                 byBot: ReadonlyMap<string, BotHomeFollowChanges>
               ) => {
@@ -110,7 +109,6 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
           host: {
             requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
           },
-          commands: { clientSettings: { getAgentLaunch: () => ({}) } },
           chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
         }
       }
@@ -128,14 +126,13 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
 
       const teammate: RpcContext = {
         ...owner,
-        callerScope: { kind: 'bot-share', workspaceTier: true, botId: 'bot-1', accountId: 'acct-2' }
+        callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-2' }
       }
-      await updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, teammate)
-      expect(mode()).toBe('full-access')
-      const members = [{ id: 'U1', name: 'Sam' }]
-      await expect(updateBot({ botId: 'bot-1', updates: { members } }, teammate)).rejects.toThrow(
-        'Only the owner changes'
-      )
+      await expect(
+        updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, teammate)
+      ).rejects.toThrow('Only the owner changes')
+      expect(saved.permissionMode).toBeUndefined()
+      expect(mode()).toBe('auto')
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

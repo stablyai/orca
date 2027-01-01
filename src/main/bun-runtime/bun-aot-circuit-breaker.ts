@@ -18,7 +18,7 @@ import { errorMessage } from '#shared/errors/error-message'
 export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
 export const FALLBACK_CIRCUIT_BREAKER_WINDOW_MS = 10 * 60_000
 
-export type BunAotCircuitBreakerOutcome = {
+type BunAotCircuitBreakerOutcome = {
   tripped: boolean
   /** The scanner was only slow, so it alone leaves Bun for this session. */
   scannerSlow?: boolean

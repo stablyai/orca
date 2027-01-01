@@ -13,6 +13,7 @@ import {
   parseBotMemoryFacts
 } from '#shared/bot-memory-lines'
 import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
+import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {
@@ -128,11 +129,10 @@ export function MobileBotMemoryEditPage(props: {
           busy: actions.busy
         }}
       />
-      <TextField
+      <MessageBox
         accessibilityLabel={t('bots.memory.fact', 'Memory')}
         value={draft}
         onChangeText={props.onChange}
-        multiline
         autoFocus
         editable={!actions.busy}
         style={styles.field}
@@ -251,7 +251,6 @@ function Facts(
         placeholder={t('bots.memory.addPlaceholder', 'Remember something new…')}
         value={quickAdd}
         onChangeText={setQuickAdd}
-        editable={!props.disabled}
         returnKeyType="done"
         onSubmitEditing={() => void add()}
         style={styles.quickAdd}
@@ -382,7 +381,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   tabs: { marginTop: spacing.sm },
   count: { color: colors.textSecondary, fontWeight: '500' },
   quickAdd: { marginTop: spacing.md },
-  field: { marginTop: spacing.sm, minHeight: 96, paddingVertical: spacing.md },
+  field: { marginTop: spacing.sm },
   gauge: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   gaugeText: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   gaugeTrack: {

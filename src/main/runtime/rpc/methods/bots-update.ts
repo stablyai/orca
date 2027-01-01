@@ -10,6 +10,7 @@ import { teammateHasSettings } from '../callers/rpc-caller-scope'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
+import { stopPausedBot } from '../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -32,22 +33,20 @@ import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-cont
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 const NOT_A_TEAMMATES =
-  'Only the owner changes who can ask this bot and what the owner is notified about.'
+  'Only the owner changes who can ask this bot, its permissions and what the owner is notified about.'
 
 type BotUpdateField = keyof BotUpdateParams['updates']
 
-const WHO_CAN_ASK: readonly BotUpdateField[] = [
+const OWNERS_ALONE: readonly BotUpdateField[] = [
   'members',
   'addMembers',
   'removeMember',
-  'removeMembers'
+  'removeMembers',
+  'permissionMode'
 ]
 
-const ONLY_THE_OWNERS: readonly BotUpdateField[] = [...WHO_CAN_ASK, 'notifications']
-
 /** Not for a teammate without the bot's settings, nor for an agent. */
-const FULL_ACCESS: readonly BotUpdateField[] = [
-  'permissionMode',
+const PROJECT_FIELDS: readonly BotUpdateField[] = [
   'projectId',
   'projectSecretGrants',
   'skillProjects'
@@ -113,17 +112,17 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (changesAny(u, WHO_CAN_ASK) || changesAny(u, FULL_ACCESS)) {
+  if (changesAny(u, OWNERS_ALONE) || changesAny(u, PROJECT_FIELDS)) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  if (share && !teammateHasSettings(share) && changesAny(u, FULL_ACCESS)) {
+  if (share && !teammateHasSettings(share) && changesAny(u, PROJECT_FIELDS)) {
     throw new InvalidArgumentError(
       'Only somebody with full access changes this, on their computer.'
     )
   }
   if (isTeammate) {
     // What stays the owner's for somebody with full access too.
-    if (changesAny(u, ONLY_THE_OWNERS)) {
+    if (changesAny(u, OWNERS_ALONE) || u.notifications !== undefined) {
       throw new InvalidArgumentError(NOT_A_TEAMMATES)
     }
     if (changesAny(u, CONNECTOR_BINDINGS)) {
@@ -174,6 +173,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     return normalized
   })
   const bot = await updatePromise.catch(sw.onFail)
+  if (u.paused === true) {
+    // At once, so it comes ahead of work begun after a Resume. Not awaited: a bot pausing itself
+    // hears its answer, and a slow Stop shows in its own chat.
+    void stopPausedBot(context.runtime, bot)
+  }
   const agentChanged = prior.setup !== null && prior.setup.agent !== bot.agent
   const launchChanged =
     prior.setup !== null &&

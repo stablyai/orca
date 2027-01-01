@@ -41,7 +41,12 @@ import { BotSettingsSubpage } from './BotSettingsSubpage'
 import { useBotPicturePaste } from './use-bot-picture-paste'
 import { useBotProjectsOpen } from './use-shared-bot-projects'
 
-const OWNER_PAGES: ReadonlySet<BotSettingsPage> = new Set(['computer', 'who-can-ask', 'sharing'])
+const OWNER_PAGES: ReadonlySet<BotSettingsPage> = new Set([
+  'permissions',
+  'computer',
+  'who-can-ask',
+  'sharing'
+])
 
 /** Where a crumb goes: the settings root, or out of the view as Back from the root does. */
 type CrumbTarget = 'root' | 'exit'

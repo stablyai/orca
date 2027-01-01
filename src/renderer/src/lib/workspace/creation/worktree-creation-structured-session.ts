@@ -1,3 +1,4 @@
+import { botMentionsAt } from '#shared/bots/turns/bot-mention-context'
 import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
@@ -31,6 +32,7 @@ import {
   capturePendingCreationQueuedChatMessages
 } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 export type WorktreeCreationStructuredSessionResult = {
   accepted: boolean
@@ -115,6 +117,7 @@ export async function launchStructuredWorktreeSession(
   const launchInput = { ...promptInput, text: agentText(promptInput.text) }
   const needsChat = (): boolean =>
     Boolean(
+      botMentionsAt(launchInput.text).length > 0 ||
       handoff?.hasPendingChatInput ||
       promptAttachments?.length ||
       promptSkills?.length ||
@@ -271,7 +274,8 @@ export async function launchStructuredWorktreeSession(
       !reached &&
       plan.prompt &&
       layoutRefused &&
-      !needsChat()
+      !needsChat() &&
+      isTuiAgent(agent)
     ) {
       if (abandoned.signal.aborted || isCancelled()) {
         launch.cancel()

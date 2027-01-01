@@ -1,0 +1,113 @@
+// Somebody with full access changes a shared bot's settings; a Member and a connection that only chats
+// do not, and what reaches the owner stays the owner's. Through the host's real sockets and stores.
+import { describe, expect, it } from 'vitest'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { updateBot } from '../../runtime/rpc/methods/bots-update'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+import { matesComputer, refusedAsMember, rig, saveTeam, team } from './team-member-rig.test-support'
+import { TEAMMATE } from './teammate-tabs.test-support'
+
+withTeamSharingOn()
+
+describe("a shared bot's settings", () => {
+  it('changes and reads none of the settings somebody with full access does', async () => {
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const mate = await matesComputer(r)
+    const { botId } = TEAMMATE
+    const calls: [method: string, params: object][] = [
+      ['bots.update', { botId, updates: { lookAround: { on: false } } }],
+      ['bots.tidyUp.get', { botId }],
+      ['bots.projectChoices', { botId }],
+      ['bots.skillProjects.scan', { repoIds: [] }],
+      ['bots.update', { botId, updates: { projectId: 'project-1', skillProjects: ['repo-1'] } }]
+    ]
+    await r.runtime.parts.commands.clientSettings.mutateAgentLaunch({
+      type: 'arguments',
+      agent: 'claude',
+      value: '--owners-own-argument'
+    })
+    await r.runtime.parts.bots.records.update(botId, { permissionMode: 'ask' })
+    const bot = () => r.runtime.parts.bots.records.list().find(({ id }) => id === botId)!
+    const before = bot()
+    const listed = async () => JSON.stringify(await mate.call('bots.list'))
+    for (const [method, params] of calls) {
+      const answer = await mate.call(method, params)
+      expect(answer.ok ? '' : JSON.stringify(answer.error), method).toBe('')
+      expect(await mate.call(method, { ...params, botId: 'another-bot' }), method).toMatchObject({
+        ok: false
+      })
+    }
+    expect(await listed()).toContain('"permissionMode":"ask"')
+    expect(await listed()).toContain('"agentPermission":{"default"')
+    expect(await listed()).not.toContain('owners-own-argument')
+    // These stay the owner's.
+    const members = [{ id: 'U1', name: 'Sam' }]
+    const off = { needsPermission: false, taskComplete: false, couldNotFinish: false }
+    for (const updates of [
+      { permissionMode: 'full-access' },
+      { members },
+      { addMembers: members },
+      { notifications: off }
+    ]) {
+      expect(await mate.call('bots.update', { botId, updates })).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('Only the owner changes') }
+      })
+    }
+    for (const field of ['permissionMode', 'members', 'notifications'] as const) {
+      expect(bot()[field]).toEqual(before[field])
+    }
+    // A grant is for the project it was picked under, which the owner may have changed meanwhile.
+    const updates = { projectSecretGrants: ['DEPLOY'] }
+    const grant = (forProjectId?: string) =>
+      mate.call('bots.update', { botId, updates, ...(forProjectId ? { forProjectId } : {}) })
+    expect(await grant()).toMatchObject({ ok: false })
+    expect(await grant('project-2')).toMatchObject({ ok: false })
+    expect(bot().projectSecretGrants ?? []).toEqual([])
+    // An older Orca of the owner's names no project: not after a teammate chose this one.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads the runtime and the caller's scope of an owner's call.
+    const owner = { runtime: r.runtime, callerScope: { kind: 'owner' } } as unknown as RpcContext
+    await expect(updateBot({ botId, updates }, owner)).rejects.toThrow('A teammate changed')
+    expect(bot().projectSecretGrants ?? []).toEqual([])
+    expect(await grant('project-1')).toMatchObject({ ok: true })
+    expect(bot().projectSecretGrants).toEqual(['DEPLOY'])
+    await saveTeam(r, team('member'))
+    const edit = { botId, text: 'Release notes are due on Friday' }
+    for (const [method, params] of [...calls, ['bots.memory.edit', edit] as const]) {
+      expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
+    }
+    expect(await listed()).not.toMatch(
+      /permissionMode|lookAround|tidyUp|agentPermission|projectId|skillProjects/
+    )
+  })
+
+  it('gives somebody whose connection only chats none of those settings', async () => {
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const mate = await matesComputer(r, { worksInWorkspaces: false })
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    const projects = { projectId: 'project-1', skillProjects: ['repo-1'] }
+    await records.update(botId, { permissionMode: 'ask', lookAround: { on: false }, ...projects })
+    for (const updates of [
+      { permissionMode: 'full-access' },
+      { projectId: null },
+      { projectSecretGrants: ['DEPLOY'] },
+      { skillProjects: [] }
+    ]) {
+      const sent = { botId, forProjectId: 'project-1', updates }
+      expect(await mate.call('bots.update', sent)).toMatchObject({ ok: false })
+    }
+    expect(records.list().find(({ id }) => id === botId)).toMatchObject(projects)
+    expect(records.list().find(({ id }) => id === botId)?.permissionMode).toBe('ask')
+    // What they could change before stays, and its answer shows no more than the list.
+    const renamed = await mate.call('bots.update', { botId, updates: { name: 'Two' } })
+    expect(renamed.ok).toBe(true)
+    for (const seen of [renamed, await mate.call('bots.list')]) {
+      expect(JSON.stringify(seen)).not.toMatch(
+        /permissionMode|lookAround|agentPermission|project-1|repo-1/
+      )
+    }
+  })
+})

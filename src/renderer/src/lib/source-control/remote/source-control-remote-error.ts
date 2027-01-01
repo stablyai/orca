@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { extractPublishFailureDetail, truncateDetail } from './source-control-remote-error-detail'
@@ -198,6 +199,9 @@ export function resolveRemoteOperationErrorMessage(
   const message = unwrapRemoteOperationRawError(error)
   if (message === null) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
+  }
+  if (isBackendOutcomeUnknown(error)) {
+    return message
   }
 
   if (message.startsWith(PUSH_TRACKING_FAILURE_PREFIX)) {

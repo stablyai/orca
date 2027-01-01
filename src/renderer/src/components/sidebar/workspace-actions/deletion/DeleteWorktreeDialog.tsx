@@ -31,6 +31,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { useDeleteWorktreeStatusHydration } from './use-delete-worktree-status-hydration'
 import { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
+import { confirmsForcedDelete } from './delete-worktree-dirty-change-counts'
 import { useDeleteWorktreeAtRiskLocalFiles } from './use-delete-worktree-at-risk-local-files'
 import { useConfirmedWorktreeDeleteTargets } from './use-confirmed-worktree-delete-targets'
 import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
@@ -268,9 +269,10 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           confirmedDiscards
         })
       } else {
-        // This modal already confirms destructive removal; dirty files must not require a second Force Delete confirmation.
+        // This modal already confirms destructive removal; dirty files it showed must not require a second Force Delete confirmation.
         const deletePromise = runWorktreeDeletesInParallel(currentWorktrees, {
           force: forceOnConfirm,
+          mayForce: (target) => confirmsForcedDelete(repos, target, dirtyChanges),
           onForceDeleted: handleForceDeletedFromToast,
           confirmedDiscards
         })
@@ -293,7 +295,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       worktreeDeleteIdentities,
       worktreeId,
       resolveConfirmedTargets,
-      discardTargets
+      discardTargets,
+      dirtyChanges,
+      repos
     ]
   )
 
@@ -304,6 +308,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       lineageParentIdentityByIdentity: lineageDelete.lineageParentIdentityByIdentity,
       resolveConfirmedTargets,
       forceOnConfirm,
+      mayForce: (target) => confirmsForcedDelete(repos, target, dirtyChanges),
       onForceDeleted: handleForceDeletedFromToast,
       closeModal,
       onDeleted,

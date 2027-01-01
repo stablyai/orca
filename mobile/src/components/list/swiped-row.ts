@@ -2,8 +2,6 @@ import { Platform } from 'react-native'
 import { SETTLE_SPRING } from '../motion/sheet-motion-values'
 import { FLICK_SPRING, RUBBER_BAND } from '../motion/gesture-release-motion'
 
-// The width an action uncovers; a release heading past half of it settles open.
-export const ACTION_WIDTH = 84
 // A row is smaller than a sheet or the side panel, so it settles a little sooner; it never
 // swings past where it rests, which would bare a sliver of the side with no action.
 export const ROW_SETTLE = { ...SETTLE_SPRING, duration: 300, overshootClamping: true }

@@ -223,7 +223,7 @@ describe('the director stays authoritative for moves', () => {
   it("after an export it stays refused once the freeze runs out, until the director's next push", async () => {
     const e = edge()
     await e.push(7)
-    expect((await e.object().adminExport()).outcome).toBe('exported')
+    expect((await e.object().adminExport(null, USER)).outcome).toBe('exported')
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 5 * 60_000)
     try {
