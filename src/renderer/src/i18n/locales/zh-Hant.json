@@ -16891,6 +16891,8 @@
         "PluginContributionActionPanel": {
           "open": "開啟面板",
           "openName": "開啟面板：{{value0}}",
+          "openPage": "開啟頁面",
+          "openPageName": "開啟頁面：{{value0}}",
           "needsWorkspace": "需要開啟的工作區"
         },
         "PluginContributionActionSyntax": {
@@ -16940,7 +16942,7 @@
           "typeIconTheme": "檔案圖示主題",
           "typeSyntax": "語法醒目提示",
           "typeInstructions": "代理程式指示",
-          "typePanel": "側邊欄面板",
+          "typePanel": "面板",
           "typeWorker": "背景程式碼",
           "adds": "為 Orca 新增",
           "replaces": "取代你的「{{value0}}」快速鍵",
@@ -16952,6 +16954,7 @@
           "retry": "重試",
           "customEditor": "編輯器",
           "panel": "側邊欄面板",
+          "page": "整頁",
           "recipe": "虛擬機器環境範本",
           "mcpServer": "MCP 伺服器",
           "chatApp": "聊天應用程式",
@@ -29439,6 +29442,18 @@
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。"
     },
+    "googleSignIn": {
+      "title": "登入 Antigravity",
+      "openDetail": "使用 Google 登入，然後貼上 Google 提供的授權碼。",
+      "continue": "使用 Google 帳戶繼續",
+      "opening": "正在開啟 Google…",
+      "pasteTitle": "貼上授權碼",
+      "pasteDetail": "登入後，Google 會顯示授權碼。",
+      "verifyDetail": "Antigravity 正在檢查你的授權碼。",
+      "openAgain": "重新開啟 Google",
+      "failedTitle": "登入未完成",
+      "retry": "再試一次"
+    },
     "usage": {
       "otherAccount": "其他帳戶"
     },
@@ -37195,6 +37210,12 @@
       "workerOwed": "仍有編排工作在等待此聊天",
       "home": "無法刪除受管理代理程式的主聊天"
     }
+  },
+  "pluginPages": {
+    "toolbar": "外掛頁面",
+    "more": "更多外掛頁面",
+    "moveOutOfMore": "移出「更多」",
+    "description": "{{name}} 外掛頁面"
   },
   "perfNotices": {
     "orcaChatHistory": {

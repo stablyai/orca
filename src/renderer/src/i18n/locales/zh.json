@@ -14453,6 +14453,8 @@
         "PluginContributionActionPanel": {
           "open": "打开面板",
           "openName": "打开面板：{{value0}}",
+          "openPage": "打开页面",
+          "openPageName": "打开页面：{{value0}}",
           "needsWorkspace": "需要打开工作区"
         },
         "PluginContributionActionLanguage": {
@@ -15596,13 +15598,14 @@
           "typeIconTheme": "文件图标主题",
           "typeSyntax": "语法高亮",
           "typeInstructions": "智能体指令",
-          "typePanel": "侧边栏面板",
+          "typePanel": "面板",
           "typeWorker": "后台代码",
           "adds": "为 Orca 添加",
           "replaces": "替换你为 {{value0}} 设置的快捷键",
           "changeShortcuts": "在“快捷键”中更改",
           "command": "命令",
           "panel": "侧边栏面板",
+          "page": "整页",
           "recipe": "机器配方",
           "access": "可访问",
           "accessLoading": "正在读取插件…",
@@ -29149,6 +29152,18 @@
       "openBrowser": "打开浏览器",
       "approveAccess": "授权后，Orca 会自动添加此账户。"
     },
+    "googleSignIn": {
+      "title": "登录 Antigravity",
+      "openDetail": "使用 Google 登录，然后粘贴 Google 提供的授权码",
+      "continue": "使用 Google 继续",
+      "opening": "正在打开 Google…",
+      "pasteTitle": "粘贴授权码",
+      "pasteDetail": "登录后，Google 会显示授权码",
+      "verifyDetail": "Antigravity 正在检查你的授权码",
+      "openAgain": "重新打开 Google",
+      "failedTitle": "登录未完成",
+      "retry": "重试"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "使用与 vibe CLI 相同的登录信息显示你的 Vibe Code 每月预算。",
@@ -37237,6 +37252,12 @@
       "workerOwed": "仍有编排在等待此聊天",
       "home": "托管智能体的主聊天无法删除"
     }
+  },
+  "pluginPages": {
+    "toolbar": "插件页面",
+    "more": "更多插件页面",
+    "moveOutOfMore": "移出“更多”",
+    "description": "{{name}} 插件页面"
   },
   "activityBar": {
     "moveUp": "上移",

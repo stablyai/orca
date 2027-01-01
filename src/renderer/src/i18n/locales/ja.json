@@ -14451,6 +14451,8 @@
         "PluginContributionActionPanel": {
           "open": "パネルを開く",
           "openName": "パネルを開く: {{value0}}",
+          "openPage": "ページを開く",
+          "openPageName": "ページを開く: {{value0}}",
           "needsWorkspace": "ワークスペースを開く必要があります"
         },
         "PluginContributionActionLanguage": {
@@ -15589,13 +15591,14 @@
           "typeIconTheme": "ファイルアイコンのテーマ",
           "typeSyntax": "シンタックスハイライト",
           "typeInstructions": "Agent 向けの指示",
-          "typePanel": "サイドバーパネル",
+          "typePanel": "パネル",
           "typeWorker": "バックグラウンドコード",
           "adds": "Orca に追加されるもの",
           "replaces": "{{value0}} のショートカットを置き換えます",
           "changeShortcuts": "ショートカットで変更",
           "command": "コマンド",
           "panel": "サイドバーパネル",
+          "page": "フルページ",
           "recipe": "マシンレシピ",
           "access": "アクセスできる範囲",
           "accessLoading": "プラグインを読み込み中…",
@@ -29130,6 +29133,18 @@
       "openBrowser": "ブラウザを開く",
       "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。"
     },
+    "googleSignIn": {
+      "title": "Antigravity にサインイン",
+      "openDetail": "Google でサインインし、表示されたコードを貼り付けてください。",
+      "continue": "Google で続行",
+      "opening": "Google を開いています…",
+      "pasteTitle": "コードを貼り付け",
+      "pasteDetail": "サインインすると、Google の画面に表示されます。",
+      "verifyDetail": "Antigravity がコードを確認しています。",
+      "openAgain": "Google をもう一度開く",
+      "failedTitle": "サインインが完了しませんでした",
+      "retry": "再試行"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "vibe CLI と同じサインイン情報で Vibe Code の月間予算を表示します。",
@@ -37209,6 +37224,12 @@
       "workerOwed": "オーケストレーションがまだこのチャットを待っています",
       "home": "管理対象の Agent のホームチャットは削除できません"
     }
+  },
+  "pluginPages": {
+    "toolbar": "プラグインページ",
+    "more": "その他のプラグインページ",
+    "moveOutOfMore": "「その他」から出す",
+    "description": "{{name}} のプラグインページ"
   },
   "activityBar": {
     "moveUp": "上へ移動",

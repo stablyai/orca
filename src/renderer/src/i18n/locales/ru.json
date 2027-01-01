@@ -17489,6 +17489,8 @@
         "PluginContributionActionPanel": {
           "open": "Открыть панель",
           "openName": "Открыть панель: {{value0}}",
+          "openPage": "Открыть страницу",
+          "openPageName": "Открыть страницу: {{value0}}",
           "needsWorkspace": "Нужно открытое рабочее пространство"
         },
         "PluginContributionActionSyntax": {
@@ -17538,7 +17540,7 @@
           "typeIconTheme": "Тема значков файлов",
           "typeSyntax": "Подсветка синтаксиса",
           "typeInstructions": "Инструкции для агентов",
-          "typePanel": "Боковая панель",
+          "typePanel": "Панель",
           "typeWorker": "Фоновый код",
           "adds": "Добавляет в Orca",
           "replaces": "Заменяет ваше сочетание клавиш для «{{value0}}»",
@@ -17550,6 +17552,7 @@
           "retry": "Повторить",
           "customEditor": "Редактор",
           "panel": "Панель боковой панели",
+          "page": "На всю страницу",
           "recipe": "Рецепт машины",
           "mcpServer": "MCP-сервер",
           "chatApp": "Приложение для чата",
@@ -30512,6 +30515,18 @@
       "openBrowser": "Открыть браузер",
       "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ."
     },
+    "googleSignIn": {
+      "title": "Войти в Antigravity",
+      "openDetail": "Войдите через Google, затем вставьте полученный код.",
+      "continue": "Продолжить с Google",
+      "opening": "Открывается Google…",
+      "pasteTitle": "Вставьте код",
+      "pasteDetail": "Google покажет его после входа.",
+      "verifyDetail": "Antigravity проверяет ваш код.",
+      "openAgain": "Открыть Google снова",
+      "failedTitle": "Вход не завершён",
+      "retry": "Повторить"
+    },
     "mistralVibe": {
       "description": "Показывает месячный бюджет Vibe Code для той же учётной записи, что и в CLI vibe.",
       "docs": "Документация по CLI Vibe",
@@ -38579,6 +38594,12 @@
       "workerOwed": "Оркестрация всё ещё ожидает этот чат",
       "home": "Главный чат управляемого агента нельзя удалить"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Страницы плагинов",
+    "more": "Ещё страницы плагинов",
+    "moveOutOfMore": "Вынести из «Ещё»",
+    "description": "Страница плагина {{name}}"
   },
   "activityBar": {
     "moveUp": "Переместить вверх",

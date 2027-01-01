@@ -16894,6 +16894,8 @@
         "PluginContributionActionPanel": {
           "open": "Panel öffnen",
           "openName": "Panel öffnen: {{value0}}",
+          "openPage": "Seite öffnen",
+          "openPageName": "Seite öffnen: {{value0}}",
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionSyntax": {
@@ -16943,7 +16945,7 @@
           "typeIconTheme": "Dateisymbol-Design",
           "typeSyntax": "Syntaxhervorhebung",
           "typeInstructions": "Agent-Anweisungen",
-          "typePanel": "Seitenleisten-Panel",
+          "typePanel": "Panel",
           "typeWorker": "Hintergrundcode",
           "adds": "Ergänzungen für Orca",
           "replaces": "Ersetzt dein Tastenkürzel für {{value0}}",
@@ -16955,6 +16957,7 @@
           "retry": "Erneut versuchen",
           "customEditor": "Editor",
           "panel": "Seitenleisten-Panel",
+          "page": "Ganze Seite",
           "recipe": "Maschinenrezept",
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
@@ -29418,6 +29421,18 @@
       "openBrowser": "Browser öffnen",
       "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst."
     },
+    "googleSignIn": {
+      "title": "Bei Antigravity anmelden",
+      "openDetail": "Melde dich mit Google an und füge dann den Code ein, den Google dir gibt.",
+      "continue": "Mit Google fortfahren",
+      "opening": "Google wird geöffnet…",
+      "pasteTitle": "Code einfügen",
+      "pasteDetail": "Google zeigt ihn an, sobald du angemeldet bist.",
+      "verifyDetail": "Antigravity prüft deinen Code.",
+      "openAgain": "Google erneut öffnen",
+      "failedTitle": "Anmeldung nicht abgeschlossen",
+      "retry": "Erneut versuchen"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "Zeigt dein monatliches Vibe Code-Budget mit derselben Anmeldung wie die vibe-CLI an.",
@@ -37243,6 +37258,12 @@
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
       "home": "Der Home-Chat eines verwalteten Agenten kann nicht gelöscht werden"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Plugin-Seiten",
+    "more": "Weitere Plugin-Seiten",
+    "moveOutOfMore": "Aus „Weitere“ herausnehmen",
+    "description": "Seite des Plugins {{name}}"
   },
   "activityBar": {
     "moveUp": "Nach oben verschieben",

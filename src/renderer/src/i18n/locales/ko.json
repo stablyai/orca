@@ -14453,6 +14453,8 @@
         "PluginContributionActionPanel": {
           "open": "패널 열기",
           "openName": "패널 열기: {{value0}}",
+          "openPage": "페이지 열기",
+          "openPageName": "페이지 열기: {{value0}}",
           "needsWorkspace": "열린 워크스페이스가 필요합니다"
         },
         "PluginContributionActionLanguage": {
@@ -15591,13 +15593,14 @@
           "typeIconTheme": "파일 아이콘 테마",
           "typeSyntax": "구문 강조",
           "typeInstructions": "에이전트 지침",
-          "typePanel": "사이드바 패널",
+          "typePanel": "패널",
           "typeWorker": "백그라운드 코드",
           "adds": "Orca에 추가되는 항목",
           "replaces": "{{value0}}의 단축키를 대체합니다",
           "changeShortcuts": "단축키에서 변경",
           "command": "명령",
           "panel": "사이드바 패널",
+          "page": "전체 페이지",
           "recipe": "머신 레시피",
           "mcpServer": "MCP 서버",
           "chatApp": "채팅 앱",
@@ -29137,6 +29140,18 @@
       "openBrowser": "브라우저 열기",
       "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다."
     },
+    "googleSignIn": {
+      "title": "Antigravity에 로그인",
+      "openDetail": "Google로 로그인한 다음 Google에서 제공하는 코드를 붙여넣으세요.",
+      "continue": "Google로 계속하기",
+      "opening": "Google 여는 중…",
+      "pasteTitle": "코드 붙여넣기",
+      "pasteDetail": "로그인하면 Google에서 코드를 표시합니다.",
+      "verifyDetail": "Antigravity에서 코드를 확인하고 있습니다.",
+      "openAgain": "Google 다시 열기",
+      "failedTitle": "로그인을 완료하지 못했습니다",
+      "retry": "다시 시도"
+    },
     "mistralVibe": {
       "description": "vibe CLI와 같은 로그인 정보로 Vibe Code의 월간 예산을 표시합니다.",
       "docs": "Vibe CLI 문서",
@@ -37238,6 +37253,12 @@
       "workerOwed": "오케스트레이션이 아직 이 채팅을 기다리고 있습니다",
       "home": "관리형 에이전트의 홈 채팅은 삭제할 수 없습니다"
     }
+  },
+  "pluginPages": {
+    "toolbar": "플러그인 페이지",
+    "more": "플러그인 페이지 더 보기",
+    "moveOutOfMore": "‘더 보기’에서 꺼내기",
+    "description": "{{name}} 플러그인 페이지"
   },
   "activityBar": {
     "moveUp": "위로 이동",
