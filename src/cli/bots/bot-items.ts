@@ -11,6 +11,7 @@ import {
   getOptionalStringFlag,
   getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
+  getRequiredNonBlankStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
@@ -231,11 +232,11 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     })
   },
   'bot item list': async ({ flags, client, cwd, json }) => {
+    const link = flags.has('link') ? getRequiredNonBlankStringFlag(flags, 'link') : undefined
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const link = getOptionalStringFlag(flags, 'link')
     const result = await callBots(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
