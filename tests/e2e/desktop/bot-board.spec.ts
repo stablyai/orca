@@ -1,13 +1,20 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import {
+  expect,
+  type ElectronApplication,
+  type Page,
+  type TestInfo
+} from '@stablyai/playwright-test'
 import { botItemsStoreFile } from '../../../src/main/bots/items/bot-items-input'
 import { BotItemsStore } from '../../../src/main/bots/items/bot-items-store'
+import SyncDatabase from '../../../src/main/sqlite/sync-database'
 import { installClaudeStubForGolden } from '../golden-journeys/multi-window/multi-window-bot-golden-setup'
 import {
   createRuntimeDesktopPairingOffer,
-  launchPairedElectronClient
+  launchPairedElectronClient,
+  type PairedElectronClient
 } from '../remote/paired-runtime/client-hosts/paired-electron-client'
 import { closeElectronAppForE2E } from './electron-fixtures/electron-process-shutdown'
 import { test } from './electron-fixtures/orca-app'
@@ -42,9 +49,12 @@ async function createBot(page: Page, name: string): Promise<string> {
 }
 
 // Only a bot's own chat may add an item, so items go in through the store the app reads.
+async function itemsFile(app: ElectronApplication): Promise<string> {
+  return botItemsStoreFile(await app.evaluate(({ app }) => app.getPath('userData')))
+}
+
 async function openItemsStore(app: ElectronApplication): Promise<BotItemsStore> {
-  const userData = await app.evaluate(({ app }) => app.getPath('userData'))
-  return BotItemsStore.open(botItemsStoreFile(userData))
+  return BotItemsStore.open(await itemsFile(app))
 }
 
 function addItem(
@@ -149,34 +159,49 @@ test('filters, searches, pages Done, changes a status and opens an item', async 
   }
 })
 
-test("names a paired computer's bots once it goes offline and keeps this computer's", async ({
-  electronApp,
-  orcaPage
-}, testInfo) => {
-  // Two app launches, each allowed a cold start.
-  test.setTimeout(300_000)
-  await waitForSessionReady(orcaPage)
-  const nova = await createBot(orcaPage, 'Nova')
-  const hostStore = await openItemsStore(electronApp)
+/** This app's Nova and a paired client's Ava, each with one item. */
+async function pairWithNova(
+  hostApp: ElectronApplication,
+  hostPage: Page,
+  testInfo: TestInfo
+): Promise<PairedElectronClient> {
+  await waitForSessionReady(hostPage)
+  const nova = await createBot(hostPage, 'Nova')
+  const hostStore = await openItemsStore(hostApp)
   try {
     addItem(hostStore, nova, 'Collect the quotes', 'working')
   } finally {
     hostStore.dispose()
   }
   const client = await launchPairedElectronClient(
-    await createRuntimeDesktopPairingOffer(orcaPage),
+    await createRuntimeDesktopPairingOffer(hostPage),
     testInfo,
     'bot-board'
   )
   try {
-    const { page } = client
-    const ava = await createBot(page, 'Ava')
+    const ava = await createBot(client.page, 'Ava')
     const store = await openItemsStore(client.app)
     try {
       addItem(store, ava, 'Draft the release notes', 'working')
     } finally {
       store.dispose()
     }
+    return client
+  } catch (error) {
+    await client.dispose()
+    throw error
+  }
+}
+
+test("names a paired computer's bots once it goes offline and keeps this computer's", async ({
+  electronApp,
+  orcaPage
+}, testInfo) => {
+  // Two app launches, each allowed a cold start.
+  test.setTimeout(300_000)
+  const client = await pairWithNova(electronApp, orcaPage, testInfo)
+  try {
+    const { page } = client
     await openBoard(page)
     const paired = page.getByRole('button', { name: 'Collect the quotes', exact: true })
     await expect(paired).toBeVisible(SLOW)
@@ -190,6 +215,37 @@ test("names a paired computer's bots once it goes offline and keeps this compute
       page.getByRole('button', { name: 'Draft the release notes', exact: true })
     ).toBeVisible()
   } finally {
+    await client.dispose()
+  }
+})
+
+test("says a connected computer's items could not be read, keeps the rest, and recovers on Retry", async ({
+  electronApp,
+  orcaPage
+}, testInfo) => {
+  // Two app launches, each allowed a cold start.
+  test.setTimeout(300_000)
+  const client = await pairWithNova(electronApp, orcaPage, testInfo)
+  const hostFile = new SyncDatabase(await itemsFile(electronApp))
+  try {
+    const { page } = client
+    hostFile.exec('ALTER TABLE items RENAME TO items_unreadable')
+    await openBoard(page)
+    const failed = page.getByRole('main').getByRole('alert')
+    const paired = page.getByRole('button', { name: 'Collect the quotes', exact: true })
+    await expect(failed).toContainText("Couldn't read items.", SLOW)
+    await expect(
+      page.getByRole('button', { name: 'Draft the release notes', exact: true })
+    ).toBeVisible()
+    await expect(paired).toHaveCount(0)
+    await expect(page.getByText(/^Not shown while their computer is offline/)).toHaveCount(0)
+
+    hostFile.exec('ALTER TABLE items_unreadable RENAME TO items')
+    await failed.getByRole('button', { name: 'Retry' }).click()
+    await expect(paired).toBeVisible(SLOW)
+    await expect(failed).toHaveCount(0)
+  } finally {
+    hostFile.close()
     await client.dispose()
   }
 })
