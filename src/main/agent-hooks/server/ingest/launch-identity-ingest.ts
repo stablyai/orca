@@ -5,6 +5,7 @@ import { pickParsedAgentStatusPayload } from '#shared/agent-status/contracts/age
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentExits } from '../exits/agent-exits'
+import type { PaneAgentIdentity } from '../panes/pane-agent-identity'
 import type { PaneAgents } from '../panes/pane-agents'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { StatusPersistence } from '../persistence/status-persistence'
@@ -59,68 +60,15 @@ export class LaunchIdentityIngest {
     if (
       previous &&
       !previous.agentPresence?.ended &&
-      (sameConversation ||
-        (previous.providerSessionOnly !== true &&
-          'receivedAt' in previous &&
-          typeof previous.receivedAt === 'number' &&
-          previous.receivedAt >= event.launchedAt))
+      (sameConversation || reportedSinceLaunch(previous, event))
     ) {
       if (sameConversation && isServerRow(previous)) {
-        const relaunched = previous.restoredUnconfirmed && previous.receivedAt < event.launchedAt
-        // A late hook from the replaced process can be newer than the launch.
-        const moved =
-          event.launchedAt > 0 &&
-          event.agentType === 'codex' &&
-          event.providerSession.transcriptPath !== undefined &&
-          event.providerSession.transcriptPath !== previous.providerSession?.transcriptPath
-        if (moved || relaunched) {
-          const row = {
-            ...previous,
-            ...(relaunched && { relaunched: true as const }),
-            ...(moved && { providerSession: event.providerSession })
-          }
-          if (this.parts.rows.write(row) && moved) {
-            this.parts.commits.commit(previous, row)
-            this.parts.persistence.schedule()
-            this.parts.publisher.republishAsReplay(row)
-          }
-        }
+        this.updateRelaunchedRow(previous, event)
       }
       return
     }
-    if (
-      savedIdentity &&
-      !savedIdentity.ended &&
-      savedIdentity.status.agentType === event.agentType &&
-      sameAgentStatusTerminalOwner(savedIdentity.status, {
-        ...event,
-        worktreeId,
-        connectionId: null
-      }) &&
-      agentProviderSessionsEqual(
-        event.agentType,
-        savedIdentity.status.providerSession,
-        event.providerSession
-      )
-    ) {
-      const status = savedIdentity.status
-      const recovered: EnrichedAgentHookEventPayload = {
-        paneKey,
-        tabId: parsedPaneKey.tabId,
-        worktreeId: status.worktreeId,
-        connectionId: status.connectionId,
-        providerSession: event.providerSession,
-        receivedAt: status.receivedAt,
-        stateStartedAt: status.stateStartedAt,
-        evidenceObservedAt: Date.now(),
-        payload: pickParsedAgentStatusPayload(status)
-      }
-      recovered.observation = this.parts.rowTiming.stamp(recovered, 'launch', Date.now())
-      if (this.parts.rows.write(recovered)) {
-        this.parts.commits.commit(undefined, recovered)
-        this.parts.persistence.schedule()
-        this.parts.publisher.republishAsReplay(recovered)
-      }
+    if (savedIdentity && resumesSavedTurn(savedIdentity, event, worktreeId)) {
+      this.restoreSavedTurn(paneKey, parsedPaneKey.tabId, savedIdentity.status, event)
       return
     }
     const identity: AgentHookEventPayload &
@@ -137,4 +85,85 @@ export class LaunchIdentityIngest {
     }
     this.parts.applier.apply(identity, { origin: 'launch' })
   }
+  private updateRelaunchedRow(
+    previous: EnrichedAgentHookEventPayload,
+    event: LaunchResumeIdentityEvent
+  ): void {
+    const relaunched = previous.restoredUnconfirmed && previous.receivedAt < event.launchedAt
+    // A late hook from the replaced process can be newer than the launch.
+    const moved =
+      event.launchedAt > 0 &&
+      event.agentType === 'codex' &&
+      event.providerSession.transcriptPath !== undefined &&
+      event.providerSession.transcriptPath !== previous.providerSession?.transcriptPath
+    if (!moved && !relaunched) {
+      return
+    }
+    const row = {
+      ...previous,
+      ...(relaunched && { relaunched: true as const }),
+      ...(moved && { providerSession: event.providerSession })
+    }
+    if (this.parts.rows.write(row) && moved) {
+      this.announce(previous, row)
+    }
+  }
+
+  private restoreSavedTurn(
+    paneKey: string,
+    tabId: string,
+    status: PaneAgentIdentity['status'],
+    event: LaunchResumeIdentityEvent
+  ): void {
+    const recovered: EnrichedAgentHookEventPayload = {
+      paneKey,
+      tabId,
+      worktreeId: status.worktreeId,
+      connectionId: status.connectionId,
+      providerSession: event.providerSession,
+      receivedAt: status.receivedAt,
+      stateStartedAt: status.stateStartedAt,
+      evidenceObservedAt: Date.now(),
+      payload: pickParsedAgentStatusPayload(status)
+    }
+    recovered.observation = this.parts.rowTiming.stamp(recovered, 'launch', Date.now())
+    if (this.parts.rows.write(recovered)) {
+      this.announce(undefined, recovered)
+    }
+  }
+
+  private announce(
+    previous: EnrichedAgentHookEventPayload | undefined,
+    row: EnrichedAgentHookEventPayload
+  ): void {
+    this.parts.commits.commit(previous, row)
+    this.parts.persistence.schedule()
+    this.parts.publisher.republishAsReplay(row)
+  }
+}
+
+/** The pane's own agent already spoke; a launch only names what it was meant to resume. */
+function reportedSinceLaunch(
+  previous: AgentHookEventPayload,
+  event: LaunchResumeIdentityEvent
+): boolean {
+  return (
+    previous.providerSessionOnly !== true &&
+    'receivedAt' in previous &&
+    typeof previous.receivedAt === 'number' &&
+    previous.receivedAt >= event.launchedAt
+  )
+}
+
+function resumesSavedTurn(
+  saved: PaneAgentIdentity,
+  event: LaunchResumeIdentityEvent,
+  worktreeId: string | undefined
+): boolean {
+  return (
+    !saved.ended &&
+    saved.status.agentType === event.agentType &&
+    sameAgentStatusTerminalOwner(saved.status, { ...event, worktreeId, connectionId: null }) &&
+    agentProviderSessionsEqual(event.agentType, saved.status.providerSession, event.providerSession)
+  )
 }
