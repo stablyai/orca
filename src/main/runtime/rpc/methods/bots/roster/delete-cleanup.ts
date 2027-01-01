@@ -36,6 +36,7 @@ import {
   agentsKeepingCopies,
   botChatStartsEnded,
   deleteBotChats,
+  deleteOwedCopies,
   readBotChats
 } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
 import { stopWorkerAndHelpers } from '../../orchestration/worker/worker-stop'
@@ -308,16 +309,17 @@ async function finishBotDeletion(
   // A room closes the member's chat as it leaves, so while that chat is still there.
   await leaveBotGroups({ host: { service: runtime } }, bot.id)
   const { host, chats } = await readChats()
-  const copiesLeft = await deleteBotChats(runtime, {
+  await deleteBotChats(runtime, bot, {
     host,
     chats: chats.filter(({ root }) => confirmedChats.includes(root))
   })
   if ((await readChats()).chats.length > 0) {
     await keepBot(runtime, bot)
-    return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id), copiesLeft }
+    return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }
   }
   const deleted = await deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
-  return { ...deleted, copiesLeft }
+  void deleteOwedCopies(runtime)
+  return deleted
 }
 
 /** A delete that a quit or a failure cut. Still preparing, with its folder there: nothing was deleted, and
@@ -345,4 +347,5 @@ export async function resumeBotDeletions(runtime: OrcaRuntimeService): Promise<v
       (error: unknown) => console.warn('[bots] could not finish a cut delete', error)
     )
   }
+  void deleteOwedCopies(runtime)
 }

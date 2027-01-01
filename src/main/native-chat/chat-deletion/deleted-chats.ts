@@ -9,7 +9,11 @@ export type DeletedChat = {
   chatId: string
   sessionIds: string[]
   conversations: DeletedChatConversation[]
+  /** A deleted bot's chat whose copies in the agents' own folders still have to go. */
+  copiesOwed?: { botId: string; bot: string; tries: number }
 }
+
+type OwingChat = DeletedChat & Required<Pick<DeletedChat, 'copiesOwed'>>
 
 const conversationKey = (conversation: DeletedChatConversation): string =>
   `${conversation.provider}\0${conversation.providerSessionId}`
@@ -18,17 +22,22 @@ const conversationKey = (conversation: DeletedChatConversation): string =>
 export class DeletedChats {
   private readonly sessions = new Set<string>()
   private readonly conversations = new Set<string>()
+  private readonly owing = new Map<string, OwingChat>()
 
   constructor(chats: readonly DeletedChat[] = []) {
     chats.forEach(this.add)
   }
 
   add = (chat: DeletedChat): void => {
+    const { chatId, copiesOwed } = chat
+    void (copiesOwed ? this.owing.set(chatId, { ...chat, copiesOwed }) : this.owing.delete(chatId))
     chat.sessionIds.forEach((id) => this.sessions.add(id))
     chat.conversations.forEach((conversation) =>
       this.conversations.add(conversationKey(conversation))
     )
   }
+
+  owingCopies = (): OwingChat[] => [...this.owing.values()]
 
   sessionIds = (): string[] => [...this.sessions]
 

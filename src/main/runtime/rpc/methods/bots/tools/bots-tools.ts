@@ -131,7 +131,7 @@ export async function scrubBotToolSecrets(rt: OrcaRuntimeService, bot: Bot, agen
   }
 }
 
-/** Signs a bot's tools out before the bot is deleted; a CLI that can't run doesn't stop the delete.
+/** Forgets a deleted bot's sign-ins, then signs its tools out; a CLI that can't run doesn't stop the delete.
  *  `servers`: read before its folder went, which the CLI then can't run in. */
 export async function forgetDeletedBotTools(
   runtime: OrcaRuntimeService,
@@ -141,14 +141,15 @@ export async function forgetDeletedBotTools(
   const warn = (message: string) => (error: unknown) => console.warn(message, error)
   forgetBotToolSignIns(bot.id)
   forgetBotToolsEpoch(botHomeFolder(bot))
-  await botToolsHome(runtime, bot)
-    .then((home) => forgetBotTools(servers ? { ...home, folder: botsRootFolder() } : home, servers))
-    .catch(warn("[bots] signing out a deleted bot's tools failed:"))
   // Whether or not its CLI could run, the bot's token and saved values go with it.
   await botToolRelay
     .revoke(bot.id)
     .catch(warn("[bots] a deleted bot's kept tool grant could not be removed:"))
   revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
+  // Not waited for: a tool's server that doesn't answer takes a minute.
+  void botToolsHome(runtime, bot)
+    .then((home) => forgetBotTools(servers ? { ...home, folder: botsRootFolder() } : home, servers))
+    .catch(warn("[bots] signing out a deleted bot's tools failed:"))
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */

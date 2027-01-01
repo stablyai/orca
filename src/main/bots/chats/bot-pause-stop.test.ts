@@ -16,6 +16,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_LOCATION,
+  hostTestAttachParams,
   HOST_TEST_NOW,
   HOST_TEST_THREAD as THREAD,
   hostTestMessage,
@@ -165,6 +166,41 @@ it('ends the agent of a bot with a running worker before Windows gets its folder
   expect(await rig.queuePause()).toBeNull()
   await rig.workingSend({ fence: rig.store.getRecord(CHAT)!.lease.runtimeFence })
   expect(agentRuns()).toBe(true)
+})
+
+it('ends the agents of one folder, also of a chat just being attached there, and waits for no other chat', async () => {
+  const { rig } = await pausableChat()
+  const { sessions } = rig.host.collaboratorsForTests()
+  const attach = (sessionId: string, workspaceId: string, nativeId: string) => {
+    const params = hostTestAttachParams(null, {
+      location: { ...HOST_TEST_LOCATION, workspaceId, workspaceKind: 'folder' as const },
+      providerHandle: { kind: 'codex', threadId: nativeId },
+      envelope: {
+        sessionId,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
+      }
+    })
+    return rig.host.attach(QUEUED_RIG_CALLER, params)
+  }
+  const [elsewhere, here] = ['a3', 'a4'].map((end) => `00000000-0000-4000-8000-0000000000${end}`)
+  await attach(elsewhere, folderWorkspaceKey('other-home'), 'thread-elsewhere')
+  const busy = Promise.withResolvers<void>()
+  void rig.host.serialize(elsewhere, () => busy.promise)
+  try {
+    const attached = attach(here, folderWorkspaceKey('pip-home'), 'thread-here')
+    // Waiting for the busy chat would never end.
+    await rig.host.endAgentsIn(folderWorkspaceKey('pip-home'))
+    expect(await attached).toMatchObject({ ok: true })
+    expect([CHAT, here, elsewhere].map((id) => !!sessions.get(id)?.child)).toEqual([
+      false,
+      false,
+      true
+    ])
+  } finally {
+    busy.resolve()
+  }
 })
 
 it('never ends a message sent right after Resume, however late the Stop is', async () => {

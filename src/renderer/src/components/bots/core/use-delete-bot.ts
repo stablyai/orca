@@ -30,6 +30,12 @@ const surelyKept = (error: unknown): boolean =>
   (error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL ||
     ![undefined, 'deleteUnfinished'].includes(botFailureOf(error)?.code))
 
+/** Some chats of a deleted bot may still be in these agents. */
+export const showCopiesLeft = (bot: string, agents: readonly string[]) =>
+  toast.info(`${bot}: ${copiesLeftText(translate, agents, botAgentNames)}`, {
+    id: `copies-left:${bot}`
+  })
+
 /** Deletes one bot as confirmed, and cleans up its home folder workspace. `unclear`: it may be gone. */
 export async function deleteConfirmedBot({
   bot,
@@ -39,7 +45,7 @@ export async function deleteConfirmedBot({
   const remove = async () => {
     answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
     if (answer.copiesLeft?.length) {
-      toast.info(`${bot.name}: ${copiesLeftText(translate, answer.copiesLeft, botAgentNames)}`)
+      showCopiesLeft(bot.name, answer.copiesLeft)
     }
     return !answer.changed
   }
