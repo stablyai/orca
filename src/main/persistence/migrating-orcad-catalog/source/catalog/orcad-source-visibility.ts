@@ -29,12 +29,15 @@ export type CatalogStore = Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups
 
 type MovedBots = { parts?: { bots?: Pick<Store['parts']['bots'], 'getBotDepartures'> } }
 
-/** The home of a bot that another computer has now stays on disk, but is listed nowhere. */
-function withoutMovedBotHomes(store: MovedBots, folders: FolderWorkspace[]): FolderWorkspace[] {
+/** The home of a bot that another computer has now reads as archived: lists leave it out, and a chat still
+ *  open in it can go along to the new computer. */
+function movedBotHomesArchived(store: MovedBots, folders: FolderWorkspace[]): FolderWorkspace[] {
   const moved = new Set(
     store.parts?.bots?.getBotDepartures().map(([, { bot }]) => bot?.folderWorkspaceId)
   )
-  return moved.size === 0 ? folders : folders.filter(({ id }) => !moved.has(id))
+  return moved.size === 0
+    ? folders
+    : folders.map((folder) => (moved.has(folder.id) ? { ...folder, isArchived: true } : folder))
 }
 
 /** Delay journal reads until a host is fenced; scan the journal directory once across all fenced targets. */
@@ -146,7 +149,7 @@ export function visibleFolderWorkspaces(
   getUserDataPath = appUserDataPath
 ): FolderWorkspace[] {
   const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  const folderWorkspaces = withoutMovedBotHomes(
+  const folderWorkspaces = movedBotHomesArchived(
     store,
     withoutWslMovedFolderWorkspaces(store.getFolderWorkspaces())
   )
@@ -172,8 +175,9 @@ export function visibleFolderWorkspace(
   folderWorkspaceId: string,
   getUserDataPath = appUserDataPath
 ): FolderWorkspace | null {
-  const row = store.getFolderWorkspace(folderWorkspaceId)
-  if (!row || withoutMovedBotHomes(store, withoutWslMovedFolderWorkspaces([row])).length === 0) {
+  const saved = store.getFolderWorkspace(folderWorkspaceId)
+  const [row] = saved ? movedBotHomesArchived(store, withoutWslMovedFolderWorkspaces([saved])) : []
+  if (!row) {
     return null
   }
   const fenced = store.getSshTargets().filter((target) => target.orcadFence)
