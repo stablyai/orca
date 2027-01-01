@@ -3,10 +3,7 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { withCodexBotToolsAndSkills } from './codex-bot-tools-fit'
 import { parseCodexInitializeVersion } from './codex-cli-freshness-probes'
-import type {
-  CodexSession,
-  CodexStructuredLaunch
-} from '../session-lifecycle/codex-structured-session-state'
+import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 
 const CODEX_ASYNC_COMPACTION_MIN_VERSION = '0.163.0'
 const CODEX_CONFIG_READ_BUDGET_MS = 2_000
@@ -133,28 +130,4 @@ export async function prepareCodexThreadLaunch(
       ? { backgroundCompactionApplied: Boolean(launch.threadConfig?.['features.async_compaction']) }
       : {})
   }
-}
-
-export async function codexSessionLaunchOutgrown(
-  session: CodexSession | undefined,
-  outdated: boolean,
-  owes: () => Promise<boolean>,
-  backgroundCompaction?: () => boolean
-): Promise<'pending' | boolean | undefined> {
-  if (!session || session.ended) {
-    return undefined
-  }
-  const relay = await session.connection.relay?.launchOutgrown?.(outdated, owes)
-  if (relay !== undefined) {
-    return relay
-  }
-  if (
-    !session.readOnly &&
-    session.backgroundCompactionApplied !== undefined &&
-    backgroundCompaction !== undefined &&
-    session.backgroundCompactionApplied !== backgroundCompaction()
-  ) {
-    return !(await owes())
-  }
-  return undefined
 }

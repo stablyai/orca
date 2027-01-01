@@ -77,6 +77,7 @@ export function ChatBehaviorSetting({
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
     entries.backgroundCompaction,
+    entries.followCodexProvider,
     entries.claudeArtifactTool,
     entries.sendShortcut,
     entries.escapeToStop,
@@ -212,6 +213,21 @@ export function ChatBehaviorSetting({
             'components.settings.nativeChat.backgroundCompactionToggleLabel',
             'Toggle background compaction'
           )}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.followCodexProvider}
+        id={entries.followCodexProvider.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatFollowCodexProvider"
+          label={entries.followCodexProvider.title}
+          description={entries.followCodexProvider.description}
+          ariaLabel={entries.followCodexProvider.title}
         />
       </SearchableSetting>
       <SearchableSetting

@@ -1,3 +1,4 @@
+import type { CodexProviderTracking } from '../launch/codex-provider-refresh'
 import type { CodexProviderInvocationDeps } from './codex-provider-session-rename'
 import type { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
@@ -156,6 +157,8 @@ export type CodexStructuredSessionAdapterDeps = {
   promptSuggestions?: () => boolean
   /** The host's Background compaction setting; changes retire an idle thread before the next turn. */
   backgroundCompaction?: () => boolean
+  /** Only a paired desktop user can opt the host in to forwarding existing history. */
+  followProviderChanges?: () => boolean
 }
 
 export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'> & {
@@ -169,6 +172,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   launchedCli?: CodexLaunchedCli
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
   backgroundCompactionApplied?: boolean
+  providerSnapshot?: CodexProviderTracking
   connection: CodexAppServerConnection
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */

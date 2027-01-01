@@ -56,6 +56,20 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ])
   },
   ...getChatBehaviorCompactionEntries(),
+  followCodexProvider: {
+    targetSectionId: 'chat-follow-codex-provider',
+    title: translate(
+      'components.settings.nativeChat.followCodexProviderTitle',
+      'Follow Codex provider changes'
+    ),
+    description: translate(
+      'components.settings.nativeChat.followCodexProviderCopy',
+      'Reconnect idle Codex chats on their next message when the same custom provider ID gets a new API URL or file-based key. The new endpoint may receive chat history.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.followCodexProviderSearch', 'CC Switch']
+    ])
+  },
   claudeArtifactTool: {
     targetSectionId: 'chat-claude-artifact-tool',
     title: translate('components.settings.nativeChat.claudeArtifactToolTitle', 'Claude Artifacts'),

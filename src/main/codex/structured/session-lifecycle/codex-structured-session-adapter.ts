@@ -43,7 +43,7 @@ import * as codexRewind from '../threads/codex-structured-rewind'
 import { codexQueueBoundaryState } from '../turns/codex-goal-turn'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
-import { codexSessionLaunchOutgrown } from '../launch/codex-background-compaction'
+import { codexSessionLaunchOutgrown } from '../launch/codex-session-launch-outgrown'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
@@ -205,7 +205,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       this.sessions.get(id),
       outdated,
       owes,
-      this.deps.backgroundCompaction
+      this.deps.backgroundCompaction,
+      this.deps.followProviderChanges
     )
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 

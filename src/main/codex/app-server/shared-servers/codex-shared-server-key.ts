@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
+import { parse as parseToml } from 'smol-toml'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
@@ -18,6 +19,7 @@ import {
 } from '../../../codex-cli/codex-read-only-app-server-args'
 import { readCodexAuthIdentity } from '../../../codex-accounts/credentials/codex-auth-identity'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexApiKeyDigest } from '../../structured/launch/codex-provider-refresh'
 import { readCodexHomeFile } from '../../structured/launch/codex-configured-launch-defaults'
 import type { CodexSharedServerPool } from './codex-shared-server-pool'
 import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
@@ -152,19 +154,70 @@ async function launchGeneration(
   return codexVersion === null ? [randomUUID()] : [codexVersion, ...mtimes]
 }
 
-/** Codex keeps its login in memory, so a home signed in to another account needs a new server.
- *  Only ids that survive a token refresh or plan change; no readable login adds nothing. */
-async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
-  const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
-  const contents = await readCodexHomeFile(home || getSystemCodexHomePath(), 'auth.json').catch(
-    () => ''
+function canUnloadImmediately(args: readonly string[], version: string | null): boolean {
+  return (
+    version !== null &&
+    compareAppVersions(version, '0.154.0') >= 0 &&
+    args.at(-1) === 'app-server' &&
+    !configValues(args).some(
+      (value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY
+    )
   )
-  const login = readCodexAuthIdentity(contents)
-  return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
 }
 
-/** Chats share a server only when the binary, flags, account home, base env and skill roots match,
- *  plus the login if Codex unloads a released thread at once: else the old server keeps its lock. */
+function launchHome(launch: CodexAppServerLaunch): string {
+  const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
+  return home || getSystemCodexHomePath()
+}
+
+/** A sibling lease can keep an unsubscribed writer locked for 30 minutes. Start each
+ *  rotatable chat on its own process from the outset if release cannot unload the thread. */
+export async function codexNeedsOwnProviderServer(
+  launch: CodexAppServerLaunch & { codexVersion?: string; resumeThreadId?: string | null }
+): Promise<boolean> {
+  if (canUnloadImmediately(launch.args, parseCodexCliVersion(launch.codexVersion ?? null))) {
+    return false
+  }
+  const home = launchHome(launch)
+  try {
+    // Codex can open a thread before the file key exists. A saved thread may also
+    // use a configured provider other than today's default.
+    const [config, auth] = await Promise.all([
+      readCodexHomeFile(home, 'config.toml'),
+      readCodexHomeFile(home, 'auth.json')
+    ])
+    const { model_provider, model_providers } = parseToml(config)
+    return (
+      (model_provider !== undefined && model_provider !== 'openai') ||
+      (!!launch.resumeThreadId &&
+        Object.keys(model_providers ?? {}).some((id) => id !== 'openai')) ||
+      codexApiKeyDigest(auth) !== null
+    )
+  } catch {
+    // Either file might be in the middle of a switch.
+    return true
+  }
+}
+
+/** Separate cached file keys and subscription identities, but ignore routine token refreshes. */
+async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
+  try {
+    const contents = await readCodexHomeFile(launchHome(launch), 'auth.json')
+    const key = codexApiKeyDigest(contents)
+    const login = readCodexAuthIdentity(contents)
+    return [
+      login?.providerAccountId,
+      login?.workspaceAccountId,
+      login?.email,
+      ...(key ? [key] : [])
+    ]
+  } catch {
+    // Never match a cached credential when auth is being replaced.
+    return [randomUUID()]
+  }
+}
+
+/** Chats share a server only when binary, flags, account home, credentials, base env and skill roots match. */
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
@@ -173,11 +226,7 @@ export async function codexSharedServerSpec(
 ): Promise<CodexSharedServerSpec> {
   const configs = configValues(launch.args)
   const version = parseCodexCliVersion(codexVersion)
-  const unloadsAtOnce =
-    version !== null &&
-    compareAppVersions(version, '0.154.0') >= 0 &&
-    launch.args.at(-1) === 'app-server' &&
-    !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
+  const unloadsAtOnce = canUnloadImmediately(launch.args, version)
   const [generation, login] = await Promise.all([
     launchGeneration(launch, codexVersion),
     unloadsAtOnce ? launchLogin(launch) : undefined

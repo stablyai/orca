@@ -90,6 +90,7 @@ export function codexConnectionOpener(
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: {
     attempt?: { readonly cancelled: boolean }
+    ownProviderServer?: boolean
     signal?: AbortSignal | undefined
     start?: StructuredLaunchRequest['start']
   } = {},
@@ -145,9 +146,9 @@ export function codexConnectionOpener(
     }
     return undefined
   }
-  const canShare = (): boolean => ineligibleReason() === undefined
+  const canShare = (): boolean => !startup.ownProviderServer && ineligibleReason() === undefined
   const initialIneligible = ineligibleReason()
-  const pooled = wantsShared && initialIneligible === undefined
+  const pooled = wantsShared && !startup.ownProviderServer && initialIneligible === undefined
   if (!pooledRun && !pooled) {
     return own(initialIneligible)
   }

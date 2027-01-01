@@ -40,6 +40,7 @@ afterEach(async () => {
 
 const before = {
   codexTerminalServerIsolation: true,
+  nativeChatFollowCodexProvider: false,
   terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
@@ -51,6 +52,7 @@ const before = {
 }
 const after = {
   codexTerminalServerIsolation: false,
+  nativeChatFollowCodexProvider: true,
   terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
