@@ -1,4 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  botChatIsConfirmedOwn,
+  botOthersWorkScope,
+  type BotOthersWorkScope
+} from '#shared/bots/sharing/bot-others-work'
+import {
+  botSidebarListedChats,
+  withViewerChatTabs
+} from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -221,4 +230,32 @@ it('lists to a team’s Member, and finds, only their own workers, whoever’s c
   ]
   expect(await seen()).toEqual({ own: [yes, yes], others: [yes, yes, yes, yes] })
   expect(await seen({ accountId })).toEqual({ own: [yes, yes], others: [no, no, no, no] })
+})
+
+describe('a teammate’s chats on their own sidebar', () => {
+  it('lists a live tabless reply only after confirming it belongs to the viewer', () => {
+    const chats = [chat('owner-side', { tab: true, live: 'replying' })]
+    const host = buildBotChatTree({
+      chats,
+      placed: placeBotChatDispatches(chats, [], homeOfChat),
+      workers: new Map()
+    })
+    const alice = botChatTreeForViewer(host, viewerAlice, { page: false })
+    const reply = alice.chats.find((entry) => entry.chatId === 'owner-side')!
+    expect(reply.tab).toBeUndefined()
+    expect(reply.live).toBe('replying')
+    const scope = botOthersWorkScope({
+      chatIds: ['owner-side'],
+      paneKeys: [],
+      dispatchIds: [],
+      workspaces: [],
+      automationIds: []
+    })
+    const local = withViewerChatTabs([reply], new Set())
+    const listed = (others: BotOthersWorkScope | null) =>
+      botSidebarListedChats(local, undefined, (entry) => botChatIsConfirmedOwn(entry, others))
+    expect(listed(null)).toEqual([])
+    expect(listed(botOthersWorkScope(undefined))).toEqual(local)
+    expect(listed(scope)).toEqual([])
+  })
 })

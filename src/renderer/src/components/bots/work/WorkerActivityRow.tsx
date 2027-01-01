@@ -50,7 +50,7 @@ type WorkerActivityRowProps = {
   agent?: string
   summary?: string
   /** Nested under its chat in the Chats tree: a lighter title, quieter once finished. */
-  nested?: { settled: boolean }
+  nested?: { settled: boolean; sidebar?: boolean }
   /** Who answers its `ask`: the bot, or the chat that started it. */
   coordinator: string
   workspaceId: string | null
@@ -109,6 +109,7 @@ function Detail({
 export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Element {
   const t = useTranslate()
   const { worker } = props
+  const sidebar = props.nested?.sidebar
   const { stopping, stop } = useWorkerStop(
     props.dispatchId,
     props.target,
@@ -133,8 +134,9 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
         className={cn(
-          'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm',
-          props.onOpen && 'hover:bg-accent has-[[data-state=open]]:bg-accent',
+          'group/worker flex min-w-0 items-start gap-1',
+          sidebar ? 'worktree-sidebar-card-hover ml-1 rounded-lg' : 'w-full rounded-sm',
+          !sidebar && props.onOpen && 'hover:bg-accent has-[[data-state=open]]:bg-accent',
           props.nested && 'relative'
         )}
       >
@@ -204,7 +206,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             className={cn(
               'mr-1 flex items-center opacity-0 transition-opacity group-hover/worker:opacity-100 focus-within:opacity-100',
               // Nested rows are narrow: Stop covers the time on hover rather than taking width from the title.
-              props.nested ? 'absolute top-1.5 right-0 h-4 rounded-sm bg-accent' : 'mt-1.5 h-5'
+              sidebar
+                ? 'absolute top-0 right-0 h-6 rounded-md bg-accent group-focus-within/worker:opacity-100'
+                : props.nested
+                  ? 'absolute top-1.5 right-0 h-4 rounded-sm bg-accent'
+                  : 'mt-1.5 h-5'
             )}
           >
             <Button

@@ -18,6 +18,7 @@ export function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebar
     ...chatView,
     foldable: false,
     open: false,
+    workers: [],
     lines: [],
     paging: null,
     trailing: at > 0 ? { kind: 'time', at } : null

@@ -40,7 +40,7 @@ export function useBotChatAsks(
     // Unfolded, a worker's workspace row says it waits; one in the bot's own home has no such row.
     const home = folderWorkspaceKey(bot.folderWorkspaceId)
     const workers = counts
-      ? counts.waiting - waits.filter(isTheirs).length
+      ? counts.waiting
       : waits.filter((worker) => (worker.worktreeId ?? home) === home && !isTheirs(worker)).length
     const asks = chat.live === 'needs-you' && !others.hasChat(chat.chatId)
     waiting = Number(asks) + Math.max(0, workers)
