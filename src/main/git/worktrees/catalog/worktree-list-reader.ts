@@ -310,6 +310,7 @@ export async function readTranslatedWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
+  const startedAt = performance.now()
   const recorded =
     options.keepDistrosStopped && process.platform === 'win32'
       ? await listWorktreesFromRecordsWhileDistroStopped(repoPath, options)
@@ -318,7 +319,8 @@ export async function readTranslatedWorktreeGraph(
     return withCheckoutIds(
       repoPath,
       await normalizeMainWorktreePath(repoPath, recorded, options),
-      options
+      options,
+      startedAt
     )
   }
   const listed = await readWorktreeList(repoPath, options)
@@ -327,5 +329,5 @@ export async function readTranslatedWorktreeGraph(
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })
-  return withCheckoutIds(repoPath, translated, options)
+  return withCheckoutIds(repoPath, translated, options, startedAt)
 }

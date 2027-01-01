@@ -46,7 +46,10 @@ it('lists a Windows project from its records instead of asking Git to look into 
     }
   ]
   fromRecords.mockResolvedValue(rows)
-  expect(await listRegisteredWorktreeCatalog('C:\\repo')).toEqual(rows)
+  expect(await listRegisteredWorktreeCatalog('C:\\repo')).toEqual([
+    rows[0],
+    { ...rows[1], checkoutId: expect.any(String) }
+  ])
   expect(gitCommands).not.toContain('worktree')
 })
 

@@ -61,7 +61,7 @@ export type GitWorktreeInfo = {
   prunableReason?: string
   /** Read from Git's records without touching its folder: this WSL distro (true: one Orca can't name) is not known to run. */
   uncheckedInWslDistro?: string | true
-  /** Changes when a linked worktree is re-added at its path; absent when unread or from an older host. */
+  /** Opaque mark from the host for a linked worktree; absent when from an older host. */
   checkoutId?: string
   /** Git lists the main checkout first; linked worktrees set false. */
   isMainWorktree: boolean

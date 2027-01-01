@@ -1,23 +1,31 @@
 import { execFileSync } from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
-import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readCheckoutId } from '../../git/worktrees/catalog/checkout-id'
+import { _waitForCheckoutIdLearningForTests } from '../../git/worktrees/catalog/checkout-id'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { assertNestedWorktreeRemovalApproval } from './nested-worktree-removal-plan'
 import { assertShownCheckout } from './shown-checkout'
 
-const disk = vi.hoisted((): { hangs: string; held: (() => void)[] } => ({ hangs: '', held: [] }))
+const fsCounts = vi.hoisted(() => ({ reads: 0 }))
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof FsPromises>()
   return {
     ...real,
-    stat: (...args: Parameters<typeof real.stat>) =>
-      disk.hangs && String(args[0]).endsWith(disk.hangs)
-        ? new Promise<void>((answer) => disk.held.push(answer)).then(() => real.stat(...args))
-        : real.stat(...args)
+    readFile: (...args: Parameters<typeof real.readFile>) => {
+      fsCounts.reads += 1
+      return real.readFile(...args)
+    },
+    stat: (...args: Parameters<typeof real.stat>) => {
+      fsCounts.reads += 1
+      return real.stat(...args)
+    },
+    readdir: (...args: Parameters<typeof real.readdir>) => {
+      fsCounts.reads += 1
+      return real.readdir(...args)
+    }
   }
 })
 
@@ -48,32 +56,40 @@ beforeEach(() => {
   git(repo, 'commit', '-q', '--allow-empty', '-m', 'start')
   git(repo, 'worktree', 'add', '-q', '-b', 'one', worktree)
 })
-afterEach(() => {
-  disk.hangs = ''
+afterEach(async () => {
+  await _waitForCheckoutIdLearningForTests(repo)
   rmSync(root, { recursive: true, force: true })
 })
 
-it('keeps the shown worktree deletable through work, a rebuilt .git, a move and a repair', async () => {
+it('keeps the shown worktree deletable through work, a rebuilt .git, a repair and a move', async () => {
   const shown = (await listed()).checkoutId
-  expect(shown).toMatch(/^wt@\d+$/)
+  expect(shown).toBeTruthy()
+  await _waitForCheckoutIdLearningForTests(repo)
   writeFileSync(join(worktree, 'note'), 'x')
   git(worktree, 'add', '-A')
   git(worktree, 'commit', '-q', '-m', 'work')
   git(worktree, 'checkout', '-q', '-b', 'two')
   rmSync(join(worktree, '.git'))
   git(repo, 'worktree', 'repair')
+  await expect(check(shown, worktree)).resolves.toBeUndefined()
   const moved = join(root, 'moved')
   git(repo, 'worktree', 'move', worktree, moved)
-  await expect(check(shown, moved)).resolves.toBeUndefined()
+  const movedShown = (await listed(moved)).checkoutId
+  await _waitForCheckoutIdLearningForTests(repo)
+  await expect(check(movedShown, moved)).resolves.toBeUndefined()
 })
 
 it('refuses a worktree re-added at the same path and branch, then accepts it once shown', async () => {
   const shown = (await listed()).checkoutId
+  await _waitForCheckoutIdLearningForTests(repo)
   readd()
   const refresh = vi.fn()
   await expect(check(shown, worktree, refresh)).rejects.toThrow('Orca left it in place')
   expect(refresh).toHaveBeenCalledOnce()
-  await expect(check((await listed()).checkoutId)).resolves.toBeUndefined()
+  await _waitForCheckoutIdLearningForTests(repo)
+  const renewed = (await listed()).checkoutId
+  expect(renewed).not.toBe(shown)
+  await expect(check(renewed)).resolves.toBeUndefined()
 })
 
 it('checks nothing when the list had no id or an older client sends none', async () => {
@@ -83,44 +99,47 @@ it('checks nothing when the list had no id or an older client sends none', async
 
 it('refuses a reviewed nested plan whose worktree was re-added at the same commit', async () => {
   const plan = [await listed()]
+  await _waitForCheckoutIdLearningForTests(repo)
   expect(() => assertNestedWorktreeRemovalApproval(plan, plan)).not.toThrow()
-  readd()
+  git(repo, 'worktree', 'remove', '--force', worktree)
+  await listWorktreesStrict(repo)
+  git(repo, 'worktree', 'add', '-q', worktree, 'one')
   const now = [await listed()]
   expect(() => assertNestedWorktreeRemovalApproval(now, plan)).toThrow('Review the worktrees again')
 })
 
-it('refuses when a doubled record of the path appears after the list was shown', async () => {
+it('keeps an existing worktree moved into the freed path', async () => {
+  const other = join(root, 'other')
+  git(repo, 'worktree', 'add', '-q', '-b', 'other', other)
   const shown = (await listed()).checkoutId
-  const records = join(repo, '.git', 'worktrees')
-  cpSync(join(records, 'wt'), join(records, 'copy'), { recursive: true })
-  await expect(check(shown)).rejects.toThrow('Orca left it in place')
-})
-
-it('holds one file worker while an id read hangs, and lists the ids again once it answers', async () => {
-  disk.hangs = 'commondir'
-  expect(await listed()).not.toHaveProperty('checkoutId')
-  expect(await listed()).not.toHaveProperty('checkoutId')
-  expect(disk.held).toHaveLength(1)
-  disk.hangs = ''
-  disk.held[0]!()
-  await expect.poll(async () => (await listed()).checkoutId).toMatch(/^wt@\d+$/)
-})
-
-it('lets no later read queue behind a hanging one whose own caller was cancelled', async () => {
-  disk.held = []
-  disk.hangs = 'commondir'
-  const cancel = new AbortController()
-  const cancelled = listWorktreesStrict(repo, { signal: cancel.signal })
-  await expect.poll(() => disk.held.length).toBe(1)
-  cancel.abort()
-  await cancelled
+  await _waitForCheckoutIdLearningForTests(repo)
+  await expect(check('previous-process:1')).resolves.toBeUndefined()
+  git(repo, 'worktree', 'remove', '--force', worktree)
+  git(repo, 'worktree', 'move', other, worktree)
+  const refresh = vi.fn()
+  await expect(check(shown, worktree, refresh)).rejects.toThrow('Orca left it in place')
+  expect(refresh).toHaveBeenCalledOnce()
+  await _waitForCheckoutIdLearningForTests(repo)
+  await expect(check((await listed()).checkoutId)).resolves.toBeUndefined()
+  git(repo, 'worktree', 'move', worktree, other)
+  await listWorktreesStrict(repo)
+  git(repo, 'worktree', 'move', other, worktree)
   await listed()
-  const later = await Promise.race([
-    readCheckoutId(repo, worktree).then(() => 'answered'),
-    new Promise((resolve) => setImmediate(resolve, 'queued'))
-  ])
-  expect(later).toBe('answered')
-  disk.hangs = ''
-  disk.held[0]!()
-  await expect.poll(async () => (await listed()).checkoutId).toMatch(/^wt@\d+$/)
+  await _waitForCheckoutIdLearningForTests(repo)
+  await expect(check('previous-process:1')).rejects.toThrow('Orca left it in place')
+})
+
+it('makes no file read per worktree while listing', async () => {
+  for (let i = 0; i < 6; i += 1) {
+    git(repo, 'worktree', 'add', '-q', '-b', `wt-${i}`, join(root, `wt-${i}`))
+  }
+  const first = await listWorktreesStrict(repo)
+  await _waitForCheckoutIdLearningForTests(repo)
+  fsCounts.reads = 0
+  const second = await listWorktreesStrict(repo)
+  await _waitForCheckoutIdLearningForTests(repo)
+  expect(fsCounts.reads).toBe(0)
+  expect(second.filter((row) => !row.isMainWorktree).map((row) => row.checkoutId)).toEqual(
+    first.filter((row) => !row.isMainWorktree).map((row) => row.checkoutId)
+  )
 })

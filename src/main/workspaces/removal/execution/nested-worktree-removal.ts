@@ -17,6 +17,8 @@ import {
 import { assertNoOtherProjectInsideWorktree } from '../other-project-inside-worktree'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { assertLocalWorktreeRemovalServed } from '../local-worktree-removal-admission'
+import { assertShownCheckout } from '../shown-checkout'
+import { notifyWorktreesChanged } from '../../catalog/worktree-change-notifications'
 
 export async function previewNestedWorktreeRemoval(
   context: WorktreeRemovalContext,
@@ -60,6 +62,16 @@ export async function removeApprovedNestedWorktrees(args: {
     hostId
   )
   const reviewed = withReviewedCheckoutIds(plan, removalArgs.approvedNestedWorktrees)
+  const refreshList = () => notifyWorktreesChanged(context.mainWindow, repo.id)
+  for (const entry of reviewed) {
+    await assertShownCheckout(
+      repo.path,
+      entry.path,
+      entry.checkoutId,
+      getWorktreeRemovalGitOptions(context.store, repo, entry.path),
+      refreshList
+    )
+  }
   return removeNestedWorktreePlanChildren(repo.id, reviewed, (worktreeId, child) =>
     remove({
       ...removalArgs,

@@ -44,7 +44,8 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     getOrchestrationDb: () => this.deps.orchestration.getExistingOrchestrationDb(),
     resolveRemovalTarget: (...args) => this.deps.workspaces().resolveWorktreeRemovalTarget(...args),
     removeManagedWorktree: (selector, options) =>
-      this.deps.workspaces().removeManagedWorktree(selector, options)
+      this.deps.workspaces().removeManagedWorktree(selector, options),
+    notifyWorktrees: (repoId) => this.deps.events.notifyWorktreesChanged(repoId)
   })
 
   readonly interruptedRemovals = new InterruptedWorktreeRemovals({

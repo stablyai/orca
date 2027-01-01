@@ -75,16 +75,14 @@ export function assertNestedWorktreeRemovalApproval(
   }
 }
 
-/** The ids the person reviewed: a fresh listing may lack one that a later check can still read. */
+/** The marks the person reviewed; an older client or CLI that sent none stays unchecked. */
 export function withReviewedCheckoutIds(
   plan: readonly GitWorktreeInfo[],
   approved: readonly NestedWorktreeRemovalApproval[]
 ): GitWorktreeInfo[] {
   return plan.map((target) => ({
     ...target,
-    checkoutId:
-      approved.find((item) => areWorktreePathsEqual(item.path, target.path))?.checkoutId ??
-      target.checkoutId
+    checkoutId: approved.find((item) => areWorktreePathsEqual(item.path, target.path))?.checkoutId
   }))
 }
 

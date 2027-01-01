@@ -1,9 +1,9 @@
 import { CheckoutIdentityRefusal } from '#shared/worktree/removal/removal'
-import { readCheckoutId } from '../../git/worktrees/catalog/checkout-id'
+import { verifyShownCheckout } from '../../git/worktrees/catalog/checkout-id'
 import { bumpWorktreeScanGeneration } from '../../git/worktrees/catalog/worktree-scan-cache'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 
-/** Refuses only when the id shown and the id now were both read and differ; anything unread proves nothing. */
+/** Refuses when a mark from this host is superseded or its remembered record no longer matches; unknown or unreadable deletes as released. */
 export async function assertShownCheckout(
   repoPath: string,
   worktreePath: string,
@@ -11,11 +11,10 @@ export async function assertShownCheckout(
   options: GitWorktreeExecOptions,
   refreshList: () => void
 ): Promise<void> {
-  const current = shown && (await readCheckoutId(repoPath, worktreePath, options))
-  if (!current || current === shown) {
+  if (!shown || (await verifyShownCheckout(repoPath, worktreePath, shown, options))) {
     return
   }
-  // The next delete must carry the id read now, even if the list came from a cache.
+  // The next delete must carry the renewed mark, even if the list came from a cache.
   bumpWorktreeScanGeneration(repoPath)
   refreshList()
   throw new CheckoutIdentityRefusal(
