@@ -89,11 +89,14 @@ export function LanguagePackRow({ row }: { row: LanguageRowModel }): React.JSX.E
           {row.official && !row.needsInstall && (
             <span
               className={cn(
-                'plugin-security-chrome shrink-0 whitespace-nowrap text-xs text-muted-foreground',
+                'plugin-security-chrome shrink-0 whitespace-nowrap bg-background text-xs text-muted-foreground',
                 incomplete && 'opacity-55'
               )}
             >
-              <BadgeCheck className="mr-1 inline-block size-3.5 align-text-bottom" aria-hidden="true" />
+              <BadgeCheck
+                className="mr-1 inline-block size-3.5 align-text-bottom"
+                aria-hidden="true"
+              />
               {pluginOfficialLabel(t)}
             </span>
           )}

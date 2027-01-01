@@ -1,15 +1,13 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import { PluginService } from './plugin-service'
-import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
+import { installTestPlugin, testPluginManifest, type InstalledTestPlugin } from './plugin-service.test-fixture'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 import type * as PluginContainedArtifact from './artifacts/plugin-contained-artifact'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { testPluginManifest } from './plugin-service.test-fixture'
 import { PluginLanguagePackRegistry } from './contributions/plugin-language-pack-registry'
 import { hashPluginTree } from './artifacts/plugin-content-hash'
 import type { ValidDiscoveredPlugin } from './discovery/plugin-discovery'
@@ -123,9 +121,12 @@ describe('PluginService content verification on load', () => {
     expect(registry.list().map((pack) => pack.official)).toEqual([undefined])
 
     entry = {
-      pluginKey: plugin.pluginKey, version: '1.0.0',
-      source: { kind: 'bundled', bundleId: plugin.pluginKey }, resolvedCommit: null,
-      contentHash: installed.contentHash, consentFingerprint: installed.consentFingerprint,
+      pluginKey: plugin.pluginKey,
+      version: '1.0.0',
+      source: { kind: 'bundled', bundleId: plugin.pluginKey },
+      resolvedCommit: null,
+      contentHash: installed.contentHash,
+      consentFingerprint: installed.consentFingerprint,
       installedAt: 0
     }
     await registry.reconcile([{ ...plugin, manifestDigest: 'stale' }], () => true)
@@ -152,7 +153,8 @@ describe('PluginService content verification on load', () => {
       contributes: { languagePacks: [{ locale: 'fr', path: 'fr.json' }] }
     }
     const installed = await installTestPlugin(userDataPath, fields, {
-      'fr.json': '{}', 'unrelated.txt': 'not a translation'
+      'fr.json': '{}',
+      'unrelated.txt': 'not a translation'
     })
     const plugin = { ...installed, isDev: false, manifest: testPluginManifest(fields) }
     const verifier = new PluginContentVerifier()
@@ -161,10 +163,13 @@ describe('PluginService content verification on load', () => {
     expect([...first!.keys()].sort()).toEqual(['fr.json', 'orca-plugin.json'])
     const all = new Map<string, string>()
     expect(await hashPluginTree(plugin.rootDir, { fileDigests: all })).toMatchObject({
-      ok: true, hash: installed.contentHash
+      ok: true,
+      hash: installed.contentHash
     })
     expect([...all.keys()].sort()).toEqual(['fr.json', 'orca-plugin.json', 'unrelated.txt'])
-    expect(first!.get('fr.json')).toBe('44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a')
+    expect(first!.get('fr.json')).toBe(
+      '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'
+    )
     await expect(verifier.verify({ ...plugin, isDev: true })).resolves.toBeNull()
   })
 
@@ -186,7 +191,7 @@ describe('PluginService content verification on load', () => {
     })
 
     await expect(oldVerification).rejects.toThrow('integrity verification')
-    await expect(newVerification).resolves.toBeUndefined()
+    await expect(newVerification).resolves.toBeNull()
   })
 
   it('detects tampering on a later panel load after a successful first load', async () => {

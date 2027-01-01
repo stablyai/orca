@@ -1,8 +1,8 @@
 import { readCurrentPluginProvenance } from '../installation/plugin-install-provenance'
-import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import {
+  getUserPluginsDir,
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
