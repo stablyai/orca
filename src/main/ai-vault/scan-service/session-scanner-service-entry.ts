@@ -4,6 +4,8 @@ import { stripInternalCompileCacheEnv } from '../../../shared/runtime/internal-c
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
 import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { errorMessage } from '../../../shared/errors/error-message'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
@@ -35,7 +37,6 @@ import {
   closeOpenCodeWslReaders,
   mergeOpenCodeWslReaders
 } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
-import { onGuestReaderFailure } from '../scanners/opencode/reader-transport/opencode-wsl-guest-reader-failure'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -88,8 +89,6 @@ let interactiveLane = Promise.resolve()
 function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
 }
-
-onGuestReaderFailure((failure) => send({ type: 'guestReaderFailed', failure }))
 
 function titleKey(request: { agent: string; sessionId: string }): string {
   return `${request.agent}\0${request.sessionId}`
@@ -150,20 +149,26 @@ async function computeRequest(
   if (sessionSearch.handles(request)) {
     return await sessionSearch.execute(request, signal)
   }
+  const onProgress = (work: AiVaultScanWork) => send({ type: 'progress', id: request.id, work })
   if (request.operation === 'titles') {
     if (request.wslOpenCodeReaders) {
       mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
     }
     const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal)
-    return {
-      operation: 'titles',
-      value: await readAiVaultSessionTitlesFromFiles(requests, {
-        signal,
-        cache: {
-          get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
-          set: (title) => cacheServiceTitle(titleIndex, title)
-        }
-      })
+    const stopProgress = trackAiVaultScanProgress(signal, onProgress)
+    try {
+      return {
+        operation: 'titles',
+        value: await readAiVaultSessionTitlesFromFiles(requests, {
+          signal,
+          cache: {
+            get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
+            set: (title) => cacheServiceTitle(titleIndex, title)
+          }
+        })
+      }
+    } finally {
+      stopProgress()
     }
   }
   // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
@@ -180,7 +185,7 @@ async function computeRequest(
   const { result, work, pages } = await runScanReportingProgress({
     options: request.options,
     signal,
-    onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
+    onProgress,
     onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
   })
   return {

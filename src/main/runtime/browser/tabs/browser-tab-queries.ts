@@ -6,8 +6,8 @@ import type {
   BrowserTabListResult,
   BrowserTabShowResult,
   BrowserTabSwitchResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { BrowserCertificateProceedResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserCertificateProceedResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserCertificateTrustController,
   browserManager
@@ -195,6 +195,7 @@ export class RuntimeBrowserTabQueries {
       focus: params.focus
     })
     if (params.focus) {
+      browserManager.presentPopupPage(result.browserPageId)
       this.targets.notifyRendererBrowserPaneFocus(focusWorktreeId, result.browserPageId)
     }
     return { ...result, switched: switchedIndex }

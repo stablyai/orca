@@ -1,4 +1,4 @@
-import { Suspense, useState, type CSSProperties } from 'react'
+import { Fragment, Suspense, useState, type CSSProperties } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
@@ -19,6 +19,8 @@ import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProc
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
 import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
+import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
+import { TerminalAccountRefusalPortals } from '../account-refusal/TerminalAccountRefusalPortals'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 // oxfmt-ignore
@@ -26,8 +28,8 @@ import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/te
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { terminalPaneRecoveryController } from './terminal-pane-recovery-controller'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
@@ -228,14 +230,24 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         !contextMenu.open &&
         !groups.linkAction.terminalLinkActionRequest &&
         managedPanes.map((pane) => (
-          <TerminalUrlHover
-            key={pane.leafId}
-            paneId={pane.id}
-            terminal={pane.terminal}
-            worktreeId={worktreeId}
-            paneTransportsRef={paneTransportsRef}
-          />
+          <Fragment key={pane.leafId}>
+            <TerminalLinkTooltip tooltip={pane.linkTooltip} />
+            <TerminalUrlHover
+              paneId={pane.id}
+              terminal={pane.terminal}
+              linkTooltip={pane.linkTooltip}
+              worktreeId={worktreeId}
+              paneTransportsRef={paneTransportsRef}
+            />
+          </Fragment>
         ))}
+      <TerminalAccountRefusalPortals
+        paneHost={groups.paneHost}
+        errors={groups.errors}
+        appearance={groups.appearance}
+        activeView={groups.activeView}
+        ptyCallbacks={groups.ptyCallbacks}
+      />
       <TerminalPaneLazyOverlays
         tabSurface={groups.tabSurface}
         paneHost={groups.paneHost}

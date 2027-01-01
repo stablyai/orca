@@ -1,24 +1,24 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
-import { structuredChatDisplayName } from '../../../../../../shared/agent-session/view/structured-chat-row-name'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
-import { buildAgentSessionContinuationPrompt } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
-import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { buildAgentSessionContinuationPrompt } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { supportsStructuredAgentSessionContinuationContext } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { buildAgentSessionHandoffContext } from '../../../../../../shared/native-chat/transcript/agent-session-handoff-context'
-import type { AgentSessionContinuationContext } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { buildAgentSessionHandoffContext } from '#shared/native-chat/transcript/agent-session-handoff-context'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
+import { nativeChatHandOffWorkspace, showNativeChatHandOff } from './native-chat-hand-off-workspace'
 
 export type NativeChatHandOff = {
   /** This chat can seed another agent from its owning workspace. */
@@ -111,15 +111,11 @@ export function useNativeChatHandOff({
         ) {
           return null
         }
-        return callStructuredAgentSession<AgentSessionContinuationContext>(
-          pane.target,
-          'agentSession.continuationContext',
-          {
-            sessionId: pane.sessionId,
-            workspaceId: directory.worktreeId,
-            expectedCursor: { epoch, sequence: 0 }
-          }
-        )
+        return callStructuredAgentSession(pane.target, 'agentSession.continuationContext', {
+          sessionId: pane.sessionId,
+          workspaceId: directory.worktreeId,
+          expectedCursor: { epoch, sequence: 0 }
+        })
       })(),
       30_000,
       null
@@ -154,10 +150,7 @@ export function useNativeChatHandOff({
         phase: 'prepared',
         request: {
           source,
-          worktreeId: directory.worktreeId,
-          workspacePath: directory.worktreePath,
-          initialCwd: directory.worktreePath,
-          groupId: pane.groupId,
+          ...nativeChatHandOffWorkspace(directory, pane.tabId, pane.groupId),
           launchSource: 'native_chat'
         }
       }
@@ -183,6 +176,7 @@ export function useNativeChatHandOff({
     pane.agent,
     pane.groupId,
     pane.sessionId,
+    pane.tabId,
     pane.target,
     chatTab,
     chatNaming,
@@ -206,6 +200,7 @@ export function useNativeChatHandOff({
             retire()
           }
         }}
+        onStarted={() => showNativeChatHandOff(request?.worktreeId, directory?.worktreeId)}
       />
     ) : null
   }

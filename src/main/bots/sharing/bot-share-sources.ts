@@ -5,7 +5,8 @@ import { basename, relative, sep } from 'node:path'
 import {
   hasAutomationSchedule,
   isConnectorTrigger,
-  isLocalChatTrigger
+  isLocalChatTrigger,
+  type LocalChatEventSource
 } from '../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -27,6 +28,7 @@ import {
   type BotPackageV1,
   type BotShareLeftOut
 } from '../../../shared/bots/sharing/bot-package'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { assertBotHomePresent, botHomeFolder } from '../workspaces/bot-home'
 import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
@@ -99,15 +101,23 @@ function readTools(
   })
 }
 
+// A copy's reader knows no Teams rules yet, nor this computer's own chat apps.
+const isLeftOutOfCopies = <Rule extends { source: string }>(
+  rule: Rule
+): rule is Extract<Rule, { source: LocalChatEventSource | 'teams' }> =>
+  isLocalChatTrigger(rule) || rule.source === 'teams'
+
 function readAutomations(
   bot: Bot,
   automations: readonly Automation[],
   leftOut: BotShareable['leftOut']
 ): Pick<BotShareable, 'schedules' | 'eventSuggestions'> {
-  // One made for a teammate is theirs, not the sharer's to pass on. Those with no event come first, so
+  // One made for somebody else is theirs, not the sharer's to pass on. Those with no event come first, so
   // the limit drops the schedules whose event still goes out.
   const own = automations
-    .filter(({ bot: target, once }) => target?.botId === bot.id && !target.home && !once)
+    .filter(
+      ({ bot: target, once }) => target?.botId === bot.id && !target.home && !target.isFor && !once
+    )
     .sort((left, right) => Number(!!left.on?.length) - Number(!!right.on?.length))
   const schedules: BotShareable['schedules'] = []
   const eventSuggestions: BotShareable['eventSuggestions'] = []
@@ -125,11 +135,11 @@ function readAutomations(
       })
     }
     const on = automation.on ?? []
-    if (on.length > 0 && on.every(isLocalChatTrigger)) {
+    if (on.length > 0 && on.every(isLeftOutOfCopies)) {
       leftOut.push({ kind: 'automation', name: automation.name, why: 'event' })
     }
     for (const trigger of on) {
-      if (isLocalChatTrigger(trigger)) {
+      if (isLeftOutOfCopies(trigger)) {
         continue
       }
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {
@@ -232,18 +242,19 @@ async function readAvatar(
   return { avatar: undefined, avatarImage: null }
 }
 
-/** The accounts a copy needs: what the bot is connected to, and what its automations post to or
- *  listen on. Never picked by the sharer. */
+/** The accounts a copy needs: what the bot is connected to, what its automations post to or listen
+ *  on, and Composio for its tool. */
 export function deriveConnectors(
   bot: Bot,
-  parts: Pick<BotShareable, 'schedules' | 'eventSuggestions'>
+  parts: Pick<BotShareable, 'tools' | 'schedules' | 'eventSuggestions'>
 ): BotPackageConnector[] {
   const kinds = new Set<BotPackageConnector>()
   const connected: [boolean, BotPackageConnector][] = [
     [botSlackApps(bot).length > 0, 'slack'],
     [botLinearWorkspaces(bot).length > 0, 'linear'],
     [bot.github !== null, 'github'],
-    [bot.google === true, 'google']
+    [bot.google === true, 'google'],
+    [parts.tools.some((tool) => COMPOSIO_SESSION_MCP_URL.test(tool.url)), 'composio']
   ]
   for (const [on, kind] of connected) {
     if (on) {
@@ -326,15 +337,16 @@ export async function readBotShareable(
     readMemory(home, leftOut),
     readAvatar(input.bot, home, leftOut)
   ])
+  const tools = readTools(servers, homePath, leftOut)
   return {
     soul,
     purpose: landingLine(soulDescription(soul) ?? '', BOT_PACKAGE_PURPOSE_MAX),
     ...avatar,
     skills,
-    tools: readTools(servers, homePath, leftOut),
+    tools,
     ...automationParts,
     memory,
     leftOut,
-    connectors: deriveConnectors(input.bot, automationParts)
+    connectors: deriveConnectors(input.bot, { ...automationParts, tools })
   }
 }

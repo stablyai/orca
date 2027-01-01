@@ -1,4 +1,8 @@
-import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
+import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
+import {
+  isTerminalInputPaused,
+  TerminalInputPausedError
+} from '../../../runtime/terminal/input/terminal-input-admission'
 import type { PtyIpcEvent } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { PtyWindowHolderRegistry } from './pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -6,34 +10,90 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { isPtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
-  iterateTerminalInputChunks
-} from '../../../../shared/terminal/input/terminal-input'
+  iterateTerminalInputChunks,
+  TERMINAL_INPUT_CHUNK_MAX_BYTES
+} from '#shared/terminal/input/terminal-input'
 import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
-import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import {
+  interactiveOutputCharsByPty,
+  lastInputAtByPty
+} from '../../../pty/delivery/visibility-state'
 import {
   isSettledWrite,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
-export type PtyWritePayload = {
+type Verification = boolean | 'typing' | 'numbered'
+
+export type PtyWritePayload = Partial<NumberedInput> & {
   id: string
   data: string
   inputKind: TerminalInputKind
-  requireWriteSettlement?: true
+  requireWriteSettlement?: true | 'typing'
   /** The startup-dialog card this choice was clicked on; refused unless the screen still reads as it. */
   requireStartupDialog?: string
 }
-export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
+type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
+
+function forwardNumbered(
+  args: PtyWritePayload & NumberedInput,
+  reply: InputReply,
+  note: (args: PtyWritePayload) => void,
+  holders: PtyWindowHolderRegistry,
+  runtime?: OrcaRuntimeService
+): InputAck['reason'] {
+  const { id, data, stream, shell, seq, resumed } = args
+  if (
+    args.inputKind !== 'driving' ||
+    args.requireStartupDialog !== undefined ||
+    Buffer.byteLength(data) > TERMINAL_INPUT_CHUNK_MAX_BYTES
+  ) {
+    return 'refused'
+  }
+  if (runtime && isTerminalInputPaused(runtime.parts.views, id, 'desktop')) {
+    return 'paused'
+  }
+  const owner = ptyOwnership.get(id)
+  if (owner !== LOCAL_EXECUTION_HOST_ID) {
+    return owner === undefined ? 'not-ready' : 'unsupported'
+  }
+  const provider = tryGetProviderForPty(id)
+  if (!provider?.hasPty?.(id)) {
+    return 'not-ready'
+  }
+  if (!provider.writeNumbered) {
+    return 'unsupported'
+  }
+  const slot = holders.resolveLiveSlot(id)
+  if (!slot) {
+    return 'refused'
+  }
+  const reason = provider.writeNumbered(id, data, { stream, shell, seq, resumed }, reply)
+  const last = slot.recordedInputByPty?.get(id)
+  if (!reason && (last?.stream !== stream || seq > last.seq)) {
+    slot.recordedInputByPty ??= new Map()
+    slot.recordedInputByPty.set(id, { stream, seq })
+    note(args)
+    runtime?.parts.output.observeClaudeTerminalEvidence(id, {
+      kind: 'input',
+      data,
+      fromUser: true
+    })
+  }
+  return reason
+}
 
 export function createPtyWriteInput(deps: {
   ptyWindowHolders: PtyWindowHolderRegistry
   runtime?: OrcaRuntimeService
 }): {
+  writeNumbered: (args: PtyWritePayload & NumberedInput, reply: InputReply) => InputAck['reason']
   writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
+  writePtyInputSettled: (args: PtyWritePayload) => boolean | Promise<boolean>
   writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
   isPtyWritePayload: (value: unknown) => value is PtyWritePayload
   isPtyViewportClaimPayload: (value: unknown) => value is PtyViewportClaimPayload
@@ -59,15 +119,18 @@ export function createPtyWriteInput(deps: {
   const writePtyProviderInputWithinLimit = (
     provider: IPtyProvider,
     args: PtyWritePayload,
-    verify = false
+    verify: Verification = false
   ): boolean | Promise<boolean> => {
     const { id, data } = args
-    if (runtime && isTerminalInputPaused(runtime, id, 'desktop')) {
+    if (runtime && isTerminalInputPaused(runtime.parts.views, id, 'desktop')) {
+      if (verify === 'numbered') {
+        throw new TerminalInputPausedError()
+      }
       return false
     }
     if (
       args.requireStartupDialog !== undefined &&
-      !runtime?.claimStartupDialogChoice(id, args.requireStartupDialog)
+      !runtime?.parts.agents.claimStartupDialogChoice(id, args.requireStartupDialog)
     ) {
       return false
     }
@@ -100,18 +163,22 @@ export function createPtyWriteInput(deps: {
     provider: IPtyProvider,
     id: string,
     data: string,
-    verify: boolean
+    verify: Verification
   ): boolean | Promise<boolean> => {
     if (!verify) {
       return provider.write(id, data) !== false
     }
-    const settlement = provider.writeWithSettlement(id, data)
+    const settlement = provider.writeWithSettlement(
+      id,
+      data,
+      verify === true ? undefined : 'typing'
+    )
     return isSettledWrite(settlement)
       ? acceptedSettlement(id, settlement)
       : settlement.then((settled) => acceptedSettlement(id, settled))
   }
 
-  const failedWrite = (id: string, error: unknown, verify: boolean): false => {
+  const failedWrite = (id: string, error: unknown, verify: Verification): false => {
     reportUnavailablePtyWrite(id, error)
     if (verify && !isPtyWriteUnavailableError(error)) {
       throw error
@@ -122,7 +189,7 @@ export function createPtyWriteInput(deps: {
   const writePtyProviderInput = (
     provider: IPtyProvider,
     args: PtyWritePayload,
-    verify = false
+    verify: Verification = false
   ): boolean | Promise<boolean> => {
     const { id, data } = args
     try {
@@ -151,7 +218,7 @@ export function createPtyWriteInput(deps: {
     chunks: Iterator<string>,
     firstChunk: string,
     secondChunk: string,
-    verify: boolean
+    verify: Verification
   ): Promise<boolean> => {
     try {
       let chunk: IteratorResult<string> = { done: false, value: firstChunk }
@@ -211,14 +278,14 @@ export function createPtyWriteInput(deps: {
   const noteRendererPtyInput = (args: PtyWritePayload): void => {
     lastInputAtByPty.set(args.id, performance.now())
     interactiveOutputCharsByPty.set(args.id, 0)
-    runtime?.terminalRunFacts?.recordInput(args.id, args.inputKind, args.data)
-    runtime?.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
+    runtime?.parts.records.terminalRunFacts.recordInput(args.id, args.inputKind, args.data)
+    runtime?.parts.views.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
   }
 
   const writeAndObserveInput = (
     provider: IPtyProvider,
     args: PtyWritePayload,
-    verify = false
+    verify: Verification = false
   ): boolean | Promise<boolean> => {
     const observe = (accepted: boolean): boolean => {
       if (
@@ -226,7 +293,7 @@ export function createPtyWriteInput(deps: {
         args.inputKind === 'driving' &&
         ptyOwnership.get(args.id) === LOCAL_EXECUTION_HOST_ID
       ) {
-        runtime?.observeClaudeTerminalEvidence?.(args.id, {
+        runtime?.parts.output.observeClaudeTerminalEvidence(args.id, {
           kind: 'input',
           data: args.data,
           fromUser: true
@@ -250,7 +317,10 @@ export function createPtyWriteInput(deps: {
     }
   }
 
-  const writePtyInputSettled = (args: PtyWritePayload): boolean | Promise<boolean> => {
+  const writePtyInputSettled = (
+    args: PtyWritePayload,
+    verify: Verification = 'numbered'
+  ): boolean | Promise<boolean> => {
     if (!ptyOwnership.has(args.id)) {
       return false
     }
@@ -258,12 +328,19 @@ export function createPtyWriteInput(deps: {
     if (!provider?.hasPty?.(args.id)) {
       return false
     }
-    return writeAndObserveInput(provider, args, true)
+    return writeAndObserveInput(provider, args, verify)
   }
 
   const writePtyInputAccepted = (args: PtyWritePayload): boolean | Promise<boolean> => {
-    if (args.requireWriteSettlement === true) {
-      return writePtyInputSettled(args)
+    if (args.requireWriteSettlement === true || args.requireWriteSettlement === 'typing') {
+      const verify: Verification =
+        args.requireWriteSettlement === 'typing' &&
+        typeof args.seq === 'number' &&
+        Number.isSafeInteger(args.seq) &&
+        args.seq > 0
+          ? 'numbered'
+          : args.requireWriteSettlement
+      return writePtyInputSettled(args, verify)
     }
     // Only local ownership can acknowledge delivery; SSH relay writes remain fire-and-forget.
     if (ptyOwnership.get(args.id) !== LOCAL_EXECUTION_HOST_ID) {
@@ -280,8 +357,28 @@ export function createPtyWriteInput(deps: {
     }
   }
 
+  const unavailable = new Map<string, NodeJS.Timeout>()
   return {
+    writeNumbered(args, reply) {
+      const { stream, id } = args
+      try {
+        const reason = forwardNumbered(args, reply, noteRendererPtyInput, ptyWindowHolders, runtime)
+        if (!reason && unavailable.size) {
+          clearTimeout(unavailable.get(stream))
+          unavailable.delete(stream)
+        }
+        return reason
+      } catch (error) {
+        if (isPtyWriteUnavailableError(error) && !unavailable.has(stream)) {
+          const expiry = setTimeout(() => unavailable.delete(stream), 30_000)
+          unavailable.set(stream, expiry.unref())
+          sendPtyWriteUnavailable(id)
+        }
+        throw error
+      }
+    },
     writePtyInput,
+    writePtyInputSettled,
     writePtyInputAccepted,
     isPtyWritePayload,
     isPtyViewportClaimPayload,

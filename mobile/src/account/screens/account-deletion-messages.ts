@@ -1,7 +1,7 @@
 import type {
   AccountDeletionPreview,
   AccountDeletionStartResult
-} from '../../../../src/shared/orca-profiles/account-deletion'
+} from '#shared/orca-profiles/account-deletion'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export type AccountNotice = { title: string; message: string }
@@ -37,10 +37,7 @@ export function deletionBlocker({ teams }: AccountDeletionPreview, t: Translate)
 export function deletionCheckFailed(t: Translate): AccountNotice {
   return {
     title: t('account.delete.failedTitle', 'Couldn’t delete your account'),
-    message: t(
-      'account.delete.failedMessage',
-      'Nothing was changed. Try again, or email help@stably.ai.'
-    )
+    message: t('account.delete.failedMessage', 'Try again, or email help@stably.ai.')
   }
 }
 

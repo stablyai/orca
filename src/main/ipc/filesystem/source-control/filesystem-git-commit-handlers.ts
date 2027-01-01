@@ -1,5 +1,5 @@
-import type { GitCommitAction } from '../../../../shared/git/commands/git-commit-action'
-import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
+import type { GitCommitAction } from '#shared/git/commands/git-commit-action'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
 import { applyCommit, recoverSequencer } from '../../../git/worktrees/checkout/commit-actions'
 import { createBranch } from '../../../git/worktrees/checkout/create-branch'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
@@ -8,7 +8,7 @@ import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-ro
 import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function registerFilesystemGitCommitHandlers(
   context: FilesystemHandlerContext,

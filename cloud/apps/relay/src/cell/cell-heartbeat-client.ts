@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract/relay-regions'
 import type { RelayConfig } from '../config.js'
 import { googleMetadataIdentityToken } from '../authentication/google-metadata-identity-token.js'
-import type { RegionalRehomeSafetySnapshot } from '../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../observability/relay-runtime-observer.js'
 
 type ConnectionCounts = {
   totalConnections: number
@@ -24,7 +24,7 @@ type HeartbeatClientOptions = {
   intervalMs?: number
 }
 
-export type CellHeartbeatClient = { stop: () => void; send: () => Promise<void> }
+type CellHeartbeatClient = { stop: () => void; send: () => Promise<void> }
 
 export function startCellHeartbeat(
   config: RelayConfig,

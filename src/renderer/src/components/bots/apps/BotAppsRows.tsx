@@ -4,17 +4,15 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  BOT_MAX_CONNECTOR_WORKSPACES,
-  botTelegramBots,
-  type Bot
-} from '../../../../../shared/bot-types'
-import type { LocalConnectorHostFailureReason } from '../../../../../shared/connectors/local-connector-host-contract'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
-import type { BotConnector } from '../connectors/bot-connectors'
+import { BOT_MAX_CONNECTOR_WORKSPACES, botTelegramBots, type Bot } from '#shared/bot-types'
+import type { LocalConnectorHostFailureReason } from '#shared/connectors/local-connector-host-contract'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
+import { connectorAddAccessLabel, type BotConnector } from '../connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
+import { hasTeamsRoom } from '../teams/teams-setup-request'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
+import { PLUGIN_BRAND } from '../plugin-chat/plugin-setup-request'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
 import {
@@ -30,13 +28,32 @@ export type DirectRow = { name: string; added: boolean } & (
       app: Extract<BotDirectApp, { route: 'connector' }>
       connector: BotConnector
       startupError?: LocalConnectorHostFailureReason
+      /** It can be managed, but not added to another place now. */
+      full?: boolean
     }
+  | { app: Extract<BotDirectApp, { route: 'plugin' }> }
   | {
       app: Extract<BotDirectApp, { route: 'mcp' }>
       /** The site or host it was added at, when not the default. */
       tag?: string
     }
 )
+
+/** Two plugins may name their chat app the same. */
+export const directRowKey = ({ app, name }: DirectRow): string =>
+  app.route === 'plugin' ? `${app.plugin.pluginKey}/${app.plugin.app}` : name
+
+export function DirectAppLogo({
+  row,
+  size
+}: {
+  row: DirectRow
+  size: 'sm' | 'catalog'
+}): React.JSX.Element {
+  const app =
+    'connector' in row ? row.connector : row.app.route === 'plugin' ? PLUGIN_BRAND : row.app
+  return <BotAppBrandLogo app={app} size={size} />
+}
 
 function AddAnotherButton({
   label,
@@ -129,14 +146,18 @@ export function DirectAppRow({
   const connector = 'connector' in row ? row.connector : null
   const startupError = 'startupError' in row ? row.startupError : undefined
   // A bot on Slack, Linear or GitHub can join another workspace or org; Google is once per bot.
-  // Telegram stops at the bots a record keeps, as the host refuses another.
+  // Telegram and Teams stop at what a record keeps, as the host refuses another.
   const full =
-    connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES
+    ('full' in row && row.full === true) ||
+    (connector?.id === 'telegram' && botTelegramBots(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES) ||
+    (connector?.id === 'teams' && !hasTeamsRoom(bot))
   const another =
     row.added &&
     connector &&
     connector.id !== 'google' &&
     connector.id !== 'imessage' &&
+    // Signs in as the owner.
+    !(bot.shareViewer && ['linear', 'github', 'discord'].includes(connector.id)) &&
     !full &&
     !startupError
       ? connector.id === 'github'
@@ -144,16 +165,21 @@ export function DirectAppRow({
             label: t('bots.connectors.addOrg', 'Add org'),
             aria: t('bots.connectors.addAnotherOrg', 'Add another org')
           }
-        : {
-            label: t('bots.connectors.addWorkspace', 'Add workspace'),
-            aria: t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
-          }
+        : connector.id === 'teams'
+          ? {
+              label: t('bots.teams.connection.addCompanyShort', 'Add company'),
+              aria: connectorAddAccessLabel('teams')
+            }
+          : {
+              label: t('bots.connectors.addWorkspace', 'Add workspace'),
+              aria: t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
+            }
       : null
   const startupTag = startupError ? t('bots.apps.startupFailedTag', 'Failed') : undefined
   return (
     <>
       <BotAppRow
-        logo={<BotAppBrandLogo app={'connector' in row ? row.connector : row.app} size="catalog" />}
+        logo={<DirectAppLogo row={row} size="catalog" />}
         added={row.added}
         name={row.name}
         tag={'tag' in row ? row.tag : startupTag}
@@ -197,6 +223,12 @@ export function DirectAppRow({
                     pairedFallback: true
                   })}
                   onChoose={(destination) => onAnother('github', { destination })}
+                />
+              ) : row.app.route === 'plugin' ? (
+                <AddAnotherButton
+                  label={t('bots.connectors.addWorkspace', 'Add workspace')}
+                  ariaLabel={t('bots.connectors.addAnotherWorkspace', 'Add another workspace')}
+                  onClick={() => onAdd(row)}
                 />
               ) : another && connector ? (
                 <AddAnotherButton

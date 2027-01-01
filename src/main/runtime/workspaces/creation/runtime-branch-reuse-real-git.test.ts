@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
-import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import type { Repo } from '#shared/repository/repo-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import { resolveConfiguredGitPushTarget } from '#shared/git/remotes/git-push-target-resolution'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
@@ -21,7 +21,7 @@ import {
 import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
-import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/worktree-create-params'
+import { WorktreeCreate } from '#shared/rpc-contract/workspaces/worktree-create-params'
 import { buildManagedWorktreeCreateArgs } from '../../rpc/methods/workspaces/worktree-create-args'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
@@ -280,6 +280,37 @@ describe('missing base with real Git', () => {
       expect(await git(clone, 'tag', '--list')).toBe('only-tag')
     }
   )
+
+  it('fetches a missing tag from the recorded remote when multiple remotes exclude origin', async () => {
+    const { root, repoPath } = await fixture()
+    const fork = join(root, 'fork')
+    await git(root, 'clone', '--quiet', repoPath, fork)
+    const clone = join(root, 'clone')
+    await git(
+      root,
+      'clone',
+      '--quiet',
+      '-o',
+      'upstream',
+      '--single-branch',
+      '--branch',
+      'main',
+      repoPath,
+      clone
+    )
+    await git(clone, 'remote', 'add', 'fork', fork)
+    await git(repoPath, 'tag', 'only-tag')
+    const taggedCommit = await git(repoPath, 'rev-parse', 'refs/tags/only-tag')
+    const repo = {
+      path: clone,
+      gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: repoPath }
+    }
+    const fetches = new RuntimeRemoteFetchController()
+    expect(await git(clone, 'tag', '--list')).toBe('')
+    expect((await resolveBase(repo, 'only-tag', fetches)).baseBranch).toBe('only-tag')
+    expect(await git(clone, 'tag', '--list')).toBe('only-tag')
+    expect(await git(clone, 'rev-parse', 'refs/tags/only-tag')).toBe(taggedCommit)
+  })
 })
 
 describe('saved base with real Git', () => {

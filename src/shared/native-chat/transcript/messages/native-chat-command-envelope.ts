@@ -11,7 +11,7 @@ const CLAUDE_COMMANDS = new Set(
 const COMMAND_NAME = /<command-name>([\s\S]*?)<\/command-name>/
 const COMMAND_ARGS = /<command-args>([\s\S]*?)<\/command-args>/
 
-export type NativeChatCommandEnvelope = { name: string; args: string }
+type NativeChatCommandEnvelope = { name: string; args: string }
 
 /** Parse only leading envelope tags so ordinary prompts/XML pastes remain literal. */
 export function parseNativeChatCommandEnvelope(text: string): NativeChatCommandEnvelope | null {

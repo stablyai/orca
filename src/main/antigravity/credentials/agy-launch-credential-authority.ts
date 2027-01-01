@@ -6,12 +6,8 @@
 
 import { open, realpath as realpathAsync } from 'node:fs/promises'
 import { isAbsolute, posix, win32 } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import {
-  antigravityStoreFollowsKeychainLock,
-  antigravityUsesFileStoreAsync,
-  forcesAntigravityFileStore
-} from './native-file-credentials'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { antigravityUsesFileStoreAsync } from './native-file-credentials'
 import { envValue } from '../chat/antigravity-chat-credential'
 import { antigravityUnifiedLoginEnabled } from './native-credential-slot'
 
@@ -188,28 +184,4 @@ export async function assertHostCredentialAuthority(
   if (await agyLaunchIsForeign(env, authority)) {
     throw new AgyForeignCredentialAuthority()
   }
-}
-
-/** Cheap positive proof for cached quota attribution, where an uncertain authority is unusable. */
-export function agySharesHostCredentialInputs(
-  env: NodeJS.ProcessEnv,
-  homePath: string,
-  platform: NodeJS.Platform
-): boolean {
-  const vaultHome =
-    platform === 'win32'
-      ? envValue(process.env, 'USERPROFILE', platform)
-      : getAppEnvironment().getPath('home')
-  return (
-    homePath === vaultHome &&
-    forcesAntigravityFileStore(env, platform) ===
-      forcesAntigravityFileStore(process.env, platform) &&
-    antigravityStoreFollowsKeychainLock(env, platform) ===
-      antigravityStoreFollowsKeychainLock(process.env, platform) &&
-    antigravityUnifiedLoginEnabled(env, platform) ===
-      antigravityUnifiedLoginEnabled(process.env, platform) &&
-    (platform !== 'linux' ||
-      (env.DBUS_SESSION_BUS_ADDRESS === process.env.DBUS_SESSION_BUS_ADDRESS &&
-        env.XDG_RUNTIME_DIR === process.env.XDG_RUNTIME_DIR))
-  )
 }

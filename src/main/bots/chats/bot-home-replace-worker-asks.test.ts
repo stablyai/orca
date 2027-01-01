@@ -44,24 +44,29 @@ function setup() {
   let onNotify: ((to: string, type: string) => void) | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replacement and worker-ask notices read only these members.
   const runtime = {
-    bots: { list: () => [bot] },
-    botItems: { existingStore: async () => null },
-    getExistingOrchestrationDb: () => db,
-    getOrchestrationDb: () => db,
-    listAutomations: () => [],
-    get structuredSessionMail() {
-      return structuredSessionMail
+    parts: {
+      commands: { automations: { list: () => [] } },
+      bots: { botItems: { existingStore: async () => null }, records: { list: () => [bot] } },
+      orchestration: {
+        getExistingOrchestrationDb: () => db,
+        getOrchestrationDb: () => db,
+        ensureOrchestrationFederationRelay: () => {},
+        getTerminalOrchestrationCliTarget: () => null
+      },
+      mail: {
+        get structuredSessionMail() {
+          return structuredSessionMail
+        },
+        notifyMessageArrived: (to: string, type: string) => {
+          woken.push([to, type])
+          onNotify?.(to, type)
+        },
+        hasMessageWaiterFor: () => false,
+        readTerminalMailHold: () => null,
+        waitForMailHoldVerdict: async () => null
+      }
     },
-    notifyMessageArrived: (to: string, type: string) => {
-      woken.push([to, type])
-      onNotify?.(to, type)
-    },
-    notifyMessageWaiters: () => {},
-    hasMessageWaiterFor: () => false,
-    ensureOrchestrationFederationRelay: () => {},
-    readTerminalMailHold: () => null,
-    waitForMailHoldVerdict: async () => null,
-    getTerminalOrchestrationCliTarget: () => null
+    notifyMessageWaiters: () => {}
   } as unknown as OrcaRuntimeService
   const holds = new QuestionTakerHolds()
   const { reconciler, stop } = startRestingQuestionReconciler(
@@ -474,6 +479,7 @@ it('applies a shared hold taken before lazy reconciler start until released', as
   const release = holds.hold(`session:${OLD_HOME}`)
   const told: string[] = []
   const reconciler = new QuestionReconciler(db, {
+    readable: () => true,
     holds,
     reads: {
       liveSession: (root) => root,

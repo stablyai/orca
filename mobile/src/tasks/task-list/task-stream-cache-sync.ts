@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, type RefObject, type SetStateAction } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { hostScopeKey } from '../../query/host-query-key'
 import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -15,6 +15,7 @@ import {
   taskItemStateBucket,
   type HostedTaskStateBucket
 } from './task-stream-state-match'
+import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { createTaskCacheMatchers } from './hosted-stream-cache-diff'
 import { useStreamEpochTracker } from './stream-epoch-tracker'
 import { clearStreamSnapshotSource } from './stream-snapshot-sources'
@@ -68,6 +69,10 @@ export function useTaskStreamCacheSync({
     (options: InvalidateTaskStreamsOptions = {}) => {
       const targetProvider =
         options.provider ?? (options.removed ? taskItemProvider(options.removed) : undefined)
+      // The host would answer the re-read as before the change.
+      if (targetProvider === 'github' && clientRef.current) {
+        readGitHubListsFresh(clientRef.current)
+      }
       if (options.activeConnection !== false) {
         bumpInvalidationEpoch({
           provider: targetProvider,
@@ -111,7 +116,7 @@ export function useTaskStreamCacheSync({
     (update: SetStateAction<TaskItem[]>) => {
       setItems(update)
       if (typeof update === 'function') {
-        patchCachedTaskStreams(queryClient, hostId, update)
+        patchCachedTaskLists(queryClient, hostId, update)
       }
     },
     [hostId, queryClient, setItems]
@@ -128,7 +133,7 @@ export function useTaskStreamCacheSync({
  * Drops a closed/merged item from cached task lists and marks matching streams stale so switching
  * back within the freshness window re-reads from the host without flashing the removed row.
  */
-export function invalidateCachedTaskStreams(
+function invalidateCachedTaskStreams(
   queryClient: QueryClient,
   hostId: string,
   reads: Map<string, Promise<string>> | undefined,
@@ -265,14 +270,16 @@ function dropRemovedFromCacheFamily(
   }
 }
 
-/** Applies an in-place item patch to cached streams without resetting freshness or invalidation. */
-export function patchCachedTaskStreams(
+/** Applies an in-place item patch to cached lists without resetting freshness or invalidation. */
+function patchCachedTaskLists(
   queryClient: QueryClient,
   hostId: string,
   update: (items: TaskItem[]) => TaskItem[]
 ): void {
-  const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: streamPrefix })) {
+  const cached = [taskStreamStorage.family, taskListStorage.family].flatMap((family) =>
+    queryClient.getQueryCache().findAll({ queryKey: [...hostScopeKey(hostId), family] })
+  )
+  for (const query of cached) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only readTaskList and the schema-checked store write these keys.
     const snapshot = query.state.data as TaskListSnapshot | undefined
     if (!snapshot) {

@@ -46,7 +46,7 @@ export function useTerminalPaneContextActions({
   const { toggleExpandPane } = expandActions
   const { handleRequestClosePane } = closeActions
   const { handleRenameSubmit, handleRenameCancel, handleRenameBlur, handleRemoveTitle } =
-    usePaneTitleRenameActions({ titles, rename, titleActions })
+    usePaneTitleRenameActions({ titles, rename, titleActions, tabSurface })
 
   const contextMenu = useTerminalPaneContextMenu({
     tabId,

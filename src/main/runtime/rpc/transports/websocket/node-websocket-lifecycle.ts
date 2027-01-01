@@ -1,7 +1,11 @@
 import type { Server as HttpServer } from 'node:http'
 import type { Server as HttpsServer } from 'node:https'
 import type { WebSocket, WebSocketServer } from 'ws'
+import { DIRECT_E2EE_HANDSHAKE_DEADLINE_MS } from '#shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import type { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
+
+// A hello needs no credential. Only eight of the listener's 512 slots may wait longer.
+const MAX_EXTENDED_HANDSHAKES = 8
 
 type WebSocketMessagePayload = string | Uint8Array<ArrayBufferLike>
 export type WebSocketMessageHandler = {
@@ -23,6 +27,8 @@ export function attachNodeWebSocketLifecycle(args: {
   ws: WebSocket
   heartbeat: RemoteRuntimeServerHeartbeat
   preAuthTimeoutMs: number
+  extendedHandshakes: Set<WebSocket>
+  acceptedHello: (ws: WebSocket) => boolean
   preAuthTimers: WeakMap<WebSocket, ReturnType<typeof setTimeout>>
   clientIds: Map<WebSocket, string>
   heartbeatConnections: Set<WebSocket>
@@ -58,6 +64,7 @@ export function attachNodeWebSocketLifecycle(args: {
     ws.off('message', onMessage)
     ws.off('close', finalize)
     ws.off('error', onError)
+    args.extendedHandshakes.delete(ws)
     clearNodeWebSocketPreAuthTimer(ws, args.preAuthTimers)
     args.heartbeatConnections.delete(ws)
     if (args.heartbeatConnections.size === 0) {
@@ -74,11 +81,28 @@ export function attachNodeWebSocketLifecycle(args: {
     finalize()
     ws.close()
   }
-  const preAuthTimer = setTimeout(() => {
+  const deadline = performance.now() + DIRECT_E2EE_HANDSHAKE_DEADLINE_MS
+  const expire = (): void => {
     if (!args.clientIds.has(ws)) {
       // Silent auto-pong clients must not hold finite mobile slots without beginning E2EE.
       ws.terminate()
     }
+  }
+  const preAuthTimer = setTimeout(() => {
+    const remaining = deadline - performance.now()
+    if (
+      remaining > 0 &&
+      ws.readyState === ws.OPEN &&
+      args.extendedHandshakes.size < MAX_EXTENDED_HANDSHAKES &&
+      args.acceptedHello(ws)
+    ) {
+      args.extendedHandshakes.add(ws)
+      const timer = setTimeout(expire, remaining)
+      timer.unref?.()
+      args.preAuthTimers.set(ws, timer)
+      return
+    }
+    expire()
   }, args.preAuthTimeoutMs)
   preAuthTimer.unref?.()
   args.preAuthTimers.set(ws, preAuthTimer)

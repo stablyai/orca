@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from '../acp/agy-acp-auth-state'
 import { KEYRING_MARKER, keepAgySessionKeyringFallback } from '../login/agy-credential-presence'
@@ -16,7 +16,7 @@ import { antigravitySessionSlotsRoot } from '../login/agy-stranded-login'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
 import { linkAntigravityFolder } from '../chat/antigravity-chat-user-skills'
 import { shareAntigravityInstallationId } from '../orca-home/antigravity-installation-id'
-import { linkAntigravitySlotPluginBin } from './antigravity-plugin-bin'
+import { ANTIGRAVITY_BIN_DIRS, linkAntigravitySlotPluginBin } from './antigravity-plugin-bin'
 import {
   removeStagedMigrationFiles,
   stageAntigravitySessionMigration
@@ -237,15 +237,19 @@ export async function prepareAntigravitySessionStore(input: {
         console.warn(`[antigravity] ${d} not linked into the session slot:`, slotDir, e)
       })
     }
-    await linkAntigravitySlotPluginBin({
-      slotDir,
-      dataDirectory: input.dataDirectory,
-      canonicalAppDataDir: canon,
-      useCanonical: canonExists || input.isOrcaOwnedHome,
-      platform: plat
-    }).catch((e: unknown) => {
-      console.warn('[antigravity] plugin_bin not linked into the session slot:', slotDir, e)
-    })
+    for (const name of ANTIGRAVITY_BIN_DIRS) {
+      await linkAntigravitySlotPluginBin({
+        name,
+        slotDir,
+        userHome: input.userHome,
+        dataDirectory: input.dataDirectory,
+        canonicalAppDataDir: canon,
+        useCanonical: canonExists || input.isOrcaOwnedHome,
+        platform: plat
+      }).catch((e: unknown) => {
+        console.warn(`[antigravity] ${name} not linked into the session slot:`, slotDir, e)
+      })
+    }
     // agy rewrites its per-session MCP tool cache here; through an untraversable link it falls back
     // to strict schema validation, so unlink links older builds made.
     const mcpCache = join(slotDir, 'mcp')

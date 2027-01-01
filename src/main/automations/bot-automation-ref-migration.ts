@@ -1,16 +1,10 @@
 // Once this host's Orca Cloud takes refs, the places bot automations named before them become refs.
 // Idempotent: a ref is left alone, and a name the cloud can't place stays as it was, still matched
 // by name, for the next pass to try again.
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../shared/automations/automation-definition'
-import {
-  isCloudEventTrigger,
-  type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import { withTriggerNames } from '../../shared/automation-trigger-filters'
-import { isRefOf } from '../../shared/connector-place-names'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
+import { isCloudEventTrigger, type AutomationEventTrigger } from '#shared/automation-event-triggers'
+import { withTriggerNames } from '#shared/automation-trigger-filters'
+import { isRefOf } from '#shared/connector-place-names'
 import type {
   ConnectorRefResolver,
   ConnectorRefRole
@@ -19,7 +13,7 @@ import { resolvedResultPlace, sameBotPlaces, shownName } from './bot-automation-
 
 type Row = Pick<Automation, 'id' | 'on' | 'bot'>
 
-export type BotPlaceMigrationHost = {
+type BotPlaceMigrationHost = {
   list(): Row[]
   /** Writes only while the automation's rules and bot target are still `unchangedSince`. */
   update(

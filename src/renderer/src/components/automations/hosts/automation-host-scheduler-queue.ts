@@ -1,8 +1,8 @@
 /** Pool four authority calls; selected/Desktop Self jobs take priority. Drop obsolete queued work before send; already-sent work finishes behind the commit fence. */
 
-export const AUTOMATION_HOST_REQUEST_CONCURRENCY = 4
+const AUTOMATION_HOST_REQUEST_CONCURRENCY = 4
 
-export type AutomationHostPoolJob = {
+type AutomationHostPoolJob = {
   priority?: boolean
   run: () => Promise<void>
   /** Runs instead of `run` when the job is dropped before it starts. */

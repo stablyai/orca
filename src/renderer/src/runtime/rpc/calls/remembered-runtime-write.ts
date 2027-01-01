@@ -2,10 +2,18 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { CLIENT_WRITE_REFUSED } from '#shared/rpc-contract/client-writes/client-write-params'
 import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod, UntypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from './runtime-rpc-call'
-import { RuntimeRpcCallError } from './runtime-rpc-result'
+import {
+  isRuntimeRequestUnsent,
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError,
+  runtimeRpcErrorData
+} from './runtime-rpc-result'
 
 // A dropped connection usually comes back within these; the form shows it as busy meanwhile.
 const ASK_DELAYS_MS = [0, 1_000, 3_000]
@@ -21,22 +29,23 @@ function errorCode(error: unknown): unknown {
   return error instanceof Error && 'code' in error ? error.code : undefined
 }
 
-function errorData(error: unknown): object {
-  // Orca Web's transport errors carry it themselves.
-  const data =
-    error instanceof RuntimeRpcCallError
-      ? error.response.error.data
-      : error instanceof Error && 'data' in error
-        ? error.data
-        : undefined
-  return typeof data === 'object' && data !== null ? data : {}
-}
-
-function isReplyLost(error: unknown): boolean {
+export function isReplyLost(error: unknown): boolean {
   const code = errorCode(error)
   return (
-    !('requestSent' in errorData(error)) &&
-    (CONNECTION_LOST_CODES.has(code) || code === 'runtime_timeout')
+    !isRuntimeRequestUnsent(error) &&
+    (CONNECTION_LOST_CODES.has(code) ||
+      code === 'runtime_timeout' ||
+      // Disconnected by hand while the request was out.
+      code === 'runtime_manually_disconnected')
+  )
+}
+
+/** The write certainly changed nothing: it never left, or the host answered no. */
+export function isWriteKnownFailed(error: unknown): boolean {
+  return (
+    isRuntimeRequestUnsent(error) ||
+    error instanceof RuntimeConnectionChangedBeforeSendError ||
+    (error instanceof RuntimeRpcCallError && !isReplyLost(error))
   )
 }
 
@@ -45,6 +54,21 @@ function isReplyLost(error: unknown): boolean {
  * which never writes again. It rejects with the lost reply when the host cannot say, as an older or
  * restarted one can't. The host's method must keep the answer with `rememberClientWrite`.
  */
+export async function callRememberedRuntimeWrite<Method extends TypedReplyMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  params: RpcSendParams<Method> & object,
+  options?: RuntimeRpcCallOptions
+): Promise<RpcResultByMethod[Method]>
+export async function callRememberedRuntimeWrite<
+  TResult,
+  Method extends RpcMethodName = RpcMethodName
+>(
+  target: RuntimeClientTarget,
+  method: UntypedReplyMethod<Method, RpcMethodName>,
+  params: object,
+  options?: RuntimeRpcCallOptions
+): Promise<NoInfer<TResult>>
 export async function callRememberedRuntimeWrite<TResult>(
   target: RuntimeClientTarget,
   method: RpcMethodName,
@@ -88,7 +112,7 @@ export async function callRememberedRuntimeWrite<TResult>(
           budget
         )
       } catch (error) {
-        if (CLIENT_WRITE_REFUSED in errorData(error)) {
+        if (CLIENT_WRITE_REFUSED in runtimeRpcErrorData(error)) {
           throw error
         }
         // A timeout means the write still runs or the budget is spent; any other answer means this host can't say.

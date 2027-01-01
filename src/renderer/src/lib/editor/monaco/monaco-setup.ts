@@ -10,23 +10,38 @@ import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import { registerAstroLanguage } from '../../monaco-languages/register-astro'
 import { registerCMakeLanguage } from '../../monaco-languages/register-cmake'
+import { registerCSharpLanguage } from '@/lib/monaco-languages/register-csharp'
 import { registerCudaLanguage } from '../../monaco-languages/register-cuda'
 import { registerDotenvLanguage } from '../../monaco-languages/register-dotenv'
 import { registerGlimmerLanguages } from '../../monaco-languages/register-glimmer'
 import { registerGroovyLanguage } from '../../monaco-languages/register-groovy'
+import { registerHclLanguage } from '@/lib/monaco-languages/register-hcl'
 import { registerJsonlLanguage } from '../../monaco-languages/register-jsonl'
 import { registerLeanLanguage } from '../../monaco-languages/register-lean'
 import { registerMakeLanguage } from '../../monaco-languages/register-make'
 import { registerMarkdownLanguage } from '../../monaco-languages/register-markdown'
+import { registerMissingCommentMarkers } from '@/lib/monaco-languages/register-missing-comment-markers'
 import { registerNimLanguage } from '../../monaco-languages/register-nim'
+import { registerJuliaLanguage } from '@/lib/monaco-languages/register-julia'
+import { registerKotlinLanguage } from '@/lib/monaco-languages/register-kotlin'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
+import { registerPhpLanguage } from '@/lib/monaco-languages/register-php'
+import { registerOcamlLanguage } from '@/lib/monaco-languages/register-ocaml'
+import { registerPrismaLanguage } from '@/lib/monaco-languages/register-prisma'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
+import { registerRubyLanguage } from '@/lib/monaco-languages/register-ruby'
+import { registerRustLanguage } from '@/lib/monaco-languages/register-rust'
+import { registerScalaLanguage } from '@/lib/monaco-languages/register-scala'
+import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
+import { registerSqlLanguage } from '@/lib/monaco-languages/register-sql'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
+import { registerStylesheetLanguages } from '@/lib/monaco-languages/register-stylesheets'
 import { registerSvelteLanguage } from '../../monaco-languages/register-svelte'
 import { registerSwiftLanguage } from '../../monaco-languages/register-swift'
 import { registerSyntaxOverlays } from '../../monaco-languages/register-syntax-overlays'
 import { registerTypstLanguage } from '../../monaco-languages/register-typst'
 import { registerVueLanguage } from '../../monaco-languages/register-vue'
+import { registerYamlLanguage } from '../../monaco-languages/register-yaml'
 import { registerZigLanguage } from '../../monaco-languages/register-zig'
 import { installMonacoDelayerCancellationGuard } from './monaco-delayer-cancellation-guard'
 import { installMonacoDiffEditorDisposalGuard } from './monaco-diff-editor-disposal'
@@ -115,12 +130,27 @@ runMonacoSetupSteps([
   ['Typst language registration', () => registerTypstLanguage(monaco)],
   ['Zig language registration', () => registerZigLanguage(monaco)],
   ['Groovy language registration', () => registerGroovyLanguage(monaco)],
+  ['HCL language registration', () => registerHclLanguage(monaco)],
   ['CMake language registration', () => registerCMakeLanguage(monaco)],
+  ['C# language registration', () => registerCSharpLanguage(monaco)],
   ['Make language registration', () => registerMakeLanguage(monaco)],
+  ['Julia language registration', () => registerJuliaLanguage(monaco)],
+  ['Kotlin language registration', () => registerKotlinLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
+  ['Ruby language registration', () => registerRubyLanguage(monaco)],
+  ['PHP language registration', () => registerPhpLanguage(monaco)],
+  ['OCaml language registration', () => registerOcamlLanguage(monaco)],
+  ['Prisma language registration', () => registerPrismaLanguage(monaco)],
+  ['Rust language registration', () => registerRustLanguage(monaco)],
+  ['Scala language registration', () => registerScalaLanguage(monaco)],
+  ['Shell language registration', () => registerShellLanguage(monaco)],
+  ['SQL language registration', () => registerSqlLanguage(monaco)],
+  ['stylesheet language registration', () => registerStylesheetLanguages(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
+  ['YAML language registration', () => registerYamlLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],
+  ['missing comment markers', () => registerMissingCommentMarkers(monaco)],
   ['Quarto language registration', () => registerQuartoLanguage(monaco)],
   ['Markdown language registration', () => registerMarkdownLanguage(monaco)],
   ['shell Markdown alias registration', () => registerShellMarkdownAliases(monaco)],

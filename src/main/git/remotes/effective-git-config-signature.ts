@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { GitHubRepoContext } from '../../github/repositories/github-repository-identity'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { parseIncludedConfigPaths } from '../../github/repositories/local-git-config-include-parser'

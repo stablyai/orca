@@ -1,4 +1,4 @@
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import { collectSubtree, type ProcIndex, type ProcRow } from '../../memory/process-index'
 import type { PtyRegistration } from '../../memory/pty-registry'
 
@@ -16,7 +16,7 @@ export type TrackedProcessRoots = {
 }
 
 /** The sweep's rows under each kind of root; no process is in both. */
-export type TrackedProcessRows = { ptys: readonly ProcRow[]; agents: readonly ProcRow[] }
+type TrackedProcessRows = { ptys: readonly ProcRow[]; agents: readonly ProcRow[] }
 
 const toMB = (bytes: number): number => Math.round(Math.max(0, bytes) / BYTES_PER_MB)
 

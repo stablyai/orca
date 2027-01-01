@@ -48,10 +48,7 @@ function initialsFor(login: string, name?: string | null): string {
 }
 
 /** Prefer API avatar URLs for GHES; blank API values/logins must not create bogus requests. */
-export function resolveGitHubUserAvatarSrc(
-  login: string,
-  avatarUrl?: string | null
-): string | null {
+function resolveGitHubUserAvatarSrc(login: string, avatarUrl?: string | null): string | null {
   const fromApi = avatarUrl?.trim()
   if (fromApi) {
     return clampGitHubAvatarUrl(fromApi)

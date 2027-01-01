@@ -1,12 +1,12 @@
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import { AiVaultScanTally } from './ai-vault-scan-tally'
 
 // Request signals distinguish scans from index-loop and interactive reads through the same readers.
 const reporters = new WeakMap<AbortSignal, { workChanged: () => void; tally: AiVaultScanTally }>()
 
 // Rate-limited because a cold scan lists thousands of folders and files.
-export const AI_VAULT_SCAN_PROGRESS_INTERVAL_MS = 1_000
+const AI_VAULT_SCAN_PROGRESS_INTERVAL_MS = 1_000
 
 export function trackAiVaultScanProgress(
   signal: AbortSignal,

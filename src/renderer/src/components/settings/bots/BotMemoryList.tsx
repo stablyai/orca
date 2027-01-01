@@ -10,7 +10,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { botMemoryFactLine } from '../../../../../shared/bot-memory-fact-line'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -18,8 +18,8 @@ import {
   countBotMemoryLines,
   findBotMemoryFact,
   parseBotMemoryFacts
-} from '../../../../../shared/bot-memory-lines'
-import { botMemoryFactHasWords } from '../../../../../shared/bot-memory-quick-add'
+} from '#shared/bot-memory-lines'
+import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { toast } from 'sonner'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
@@ -121,10 +121,16 @@ export function BotMemoryList({
   const noWords = t('settings.bots.memoryNoFact', 'Add some words first.')
   const editError = useFieldError(editAttempted && !botMemoryFactHasWords(draft) && noWords)
   const addError = useFieldError(addAttempted && !botMemoryFactHasWords(quickAdd) && noWords)
-  const openEdit = (fact: BotMemoryFact): void => {
+  // The fact to open once the save under way is done.
+  const nextFactRef = useRef<BotMemoryFact | null>(null)
+  const showEditor = (fact: BotMemoryFact): void => {
     setEditAttempted(false)
     setEditing(fact)
     setDraft(fact.text)
+  }
+  const closeEditor = (): void => {
+    nextFactRef.current = null
+    setEditing(null)
   }
 
   const sendQuickAdd = (): Promise<void> => edits.add(quickAdd.trim())
@@ -139,7 +145,12 @@ export function BotMemoryList({
 
   const sendEdit = (): Promise<void> =>
     edited ? edits.reword(edited.text, draft) : edits.add(draft)
-  const saveEdit = (): Promise<void> => run('edit', sendEdit, () => setEditing(null))
+  const saveEdit = (next: BotMemoryFact | null = null): Promise<void> => {
+    nextFactRef.current = next
+    return run('edit', sendEdit, () =>
+      nextFactRef.current ? showEditor(nextFactRef.current) : setEditing(null)
+    )
+  }
   const submitEdit = (): void => {
     setEditAttempted(true)
     if (editing && !saving && botMemoryFactHasWords(draft)) {
@@ -154,6 +165,16 @@ export function BotMemoryList({
     botMemoryFactHasWords(draft) &&
     draft !== editing.text
   const unsavedQuickAdd = !running.includes('add') && botMemoryFactHasWords(quickAdd)
+  // Moving on to another fact saves the open edit too, before its editor gives way.
+  const openEdit = (fact: BotMemoryFact): void => {
+    if (unsavedEdit) {
+      void saveEdit(fact)
+    } else if (running.includes('edit')) {
+      nextFactRef.current = fact
+    } else {
+      showEditor(fact)
+    }
+  }
   useSaveOnClose(
     unsavedEdit || unsavedQuickAdd
       ? () => {
@@ -190,13 +211,13 @@ export function BotMemoryList({
             submitEdit()
           } else if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation()
-            setEditing(null)
+            closeEditor()
           }
         }}
       />
       {editError.hint}
       <div className="flex justify-end gap-1">
-        <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(null)}>
+        <Button type="button" size="xs" variant="ghost" onClick={closeEditor}>
           {t('settings.bots.cancel', 'Cancel')}
         </Button>
         <Button type="button" size="xs" disabled={saving} onClick={() => submitEdit()}>

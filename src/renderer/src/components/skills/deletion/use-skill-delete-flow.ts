@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -10,11 +11,13 @@ import type {
   SkillDeleteRequest,
   SkillDeleteResult
 } from '../../../../../shared/skills/deletion/skill-delete-contract'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import type {
+  DiscoveredSkill,
+  DiscoveredSkillCopy
+} from '../../../../../shared/skills/discovery/skills'
 import {
   deleteSkillsOnRuntimeTarget,
-  previewSkillDeletionOnRuntimeTarget,
-  runtimeTargetSupportsSkillDelete
+  previewSkillDeletionOnRuntimeTarget
 } from '../../../runtime/skills/configuration/runtime-skills-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -26,29 +29,44 @@ import {
 } from './skill-delete-copy'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
-export type SkillDeleteFlow = {
-  /** False while the target is unresolved or the host predates the capability. */
+type SkillDeleteFlow = {
+  /** False while the target is unresolved. */
   supported: boolean
-  /** Distinguish unresolved-target and missing-capability causes; null while checking or when deletion is available. */
+  /** Null when deletion is available. */
   unsupportedReason: string | null
   running: boolean
   result: SkillDeleteResult | null
   dismissResult: () => void
-  reprobe: () => void
   requestDelete: (skills: readonly DiscoveredSkill[]) => Promise<boolean>
 }
 
 function toRequest(skills: readonly DiscoveredSkill[]): SkillDeleteRequest {
   return {
     operationId: createBrowserUuid(),
-    skills: skills.map((skill) => ({
-      id: skill.id,
-      directoryPath: skill.directoryPath,
-      skillFilePath: skill.skillFilePath,
-      name: skill.name,
-      updatedAt: skill.updatedAt
-    }))
+    skills: skills.flatMap((skill) =>
+      skillCopies(skill).map(({ id, directoryPath, skillFilePath, updatedAt, folderDigest }) => ({
+        id,
+        directoryPath,
+        skillFilePath,
+        name: skill.name,
+        updatedAt,
+        folderDigest
+      }))
+    )
   }
+}
+
+function skillCopies(skill: DiscoveredSkill): readonly DiscoveredSkillCopy[] {
+  return skill.copies ?? [skill]
+}
+
+/** Counts list rows, so one skill synced to three accounts still reads as one. */
+function countSkillRows(
+  skills: readonly DiscoveredSkill[],
+  entries: readonly { id: string }[]
+): number {
+  const ids = new Set(entries.map((entry) => entry.id))
+  return skills.filter((skill) => skillCopies(skill).some((copy) => ids.has(copy.id))).length
 }
 
 export function useSkillDeleteFlow(
@@ -56,12 +74,9 @@ export function useSkillDeleteFlow(
   hostLabel: string | null,
   onDeleted: (result: SkillDeleteResult) => void
 ): SkillDeleteFlow {
+  const t = useTranslate()
   const confirm = useConfirmationDialog()
   const mountedRef = useMountedRef()
-  const [probeGeneration, setProbeGeneration] = useState(0)
-  const [capability, setCapability] = useState<
-    'checking' | 'supported' | 'unsupported' | 'unavailable'
-  >('checking')
   const [running, setRunning] = useState(false)
   const [results, setResults] = useState<
     ReadonlyMap<RuntimeClientTarget | null, SkillDeleteResult>
@@ -71,33 +86,6 @@ export function useSkillDeleteFlow(
   )
   // After switching away and back, the caller's current callback refreshes the list.
   const notifyDeleted = useLatestHandler(onDeleted)
-
-  useEffect(() => {
-    let current = true
-    setCapability('checking')
-    const probe = (attempt: number): void => {
-      void runtimeTargetSupportsSkillDelete(runtimeTarget)
-        .then((value) => {
-          if (current && mountedRef.current) {
-            setCapability(value ? 'supported' : 'unsupported')
-          }
-        })
-        .catch(() => {
-          if (!current || !mountedRef.current) {
-            return
-          }
-          if (attempt < 2) {
-            probe(attempt + 1)
-          } else {
-            setCapability('unavailable')
-          }
-        })
-    }
-    probe(0)
-    return () => {
-      current = false
-    }
-  }, [mountedRef, probeGeneration, runtimeTarget])
 
   const requestDelete = useCallback(
     async (skills: readonly DiscoveredSkill[]): Promise<boolean> => {
@@ -115,13 +103,14 @@ export function useSkillDeleteFlow(
         if (actionable.length === 0) {
           // Persist blocked reasons instead of offering destructive confirmation for a plan that removes nothing.
           setResults((current) => new Map(current).set(runtimeTarget, blockedOnlyResult(plan)))
-          toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
+          toast.error(skillDeleteNothingToDoLabel(skills.length))
           return false
         }
+        const actionableCount = countSkillRows(skills, actionable)
         const confirmed = await confirm({
           title: translate('common.delete', 'Delete'),
           description: [
-            skillDeleteActionLabel(actionable.length),
+            skillDeleteActionLabel(actionableCount),
             hostLabel
               ? translate('auto.components.skills.SkillDelete.confirmHost', 'On {{host}}.', {
                   host: hostLabel
@@ -129,7 +118,7 @@ export function useSkillDeleteFlow(
               : null,
             skillDeletePlacementSummary(plan),
             // Permanent, so a single-skill delete names the paths themselves.
-            actionable.length === 1
+            actionableCount === 1
               ? actionable.flatMap((skill) => skill.placements.map((p) => p.path)).join('\n')
               : null,
             ...skillDeleteRetainedSourceLines(plan),
@@ -151,7 +140,8 @@ export function useSkillDeleteFlow(
         if (!mountedRef.current) {
           return true
         }
-        const deleted = outcome.skills.filter((skill) => skill.status === 'deleted').length
+        const kept = outcome.skills.filter((skill) => skill.status !== 'deleted')
+        const deleted = skills.length - countSkillRows(skills, kept)
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }
@@ -176,11 +166,13 @@ export function useSkillDeleteFlow(
   )
 
   return {
-    supported: capability === 'supported',
-    unsupportedReason:
-      capability === 'supported' || capability === 'checking'
-        ? null
-        : unsupportedReason(runtimeTarget, capability),
+    supported: runtimeTarget !== null,
+    unsupportedReason: runtimeTarget
+      ? null
+      : t(
+          'auto.components.skills.SkillDelete.hostUnresolved',
+          'Still finding the machine that owns these skills.'
+        ),
     running,
     result: results.get(runtimeTarget) ?? null,
     dismissResult: useCallback(
@@ -192,7 +184,6 @@ export function useSkillDeleteFlow(
         }),
       [runtimeTarget]
     ),
-    reprobe: useCallback(() => setProbeGeneration((generation) => generation + 1), []),
     requestDelete
   }
 }
@@ -209,28 +200,6 @@ function blockedOnlyResult(plan: SkillDeletePlan): SkillDeleteResult {
       removedPaths: []
     }))
   }
-}
-
-function unsupportedReason(
-  runtimeTarget: RuntimeClientTarget | null,
-  capability: 'unsupported' | 'unavailable'
-): string {
-  // Keep wire error constants separate from the translated explanation shown in this panel.
-  if (capability === 'unavailable') {
-    return translate(
-      'auto.components.skills.SkillDelete.hostUnavailable',
-      'Could not reach the selected machine. Refresh and try again.'
-    )
-  }
-  return runtimeTarget
-    ? translate(
-        'auto.components.skills.SkillDelete.hostUpdateRequired',
-        'Update Orca on the selected machine to delete skills.'
-      )
-    : translate(
-        'auto.components.skills.SkillDelete.hostUnresolved',
-        'Still finding the machine that owns these skills.'
-      )
 }
 
 function skillDeletedToast(count: number): string {

@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react'
 export function SettingsNavigationRow({
   icon,
   title,
+  titleAccessory,
   description,
   path,
   wrapPath,
@@ -13,6 +14,7 @@ export function SettingsNavigationRow({
 }: {
   icon?: React.ReactNode
   title: string
+  titleAccessory?: React.ReactNode
   description?: string
   path?: string
   wrapPath?: boolean
@@ -36,7 +38,16 @@ export function SettingsNavigationRow({
       ) : null}
       <span className="flex min-w-0 flex-1 flex-col gap-1 @xs/nav-row:flex-row @xs/nav-row:items-center @xs/nav-row:gap-3.5">
         <span className="min-w-0 flex-1">
-          <span className="block wrap-anywhere text-sm font-medium text-foreground">{title}</span>
+          {titleAccessory ? (
+            <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+              <span className="min-w-0 truncate" title={title}>
+                {title}
+              </span>
+              {titleAccessory}
+            </span>
+          ) : (
+            <span className="block wrap-anywhere text-sm font-medium text-foreground">{title}</span>
+          )}
           {path ? (
             <span
               className={cn(

@@ -1,6 +1,6 @@
 import { searchKeywords } from '../search/settings-search-keywords'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'

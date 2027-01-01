@@ -14,12 +14,15 @@ export type MobileRelayStatusDetail = {
   cellUrl?: string
   /** Local clock minus Relay issuedAt; positive means the computer is ahead. */
   clockOffsetMs?: number
+  /** Why the relay is offline; an open set, so readers must handle unknown and absent values. */
+  reason?: string
 }
 
 export type MobileRelayStatusPublisher = (
   status: MobileRelayStatus,
   cellUrl?: string,
-  clockOffsetMs?: number
+  clockOffsetMs?: number,
+  reason?: string
 ) => void
 
 // Offline/connecting hosts may retain an assignment for reuse; publish a cell only while actually serving there.

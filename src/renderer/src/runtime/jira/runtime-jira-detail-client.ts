@@ -1,5 +1,5 @@
-import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import { JIRA_IMAGE_CAPABILITY } from '../../../../shared/jira/jira-attachment-image'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { JIRA_IMAGE_CAPABILITY } from '#shared/jira/jira-attachment-image'
 import { migrateLegacyJiraImages } from './runtime-jira-image-cache'
 import type {
   JiraComment,
@@ -8,37 +8,19 @@ import type {
   JiraMutationResult,
   JiraPriority,
   JiraTransition
-} from '../../../../shared/jira/jira-types'
-import type { JiraCommentResult } from '../../../../shared/rpc-contract/jira/jira-rpc-results'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/jira/jira-types'
+import type { JiraCommentResult } from '#shared/rpc-contract/jira/jira-rpc-results'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
 } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
-import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-agent-capability'
-import { JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-detail-capabilities'
-import { RuntimeRpcCallError } from '../rpc/calls/runtime-rpc-result'
+import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '#shared/jira/jira-agent-capability'
+import { JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY } from '#shared/jira/jira-detail-capabilities'
 import { readRuntimeJiraPayload } from './runtime-jira-payload-stream'
 import { translate } from '@/i18n/i18n'
-
-async function readRemoteJiraPayload<TResult>(
-  target: { kind: 'environment'; environmentId: string },
-  streamMethod: RpcMethodName,
-  fallbackMethod: RpcMethodName,
-  args: unknown
-): Promise<TResult> {
-  try {
-    return await readRuntimeJiraPayload<TResult>(target, streamMethod, args)
-  } catch (error) {
-    if (!(error instanceof RuntimeRpcCallError) || error.code !== 'method_not_found') {
-      throw error
-    }
-    // Older runtimes lack image streaming but still serve text through the original one-shot method.
-    return callRuntimeRpc<TResult>(target, fallbackMethod, args, { timeoutMs: 30_000 })
-  }
-}
 
 export async function jiraGetIssueForTarget(
   target: RuntimeClientTarget,
@@ -59,10 +41,9 @@ export async function jiraGetIssueForTarget(
         ? await callRuntimeRpc(target, 'jira.getIssue', args, {
             timeoutMs: 30_000
           })
-        : await readRemoteJiraPayload<JiraIssue | null>(
+        : await readRuntimeJiraPayload<RpcResultByMethod['jira.getIssue']>(
             target,
             'jira.getIssueStream',
-            'jira.getIssue',
             args
           )
       : await window.api.jira.getIssue(args)
@@ -115,7 +96,7 @@ export async function jiraAddIssueCommentForTarget(
 ): Promise<JiraCommentResult> {
   const args = { key, body, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRememberedRuntimeWrite<JiraCommentResult>(target, 'jira.addIssueComment', args, {
+    ? callRememberedRuntimeWrite(target, 'jira.addIssueComment', args, {
         timeoutMs: 30_000
       })
     : window.api.jira.addIssueComment(args)
@@ -141,10 +122,9 @@ export async function jiraIssueCommentsForTarget(
         ? await callRuntimeRpc(target, 'jira.issueComments', args, {
             timeoutMs: 30_000
           })
-        : await readRemoteJiraPayload<JiraComment[]>(
+        : await readRuntimeJiraPayload<RpcResultByMethod['jira.issueComments']>(
             target,
             'jira.issueCommentsStream',
-            'jira.issueComments',
             args
           )
       : await window.api.jira.issueComments(args)

@@ -1,8 +1,8 @@
 // Encode/decode nonedit OpenFile views so frames can rebuild diff/conflict/preview/check-detail tabs absent from this window.
 
-import type { EditorTabView } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import type { LayoutEditorView } from '../../../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
-import { pickStoredFields } from '../../../../../../shared/workspace-layout/persistence/stored-record-fields'
+import type { EditorTabView } from '#shared/editor/views/editor-tab-view-types'
+import type { LayoutEditorView } from '#shared/workspace-layout/editor-tabs/layout-editor-view'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import type { OpenFile } from '../types/open-file'
 
@@ -10,6 +10,7 @@ const DIFF_VIEW_FIELDS = [
   'diffSource',
   'branchCompare',
   'commitCompare',
+  'pullRequestDiff',
   'branchOldPath',
   'stagedInSubmodule',
   'combinedAlternate',

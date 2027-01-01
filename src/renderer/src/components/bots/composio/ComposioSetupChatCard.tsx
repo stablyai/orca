@@ -1,6 +1,6 @@
 // A Composio setup card in a bot's chat, drawn from the host's Composio state (the key and the bot's
 // sign-ins) rather than from the item, so every client shows it the same and it locks as things change.
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Check, KeyRound } from 'lucide-react'
@@ -15,8 +15,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
-import type { ComposioAppSignIn } from '../../../../../shared/composio/composio-apps'
-import type { ComposioSetupCardRef } from '../../../../../shared/composio/composio-setup-card'
+import type { ComposioAppSignIn } from '#shared/composio/composio-apps'
+import type { ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
 import { GoogleSetupReceipt } from '../google/setup-cards/GoogleSetupCardParts'
 import { ComposioAppLogo } from './ComposioAppLogo'
 import { ComposioBrowserPicker } from './ComposioBrowserPicker'
@@ -322,7 +322,11 @@ function ReadyCard({
           <Button
             size="xs"
             variant="ghost"
-            onClick={() => void cancelComposioConnect(bot, app.slug)}
+            onClick={() =>
+              void cancelComposioConnect(bot, app.slug).catch((error: unknown) =>
+                toast.error(botToolErrorMessage(error))
+              )
+            }
           >
             {t('bots.composio.cancel', 'Cancel')}
           </Button>

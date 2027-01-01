@@ -1,7 +1,7 @@
 import {
   selectSourceControlActionRecipe,
   type CurrentActionSelection
-} from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+} from '#shared/source-control/ai/recipes/source-control-action-selection'
 import {
   AgentLaunchChoiceCancelled,
   acquireAgentLaunchChoices
@@ -9,14 +9,14 @@ import {
 import { agentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { buildAgentLaunchRouteInput } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { projectSelectedSourceControlActionLaunch } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { projectSelectedSourceControlActionLaunch } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import { sourceControlLaunchAppliesAgentArgs } from './source-control-launch-agent-args-applicability'
 import { buildSourceControlAgentDeliveryPlan } from './buildSourceControlAgentDeliveryPlan'
 import { runSourceControlAgentActionStart } from './runSourceControlAgentActionStart'
@@ -68,7 +68,7 @@ export function useSavedSourceControlActionStart() {
           const [choices, agentLaunchPreferences] = await Promise.all([
             acquireAgentLaunchChoices(
               workspace,
-              () => ensureDetectedAgentsForWorktree(store, worktreeId),
+              () => ensureDetectedAgentsForWorktree(store, worktreeId, { wakeWslDistro: true }),
               signal
             ),
             ensureAgentLaunchPreferences(store, workspace, signal)

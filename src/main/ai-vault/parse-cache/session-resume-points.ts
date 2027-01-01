@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { isZstdTranscriptPath } from '../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import { waitForAiVaultScan } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { restoreClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
 import { restoreCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-resume-restore'
 import type { SessionFileCandidate } from '../session-scanner-types'
 import { TranscriptMessageChannel } from '../transcripts/session-transcript-channel'
@@ -13,7 +14,7 @@ import type { SessionParseCacheEntry, SessionParseResumePoint } from './session-
 import { readResumePointRow, writeResumePointRow } from './session-resume-points-table'
 import type { TranscriptWindow } from './session-resume-snapshot-row'
 
-// Below this a full re-read is cheap; above it a restarted scanner would re-read the whole rollout.
+// Below this a full re-read is cheap; above it a restarted scanner would re-read it all.
 const DEFAULT_RESUME_POINT_MIN_BYTES = 8 * 1024 * 1024
 const WINDOW_BYTES = 4096
 let resumePointMinBytes = DEFAULT_RESUME_POINT_MIN_BYTES
@@ -22,11 +23,11 @@ export function setResumePointMinBytesForTests(bytes?: number): void {
   resumePointMinBytes = bytes ?? DEFAULT_RESUME_POINT_MIN_BYTES
 }
 
-/** Only large append-only Codex rollouts persist a fold; other formats keep in-memory resumes. */
-export function isResumePointCandidate(candidate: SessionFileCandidate): boolean {
+/** Only large Codex and Claude transcripts persist a fold; other formats keep in-memory resumes. */
+function isResumePointCandidate(candidate: SessionFileCandidate): boolean {
   const { path, sizeBytes } = candidate.file
   return (
-    candidate.agent === 'codex' &&
+    (candidate.agent === 'codex' || candidate.agent === 'claude') &&
     !isOrcaJournalSessionPath(path) &&
     !isZstdTranscriptPath(path) &&
     typeof sizeBytes === 'number' &&
@@ -76,7 +77,10 @@ export async function restoreResumePoint(
     return null
   }
   const channel = new TranscriptMessageChannel()
-  const state = restoreCodexSessionResumeState(file, candidate.codexHome, channel, snapshot.state)
+  const state =
+    candidate.agent === 'claude'
+      ? restoreClaudeSessionResumeState(file, channel, snapshot.state)
+      : restoreCodexSessionResumeState(file, candidate.codexHome, channel, snapshot.state)
   return state
     ? {
         state,
@@ -128,7 +132,7 @@ export async function persistResumePoint(
   }
 }
 
-// The first bytes catch a replaced rollout; the bytes before the offset catch an edited fold tail.
+// The first bytes catch a replaced transcript; the bytes before the offset catch an edited fold tail.
 async function readWindows(
   path: string,
   byteOffset: number,

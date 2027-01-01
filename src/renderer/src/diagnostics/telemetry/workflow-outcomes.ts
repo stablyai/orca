@@ -108,8 +108,8 @@ export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown
   }
   const fp = op === 'force_push'
   const blocked: Extract<GitP, { result: 'blocked' }>['reason'] | null =
-    (re.UNCONCLUDED_MERGE_ERROR_PATTERN.test(raw) && 'unresolved_merge') ||
     (re.FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(raw) && 'merge_conflict') ||
+    (re.UNCONCLUDED_MERGE_ERROR_PATTERN.test(raw) && 'unresolved_merge') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_UNVERIFIED_MESSAGE && 'no_upstream') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_CHANGED_MESSAGE && 'lease_rejected') ||
     (st === 'push' && isPushHookFailure(raw) && 'push_hook') ||

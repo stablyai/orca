@@ -4,22 +4,17 @@ import { useCallback, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { useAppStore } from '@/store/index'
+import { Textarea } from '@/components/ui/textarea'
+import { getDetectedSetupScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import type { RepoHookSettings } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { getRepositoryLocalCommandsSectionId } from '../../settings/repository/repository-settings-targets'
-import {
-  requestContextualTourWhenReady,
-  type RequestContextualTourWhenReadyArgs
-} from '../../contextual-tours/request-contextual-tour-when-ready'
+import { prepareSetupGuideWorkspaceTour } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -73,7 +68,6 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
       size="sm"
       className="w-fit gap-2"
       onClick={() => {
-        cancelPendingSetupGuideTourRequest()
         if (!repo) {
           promptForSetupGuideProject(openModal)
           return
@@ -81,16 +75,12 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
         const tourRequestId = createSetupGuideTourRequestId()
         openModal('new-workspace-composer', {
           initialRepoId: repo.id,
+          startsWorkspace: true,
           telemetrySource: 'unknown',
           contextualTourSource: 'setup_guide_parallel_work',
           setupGuideTourRequestId: tourRequestId
         })
-        requestSetupGuideTourWhenReady({
-          id: 'workspace-creation',
-          source: 'setup_guide_parallel_work',
-          wasFeaturePreviouslyInteracted: false,
-          shouldContinue: () => isSetupGuideWorkspaceComposerRequestCurrent(tourRequestId)
-        })
+        prepareSetupGuideWorkspaceTour(tourRequestId)
       }}
     >
       <ArrowUpRight className="size-3.5" />
@@ -145,23 +135,11 @@ export function SetupScriptAction(): React.JSX.Element {
     if (!repo || !isGitRepoKind(repo)) {
       return
     }
-    const current = repo.hookSettings
-    const defaults = getDefaultRepoHookSettings()
-    const nextHookSettings: RepoHookSettings = {
-      ...defaults,
-      ...current,
-      setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-      scripts: {
-        ...defaults.scripts,
-        ...current?.scripts,
-        setup: setupScript.trim()
-      }
-    }
     clear()
     setSaving(true)
     const updated = await updateRepo(
       repo.id,
-      { hookSettings: nextHookSettings },
+      { setupScript: setupScript.trim() },
       { hostId: getRepoExecutionHostId(repo), expectedRepo: repo }
     ).finally(() => setSaving(false))
     if (updated) {
@@ -199,8 +177,11 @@ export function SetupScriptAction(): React.JSX.Element {
   return (
     <div className="space-y-4">
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <Input
+        <Textarea
           {...scriptField.props}
+          variant="code"
+          rows={getDetectedSetupScriptTextareaRows(setupScript)}
+          spellCheck={false}
           value={setupScript}
           disabled={saving}
           onChange={(event) => {
@@ -215,7 +196,6 @@ export function SetupScriptAction(): React.JSX.Element {
             'auto.components.feature.wall.FeatureWallSetupWorkflowActions.88469e926b',
             'Setup script'
           )}
-          className="font-mono text-sm"
         />
         <Button
           type="button"
@@ -263,29 +243,9 @@ export function useSetupTargetWorktree(): Worktree | null {
   )
 }
 
-let pendingSetupGuideTourCancel: (() => void) | null = null
 let setupGuideTourRequestSequence = 0
 
 function createSetupGuideTourRequestId(): string {
   setupGuideTourRequestSequence += 1
   return `setup-guide-tour-${setupGuideTourRequestSequence}`
-}
-
-export function cancelPendingSetupGuideTourRequest(): void {
-  pendingSetupGuideTourCancel?.()
-  pendingSetupGuideTourCancel = null
-}
-
-export function requestSetupGuideTourWhenReady(args: RequestContextualTourWhenReadyArgs): void {
-  cancelPendingSetupGuideTourRequest()
-  pendingSetupGuideTourCancel = requestContextualTourWhenReady(args)
-}
-
-export function isSetupGuideWorkspaceComposerRequestCurrent(requestId: string): boolean {
-  const state = useAppStore.getState()
-  const modalData = state.modalData as { setupGuideTourRequestId?: unknown }
-  return (
-    state.activeModal === 'new-workspace-composer' &&
-    modalData.setupGuideTourRequestId === requestId
-  )
 }

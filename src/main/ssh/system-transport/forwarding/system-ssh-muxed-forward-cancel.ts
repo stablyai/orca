@@ -2,7 +2,7 @@
 import { runProcess } from '@orca/process-host'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSshAsync } from '../system-ssh-binary'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 
 const SYSTEM_SSH_MASTER_REQUEST_TIMEOUT_MS = 5_000
 
@@ -67,6 +67,10 @@ export async function askControlMaster(
   return result?.code === 0 && !result.stderr.includes('request failed') ? result : null
 }
 
+export function formatOpenSshForwardHost(host: string): string {
+  return host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
+}
+
 /** True only when the target master releases the exact forward specification. */
 export async function cancelMuxedLocalForward(
   target: SshTarget,
@@ -76,7 +80,10 @@ export async function cancelMuxedLocalForward(
   options?: SystemSshBuildArgsOptions
 ): Promise<boolean> {
   const master = await findControlMasterSocket(target, options)
-  const forward = ['-L', `127.0.0.1:${localPort}:${remoteHost}:${remotePort}`]
+  const forward = [
+    '-L',
+    `127.0.0.1:${localPort}:${formatOpenSshForwardHost(remoteHost)}:${remotePort}`
+  ]
   if (!master || !(await askControlMaster(master, 'cancel', forward))) {
     return false
   }

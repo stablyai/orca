@@ -1,6 +1,7 @@
 import { scanInlineCodeSpans } from './markdown-block-code-spans'
 import { escapeFenceLikeLine } from './markdown-code-fence'
 import {
+  endsTableBody,
   HEADING_LINE,
   HTML_BLOCK_OPEN,
   isBlockStart,
@@ -70,7 +71,7 @@ export function createQuoteEscaper() {
       if (nextIsTableSep) {
         nextIsTableSep = false
         inTable = indentedCodeAllowed = true
-      } else if (inTable && line.includes('|') && !isBlockStart(line)) {
+      } else if (inTable && !endsTableBody(line)) {
         indentedCodeAllowed = true
       } else {
         inTable = false

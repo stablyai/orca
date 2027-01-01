@@ -4,17 +4,23 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
-import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
+import { isUncHostAccessCancelledError } from '#shared/file-access/local-file-access'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   getRuntimeTargetForFileOwner,
   requireRuntimeTargetForFileOwner
 } from '@/lib/files/access/file-owner-runtime-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetForOwnerEnvironment
+} from '@/runtime/rpc/targets/runtime-client-target'
 import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
+import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
+import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 
 type AppStoreApi = Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
@@ -25,7 +31,7 @@ const VERIFY_SLOW_RETRY_MS = 15_000
 const VERIFY_FAST_ATTEMPTS = 30
 // Bound startup RPC concurrency so many restored drafts cannot overwhelm connection recovery.
 const MAX_CONCURRENT_VERIFY_READS = 3
-export const MAX_VERIFY_ATTEMPTS = VERIFY_FAST_ATTEMPTS + 10
+const MAX_VERIFY_ATTEMPTS = VERIFY_FAST_ATTEMPTS + 10
 
 function needsDiskCheck(file: OpenFile): boolean {
   return (
@@ -34,6 +40,15 @@ function needsDiskCheck(file: OpenFile): boolean {
     file.externalMutation !== 'changed' &&
     canAutoSaveOpenFile(file)
   )
+}
+
+function isInKeptWorktree(state: AppState, file: OpenFile): boolean {
+  // Why any host without a stamp: a kept copy has no row, so the owner lookup can name the other host.
+  const hostId =
+    file.runtimeEnvironmentId === undefined
+      ? undefined
+      : getRuntimeTargetHostId(runtimeTargetForOwnerEnvironment(file.runtimeEnvironmentId))
+  return isKeptWorktree(state, file.worktreeId, hostId)
 }
 
 export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
@@ -197,6 +212,12 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
         attemptsByFileId.delete(fileId)
         continue
       }
+      if (isInKeptWorktree(store.getState(), file)) {
+        inFlightFileIds.delete(fileId)
+        attemptsByFileId.delete(fileId)
+        seenFileIds.delete(fileId)
+        continue
+      }
       activeVerifyReads += 1
       const onSettled = (): void => {
         activeVerifyReads -= 1
@@ -219,7 +240,8 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
       }
     }
     for (const file of openFiles) {
-      if (seenFileIds.has(file.id)) {
+      // Main refuses every read there; the check waits until the worktree is listed again.
+      if (seenFileIds.has(file.id) || isInKeptWorktree(store.getState(), file)) {
         continue
       }
       seenFileIds.add(file.id)
@@ -236,12 +258,15 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
   }
 
   let previousOpenFiles = store.getState().openFiles
+  let previousListings = selectDetectedWorktreesByRepo(store.getState())
   const unsubscribe = store.subscribe(() => {
     const nextOpenFiles = store.getState().openFiles
-    if (nextOpenFiles === previousOpenFiles) {
+    const nextListings = selectDetectedWorktreesByRepo(store.getState())
+    if (nextOpenFiles === previousOpenFiles && nextListings === previousListings) {
       return
     }
     previousOpenFiles = nextOpenFiles
+    previousListings = nextListings
     scan()
   })
   scan()

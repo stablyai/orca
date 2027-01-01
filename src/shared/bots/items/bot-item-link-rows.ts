@@ -272,6 +272,9 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
           )
         }
         break
+      case 'item':
+        // What a Waiting item waits for is in its note and Activity.
+        break
     }
   }
   for (const [key, pr] of prs) {
@@ -328,6 +331,7 @@ export function botItemWorkerRow(
     key: link.ref,
     title: link.title ?? link.ref,
     state: botItemWorkerState(link.state),
+    ...(link.state === 'working' && link.idle === true ? { idle: true as const } : {}),
     startedAt: link.startedAt ?? 0,
     ...(link.settledAt !== null ? { settledAt: link.settledAt } : {}),
     dispatchId: link.latest ?? link.ref,

@@ -14,6 +14,7 @@ import { askGateway } from './gateway-link'
 import { reportCounters, type ShardCounters } from './metrics'
 import { PhoneLanes } from './phone-lanes'
 import { ProviderCalls } from './provider-request'
+import { SavedIds } from './saved-ids'
 import { SHARD_LOCATION } from './shard-directory'
 import { ShardCommits } from './shard-commits'
 import { ShardDevices } from './shard-devices'
@@ -34,15 +35,17 @@ export type SendInput = {
   notification: PushNotification
   hints: (string | undefined)[]
 }
-export type SendAnswer =
+type SendAnswer =
   | { results: PushSendResult[] }
   // `unknown`: this shard was never offered the host. `full`: it can hold no more.
   | { refused: 'unknown' | 'limited' | 'full' }
 
 // Accepts and delivers every alert for its share of the hosts. All state is in memory; storage is
-// written before anything is answered or sent, and read only when the object starts.
-export class PushShard extends DurableObject<Env> {
+// written before anything is answered or sent, and read only when the object starts. It never gets an
+// alert's text or IDs (saved-alert.ts).
+export class AlertShard extends DurableObject<Env> {
   private readonly state = new ShardState()
+  private readonly ids: SavedIds
   private readonly storage: ShardStorage
   private readonly commits: ShardCommits
   private readonly devices: ShardDevices
@@ -62,7 +65,8 @@ export class PushShard extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    this.storage = new ShardStorage(ctx.storage)
+    this.ids = new SavedIds(env.EDGE_LINK_SECRET)
+    this.storage = new ShardStorage(ctx.storage, this.ids)
     this.commits = new ShardCommits(
       (changes, devices) => this.save(changes, devices),
       () => {
@@ -122,6 +126,7 @@ export class PushShard extends DurableObject<Env> {
       return acceptAlert(
         this.state,
         {
+          ids: this.ids,
           host,
           registrationId,
           notification,
@@ -130,7 +135,15 @@ export class PushShard extends DurableObject<Env> {
           order: ++this.order,
           isSending: (id) => this.lanes.isSending(id, registrationId)
         },
-        this.record
+        (change) => {
+          // `send_queued` also counts repeats, and alerts dismissed before they came.
+          if (change.t === 'queue') {
+            this.count('accepted')
+          } else if (change.t === 'done') {
+            this.count('delivery_dismissed')
+          }
+          this.record(change)
+        }
       )
     })
     // Also covers a repeat of an alert that is still being saved for the first request.

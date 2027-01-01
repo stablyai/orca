@@ -5,9 +5,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { resolveVmEnvironmentCheckDecision } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check-decision'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
 import { toast } from 'sonner'
-import type { EnvironmentSetupFailureContext } from '../../../../shared/workspace-setup/environment-doctor/environment-setup-agent-prompt'
-import { formatEnvironmentDoctorChecks } from '../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { EnvironmentSetupFailureContext } from '#shared/workspace-setup/environment-doctor/environment-setup-agent-prompt'
+import { formatEnvironmentDoctorChecks } from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { StepIcon } from './WorktreeSetupSteps'
 import type { WorktreeSetupStepState } from './worktree-setup-steps'
 import { VmBuildLog } from './VmBuildLog'
@@ -16,7 +16,7 @@ import { VmBuildFailureCard, type VmBuildFailure } from './VmBuildFailureCard'
 type VmBuildStep = { id: 'provision' | 'checks' | 'create'; state: WorktreeSetupStepState }
 
 /** Provision, then the VM's environment checks, then the workspace; a failed step keeps the steps before it done. */
-export function deriveVmBuildSteps(
+function deriveVmBuildSteps(
   entry: Pick<PendingWorktreeCreation, 'status' | 'environmentCheck'>
 ): VmBuildStep[] {
   const check = entry.environmentCheck?.status
@@ -126,7 +126,7 @@ export function VmBuildSheet({
     <div className="flex min-h-full justify-center pt-12">
       <div className="flex w-full max-w-2xl flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
             <span className="grid size-4 shrink-0 place-items-center">
               {building ? (
                 <Loader2 className="size-4 text-muted-foreground motion-safe:animate-spin" />
@@ -134,12 +134,14 @@ export function VmBuildSheet({
                 <AlertTriangle className="size-4 text-destructive motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-200" />
               )}
             </span>
-            <span>
-              {t('auto.components.worktree.creation.VmBuildSheet.title', 'Building your VM')}
-            </span>
-            <span className="text-xs font-normal tabular-nums text-muted-foreground">
-              {elapsedLabel}
-            </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <span>
+                {t('auto.components.worktree.creation.VmBuildSheet.title', 'Building your VM')}
+              </span>
+              <span className="whitespace-nowrap text-xs font-normal tabular-nums text-muted-foreground">
+                {elapsedLabel}
+              </span>
+            </div>
           </div>
           {/* Reserve the slot so the header never shifts when Cancel gives way to the card's actions. */}
           <button
@@ -148,7 +150,7 @@ export function VmBuildSheet({
             tabIndex={building ? undefined : -1}
             aria-hidden={!building}
             className={cn(
-              'text-xs text-muted-foreground transition-opacity duration-150 hover:text-foreground hover:underline motion-reduce:transition-none',
+              'shrink-0 whitespace-nowrap text-xs text-muted-foreground transition-opacity duration-150 hover:text-foreground hover:underline motion-reduce:transition-none',
               !building && 'pointer-events-none opacity-0'
             )}
           >

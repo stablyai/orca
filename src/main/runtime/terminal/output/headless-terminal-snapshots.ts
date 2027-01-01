@@ -1,3 +1,4 @@
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
@@ -44,7 +45,7 @@ export class HeadlessTerminalSnapshots {
     await state.ownership.settle()
     // Capture image and applied progress in the same ordered operation as parsing.
     const completion = state.writeChain.then(() => {
-      if (this.retention.readable(ptyId) !== state) {
+      if (state.emulator.hasWriteGap || this.retention.readable(ptyId) !== state) {
         return null
       }
       // Why: normal history is separated from an active alternate frame, so the
@@ -93,11 +94,17 @@ export class HeadlessTerminalSnapshots {
     const state = this.retention.readable(ptyId)
     // Why not await writeChain: a reveal must not wait for main to parse a flood backlog.
     // A lagging model may hold older colors than the pane painted before hiding; unknown keeps the pane's.
-    return state && state.outputSequence >= parsedThroughSeq ? state.emulator.colorState : undefined
+    return state && !state.emulator.hasWriteGap && state.outputSequence >= parsedThroughSeq
+      ? state.emulator.colorState
+      : undefined
   }
 
   /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
-  readPlaceholderImageCommands(ptyId: string, imageIds: ReadonlySet<number>): string[] {
-    return this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds) ?? []
+  readPlaceholderImageCommands(
+    ptyId: string,
+    imageIds: ReadonlySet<number>,
+    screen: TerminalBufferKind
+  ): string[] {
+    return this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen) ?? []
   }
 }

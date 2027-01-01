@@ -8,15 +8,15 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { BOT_TOOL_NAME_PATTERN } from '../../../../../shared/bot-tools'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { BOT_TOOL_NAME_PATTERN } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
   type BotToolDraft
-} from '../../../../../shared/bots/tools/bot-tool-draft'
+} from '#shared/bots/tools/bot-tool-draft'
 import {
   readMcpServerDetails,
   updateMcpServer,
@@ -101,7 +101,7 @@ export function McpServerLaunchGroup({
     return () => {
       live = false
     }
-  }, [target, id, platform, revision, server.detail, server.name])
+  }, [target, id, platform, revision, server.detail, server.name, server.revision?.digest])
 
   const groupTitle =
     server.transport === 'command'
@@ -267,6 +267,12 @@ export function McpServerLaunchGroup({
         onSubmit={(event) => {
           event.preventDefault()
           save()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && dirty) {
+            // Settings closes on an Escape nothing has handled.
+            event.preventDefault()
+          }
         }}
       >
         <fieldset disabled={readOnly || saving} className="space-y-3 py-4">

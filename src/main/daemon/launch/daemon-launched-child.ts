@@ -1,6 +1,7 @@
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
 import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
 import {
   daemonEndpointUnavailableReasonForExit,
@@ -17,13 +18,17 @@ import { nodeHostAfter } from '../executable-host/linux/orcad-bun-daemon'
 import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
 import { recordClassifiedDaemonBunAotFallback } from '../../bun-runtime/bun-aot-circuit-breaker'
 import { isJitDaemonStartupTimeout, resolveDaemonStartupTimeoutMs } from './daemon-startup-timeout'
+import { loadDaemonSocketBindRefusal } from '../endpoint/publication/daemon-unix-socket-path'
 import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
+import { DaemonStartError } from './daemon-start-error'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
+import { removeBunDaemonRun } from './bun-daemon-run-record'
+import { getDaemonRuntimeDirPath } from './daemon-launch-paths'
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const STARTUP_STDERR_MAX_BYTES = 8192
 
@@ -52,10 +57,18 @@ export function launchedDaemonHandle({
     launchNonce: identity.launchNonce,
     observedIdentity: identity,
     shutdown: async () => {
-      await terminateLaunchedDaemonChild(child)
+      await terminateReadyDaemonChild({ child, identity })
     }
   }
 }
+
+export const terminateReadyDaemonChild = ({
+  child,
+  identity
+}: LaunchedDaemonChild): Promise<boolean> =>
+  terminateLaunchedDaemonChild(child, () =>
+    removeBunDaemonRun(getDaemonRuntimeDirPath(), identity.launchNonce)
+  )
 
 export async function launchDaemonChild(
   options: DaemonChildSpawnOptions,
@@ -66,10 +79,12 @@ export async function launchDaemonChild(
   const scopeSupported = await isDurableDaemonScopeSupported({ signal })
   signal?.throwIfAborted()
   const appImageRungs = appImageLaunchRungs(options)
-  const isTerminal = (e: unknown): boolean =>
+  // No runtime or scope can bind a refused path, and the failure says nothing about Bun.
+  const isTerminal = async (e: unknown): Promise<boolean> =>
     e instanceof DaemonEndpointUnavailableError ||
     e instanceof DaemonStartupCleanupError ||
-    e instanceof DaemonEndpointOwnershipError
+    e instanceof DaemonEndpointOwnershipError ||
+    (await loadDaemonSocketBindRefusal(dirname(options.socketPath)))
   for (const rung of appImageRungs) {
     signal?.throwIfAborted()
     const attemptStartedAt = performance.now()
@@ -81,7 +96,7 @@ export async function launchDaemonChild(
         signal
       )
     } catch (error) {
-      if (signal?.aborted || isTerminal(error)) {
+      if (signal?.aborted || (await isTerminal(error))) {
         throw error
       }
       if (rung.options.extractedGeneration?.bunRuntimePath) {
@@ -114,7 +129,12 @@ export async function launchDaemonChild(
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
-      if (signal?.aborted || directOptions.disableDesktopBunAot || !bunRole || isTerminal(error)) {
+      if (
+        signal?.aborted ||
+        directOptions.disableDesktopBunAot ||
+        !bunRole ||
+        (await isTerminal(error))
+      ) {
         throw error
       }
       console.warn(
@@ -149,7 +169,8 @@ async function launchDaemonChildInEitherScope(
       signal?.aborted ||
       error instanceof DaemonEndpointUnavailableError ||
       error instanceof DaemonEndpointOwnershipError ||
-      isJitDaemonStartupTimeout(error, daemonBunAotRole(options))
+      isJitDaemonStartupTimeout(error, daemonBunAotRole(options)) ||
+      (await loadDaemonSocketBindRefusal(dirname(options.socketPath)))
     ) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
@@ -219,7 +240,7 @@ async function launchDaemonChildAttempt(
       }
       releaseStderr()
       const startupError = stderrTail
-        ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`)
+        ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`, { cause: error })
         : error
       try {
         await terminateLaunchedDaemonChild(child)
@@ -277,10 +298,12 @@ async function launchDaemonChildAttempt(
         code,
         endpointUnavailableReason
       )
-      void fail(new Error(`Daemon exited during startup with code ${code}`))
+      void fail(
+        new DaemonStartError('child_exited', `Daemon exited during startup with code ${code}`)
+      )
     }
     timer = setTimeout(
-      () => void fail(new Error('Daemon startup timed out')),
+      () => void fail(new DaemonStartError('child_timeout', 'Daemon startup timed out')),
       resolveDaemonStartupTimeoutMs(options.startupTimeoutMs, bunRole)
     )
 

@@ -36,7 +36,7 @@ export type BotConnectorFix = {
 }
 
 /** `warning`: works, but something the owner fixes outside Orca keeps part of it from working. */
-export type BotConnectorStatusTone = IntegrationCardStatusTone | 'warning'
+type BotConnectorStatusTone = IntegrationCardStatusTone | 'warning'
 
 /** A row's status; `listOnly` when its open page says it in full in its body instead. */
 export type BotConnectorStatus = { label: string; tone: BotConnectorStatusTone; listOnly?: boolean }
@@ -94,7 +94,7 @@ export type BotConnectorActions = {
 }
 
 /** A popover a menu item opens, anchored to the ⋯ button; `content` is its PopoverContent. */
-export type BotConnectorMenuPopover = {
+type BotConnectorMenuPopover = {
   open: boolean
   onOpenChange: (open: boolean) => void
   content: React.ReactNode

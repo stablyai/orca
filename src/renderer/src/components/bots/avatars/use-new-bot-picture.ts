@@ -9,22 +9,15 @@ import { useBotHostHas } from '@/lib/bot-host-status'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
-} from '../../../../../shared/bot-runtime-capabilities'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  PICKABLE_BOT_MASCOT_IDS,
-  isBotMascotId,
-  mascotAvatar
-} from '../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/bot-runtime-capabilities'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { PICKABLE_BOT_MASCOT_IDS, isBotMascotId, mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
 import { readyForToast } from './avatar-generation-request-apply'
 import { setWaitingPicture } from './avatar-generation-requests'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotMascotLook, type BotOutfitArt } from './bot-mascot-look'
-import {
-  wornBotOutfit,
-  type BotAvatarOutfit
-} from '../../../../../shared/bots/avatars/bot-avatar-outfit'
+import { wornBotOutfit, type BotAvatarOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
 import {
   generatedPictureDescription,
   keepSavedPictureDescription

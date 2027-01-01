@@ -1,7 +1,7 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { PreloadWindowKind } from '#shared/window-ownership/window-identity-arguments'
 
 export function currentWindowKey(): string {
   const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
@@ -52,6 +52,16 @@ export function isSecondarySidebarWindow(): boolean {
 export function isSecondaryAppWindow(): boolean {
   const kind = currentWindowKind()
   return kind === 'project' || kind === 'bot' || kind === 'workspace' || kind === 'tab'
+}
+
+/** False in Orca Web: a browser tab has no other windows, and the server refuses window moves from it. */
+export function canMoveBetweenWindows(): boolean {
+  return (
+    !isPairedWebClientWindow() &&
+    typeof window !== 'undefined' &&
+    Boolean(window.api?.ownership) &&
+    typeof window.api?.runtime?.call === 'function'
+  )
 }
 
 /** Whether "Hide popped-out" applies for the effective view: main desktop window, never scoped or paired web. */

@@ -15,7 +15,7 @@ import { publishHostServerStatus } from '../../runtime/environments/managed-orca
 import { noteAutomationsLeftDisabled } from '../../runtime/environments/managed-orcad/managed-server-notes-over-setup'
 import { getPublicSshState } from '../../ssh/application/ssh-renderer-broadcast'
 import { disconnectSshHostForUser } from '../../ssh/application/ssh-host-user-disconnect'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { describeRejectedSshConnect } from '../../ssh/connection/ssh-connect-failure-next-step'
 import {
   clearSshCredentialDeclined,
   isSshCredentialDeclined
@@ -82,7 +82,7 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
         const state = await inFlight.promise
         return { success: true, state }
       } catch (err) {
-        return { success: false, error: errorMessage(err) }
+        return { success: false, error: describeRejectedSshConnect(err) }
       }
     }
 
@@ -99,7 +99,7 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
     try {
       return { success: true, state: await probe }
     } catch (err) {
-      return { success: false, error: errorMessage(err) }
+      return { success: false, error: describeRejectedSshConnect(err) }
     }
   })
 }

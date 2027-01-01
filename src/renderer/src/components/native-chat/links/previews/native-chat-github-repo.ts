@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -15,25 +16,22 @@ import type { AppState } from '@/store/types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../actions/native-chat-file-link-context'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import {
-  authorityKey,
-  parseHostAuthorityKey
-} from '../../../../../../shared/execution-host/host-authority'
+import { authorityKey, parseHostAuthorityKey } from '#shared/execution-host/host-authority'
 import { githubPreviewRepoAuthorityKey } from './native-chat-github-route-repo'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   isUnresolvedOwnerHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   githubReferenceRepo,
   type GitHubRepoReference
-} from '../../../../../../shared/github/markdown/github-reference-links'
+} from '#shared/github/markdown/github-reference-links'
 
 export type NativeChatGitHubRepo = {
   repo: Repo
@@ -80,8 +78,8 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
     .catch((error: unknown) => {
       // Older mobile peers may deny an unknown method at their allowlist.
       if (
-        error instanceof RuntimeRpcCallError &&
-        (error.code === 'method_not_found' || error.code === 'forbidden')
+        isMethodMissing(error, HOSTS_BEFORE.v1_4_288) ||
+        (error instanceof RuntimeRpcCallError && error.code === 'forbidden')
       ) {
         return repoUpstreamIdentityKey(repo, originKey) ?? originKey
       }

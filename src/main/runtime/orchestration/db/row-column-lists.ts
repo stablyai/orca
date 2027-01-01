@@ -13,7 +13,7 @@ import type {
 } from './orchestration-records'
 import type { WorkerTerminalResourceRow } from '../terminal-authority/release/worker-terminal-ownership'
 
-// Explicit projections enable SyncDatabase caching; type exhaustiveness and schema tests prevent column drift.
+// Explicit projections enable SyncDatabase caching; type-checking fails if a list misses a column of its row type.
 
 export const RUN_COLUMNS = [
   'id',
@@ -84,6 +84,7 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'origin_ref',
   'for_message_id',
   'chat_lineage',
+  'handoff_message_id',
   'brief_fetched_at',
   'brief_context',
   'acts_for',

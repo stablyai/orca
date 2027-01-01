@@ -6,7 +6,7 @@ import {
   CONNECTOR_WAKE_CLOSE_CODE,
   ConnectorWakeOfferSchema
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
-import { mainSessionFetch } from '../network/main-session-fetch'
+import { cloudSessionFetch, mainSessionFetch } from '../network/main-session-fetch'
 import type { OrcaCloudWakeToken } from '../orca-profiles/cloud-session/profile-cloud-session-exchange'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import {
@@ -15,9 +15,9 @@ import {
   UNREADABLE_ANSWER,
   type ConnectorResult
 } from './connector-cloud-request'
-import { ConnectorWakeChannel } from './connector-wake-channel'
+import { ConnectorWakeChannel } from './polling/connector-wake-channel'
 import type { ConnectorWakeTokenResult } from './connector-transport'
-import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 
 // On a share-list answer only while this desktop is in the cloud's rollout; absent, no socket.
 const WAKE_URL_HEADER = 'x-orca-wake-url'
@@ -45,7 +45,7 @@ export type ShareRead = <TSchema extends z.ZodType>(
 export type InviteWakeDeps = {
   /** Absent on a host that reads shares only as a connector. */
   signIn?: InviteWakeSignIn
-  /** The read with a connector token, as before. */
+  /** The read with a connector token. */
   connectorRead: ShareRead
   /** The account reads are made as; null signed out or quitting. */
   account: () => string | null
@@ -166,7 +166,7 @@ export class InviteWake {
       url: `${this.deps.origin}${path}`,
       machineId,
       schema,
-      fetchImpl: this.deps.fetchImpl ?? mainSessionFetch
+      fetchImpl: this.deps.fetchImpl ?? cloudSessionFetch
     })
     return result
   }

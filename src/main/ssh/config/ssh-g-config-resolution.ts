@@ -22,6 +22,7 @@ export type SshResolvedConfig = {
   forwardAgentSocket?: string
   /** Includes system GSSAPI defaults except HOME-divergent -F resolution, which skips site config. */
   gssapiAuthentication?: boolean
+  compression?: boolean
   proxyCommand?: string
   proxyUseFdpass: boolean
   proxyJump?: string
@@ -73,7 +74,7 @@ const SITE_SSH_CONFIG_FILES =
     : ['/etc/ssh/ssh_config']
 
 const STRICT_HOST_KEY_DIRECTIVE = /^\s*stricthostkeychecking\b/i
-const INCLUDE_DIRECTIVE = /^\s*include\s+(.+?)\s*$/i
+const INCLUDE_DIRECTIVE = /^\s*include(?:\s*=\s*|\s+)(.+?)\s*$/i
 /** Glob syntax OpenSSH honours that expandSiteInclude does not expand; `*` is handled separately. */
 const OTHER_GLOB_METACHARACTER = /[?[\]]/
 
@@ -350,6 +351,7 @@ function buildSshResolvedConfig(
     forwardAgent,
     forwardAgentSocket,
     gssapiAuthentication: map.get('gssapiauthentication') === 'yes',
+    compression: map.get('compression') === 'yes',
     proxyCommand,
     proxyUseFdpass: map.get('proxyusefdpass') === 'yes',
     proxyJump,

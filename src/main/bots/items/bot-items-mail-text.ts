@@ -1,12 +1,13 @@
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
-import { fenceQuotedText, inlineUntrusted } from '../../../shared/quoted-text-fence'
-import { agentSessionAttachmentUploadIdOfPath } from '../../../shared/agent-session/agent-session-attachments'
-import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
+import { fenceQuotedText, inlineUntrusted } from '#shared/quoted-text-fence'
+import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
+import type { BotWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
-} from '../../../shared/bots/items/bot-item-schema'
+} from '#shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   botItemCommentSkills,
@@ -14,17 +15,19 @@ import {
   type BotItemCommentImage,
   type BotItemCommentSkill,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import {
   offsetSentImagePromptMarkers,
   remapSentImagePromptMarkers
-} from '../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+} from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
+import {
+  BOT_ITEM_WAITED_FOR_CLOSED_WHY,
+  WAITERS_NAMED,
+  waitersLine
+} from './bot-item-waits-for-item'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
-
-const REASK_GUIDANCE =
-  "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -58,7 +61,11 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
 /** The one mail a write sends the chat whose items it changed, when that chat didn't make it; null when
  *  nothing in it is worth a mail. */
 export function botItemChangeMail(
-  changes: readonly Change[]
+  changes: readonly Change[],
+  /** How the item's bot asks its owner. */
+  { questions }: Pick<BotWorkChoiceTexts, 'questions'>,
+  /** Whom the work is for, when they may only ask. */
+  worksFor?: string
 ): { subject: string; body: string } | null {
   const lead =
     changes.find(({ event }) => event.actor.kind === 'owner') ??
@@ -92,15 +99,24 @@ export function botItemChangeMail(
   const named = items.size === 1 ? itemName(first.item) : `${items.size} items`
   // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
   let imagesBefore = 0
-  const body = lines.map(({ event, item, what }) => {
+  const body = lines.flatMap(({ event, item, what }) => {
     if (isWaitingCheckBack(event)) {
       const note = str(event.data.note)
-      const waited = note
-        ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
-        : `Item ${item.number} has waited 3 days with nothing set to wake you.`
-      return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
+      const on = note ? ` on '${inlineUntrusted(note, 400)}'` : ''
+      return `- Item ${item.number} has waited 3 days${on}. Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
-    const said = event.kind === 'commented' ? commentWords(event, imagesBefore) : ''
+    if (isWaitedForClosed(event)) {
+      const waited = waitedForSame(lines, event)
+      const waiters = waitersLine(
+        Number(event.data.closed),
+        waited.map((line) => line.item.number)
+      )
+      return waited[0].event === event
+        ? `- ${str(event.data.text)} ${waiters} (event ${botItemEventId(event.id)})`
+        : []
+    }
+    const said =
+      event.kind === 'commented' ? commentWords(event, imagesBefore, questions.reaskSkipped) : ''
     imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
     return `- ${itemName(item)}: ${what} (event ${botItemEventId(event.id)})${said}`
   })
@@ -136,9 +152,12 @@ export function botItemChangeMail(
       ? 'This item is currently assigned to your owner; stay silent unless they asked you to act.'
       : null,
     answered
-      ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${REASK_GUIDANCE}`
+      ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${questions.reask}`
       : null,
-    replied ? `${who} replied on the item, so it moved to In progress. ${REASK_GUIDANCE}` : null,
+    worksFor
+      ? `This work is still for ${inlineUntrusted(worksFor, 120)}: it can never read or change more than they may. For more, your owner asks for it in a message of their own.`
+      : null,
+    replied ? `${who} replied on the item, so it moved to In progress. ${questions.reask}` : null,
     tos.some(isClosed)
       ? 'If work on a closed item is still running, stop or redirect it. Any recurring automation stays on.'
       : null,
@@ -163,17 +182,17 @@ export function botItemChangeMail(
 /** The question an answer replies to (its reader may not be the chat that asked), then the comment, both
  *  fenced, then its images by number and host path: the chat shows them with this mail,
  *  and the paths stay for a mail that arrives as a pointer or to an agent without image input. */
-function commentWords(event: BotItemEventRecord, imagesBefore: number): string {
+function commentWords(event: BotItemEventRecord, imagesBefore: number, reask: string): string {
   const images = botItemCommentImages(event.data)
   const text = offsetSentImagePromptMarkers(str(event.data.text) ?? '', images.length, imagesBefore)
   const asked = str(event.data.answeredText)
   const question = asked ? `:\nThe question:\n${fenceQuotedText(asked)}` : ''
   const said = text.trim() ? `${question ? '\nThe answer' : ''}:\n${fenceQuotedText(text)}` : ''
-  return `${question}${said}${skippedNote(event.data.skipped)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
+  return `${question}${said}${skippedNote(event.data.skipped, reask)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
 }
 
 /** The questions of the answered set the owner skipped: they are closed, unanswered. */
-function skippedNote(skipped: unknown): string {
+function skippedNote(skipped: unknown, reask: string): string {
   const questions = Array.isArray(skipped)
     ? skipped.filter((question): question is string => typeof question === 'string')
     : []
@@ -185,7 +204,7 @@ function skippedNote(skipped: unknown): string {
     questions.length === 1
       ? `this question is closed unanswered: ${named}. If it still matters, re-ask only it`
       : `these questions are closed unanswered: ${named}. If any still matter, re-ask only those`
-  return `\n  [Orca: they skipped the rest of that set, so ${closed} with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
+  return `\n  [Orca: they skipped the rest of that set, so ${closed} ${reask}.]`
 }
 
 const quoted = (text: string): string => text.replaceAll('"', '\\"')
@@ -256,9 +275,11 @@ function changeWords(event: BotItemEventRecord): string | null {
     case 'commented':
       return isWaitingCheckBack(event)
         ? 'checked back'
-        : isAnswer(event)
-          ? `answered your question ${str(event.data.answers)}`
-          : 'commented'
+        : isWaitedForClosed(event)
+          ? 'ended its wait for another item'
+          : isAnswer(event)
+            ? `answered your question ${str(event.data.answers)}`
+            : 'commented'
     case 'status': {
       const note = str(event.data.note)
       const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
@@ -313,6 +334,24 @@ function isWaitingCheckBack(event: BotItemEventRecord): boolean {
     event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
   )
 }
+
+const isWaitedForClosed = (event: BotItemEventRecord): boolean =>
+  event.actor.kind === 'orca' && event.actor.why === BOT_ITEM_WAITED_FOR_CLOSED_WHY
+
+const waitedForSame = <T extends Pick<Change, 'event'>>(
+  changes: readonly T[],
+  { data }: BotItemEventRecord
+): T[] =>
+  changes.filter(({ event }) => isWaitedForClosed(event) && event.data.closed === data.closed)
+
+/** The changes a mail's payload lists, which the bot reads too: of many that waited for one item, only
+ *  those its line names. */
+export const botItemMailPayloadChanges = (changes: readonly Change[]): Change[] =>
+  changes.filter(
+    (change) =>
+      !isWaitedForClosed(change.event) ||
+      waitedForSame(changes, change.event).indexOf(change) < WAITERS_NAMED
+  )
 
 function str(value: unknown): string | null {
   return typeof value === 'string' ? value : null

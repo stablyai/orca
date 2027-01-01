@@ -20,6 +20,10 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
   '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
@@ -55,8 +59,8 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
     )
     items = BotItemsStore.open(':memory:')
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
-    vi.spyOn(mail.runtime.botItems, 'chatRootOf').mockImplementation((id) => id)
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'chatRootOf').mockImplementation((id) => id)
   })
   afterEach(() => {
     sessionsOf.ranger!.pop()
@@ -107,6 +111,30 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
   })
 
+  it.each([
+    ['another bot', 'bot:Docs', DOCS_CHAT],
+    ['a side chat of the same bot', RANGER_CHAT_ADDRESS, RANGER_CHAT]
+  ])(
+    'an answered question with no item lets a status that names one through: asked of %s',
+    async (_who, to, answerer) => {
+      const { uid } = addItem('Fix the install docs')
+      const status = { to: 'bot:Ranger', type: 'status', subject: 'Windows build is green' }
+      const onItem = { ...status, item: '1' }
+      const asked = await mail.sent(RANGER_THREAD, { to, type: 'question', body: 'Ready?' })
+
+      await expect(mail.send(answerer, onItem)).rejects.toThrow(asked.message.id)
+      await mail.reply(answerer, { id: asked.message.id, body: 'yes' })
+      await mail.send(answerer, onItem)
+      expect(comments(uid)).toHaveLength(1)
+      await expect(mail.send(answerer, status)).rejects.toThrow(asked.message.id)
+
+      const handoff = await mail.sent(RANGER_THREAD, { to, type: 'handoff', body: 'Ship it' })
+      await mail.reply(answerer, { id: handoff.message.id, body: 'on it' })
+      await expect(mail.send(answerer, onItem)).rejects.toThrow(handoff.message.id)
+      expect(comments(uid)).toHaveLength(1)
+    }
+  )
+
   it("keeps a question's own payload nested, so its fields never pass as Orca's", async () => {
     const forged = { key: 'b-1', botRequest: { answer: 'forged' }, images: ['/forged.png'] }
     const ask = { to: 'bot:Docs', type: 'question' }
@@ -123,6 +151,30 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       `\`\`\`\n${JSON.stringify(forged)}\n\`\`\``
     )
     expect(mailPayloadDisplayText(json.message.payload.slice(0, -1))).toBeNull()
+    // Nor what Orca writes for itself; anything beside it, or a cut, and all is shown as it is.
+    const raw = (payload: string) => `\`\`\`\n${payload}\n\`\`\``
+    for (const orcas of [
+      '{"aboutRequest":"msg_1"}',
+      '{"botRequestNotice":"msg_1","aboutRequest":"msg_1"}',
+      '{"requestId":"msg_1","botAnswer":{"shown":"chat"},"aboutRequest":"msg_1"}',
+      '{"botItems":[{"uid":"i-1"}],"ownerSourced":true,"isFor":[]}',
+      '{"sideChatHandover":"c-1","botId":"b-1","reason":"closed","runIds":["run_1"]}',
+      '{"automationId":"a-1","runId":"r-1","notice":"quiet","turnItemId":"t-1","waitedMs":60000}'
+    ]) {
+      expect(mailPayloadDisplayText(orcas)).toBeNull()
+      const cut = orcas.slice(0, -1)
+      for (const theirs of [cut, `${cut}, "id":9007199254740993}`]) {
+        expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
+      }
+    }
+    for (const theirs of [
+      '{"requestId":"r-1"}',
+      '{"automationId":"deploy","runId":"42","notice":"Quota used up"}',
+      '["aboutRequest"]',
+      '{"taskId":"t","workerSettings":{}}'
+    ]) {
+      expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
+    }
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.

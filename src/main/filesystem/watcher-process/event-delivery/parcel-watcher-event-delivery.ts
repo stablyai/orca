@@ -1,8 +1,8 @@
 import { stat } from 'node:fs/promises'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
-import { MAX_BUFFERED_FILE_WATCH_EVENTS } from '../../../../shared/file-watch/filesystem-watch-event-buffer'
+import { MAX_BUFFERED_FILE_WATCH_EVENTS } from '#shared/file-watch/filesystem-watch-event-buffer'
 import type {
   WatcherProcessDeliveryOptions,
   WatcherProcessEvent
@@ -34,7 +34,7 @@ async function statWatcherEventPath(eventPath: string, signal?: AbortSignal): Pr
   }
 }
 
-export async function prepareWatcherProcessEvents(
+async function prepareWatcherProcessEvents(
   events: readonly ParcelWatcherEvent[],
   delivery: WatcherProcessDeliveryOptions | undefined,
   signal?: AbortSignal

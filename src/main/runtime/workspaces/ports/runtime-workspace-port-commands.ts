@@ -5,7 +5,7 @@ import type {
   WorkspacePortKillResult,
   WorkspacePortProbe,
   WorkspacePortScanResult
-} from '../../../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import {
   filterWorkspacePortProbes,
   killWorkspacePort,
@@ -17,16 +17,16 @@ import {
   type WorkspacePortExecutionHostDeps
 } from '../../../ports/workspace-port-execution-host'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
-import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type RuntimeWorkspacePortHost = {
+type RuntimeWorkspacePortHost = {
   requireStore(): RuntimeStore
   listResolvedWorktrees(): Promise<ResolvedWorktree[]>
   resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
@@ -43,7 +43,7 @@ export class RuntimeWorkspacePortCommands {
   }
 
   async kill(args: WorkspacePortKillRequest): Promise<WorkspacePortKillResult> {
-    return killWorkspacePort(this.host.requireStore(), args, () => this.probes(args.repoId))
+    return killWorkspacePort(this.host.requireStore(), args, () => this.probes())
   }
 
   // Why the workspace, not a client-named host: this server resolves where the workspace runs.
@@ -81,7 +81,8 @@ export class RuntimeWorkspacePortCommands {
           instanceId: worktree.instanceId,
           repoId: worktree.repoId,
           displayName: worktree.displayName,
-          path: worktree.git.path,
+          path: worktree.taskFolderRoot?.trim() || worktree.git.path,
+          checkoutPath: worktree.git.path,
           runsHere:
             routing.kind === 'resolved' &&
             routing.hostId === LOCAL_EXECUTION_HOST_ID &&

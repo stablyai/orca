@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
-import type { WorkspaceCleanupPreviewRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { WorkspaceCleanupPreviewRow } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { Button } from '../../ui/button'
 import {
   Dialog,

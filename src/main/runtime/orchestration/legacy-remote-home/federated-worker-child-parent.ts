@@ -1,14 +1,19 @@
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
+import type { WorkspaceLookupsPart } from '../../workspaces/catalog/workspace-lookups-part'
 import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../orchestration-error'
 import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
-import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { supportsCrossStoreLineage } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { supportsCrossStoreLineage } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import {
+  resolveDispatchCallerWorktreeId,
+  type DispatchCallerWorkspaceRuntime
+} from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 const sessionIdOf = (from: string): string | undefined =>
   from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
@@ -21,15 +26,13 @@ const sessionIdOf = (from: string): string | undefined =>
  * A server without cross-machine parents still gets the worker, as a top-level worktree with a warning.
  */
 export async function resolveFederatedChildParent(args: {
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'showTerminal'
-    | 'getOrchestrationDispatchAuthority'
-    | 'showManagedWorktree'
-    | 'resolveActorBotOwner'
-    | 'getRuntimeId'
-    | 'bots'
-  >
+  runtime: DispatchCallerWorkspaceRuntime & {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records' | 'resolveActorBotOwner'>
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+      catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'>
+    }
+  }
   projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>
   worktree: 'new-child' | 'new-top-level'
   from: string
@@ -65,8 +68,10 @@ export async function resolveFederatedChildParent(args: {
   }
   const callerAgentSessionId = sessionIdOf(args.from)
   const readActorOwner = async () =>
-    runtime.resolveActorBotOwner
-      ? await runtime.resolveActorBotOwner(callerId, callerAgentSessionId).catch(() => undefined)
+    runtime.parts.bots.resolveActorBotOwner
+      ? await runtime.parts.bots
+          .resolveActorBotOwner(callerId, callerAgentSessionId)
+          .catch(() => undefined)
       : undefined
   if (topLevel) {
     const botOwner = await readActorOwner()
@@ -74,7 +79,7 @@ export async function resolveFederatedChildParent(args: {
   }
   const notNested = async (why: string) => {
     const [name, botOwner] = await Promise.all([
-      runtime
+      runtime.parts.catalog
         .showManagedWorktree(`id:${callerId}`)
         .then((worktree) => worktree.displayName || worktree.id)
         .catch(() => callerId),
@@ -93,7 +98,10 @@ export async function resolveFederatedChildParent(args: {
       envParentWorkspace: `id:${callerId}`,
       ...(callerAgentSessionId ? { callerAgentSessionId } : {})
     },
-    await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
+    await readCallerStoreInstallationId(
+      runtime.parts.host.getRuntimeId(),
+      getCanonicalUserDataPath()
+    )
   )
   if ('reason' in resolved) {
     throw new OrchestrationError(

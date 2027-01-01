@@ -1,14 +1,16 @@
 import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { acpSelectByCategory } from './acp-select-choices'
-import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import { ACP_SESSION_BUSY_BACKOFFS_MS, retryAcpRequest } from '../protocol/acp-request-retry'
+import { isAcpSessionBusyError } from '../transport/acp-errors'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
 
 export type AcpOptionWriteBound = {
@@ -134,16 +136,21 @@ export async function applyAcpSessionOption(
       `${session.spec.agent} offers no session option named ${input.key}`
     )
   }
-  if (!session.options.adoptSatisfiedWrite(input.key, input.value, write)) {
+  const satisfied = session.options.adoptSatisfiedWrite(input.key, input.value, write)
+  if (!satisfied) {
     session.options.notePick(input.key)
     await writeAcpSessionOption(session.connection, session.options, write, {
       ...bound,
       key: input.key,
       value: input.value
     })
-    if (input.key === 'model') {
-      onModelSwitched?.()
-    }
+  }
+  const answering = session.options.answering
+  if (
+    (input.key === 'model' && (!satisfied || answering)) ||
+    (answering && session.options.currentModel() !== answering.model)
+  ) {
+    onModelSwitched?.()
   }
   if (input.key === 'model' || input.key === 'effort') {
     session.syncResumeCursor?.()
@@ -164,38 +171,41 @@ export async function writeAcpSessionOption(
     bound.key,
     write.method === 'config' ? write.value : write.modelId
   )
-  return boundAcpOptionWrite(options, bound, (onWire) => {
-    if (write.method === 'config') {
-      const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
-        assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
-        options.adoptConfigOptions(result.configOptions)
-        if (options.dialect.requiresModelWrite && bound.key === 'model') {
-          const opt = result.configOptions?.find(
-            (o) => o.type === 'select' && o.id === write.configId
-          )
-          if (opt?.currentValue !== write.value) {
-            const detail = `the chat's model could not be confirmed as ${write.value}. Pick another model and try again`
-            throw withProviderDiagnostic(
-              new AgentSessionOptionRejectedError(detail),
-              providerDiagnostic(detail, 'person')
+  return boundAcpOptionWrite(options, bound, (onWire, operation) => {
+    const send = () => {
+      if (write.method === 'config') {
+        const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
+          assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
+          options.adoptConfigOptions(result.configOptions)
+          if (options.dialect.requiresModelWrite && bound.key === 'model') {
+            const opt = result.configOptions?.find(
+              (o) => o.type === 'select' && o.id === write.configId
             )
+            if (opt?.currentValue !== write.value) {
+              const detail = `the chat's model could not be confirmed as ${write.value}. Pick another model and try again`
+              throw withProviderDiagnostic(
+                new AgentSessionOptionRejectedError(detail),
+                providerDiagnostic(detail, 'person')
+              )
+            }
           }
         }
+        return connection
+          .setConfigOption(
+            write.configId,
+            write.value,
+            undefined,
+            onWire ? (result) => onWire(apply(result)) : undefined,
+            timeoutMs
+          )
+          .then(apply)
       }
+      const apply = () => options.adoptModel(write.modelId)
       return connection
-        .setConfigOption(
-          write.configId,
-          write.value,
-          undefined,
-          onWire ? (result) => onWire(apply(result)) : undefined,
-          timeoutMs
-        )
-        .then(apply)
+        .setModel(write.modelId, undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
+        .then(() => apply)
     }
-    const apply = () => options.adoptModel(write.modelId)
-    return connection
-      .setModel(write.modelId, undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
-      .then(() => apply)
+    return retryAcpRequest(send, operation, isAcpSessionBusyError, ACP_SESSION_BUSY_BACKOFFS_MS)
   })
 }
 
@@ -204,13 +214,22 @@ export function boundAcpOptionWrite(
   options: AcpStructuredOptions,
   bound: AcpOptionWriteBound & { key: string; value: string },
   /** Resolves to the proof's adoption; a returned model marks selector proof. */
-  send: (onWire?: (apply: () => string | void) => void) => Promise<() => string | void>
+  send: (
+    onWire: ((apply: () => string | void) => void) | undefined,
+    operation: { signal: AbortSignal; assertCurrent: () => void }
+  ) => Promise<() => string | void>
 ): Promise<void> {
   const { agent, timeoutMs, signal } = bound
   if (signal?.aborted) {
     return Promise.reject(abortSignalReason(signal))
   }
   const revision = ++options.writeRevision
+  const attempt = new AbortController()
+  const assertCurrent = (): void => {
+    if (options.writeRevision !== revision) {
+      throw new Error(`${agent} option write was superseded`)
+    }
+  }
   options.invalidateInput(bound.key)
   options.writing += 1
   let failed = false
@@ -232,9 +251,7 @@ export function boundAcpOptionWrite(
     committed = true
     completed = true
     releaseWriting()
-    if (options.writeRevision !== revision) {
-      throw new Error(`${agent} option write was superseded`)
-    }
+    assertCurrent()
     const resolved = apply()
     options.adoptOwnWrite(bound.key, bound.value, resolved ?? undefined)
   }
@@ -245,7 +262,7 @@ export function boundAcpOptionWrite(
       if (failed) {
         throw new Error(`${agent} option write was withdrawn before it was sent`)
       }
-      native = send(commit)
+      native = send(commit, { signal: attempt.signal, assertCurrent })
       // Orca's own write stays in flight until the agent answers, so its echo is not drift.
       native.then(releaseWriting, releaseWriting)
       return native
@@ -266,6 +283,7 @@ export function boundAcpOptionWrite(
         options.writeRevision += 1
       }
       failed = true
+      attempt.abort(error)
       settle()
       if (native === null) {
         releaseWriting()

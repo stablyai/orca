@@ -1,7 +1,6 @@
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionCancelResult } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSessionHostStopsConversation } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { agentStopDisplayStatus } from '../../../../../../../shared/agent-status/lifecycle/agent-stop-display-status'
+import { agentStopDisplayStatus } from '#shared/agent-status/lifecycle/agent-stop-display-status'
 import type { StructuredAgentSessionMutate } from './use-structured-agent-session-mutate'
 import { useStructuredAgentSessionStopPress } from './use-structured-agent-session-stop-press'
 import type { useStructuredAgentSessionTransportState } from '../use-structured-agent-session-transport-state'
@@ -10,7 +9,7 @@ export function stopStructuredAgentSessionBackgroundTask(
   mutate: StructuredAgentSessionMutate,
   taskId?: string
 ) {
-  return mutate<AgentSessionCancelResult>('agentSession.cancel', 'agentSession.cancel', {
+  return mutate('agentSession.cancel', 'agentSession.cancel', {
     turnId: 'background-tasks',
     scope: 'background-tasks',
     ...(taskId ? { taskId } : {})

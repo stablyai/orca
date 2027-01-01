@@ -11,13 +11,14 @@ import { crashCutResumeMarker } from '../../../../native-chat/agent-session-wire
 import { restartCutOfMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-witnesses'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   reportSavedInterruption,
   type RestartWorkerChats,
   pairedChatWorker
 } from './interrupted-chat-worker'
 import { reportChatWorkerClosedByUser } from './chat-worker-provider-death'
+import { sameAssignee, settleLeftStop } from './left-chat-worker-stop'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
@@ -57,7 +58,8 @@ export type RestartWorkerStopReportDeps = {
 const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
   crash: 'Orca crashed during its turn',
   quit: 'Orca quit during its turn',
-  update: 'Orca restarted to update during its turn'
+  update: 'Orca restarted to update during its turn',
+  move: 'Orca stopped its turn to move the chat'
 }
 
 export function openDispatchIds(db: OrchestrationDb): string[] {
@@ -67,18 +69,29 @@ export function openDispatchIds(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
 }
 
-/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
-async function reportCutChat(
-  deps: RestartWorkerStopReportDeps,
-  chats: NonNullable<RestartWorkerStopReportDeps['chats']>,
-  dispatchId: string,
-  sessionId: string,
-  root: string,
-  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>,
+type CutChatReport = {
+  deps: RestartWorkerStopReportDeps
+  chats: NonNullable<RestartWorkerStopReportDeps['chats']>
+  dispatchId: string
+  sessionId: string
+  root: string
+  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>
   /** The worker's generation before the offers were read. */
-  seen: number | undefined,
+  seen: number | undefined
   remote: boolean
-): Promise<void> {
+}
+
+/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
+async function reportCutChat({
+  deps,
+  chats,
+  dispatchId,
+  sessionId,
+  root,
+  offered,
+  seen,
+  remote
+}: CutChatReport): Promise<void> {
   if (await chats.startRetryResult?.(sessionId)) {
     return
   }
@@ -140,10 +153,24 @@ export async function reportKeptWorkerExit(
     settledSince: Math.trunc(performance.timeOrigin),
     cut
   })
+  if (!marker || marker.exitUnproven || marker.activity?.state === 'done') {
+    return
+  }
+  const restartCut = restartCutOfMarker(marker)
+  let offered = false
+  if (restartCut.waitingOnPerson) {
+    const { goneCut } = await launch
+    await goneCut
+    offered = await host.restartResume.offeredCuts().then(
+      (cuts) => cuts.has(sessionId),
+      () => false
+    )
+  }
+  // A coordinator that knows of the prompt hears nothing while an offer is open; dismissing it reports.
+  const cancelledPrompts = new Set(
+    offered ? [] : cut.recovered.map(({ itemId }) => `prompt:${itemId}`)
+  )
   if (
-    !marker ||
-    marker.exitUnproven ||
-    marker.activity?.state === 'done' ||
     journal.isClosed ||
     !sameJournalCursor(journal.cursor(), cut.cursor) ||
     getStructuredAgentSessionHost() !== host ||
@@ -163,17 +190,18 @@ export async function reportKeptWorkerExit(
       continue
     }
     reportWorkerCut(
-      { db, reportDeps, onlyIfWorking: true },
+      { db, reportDeps, onlyIfWorkingOr: cancelledPrompts },
       worker,
       sessionId,
-      restartCutOfMarker(marker),
+      // Without the agent or an offer, nothing is left to answer.
+      offered ? restartCut : { ...restartCut, waitingOnPerson: undefined },
       host.readStatusSummary(sessionId)?.lastAssistantMessage
     )
   }
 }
 
 type CutReportDeps = Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'> & {
-  onlyIfWorking?: true
+  onlyIfWorkingOr?: ReadonlySet<string>
 }
 
 function reportWorkerCut(
@@ -197,7 +225,7 @@ function reportWorkerCut(
         rest: { from: worker.from, reason: 'needs-input', lastOutput }
       },
       deps.reportDeps,
-      deps.onlyIfWorking
+      deps.onlyIfWorkingOr
     )
     return
   }
@@ -235,7 +263,7 @@ function observeCutWorkerGone(
             : { ...gone, reason: 'exited', restartsOnMail: true }
       },
       deps.reportDeps,
-      deps.onlyIfWorking
+      deps.onlyIfWorkingOr
     )
   } finally {
     if (!sent) {
@@ -352,7 +380,16 @@ export async function reportWorkerStopsAcrossRestart(
         try {
           const chat = cut ?? (await chats.releasedChat?.(rootId))
           if (chat) {
-            await reportCutChat(deps, chats, id, chat, rootId, offered, generation, remote)
+            await reportCutChat({
+              deps,
+              chats,
+              dispatchId: id,
+              sessionId: chat,
+              root: rootId,
+              offered,
+              seen: generation,
+              remote
+            })
           }
         } finally {
           release?.()
@@ -380,8 +417,13 @@ export async function reportWorkerStopsAcrossRestart(
       })
       continue
     }
-    // A stop its coordinator asked for is no news, nor is a worker resuming after the restart.
-    if (isWorkerStartOrStopUndecided(state) || deps.resuming?.(dispatchId)) {
+    // A stop its coordinator asked for is no news; one an earlier run left undecided is settled here.
+    if (isWorkerStartOrStopUndecided(state)) {
+      visit(dispatchId, () => settleLeftStop(deps, dispatch))
+      continue
+    }
+    // Nor is a worker resuming after the restart.
+    if (deps.resuming?.(dispatchId)) {
       continue
     }
     const sessionId = dispatch.assignee_orca_session_id
@@ -405,10 +447,7 @@ export async function reportWorkerStopsAcrossRestart(
         const presence = readWorkerPresence(db, dispatchId)
         if (
           !current ||
-          current.assignee_handle !== dispatch.assignee_handle ||
-          current.assignee_pane_key !== paneKey ||
-          current.process_incarnation !== dispatch.process_incarnation ||
-          current.assignee_orca_session_id !== sessionId ||
+          !sameAssignee(current, dispatch) ||
           presence?.generation !== seen.get(dispatchId)?.generation ||
           presence?.presence === 'prompt' ||
           deps.resuming?.(dispatchId) ||

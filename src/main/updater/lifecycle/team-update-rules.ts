@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
 import type { UpdateFeed } from '../releases/update-feed'
@@ -27,6 +27,7 @@ export class TeamUpdateRules {
       check: UpdateCheckRun
       status: UpdateStatusPublisher
       schedule: UpdateCheckSchedule
+      onWithdraw?: () => void
     }
   ) {}
 
@@ -68,10 +69,11 @@ export class TeamUpdateRules {
     if (this.allows(version)) {
       return false
     }
-    const { feed, available, check, status, schedule } = this.updater
+    const { feed, available, check, status, schedule, onWithdraw } = this.updater
     if (feed.loadedUpdater) {
       feed.loadedUpdater.autoInstallOnAppQuit = false
     }
+    onWithdraw?.()
     check.stop()
     available.clear()
     feed.restoreRelease()

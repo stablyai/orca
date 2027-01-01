@@ -5,7 +5,7 @@ import {
   botFailure,
   type BotFailure,
   type BotFailureCode
-} from '../../../shared/bots/core/bot-failure-copy'
+} from '#shared/bots/core/bot-failure-copy'
 import { copyFile, lstat, realpath, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
 import {
@@ -13,9 +13,9 @@ import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/agent-session/agent-session-attachments'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { isAgentSessionAttachmentExpiredError } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import type { AgentSessionAttachmentClaimer } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
@@ -33,12 +33,12 @@ export type BotAttachmentStore = Pick<
   'rootDir' | 'isUploadInFlight' | 'storeWith'
 >
 
-export type BotAttachmentImage = { path: string; name: string; bytes: number }
+type BotAttachmentImage = { path: string; name: string; bytes: number }
 
-export type BotAttachmentErrorFactory = (failure: BotFailure) => Error
+type BotAttachmentErrorFactory = (failure: BotFailure) => Error
 
 /** The surface's own words for count, total-size and not-an-upload refusals. */
-export type BotAttachmentImageLabels = {
+type BotAttachmentImageLabels = {
   tooMany: BotFailureCode
   tooLarge: BotFailureCode
   notStored: BotFailureCode

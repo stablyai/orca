@@ -22,9 +22,9 @@ export { clearBaselineRecoveryCallback, setBaselineRecoveryCallback, type Active
 const TIMEOUT_SENTINEL = Symbol('resolve-proxy-timeout')
 
 export const RESOLVE_PROXY_TIMEOUT_MS = 5_000
-export const RESOLVE_PROXY_PASS_TIMEOUT_MS = 10_000
+const RESOLVE_PROXY_PASS_TIMEOUT_MS = 10_000
 
-export type ProxyProbeOutcome =
+type ProxyProbeOutcome =
   | { kind: 'stale' }
   | { kind: 'baseline-direct-stale' }
   | { kind: 'baseline-proxied' }

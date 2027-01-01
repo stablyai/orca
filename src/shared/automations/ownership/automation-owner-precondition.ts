@@ -1,7 +1,10 @@
 /** Keep owner capture optional for legacy wire clients; current clients echo it for strict read/write/execute fencing. */
 
 import type { Automation } from '../automation-definition'
-import type { AutomationExecutionTargetSelection } from './automation-execution-target'
+import {
+  MISSING_AUTOMATION_PROJECT_ERROR,
+  type AutomationExecutionTargetSelection
+} from './automation-execution-target'
 import type { AutomationWorkspaceSshPin } from './automation-workspace-pin'
 import {
   AUTOMATION_ORPHAN_ISSUES,
@@ -77,6 +80,12 @@ export function assertAutomationOwnerFence(input: AutomationOwnerFenceInput): vo
     conflict('ownerChanged')
   }
   if (stored.kind === 'orphan' && input.operation === 'execute') {
+    if (stored.issue === AUTOMATION_ORPHAN_ISSUES.projectMissing) {
+      throw new AutomationOwnerConflictError(
+        AUTOMATION_OWNER_CONFLICT_CODES.targetRemoved,
+        MISSING_AUTOMATION_PROJECT_ERROR
+      )
+    }
     const issue = automationCapturedHostIssue(input.automation, input.context)
     throw new AutomationOwnerConflictError(
       AUTOMATION_OWNER_CONFLICT_CODES.targetRemoved,

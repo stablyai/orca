@@ -2,10 +2,10 @@ import {
   clipboardImageThumbnailSize,
   type ClipboardImageDimensions,
   type ClipboardImageThumbnail
-} from '../../../shared/clipboard/clipboard-image'
+} from '#shared/clipboard/clipboard-image'
 
 /** Minimal NativeImage surface for tests without an Electron runtime. */
-export type ClipboardImageLike = {
+type ClipboardImageLike = {
   isEmpty: () => boolean
   getSize: () => ClipboardImageDimensions
   resize: (options: { height: number; width: number; quality: 'good' | 'better' | 'best' }) => {

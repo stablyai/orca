@@ -25,14 +25,17 @@ describe('Feishu/Lark tags in what a bot writes', () => {
   const start = (
     members: { openId: string; name: string }[] = [],
     chatMembersError?: Refusal,
-    messagesById?: Record<string, Record<string, unknown>[]>
+    messagesById?: Record<string, Record<string, unknown>[]>,
+    replyError?: Refusal
   ) =>
     createTopicHarness(tracker, {
       scout: {
         tenantIds: TENANT,
         chatMembersError,
         messagesById,
+        replyError,
         chats: [
+          { chatId: 'oc_dm', mode: 'p2p', members: [{ openId: 'ou_owner_ada', name: 'Ada' }] },
           {
             chatId: 'oc_topic_grp',
             members: [
@@ -85,7 +88,13 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields `orca lark` reads.
     ({
       bot: h.bots[0],
-      runtime: { larkHost: h.service },
+      runtime: {
+        parts: {
+          bots: {
+            larkHost: h.service
+          }
+        }
+      },
       wakingTarget: null
     }) as unknown as LocalActionContext
   const post = (h: Harness, text: string) =>
@@ -101,6 +110,32 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       `<@${OUTSIDER}|Nora> <at id=${OUTSIDER}></at> <at id=all></at> <@all> <at email=nora@example.com></at> use <at>`
     )
     expect(card.text).toBe(`@Nora @${OUTSIDER} @all @all @nora example.com use <\u200bat>`)
+  })
+
+  it('notifies a whole group only when asked to, never for what the text says', async () => {
+    const refusal = { httpStatus: 400, code: 230018, msg: 'These operations are NOT allowed.' }
+    const h = await start([], undefined, undefined, refusal)
+    const say = (place: string, text: string, everyone?: true) =>
+      larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_SCOUT}:${place}`, args: { text, everyone } },
+        context(h)
+      )
+    expect(await say('oc_topic_grp::om_root', 'Hi', true)).toMatchObject({
+      message: expect.stringMatching(/only its owner and admins.* Nothing sent\.$/)
+    })
+    for (const [place, text] of [
+      ['user:ou_owner_ada', 'Hi'],
+      ['oc_dm', 'Hi'],
+      ['oc_topic_grp', 'x'.repeat(40_000)]
+    ] as const) {
+      expect(await say(place, text, true)).toMatchObject({ ok: false })
+    }
+    expect(h.server.ops).toEqual([])
+
+    await say('oc_topic_grp', '<@all> [<@all>](file:///a.md) <@all|Alice>')
+    expect(cards(h).at(-1)!.text).toBe('@all @all @Alice')
+    await say('oc_topic_grp', '<@all>', true)
+    expect(cards(h).at(-1)).toEqual({ text: '<at id=all></at>\n\n@all', summary: '@All @all' })
   })
 
   const TAG = `<@${SAM}>`

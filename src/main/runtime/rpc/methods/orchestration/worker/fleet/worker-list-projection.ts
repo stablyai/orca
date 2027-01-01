@@ -2,8 +2,8 @@ import {
   ORCHESTRATION_FLEET_PAGE_MAX,
   projectOrchestrationFleet,
   type FleetDurableWorker
-} from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { resolveFleetWorkerOutcome } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import {
   liveWorkerTerminalAutoReleaseAt,
   type WorkerTerminalListState
@@ -25,6 +25,7 @@ import {
 } from '../../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
 import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { ensureSessionWorkerRecords } from '../observation/session-worker-observation'
+import { confirmRestingAgents } from './resting-agent-confirmation'
 
 export type WorkerListPageParams = {
   run?: string
@@ -132,9 +133,14 @@ export async function projectWorkerListFleet(
     signal?: AbortSignal
   }
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const now = Date.now()
-  const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
+  const statuses = await confirmRestingAgents(
+    runtime,
+    rows,
+    runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(),
+    now
+  )
   await ensureSessionWorkerRecords(runtime, rows)
   // Off the runtime's thread: observation rows for every listed worker.
   const attention =

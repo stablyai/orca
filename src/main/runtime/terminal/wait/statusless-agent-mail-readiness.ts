@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   isMailboxTerminalTakingInput,
   type OrchestrationMailboxTerminal
@@ -12,6 +12,11 @@ import {
   dismissAntigravityMailAnnouncement,
   type AntigravityMailAnnouncementDismissDeps
 } from './antigravity-mail-announcement-dismiss'
+import {
+  isClaudeRestingAtEmptyComposer,
+  readClaudeHookTurn,
+  runsClaude
+} from './claude-mail-composer'
 import {
   isCommandCodeScreenSettled,
   isScreenIdleAgent,
@@ -27,16 +32,18 @@ const MAX_DISCOVERY_ATTEMPTS = 3
 const MAX_SCREEN_IDLE_REFUSALS = 3
 
 /** Agents whose idle a shell they exit to can inherit, so mail needs a fresh foreground read naming them. */
-function needsNamedForeground(agent: TerminalAgent | null): agent is 'command-code' | 'kimi' {
-  return isScreenIdleAgent(agent) || agent === 'kimi'
+function needsNamedForeground(
+  agent: TerminalAgent | null
+): agent is 'claude' | 'claude-agent-teams' | 'command-code' | 'kimi' {
+  return isScreenIdleAgent(agent) || agent === 'kimi' || runsClaude(agent)
 }
 
-// agy and Command Code omit status titles, and Kimi's prompt marks end its own status; Codex reports OSC 7501 only on change, so it is silent at rest after a reattach.
+// agy and Command Code omit status titles, Claude's can be turned off, and Kimi's prompt marks end its own status; Codex reports OSC 7501 only on change, so it is silent at rest after a reattach.
 function isStatuslessAtRestAgent(
   ptyId: string,
   agent: TerminalAgent | null,
   deps: Pick<QuietComposerDeps, 'hostReadsForeground'>
-): agent is 'antigravity' | 'codex' | 'command-code' | 'kimi' {
+): agent is 'antigravity' | 'claude' | 'claude-agent-teams' | 'codex' | 'command-code' | 'kimi' {
   return (
     agent === 'antigravity' ||
     agent === 'codex' ||
@@ -145,14 +152,14 @@ export type StatuslessMailAdmissionDeps = QuietComposerDeps & {
   discoveryRetries: StatuslessAgentDiscoveryRetries
 }
 
-export function isStatuslessPty(
+function isStatuslessPty(
   pty: Pick<RuntimePtyWorktreeRecord, 'lastAgentStatusObservedLive' | 'lastAgentStatus'>
 ): boolean {
   return !pty.lastAgentStatusObservedLive || pty.lastAgentStatus === null
 }
 
 /** Whether a statusless agy, Codex or Command Code pane shows its own quiet, caught-up ready composer,
- *  or Kimi ended its turn at its empty one. */
+ *  or Claude or Kimi ended its turn at its empty one. */
 function hasQuietStatuslessComposer(
   pty: RuntimePtyWorktreeRecord,
   deps: QuietComposerDeps
@@ -163,6 +170,9 @@ function hasQuietStatuslessComposer(
     !deps.readCaughtUpRuledScreen(pty.ptyId)
   ) {
     return false
+  }
+  if (runsClaude(agent)) {
+    return isClaudeRestingAtEmptyComposer(pty, deps.tuiIdleEvidenceSource)
   }
   if (agent === 'kimi') {
     return isKimiAtEmptyComposer(pty, deps.tuiIdleEvidenceSource)
@@ -203,9 +213,9 @@ type StatuslessMailPreparationOptions = {
   onIdentified: (reservedByMailbox?: DeferredReservedTypesByMailbox) => void
 }
 
-/** Admit a statusless agy, Codex, Command Code or Kimi terminal with deliverable mail once its quiet composer settles,
+/** Admit a statusless agy, Claude, Codex, Command Code or Kimi terminal with deliverable mail once its quiet composer settles,
  *  or arm a recheck / bounded foreground discovery when it is not ready or not yet identified. */
-export function prepareUnverifiedStatuslessMail(
+function prepareUnverifiedStatuslessMail(
   ptyId: string,
   deps: StatuslessMailAdmissionDeps,
   options: StatuslessMailPreparationOptions
@@ -262,7 +272,11 @@ export function prepareUnverifiedStatuslessMail(
     return
   }
   // Mid-turn, its turn-end hook offers the mail again.
-  if (agent === 'kimi' && !hasKimiEndedTurn(pty, deps.tuiIdleEvidenceSource)) {
+  if (
+    (agent === 'kimi' && !hasKimiEndedTurn(pty, deps.tuiIdleEvidenceSource)) ||
+    (runsClaude(agent) &&
+      readClaudeHookTurn(ptyId, deps.tuiIdleEvidenceSource)?.state === 'working')
+  ) {
     return
   }
   // Read first: a screen that settles between the two reads must be read again.
@@ -273,11 +287,12 @@ export function prepareUnverifiedStatuslessMail(
   if (composerReady && deps.isAgentSettledForDelivery(ptyId)) {
     // With no live status, the agent's own ready paint must also authorize the notice's Enter.
     deps.markLiveIdleWithoutDelivering(ptyId, pty.lastOscTitle ?? '')
-    pty.screenIdleAgent = needsNamedForeground(agent) ? agent : null
+    // Agent Teams runs Claude itself, so Claude is who the foreground names.
+    pty.screenIdleAgent = runsClaude(agent) ? 'claude' : needsNamedForeground(agent) ? agent : null
   } else if (readsScreenIdle && !composerReady) {
     deps.armDeliveryRecheckOnQuietText(ptyId, screenSettled, options.reservedByMailbox)
   } else {
-    // None of agy, Codex and Kimi reports its draft or dialog clearing, so poll the held pane until it reads ready.
+    // None of agy, Claude, Codex and Kimi reports its draft or dialog clearing, so poll the held pane until it reads ready.
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)
   }
 }

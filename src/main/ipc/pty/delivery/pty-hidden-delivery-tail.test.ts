@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { PtyModelRestoreNeededEvent } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { createPtyIpcSession } from '../session'
@@ -11,9 +11,12 @@ import {
   clearHiddenRendererPtyDeliveryState,
   consumeHiddenRendererPtyDropMemory,
   setRendererPtyDeliveryInterest
-} from './pty-hidden-delivery-gate'
-import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
-import { ptySizes } from './visibility-state'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
+import {
+  getRetainedHiddenPtyTailChars,
+  HIDDEN_TAIL_MAX_CHARS
+} from '../../../pty/delivery/pty-hidden-delivery-tail'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { wirePtyIpcSession } from './wire-session'
 
 const PTY = 'pty-hidden-tail'
@@ -51,7 +54,15 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
         removeListener: () => {}
       }
     }),
-    runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
+    runtime: testDouble<OrcaRuntimeService>({
+      parts: {
+        output: {
+          getPtyOutputSequence: () => seq,
+          consumeLastPtyEscapeBoundary: () => undefined
+        },
+        views: {}
+      }
+    }),
     getSettings: () =>
       testDouble<GlobalSettings>({
         terminalMainSideEffectAuthority: true,

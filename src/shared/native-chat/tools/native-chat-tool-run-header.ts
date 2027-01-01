@@ -8,7 +8,7 @@ import {
 } from './native-chat-tool-run-outcome'
 
 /** `NATIVE_CHAT_TOOL_ACTIVITY_COPY` key for a run with no per-tool sentence. */
-export type NativeChatToolRunFallbackLabel = 'result' | 'countOne' | 'countN'
+type NativeChatToolRunFallbackLabel = 'result' | 'countOne' | 'countN'
 
 export type NativeChatToolRunHeader = NativeChatToolRunOutcome & {
   asks: NativeChatBlock[]

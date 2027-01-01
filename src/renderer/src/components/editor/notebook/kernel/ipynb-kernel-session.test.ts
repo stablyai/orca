@@ -4,8 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type {
   KernelFrameEvent,
   KernelStartResult
-} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { BACKEND_CONNECTION_CHANGED } from '../../../../../../shared/backend/backend-service-constants'
+} from '#shared/editor/notebooks/notebook-kernel-types'
+import { BACKEND_CONNECTION_CHANGED } from '#shared/backend/backend-service-constants'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
@@ -70,10 +70,12 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+vi.mock('#shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
 }))
-vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
+vi.mock('../../../../../../preload/backend/acquire-backend-port', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   acquireBackendPort: async () => {
     const { port1, port2 } = new MessageChannel()
     peerPorts.push(port1)
@@ -156,6 +158,32 @@ it('does not let an earlier interrupt deadline mark a rerun of the same cell as 
   expect(getSession(filePath).interruptStalled).toBe(true)
 })
 
+it('discards queued cells even when the interrupted cell finishes successfully', async () => {
+  vi.useFakeTimers()
+  const filePath = '/project/interrupt-queue.ipynb'
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  await runCells(
+    filePath,
+    [
+      { key: 'first', code: 'load()' },
+      { key: 'second', code: 'delete_rows()' }
+    ],
+    null
+  )
+  const kernelId = kernelIdOf(filePath)
+  expect(getSession(filePath).runs.first.finishedAt).toBeNull()
+
+  interruptKernel(filePath)
+  frameHandlers.forEach((handler) =>
+    handler({ kernelId, frame: { type: 'done', status: 'ok', execution_count: 1 } })
+  )
+
+  expect(getSession(filePath).runs.first.executionCount).toBe(1)
+  expect(execute).not.toHaveBeenCalledWith({ kernelId, code: 'delete_rows()' })
+})
+
 it('does not run cells interrupted while the kernel was starting', async () => {
   const filePath = '/project/starting.ipynb'
   let reply: (result: KernelStartResult) => void = () => {}
@@ -203,6 +231,9 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   await run(['load', 'load()'], ['rate', 'rate = 0.1'], ['report', 'report()'])
   await run(['load', 'load()'], ['rate', 'rate = 0.5'], ['report', 'report()'])
   finish()
+  await run(['rate', 'rate = 0.7'])
+  await run(['rate', 'rate = 0.5'])
+  expect(getSession(filePath).queue.map((cell) => cell.key)).toEqual(['report'])
   await run(['rate', 'rate = 0.7'])
   for (let done = 0; done < 5; done++) {
     finish()

@@ -1,13 +1,12 @@
-import { createHash } from 'node:crypto'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 
 // Hosts repeat a send once, seconds later, and no alert outlives 5 minutes. So events are needed only
 // for the 15-minute quota, and a dismissal only as long as an alert it overtook.
-export const DISMISSAL_RETENTION_MS = 10 * 60_000
+const DISMISSAL_RETENTION_MS = 10 * 60_000
 
 // Kept small: a busy shard holds tens of thousands.
-export type EventRecord = {
+type EventRecord = {
   key: string
   host: string
   kind: 'alert' | 'dismiss'
@@ -23,6 +22,10 @@ export type QueuedAlert = {
   host: string
   registrationId: string
   notification: PushNotification
+  // Loaded from storage, which has neither its text nor its IDs, only these two in the form of saved-ids.ts.
+  general?: true
+  collapseId: string
+  dismissal?: string
   receipt?: string
   at: number
   // Breaks ties between alerts accepted in the same millisecond.
@@ -32,7 +35,7 @@ export type QueuedAlert = {
   attempts: number
 }
 
-export type Dismissal = { key: string; seq: number; at: number }
+type Dismissal = { key: string; seq: number; at: number }
 export type Receipt = {
   id: string
   registrationId: string
@@ -57,23 +60,19 @@ export type ShardSnapshot = {
   receipts: Receipt[]
 }
 
-export const shortHash = (value: unknown): string =>
-  createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 16)
-export const dismissalKey = (host: string, epoch: string, id: string): string =>
-  shortHash([host, epoch, id])
 // Roughly the characters each entry takes in a snapshot. Memory holds about twice that.
 const EVENT_WEIGHT = 170
 const RECEIPT_WEIGHT = 250
 const DISMISSAL_WEIGHT = 80
 const recipientWeight = (id: string, receiptId: string): number => id.length + receiptId.length + 6
-export function eventWeight({ recipients }: EventRecord): number {
+function eventWeight({ recipients }: EventRecord): number {
   let weight = EVENT_WEIGHT
   for (let index = 0; index < recipients.length; index += 2) {
     weight += recipientWeight(recipients[index]!, recipients[index + 1]!)
   }
   return weight
 }
-export function alertWeight({ notification }: QueuedAlert): number {
+function alertWeight({ notification }: QueuedAlert): number {
   let weight = 500
   for (const value of Object.values(notification)) {
     weight += typeof value === 'string' ? value.length : 0
@@ -199,12 +198,14 @@ export class ShardState {
     return times.length
   }
 
-  isDismissed(host: string, notification: PushNotification): boolean {
-    if (notification.kind === 'dismiss' || !notification.notificationId) {
+  isDismissed({
+    dismissal,
+    notification
+  }: Pick<QueuedAlert, 'dismissal' | 'notification'>): boolean {
+    if (notification.kind === 'dismiss' || !dismissal) {
       return false
     }
-    const key = dismissalKey(host, notification.notificationEpoch, notification.notificationId)
-    return (this.dismissals.get(key)?.seq ?? -1) >= notification.notificationSeq
+    return (this.dismissals.get(dismissal)?.seq ?? -1) >= notification.notificationSeq
   }
 
   queuedFor(registrationId: string): Iterable<QueuedAlert> {

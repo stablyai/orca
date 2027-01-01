@@ -4,20 +4,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../../src/shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../src/shared/window-ownership/window-group-claims'
-import { toRuntimeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
-} from '../../../../src/shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../../src/shared/workspace-session/repeated-editor-files'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceLayoutChangeFrame } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { getDefaultWorkspaceSession } from '../../../../src/shared/orca-profiles/constants'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { RemoteServerLayoutCache } from '../../../../src/main/runtime/workspace-layout/remote-server-layout-cache'
 import {
   extractRemoteStructuralDelta,
@@ -33,6 +30,7 @@ import {
   runtimeStatusEntry,
   settle
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -61,7 +59,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
     onFrame: (frame: WorkspaceLayoutChangeFrame) => void,
     onStatus: (status: RuntimeLayoutStreamStatus) => void
   ) => {
-    mocks.refuse = () => onStatus({ state: 'refused', code: 'unsupported' })
+    mocks.refuse = () => onStatus({ state: 'refused' })
     return mocks.subscribe(onFrame)
   }
 }))
@@ -316,6 +314,7 @@ beforeEach(async () => {
       worktrees: {},
       session: {
         get: async () => partitions.readLastSeenSession(HOST) ?? getDefaultWorkspaceSession(),
+        flush: async () => partitions.overlay.flushOrThrow(),
         savePureClientDesktopOverlay: async (
           _env: string,
           patch: PureClientDesktopOverlayPatch
@@ -335,7 +334,9 @@ beforeEach(async () => {
   vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
   hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  registerSessionWriteFlush(async () => {})
   useAppStore.setState({
+    hydrationSucceeded: true,
     repos: [
       {
         id: 'repo',
@@ -715,6 +716,24 @@ it('recovers a text when the host refuses to send its layouts', async () => {
   await vi.waitFor(() => expect(mocks.recoveredCopies).toHaveLength(2))
 })
 
+it("keeps a server's text until the new file with it is saved", async () => {
+  vi.spyOn(console, 'warn').mockReturnValue()
+  const flush = vi.spyOn(window.api.session, 'flush').mockRejectedValue(new Error('disk full'))
+  await closeSecondWindowOverDisconnect()
+  await startAgain(async () => {
+    partitions.onPureClientActivated(ENV)
+    setHostStatus(false)
+    await settle()
+    mocks.refuse()
+  })
+  await vi.waitFor(() => expect(flush).toHaveBeenCalled())
+  expect(mocks.recoveredCopies).toHaveLength(2)
+  expect(allKeptTexts().toSorted()).toEqual(['typed', 'typed in the second window'])
+  flush.mockResolvedValue()
+  await vi.waitFor(() => expect(allKeptTexts()).toEqual([]), { timeout: 5_000 })
+  expect(mocks.recoveredCopies).toHaveLength(2)
+})
+
 it('keeps a text whose own tab closes while another waiting text opens', async () => {
   let finishCopy = (): void => {}
   mocks.copyCreated = new Promise((resolve) => (finishCopy = resolve))
@@ -740,7 +759,11 @@ it('keeps a text whose own tab closes while another waiting text opens', async (
   finishCopy()
   await vi.waitFor(() => expect(shownTexts().waiting).toEqual([]))
   await settle()
-  expect(keptTexts(AWAY)).toEqual(['typed'])
+  const kept = partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY]
+  expect(kept?.map((file) => [file.filePath, file.dirtyDraftContent])).toEqual([
+    [FILE, 'typed'],
+    ['/away/recovered-1.txt', 'other']
+  ])
 
   hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
   hostLists(HERE, AWAY)

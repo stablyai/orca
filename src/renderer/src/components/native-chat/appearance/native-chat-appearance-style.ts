@@ -54,7 +54,7 @@ export function nativeChatTranscriptOuterClass(inSheet = false): string {
   // The end keeps room for the worker chip floating over it (0 without one).
   return inSheet
     ? 'overflow-x-clip px-4 pt-4 pb-6'
-    : 'native-chat-transcript-inset overflow-x-clip pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))]'
+    : 'native-chat-transcript-inset overflow-x-clip pt-10'
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
   'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-[5px]'
@@ -99,7 +99,7 @@ export function usesNativeChatSystemFont(
   return !appFont || appFont.toLowerCase() === DEFAULT_APP_FONT_FAMILY.toLowerCase()
 }
 
-export type NativeChatAppearanceStyleSettings = Partial<GlobalSettings> & {
+type NativeChatAppearanceStyleSettings = Partial<GlobalSettings> & {
   readonly windowNativeChatFontSize?: number | null
 }
 
@@ -147,7 +147,7 @@ export function selectNativeChatAppearanceSettings(
 }
 
 /** Body text mix: 88% at 100; 50 and 150 keep their earlier ends. */
-export function nativeChatContrastMix(contrast: number, light: boolean): number {
+function nativeChatContrastMix(contrast: number, light: boolean): number {
   const value = Number.isFinite(contrast) ? Math.min(150, Math.max(50, contrast)) : 100
   const lowest = light ? 64 : 56
   return value < 100 ? 88 - ((100 - value) * (88 - lowest)) / 50 : 88 + ((value - 100) * 12) / 50

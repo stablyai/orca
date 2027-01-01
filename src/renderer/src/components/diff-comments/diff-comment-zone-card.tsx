@@ -1,11 +1,11 @@
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import {
-  diffCommentOwnerKey,
+  diffCommentEditKey,
   type DiffCommentOwner
 } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { RefObject } from 'react'
 import type { Root } from 'react-dom/client'
-import { formatDiffComments } from '../../../../shared/file-review/diff-comments-format'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { appStoreActions } from '@/store/actions'
 import { DiffCommentCard } from './DiffCommentCard'
@@ -28,8 +28,9 @@ export function getRenderSignature(
     sentAt: comment.sentAt ?? null,
     author: comment.author ?? null,
     authorAvatarUrl: comment.authorAvatarUrl ?? null,
-    createdAtLabel: comment.createdAtLabel ?? null,
+    postedAt: comment.postedAt ?? null,
     url: comment.url ?? null,
+    bodyImageUrls: comment.bodyImageUrls ?? null,
     canDelete: comment.canDelete ?? null,
     canEdit: comment.canEdit ?? null,
     sendPrompt: formatCommentPrompt ? formatCommentPrompt(comment) : null
@@ -57,7 +58,8 @@ function getSingleCommentSendScopes(
 }
 
 // Callbacks arrive as refs so the rendered props keep the decorator's identity semantics.
-export type DiffCommentZoneCardContext = {
+type DiffCommentZoneCardContext = {
+  line: number
   owner: DiffCommentOwner | null
   worktreeId: string
   filePath: string
@@ -73,6 +75,7 @@ export function renderDiffCommentZoneCard(
   root: Root,
   comment: DecoratedDiffComment,
   {
+    line,
     owner,
     worktreeId,
     filePath,
@@ -89,14 +92,19 @@ export function renderDiffCommentZoneCard(
     <TranslationScopeProvider>
       <TooltipProvider>
         <DiffCommentCard
-          editKey={`${owner ? diffCommentOwnerKey(owner) : ''}:${comment.id}`}
-          lineNumber={comment.lineNumber}
-          startLine={comment.startLine}
+          editKey={diffCommentEditKey(owner, comment.id)}
+          lineNumber={line}
+          startLine={
+            comment.startLine === undefined
+              ? undefined
+              : comment.startLine + line - comment.lineNumber
+          }
           body={comment.body}
           sentAt={comment.sentAt}
           author={comment.author}
-          createdAtLabel={comment.createdAtLabel}
+          postedAt={comment.postedAt}
           url={comment.url}
+          bodyImageUrls={comment.bodyImageUrls}
           onDelete={
             comment.canDelete === false ? undefined : () => onDeleteCommentRef.current(comment.id)
           }
@@ -144,7 +152,7 @@ export function renderDiffCommentZoneCard(
   )
 }
 
-export type DiffCommentDraftCardContext = {
+type DiffCommentDraftCardContext = {
   imageUploadAddress?: GitHubImageIntake['address']
   placeholder?: string
   submitLabel?: string

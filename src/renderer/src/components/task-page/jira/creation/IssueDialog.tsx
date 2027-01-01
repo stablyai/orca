@@ -24,7 +24,10 @@ import {
 } from '@/components/ui/command'
 import { getJiraProjectSelectionKey } from '@/components/task-page/jira/task-page-jira-project-selection'
 import { cn } from '@/lib/class-names'
-import { isJiraScalarUserCreateField } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
+import {
+  isJiraMultilineCreateField,
+  isJiraScalarUserCreateField
+} from '@/components/task-page/jira/creation/task-page-jira-create-fields'
 import { TaskPageJiraIssueAssigneeField } from './IssueAssigneeField'
 import { TaskPageJiraIssueUserField } from './IssueUserField'
 import { JiraIssueCreateField } from './JiraIssueCreateField'
@@ -99,6 +102,7 @@ export function TaskPageJiraIssueDialog({
       }}
     >
       <DialogContent
+        scrollable
         className="sm:max-w-lg"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
@@ -241,7 +245,7 @@ export function TaskPageJiraIssueDialog({
             />
           </div>
           <TaskPageJiraIssueAssigneeField groups={groups} />
-          {jiraCreateFieldsLoading ? (
+          {jiraCreateFieldsLoading && visibleJiraCreateFields.length === 0 ? (
             <div className="flex items-center gap-2 rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               <LoaderCircle className="size-3.5 animate-spin" />
               {t('auto.components.TaskPage.cbcdcbe244', 'Loading required Jira fields…')}
@@ -260,7 +264,13 @@ export function TaskPageJiraIssueDialog({
                 const setFieldValue = (value: string): void =>
                   setNewJiraIssueCustomFieldValues((prev) => ({ ...prev, [field.key]: value }))
                 return (
-                  <div key={field.key} className="flex min-w-0 flex-col gap-1">
+                  <div
+                    key={field.key}
+                    className={cn(
+                      'flex min-w-0 flex-col gap-1',
+                      isJiraMultilineCreateField(field) && 'sm:col-span-2'
+                    )}
+                  >
                     <label
                       id={fieldLabelId}
                       className="text-[11px] font-medium text-muted-foreground"
@@ -272,8 +282,7 @@ export function TaskPageJiraIssueDialog({
                         <TaskPageJiraIssueUserField
                           key={JSON.stringify([
                             providerRuntimeContextKey,
-                            newJiraIssueTargetProjectSelectionKey,
-                            newJiraIssueTargetType?.id
+                            newJiraIssueTargetProjectSelectionKey
                           ])}
                           providerSettings={jiraTaskSourceContext}
                           siteId={newJiraIssueTargetProject?.siteId}
@@ -328,7 +337,12 @@ export function TaskPageJiraIssueDialog({
                 {t('auto.components.TaskPage.8ff6fdc368', 'Creating…')}
               </>
             ) : (
-              t('auto.components.TaskPage.e15ba2d2eb', 'Create issue')
+              <>
+                {jiraCreateFieldsLoading && visibleJiraCreateFields.length > 0 ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : null}
+                {t('auto.components.TaskPage.e15ba2d2eb', 'Create issue')}
+              </>
             )}
           </Button>
         </DialogFooter>

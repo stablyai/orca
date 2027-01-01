@@ -1,7 +1,7 @@
 import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { remoteTerminalViewer } from './terminal-remote-viewer'
 import { defineStreamingMethod } from '../../core'
-import { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { TerminalSubscribe } from '#shared/rpc-contract/terminal/terminal-stream-params'
 import { isTerminalReadPayloadIncomplete } from './terminal-stream-replay'
 import { runTerminalBinarySubscription } from './terminal-subscribe-binary'
 import {
@@ -42,7 +42,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       if (signal?.aborted) {
         return
       }
-      let leaf = runtime.resolveLeafForHandle(params.terminal)
+      let leaf = runtime.parts.records.resolveLeafForHandle(params.terminal)
       const serializerGenerationBeforeAnyMount = isMobile
         ? runtime.parts.screens.rendererTerminalSerializer.getGenerationForHandle(params.terminal)
         : 0
@@ -65,7 +65,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         if (!leaf?.ptyId && params.client) {
           rendererMountRequestedBeforePty =
             runtime.parts.screens.rendererTerminalSerializer.requestTabMount(params.terminal)
-          const ptyId = await runtime.paneWaits
+          const ptyId = await runtime.parts.records.paneWaits
             .waitForPtyId(params.terminal, 10_000, registration.signal)
             .catch(() => null)
           if (registration.released) {
@@ -78,7 +78,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           runtime.parts.sidebar.sidebarFacts?.terminalUse.noteTerminalUse(leaf.ptyId, Date.now())
         }
         if (!leaf?.ptyId) {
-          const read = await runtime.readTerminal(params.terminal)
+          const read = await runtime.parts.queries.readTerminal(params.terminal)
           if (registration.released) {
             return
           }
@@ -123,7 +123,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
               {
                 surface: 'terminal',
                 viewKey: `terminal:${ptyId}`,
-                agent: () => runtime.getPaneTerminalAgent(ptyId)
+                agent: () => runtime.parts.agents.getPaneTerminalAgent(ptyId)
               }
             ),
           rendererMountRequestedBeforePty,

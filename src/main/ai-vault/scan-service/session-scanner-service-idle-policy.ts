@@ -1,11 +1,11 @@
 import type { ChildProcess } from 'node:child_process'
-import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
+import { unavailableSessionSearchStatus } from '#shared/ai-vault/search/ai-vault-search-unavailable-status'
 import type { AiVaultSessionSearchInit } from './session-scanner-service-protocol'
 
 const MAX_DEFERRED_INVALIDATIONS = 4_096
 
-export type AiVaultSessionSearchStateTransition =
+type AiVaultSessionSearchStateTransition =
   | 'ignored'
   | 'active'
   | 'settled-changed'

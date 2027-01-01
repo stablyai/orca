@@ -1,4 +1,5 @@
 // Pass-level shared state for per-repo manual Review Workspaces bot-hold snapshots.
+import type { Bot } from '#shared/bot-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { PRCacheView } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
@@ -6,6 +7,8 @@ import type { Worktree } from '#shared/worktree/types'
 import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
+import type { BotItemsBotFolders } from '../../../bots/items/bot-items-cleanup-holds-read'
+import { readBotItemsBotFolders } from './workspace-cleanup-bot-item-holds'
 import { buildBotAutomationIndex, type BotAutomationIndex } from './workspace-cleanup-bot-holds'
 import {
   collectManualScanBotHoldsSnapshot,
@@ -58,23 +61,22 @@ export function createManualScanBotHoldsPass(args: {
 }): ManualScanBotHoldsPass {
   const automationIndex = buildBotAutomationIndex(args.store)
   const crossStoreLineage = args.store.getAllCrossStoreWorkspaceLineage()
-  const getOrchestrationDb =
-    memoizeOrchestrationDbGetter(
-      args.getOrchestrationDb ??
-        (args.runtime.getExistingOrchestrationDb
-          ? () => args.runtime.getExistingOrchestrationDb!()
-          : undefined)
-    ) ?? (() => null)
+  const getOrchestrationDb = memoizeOrchestrationDbGetter(
+    args.getOrchestrationDb ?? (() => args.runtime.parts.orchestration.getExistingOrchestrationDb())
+  )
   let ownInstallationIdPromise: Promise<string | undefined> | undefined
+  let bots: readonly Bot[] | undefined
+  const readBots = () => (bots ??= args.store.getBots())
+  let botFoldersPromise: Promise<BotItemsBotFolders[]> | undefined
   let botHomeKeys: ReadonlySet<string> | undefined
   let existingBotItemsStorePromise:
     | Promise<Pick<BotItemsRemote, 'activeCleanupHolds'> | null>
     | undefined
-  const readExistingBotItemsStore = args.runtime.botItems
+  const readExistingBotItemsStore = args.runtime.parts.bots.botItems
     ? () => {
         if (!existingBotItemsStorePromise) {
           try {
-            existingBotItemsStorePromise = args.runtime.botItems!.existingStore(false)
+            existingBotItemsStorePromise = args.runtime.parts.bots.botItems!.existingStore(false)
           } catch (error) {
             existingBotItemsStorePromise = Promise.reject(error)
           }
@@ -89,8 +91,9 @@ export function createManualScanBotHoldsPass(args: {
     crossStoreLineage,
     readOwnInstallationId: () =>
       (ownInstallationIdPromise ??= readManualScanOwnInstallationId(args.runtime)),
-    readBotHomeKeys: () => (botHomeKeys ??= readManualScanBotHomeKeys(args.store, args.runtime)),
-    readExistingBotItemsStore
+    readBotHomeKeys: () => (botHomeKeys ??= readManualScanBotHomeKeys(readBots(), args.runtime)),
+    readExistingBotItemsStore,
+    readBotFolders: () => (botFoldersPromise ??= readBotItemsBotFolders(readBots()))
   }
   return {
     automationIndex,

@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
 import { recordScannerBunAotPreReadyFault } from '../../bun-runtime/bun-aot-circuit-breaker'
 import { clearBunAotStartupChild } from '../../bun-runtime/bun-aot-runtime-health'
 import {
@@ -33,7 +33,6 @@ import {
   sendAiVaultServiceCall,
   type AiVaultServiceScanListener
 } from './session-scanner-service-request-deadline'
-import { reportGuestReaderFailure } from '../scanners/opencode/reader-transport/opencode-wsl-guest-reader-failure'
 import { answerAiVaultServiceSessionSearchRoots } from './session-scanner-service-root-answer'
 
 export function settleAiVaultServiceReadyWaiter(
@@ -188,10 +187,6 @@ export function routeAiVaultServiceChildMessage(
       clearBunAotStartupChild(child)
     }
     state.onReady()
-    return
-  }
-  if (message.type === 'guestReaderFailed') {
-    reportGuestReaderFailure(message.failure)
     return
   }
   if (message.type === 'searchState') {

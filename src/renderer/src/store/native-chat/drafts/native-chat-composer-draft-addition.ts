@@ -2,8 +2,8 @@
 
 import type { JSONContent } from '@tiptap/react'
 import { promptTextContent, appendPromptDocumentText } from './native-chat-prompt-document-text'
-import { appendReturnedDraftText } from '../../../../../shared/native-chat/input/drafts/returned-draft-text'
-import { isLoneStructuredAgentSessionConversationCommand } from '../../../../../shared/agent-session/view/structured-agent-session-composer'
+import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
+import { isLoneStructuredAgentSessionConversationCommand } from '#shared/agent-session/view/structured-agent-session-composer'
 import { basename } from '@/lib/path'
 import type {
   NativeChatComposerDraft,
@@ -80,6 +80,21 @@ export function placeNativeChatComposerDraftAddition(
     return { ...image, id: placeholder.id }
   })
   return fills.length === 0 ? addition : { ...addition, images, fills }
+}
+
+export function hasReturnedDraftPrefix(
+  draft: NativeChatComposerDraft,
+  addition: NativeChatComposerDraftAddition
+): boolean {
+  if (!addition.text || !draft.text.startsWith(`${addition.text}\n\n`)) {
+    return false
+  }
+  if (!addition.document) {
+    return true
+  }
+  const blocks = addition.document.content ?? []
+  const held = draft.document?.content ?? promptTextContent(draft.text).content ?? []
+  return JSON.stringify(held.slice(0, blocks.length)) === JSON.stringify(blocks)
 }
 
 /** Deduplicate returned text and image identities so replay after a crash applies the addition once. */
@@ -178,7 +193,8 @@ export function withIndependentNativeChatComposerDraft(
   const replaces = kept === '' || isLoneStructuredAgentSessionConversationCommand(kept)
   const text = returned.trim() === '' ? base.text : replaces ? returned : `${kept}\n\n${returned}`
   const document =
-    text === base.text
+    text === base.text ||
+    (!base.document && !contribution.document && !base.skillOrigin && !contribution.skillOrigin)
       ? base.document
       : replaces
         ? (contribution.document ?? promptTextContent(returned))

@@ -14,7 +14,7 @@ const SECTION = '--orca-identity--'
 const IDENTITY_TIMEOUT_MS = 10_000
 
 /** One exec, so a classification never mixes two distro incarnations. */
-export function wslGuestIdentityCommand(orcadPid: number | null): string {
+function wslGuestIdentityCommand(orcadPid: number | null): string {
   return wslGuestIdentityShellCommand(
     orcadPid !== null && Number.isSafeInteger(orcadPid) && orcadPid > 0 ? String(orcadPid) : null
   )
@@ -30,7 +30,7 @@ export function wslGuestIdentityShellCommand(pidWord: string | null): string {
 }
 
 /** Field 22 of `/proc/<pid>/stat`; the name in field 2 may hold spaces and parentheses. */
-export function procStatStartTicks(stat: string): string | null {
+function procStatStartTicks(stat: string): string | null {
   const nameEnd = stat.lastIndexOf(')')
   if (nameEnd === -1) {
     return null

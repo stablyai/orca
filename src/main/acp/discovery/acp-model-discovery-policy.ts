@@ -1,6 +1,6 @@
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 
@@ -74,7 +74,8 @@ export function acpSessionPublishHooks(
               read: () => { models: AgentSessionModelOption[]; attemptedModels: string[] },
               known: (model: string) => boolean
             ) => publish.defer?.(() => ({ ...read(), ...progress }), known),
-            demanded: publish.demanded
+            demanded: publish.demanded,
+            priorOnFallback: publish.priorOnFallback
           }
         : undefined
   }
@@ -154,8 +155,13 @@ export type AcpSessionModelDiscovery = {
   ): string[] | Promise<string[]>
   /** Environment that keeps the agent's session storage in the listing's disposable folder. */
   envInSessionFolder?(folder: string): Record<string, string>
-  /** Models follow the account, not the project, so the session runs in a private folder. */
+  /** Create the listing session in its disposable folder instead of the chat's folder. */
   inPrivateFolder?: true
+  /** Launch in the chat folder. Before publishing, reject changed inputs or return false for a provisional list. */
+  prepareChatFolderListing?(directory: string): Promise<{
+    launchInSessionFolder: boolean
+    confirm(sessionFolder: string): Promise<boolean>
+  }>
   /** A refusal in the private folder does not show that the account is signed out. */
   signInMayComeFromProject?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
@@ -180,6 +186,13 @@ export type AcpListingSession = {
 
 export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean {
   return (
+    acpListingSessionInChatFolder(discovery) ||
+    (discovery.kind === 'session' && discovery.prepareChatFolderListing !== undefined)
+  )
+}
+
+function acpListingSessionInChatFolder(discovery: AcpModelDiscovery): boolean {
+  return (
     (discovery.kind === 'session' && !discovery.inPrivateFolder) ||
     (discovery.kind === 'command' && discovery.otherReleasesListInSession === true)
   )
@@ -189,7 +202,7 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
  *  its folder. */
 export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
   return (
-    acpListingNeedsChatFolder(discovery) ||
+    acpListingSessionInChatFolder(discovery) ||
     (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)
   )
 }
@@ -234,7 +247,7 @@ export function acpModelListingForRelease(
   }
 }
 
-export type AcpListingCoverage = { listsEveryModel?: true }
+export type AcpListingCoverage = { listsEveryModel?: true; offlineFallback?: true }
 
 export function acpListingCoverage(
   listing: AcpModelListing,

@@ -20,7 +20,7 @@ import {
   type BotItemFilter
 } from '../../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
+import { botNeedWaits, botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
@@ -200,7 +200,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     let waiting = hosts.length
     let live = true
     for (const host of hosts) {
-      void callBotRpc<{ item: BotItem }>(host, 'bots.items.owner.show', {
+      void callBotRpc<'bots.items.owner.show', { item: object }>(host, 'bots.items.owner.show', {
         item: openUid,
         newest: true
       })
@@ -352,7 +352,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                     })),
                     scope: { value: scope, groupName: group.name, onChange: setScope },
                     needsYouCount: botNeedsYouCount(
-                      merged.needs.length,
+                      merged.needs.filter(botNeedWaits).length,
                       merged.list.groups.needs_you.length
                     ),
                     onClear: clearFilters,
@@ -385,6 +385,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                 placed
               }}
               groups={merged.list.groups}
+              listKey={`${walkKey}:${shownScope}`}
               seenEventId=""
               closedTotal={merged.list.closedTotal}
               onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}

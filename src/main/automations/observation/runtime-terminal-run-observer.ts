@@ -4,20 +4,22 @@ import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
-import type { AutomationRunOutputSnapshot } from '../../../shared/automations/history/automation-run'
+import type { AutomationRunOutputSnapshot } from '#shared/automations/history/automation-run'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   judgeHeldRunTurn,
   judgeIdleRun,
   captureRunAgentTurn,
   failedTurnContinuedFrom,
   judgeRunExit,
+  watchShellReturn,
   type RunAgentReply,
   type AutomationRunAgentEvidence,
   type JudgedRun,
+  type ShellReturnWatch,
   type IdleRunVerdict
 } from './automation-run-agent-evidence'
 import { readProvenTerminalExit } from '../../runtime/terminal/wait/terminal-wait-results'
@@ -31,25 +33,35 @@ const AGENT_START_PROBE_TIMEOUT_MS = 250
 /** Allow prompt submission delays and SSH startup before declaring the agent unstarted. */
 const AGENT_START_DEADLINE_MS = 2 * 60 * 1000
 /** How long the agent's own `done` must stand before it settles a run whose screen never reads
- *  idle (a lost stream or an unknown idle screen, #34064); past any blocked verdict a screen gives. */
+ *  idle (a lost stream or an unknown idle screen, #34064); past any blocked verdict a screen gives.
+ *  Also how long a shell must stand in for the agent, which outlasts a relaunch or a prompt's own commands. */
 const HELD_DONE_SETTLE_MS = 30_000
 /** Bound re-arming per observation; startup reconciliation can attach again. */
 const OBSERVE_DEADLINE_MS = 6 * 60 * 60 * 1000
 
 export type AutomationRunTerminalHost = {
-  getTerminalHandleForPaneKey(paneKey: string): string | null
-  waitForTerminal(
-    handle: string,
-    options?: { condition?: 'tui-idle'; timeoutMs?: number; signal?: AbortSignal }
-  ): Promise<{ satisfied: boolean; blockedReason?: string }>
-  readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
-  /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
-  canOpenRunTerminals(): boolean
+  parts: {
+    records: { getTerminalHandleForPaneKey(paneKey: string): string | null }
+    input: {
+      waitForTerminal(
+        handle: string,
+        options?: { condition?: 'tui-idle'; timeoutMs?: number; signal?: AbortSignal }
+      ): Promise<{ satisfied: boolean; blockedReason?: string }>
+    }
+    queries: {
+      readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
+    }
+    window: {
+      /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
+      canOpenRunTerminals(): boolean
+    }
+  }
 }
 
 async function readTail(runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> {
   try {
-    return (await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })).tail
+    return (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT }))
+      .tail
   } catch {
     return []
   }
@@ -87,7 +99,7 @@ function observationOf(
   judged: JudgedRun | null
 ): AutomationRunCompletionObservation {
   const turn = judged?.turn()
-  if (verdict.kind === 'completed' || turn?.failure) {
+  if (verdict.kind === 'completed' || turn?.failure || turn?.needsSignIn) {
     const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
     if (turn?.needsSignIn) {
       return blockedObservation('agent-sign-in-prompt', outputSnapshot)
@@ -105,6 +117,7 @@ async function settleIdlePane(
   runtime: AutomationRunTerminalHost,
   handle: string,
   judged: JudgedRun,
+  shellReturn: ShellReturnWatch,
   runStartedAt: number,
   signal: AbortSignal,
   deadlineAt: number
@@ -116,8 +129,14 @@ async function settleIdlePane(
       return null
     }
     const observation = await judgeIdleTail(tail, judged, runStartedAt)
-    if (observation) {
+    // A silent pane reads as completed, but a failed start is silent too.
+    const unproven = observation?.status === 'completed' && !judged.turn()
+    if (observation && !(unproven && (await shellReturn.looksFailed()))) {
       return observation
+    }
+    const returned = await shellReturn.settle()
+    if (returned) {
+      return observationOf(returned, tail, judged)
     }
     await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
   }
@@ -145,7 +164,7 @@ async function isTuiIdleSatisfiedNow(
   signal: AbortSignal
 ): Promise<boolean> {
   try {
-    const wait = await runtime.waitForTerminal(handle, {
+    const wait = await runtime.parts.input.waitForTerminal(handle, {
       condition: 'tui-idle',
       timeoutMs: AGENT_START_PROBE_TIMEOUT_MS,
       signal
@@ -213,7 +232,9 @@ export function createRuntimeAutomationRunTerminalObserver(
   return {
     onBlocked,
     resolveRunTerminal: (run) =>
-      run.terminalPaneKey ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) : null,
+      run.terminalPaneKey
+        ? runtime.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey)
+        : null,
     observeCompletion: async (handle, { signal, run }) => {
       const startedAt = Date.now()
       const runStartedAt = run?.startedAt ?? run?.dispatchedAt ?? startedAt
@@ -240,7 +261,8 @@ export function createRuntimeAutomationRunTerminalObserver(
           if (continuedFrom === null) {
             return await watch
           }
-          terminal = runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) ?? terminal
+          terminal =
+            runtime.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey) ?? terminal
           watched = { ...run, dispatchedAt: continuedFrom + 1 }
           agentStartedAt = Date.now()
         } finally {
@@ -276,20 +298,22 @@ async function observeTerminalRun(
     }
   }
   const deadlineAt = startedAt + OBSERVE_DEADLINE_MS
+  const shellReturn = judged && watchShellReturn(judged, handle, HELD_DONE_SETTLE_MS)
   while (Date.now() < deadlineAt) {
     try {
-      const wait = await runtime.waitForTerminal(handle, {
+      const wait = await runtime.parts.input.waitForTerminal(handle, {
         condition: 'tui-idle',
         signal,
         ...(judged ? { timeoutMs: HELD_DONE_SETTLE_MS } : {})
       })
-      if (!judged || !wait.satisfied) {
+      if (!judged || !shellReturn || !wait.satisfied) {
         return await buildObservation(runtime, handle, wait)
       }
       const observation = await settleIdlePane(
         runtime,
         handle,
         judged,
+        shellReturn,
         runStartedAt,
         signal,
         deadlineAt
@@ -303,7 +327,11 @@ async function observeTerminalRun(
         return observationOf(judgeRunExit(exit, judged), await readTail(runtime, handle), judged)
       }
       // A window reload unpublishes the graph for a moment; the run's terminal survives it.
-      if (!signal.aborted && isGraphUnavailable(error) && runtime.canOpenRunTerminals()) {
+      if (
+        !signal.aborted &&
+        isGraphUnavailable(error) &&
+        runtime.parts.window.canOpenRunTerminals()
+      ) {
         await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
         continue
       }
@@ -320,8 +348,9 @@ async function observeTerminalRun(
             HELD_DONE_SETTLE_MS
           )
         : null
-      if (held) {
-        return observationOf(held, await readTail(runtime, handle), judged)
+      const settled = held ?? (await shellReturn?.settle())
+      if (settled) {
+        return observationOf(settled, await readTail(runtime, handle), judged)
       }
     }
   }

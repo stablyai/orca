@@ -8,7 +8,7 @@ import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { acquireProfileStateRuntimeAdmission } from '../../../../main/persistence/profile-state/access/profile-state-access'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import type * as UpdateRuntime from '../../../../main/managed-server/orcad-serve-update-runtime'
-import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import {
   requestSupervisedServeStop,
   resetSupervisedServeStop

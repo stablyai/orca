@@ -1,12 +1,17 @@
+import { restoredSessionContexts } from './visible-session-dispatch-lineage'
 import type { OrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
-import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
+import {
+  composeOrchestrationDispatch,
+  resolveDispatchParties
+} from './orchestration-dispatch-context'
 import {
   orchestrationProjectionFacts,
+  type OrchestrationProjectionFacts,
   type OrchestrationProjectionSource
 } from './orchestration-projection-facts'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../terminal-authority/orchestration-compatibility-authority'
 import type {
   RuntimeLeafRecord,
@@ -19,7 +24,7 @@ import { createOrchestrationProjectionScope } from './runtime-agent-orchestratio
 import { isRecentPresentationDispatch } from '../db/dispatch-context/dispatch-presentation'
 import type { DispatchContextRow } from '../db/orchestration-records'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   createDispatchSessionLivenessReader,
   type DispatchSessionObserver
@@ -47,6 +52,8 @@ export type RuntimeAgentOrchestrationDependencies = {
     contextForPane?: (paneKey: string) => AgentStatusOrchestrationContext | undefined
   ): readonly FleetAgentStatusEvidence[]
   getSessionRecords(): AgentSessionRecordReader | null
+  terminalBindingRevision?(): number
+  mainSurfacesRevision?(): unknown
 }
 
 export type DispatchProjectionOptions = {
@@ -70,6 +77,50 @@ export class RuntimeAgentOrchestrationProjection {
     if (raw?.db && !source) {
       return undefined
     }
+    const presented = this.presentedByPaneKey(deps, raw, source)
+    const restored = source && this.restoredByPaneKey(deps, source)
+    if (!presented || !restored) {
+      return presented ?? restored
+    }
+    // Paired snapshots keep only the first 2,000 entries. Give live work first claim.
+    for (const [paneKey, context] of Object.entries(restored)) {
+      presented[paneKey] ??= context
+    }
+    return presented
+  }
+
+  private restoredByPaneKey(
+    deps: RuntimeAgentOrchestrationDependencies,
+    source: OrchestrationProjectionFacts
+  ) {
+    const scope = createOrchestrationProjectionScope(source.view, deps)
+    return source.withHistoricalReads(() =>
+      restoredSessionContexts(
+        source,
+        [this.deps.terminalBindingRevision?.(), this.deps.mainSurfacesRevision?.()],
+        scope.records,
+        scope.resolve,
+        (row, paneKey) => {
+          const run = row.legacy === null ? undefined : row
+          return resolveDispatchParties(
+            deps,
+            row,
+            row,
+            run,
+            run?.coordinator_handle,
+            { handle: row.assignee_handle ?? '', paneKey },
+            scope
+          ).parent.paneKey
+        }
+      )
+    )
+  }
+
+  private presentedByPaneKey(
+    deps: RuntimeAgentOrchestrationDependencies,
+    raw: OrchestrationDb | null,
+    source: OrchestrationProjectionFacts | undefined
+  ): Record<string, AgentStatusOrchestrationContext> | undefined {
     const db = source?.view ?? raw
     if (
       !db ||

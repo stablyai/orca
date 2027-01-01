@@ -1,6 +1,7 @@
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { toError } from '#shared/errors/to-error'
 
 export type ComposedBrowserClientNetworkRoutes = {
@@ -169,21 +170,9 @@ function createRouteRecoveryGate(): {
 }
 
 function waitForRouteRecovery(recovery: Promise<void>, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.reject(new Error('browser_client_host_command_aborted'))
-  }
-  return new Promise((resolve, reject) => {
-    const abort = (): void => reject(new Error('browser_client_host_command_aborted'))
-    signal.addEventListener('abort', abort, { once: true })
-    void recovery.then(
-      () => {
-        signal.removeEventListener('abort', abort)
-        resolve()
-      },
-      (error) => {
-        signal.removeEventListener('abort', abort)
-        reject(error)
-      }
-    )
+  return sharedPromiseSettlementWaiters(recovery).wait({
+    signal,
+    deferSettled: true,
+    createAbortError: () => new Error('browser_client_host_command_aborted')
   })
 }

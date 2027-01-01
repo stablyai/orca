@@ -1,5 +1,5 @@
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GhExecOptions } from '../github-exec-scope'
 import {
   createGhLogicalLifetime,
@@ -9,7 +9,7 @@ import {
 import { runCheckDetailsCall } from './check-details-admission-lifetime'
 import { createCheckDetailsAbortError, waitForCheckDetailsResolution } from './check-details-abort'
 
-export const PR_CHECK_LOG_MAX_BUFFER = 64 * 1024 * 1024
+const PR_CHECK_LOG_MAX_BUFFER = 64 * 1024 * 1024
 const ESCAPE_FLAG = '--allow-escape-sequences'
 
 function ownField(error: unknown, name: string): unknown {

@@ -22,7 +22,7 @@ const RECLAIM_BUDGET_MS = 100
 // 64 MiB per quit where free pages sit at the file's end; scattered ones take longer each and fewer fit.
 const RECLAIM_MAX_PAGES = 16_384
 // Main checkpoints only if the thread falls this far behind (~40 MiB of 4 KiB pages).
-export const MAIN_CHECKPOINT_BACKSTOP_PAGES = 10_000
+const MAIN_CHECKPOINT_BACKSTOP_PAGES = 10_000
 
 /**
  * For as long as the database is open, checkpoints the WAL on a worker thread instead of in main's

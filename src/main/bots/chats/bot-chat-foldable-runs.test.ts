@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { BotChatHostChat } from '../../../shared/bots/chat-tree/bot-chat-tree-homes'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { BotChatHostChat } from '#shared/bots/chat-tree/bot-chat-tree-homes'
 import { withFoldableRuns } from './bot-chat-foldable-runs'
 
 const runIn = (

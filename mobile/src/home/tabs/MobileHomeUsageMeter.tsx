@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { formatUsageBarValue, usageBarFill } from '../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage-display-preference'
@@ -10,6 +10,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_EASE_OUT } from './home-tabs'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export function MobileHomeUsageMeter(props: {
   label: string
@@ -26,7 +27,7 @@ export function MobileHomeUsageMeter(props: {
   const bar = getUsageBarState(props.limits, props.usageWindow, props.fetching)
   const display = useUsagePercentageDisplay()
   const { shown, color } = usageBarFill(bar.usedPercent, bar.unavailable, display, colors)
-  const reset = getWindowResetLabel(props.usageWindow, props.now)
+  const reset = getWindowResetLabel(props.usageWindow, props.now, t)
   const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export function MobileHomeUsageMeter(props: {
       : withTiming(shown ?? 0, { duration: 450, easing: HOME_EASE_OUT })
   }, [props.reducedMotion, shown, width])
 
-  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
+  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }), [width])
   const value = formatUsageBarValue(bar.unavailable ? null : shown, display, t)
 
   return (
@@ -53,20 +54,12 @@ export function MobileHomeUsageMeter(props: {
             <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />
           </View>
           {bar.loading ? (
-            <ActivityIndicator
-              size="small"
-              color={colors.textSecondary}
-              style={styles.meterValue}
-            />
+            <WaitSpinner style={styles.meterValue} />
           ) : (
             <Text style={styles.meterValue}>{value}</Text>
           )}
         </View>
-        {reset ? (
-          <Text style={styles.reset} numberOfLines={1}>
-            {reset}
-          </Text>
-        ) : null}
+        {reset ? <Text style={styles.reset}>{reset}</Text> : null}
       </View>
     </View>
   )

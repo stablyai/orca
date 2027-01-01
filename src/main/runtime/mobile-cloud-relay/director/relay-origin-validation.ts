@@ -1,3 +1,5 @@
+import { isCanonicalHttpsOrigin } from '#shared/remote-runtime/relay/canonical-https-origin'
+
 // Mirror relay-contract AssignmentResponse.alternateCellUrls: at most two origins.
 const RELAY_MAX_ALTERNATE_CELL_URLS = 2
 
@@ -15,15 +17,6 @@ export function isAllowedRelayOrigin(value: string): boolean {
     return (
       url.origin === value && (url.protocol === 'https:' || (url.protocol === 'http:' && loopback))
     )
-  } catch {
-    return false
-  }
-}
-
-export function isCanonicalHttpsOrigin(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && url.origin === value
   } catch {
     return false
   }

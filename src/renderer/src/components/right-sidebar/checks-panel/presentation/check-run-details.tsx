@@ -2,17 +2,17 @@ import React from 'react'
 import { LoaderCircle, PanelRight, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import { useTranslate } from '@/i18n/use-translate'
-import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
+import { resolveStepOutcome } from '#shared/source-control/checks/pr-check-step-status'
 import {
   type CheckDetailsLoadState,
   type CheckDetailsStickySurface,
   getCheckDetailsStickySurfaceClass
 } from './check-details-model'
-import { getCheckConclusion } from '../../../../../../shared/source-control/checks/pr-check-status-label'
+import { getCheckConclusion } from '#shared/source-control/checks/pr-check-status-label'
 import { appStoreActions } from '@/store/actions'
 import { CheckRunAnnotationsSection } from './check-run-annotations-section'
 import { CheckRunJobsSection } from './check-run-jobs-section'
@@ -114,13 +114,22 @@ export function CheckRunDetails({
         </div>
       )}
       {state?.loading && !state.error ? (
-        <div role="status" aria-live="polite" className="flex min-w-0 flex-col gap-2 py-1.5">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex min-h-24 min-w-0 flex-col gap-2.5 py-1.5"
+        >
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <LoaderCircle className="size-3.5 animate-spin" />
+            <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
             {t(
               'auto.components.right.sidebar.checks.panel.content.1f2b980522',
               'Loading check details…'
             )}
+          </div>
+          <div aria-hidden="true" className="flex flex-col gap-2">
+            <div className="h-3 w-2/5 animate-pulse rounded bg-muted/60" />
+            <div className="h-3 w-4/5 animate-pulse rounded bg-muted/50" />
+            <div className="h-3 w-3/5 animate-pulse rounded bg-muted/40" />
           </div>
         </div>
       ) : (

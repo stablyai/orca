@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../../config/ssh-g-config-resolution'
 import { isHostKeyVerificationError } from '../../host-keys/ssh-host-key-decision'
 import {
@@ -6,11 +6,16 @@ import {
   SSH_DEFINITE_HOST_FAILURE_FRAGMENTS,
   SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
   SSH_TRANSIENT_ERRNO_CODES
-} from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+} from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 export function isPassphraseError(err: Error): boolean {
   const msg = err.message.toLowerCase()
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
+}
+
+/** The key was locked and no passphrase was tried; a wrong passphrase fails with other words. */
+export function isMissingPassphraseError(err: Error): boolean {
+  return err.message.includes('no passphrase given')
 }
 
 // Matches the whole message: a forwarding denial can end the same way but prints other lines first.
@@ -27,6 +32,19 @@ function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
 }
 
+const UNANSWERED_AGENT_SIGNATURE_LEVEL = 'agent-signature-unanswered'
+
+export function createUnansweredAgentSignatureError(): Error {
+  return Object.assign(new Error(SSH2_STARTUP_TIMEOUT_MESSAGE), {
+    level: UNANSWERED_AGENT_SIGNATURE_LEVEL
+  })
+}
+
+/** The agent was still waiting for approval, so a redial would only queue another request. */
+export function isUnansweredAgentSignatureError(err: Error): boolean {
+  return sshErrorLevel(err) === UNANSWERED_AGENT_SIGNATURE_LEVEL
+}
+
 export function isAuthError(err: Error): boolean {
   const msg = err.message.toLowerCase()
   return (
@@ -40,7 +58,8 @@ export function isAuthError(err: Error): boolean {
     /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
       msg
     ) ||
-    sshErrorLevel(err) === 'client-authentication'
+    sshErrorLevel(err) === 'client-authentication' ||
+    isUnansweredAgentSignatureError(err)
   )
 }
 
@@ -52,8 +71,12 @@ export function isGssapiOnlyDenial(err: unknown): boolean {
   return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
 }
 
+export function isAgentError(err: Error): boolean {
+  return sshErrorLevel(err) === 'agent'
+}
+
 export function isAgentFallbackError(err: Error): boolean {
-  return isAuthError(err) || sshErrorLevel(err) === 'agent'
+  return isAuthError(err) || isAgentError(err)
 }
 
 export function isTransientError(err: Error): boolean {

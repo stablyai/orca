@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { blankMarkdown } from '../../markdown/blank-markdown'
 import {
   botGroupAudience,
   botGroupDraftAudience,
+  botGroupQuotedReplyDraft,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { botGroupPostReach } from './bot-group-post-reach'
@@ -22,7 +24,48 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
 }
 
 it.each([
+  ['@[Alice](https://example.org) added a label', 'bot-bob', false],
+  ['@[Alice](https://example.org "Profile") added a label', 'bot-bob', false],
+  ["@[Alice](http://example.org 'Profile') added a label", 'bot-bob', false],
+  ['@[Bob](https://example.org/a(b) (Profile)) ask @Alice', 'bot-alice', true],
+  ['@[Bob](https://example.org/a(b)) ask @Alice', 'bot-alice', true]
+])('treats an @ before a Markdown profile link as prose: %j', (text, recipient, addressed) => {
+  expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: [recipient], addressed })
+  expect(botGroupPostReach(text, 0, group, bots).audience).toEqual([recipient])
+})
+
+it.each([
+  [
+    '@[Alice](https://example.org\n"Profile") added a label',
+    { ids: ['bot-bob'], addressed: false }
+  ],
+  [
+    '@[Alice](https://example.org\r\n"Profile") added a label',
+    { ids: ['bot-bob'], addressed: false }
+  ],
+  ['@[Alice](https://example.org\n\n) added a label', 'invalid'],
+  ['@[Alice](https://example.org\r\n \r\n) added a label', 'invalid'],
+  ['@[Alice](<https://example.org>\n\n"Profile") added a label', 'invalid'],
+  ['@[Alice](https://example.org "Pro\n\nfile") added a label', 'invalid']
+])('ends a Markdown profile link at a blank line: %j', (text, audience) => {
+  expect(botGroupDraftAudience(text, group, bots)).toEqual(audience)
+})
+
+it.each([
   ['https://x.org/@Alice', false],
+  ['@Bob check https://x.org/issue-@everyone', false],
+  ['https://x.org/search?q=assignee:@Alice', false],
+  ['**https://x.org**@Alice check', true],
+  ['~~https://x.org~~@Alice check', true],
+  ['https://x.org/search?q=ping+@Alice', false],
+  [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
+  [String.raw`{"message":"Say \"@Alice hello\""} @Alice check`, true],
+  [String.raw`He said "C:\dir\" @Alice please "now"`, true],
+  ['https://x.org/?reviewers=@Bob,@everyone', false],
+  ['https://x.org/?q=+@everyone then @Alice', true],
+  ['[docs](https://x.org),@Alice review', true],
+  ['<https://x.org>,@Alice review', true],
+  ['https://x.org/a(详情，请@Alice检查)', true],
   ['www.example.org?to=@everyone', false],
   ['example.org#@everyone', false],
   ['[profile](https://example.org/@Alice) and @Alice', true],
@@ -110,8 +153,30 @@ it('reads a double-backtick span as code and names beside it as mentions', async
 it.each([
   '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you',
   '````\n```\n@everyone\n`````\n@Alice over to you',
-  '```\n@everyone\n``` @Alice over to you'
-])('ends a backtick fence only at a run as long as its opener: %j', (text) => {
+  '```\n@everyone\n``` @Alice over to you',
+  '@Alice please check this sample\n```js\nconst fence = "```";\n// @everyone hi\n```',
+  '```js\n// ```\n```\n@Alice check',
+  '```js\r\n// ```\r\n```\r\n@Alice check',
+  // The room renders these as code or a quote, but people type them and mean the name.
+  '```js\nconst x = 1``` @Alice go\n```js\n@Bob\n```',
+  '```js\nconst x = 1```\n@Alice go\n```js\n@Bob\n```',
+  '```js\nconst x = 1```@Alice go\n```js\n@Bob\n```',
+  '````js\nconst x = "````";\n@Alice go\n```',
+  '```js\nfoo()```, @Alice please fix\n\n```js\n@Bob\n```',
+  '```js\nfoo()```: broken\n\n```\n@Bob\n```\n@Alice please fix',
+  '```js\nfoo()```\n```\n@Bob\n```\n@Alice please fix',
+  '```js\nconst fence = "```";\n```\n```md\nUse ``` to open a block\n```\n@Alice please fix',
+  '```\nfoo()```\n```\nbar()```\n@Alice please fix',
+  '```\nfoo()```\n```\n// @everyone hi```\n@Alice go',
+  '```js\nfoo()```\n```\nx\n```\n```\nbar()```\n@Alice go',
+  '> the build is red\n@Alice please look',
+  '~~~ @Bob ~~~\n@Alice go',
+  'it`s broken @Alice\nisn`t it',
+  '- > log line\n@Alice check',
+  '@Alice review these examples:\n\n- > @everyone please reply',
+  '1. > @Bob check this\n2. @Alice review',
+  '@Alice review\n- > @Bob “example\n@everyone please reply\n”'
+])('reaches only Alice beside code and quotes that name others: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
@@ -160,6 +225,14 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
     [['리뷰어'], '@리뷰어님', ['리뷰어'], ['리뷰어']],
     [['小助手'], '@小助手你好', ['小助手'], ['小助手']],
     [['Sage', 'Bob'], '@everyone에게', ['Bob', 'Sage'], []],
+    // The words before the `@` run straight into it too; in Latin text that is an email or a handle.
+    [['Sage'], '请@Sage看一下', ['Sage'], ['Sage']],
+    [['Sage'], '확인은@Sage님', ['Sage'], ['Sage']],
+    [['Sage'], 'レビュー@Sageさん', ['Sage'], ['Sage']],
+    [['Sage', 'Bob'], '@Sage和@Bob一起看', ['Bob', 'Sage'], ['Sage', 'Bob']],
+    [['Sage', 'Bob'], '请@everyone看', ['Bob', 'Sage'], []],
+    [['Sage'], '图标@2x和bob@Sage https://example.com/目录@Sage', [], []],
+    [['Sage'], '前端/后端看https://example.com/目录，请@Sage改', ['Sage'], ['Sage']],
     [['Sage', '리뷰어'], '@Sage：@리뷰어님과', ['Sage', '리뷰어'], ['Sage', '리뷰어']],
     // A shorter name or @everyone never cuts into a longer member's spelling.
     [['Sage', 'Sage봇'], '@Sage봇(리뷰)', refused, ['Sage봇']],
@@ -183,5 +256,181 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
       expect(sendTo(text, roster)).toEqual(send)
       expect(replyTo(text, roster)).toEqual(reply)
     }
+  })
+})
+
+describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const useSystemLocale = () => {
+    const lower = String.prototype.toLocaleLowerCase
+    vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (
+      this: string,
+      locales?: Intl.LocalesArgument
+    ) {
+      return lower.call(this, locales ?? systemLocale)
+    })
+  }
+  const roomOf = (names: string[]) => ({
+    members: names.map((name) => ({ botId: name, sessionId: name })),
+    replyMode: { kind: 'all' as const }
+  })
+  const named = (names: string[]) => names.map((name) => ({ id: name, name }))
+
+  it.each([
+    ['IssueBot', '@issuebot'],
+    ['İstanbul', '@istanbul'],
+    ['Işık', '@ışık'],
+    ['IŞIK', '@ışık'],
+    ['Bob', 'I\u0307zmir and I\u0307stanbul: @Bob'],
+    ['\u0130pek', 'Ask @I\u0307pek'],
+    ['I\u0307pek', 'Ask @\u0130pek']
+  ])('%s is reached by %s', (name, mention) => {
+    useSystemLocale()
+    const names = [name, 'Helper']
+    expect(botGroupAudience(`${mention} check`, roomOf(names), named(names))).toEqual([name])
+  })
+
+  it('keeps a reply from completing a longer name that differs only in case', () => {
+    useSystemLocale()
+    const names = ['IssueBot', 'issuebot helper']
+    const draft = botGroupReplyDraft('IssueBot', 'helper check', roomOf(names), named(names))
+    expect(botGroupAudience(draft, roomOf(names), named(names))).toEqual(['IssueBot'])
+  })
+})
+
+it('keeps a picked reply on Alice when the draft quotes another recipient', () => {
+  for (const text of [
+    "Rewrite '@everyone please review' for me",
+    'Reformule « @everyone merci de vérifier »',
+    'Übersetze „@everyone bitte prüfen“',
+    '请翻译「@Bob 看一下」',
+    '引用『@everyone 明天开会』',
+    '帮我润色‘@Bob 先别提交’',
+    'Rewrite ‘@Bob it’s fine’ for me',
+    "Translate 's’il vous plaît @everyone, vérifiez' for me"
+  ]) {
+    const reply = botGroupQuotedReplyDraft('bot-alice', text, group, bots) ?? ''
+    expect(botGroupPostReach(reply, 0, group, bots).audience, text).toEqual(['bot-alice'])
+  }
+})
+
+it.each([
+  "Don't copy '@Alice please review' when you're asking @Bob instead",
+  'This ‘ is unmatched; ask @Bob if it’s ready',
+  '‘Tis ready\n\n@Bob, check the users’ list',
+  'Ersetze »Hallo« @Bob durch »Tschüss«',
+  "Зроби п'ять тестів, @Bob, і перевір об'єкт",
+  "Fix `parse()`'s output, @Bob, so '--json' works",
+  "**Alice**'s patch, @Bob, breaks the tests' output"
+])('keeps the real mention and its offset in %s', (text) => {
+  expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+  expect(botGroupReplyMentions(text, group, bots, 'speaker')).toEqual([
+    { id: 'bot-bob', start: text.indexOf('@Bob') }
+  ])
+})
+
+it('keeps a picked reply on its recipient after a longer paired name joins', () => {
+  const draft = botGroupReplyDraft('bot-alice', 'review this with @Bob', group, bots)
+  const quoted = botGroupQuotedReplyDraft('bot-alice', 'review this', group, bots)
+  const room = {
+    ...group,
+    remoteMembers: [{ environmentId: 'host', botId: 'review', name: 'Alice Review' }]
+  }
+  const ids = ['bot-alice', 'bot-bob']
+  expect(botGroupDraftAudience(draft, room, bots)).toEqual({ ids, addressed: true })
+  expect(botGroupPostReach(draft, 0, room, bots).audience).toEqual(ids)
+  expect(botGroupPostReach(quoted ?? '', 1, room, bots).audience).toEqual(['bot-alice'])
+  expect(botGroupPostReach('@Alice Review this', 0, room, bots).audience).toEqual([
+    'remote:host:review'
+  ])
+})
+
+describe('mentions followed by closing punctuation or emphasis', () => {
+  it.each([
+    '**@Alice** please check',
+    '*@Alice* please check',
+    '***@Alice*** please check',
+    '__ask @Alice__ please check',
+    '**ask @Alice**',
+    '**ask @Alice.**',
+    '**ask @Alice...**',
+    '_**@Alice**_ please check',
+    '[@Alice] please check',
+    '[@Alice](https://example.com) please check',
+    "@Alice's turn",
+    '@Alice\u2019s turn',
+    'Ask @Alice...',
+    'Ask @Alice\u2026',
+    '@Alice\u2014please check',
+    '@Alice\u2013please check'
+  ])('addresses Alice in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+  })
+
+  it('shows the default bot when an older host would not read the mention', () => {
+    const older = { ...group, legacyMentionEnds: true }
+    expect(botGroupDraftAudience('**@Alice** check', older, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: false
+    })
+    expect(botGroupDraftAudience('@Alice. check', older, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+  })
+
+  it.each(['**@everyone** heads up', 'Ping @everyone...'])('addresses the room in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice', 'bot-bob'])
+  })
+
+  it('addresses both recipients in formatted mentions', () => {
+    expect(botGroupAudience('**@Alice** and **@Bob**', group, bots)).toEqual([
+      'bot-alice',
+      'bot-bob'
+    ])
+    expect(botGroupDraftAudience('**@Alice** and **@Bob**', group, bots)).toEqual({
+      ids: ['bot-alice', 'bot-bob'],
+      addressed: true
+    })
+  })
+
+  it.each([
+    'Ask @Alice**x',
+    'Ask @everyone**x',
+    'Ask @Alice...js',
+    'Ask @Alice\u2026js',
+    'Ask @everyone\u2026js',
+    '**@Alice**...js',
+    '**@Alice**.js',
+    'logs/**@everyone**',
+    'Ask @Alice.com',
+    "Ask @Alice'sfoo",
+    '~~@Alice~~ please check',
+    '~~**@Alice**~~ please check',
+    '~~@everyone~~ please check',
+    "I read @everyone's notes",
+    'foo[@everyone] = 1',
+    'arr[@Alice] = 1',
+    '[@Alice]: https://example.com',
+    '{@Alice}',
+    'Ask @everyone**',
+    '**ask @everyone** please',
+    '**@everyone**\u2014note',
+    'Ask @everyone\u2014note',
+    '[@everyone]',
+    "what do you think of @Alice's plan"
+  ])('ignores non-mention boundary in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: false
+    })
   })
 })

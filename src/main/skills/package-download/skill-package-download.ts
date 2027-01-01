@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   SKILL_PACKAGE_CONTENT_TYPE,
   SKILL_PACKAGE_MAX_COMPRESSED_BYTES
-} from '../../../shared/skills/packages/skill-package-manifest'
+} from '#shared/skills/packages/skill-package-manifest'
 import {
   createSkillDownloadAvailabilitySignal,
   isSkillDownloadGrantExpiredAbort,
@@ -12,7 +12,7 @@ import {
 } from './skill-package-download-availability'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const MAX_REDIRECTS = 3
@@ -175,7 +175,7 @@ async function prepareTemporaryRoot(path: string): Promise<string> {
 async function downloadSkillPackageGrantUnobserved(
   input: SkillPackageDownloadInput
 ): Promise<SkillPackageDownloadResult> {
-  input.fetcher ??= mainSessionFetch
+  input.fetcher ??= cloudSessionFetch
   input.now ??= Date.now
   validateIdentity(input)
   const expiresAt = Date.parse(input.expiresAt)

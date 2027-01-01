@@ -14,27 +14,28 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import {
   getPRCommentGroupSurfaceClasses,
   type PRCommentPresentationClasses
 } from './pr-comment-presentation'
-import type {
-  GitHubReactionContent,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import type { GitHubReactionContent, PRComment } from '#shared/github/comments/comment-types'
 import {
   getPRCommentGroupId,
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import {
   RightPanelCommentComposer,
   type RightPanelCommentSubmitResult
 } from './right-panel-comment-composer'
 import { CommentRow } from './comment-row'
-import { useHasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  savedReviewTextKey,
+  useHasUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useTranslate } from '@/i18n/use-translate'
 
 function ReplyComposer({
@@ -43,13 +44,15 @@ function ReplyComposer({
   ...composer
 }: React.ComponentProps<typeof RightPanelCommentComposer> & {
   replying: boolean
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const hasUnsentReply = useHasUnsentReviewText(composer.draftKey)
-  return replying || hasUnsentReply ? (
-    <div className={className}>
-      <RightPanelCommentComposer autoFocus={replying} {...composer} />
-    </div>
-  ) : null
+  return (
+    <Collapse open={replying || hasUnsentReply}>
+      <div className={className}>
+        <RightPanelCommentComposer autoFocus={replying} {...composer} />
+      </div>
+    </Collapse>
+  )
 }
 
 export function PRCommentGroupView({
@@ -108,7 +111,7 @@ export function PRCommentGroupView({
   const renderReplyComposer = (comment: PRComment, nested = false): React.ReactNode =>
     onReply ? (
       <ReplyComposer
-        draftKey={`${reviewKey}::reply:${comment.id}`}
+        draftKey={savedReviewTextKey(reviewKey, `reply:${comment.id}`)}
         replying={replyingCommentId === comment.id}
         className={cn(
           'px-3 pb-2',

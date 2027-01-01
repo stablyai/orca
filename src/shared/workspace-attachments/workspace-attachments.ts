@@ -56,7 +56,7 @@ export function workspaceAttachmentReferenceLabel(
   return formats[item.type](item.number)
 }
 
-export const EMPTY_WORKSPACE_ATTACHMENTS: readonly WorkspaceAttachment[] = Object.freeze([])
+const EMPTY_WORKSPACE_ATTACHMENTS: readonly WorkspaceAttachment[] = Object.freeze([])
 
 export function hasWorkspaceAttachments(
   meta: WorkspaceAttachmentMetadata | null | undefined

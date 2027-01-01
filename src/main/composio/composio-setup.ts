@@ -1,18 +1,16 @@
 // Composio setup in a bot's chat. The owner starts it from Add connector; the bot explains and asks
 // Orca for the card it needs; the owner's clicks reach the bot as hidden card answers, never bubbles.
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   composioUserOfBot,
   type ComposioAppSignIn,
   type ComposioConnection
-} from '../../shared/composio/composio-apps'
-import type {
-  ComposioSetupApp,
-  ComposioSetupCardRef
-} from '../../shared/composio/composio-setup-card'
-import type { COMPOSIO_SETUP_STARTED_FROM } from '../../shared/rpc-contract/bots-composio-params'
+} from '#shared/composio/composio-apps'
+import type { ComposioSetupApp, ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
+import type { COMPOSIO_SETUP_STARTED_FROM } from '#shared/rpc-contract/bots-composio-params'
 import type { ComposioBots } from './composio-bots'
 
-export type ComposioSetupStartedFrom = (typeof COMPOSIO_SETUP_STARTED_FROM)[number]
+type ComposioSetupStartedFrom = (typeof COMPOSIO_SETUP_STARTED_FROM)[number]
 
 const FROM_LABEL: Record<ComposioSetupStartedFrom, string> = {
   'add-connector': 'Add connector',
@@ -25,6 +23,8 @@ export type ComposioSetupChat = {
   tellBot: (botId: string, line: string) => Promise<{ sessionId: string }>
   /** The bot's chat, if it has one. */
   chatOf: (botId: string) => string | undefined
+  /** The two above for one person's Home. */
+  in: (home: BotHomeOf) => Pick<ComposioSetupChat, 'tellBot' | 'chatOf'>
   /** An Orca status line, or a setup card, in a chat. */
   write: (sessionId: string | undefined, item: ComposioSetupCardRef | string) => void
 }
@@ -49,7 +49,7 @@ const ownSetUpNote = (app: ComposioSetupApp) =>
 const appLabel = (app: ComposioSetupApp) => `${app.name} (${app.slug})`
 
 /** The line the bot reads when its owner starts a setup. */
-export function composioSetupStartLine(
+function composioSetupStartLine(
   from: ComposioSetupStartedFrom,
   app: ComposioSetupApp | undefined
 ): string {
@@ -60,7 +60,7 @@ export function composioSetupStartLine(
   return `Composio setup started by your owner from ${FROM_LABEL[from]}, ${what}. ${next}`
 }
 
-export function composioSetupAnswerLine(card: string, answer: string): string {
+function composioSetupAnswerLine(card: string, answer: string): string {
   return `Card composio-setup/${card} answered: ${answer}`
 }
 
@@ -75,16 +75,22 @@ const cardTopic = (ref: ComposioSetupCardRef) =>
   ref.app?.slug ?? `${ref.hookId ?? ''}:${ref.trigger?.slug ?? ''}`
 
 export class ComposioSetup {
-  /** Each chat's last card per topic, so asking again doesn't stack a second copy of a live one. */
-  private readonly lastCards = new Map<string, Map<string, string>>()
-
   constructor(
     private readonly composio: Pick<
       ComposioBots,
       'keyState' | 'connections' | 'app' | 'ensureTool'
     >,
-    private readonly chat: ComposioSetupChat
+    private readonly chat: ComposioSetupChat,
+    /** Each chat's last card per topic, so asking again doesn't stack a second copy of a live one. */
+    private readonly lastCards = new Map<string, Map<string, string>>()
   ) {}
+
+  /** This setup answering a press in the presser's Home; null, in its own. */
+  in(home: BotHomeOf | null): ComposioSetup {
+    return home
+      ? new ComposioSetup(this.composio, { ...this.chat, ...this.chat.in(home) }, this.lastCards)
+      : this
+  }
 
   /** Owner: writes the "started from" line and hands the bot the setup. */
   async start(

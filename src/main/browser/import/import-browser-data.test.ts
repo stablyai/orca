@@ -1,6 +1,10 @@
+import { mkdir, mkdtemp, rename, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
@@ -29,8 +33,11 @@ vi.mock('../sessions/profiles/browser-session-registry', () => ({
   }
 }))
 
+vi.mock('../cookies/sources/installed-browser-detection', () => ({
+  detectInstalledBrowserByFamily: mockState.detectInstalledBrowserByFamily
+}))
+
 vi.mock('../cookies/sources/browser-cookie-detection', () => ({
-  detectInstalledBrowserByFamily: mockState.detectInstalledBrowserByFamily,
   selectBrowserProfile: vi.fn(async (browser: DetectedBrowser) => browser)
 }))
 
@@ -73,6 +80,12 @@ vi.mock('../cookies/refresh/browser-cookie-import-record', () => ({
 
 import { importCookiesFromBrowser } from '../cookies/browser-cookie-import'
 import { importBrowserDataFromBrowser } from './import-browser-data'
+import {
+  discoverImportFolder,
+  folderHistorySource,
+  isCurrentFolderProfile
+} from './browser-import-folder-discovery'
+import { readExtensionSettingsMap } from './browser-extensions-discovery'
 
 const ROOT = '/orca-browser-data-import-policy-test'
 
@@ -152,6 +165,63 @@ afterEach(() => {
   const profile = createDefaultLocalOrcaProfile(1)
   initializeActiveTeamProfile(ROOT, profile)(undefined)
   observeActiveTeamSession(ROOT, profile.id, undefined)
+})
+
+describe('user-selected import folder', () => {
+  it('rejects profile redirects through metadata, junctions and a swapped directory', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-import-'))
+    try {
+      const root = join(base, 'User Data')
+      const outside = join(base, 'Outside')
+      const work = join(root, 'Work')
+      await mkdir(outside)
+      await mkdir(work, { recursive: true })
+      await writeFile(join(outside, 'History'), '')
+      await writeFile(join(work, 'History'), '')
+      await symlink(outside, join(root, 'Linked'), 'junction')
+      await writeFile(
+        join(root, 'Local State'),
+        JSON.stringify({
+          profile: { info_cache: { '../Outside': {}, Linked: {}, Work: {} } }
+        })
+      )
+
+      const found = await discoverImportFolder(root)
+      expect(found).toMatchObject([{ name: 'Work', format: 'chromium' }])
+      if (!Array.isArray(found)) {
+        throw new Error('Expected an importable profile')
+      }
+      await rename(work, join(root, 'Previous'))
+      await symlink(outside, work, 'junction')
+      expect(await isCurrentFolderProfile(found[0])).toBe(false)
+    } finally {
+      await removeTree(base)
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'never follows linked history sidecars or extension lists',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-import-'))
+      try {
+        const root = join(base, 'Profile')
+        await mkdir(root)
+        const outside = join(base, 'Outside')
+        await writeFile(outside, '{"extensions":{"settings":{}}}')
+        await writeFile(join(root, 'History'), '')
+        await symlink(outside, join(root, 'History-wal'))
+        await symlink(outside, join(root, 'Secure Preferences'))
+        const found = await discoverImportFolder(root)
+        if (!Array.isArray(found)) {
+          throw new Error('Expected an importable profile')
+        }
+        expect(await folderHistorySource(found[0])).toEqual({ issue: 'unreadable' })
+        expect(await readExtensionSettingsMap(root)).toBeNull()
+      } finally {
+        await removeTree(base)
+      }
+    }
+  )
 })
 
 describe('unified browser data import team policy enforcement', () => {

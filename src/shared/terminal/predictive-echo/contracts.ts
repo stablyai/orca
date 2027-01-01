@@ -29,7 +29,7 @@ export type TerminalGridSnapshot = {
   getLine(absoluteRow: number): TerminalGridLine | null
 }
 
-export type PredictedCellKind = 'char' | 'erase'
+type PredictedCellKind = 'char' | 'erase'
 
 export type PredictedCell = {
   readonly row: number

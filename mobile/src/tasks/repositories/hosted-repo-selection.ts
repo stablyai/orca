@@ -1,9 +1,8 @@
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import { hostRepoId } from './twin-repo-ids'
-import {
-  getTaskProjectPickerGroups,
-  type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+import { getTaskProjectPickerGroups, type TaskRepo } from '#shared/work-items/task-repo-selection'
 import { createRecordedHostedRepoClassifier } from './hosted-repo-classifier'
 
 export {
@@ -21,6 +20,20 @@ export function gitHubOriginSource(
   }
   // Older desktops omitted originCandidate and sent origin in prs.
   return sources.originCandidate !== undefined ? sources.originCandidate : sources.prs
+}
+
+export function sameGitHubOwnerRepo(
+  a: GitHubOwnerRepo | null | undefined,
+  b: GitHubOwnerRepo | null | undefined
+): boolean {
+  return !!a && !!b && githubRepoIdentityKey(a) === githubRepoIdentityKey(b)
+}
+
+export function hasGitHubIssueSourceChoice(sources: GitHubRepoSources | undefined): boolean {
+  const origin = gitHubOriginSource(sources)
+  return Boolean(
+    origin && sources?.upstreamCandidate && !sameGitHubOwnerRepo(origin, sources.upstreamCandidate)
+  )
 }
 
 export function isHostedTaskRepo(repo: Pick<TaskRepo, 'kind'>): boolean {
@@ -159,7 +172,7 @@ export function createHostedRepoIndex<T extends TaskRepo>(repos: readonly T[]): 
   }
 }
 
-export function hasMatchingHostedRepo(
+function hasMatchingHostedRepo(
   index: HostedRepoIndex,
   selectedRepoIds: ReadonlySet<string>
 ): boolean {

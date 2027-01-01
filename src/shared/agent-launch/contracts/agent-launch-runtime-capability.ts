@@ -70,6 +70,10 @@ export const AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY = 'agent.launch.pi-model.v
 // Host-advertised: supports DSH --model/--effort in Chat mode and refuses terminal launches.
 export const AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY = 'agent.launch.dsh-model.v1' as const
 
+// Host-advertised: supports OpenCode 2 --model/--effort in Chat mode and refuses terminal launches.
+export const AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY =
+  'agent.launch.opencode2-model.v1' as const
+
 // Host-advertised: accepts a reserved chat ID in any Orca ID spelling; older hosts refuse one not
 // spelled `<agent>_…`.
 export const AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY =
@@ -87,6 +91,16 @@ export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-
 // The host checks an Antigravity effort against its own listing; older hosts drop levels outside the built-in list.
 export const AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY =
   'agent.launch.antigravity-listed-effort.v1' as const
+
+// Host-advertised: customCliAgent.launch runs Settings → Agents custom CLI agents in a terminal.
+export const AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY = 'agent.launch.custom-cli.v1' as const
+
+// Host-advertised: customAcpAgent.launch opens Settings → Agents custom ACP agents in native chat.
+export const AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY = 'agent.launch.custom-acp.v1' as const
+
+// Host-advertised: a person's agent.launch chat without a model starts on the last one picked, as
+// agentSession.createSupport says. Older hosts start it on the agent's own default.
+export const AGENT_LAUNCH_LAST_PICK_RUNTIME_CAPABILITY = 'agent.launch.last-pick.v1' as const
 
 export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
@@ -107,8 +121,12 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_LAST_PICK_RUNTIME_CAPABILITY
 ] as const

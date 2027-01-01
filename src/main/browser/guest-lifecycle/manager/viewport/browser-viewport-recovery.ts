@@ -1,4 +1,4 @@
-import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import type {
   ApplyViewportOptions,
@@ -8,7 +8,7 @@ import type {
 
 const deferredFailuresByOptions = new WeakMap<ApplyViewportOptions, Set<'touch' | 'identity'>>()
 
-export function markDeferredSettingFailure(
+function markDeferredSettingFailure(
   presets: Map<string, ViewportPresetState>,
   tab: string,
   guest: Electron.WebContents,

@@ -1,4 +1,4 @@
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { stageBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatWaitingAgentMailRows } from '../../queue/NativeChatWaitingAgentMailRows'
 import { Fragment, useCallback, useMemo, useRef } from 'react'
 import {
@@ -140,8 +140,7 @@ export function NativeChatTranscriptItems({
                             slot,
                             previous: slots[item.index - 1],
                             timedRowsAfter: placed?.afterMessage,
-                            markerKey: newRowsMarker?.key,
-                            leavesWhole
+                            markerKey: newRowsMarker?.key
                           })}
                         />
                       </div>
@@ -199,8 +198,7 @@ export function NativeChatWaitingTranscriptItems({
                 slot,
                 previous: slots[index - 1],
                 timedRowsAfter: context.timedRows,
-                markerKey: undefined,
-                leavesWhole
+                markerKey: undefined
               })}
             />
           </div>

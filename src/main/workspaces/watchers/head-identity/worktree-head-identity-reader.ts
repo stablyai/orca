@@ -37,7 +37,7 @@ const MAX_SYMREF_DEPTH = 5
 // Share the global background FS semaphore so bulk rebaselines cannot saturate Node's 4-thread libuv pool.
 const HEAD_IDENTITY_READ_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
 
-export type GitCommonHeadIdentityRead = {
+type GitCommonHeadIdentityRead = {
   identities: WorktreeHeadIdentity[]
   /** Incomplete listing/metadata reads cannot establish a full freshness checkpoint. */
   complete: boolean
@@ -197,9 +197,10 @@ export async function readGitCommonHeadIdentities(
     (packedRefsPromise ??= readPackedRefs(commonDirPath))
   const resolved: ResolvedRefOids = new Map()
 
-  // Bare/custom Git directories cannot infer a primary checkout from the standard .git parent.
-  if (basename(commonDirPath) !== '.git') {
+  // Bare/custom Git directories cannot infer a primary checkout unless an explicit checkout path is given.
+  if (!primaryCheckoutPath && basename(commonDirPath) !== '.git') {
     cache.primary = null
+    cache.primaryUnverified = false
   } else if (
     scope.all ||
     scope.primary ||

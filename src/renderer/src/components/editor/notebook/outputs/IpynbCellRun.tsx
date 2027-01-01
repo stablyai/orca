@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatToolDuration } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
+import { formatToolDuration } from '#shared/native-chat/tools/native-chat-tool-identity'
 import { IpynbCellOutputs } from './IpynbCellOutputs'
 import { IpynbRunPrompt } from '../cells/IpynbCellToolbar'
 import { withPendingDisplays } from '@/lib/editor/notebook/ipynb-display-updates'
@@ -11,7 +11,8 @@ import {
   type IpynbOutput
 } from '@/lib/editor/notebook/ipynb-parse'
 
-type CellRunProps = { filePath: string; cellKey: string }
+/** `filePath` is null for a notebook that cannot have a kernel session. */
+type CellRunProps = { filePath: string | null; cellKey: string }
 
 export function IpynbCellRunPrompt({
   filePath,

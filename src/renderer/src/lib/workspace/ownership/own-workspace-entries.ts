@@ -1,7 +1,7 @@
 // A per-workspace record as this window's own: without a teammate's workspace it only shows. Their
 // tabs and terminals are theirs, so a walk over every workspace (kill all, quit, hibernate, publish,
 // rename) reads through here; a keyed read needs nothing.
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 
 export function isOwnWorkspaceKey(key: string): boolean {
   return !isPersonWorkspaceKey(key)

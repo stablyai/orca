@@ -1,16 +1,16 @@
 import { readdirSync, type Dirent } from 'node:fs'
 import { join } from 'node:path'
-import { sanitizeCrashReportString } from '../../../shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportString } from '#shared/crash-reporting/crash-report-redaction'
 import {
   loadWindowsSecurity,
   WINDOWS_FILE_READ_EXECUTE,
   type WindowsSecurity
-} from '../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 
 /** ALL RESTRICTED APPLICATION PACKAGES: the grant that cleared electron/electron#51761. */
 export const RESTRICTED_APP_PACKAGES_SID = 'S-1-15-2-2'
 
-export type InstallDirPackageGrantOutcome = {
+type InstallDirPackageGrantOutcome = {
   ok: boolean
   /** Entries whose DACL could not be written (or read, for a directory listing). */
   failedFileCount: number
@@ -46,7 +46,7 @@ function grantPackageRead(
   )
 }
 
-export async function grantInstallDirPackageRoot(
+async function grantInstallDirPackageRoot(
   installDir: string
 ): Promise<InstallDirPackageGrantOutcome> {
   const security = loadWindowsSecurity()
@@ -62,7 +62,7 @@ export async function grantInstallDirPackageRoot(
 }
 
 /** Continue past failures. Files need flagless grants; only protected directories need inheritable grants. Re-granting others needlessly repropagates subtrees (3.2s/1093 dirs measured). */
-export async function grantInstallDirPackageTree(
+async function grantInstallDirPackageTree(
   installDir: string
 ): Promise<InstallDirPackageGrantOutcome> {
   const security = loadWindowsSecurity()

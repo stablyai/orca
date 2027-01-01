@@ -4,31 +4,21 @@ import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type { BrowserCookieRefreshSource } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
-
-export type DetectedBrowserEntry = {
-  family: string
-  label: string
-  profiles: { name: string; directory: string; account?: string }[]
-  selectedProfile: string
-}
+import type { DetectedImportBrowser } from '@/lib/browser/cookies/browser-data-import-model'
 
 export type BrowserToolbarImportCookiesProps = {
-  browserPageId: string
   /** Cookies always land in the page's current profile. */
   effectiveProfileId: string
-  detectedBrowsers: DetectedBrowserEntry[]
+  detectedBrowsers: DetectedImportBrowser[]
   detectedBrowsersLoaded: boolean
-  onFetchDetectedBrowsers: () => void
+  onFetchDetectedBrowsers: () => Promise<boolean>
   browserSessionImportState: { profileId: string; status: string } | null | undefined
   /** The page's own jar, which the import fills. */
   pageRoute: BrowserPageCookieImportRoute
   /** Reads the page's site, offered as "only this site"; null on pages without one. */
   readPageSite: () => string | null
-  /** The search picker the row opens, anchored to the ⋯ button. */
   pickerOpen: boolean
   onPickerOpenChange: (open: boolean) => void
-  onImportFromBrowser: (browserFamily: string, browserProfile?: string) => void
-  onImportFromFile: () => void
   refreshSource?: BrowserCookieRefreshSource | null
   isRefreshingCookies?: boolean
   onRefreshCookies?: () => void
