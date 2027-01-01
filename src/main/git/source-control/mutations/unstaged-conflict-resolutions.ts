@@ -49,7 +49,7 @@ export async function hasUnstagedConflictResolutions(
         'diff',
         '--no-ext-diff',
         '--no-renames',
-        '--ignore-submodules=dirty',
+        '--ignore-submodules=all',
         '--name-only',
         '-z'
       ],

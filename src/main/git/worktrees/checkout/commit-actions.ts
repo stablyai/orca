@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
+  hasUncommittedSequencerStep,
   isSequencerStepUnapplied,
   pathExists,
   readOperationInProgress
@@ -319,7 +320,11 @@ export async function recoverSequencer(
         `Git stopped this ${operation} before applying its next step (for example, local changes were in the way), so continuing would skip it. Abort, or finish it in a terminal.`
       )
     }
-    if (action === 'continue' && (await hasUnstagedConflictResolutions(worktreePath, options))) {
+    if (
+      action === 'continue' &&
+      (await hasUncommittedSequencerStep(worktreePath, operation, options)) &&
+      (await hasUnstagedConflictResolutions(worktreePath, options))
+    ) {
       throw new Error(UNSTAGED_CONFLICT_RESOLUTIONS)
     }
     if (action === 'abort') {
