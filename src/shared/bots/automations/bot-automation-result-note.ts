@@ -8,9 +8,9 @@ import { createMarkdownFenceTracker } from '../../markdown/markdown-fence-scanne
 import { stripInlineMarkdown } from '../../markdown/markdown-plain-inline'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import {
+  isNativeChatDirectiveLine,
   nativeChatVisualDirectiveLines,
   parseNativeChatVisualDirectiveLine,
-  withoutNativeChatVisualDirectiveLines,
   withoutPendingNativeChatVisualDirectiveTail
 } from '../../native-chat/visuals/native-chat-visual-directive'
 import { fenceQuotedText } from '../../quoted-text-fence'
@@ -90,9 +90,12 @@ function pageNames(pages: string): string {
 export function automationResultWords(
   note: Pick<AutomationResultNote, 'result' | 'resultWithPages'>
 ): string {
-  return note.resultWithPages && !withoutNativeChatVisualDirectiveLines(note.resultWithPages).trim()
-    ? ''
-    : note.result
+  const onlyPages =
+    note.resultWithPages &&
+    note.resultWithPages
+      .split('\n')
+      .every((line) => line.trim() === '' || isNativeChatDirectiveLine(line))
+  return onlyPages ? '' : note.result
 }
 
 export function automationResultNoteClientMessageId(runId: string): string {
