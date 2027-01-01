@@ -4,6 +4,9 @@ import { useAppStore } from '../../../store/index'
 import { isWebRuntimeSessionActive } from '../identity/web-runtime-session-environment'
 import { moveWebRuntimeSessionTab } from '../actions/web-runtime-session-tab-move'
 import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
+import { noteWebSessionTerminalUserMove } from '../../hosted-terminals/placement/web-session-terminal-placement'
+
+export { noteWebSessionTerminalUserMove }
 
 export function mirrorWebRuntimeTabMove(
   args: RuntimeMobileSessionTabMove & {
@@ -12,6 +15,7 @@ export function mirrorWebRuntimeTabMove(
   /** The host refused the move, or never answered. */
   onFailed?: () => void
 ): void {
+  noteWebSessionTerminalUserMove(args.worktreeId, args.tabId)
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
     useAppStore.getState(),
     args.worktreeId

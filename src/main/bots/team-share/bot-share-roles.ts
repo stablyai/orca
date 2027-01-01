@@ -118,10 +118,15 @@ export class BotShareRoles {
     return this.teams().get(botId)
   }
 
+  /** Whether the bot is a team's. Not known counts as one. */
+  onTeam(botId: string): boolean {
+    return !this.readable() || this.teamOf(botId) !== undefined
+  }
+
   /** Whether Telegram, Lark and plugin apps are its owner's to set up: on a team, and while the file
    *  can't be read, when any bot may be on one. */
   onlyOwnerConnects(botId: string): boolean {
-    return !this.readable() || this.teamOf(botId) !== undefined
+    return this.onTeam(botId)
   }
 
   /** False while the file can't be read: whether a share still has its team is not known. */

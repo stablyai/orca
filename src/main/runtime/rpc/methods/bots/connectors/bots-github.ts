@@ -11,7 +11,9 @@ import {
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { botGitHubOf } from '../../../../../bots/github/bot-github-runtime'
+import { botOfWorkerChat } from '../../../../../bots/github/bot-of-worker-chat'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../../../bots/access/bot-of-caller'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { withHostCloudClient } from './bots-slack'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
@@ -26,6 +28,15 @@ export const BOT_GITHUB_METHODS = [
     params: null,
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
     handler: async (_params, context): Promise<RpcResultByMethod['bots.github.state']> => {
+      const shared = botShareScopedView(context)?.['bots.github.state']
+      const { bots, host } = context.runtime.parts
+      // Read once, so that the answer never waits for a second gh after the cloud.
+      const ghSignIn = readGhSignIn()
+      // Whose sign-in it is stays with the owner; a server's bots work as before.
+      const worksAs = async () =>
+        shared || host.servesWithoutWindow()
+          ? {}
+          : botGitHubOf(bots).worksAs(bots.records.list(), () => ghSignIn)
       const [state, gh] = await Promise.all([
         withHostCloudClient(context, (client) => {
           const { runtime } = context
@@ -38,15 +49,17 @@ export const BOT_GITHUB_METHODS = [
               )
             : read()
         }),
-        readGhSignIn()
+        ghSignIn,
+        // Starts gh's login read, which is mostly there once the cloud has answered.
+        worksAs()
       ])
       const result = state.ok
         ? {
             ...state,
-            value: { ...state.value, gh } satisfies { gh: ConnectorGitHubState['gh'] }
+            value: { ...state.value, gh, ...(await worksAs()) } satisfies ConnectorGitHubState
           }
         : state
-      return viewedAnswer(result, botShareScopedView(context)?.['bots.github.state'])
+      return viewedAnswer(result, shared)
     }
   }),
   defineMethod({
@@ -75,14 +88,22 @@ export const BOT_GITHUB_METHODS = [
     params: BotGitHubSignInParams,
     handler: async (
       { botToken, repository },
-      { runtime, pairedDeviceId }
+      { runtime, pairedDeviceId, orchestrationCaller }
     ): Promise<RpcResultByMethod['bots.github.signIn']> => {
-      runtime.parts.bots.records.assertEnabled()
+      const { bots, orchestration } = runtime.parts
+      if (!botToken) {
+        const chat = sessionCallerOf(orchestrationCaller)?.sessionId
+        const worker = chat ? botOfWorkerChat(bots, orchestration, chat) : null
+        return worker
+          ? await botGitHubOf(bots).signIn(worker.bot, repository, !worker.working)
+          : { as: 'computer' }
+      }
+      bots.records.assertEnabled()
       const caller = botOfToken(runtime, botToken, pairedDeviceId)
       if (caller.kind !== 'bot') {
         throw new InvalidArgumentError(BOT_TOKEN_ENDED)
       }
-      return await botGitHubOf(runtime.parts.bots).signIn(caller.bot, repository)
+      return await botGitHubOf(bots).signIn(caller.bot, repository)
     }
   }),
   defineMethod({

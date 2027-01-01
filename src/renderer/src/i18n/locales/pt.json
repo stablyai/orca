@@ -3305,7 +3305,7 @@
       "defaultSurfaceServerDescription": "Agentes iniciados por {{host}} usam este padrão, incluindo CLI e workers de orquestração. Agentes que você abre neste computador usam a configuração deste computador.",
       "cliUpdateCheck": {
         "title": "Atualizações das CLIs dos agentes",
-        "description": "Atualizar CLIs locais compatíveis entre sessões",
+        "description": "Mostrar lembretes de atualização ou atualizar automaticamente as CLIs compatíveis (macOS, Linux); atualizar as outras manualmente.",
         "keywordCli": "cli",
         "keywordUpdate": "atualizar",
         "keywordUpdates": "atualizações",
@@ -6403,6 +6403,7 @@
           "registerForWindowsShell": "Registre {{path}} para usar o Orca pelo Prompt de Comando ou PowerShell.",
           "devLauncherOnly": "O modo de desenvolvimento usa um launcher gerado apenas para validação.",
           "differentLauncher": "{{path}} aponta para outro launcher.",
+          "failedUpdateCopy": "O Orca está em execução a partir de uma pasta temporária deixada por uma atualização que falhou. Reinstale o Orca para usar a CLI em outros terminais.",
           "launcherMissing": "O launcher da CLI incluído está ausente nesta versão do Orca.",
           "noWslDistro": "Nenhuma distribuição WSL está disponível.",
           "notOrcaLauncherScript": "{{path}} existe, mas não é um script inicializador do Orca.",
@@ -31451,6 +31452,7 @@
         "commentFailed": "Não foi possível criar o comentário",
         "projectCreateFailed": "Falha ao criar o projeto do Linear",
         "noApiKey": "Nenhuma chave de API armazenada.",
+        "changedWhileTested": "Esta conexão do Linear mudou durante o teste.",
         "workspaceAuthExpired": "A autenticação do Linear expirou para este espaço de trabalho.",
         "projectNameRequired": "O nome do projeto é obrigatório",
         "projectIdRequired": "O ID do projeto é obrigatório",
@@ -33034,6 +33036,13 @@
         "status": "gh desconectado · {{host}}",
         "line": "O gh está desconectado ({{host}}). Execute <code>gh auth login</code> nesse computador.",
         "copy": "Copiar {{text}}"
+      },
+      "worksAs": {
+        "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
+        "app": "Trabalha como orca-bots. Execute <code>gh auth login</code> em {{host}} para que ele trabalhe como você.",
+        "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
+        "copy": "Copiar {{text}}",
+        "thisComputer": "este computador"
       }
     },
     "upcoming": {
@@ -34507,7 +34516,13 @@
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
       "reachChatApp": "Publicar neste app de chat como {{name}}",
-      "reachTeams": "Publicar no Microsoft Teams como {{name}}"
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}",
+      "controlBriefOwnName": "Eles podem fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
+      "controlBriefIfAddedOwnName": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
+      "reachOwnName": "Trabalhar no {{service}} como {{name}}",
+      "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como orca-bots.",
+      "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como orca-bots.",
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
     },
     "automations": {
       "failed": "Falhou",
@@ -35377,6 +35392,7 @@
         "ownChats": "Você tem suas próprias conversas no computador de {{owner}}, usando as contas de {{owner}}.",
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
+        "membersSeeOwnChats": "Quem pode alterar {{name}} vê todas as conversas. As outras pessoas veem só as próprias.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado."
       },
       "shareBot": "Compartilhar bot…",
@@ -36045,6 +36061,14 @@
         "title": "Sair de {{workspace}}?",
         "one": "{{bots}} responde lá agora. Ele para até você entrar neste workspace de novo.",
         "many": "{{bots}} respondem lá agora. Eles param até você entrar neste workspace de novo."
+      },
+      "worksAs": {
+        "account": "Trabalha como {{name}}, seu login do Linear neste computador.",
+        "accountOnHost": "Trabalha como {{name}}, seu login do Linear em {{host}}.",
+        "stopped": "O login de {{name}} parou de funcionar. {{bot}} não trabalha no Linear até que ele seja reconectado.",
+        "bot": "Trabalha como {{bot}} (via Orca).",
+        "stoppedConnect": "O login de {{name}} parou de funcionar. {{bot}} não trabalha no Linear até que ele seja reconectado. <action>Conectar novamente</action>",
+        "botSignIn": "Trabalha como {{bot}} (via Orca). <action>Entre no Linear</action> para que ele trabalhe como você."
       }
     },
     "whoCanAsk": {
@@ -36211,6 +36235,7 @@
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "Não foi possível ler as credenciais",
       "credentialsUnreadableOwner": "Não foi possível ler as credenciais salvas em {{host}}. O proprietário precisa configurar novamente nesse computador.",
+      "ownerConnects": "Só o proprietário deste bot pode conectar este app.",
       "failedToStart": "Falha ao iniciar"
     },
     "lookSteps": {
@@ -36408,6 +36433,10 @@
       },
       "teammate": "Colega de equipe",
       "everyone": {
+        "offTitle": "Desativar o acesso de todos da equipe {{team}}?",
+        "offTitleUnnamed": "Desativar o acesso de todos da sua equipe?",
+        "offBody": "Eles perdem o acesso a {{agent}}. Os espaços de trabalho deles no seu computador são fechados, e as automações criadas para eles são pausadas. Os chats deles permanecem. As pessoas que você adicionou manualmente mantêm o acesso.",
+        "offConfirm": "Desativar",
         "title": "Todos da equipe",
         "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
         "paused": "Em pausa, porque o Orca não consegue verificar agora quem está em {{team}}.",
@@ -36551,7 +36580,8 @@
       "tab": "Pessoas",
       "search": "Buscar pessoas",
       "youOwner": "Você · proprietário",
-      "viewTabs": "Ver abas",
+      "lastChat": "Último chat {{when}}",
+      "notOpened": "Ainda não abriu {{name}}",
       "removeAccess": "Remover acesso…",
       "noMatch": "Ninguém corresponde.",
       "newSinceLooked": "Novidades desde a última vez que você viu",
@@ -36560,7 +36590,11 @@
       "viewing": "Visualizando o espaço de trabalho de {{name}}",
       "back": "Voltar",
       "backTip": "Voltar (Esc)",
-      "title": "Pessoas"
+      "title": "Pessoas",
+      "workspaceFailed": "Não foi possível carregar o espaço de trabalho de {{name}}. Volte e abra-o novamente.",
+      "workspaceLoading": "Carregando o espaço de trabalho de {{name}}…",
+      "workspaceNoHome": "{{name}} ainda não tem um Home Chat. Ele começa quando essa pessoa abre {{bot}}.",
+      "workspaceNoTabs": "{{name}} não tem abas abertas."
     },
     "offline": "Offline",
     "telegram": {
@@ -36839,7 +36873,6 @@
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
       "unshared": "Este agente não está mais compartilhado.",
-      "ownerLeft": "{{owner}} não está mais em {{team}}, por isso {{bot}} não está mais compartilhado.",
       "removeEnded": "Remover {{bot}}"
     },
     "windowMenu": {
@@ -37602,7 +37635,7 @@
     "unconfirmed": "Não confirmado",
     "loading": "Carregando…",
     "choose": "Escolher…",
-    "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticHelp": "Atualiza as CLIs compatíveis. Atualize as outras manualmente.",
     "automaticDefaultHelp": "Atualiza o Claude Code. Selecione novamente para adicionar mais.",
     "autoHelpLabel": "Sobre as atualizações automáticas das CLIs de agentes",
     "autoHelpTitle": "O que a “Atualização automática” abrange",
@@ -38821,9 +38854,7 @@
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
     "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
-    "menuItem": "Mover para Espaço de Trabalho…",
-    "title": "Mover Aba para Espaço de Trabalho",
-    "description": "Escolha um espaço de trabalho do mesmo host."
+    "menuItem": "Mover para Espaço de Trabalho"
   },
   "pullRequestSidebar": {
     "changes": "Alterações",

@@ -2220,7 +2220,7 @@
       "defaultSurfaceServerDescription": "Von {{host}} gestartete Agenten verwenden diesen Standard, einschließlich CLI und Orchestrierungs-Workern. Agenten, die du von diesem Computer aus öffnest, verwenden dessen Einstellung.",
       "cliUpdateCheck": {
         "title": "Agenten-CLI-Updates",
-        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
+        "description": "Update-Erinnerungen für unterstützte CLIs anzeigen oder sie automatisch aktualisieren (macOS, Linux); andere manuell aktualisieren.",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -5070,6 +5070,7 @@
           "registerForWindowsShell": "{{path}} registrieren, um Orca aus der Eingabeaufforderung oder PowerShell zu verwenden.",
           "devLauncherOnly": "Der Entwicklungsmodus verwendet einen generierten Launcher nur zur Validierung.",
           "differentLauncher": "{{path}} verweist auf einen anderen Launcher.",
+          "failedUpdateCopy": "Orca läuft aus einem temporären Ordner, der von einem fehlgeschlagenen Update zurückgeblieben ist. Installiere Orca neu, um die CLI in anderen Terminals zu verwenden.",
           "launcherMissing": "Der gebündelte CLI-Launcher fehlt in diesem Orca-Build.",
           "noWslDistro": "Es ist keine WSL-Distribution verfügbar.",
           "notOrcaLauncherScript": "{{path}} existiert, ist aber kein Orca-Launcher-Skript.",
@@ -31368,6 +31369,7 @@
         "createFailed": "Erstellen in Linear fehlgeschlagen",
         "createdButUnavailable": "Das Issue wurde erstellt, konnte aber nicht abgerufen werden.",
         "noApiKey": "Kein API-Schlüssel gespeichert.",
+        "changedWhileTested": "Diese Linear-Verbindung wurde während des Tests geändert.",
         "notConnected": "Nicht mit Linear verbunden",
         "projectCreateFailed": "Erstellen des Linear-Projekts fehlgeschlagen",
         "projectIdRequired": "Eine Projekt-ID ist erforderlich.",
@@ -32337,6 +32339,14 @@
         "title": "Von {{workspace}} abmelden?",
         "one": "{{bots}} antwortet dort jetzt. Der Bot stoppt, bis du dich wieder in diesem Arbeitsbereich anmeldest.",
         "many": "{{bots}} antworten dort jetzt. Sie stoppen, bis du dich wieder in diesem Arbeitsbereich anmeldest."
+      },
+      "worksAs": {
+        "account": "Arbeitet als {{name}}, deine Linear-Anmeldung auf diesem Computer.",
+        "accountOnHost": "Arbeitet als {{name}}, deine Linear-Anmeldung auf {{host}}.",
+        "stopped": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist.",
+        "bot": "Arbeitet als {{bot}} (via Orca).",
+        "stoppedConnect": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "botSignIn": "Arbeitet als {{bot}} (via Orca). <action>Bei Linear anmelden</action>, um als du selbst zu arbeiten."
       }
     },
     "github": {
@@ -32462,6 +32472,13 @@
         "status": "gh auf {{host}} abgemeldet",
         "line": "gh ist auf {{host}} abgemeldet. Führe dort <code>gh auth login</code> aus.",
         "copy": "{{text}} kopieren"
+      },
+      "worksAs": {
+        "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
+        "app": "Arbeitet als orca-bots. Führe <code>gh auth login</code> auf {{host}} aus, um als du selbst zu arbeiten.",
+        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
+        "copy": "{{text}} kopieren",
+        "thisComputer": "diesem Computer"
       }
     },
     "upcoming": {
@@ -34277,7 +34294,13 @@
       "reachTelegram": "Als {{name}} in Telegram posten",
       "reachLark": "Als {{name}} in Feishu / Lark posten",
       "reachChatApp": "In dieser Chat-App als {{name}} posten",
-      "reachTeams": "Als {{name}} in Microsoft Teams posten"
+      "reachTeams": "Als {{name}} in Microsoft Teams posten",
+      "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "reachOwnName": "Als {{name}} in {{service}} arbeiten",
+      "controlBriefAsApp": "Sie können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -34312,6 +34335,7 @@
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
       "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
+      "ownerConnects": "Nur der Eigentümer dieses Bots kann diese App verbinden.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
@@ -35101,6 +35125,7 @@
         "ownChats": "Du bekommst eigene Chats auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
+        "membersSeeOwnChats": "Wer {{name}} ändern kann, sieht alle Chats. Alle anderen sehen nur ihre eigenen.",
         "pausesThere": "Er pausiert, solange dieser Computer aus ist."
       },
       "shareBot": "Bot teilen…",
@@ -35699,6 +35724,10 @@
       },
       "teammate": "Teammitglied",
       "everyone": {
+        "offTitle": "Zugriff für alle bei {{team}} ausschalten?",
+        "offTitleUnnamed": "Zugriff für alle in deinem Team ausschalten?",
+        "offBody": "Sie verlieren den Zugriff auf {{agent}}. Ihre Arbeitsbereiche auf deinem Computer werden geschlossen, und für sie erstellte Automatisierungen werden pausiert. Ihre Chats bleiben erhalten. Personen, die du einzeln hinzugefügt hast, behalten ihren Zugriff.",
+        "offConfirm": "Ausschalten",
         "title": "Alle im Team",
         "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
@@ -35842,7 +35871,8 @@
       "tab": "Personen",
       "search": "Personen suchen",
       "youOwner": "Du · Eigentümer",
-      "viewTabs": "Tabs anzeigen",
+      "lastChat": "Letzter Chat {{when}}",
+      "notOpened": "Hat {{name}} noch nicht geöffnet",
       "removeAccess": "Zugriff entfernen…",
       "noMatch": "Niemand passt zur Suche.",
       "newSinceLooked": "Neu seit deinem letzten Besuch",
@@ -35851,7 +35881,11 @@
       "viewing": "Ansicht des Arbeitsbereichs von {{name}}",
       "back": "Zurück",
       "backTip": "Zurück (Esc)",
-      "title": "Personen"
+      "title": "Personen",
+      "workspaceFailed": "Der Arbeitsbereich von {{name}} konnte nicht geladen werden. Geh zurück und öffne ihn erneut.",
+      "workspaceLoading": "Arbeitsbereich von {{name}} wird geladen…",
+      "workspaceNoHome": "{{name}} hat noch keinen Home-Chat. Er beginnt, wenn diese Person {{bot}} öffnet.",
+      "workspaceNoTabs": "{{name}} hat keine offenen Tabs."
     },
     "offline": "Offline",
     "telegram": {
@@ -36130,7 +36164,6 @@
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
       "unshared": "Dieser Agent wird nicht mehr geteilt.",
-      "ownerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum ist {{bot}} nicht mehr geteilt.",
       "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {
@@ -36925,7 +36958,7 @@
     "unconfirmed": "Unbestätigt",
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
-    "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticHelp": "Aktualisiert unterstützte CLIs. Andere manuell aktualisieren.",
     "automaticDefaultHelp": "Aktualisiert Claude Code. Erneut auswählen, um weitere hinzuzufügen.",
     "autoHelpLabel": "Über automatische Aktualisierungen der Agenten-CLIs",
     "autoHelpTitle": "Was „Auto-Update“ umfasst",
@@ -38106,9 +38139,7 @@
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
     "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
-    "menuItem": "In Arbeitsbereich verschieben…",
-    "title": "Tab in Arbeitsbereich verschieben",
-    "description": "Wähle einen Arbeitsbereich auf demselben Host."
+    "menuItem": "In Arbeitsbereich verschieben"
   },
   "pullRequestSidebar": {
     "changes": "Änderungen",
