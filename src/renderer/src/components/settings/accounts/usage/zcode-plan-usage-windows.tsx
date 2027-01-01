@@ -7,6 +7,7 @@ import type {
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCompactResetDuration } from '../../../status-bar/usage/rate-limit-window-localized-label'
 import { Badge } from '../../../ui/badge'
+import { AccountUsagePercentage } from '../AccountUsagePercentage'
 
 type ZcodeUsageWindowKind = 'session' | 'weekly' | 'monthly'
 
@@ -65,7 +66,7 @@ export function ZcodeUsageWindowView({
   return (
     <div className="flex items-center gap-2 text-xs">
       <Badge variant="secondary">
-        <span className="tabular-nums">{Math.round(row.window.usedPercent)}%</span>
+        <AccountUsagePercentage usedPercent={row.window.usedPercent} />
       </Badge>
       <span className="text-muted-foreground">
         {windowLabel(row.kind, t)}
