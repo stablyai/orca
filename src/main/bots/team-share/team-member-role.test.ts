@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { z } from 'zod'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   isBotTeamPausedRefusal,
@@ -638,7 +639,8 @@ it('does no work in the name of somebody who is View only now, a check command n
     const person = { kind: 'person', source: 'github', userId: '77', workspaceId: null } as const
     const isFor = { ...person, role: 'member', ...login } as const
     const { home: _home, ...inNoHome } = { ...mates, isFor }
-    for (const target of [inNoHome, { ...inNoHome, home: OTHER.accountId }]) {
+    const targets: AutomationBotTarget[] = [inNoHome, { ...inNoHome, home: OTHER.accountId }]
+    for (const target of targets) {
       expect(() => sessions.homeOf(bot, target)).toThrow('has this bot as View only')
       expect(botPrecheckRefusal(bot, target)).toContain('has this bot as View only')
     }
