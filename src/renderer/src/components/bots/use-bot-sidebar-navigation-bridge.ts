@@ -7,9 +7,9 @@ import { useAppStore } from '@/store'
 import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { botPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
+} from '#shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { botPreviewSignal } from '#shared/bots/bot-collapsed-preview'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './BotCollapsedPreview'
@@ -33,6 +33,7 @@ export function useBotSidebarNavigationBridge(onOpenBot: () => void): void {
       ? null
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
+  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
   const savedEntries = useMemo(
     () => (enabled ? getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces) : NO_ENTRIES),
     [enabled, bots, groups, folderWorkspaces]
@@ -80,5 +81,5 @@ export function useBotSidebarNavigationBridge(onOpenBot: () => void): void {
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
   const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
-  useBotSidebarNavigation({ enabled, entries, activeWorkspaceId, onOpenBot })
+  useBotSidebarNavigation({ enabled, entries, activeWorkspaceId, activeHostId, onOpenBot })
 }

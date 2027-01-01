@@ -8,17 +8,17 @@ import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-pol
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import {
   resolveSteppedBotIndex,
   type BotNavigationEntry
-} from '../../../../shared/bots/bot-sidebar-navigation'
-import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
-import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/bots/bot-sidebar-navigation'
+import type { BotSidebarEntry } from '#shared/bots/bot-sidebar-entries'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/bot-group'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { openBotFromSidebar } from './BotRow'
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
@@ -27,6 +27,7 @@ export function useBotSidebarNavigation(args: {
   enabled: boolean
   entries: readonly Entry[]
   activeWorkspaceId: string | null
+  activeHostId: string | null
   onOpenBot: () => void
 }): void {
   const readLatest = useLatestHandler(() => args)
@@ -42,6 +43,8 @@ export function useBotSidebarNavigation(args: {
         event.key === 'Process' ||
         activeModal !== 'none' ||
         listHiddenByRailPage() ||
+        // Why: while Bots search replaces the list with results, the saved row order is not what the user sees.
+        document.querySelector('[data-bot-sidebar-list-under-results]') !== null ||
         (event.target instanceof Element &&
           event.target.closest('[data-shortcut-recorder-active]') !== null)
       ) {
@@ -65,14 +68,15 @@ export function useBotSidebarNavigation(args: {
       if (event.repeat) {
         return
       }
-      const { entries, activeWorkspaceId, onOpenBot } = readLatest()
+      const { entries, activeWorkspaceId, activeHostId, onOpenBot } = readLatest()
       const navEntries: BotNavigationEntry[] = entries.map((entry) => ({
         kind: entry.kind,
-        homeId: folderWorkspaceKey(entry.home.id)
+        homeId: folderWorkspaceKey(entry.home.id),
+        hostId: entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
       }))
       const index = resolveSteppedBotIndex(
         navEntries,
-        activeWorkspaceId,
+        activeWorkspaceId === null ? null : { homeId: activeWorkspaceId, hostId: activeHostId },
         actionId === 'bot.navigateDown' ? 'down' : 'up'
       )
       const entry = index === -1 ? undefined : entries[index]

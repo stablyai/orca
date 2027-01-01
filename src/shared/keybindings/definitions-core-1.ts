@@ -70,6 +70,8 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'global', 'bot', 'bots', 'previous', 'up', 'sidebar'],
     // Why: the vim-style Mod+K is Search everything (worktree.palette), which main intercepts before renderer chords.
     defaultBindings: platformBindings(['Mod+Shift+K']),
+    // Why: a profile that already bound this chord to another action keeps that customization.
+    implicitDefaultYields: true,
     // Why: a focused text field or the chat prompt keeps its own typing of this chord.
     allowInTextField: 'non-default-chords',
     runsInChatPrompt: true

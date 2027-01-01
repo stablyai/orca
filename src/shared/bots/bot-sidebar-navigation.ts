@@ -2,6 +2,13 @@
 export type BotNavigationEntry = {
   kind: 'bot' | 'group'
   homeId: string
+  hostId: string
+}
+
+/** The open workspace bot navigation starts from; a null host matches any host. */
+export type ActiveBotHome = {
+  homeId: string
+  hostId: string | null
 }
 
 /**
@@ -11,7 +18,7 @@ export type BotNavigationEntry = {
  */
 export function resolveSteppedBotIndex(
   entries: readonly BotNavigationEntry[],
-  activeHomeId: string | null,
+  active: ActiveBotHome | null,
   direction: 'up' | 'down'
 ): number {
   const botIndices: number[] = []
@@ -23,10 +30,17 @@ export function resolveSteppedBotIndex(
   if (botIndices.length === 0) {
     return -1
   }
+  // Why: the same folder id can exist on several hosts, so the active row must match its host too.
   const current =
-    activeHomeId === null
+    active === null
       ? -1
-      : botIndices.findIndex((index) => entries[index]!.homeId === activeHomeId)
+      : botIndices.findIndex((index) => {
+          const entry = entries[index]!
+          return (
+            entry.homeId === active.homeId &&
+            (active.hostId === null || entry.hostId === active.hostId)
+          )
+        })
   if (current === -1) {
     return (direction === 'down' ? botIndices[0] : botIndices.at(-1)) ?? -1
   }
