@@ -21,7 +21,9 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { BOTS_SHARE_SETTINGS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -47,17 +49,17 @@ function botAccessOf(bot: BotOnHost, shared: boolean, hostLets: boolean): BotAcc
 /** Those of `bots` this person may change at all. */
 export function useBotsToChange(bots: readonly Bot[]): readonly Bot[] {
   const sharedHosts = useSyncExternalStore(subscribeSharedBotHosts, readSharedBotHosts)
-  // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- one yes or no per bot, compared by value.
-  const mayChange = useAppStoreWithHostStatuses(
-    (_state, statuses) =>
+  const select = useCallback(
+    (_state: AppState, statuses: RuntimeStatuses) =>
       bots.map((bot) => {
         const shared = sharedHosts.length > 0 && sharedBotHostOf(bot.hostId) !== null
         const hostLets =
           shared && botHostHasCapability(bot.hostId, BOTS_SHARE_SETTINGS_CAPABILITY, statuses)
         return botAccessOf(bot, shared, hostLets) !== 'use'
       }),
-    shallow
+    [bots, sharedHosts]
   )
+  const mayChange = useAppStoreWithHostStatuses(select, shallow)
   return useMemo(
     () => (mayChange.includes(false) ? bots.filter((_bot, at) => mayChange[at]) : bots),
     [bots, mayChange]
