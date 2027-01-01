@@ -117,13 +117,6 @@ function filterSavedProjects({
 function ProjectBrowseRows(props: Props): React.JSX.Element {
   const t = useTranslate()
   const { pinnedProjects, recentProjects } = filterSavedProjects(props)
-  const noMatches =
-    props.query.trim() !== '' &&
-    !props.browseLoading &&
-    !props.browseError &&
-    pinnedProjects.length === 0 &&
-    recentProjects.length === 0 &&
-    props.filteredBrowse.length === 0
   return (
     <div className="max-h-[340px] overflow-y-auto p-1 scrollbar-sleek">
       {pinnedProjects.length > 0 ? (
@@ -160,46 +153,37 @@ function ProjectBrowseRows(props: Props): React.JSX.Element {
         </ProjectPickerSection>
       ) : null}
       {recentProjects.length > 0 ? <RecentProjects {...props} projects={recentProjects} /> : null}
-      {noMatches ? (
-        <div className="px-2 py-4 text-center text-xs text-muted-foreground">
-          {t(
-            'auto.components.github.project.ProjectPickerBrowse.noMatches',
-            'No projects match your search.'
-          )}
-        </div>
-      ) : (
-        <ProjectPickerSection
-          label={t(
-            props.browseLoading
-              ? 'auto.components.github.project.ProjectPicker.ba0ab9a117'
-              : 'auto.components.github.project.ProjectPicker.b787682111',
-            props.browseLoading ? 'Browse all (loading…)' : 'Browse all'
-          )}
-        >
-          {props.browseLoading ? (
-            <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
-              <Loader className="size-3 animate-spin" />
-              {t('auto.components.github.project.ProjectPicker.7b6d39627e', 'Loading…')}
-            </div>
-          ) : null}
-          {props.filteredBrowse.map((project) => (
-            <ProjectPickerRow
-              key={githubProjectIdentityKey(project)}
-              title={project.title}
-              subtitle={project.owner}
-              onClick={() =>
-                props.onChooseProject({
-                  owner: project.owner,
-                  ownerType: project.ownerType,
-                  number: project.number,
-                  host: githubProjectHost(project.host),
-                  title: project.title
-                })
-              }
-            />
-          ))}
-        </ProjectPickerSection>
-      )}
+      <ProjectPickerSection
+        label={t(
+          props.browseLoading
+            ? 'auto.components.github.project.ProjectPicker.ba0ab9a117'
+            : 'auto.components.github.project.ProjectPicker.b787682111',
+          props.browseLoading ? 'Browse all (loading…)' : 'Browse all'
+        )}
+      >
+        {props.browseLoading ? (
+          <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+            <Loader className="size-3 animate-spin" />
+            {t('auto.components.github.project.ProjectPicker.7b6d39627e', 'Loading…')}
+          </div>
+        ) : null}
+        {props.filteredBrowse.map((project) => (
+          <ProjectPickerRow
+            key={githubProjectIdentityKey(project)}
+            title={project.title}
+            subtitle={project.owner}
+            onClick={() =>
+              props.onChooseProject({
+                owner: project.owner,
+                ownerType: project.ownerType,
+                number: project.number,
+                host: githubProjectHost(project.host),
+                title: project.title
+              })
+            }
+          />
+        ))}
+      </ProjectPickerSection>
     </div>
   )
 }
