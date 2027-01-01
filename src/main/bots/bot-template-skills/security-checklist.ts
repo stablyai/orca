@@ -31,5 +31,7 @@ Read each merged change for the problems below. Report only what you can point t
 
 - One finding per bullet with file and line, what an attacker could do, and how likely it is.
 - If a secret leaked, say so first: it needs rotating, not just deleting.
+- Say what you read (the changes, files or paths), so "nothing found" has a scope.
 - Say "nothing found" when nothing is found; don't stretch.
+- Name a CVE or advisory only with a link to it; never make one up.
 `

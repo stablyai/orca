@@ -24,7 +24,7 @@ export const BOT_TEMPLATES_SUPPORT: readonly BotTemplate[] = [
       }
     ],
     events: [],
-    skills: ['issue-triage'],
+    skills: ['issue-triage', 'run-discipline'],
     example: [
       '3 new questions in #help since 11 AM. Oldest: SSH remote keeps disconnecting, 2 hours.',
       '“Can I export a bot?” already has SUP-212.'
@@ -53,7 +53,7 @@ export const BOT_TEMPLATES_SUPPORT: readonly BotTemplate[] = [
       }
     ],
     events: [],
-    skills: ['feedback-themes'],
+    skills: ['feedback-themes', 'run-discipline'],
     example: [
       'Top theme: pasting in the Windows terminal, 7 people, linked ORC-640.',
       'New this week: 3 people asked to export a bot.'
@@ -82,7 +82,7 @@ export const BOT_TEMPLATES_SUPPORT: readonly BotTemplate[] = [
           'Someone posted in the bugs channel. If it reports a bug, draft an issue with the issue-triage skill: title, steps, expected and actual result, and any likely duplicate. Post the draft here; file it only after my owner approves.'
       }
     ],
-    skills: ['issue-triage'],
+    skills: ['issue-triage', 'run-discipline'],
     example: [
       'Drafted: “Terminal freezes after sleep on macOS 27”, steps from the thread.',
       'Possible duplicate of ORC-702.'
@@ -111,7 +111,7 @@ export const BOT_TEMPLATES_SUPPORT: readonly BotTemplate[] = [
           'An issue was opened. Triage it with the issue-triage skill and post the proposed labels, likely duplicate and missing details here. Change nothing on GitHub unless my owner said I can.'
       }
     ],
-    skills: ['issue-triage'],
+    skills: ['issue-triage', 'run-discipline'],
     example: [
       '#2210: bug, windows, duplicate of #2188.',
       '#2214 has no version or steps. Ask for them?'

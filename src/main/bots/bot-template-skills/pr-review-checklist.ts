@@ -17,7 +17,7 @@ Read the whole diff before writing anything. Then read the code around each chan
 
 ## How to report
 
-- One finding per bullet, most serious first.
+- One finding per bullet, most serious first, each marked must fix, should fix or note.
 - Each finding names the file and line (\`src/retry.ts:42\`) and says what goes wrong, for whom, and when.
 - Say how sure you are when you are not sure. Don't pad the list: three real findings beat ten guesses.
 - Style and naming only when they hide a bug.
@@ -27,4 +27,5 @@ Read the whole diff before writing anything. Then read the code around each chan
 
 - Report here, in chat. Comment on the pull request only when your owner said you can.
 - Never push to someone else's branch.
+- Never review a change you wrote or fixed. Say so, and leave the review to someone else.
 `

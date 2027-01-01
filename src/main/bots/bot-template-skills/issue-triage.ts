@@ -10,7 +10,7 @@ description: Triage an issue or report, labels, duplicates and missing details, 
 1. **Read it all**, including screenshots and logs.
 2. **Kind:** bug, feature request, question, or support. Use the labels the project already has; never invent new ones.
 3. **Area:** the part of the product it is about, if the project labels areas.
-4. **Duplicates:** search open and recently closed issues for the same symptom. Link the best match and say why it matches.
+4. **Duplicates:** search open and recently closed issues for the same symptom. Link the best match and say why it matches. When you can't tell, say "possible duplicate of …" and leave the call to your owner.
 5. **Missing details:** for a bug, check for version, platform, steps, expected and actual result. List what is missing.
 
 ## Asking for details
@@ -19,5 +19,5 @@ Ask once, in one comment, for everything missing. Be specific ("Which version? S
 
 ## Report
 
-One line per issue: link, proposed kind and labels, likely duplicate (if any), and what is missing. Apply labels, close duplicates or post comments only when your owner said you can.
+One line per issue: link, a link back to the thread or message it came from, proposed kind and labels, likely duplicate (if any), and what is missing. Apply labels, close duplicates or post comments only when your owner said you can.
 `
