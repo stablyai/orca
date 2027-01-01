@@ -5,6 +5,7 @@ import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
 import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'
 import { BOT_GIT_PARAMETERS } from '#shared/bots/connectors/bot-github-stand-in-env'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
 
@@ -30,7 +31,14 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
     return
   }
   // Without a repository only a connected account answers, and the app isn't asked for anything.
-  const connected = await ask(null)
+  const connected = await ask(null).catch(
+    // Git would go on to ask elsewhere, and push as somebody else.
+    (error: unknown): BotGitHubSignIn => ({
+      as: 'nobody',
+      never: true,
+      message: errorMessage(error)
+    })
+  )
   if (connected.as === 'account') {
     answer(connected.token)
     return

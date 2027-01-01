@@ -82,8 +82,8 @@ const GH_MISSING_OWN_NAME =
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
-const gitHubStopped = (account: string): string =>
-  `The sign-in of ${account} stopped working. Your owner has to connect it again on your GitHub page, under Connectors.`
+const gitHubStopped = (account?: string): string =>
+  `${account ? `The sign-in of ${account}` : 'Its sign-in'} stopped working. Your owner has to connect it again on your GitHub page, under Connectors.`
 const LINEAR_STOPPED =
   'Its sign-in stopped working. Your owner has to sign in to Linear again in Settings › Integrations.'
 export const LINEAR_NO_KEY =
@@ -211,12 +211,13 @@ function gitHubService(
   const as = ownNames?.github
   const connected = typeof as === 'object' ? as : undefined
   const shownAs = as === 'bot' ? 'orca-bots' : connected?.account
+  const isStopped = as === 'stopped' || connected?.stopped === true
   const signedIn =
     as === 'bot'
       ? gh === 'signed-out'
       : connected
-        ? !connected.stopped && gh !== 'missing'
-        : gh === 'signed-in'
+        ? !isStopped && gh !== 'missing'
+        : !isStopped && gh === 'signed-in'
   const signedOutGap = gh === 'signed-out' ? ghSignedOutGap(server ?? null) : GH_UNREAD
   const missingGap = shownAs ? GH_MISSING_OWN_NAME : GH_MISSING
   return {
@@ -234,8 +235,8 @@ function gitHubService(
     ...(signedIn
       ? {}
       : {
-          gap: connected?.stopped
-            ? gitHubStopped(connected.account)
+          gap: isStopped
+            ? gitHubStopped(connected?.account)
             : gh === 'missing'
               ? missingGap
               : signedOutGap

@@ -107,8 +107,12 @@ function gitHubName(
   if (!onServer && takesAppSignIn(agent)) {
     const connected = gitHub.accounts.knownByBot()
     const as = connected && connectedName({ id: bot.id, agent }, connected)
-    if (!connected || connected.get(bot.id) === null || (as && !hasStandIn)) {
+    if (!connected || (as && !hasStandIn)) {
       return undefined
+    }
+    if (connected.get(bot.id) === null) {
+      // Saved but unreadable: its git and gh refuse, and only connecting it again helps.
+      return 'stopped'
     }
     if (as) {
       return { account: `@${as.name}`, ...(as.kind === 'stopped' ? { stopped: true } : {}) }
