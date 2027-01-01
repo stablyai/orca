@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import { mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
-import { join, posix } from 'node:path'
+import { basename, join, posix } from 'node:path'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
@@ -13,6 +13,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { lstat, open, readdir } from '../../filesystem/asar-transparent-fs'
 import { readFileHandleBytes } from '../../filesystem/local-file-io/local-regular-file-read'
 import { isWindowsUnusableEntryName, usesWindowsPaths } from '../../filesystem/windows-entry-name'
+import { botOwnSkillFolders } from '../skills/bot-own-skills'
 import { linksTo } from '../skills/bot-own-skills-dir-link'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from '../../native-chat/conversation-files/native-chat-visual-file-read'
 
@@ -74,6 +75,12 @@ async function isOwnSkillsLink(home: string, path: string): Promise<boolean> {
   )
   if (!folder) {
     return false
+  }
+  if (path !== folder) {
+    const own = (await botOwnSkillFolders(home)).map((skill) => basename(skill))
+    if (!own.includes(posix.basename(path))) {
+      return false
+    }
   }
   const skills = join(BOT_OWN_SKILLS_FOLDER, path.slice(folder.length))
   const links = [home, await realpath(home)].map((each) =>

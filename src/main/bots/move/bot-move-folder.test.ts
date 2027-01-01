@@ -105,6 +105,8 @@ describe("a bot's folder on its way to another computer", () => {
       mkdirSync(outside)
       writeFileSync(join(outside, 'secret'), 'hidden words')
       write('notes/a.md', 'a')
+      write('skills/notes/SKILL.md', '---\nname: notes\ndescription: Notes\n---\n')
+      write('skills/notes.txt', 'no skill')
       const links: [string, string][] = [
         ['latest.md', 'notes/a.md'],
         ['gone', 'nowhere.md'],
@@ -118,7 +120,8 @@ describe("a bot's folder on its way to another computer", () => {
         ['.claude/memory', join(home, 'memory')],
         ['.mine', join(home, 'skills')],
         ['.agents/skills/notes', join(home, 'skills', 'notes')],
-        ['.agents/skills/mine', join(home, 'skills', 'notes')]
+        ['.agents/skills/mine', join(home, 'skills', 'notes')],
+        ['.agents/skills/notes.txt', join(home, 'skills', 'notes.txt')]
       ]
       mkdirSync(join(home, '.claude'))
       mkdirSync(join(home, '.agents', 'skills'), { recursive: true })
@@ -128,6 +131,7 @@ describe("a bot's folder on its way to another computer", () => {
       const { leftOut, notHere } = await move()
       const named = [
         '.agents/skills/mine',
+        '.agents/skills/notes.txt',
         '.claude/memory',
         '.mine',
         'full',
