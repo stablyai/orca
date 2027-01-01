@@ -403,8 +403,6 @@ export function MobileBotPanel(props: {
           showToast={showToast}
           online={props.online}
           hostName={props.hostName}
-          hostKey={props.hostKey}
-          shown={props.shown}
           home={props.home}
           accessRequests={accessRequests}
           onAskInChat={props.onStartSuggestion}

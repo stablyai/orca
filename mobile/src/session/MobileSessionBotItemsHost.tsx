@@ -31,7 +31,6 @@ import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { hostStackHostRoute } from '../navigation/host-stack-navigation'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
@@ -42,6 +41,7 @@ import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-g
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
+import { useLeaveDeletedBot } from './use-leave-deleted-bot'
 import { useMobileConnectSignIn } from './use-mobile-connect-sign-in'
 import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
 import { failToast } from '../components/feedback/fail-toast'
@@ -223,14 +223,7 @@ export function MobileSessionBotItemsHost({
       paneKey: chatPaneKey(sessionId)
     })
   }, [])
-  // Its home workspace went with it, so the host's list is next, as after any removed workspace.
-  const leaveDeletedBot = useCallback(() => {
-    const cur = actionsRef.current
-    leaveBotItemsPage(cur.pageKey)
-    if (cur.hostId) {
-      cur.hostRouter.replace(hostStackHostRoute(cur.hostId))
-    }
-  }, [])
+  const leaveDeletedBot = useLeaveDeletedBot(hostId, worktreeId, pageKey)
   const home = useMemo(
     () => ({ folderPath: worktreePath, onDeleted: leaveDeletedBot }),
     [worktreePath, leaveDeletedBot]

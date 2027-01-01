@@ -6,6 +6,7 @@ import {
   readWorkspaceRouteExecutionHost,
   workspaceExecutionHostsMatch
 } from './route-param-reader'
+import { useMarkWorkspaceInFront } from './workspace-in-front'
 import { WorkspacePeerContext } from './workspace-peer-route'
 import { WorkspaceExecutionHostContext } from './workspace-execution-host'
 import {
@@ -23,13 +24,17 @@ const NO_CAPABILITIES: readonly string[] = []
 export function WorkspaceRoute({ children }: { children: ReactNode }) {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
+    worktreeId?: string | string[]
     executionHost?: string | string[]
     expectedPeerFingerprint?: string | string[]
   }>()
+  const hostId = firstParam(params.hostId)
+  const executionHost = readWorkspaceRouteExecutionHost(params.executionHost)
+  useMarkWorkspaceInFront({ hostId, worktreeId: firstParam(params.worktreeId), executionHost })
   return (
     <WorkspaceExecutionScope
-      hostId={firstParam(params.hostId)}
-      executionHost={readWorkspaceRouteExecutionHost(params.executionHost)}
+      hostId={hostId}
+      executionHost={executionHost}
       expectedPeerFingerprint={firstParam(params.expectedPeerFingerprint) || undefined}
     >
       {children}

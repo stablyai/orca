@@ -60,9 +60,6 @@ export function MobileBotSettingsTab(props: {
   /** The host answers, a short drop aside: off, every setting is read-only. */
   online: boolean
   hostName: string
-  hostKey: string
-  /** In front, no other screen over it. */
-  shown: boolean
   /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
   home: { folderPath: string | null; onDeleted: () => void }
   /** Puts a draft in the bot's Home Chat, where hooks are made; null while no chat shows. */
