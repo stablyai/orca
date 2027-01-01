@@ -902,7 +902,7 @@
       "defaultSurfaceServerDescription": "Los agentes iniciados por {{host}} usan este valor predeterminado, incluidos la CLI y los trabajadores de orquestación. Los agentes que abres desde este equipo usan la configuración de este equipo.",
       "cliUpdateCheck": {
         "title": "Actualizaciones de CLI de agentes",
-        "description": "Actualiza entre sesiones las CLI locales compatibles",
+        "description": "Muestra recordatorios de actualización o actualiza automáticamente las CLI compatibles (macOS, Linux); actualiza las demás manualmente.",
         "keywordCli": "cli",
         "keywordUpdate": "actualizar",
         "keywordUpdates": "actualizaciones",
@@ -37618,7 +37618,7 @@
     "unconfirmed": "Sin confirmar",
     "loading": "Cargando…",
     "choose": "Elegir…",
-    "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticHelp": "Actualiza las CLI compatibles. Actualiza las demás manualmente.",
     "automaticDefaultHelp": "Actualiza Claude Code. Selecciona de nuevo para añadir más.",
     "autoHelpLabel": "Acerca de las actualizaciones automáticas de las CLI de agentes",
     "autoHelpTitle": "Qué abarca «Actualización automática»",

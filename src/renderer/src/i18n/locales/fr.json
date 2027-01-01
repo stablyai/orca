@@ -1686,7 +1686,7 @@
       "defaultSurfaceServerDescription": "Les agents démarrés par {{host}} utilisent ce réglage par défaut, y compris via la CLI et les workers d’orchestration. Les agents ouverts depuis cet ordinateur suivent le réglage de cet ordinateur.",
       "cliUpdateCheck": {
         "title": "Mises à jour des CLI des agents",
-        "description": "Mettre à jour les CLI locales compatibles entre les sessions",
+        "description": "Afficher des rappels de mise à jour ou mettre à jour automatiquement les CLI compatibles (macOS, Linux) ; mettre à jour les autres manuellement.",
         "keywordCli": "cli",
         "keywordUpdate": "mise à jour",
         "keywordUpdates": "mises à jour",
@@ -37618,7 +37618,7 @@
     "unconfirmed": "Non confirmé",
     "loading": "Chargement…",
     "choose": "Choisir…",
-    "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
+    "automaticHelp": "Met à jour les CLI compatibles. Mettez à jour les autres manuellement.",
     "automaticDefaultHelp": "Met à jour Claude Code. Sélectionnez à nouveau pour en ajouter d’autres.",
     "autoHelpLabel": "À propos des mises à jour automatiques des CLI d’agents",
     "autoHelpTitle": "Ce que couvre « Mise à jour auto »",
