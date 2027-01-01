@@ -4,6 +4,7 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import {
   driveRootOf,
+  exactHostBrowsePath,
   isDrivePath,
   isUncBrowsePath,
   joinHostBrowsePath
@@ -211,8 +212,7 @@ export function typedBrowsePath(
       path = joinHostBrowsePath(path, segment, pathFlavor)
     }
   }
-  // A paired server trims the path, so a bare trailing space would open another folder.
-  return /\s$/.test(path) ? `${path}/` : path
+  return exactHostBrowsePath(path)
 }
 
 type SegmentOutcome =
