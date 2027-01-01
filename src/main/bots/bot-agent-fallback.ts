@@ -22,6 +22,8 @@ export type BotAgentFallbackDeps = {
   lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
   /** The host's settings, for the shared list a bot in `shared` mode follows. */
   getSettings?: () => SharedFallbackAgentsSettings & Parameters<typeof botEffectiveLaunchOptions>[0]
+  /** Whether a chat was deleted for good, so its hold can go; absent, none counts as deleted. */
+  chatDeleted?: (sessionId: string) => boolean
   now?: () => number
 }
 
@@ -101,7 +103,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       for (const [id, entry] of unsaved) {
         const hold = unsavedHold(current, id)
         if (hold) {
-          holds = withFallbackHold(holds, hold)
+          holds = withFallbackHold(holds, hold, deps.chatDeleted)
           written.set(id, entry)
         }
       }

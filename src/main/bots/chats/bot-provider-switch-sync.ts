@@ -19,6 +19,7 @@ import type {
   ProviderSwitchSource,
   ProviderSwitchedHook
 } from '../../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotController } from '../core/bot-controller'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { type BotAgentFallbackDeps, createBotAgentFallback } from '../bot-agent-fallback'
@@ -184,7 +185,11 @@ export function createBotProviderSwitchWiring(
     lookAround?: BotAgentFallbackDeps['lookAround']
   }
 ) {
-  const agentFallback = createBotAgentFallback(deps)
+  const agentFallback = createBotAgentFallback({
+    ...deps,
+    chatDeleted: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
+  })
   return {
     usageLimitProviderFallback: agentFallback.fallback,
     onProviderSwitched: createBotProviderSwitchSync({

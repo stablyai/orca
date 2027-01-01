@@ -495,28 +495,33 @@ describe('usage-limit provider fallback', () => {
   })
 
   it('keeps a pick that went away from the starting model and back during the move', async () => {
-    const rig = harness([])
-    const picked = {
-      ...record,
-      updatedAt: 3,
-      options: { model: 'opus' },
-      lastModelPick: { fromModel: 'haiku', toModel: 'opus', changedBy: { at: 3 } }
-    } as AgentSessionRecord
+    const rig = harness([{ agent: 'claude', model: 'sonnet' }])
+    const started = { ...record, updatedAt: 1, options: { model: 'opus' } } as AgentSessionRecord
     const saves: unknown[] = []
-    rig.setRecord(picked)
+    rig.setRecord(started)
     Object.assign(rig.deps.host.store, {
-      replaceSessionOptions: async (args: unknown) => {
-        saves.push(args)
-        return picked
+      replaceSessionOptions: async (args: { options: Record<string, string> }) => {
+        saves.push(args.options)
+        return { ...started, options: args.options }
       }
     })
-    await keepMovedModel(
-      rig.deps,
-      'chat-1',
-      { agent: 'claude', model: 'sonnet' },
-      { options: { model: 'opus' } }
-    )
+    const pickDuringSend = (pick: Partial<AgentSessionRecord>) =>
+      Object.assign(rig.deps, {
+        send: async () => {
+          rig.setRecord({ ...started, updatedAt: 3, ...pick })
+          return { ok: true }
+        }
+      })
+    pickDuringSend({
+      lastModelPick: { fromModel: 'haiku', toModel: 'opus', changedBy: { at: 3 } }
+    } as Partial<AgentSessionRecord>)
+    expect(await rig.move()).toBe('sent')
     expect(saves).toEqual([])
+    rig.setRecord(started)
+    rig.attempts.clear()
+    pickDuringSend({})
+    expect(await rig.move()).toBe('sent')
+    expect(saves).toEqual([{ model: 'sonnet' }])
   })
 
   it('keeps a restart slot another send still holds', () => {

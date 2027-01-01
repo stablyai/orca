@@ -15,11 +15,14 @@ import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { makeTestBot } from './core/bot.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { DeletedChats } from '../native-chat/chat-deletion/deleted-chats'
 import { HOST_TEST_LOCATION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 const tempDirs: string[] = []
 
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   vi.restoreAllMocks()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
@@ -347,6 +350,22 @@ describe('bot agent fallback on a usage limit', () => {
       'bot-group-member-room',
       'owner-home'
     ])
+  })
+
+  it('forgets only released holds and those of deleted chats once many chats moved', async () => {
+    const { env, moveToCodex } = await roomWiring()
+    const hold = (sessionId: string) => ({ sessionId, botAgent: 'claude', to: 'codex' }) as const
+    const active = Array.from({ length: 200 }, (_, index) => hold(`active-${index}`))
+    await env.bots.update('bot-1', () => ({
+      fallbackHolds: [...active, { ...hold('released'), released: true }, hold('deleted')]
+    }))
+    const deletedChats = new DeletedChats([
+      { chatId: 'deleted', sessionIds: ['deleted'], conversations: [] }
+    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring reads only the store's deleted chats.
+    setStructuredAgentSessionHost({ deps: { store: { deletedChats } } } as never)
+    await moveToCodex()
+    expect(env.bot().fallbackHolds).toEqual([...active, hold('bot-group-member-room')])
   })
 
   it('follows an agent the owner picked and restored while the move was being saved', async () => {
