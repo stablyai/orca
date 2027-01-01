@@ -2,7 +2,7 @@ import type { Ref } from 'react'
 import { X } from 'lucide-react'
 import { CommandInput } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
-import { AgentPickerRefreshModelsButton } from './AgentPickerRefreshModelsButton'
+import { AgentPickerRefreshModelsButton } from '../picker-catalog/AgentPickerRefreshModelsButton'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 export function AgentLaunchSetupSearchInput({

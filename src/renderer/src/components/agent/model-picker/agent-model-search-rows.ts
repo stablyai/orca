@@ -2,15 +2,15 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   AgentModelPickerRow as Row,
   AgentModelPickerSectionContent as Section
-} from './AgentModelPickerSection'
-import { pickerModelName, rowDetail } from './agent-launch-model-label'
-import { agentStartBlocked } from './agent-model-start-detail'
+} from '../AgentModelPickerSection'
+import { pickerModelName, rowDetail } from '../agent-launch-model-label'
+import { agentStartBlocked } from '../agent-model-start-detail'
 import {
   AGENT_SETTINGS_CHOICE,
   choiceMatches,
   setupRowKey,
   type AgentPickerChoice
-} from './agent-picker-search-rows'
+} from '../agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'

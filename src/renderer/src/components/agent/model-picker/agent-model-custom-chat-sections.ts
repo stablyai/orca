@@ -2,17 +2,17 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   AgentModelPickerRow as Row,
   AgentModelPickerSectionContent as Section
-} from './AgentModelPickerSection'
+} from '../AgentModelPickerSection'
 import {
   AGENT_SETTINGS_CHOICE,
   choiceMatches,
   type AgentPickerChoice
-} from './agent-picker-search-rows'
+} from '../agent-picker-search-rows'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentPickerModel } from '#shared/agent-launch/picker/agent-launch-picker'
 import { splitAgentPickerGroupModels } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 import { AGENT_PICKER_SEARCH_LIMIT } from '#shared/agent-launch/picker/agent-launch-picker-search'
-import { customChatFoldedWordsMatch } from './custom-chat-picker'
+import { customChatFoldedWordsMatch } from '../picker-catalog/custom-chat-picker'
 
 /** Custom ACP chat choices have no launch-profile entries, so they are split from other choices. */
 export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {

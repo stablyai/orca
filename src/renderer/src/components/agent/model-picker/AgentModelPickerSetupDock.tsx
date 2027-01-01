@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { cn } from '@/lib/class-names'
-import { handleModelPickerSetupEnter } from './AgentModelPickerSetup'
+import { handleModelPickerSetupEnter } from '../AgentModelPickerSetup'
 
 const CARD_ALIGN_OFFSET = -6
 const CARD_VIEWPORT_PADDING = 8

@@ -7,8 +7,8 @@ import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
 } from '#shared/agent-session/options/agent-session-option-catalog'
-import { agentLaunchSetupState } from './agent-launch-setup-state'
-import { terminalIgnoresModel } from './agent-model-start-detail'
+import { agentLaunchSetupState } from '../agent-launch-setup-state'
+import { terminalIgnoresModel } from '../agent-model-start-detail'
 
 /** Whether the agent's terminal takes a level apart from the model; Cursor's is part of the model id. */
 function terminalTakesEffort(agent: AgentPickerEntry['agent'], model: string): boolean {

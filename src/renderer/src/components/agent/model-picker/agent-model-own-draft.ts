@@ -10,8 +10,8 @@ import { launchAgentPickerDraft } from '#shared/agent-launch/picker/agent-launch
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
-import { offeredSurface } from './AgentLaunchOpenIn'
-import { agentLaunchSetupState } from './agent-launch-setup-state'
+import { offeredSurface } from '../launch-setup/AgentLaunchOpenIn'
+import { agentLaunchSetupState } from '../agent-launch-setup-state'
 
 type Agent = AgentPickerEntry['agent']
 type AgentSetups = { last: AgentPickerDraft; byModel: Map<string, AgentPickerDraft> }

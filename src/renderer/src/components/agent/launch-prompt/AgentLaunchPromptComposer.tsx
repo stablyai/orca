@@ -12,13 +12,13 @@ import {
 import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
+import { NativeChatComposer } from '../../native-chat/composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
+import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import type { NativeChatComposerNotice } from '../native-chat/composer/controls/native-chat-composer-notice'
-import { nativeChatLocalAttachmentUnsupportedNotice } from '../native-chat/attachments/intake/native-chat-attachment-notices'
-import { useNativeChatComposerError } from '../native-chat/composer/controls/use-native-chat-composer-notice'
+import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
+import { nativeChatLocalAttachmentUnsupportedNotice } from '../../native-chat/attachments/intake/native-chat-attachment-notices'
+import { useNativeChatComposerError } from '../../native-chat/composer/controls/use-native-chat-composer-notice'
 import {
   currentDraftScope,
   nativeChatLaunchPromptDraftScopeKey
@@ -29,7 +29,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { SessionOptionsSurface } from '#shared/native-chat/input/native-chat-session-options'
-import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
+import type { NativeChatLaunchToolbar } from '../../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
