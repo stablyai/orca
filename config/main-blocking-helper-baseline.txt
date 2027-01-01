@@ -1181,7 +1181,7 @@
 2 src/main/runtime/orchestration/dock/worker-dock-placement.ts
 2 src/main/runtime/orchestration/dock/worker-dock-provider-failures.ts # only when a provider subagent or command fails: one transaction per failure batch, so a failure stays until the user clears it; successful child events never reach the database
 3 src/main/runtime/orchestration/dock/worker-dock-read-snapshot.ts # one consistent read transaction (BEGIN, never IMMEDIATE) per dock read: the cold seed of a visible unknown source, subscribe, a lifecycle or visible activity change of this chat's own workers, or a roster window the user loads; unrelated wakes skip it by version and hidden chats never read
-17 src/main/runtime/orchestration/dock/worker-dock-read.ts # the dock reads described for worker-dock-read-snapshot.ts, through that one helper
+16 src/main/runtime/orchestration/dock/worker-dock-read.ts # the dock reads described for worker-dock-read-snapshot.ts, through that one helper
 5 src/main/runtime/orchestration/dock/worker-dock-stream.ts
 9 src/main/runtime/orchestration/federation/client-asks/client-ask-queue.ts
 3 src/main/runtime/orchestration/federation/client-asks/client-ask-replies.ts
