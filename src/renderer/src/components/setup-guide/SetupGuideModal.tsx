@@ -42,11 +42,7 @@ export default function SetupGuideModal({
     return null
   }
   return (
-    <SetupGuideModalContent
-      open={open}
-      lingering={lingering}
-      onCloseAutoFocus={onCloseAutoFocus}
-    />
+    <SetupGuideModalContent open={open} lingering={lingering} onCloseAutoFocus={onCloseAutoFocus} />
   )
 }
 
