@@ -31452,6 +31452,7 @@
         "commentFailed": "Não foi possível criar o comentário",
         "projectCreateFailed": "Falha ao criar o projeto do Linear",
         "noApiKey": "Nenhuma chave de API armazenada.",
+        "changedWhileTested": "Esta conexão do Linear mudou durante o teste.",
         "workspaceAuthExpired": "A autenticação do Linear expirou para este espaço de trabalho.",
         "projectNameRequired": "O nome do projeto é obrigatório",
         "projectIdRequired": "O ID do projeto é obrigatório",
