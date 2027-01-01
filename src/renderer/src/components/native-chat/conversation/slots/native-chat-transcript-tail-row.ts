@@ -17,7 +17,8 @@ import {
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import {
   nativeChatHeldReply,
-  nativeChatHeldReplyCandidate
+  nativeChatHeldReplyCandidate,
+  nativeChatReplyMayGrow
 } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -62,7 +63,6 @@ function transcriptTailRow(
   input: {
     heldReply: number
     rows: readonly NativeChatMessage[]
-    /** useNativeChatLiveTurnAnswered */
     liveTurnAnswered: boolean
     liveTurnKey: string | undefined
     deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined
@@ -115,20 +115,6 @@ function transcriptTailRow(
   }
 }
 
-/** Read from the saved rows, whose turn keys hold while a reply streams, so a streamed frame reads no rows. */
-function useNativeChatLiveTurnAnswered(
-  savedRows: readonly Pick<NativeChatMessage, 'role'>[],
-  turnKeys: readonly (string | undefined)[],
-  liveTurnKey: string | undefined,
-  heldReply: number
-): boolean {
-  const { first, last } = useMemo(
-    () => nativeChatLiveTurnOutput(savedRows, liveTurnKey, turnKeys),
-    [savedRows, turnKeys, liveTurnKey]
-  )
-  return first !== -1 && (first !== heldReply || last !== heldReply)
-}
-
 /** The tail line for the shown rows, and the turns' bars beside it: until the live turn's first output
  *  that turn has a bar even before its clock starts, whose place the line can take. The live turn's
  *  output is found once per saved-rows change. */
@@ -166,17 +152,20 @@ export function useNativeChatTranscriptTail(
     },
     candidate
   )
-  const liveTurnAnswered = useNativeChatLiveTurnAnswered(
-    savedRows,
-    turnKeys,
-    input.liveTurnKey,
-    heldReply
+  // Read from the saved rows, whose turn keys hold while a reply streams, so a streamed frame reads no rows.
+  const output = useMemo(
+    () => nativeChatLiveTurnOutput(savedRows, input.liveTurnKey, turnKeys),
+    [savedRows, turnKeys, input.liveTurnKey]
   )
+  const holdsOnlyOutput = output.first === heldReply && output.last === heldReply
+  // A finished reply answers its turn even when it draws nothing.
+  const growingReply = heldReply !== -1 && nativeChatReplyMayGrow(rows[heldReply]!) ? heldReply : -1
+  const liveTurnAnswered = output.first !== -1 && !(holdsOnlyOutput && growingReply !== -1)
   const tail = transcriptTailRow(isWorking, awaitingInput, {
     ...input,
     rows,
     liveTurnAnswered,
-    heldReply
+    heldReply: growingReply
   })
   const { turnStatuses, liveTurnKey, inSubagent } = input
   const unanswered = tail.tailRow === 'activity' && !inSubagent && !liveTurnAnswered
@@ -190,7 +179,13 @@ export function useNativeChatTranscriptTail(
     () => (lacksBar ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
     [lacksBar, turnStatuses]
   )
-  return { ...tail, waitingFor, turnBars, heldReply }
+  // Under earlier output, a finished silent reply still leaves that output's line standing.
+  return {
+    ...tail,
+    waitingFor,
+    turnBars,
+    heldReply: holdsOnlyOutput ? growingReply : heldReply
+  }
 }
 
 /** A pause shorter than this between two calls is not drawn: the finished call still reads as running. */

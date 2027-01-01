@@ -152,6 +152,39 @@ it.each(CHATS.flatMap((chat) => [300, 3_000, 30_000].map((count) => ({ ...chat, 
   }
 )
 
+// A finished reply that draws nothing once left its working turn on "Waiting for Claude…" for good.
+it.each([
+  { text: '', state: 'completed', held: false },
+  { text: ' \n', state: 'completed', held: false },
+  { text: 'NO_REPLY', state: 'completed', held: false },
+  { text: '```ts\n', state: 'running', held: true },
+  { text: 'NO_RE', state: 'running', held: true },
+  // A silent reply under a command leaves the command's line standing until the turn ends.
+  { text: 'NO_REPLY', state: 'completed', held: true, under: true }
+] as const)('holds a first reply only while it grows: %j', ({ text, state, held, ...turn }) => {
+  const under = 'under' in turn
+  const rows = [
+    row('ask', 'user', 'Words.'),
+    ...(under ? [row('earlier', 'assistant', 'Words.')] : []),
+    row('reply', 'assistant', text, state)
+  ]
+  const { result } = renderHook(() =>
+    useNativeChatTranscriptTail(true, null, {
+      shown: { messages: rows, turnKeys: rows.map(() => 'ask'), structureMessages: rows },
+      unresolvedRowIds: undefined,
+      liveTurnKey: 'ask',
+      deliveryNotices: undefined,
+      inSubagent: false,
+      agent: 'claude',
+      turnStatuses: { active: null, completedByTurn: {} }
+    })
+  )
+  expect(result.current).toMatchObject({
+    heldReply: held ? rows.length - 1 : -1,
+    waitingFor: held && !under ? 'Claude' : null
+  })
+})
+
 it.each([10, 100])('reads no thought of %i settled groups when something else opens', (count) => {
   const listeners = new Set<() => void>()
   let thoughtReads = 0

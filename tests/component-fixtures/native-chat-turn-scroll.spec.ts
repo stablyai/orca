@@ -13,7 +13,18 @@ type Step =
   /** `open`: the reader opens the live Thinking line, whose words must then stay on screen. */
   | { play: 'think'; open?: true }
   | { play: 'quick'; calls?: number }
-  | { play: 'tool' | 'agent' | 'image' | 'open-run' | 'scroll-away' | 'queue' | 'end' }
+  | {
+      play:
+        | 'tool'
+        | 'agent'
+        | 'roster'
+        | 'task'
+        | 'image'
+        | 'open-run'
+        | 'scroll-away'
+        | 'queue'
+        | 'end'
+    }
 
 const PARAGRAPH =
   'The importer reads each row once, checks its columns and writes the result to the new table. '
@@ -61,6 +72,8 @@ const TURNS: Record<string, Step[]> = {
   'an opened group through pauses': [tool, { play: 'open-run' }, think, tool, think, say('OK.')],
   'ten quick calls': [say(), { play: 'quick', calls: 10 }, say('OK.')],
   'an opened thought, then the first call': [{ play: 'think', open: true }, tool, tool],
+  'thoughts under a subagent row after a command': [tool, { play: 'roster' }, think, think],
+  'thoughts under a background task after a command': [tool, { play: 'task' }, think, think],
   'subagent calls': [{ play: 'agent' }, { play: 'agent' }, tool],
   'a silent first reply': [say('NO_REPLY', 3)],
   'a silent reply after a call': [tool, say('NO_REPLY', 3)],
@@ -288,6 +301,12 @@ async function playTurn(steps: Step[]): Promise<{
       await call(id, 300, 'spawn_agent')
       // Past the second in which a pause is too short to show.
       await wait(400)
+    } else if (played.play === 'roster') {
+      const agents = [{ id: 'helper', label: 'helper', state: 'completed' as const }]
+      put(id, 'assistant', [{ type: 'subagent-group', groupId: id, agents }])
+    } else if (played.play === 'task') {
+      const task = { taskId: id, kind: 'command', label: 'dev server', state: 'working' } as const
+      put(id, 'assistant', [{ type: 'background-task', ...task }])
     } else if (played.play === 'tool') {
       await call(id, 300)
     } else if (played.play === 'quick') {

@@ -9,7 +9,7 @@ import {
   type NativeChatToolCallBlock
 } from '../native-chat-types'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
-import { isNativeChatAskCall } from '../input/questions/native-chat-ask-row'
+import { nativeChatWorkRunMember } from '../transcript/folding/native-chat-work-run'
 import { isNativeChatThought } from '../transcript/row-content/native-chat-narration'
 import {
   deriveNativeChatRowContent,
@@ -130,7 +130,8 @@ export function nativeChatLiveTail(
   const thoughts: number[] = []
   let opener: number | undefined
   let parted = false
-  let receiptBelow = false
+  /** A row that no run takes sits at or below the one being read. */
+  let runEnded = false
   const openerStep = (): typeof lastStep => {
     const first = rows[opener ?? -1]
     return first && { id: first.id, startedAt: first.timestamp ?? undefined }
@@ -142,7 +143,7 @@ export function nativeChatLiveTail(
     if (index === heldReply) {
       continue
     }
-    receiptBelow ||= receipts?.has(row.id) === true
+    runEnded ||= receipts?.has(row.id) === true
     if (isAgentSessionWakeupBoundary(row)) {
       lastStep ??= { id: row.id }
       break
@@ -180,6 +181,8 @@ export function nativeChatLiveTail(
     const { runningCall, hasText, hasImages } = content
     const hasTools = content.tools.length > 0
     const textLast = endsOnText(row, content)
+    runEnded ||=
+      nativeChatRowRendersContent(row.blocks) && nativeChatWorkRunMember(row, false, false) === null
     if (newest && textLast && holdsLiveEnd(row)) {
       return { kind: 'reply' }
     }
@@ -199,8 +202,7 @@ export function nativeChatLiveTail(
         id: lastToolStepId(row, content),
         afterTool: true,
         call,
-        // A question has a row of its own.
-        inRun: !parted && !receiptBelow && call !== undefined && !isNativeChatAskCall(call)
+        inRun: !parted && !runEnded && call !== undefined
       }
     }
     const toPairLater = blocksToPairLater(row, content)
