@@ -192,6 +192,8 @@ export type GitHubProjectTable = {
   rows: GitHubProjectRow[]
   /** Echoes ProjectV2.items.totalCount for the view filter. */
   totalCount: number
+  /** `rows` holds only the first items in project order; `totalCount` still counts them all. */
+  truncated?: true
   /** True after parent-field fallback; permits a sub-issues-unavailable hint without a hard error. */
   parentFieldDropped: boolean
 }

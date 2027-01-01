@@ -21,6 +21,8 @@ export type GetProjectViewTableArgs = {
   viewName?: string
   /** Fetch-only GitHub search override; never mutates the saved view filter. Undefined uses the saved filter, while empty clears it and has a distinct cache key. */
   queryOverride?: string
+  /** Set by callers that tell the user when `truncated` comes back; without it an oversized view is a `too_large` error. */
+  allowTruncated?: boolean
 }
 
 export type ProjectWorkItemDetailsBySlugArgs = WakeWslDistroArg & {

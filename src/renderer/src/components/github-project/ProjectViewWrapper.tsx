@@ -11,6 +11,7 @@ import { ProjectMissingRepoDialog } from './row-actions/ProjectMissingRepoDialog
 import { ProjectViewToolbar } from './view/ProjectViewToolbar'
 import {
   ProjectTableSkeleton,
+  ProjectTruncatedNotice,
   ProjectViewErrorState,
   ProjectViewTabStrip
 } from './view/ProjectViewStates'
@@ -183,20 +184,22 @@ function ProjectViewBody({
       sourceTarget={tableState.sourceTarget}
     />
   )
-  if (visibleTable.selectedView.layout === 'ROADMAP_LAYOUT') {
-    return (
-      <ProjectRoadmap table={visibleTable} onOpenDialog={rowActions.openDialog} fallback={list} />
-    )
-  }
-  if (visibleTable.selectedView.layout === 'BOARD_LAYOUT') {
-    return (
-      <ProjectBoard
-        table={visibleTable}
-        onOpenDialog={rowActions.openDialog}
-        onEditField={onEditField}
-        fallback={list}
-      />
-    )
-  }
-  return list
+  const { layout } = visibleTable.selectedView
+  return (
+    <>
+      {table ? <ProjectTruncatedNotice table={table} /> : null}
+      {layout === 'ROADMAP_LAYOUT' ? (
+        <ProjectRoadmap table={visibleTable} onOpenDialog={rowActions.openDialog} fallback={list} />
+      ) : layout === 'BOARD_LAYOUT' ? (
+        <ProjectBoard
+          table={visibleTable}
+          onOpenDialog={rowActions.openDialog}
+          onEditField={onEditField}
+          fallback={list}
+        />
+      ) : (
+        list
+      )}
+    </>
+  )
 }

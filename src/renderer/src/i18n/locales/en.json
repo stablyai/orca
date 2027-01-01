@@ -29770,6 +29770,9 @@
     },
     "columns": {
       "type": "Type"
+    },
+    "truncated": {
+      "notice": "Loaded the first {{loaded}} of {{total}} items. Counts and sorting cover only these. Narrow the filter to see the rest."
     }
   },
   "projectField": {

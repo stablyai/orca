@@ -27,9 +27,16 @@ export async function fetchAllItems(args: {
   ownerType: GitHubProjectOwnerType
   projectNumber: number
   query: string
+  allowTruncated?: boolean
   host?: string
 }): Promise<
-  | { ok: true; rows: GitHubProjectRow[]; totalCount: number; parentFieldDropped: boolean }
+  | {
+      ok: true
+      rows: GitHubProjectRow[]
+      totalCount: number
+      truncated: boolean
+      parentFieldDropped: boolean
+    }
   | { ok: false; error: GitHubProjectViewError; totalCount?: number }
 > {
   const scopeKey = ownerScopeKey(args.owner, args.ownerType, args.host)
@@ -97,7 +104,7 @@ export async function fetchAllItems(args: {
   if (first.page.totalCount === undefined || first.page.totalCount === null) {
     return { ok: false, error: driftError('items.totalCount missing') }
   }
-  const totalCount = first.page.totalCount
+  let totalCount = first.page.totalCount
   if (first.page.pageInfo?.hasNextPage === undefined) {
     return { ok: false, error: driftError('items.pageInfo.hasNextPage missing'), totalCount }
   }
@@ -105,7 +112,7 @@ export async function fetchAllItems(args: {
     return { ok: false, error: driftError('items.nodes missing'), totalCount }
   }
 
-  if (totalCount > MAX_ITEMS) {
+  if (totalCount > MAX_ITEMS && !args.allowTruncated) {
     return {
       ok: false,
       error: { type: 'too_large', message: `View has ${totalCount} items.` },
@@ -136,7 +143,8 @@ export async function fetchAllItems(args: {
 
   let hasNext = first.page.pageInfo.hasNextPage === true
   let cursor: string | null | undefined = first.page.pageInfo.endCursor
-  while (hasNext) {
+  let requestedItems = ITEM_PAGE_SIZE
+  while (hasNext && !(args.allowTruncated && requestedItems >= MAX_ITEMS)) {
     if (typeof cursor !== 'string') {
       return {
         ok: false,
@@ -164,8 +172,10 @@ export async function fetchAllItems(args: {
     }
     hasNext = next.page.pageInfo.hasNextPage === true
     cursor = next.page.pageInfo.endCursor
+    totalCount = next.page.totalCount ?? totalCount
+    requestedItems += ITEM_PAGE_SIZE
   }
-  return { ok: true, rows, totalCount, parentFieldDropped }
+  return { ok: true, rows, totalCount, truncated: hasNext, parentFieldDropped }
 }
 
 export async function fetchItemsCountOnly(args: {

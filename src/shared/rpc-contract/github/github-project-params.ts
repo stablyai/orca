@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SlugRepo } from './github-repo-target-params'
 import {
   ClientWriteId,
+  OptionalBoolean,
   OptionalPlainString,
   OptionalString,
   requiredString
@@ -27,7 +28,8 @@ export const ProjectViewTable = lazyZodSchema(() =>
     viewId: OptionalString,
     viewNumber: z.number().int().positive().optional(),
     viewName: OptionalString,
-    queryOverride: OptionalString
+    queryOverride: OptionalString,
+    allowTruncated: OptionalBoolean
   })
 )
 

@@ -3,11 +3,13 @@ import { ExternalLink, KanbanSquare, Map as MapIcon, Table as TableIcon } from '
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { GhAuthErrorHelp } from '../auth-errors/GhAuthErrorHelp'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import {
   isRenderableProjectViewLayout,
+  type GitHubProjectTable,
   type GitHubProjectViewSummary
 } from '../../../../../shared/github/projects/project-types'
 
@@ -226,6 +228,35 @@ export function ProjectTableSkeleton(): React.JSX.Element {
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** Pass the table as loaded: the repository scope shrinks the visible one's counts. */
+export function ProjectTruncatedNotice({
+  table
+}: {
+  table: GitHubProjectTable
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  if (!table.truncated) {
+    return null
+  }
+  const numberFormat = uiNumberFormat({}, intlLocale)
+  return (
+    <div
+      role="status"
+      className="flex-none border-b border-border/50 bg-muted/30 px-3 py-2 text-xs text-foreground"
+    >
+      {t(
+        'projectViews.truncated.notice',
+        'Loaded the first {{loaded}} of {{total}} items. Counts and sorting cover only these. Narrow the filter to see the rest.',
+        {
+          loaded: numberFormat.format(table.rows.length),
+          total: numberFormat.format(table.totalCount)
+        }
+      )}
     </div>
   )
 }
