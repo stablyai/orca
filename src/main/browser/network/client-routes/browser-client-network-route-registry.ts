@@ -4,7 +4,7 @@ import type { BrowserClientPageNetworkRoute } from './browser-client-page-networ
 import {
   sameBrowserRouteProxyEndpoint,
   assertBrowserRouteProxyEndpoint,
-  type BrowserRouteProxyEndpoint,
+  type BrowserRouteProxy,
   type BrowserRouteViewer
 } from '../../routing/sessions/browser-route-session-policy'
 import {
@@ -33,10 +33,7 @@ type BrowserClientNetworkRouteRegistryOptions = {
   authorityStorageKey: string
   /** Whose computer the authority is: decides what its pages send through it. */
   viewer: BrowserRouteViewer
-  retargetProxy?(
-    previous: BrowserRouteProxyEndpoint,
-    next: BrowserRouteProxyEndpoint
-  ): Promise<void>
+  applyProxy?(proxy: BrowserRouteProxy): Promise<void>
   reconnectGraceMs?: number
   reconnectRetryDelayMs?: number
   createRoute(
@@ -49,8 +46,8 @@ type RetainedRoute = {
   key: string
   route: BrowserClientNetworkRoute
   references: number
-  address?: BrowserRouteProxyEndpoint
-  retargeting?: Promise<void>
+  proxy?: BrowserRouteProxy
+  retargeting?: Promise<void> | 'retry'
   /** Set while teardown runs; cleared only when the teardown outcome is unknown. */
   closing?: Promise<void>
 }
@@ -114,9 +111,7 @@ export class BrowserClientNetworkRouteRegistry {
         ),
         legacyExecutionHostIdentity:
           legacyBrowserNetworkExecutionHostStorageIdentity(executionHost),
-        get proxyEndpoint() {
-          return retained.address!
-        },
+        proxy: retained.proxy!,
         viewer: this.options.viewer,
         release: async () => {
           if (released) {
@@ -239,24 +234,40 @@ export class BrowserClientNetworkRouteRegistry {
     address: BrowserClientNetworkRouteAddress
   ): Promise<void> | undefined {
     assertBrowserClientNetworkRouteAddress(address)
-    const previous = entry.address
-    if (!previous) {
+    if (!entry.proxy) {
       if (address.certificate !== undefined) {
         assertBrowserRouteProxyEndpoint(address)
       }
-      entry.address = address
+      entry.proxy = { current: address }
       return
     }
-    if (sameBrowserRouteProxyEndpoint(previous, address)) {
+    const { proxy } = entry
+    const changed = !sameBrowserRouteProxyEndpoint(proxy.current, address)
+    if (!changed && entry.retargeting !== 'retry') {
       return entry.retargeting
     }
-    if (!previous.certificate || !address.certificate || !this.options.retargetProxy) {
+    if (!proxy.current.certificate || !address.certificate || !this.options.applyProxy) {
       throw new Error('browser_client_network_route_address_changed')
     }
     assertBrowserRouteProxyEndpoint(address)
-    entry.address = address
-    entry.retargeting = this.options.retargetProxy(previous, address)
-    return entry.retargeting
+    if (changed) {
+      proxy.current = address
+    }
+    const update = this.options.applyProxy(proxy).then(
+      () => {
+        if (entry.retargeting === update) {
+          entry.retargeting = undefined
+        }
+      },
+      (error: unknown) => {
+        if (entry.retargeting === update) {
+          entry.retargeting = 'retry'
+        }
+        throw error
+      }
+    )
+    entry.retargeting = update
+    return update
   }
 
   private assertAdmission(signal: AbortSignal): void {
