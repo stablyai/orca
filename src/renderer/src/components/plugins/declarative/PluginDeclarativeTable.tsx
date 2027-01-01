@@ -126,18 +126,17 @@ export function PluginDeclarativeTable({
   const lastShown = items.at(-1)?.index ?? -1
   const loadMore = props.onLoadMore?.$callback
   const nearEnd = lastShown >= rows.length - LOAD_MORE_THRESHOLD
-  const listSignature = JSON.stringify([
-    props.sort?.column,
-    props.sort?.direction,
-    rows.length,
-    rows[0]?.key
-  ])
-  // Pull-based paging: ask once per list, when the end comes near; a changed list may ask again.
+  const listSignature = `${rows.length}:${rows[0]?.key ?? ''}`
+  // Pull-based paging: ask once per list of `rows`, when the end comes near; a changed list may ask again.
   useEffect(() => {
+    // A plugin may swap in placeholder rows while loading; that is not a new list.
+    if (props.loading) {
+      return
+    }
     if (requestedFor.current !== listSignature) {
       requestedFor.current = null
     }
-    if (loadMore && props.hasMore && !props.loading && nearEnd && requestedFor.current === null) {
+    if (loadMore && props.hasMore && nearEnd && requestedFor.current === null) {
       requestedFor.current = listSignature
       emit(loadMore, [])
     }
