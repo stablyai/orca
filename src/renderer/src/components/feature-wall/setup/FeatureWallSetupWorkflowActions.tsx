@@ -4,12 +4,25 @@ import { useCallback, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
+import { useAppStore } from '@/store'
 import { Textarea } from '@/components/ui/textarea'
 import { getDetectedSetupScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
+import { getRepoRowIdentity, isSameRepoTarget } from '@/store/repos/repo-host-identity'
+import { currentStartPage, shownStartPage, targetHostId } from '@/store/slices/ui/start-page-state'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
@@ -31,14 +44,20 @@ export function promptForSetupGuideProject(openModal: (modal: 'add-repo') => voi
   toast.message(setupGuideProjectPrompt())
 }
 
-export function getSetupGuideGitRepo(
-  repos: readonly Repo[],
-  activeRepoId: string | null
-): Repo | null {
-  const activeRepo = activeRepoId
-    ? repos.find((entry) => entry.id === activeRepoId && isGitRepoKind(entry))
-    : undefined
-  return activeRepo ?? repos.find((entry) => isGitRepoKind(entry)) ?? null
+/** The project chosen on the start page behind the guide, else the active one, else the first. */
+function readSetupGuideGitRepo(gitRepos: readonly Repo[]): Repo | null {
+  const { activeRepoId, startPages } = useAppStore.getState()
+  const page = shownStartPage(startPages)
+  const draft = page && currentStartPage(page).draft
+  const hostId = (draft && targetHostId(draft.resume)) ?? LOCAL_EXECUTION_HOST_ID
+  const chosen = gitRepos.filter((entry) => entry.id === draft?.repoId)
+  return (
+    chosen.find((entry) => getRepoExecutionHostId(entry) === hostId) ??
+    chosen[0] ??
+    gitRepos.find((entry) => entry.id === activeRepoId) ??
+    gitRepos[0] ??
+    null
+  )
 }
 
 export function AddReposAction(): React.JSX.Element {
@@ -55,9 +74,6 @@ export function AddReposAction(): React.JSX.Element {
 export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | null {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
-  const activeRepoId = useAppStoreKey('activeRepoId')
-  const repos = useAppStoreKey('repos')
-  const repo = getSetupGuideGitRepo(repos, activeRepoId)
   if (props.done) {
     return null
   }
@@ -68,6 +84,7 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
       size="sm"
       className="w-fit gap-2"
       onClick={() => {
+        const repo = readSetupGuideGitRepo(useAppStore.getState().repos.filter(isGitRepoKind))
         if (!repo) {
           promptForSetupGuideProject(openModal)
           return
@@ -92,13 +109,16 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
 export function SetupScriptAction(): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
-  const activeRepoId = useAppStoreKey('activeRepoId')
   const closeModal = appStoreActions.closeModal
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
   const updateRepo = appStoreActions.updateRepo
-  const repo = getSetupGuideGitRepo(repos, activeRepoId)
+  const gitRepos = useMemo(() => repos.filter(isGitRepoKind), [repos])
+  // Projects can still be loading when the guide opens.
+  const defaultRepo = useMemo(() => readSetupGuideGitRepo(gitRepos), [gitRepos])
+  const [chosenRow, setChosenRow] = useState<string | null>(null)
+  const repo = gitRepos.find((entry) => getRepoRowIdentity(entry) === chosenRow) ?? defaultRepo
   const canConfigure = repo !== null
   const [setupScript, setSetupScript] = useState('')
 
@@ -113,8 +133,14 @@ export function SetupScriptAction(): React.JSX.Element {
       !isSameRepoTarget(seededFromRepo, repo) ||
       seededFromRepo.hookSettings?.scripts?.setup !== repo.hookSettings?.scripts?.setup)
   ) {
+    const saved = repo?.hookSettings?.scripts?.setup?.trim() ?? ''
+    const typed =
+      setupScript.trim() !== (seededFromRepo?.hookSettings?.scripts?.setup?.trim() ?? '')
     setSeededFromRepo(repo)
-    setSetupScript(repo?.hookSettings?.scripts?.setup?.trim() ?? '')
+    // Text typed before picking the right project moves along, unless that project has a script.
+    if (saved || !typed) {
+      setSetupScript(saved)
+    }
   }
 
   const openLocalCommandSettings = useCallback(() => {
@@ -125,6 +151,7 @@ export function SetupScriptAction(): React.JSX.Element {
     openSettingsTarget({
       pane: 'repo',
       repoId: repo.id,
+      hostId: getRepoExecutionHostId(repo),
       sectionId: getRepositoryLocalCommandsSectionId(repo.id)
     })
     closeModal()
@@ -176,6 +203,46 @@ export function SetupScriptAction(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
+      {gitRepos.length > 1 ? (
+        <Select
+          disabled={saving}
+          value={getRepoRowIdentity(repo)}
+          onValueChange={(row) => {
+            clear()
+            setChosenRow(row)
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            className="min-w-48"
+            aria-label={t(
+              'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2496523a6f',
+              'Choose project'
+            )}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {gitRepos.map((entry) => (
+              <SelectItem key={getRepoRowIdentity(entry)} value={getRepoRowIdentity(entry)}>
+                <RepoBadgeLabel
+                  name={entry.displayName}
+                  color={entry.badgeColor}
+                  repo={entry}
+                  className="max-w-full"
+                />
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <RepoBadgeLabel
+          name={repo.displayName}
+          color={repo.badgeColor}
+          repo={repo}
+          className="text-sm"
+        />
+      )}
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <Textarea
           {...scriptField.props}
