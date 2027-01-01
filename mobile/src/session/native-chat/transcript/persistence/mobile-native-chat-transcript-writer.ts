@@ -12,6 +12,7 @@ import {
 } from '#shared/agent-session/view/structured-agent-session-item-retention'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
+  chatIdentityHostId,
   chatTranscriptStoreKey,
   peekStoredChatTranscript,
   rememberStoredChatTranscript,
@@ -102,7 +103,7 @@ export function flushChatTranscript(identity: string, when: FlushWhen = 'settle'
   const now = when === 'hide'
   const next = pending.get(identity) ?? (now ? encoding.get(identity) : undefined)
   pending.delete(identity)
-  const store = readPageDeviceStore()
+  const store = readPageDeviceStore(chatIdentityHostId(identity))
   if (!next || !store?.available()) {
     return
   }

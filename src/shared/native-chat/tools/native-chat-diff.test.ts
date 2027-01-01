@@ -14,6 +14,14 @@ describe('diffFromToolCall', () => {
     })
   })
 
+  it("shows Copilot's apply_patch sent as a bare patch string", () => {
+    // Why: Copilot's pending and denied apply_patch calls carry the patch itself as the input.
+    const patch =
+      '*** Begin Patch\n*** Update File: .gitignore\n@@\n node_modules/\n+dist/\n*** End Patch'
+    expect(diffFromToolCall('apply_patch', patch)).toContainEqual({ kind: 'add', text: 'dist/' })
+    expect(diffFromToolCall('apply_patch', 'please add dist/ to .gitignore')).toBeNull()
+  })
+
   it('keeps whole-file signs literal between patch sections', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [

@@ -21,7 +21,7 @@ const US_HARDWARE_LAYOUT = 'U.S.'
 type IosKeyboardLayouts = Record<string, unknown>
 
 /** Mac layout IDs drop the spaces and dots of the shared layout name ("U.S." is "US"). */
-export function iosHardwareLayoutForMacLayout(
+function iosHardwareLayoutForMacLayout(
   macLayoutId: string,
   iosLayouts: IosKeyboardLayouts
 ): string | null {
@@ -43,13 +43,13 @@ export function iosHardwareLayoutForMacLayout(
 }
 
 /** Parses `defaults read -g AppleKeyboards`; entries hold `@`, `;` and `=`, so defaults always quotes them. */
-export function parseAppleKeyboardsDefaults(stdout: string): string[] {
+function parseAppleKeyboardsDefaults(stdout: string): string[] {
   return [...stdout.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) =>
     match[1].replace(/\\(.)/g, '$1')
   )
 }
 
-export function withHardwareLayout(entries: string[] | null, hardwareLayout: string): string[] {
+function withHardwareLayout(entries: string[] | null, hardwareLayout: string): string[] {
   if (!entries?.length) {
     return [`${DEFAULT_KEYBOARD};hw=${hardwareLayout}`]
   }
@@ -58,7 +58,7 @@ export function withHardwareLayout(entries: string[] | null, hardwareLayout: str
 }
 
 /** Whether US key usages type the characters they name; anything else could be a different layout. */
-export function isUSHardwareKeyboard(entries: string[] | null): boolean {
+function isUSHardwareKeyboard(entries: string[] | null): boolean {
   return (entries ?? []).every((entry) => {
     const hardwareLayout = /[@;]hw=([^;]*)/.exec(entry)?.[1]
     if (hardwareLayout === undefined || hardwareLayout === US_HARDWARE_LAYOUT) {
@@ -76,7 +76,7 @@ function withoutHardwareLayout(entry: string): string {
  * Puts back the hardware layout each keyboard had before Orca, keeping keyboards the user added
  * since (those return to Automatic). Null means AppleKeyboards should be unset again.
  */
-export function withOriginalHardwareLayouts(
+function withOriginalHardwareLayouts(
   current: string[] | null,
   original: string[] | null
 ): string[] | null {

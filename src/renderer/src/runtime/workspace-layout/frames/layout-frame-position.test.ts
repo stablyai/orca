@@ -5,6 +5,8 @@ import {
   beginLayoutFramePositions,
   LOCAL_LAYOUT_STREAM,
   noteLayoutFramePosition,
+  endLayoutFramePositions,
+  noteLayoutFrameEpoch,
   redrawLayoutFrames,
   REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS
 } from './layout-frame-position'
@@ -120,6 +122,20 @@ describe('layout-frame-position progress-based stall recovery', () => {
     expect(settled).toEqual([])
     vi.advanceTimersByTime(1_000)
     expect(settled).toEqual(['after-6'])
+  })
+
+  it("holds a restarted main's reply until that main's first frame is drawn", () => {
+    beginLayoutFramePositions()
+    noteLayoutFrameEpoch('old')
+    noteLayoutFramePosition(9)
+    endLayoutFramePositions()
+    beginLayoutFramePositions()
+    const shown = vi.fn()
+    afterLayoutFrame(1, shown)
+    noteLayoutFrameEpoch('new')
+    expect(shown).not.toHaveBeenCalled()
+    noteLayoutFramePosition(1)
+    expect(shown).toHaveBeenCalledOnce()
   })
 
   it('redraws from what main holds, however often, and again when asked before the snapshot', async () => {

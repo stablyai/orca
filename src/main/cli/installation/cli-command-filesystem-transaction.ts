@@ -6,7 +6,7 @@ import { isPermissionError } from '../../filesystem/permission-errors'
 import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
 import { isFileMissing } from '#shared/errors/errno-code'
 
-export type EntryIdentity = {
+type EntryIdentity = {
   dev: bigint
   ino: bigint
   mode: bigint
@@ -14,7 +14,7 @@ export type EntryIdentity = {
   ctimeNs: bigint
 }
 
-export type EntrySnapshot = { identity: EntryIdentity; isSymbolicLink: boolean }
+type EntrySnapshot = { identity: EntryIdentity; isSymbolicLink: boolean }
 export type CommandQuarantine = {
   directoryPath: string
   heldPath: string
@@ -99,7 +99,7 @@ export function hasSameSnapshot(left: EntrySnapshot | null, right: EntrySnapshot
   )
 }
 
-export async function hashCommandFile(path: string): Promise<string> {
+async function hashCommandFile(path: string): Promise<string> {
   return createHash('sha256')
     .update(await readFile(path))
     .digest('hex')

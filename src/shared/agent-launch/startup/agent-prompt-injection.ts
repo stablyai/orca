@@ -9,7 +9,7 @@ import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestratio
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
-const AGENT_PROMPT_BRACKETED_PASTE_START = '\x1b[200~'
+export const AGENT_PROMPT_BRACKETED_PASTE_START = '\x1b[200~'
 export const AGENT_PROMPT_BRACKETED_PASTE_END = '\x1b[201~'
 export const AGENT_PROMPT_SUBMIT = '\r'
 /** Claude may leave a draft unsent when paste-end and Enter share a write; send Enter separately after this delay. */

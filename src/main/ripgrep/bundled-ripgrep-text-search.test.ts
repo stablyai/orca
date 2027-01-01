@@ -236,6 +236,8 @@ it('keeps git-ignored files out of scoped extension lists with trailing exclusio
   const extensions = 'src/types/**/*.ts, src/types/**/*.tsx'
   expect(await files(`${extensions}, !*.test.ts`)).toEqual(['src/types/source.tsx'])
   expect(await files(`${extensions}, !src`)).toEqual([])
+  // Why: `*.ts*` (ts and tsx together) fell back to a plain --glob and re-included generated.ts.
+  expect(await files('*.ts*, !*.test.ts')).toEqual(['src/types/source.tsx'])
 })
 
 it('applies a typed (NFC) include or exclude to a folder name stored decomposed (NFD)', async () => {

@@ -7,7 +7,7 @@ import {
 import { MAX_SSH_IDENTITY_FILE_BYTES } from './ssh-security-key-identity'
 
 /** `problem` is null when the file is simply absent, which is normal for default key paths. */
-export type SshIdentityFileRead = { contents: Buffer } | { contents: null; problem: string | null }
+type SshIdentityFileRead = { contents: Buffer } | { contents: null; problem: string | null }
 
 const READ_OPTIONS = { regularFileOnly: true }
 

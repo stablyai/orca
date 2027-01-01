@@ -1,3 +1,8 @@
+import { foldSearchText } from '../../locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../quick-open/quick-open-path-search'
 import type { GitHistoryExecutor, GitHistoryItemRef, GitHistoryRefs } from './git-history-types'
 import { gitHistoryRefFromFullName } from './git-history-log-parser'
 
@@ -32,8 +37,9 @@ export async function loadGitHistoryRefs(
     ],
     cwd
   )
-  const search = query?.toLowerCase()
-  const searchFullName = /^(?:refs|heads|remotes|tags)\//.test(search ?? '')
+  const searchText = query ? foldSearchText(query) : undefined
+  const search = searchText ? toComposedSearchQuery(searchText) : undefined
+  const searchFullName = /^(?:refs|heads|remotes|tags)\//.test(searchText ?? '')
   const rows = stdout
     .split('\0\n')
     .filter(Boolean)
@@ -43,7 +49,7 @@ export async function loadGitHistoryRefs(
         return true
       }
       const name = searchFullName ? row[5] : row[5]?.replace(/^refs\/(?:heads|remotes|tags)\//, '')
-      return name?.toLowerCase().includes(search)
+      return name !== undefined && includesComposedSearchText(foldSearchText(name), search)
     })
   const nested = rows.filter((row) => !row[4] && row[3] === 'tag')
   const peeled = new Map<string, string>()

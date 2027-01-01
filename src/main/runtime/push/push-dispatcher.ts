@@ -211,10 +211,12 @@ export class PushDispatcher {
     if (!content) {
       return null
     }
+    // A desktop active on the execution host counts, even while this mirror sits idle.
+    const alert = covered?.desktopAway === false ? { ...event, desktopAway: false } : event
     const targets = livePushTargets(this.registry.listDevices(), Date.now()).flatMap((target) => {
       const { deviceId, registration } = target
       if (
-        !allowsMobilePushDelivery(registration.filter, event) ||
+        !allowsMobilePushDelivery(registration.filter, alert) ||
         (registration.tokenDigest !== undefined && covered?.digests.has(registration.tokenDigest))
       ) {
         return []

@@ -104,7 +104,7 @@ type ServerLayoutApply = {
 export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
   ServerRemoteClientDrawn
 
-/** Null when the intent keeps today's path: off the list, a workspace no server frames draw, or a
+/** Null when the change is not sent to the paired server, e.g. a command it does not take, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
 export function serverLayoutApplyFor(
   environmentId: string,
@@ -123,7 +123,7 @@ export function serverLayoutApplyFor(
   }
   if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
     // An older server holds none of the window's empty groups and would refuse, redrawing the pane
-    // away: they stay the window's, as today.
+    // away: they stay the window's.
     return null
   }
   if (routesSplitCommandThroughDesktopMain(environmentId, worktreeId, command)) {

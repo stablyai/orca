@@ -90,8 +90,8 @@ export async function addMRInlineComment(
     connectionId,
     projectRef,
     async (projectRef) => {
-      const body = input.body.trim()
-      if (!body) {
+      const { body } = input
+      if (!body.trim()) {
         return codeHostFailure('gitlab.commentBodyRequired')
       }
       await acquire()
