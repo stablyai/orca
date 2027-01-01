@@ -90,20 +90,20 @@ describe('cache handlers', () => {
     expect(current().pr['o/r#7'].data?.title).toBe('Window A PR')
   })
 
-  it('keeps a PR entry main recorded itself when a stale window saves', () => {
+  it('keeps a main-recorded PR entry against an equal-timestamp renderer overwrite', () => {
     const seed: GitHubCache = { pr: {}, issue: {} }
     const { store, invoke, current } = setup(seed)
+    invoke('cache:getGitHub', 1)
+
     const recordedAt = 50
     store.setGitHubCache({
       pr: { 'o/r#4': { data: pr(4, 'Main recorded'), fetchedAt: recordedAt } },
       issue: {}
     })
     noteMainRecordedPREntry(store, 'o/r#4', recordedAt)
-
-    invoke('cache:getGitHub', 1)
     invoke('cache:setGitHub', 1, {
       cache: {
-        pr: { 'o/r#4': { data: pr(4, 'Stale renderer copy'), fetchedAt: 40 } },
+        pr: { 'o/r#4': { data: pr(4, 'Renderer copy at same timestamp'), fetchedAt: recordedAt } },
         issue: {}
       }
     })
