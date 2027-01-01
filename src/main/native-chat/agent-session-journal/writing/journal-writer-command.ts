@@ -24,7 +24,6 @@ import type {
   JournalShutdownCutInput,
   JournalCommandSettlementInput,
   JournalCommandOpenInput,
-  JournalHandoverClaimInput,
   JournalHandoverInput,
   JournalSubmissionConsume,
   JournalSubmissionInput,
@@ -56,6 +55,16 @@ export type JournalOpenRecovery = { fence: number } | 'keptWriter'
 
 export type JournalWriterTarget = { sessionId: string; epoch: string; ownerToken: string }
 
+export type JournalHandoverClaimInput = Pick<
+  Required<Extract<ResolveDispatchInput, { state: 'pending' }>>,
+  'clientMessageId' | 'fence' | 'turnScope' | 'carries' | 'handedOverAt'
+> & {
+  /** Names the attempt: a later one can reuse the message id. */
+  acceptedSequence: number | undefined
+  /** The same owner's claim, moved to its new agent process. */
+  renew: boolean
+}
+
 type JournalWriterCoreOperation =
   | ({ kind: 'item' } & JournalItemAppendInput)
   | { kind: 'tombstone'; identity: AgentJournalItemIdentity; fence: number }
@@ -66,7 +75,7 @@ type JournalWriterCoreOperation =
     }
   | { kind: 'dispatch'; input: ResolveDispatchInput; onlyIfUnsettled?: true }
   | { kind: 'stop'; event: Omit<JournalStopEvent, 'at'>; fence: number }
-  | { kind: 'queue-resume'; fence: number; onlyRestarted?: true }
+  | { kind: 'queue-resume'; fence: number; onlyRestarted?: true; resumeInterrupted?: true }
   | { kind: 'queue-reopen'; fence: number; since?: number; cause: JournalQueueReopenCause }
 
 export type JournalWriterOperation =
