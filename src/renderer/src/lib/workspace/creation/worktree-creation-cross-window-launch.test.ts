@@ -192,14 +192,24 @@ afterEach(() => {
 describe('cross-window worktree creation native chat handoff', () => {
   it.each([
     { outcome: 'hands the chat over without Setup', cancelled: false, launches: 1 },
-    { outcome: 'starts no chat once cancelled', cancelled: true, launches: 0 }
+    { outcome: 'starts no chat and keeps the VM once cancelled', cancelled: true, launches: 0 }
   ])('waits for Setup to end, then $outcome', async ({ cancelled, launches }) => {
     const creationId = 'cw-waits-for-setup'
-    const request = makeRequest({ executionHostId: 'local', quickPrompt: 'Read the config' })
+    const request = makeRequest({
+      executionHostId: 'local',
+      quickPrompt: 'Read the config',
+      ephemeralVmRuntimeId: 'vm-1'
+    })
     const payloads: OwnershipWorktreeCreationLaunchPayload[] = []
     const setupEnd = Promise.withResolvers<{ started: boolean }>()
     const runSetupBeforeChat = vi.fn(() => setupEnd.promise)
-    vi.stubGlobal('window', { api: { worktrees: { runSetupBeforeChat } } })
+    const destroyVm = vi.fn(async () => undefined)
+    vi.stubGlobal('window', {
+      api: {
+        worktrees: { runSetupBeforeChat },
+        ephemeralVm: { attachWorkspace: async () => undefined, cleanup: destroyVm }
+      }
+    })
     onTestFinished(() => void vi.unstubAllGlobals())
     seedWorktreeStore(makePending(creationId, request))
     useAppStore.setState({
@@ -221,6 +231,7 @@ describe('cross-window worktree creation native chat handoff', () => {
     await creation
 
     expect(payloads.map(({ setup }) => setup)).toEqual(Array(launches).fill(undefined))
+    expect(destroyVm).not.toHaveBeenCalled()
   })
 
   it('detaches owner-private staged files on failure without touching creator drafts or browser files', async () => {
