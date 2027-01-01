@@ -245,12 +245,8 @@ export class TerminalAgentTurnNews<Prepared> {
         return
       }
       const latest = this.deps.readHookRow(paneKey)
-      if (
-        registeredFailure &&
-        latest?.state === 'working' &&
-        latest.turnStartedAt !== undefined &&
-        latest.turnStartedAt !== switchRow.turnStartedAt
-      ) {
+      const turnStart = latest?.state === 'working' ? latest.turnStartedAt : undefined
+      if (registeredFailure && turnStart !== undefined && turnStart !== switchRow.turnStartedAt) {
         return
       }
       const sameTurn = latest?.state === row.state && latest.stateStartedAt === row.stateStartedAt
