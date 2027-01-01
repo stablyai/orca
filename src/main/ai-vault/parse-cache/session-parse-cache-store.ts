@@ -91,7 +91,7 @@ export type SessionParseCacheColdTier = {
 }
 
 const cache = new Map<string, SessionParseCacheEntry>()
-// Track listing separately so forced reparsing does not make a listed path unlisted.
+// Track listing separately from cached rows so listed rows stay hot until invalidated.
 const listedPaths = new Set<string>()
 const unlistedPaths = new Set<string>()
 const resumePaths = new Set<string>()
@@ -165,6 +165,7 @@ export const sessionParseCacheInvalidationListeners = new Set<(key: string) => v
 export function invalidateSessionParseCacheEntry(path: string): void {
   for (const key of [path, ...[...SHARED_TRANSCRIPT_AGENTS].map((agent) => `${path}#${agent}`)]) {
     sessionParseCacheInvalidationListeners.forEach((listener) => listener(key))
+    listedPaths.delete(key)
     unlistedPaths.delete(key)
     resumePaths.delete(key)
     cache.delete(key)

@@ -13,6 +13,8 @@ import {
   initSessionParseCachePersistence
 } from '../parse-cache/session-parse-cache-persistence'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
+import { clearAntigravitySummaryCrossScanCache } from '../scanners/antigravity/session-scanner-antigravity-summaries-cross-scan-cache'
+import { clearAntigravitySummaryTitleCache } from '../session-titles/session-title-antigravity-summary-titles'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
   sendAiVaultServiceResult,
@@ -77,10 +79,15 @@ const sessionSearch = new SessionScannerServiceSearch(
       return
     }
     if (canTrimIdleMemory()) {
-      idleTrim.schedule(canTrimIdleMemory)
+      idleTrim.schedule(canTrimIdleMemory, trimIdleMemory)
     }
   }
 )
+const trimIdleMemory = (): void => {
+  sessionSearch.trimIdleCaches()
+  clearAntigravitySummaryCrossScanCache()
+  clearAntigravitySummaryTitleCache()
+}
 let initialized = false
 let shuttingDown = false
 let cacheLane = Promise.resolve()
@@ -119,7 +126,7 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<void> {
     if (controllers.size === 0) {
       invalidatedPaths.clear()
       if (canTrimIdleMemory()) {
-        idleTrim.schedule(canTrimIdleMemory)
+        idleTrim.schedule(canTrimIdleMemory, trimIdleMemory)
       }
     }
   }

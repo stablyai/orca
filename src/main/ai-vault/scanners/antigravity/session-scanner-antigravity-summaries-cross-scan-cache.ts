@@ -30,6 +30,10 @@ export function deleteCachedSummaryDb(key: string): void {
   summaryCrossScanCache.delete(key)
 }
 
+export function clearAntigravitySummaryCrossScanCache(): void {
+  summaryCrossScanCache.clear()
+}
+
 export function getReusableCachedSummaryDb(
   key: string,
   probe: SummaryDbProbe

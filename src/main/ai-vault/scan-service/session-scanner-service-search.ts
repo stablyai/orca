@@ -54,6 +54,10 @@ export class SessionScannerServiceSearch {
     return this.applying === 0 && !(this.instance?.isPassing ?? false)
   }
 
+  trimIdleCaches(): void {
+    this.instance?.trimIdleCaches()
+  }
+
   apply(init: AiVaultSessionSearchInit): Promise<void> {
     const epoch = init.epoch ?? ++this.epoch
     this.epoch = epoch

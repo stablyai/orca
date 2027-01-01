@@ -148,6 +148,10 @@ export class SessionSearchIndexer {
     return this.store.generation
   }
 
+  trimIdleCaches(): void {
+    this.antigravityWorkspaceCache.trimParsedIndexes()
+  }
+
   status(): SessionSearchIndexStatus {
     // Use cached counts after close to avoid reading a shut database.
     const settled = (this.closed ? this.lastCounts : this.readCounts()) ?? {

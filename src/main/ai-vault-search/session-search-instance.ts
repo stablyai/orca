@@ -48,6 +48,9 @@ export class SessionSearchInstance {
   get isPassing(): boolean {
     return this.live?.indexer.isPassing ?? false
   }
+  trimIdleCaches(): void {
+    this.live?.indexer.trimIdleCaches()
+  }
   apply(next: AiVaultSearchSettings): Promise<void> {
     this.settings = next
     return this.queue(next, false).catch(() => undefined)

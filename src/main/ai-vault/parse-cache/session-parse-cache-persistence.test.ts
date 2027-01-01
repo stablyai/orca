@@ -10,11 +10,22 @@ import {
 } from './session-parse-cache-persistence'
 import { SESSION_PARSE_CACHE_SCHEMA_VERSION } from './session-parse-cache-database'
 import {
-  createSessionParseStats,
   parseAgentSessionFileCached,
+  parseAgentSessionFileCachedWithKey,
+  createSessionParseStats,
   type SessionParseStats
 } from './session-scanner-parse-cache'
-import { resetSessionParseCacheForTests } from './session-parse-cache-store'
+import {
+  getSessionParseCacheEntry,
+  invalidateSessionParseCacheEntry,
+  MAX_UNLISTED_ENTRIES,
+  noteSessionParseCacheListed,
+  resetSessionParseCacheForTests,
+  setSessionParseCacheColdTier,
+  storeSessionParseCacheEntry,
+  trimSessionParseCacheForIdle,
+  type SessionParseCacheEntry
+} from './session-parse-cache-store'
 import type { FileWithMtime, SessionFileCandidate } from '../session-scanner-types'
 
 const APP_VERSION = '1.2.3-test'
@@ -138,5 +149,155 @@ describe('session parse cache persistence', () => {
     } finally {
       running.close()
     }
+  })
+
+  it('invalidating_listed_parse_cache_entry_removes_it_from_listed_paths', () => {
+    const makeEntry = (mtimeMs: number): SessionParseCacheEntry => ({
+      mtimeMs,
+      sizeBytes: 128,
+      platform: process.platform,
+      session: null,
+      resume: null
+    })
+    const targetPath = '/tmp/orca-listed-invalidated.jsonl'
+    const pinnedPath = '/tmp/orca-listed-pinned.jsonl'
+
+    noteSessionParseCacheListed(targetPath)
+    storeSessionParseCacheEntry(targetPath, makeEntry(1))
+    noteSessionParseCacheListed(pinnedPath)
+    storeSessionParseCacheEntry(pinnedPath, makeEntry(1))
+
+    invalidateSessionParseCacheEntry(targetPath)
+    storeSessionParseCacheEntry(targetPath, makeEntry(1))
+    storeSessionParseCacheEntry(pinnedPath, makeEntry(1))
+
+    for (let i = 0; i < MAX_UNLISTED_ENTRIES; i++) {
+      storeSessionParseCacheEntry(`/tmp/orca-unlisted-${i}.jsonl`, makeEntry(2 + i))
+    }
+
+    expect(getSessionParseCacheEntry(targetPath)).toBeUndefined()
+    expect(getSessionParseCacheEntry(pinnedPath)).toBeDefined()
+
+    setSessionParseCacheColdTier({ read: () => undefined, stored: () => {}, deleted: () => {} })
+    const idleTarget = '/tmp/orca-listed-invalidated-idle.jsonl'
+    const idlePinned = '/tmp/orca-listed-pinned-idle.jsonl'
+    noteSessionParseCacheListed(idleTarget)
+    storeSessionParseCacheEntry(idleTarget, makeEntry(1))
+    noteSessionParseCacheListed(idlePinned)
+    storeSessionParseCacheEntry(idlePinned, makeEntry(1))
+
+    invalidateSessionParseCacheEntry(idleTarget)
+    storeSessionParseCacheEntry(idleTarget, makeEntry(1))
+    storeSessionParseCacheEntry(idlePinned, makeEntry(1))
+    trimSessionParseCacheForIdle()
+
+    expect(getSessionParseCacheEntry(idleTarget)).toBeUndefined()
+    expect(getSessionParseCacheEntry(idlePinned)).toBeDefined()
+  })
+
+  it('unpins shared-agent parse cache key when base transcript path is invalidated', () => {
+    const makeEntry = (mtimeMs: number): SessionParseCacheEntry => ({
+      mtimeMs,
+      sizeBytes: 128,
+      platform: process.platform,
+      session: null,
+      resume: null
+    })
+    setSessionParseCacheColdTier({ read: () => undefined, stored: () => {}, deleted: () => {} })
+    const sharedPath = '/tmp/orca-shared-transcript.jsonl'
+    const sharedKey = `${sharedPath}#pi`
+    const sharedPinnedKey = '/tmp/orca-shared-pinned.jsonl#pi'
+
+    noteSessionParseCacheListed(sharedKey)
+    storeSessionParseCacheEntry(sharedKey, makeEntry(1))
+    noteSessionParseCacheListed(sharedPinnedKey)
+    storeSessionParseCacheEntry(sharedPinnedKey, makeEntry(1))
+
+    invalidateSessionParseCacheEntry(sharedPath)
+    storeSessionParseCacheEntry(sharedKey, makeEntry(1))
+    storeSessionParseCacheEntry(sharedPinnedKey, makeEntry(1))
+
+    for (let i = 0; i < 70; i++) {
+      storeSessionParseCacheEntry(`/tmp/orca-shared-filler-${i}.jsonl`, makeEntry(2 + i))
+    }
+    trimSessionParseCacheForIdle()
+
+    expect(getSessionParseCacheEntry(sharedKey)).toBeUndefined()
+    expect(getSessionParseCacheEntry(sharedPinnedKey)).toBeDefined()
+  })
+
+  it('keeps listed parse cache entry pinned after forced whole read on listed scan', async () => {
+    const root = await makeTempDir()
+    const transcript = await writeTranscript(root)
+    const candidate = await claudeCandidate(transcript)
+    setSessionParseCacheColdTier({ read: () => undefined, stored: () => {}, deleted: () => {} })
+
+    const { key } = await parseAgentSessionFileCachedWithKey(
+      candidate,
+      process.platform,
+      createSessionParseStats(),
+      'whole',
+      undefined,
+      false,
+      true
+    )
+    const makeNewer = (mtimeMs: number): SessionParseCacheEntry => ({
+      mtimeMs,
+      sizeBytes: 128,
+      platform: process.platform,
+      session: null,
+      resume: null
+    })
+    for (let i = 0; i < 70; i++) {
+      storeSessionParseCacheEntry(
+        `/tmp/orca-idle-filler-${i}.jsonl`,
+        makeNewer(candidate.file.mtimeMs + 1 + i)
+      )
+    }
+
+    trimSessionParseCacheForIdle()
+    expect(getSessionParseCacheEntry(key)).toBeDefined()
+  })
+
+  it('keeps listed parse cache entry pinned after forced any read on covered listed scan', async () => {
+    const root = await makeTempDir()
+    const transcript = await writeTranscript(root)
+    const candidate = await claudeCandidate(transcript)
+    setSessionParseCacheColdTier({ read: () => undefined, stored: () => {}, deleted: () => {} })
+
+    await parseAgentSessionFileCachedWithKey(
+      candidate,
+      process.platform,
+      createSessionParseStats(),
+      undefined,
+      undefined,
+      false,
+      true
+    )
+    const { key } = await parseAgentSessionFileCachedWithKey(
+      candidate,
+      process.platform,
+      createSessionParseStats(),
+      'any',
+      undefined,
+      false,
+      true
+    )
+    const makeNewer = (mtimeMs: number): SessionParseCacheEntry => ({
+      mtimeMs,
+      sizeBytes: 128,
+      platform: process.platform,
+      session: null,
+      resume: null
+    })
+    for (let i = 0; i < 70; i++) {
+      storeSessionParseCacheEntry(
+        `/tmp/orca-idle-any-filler-${i}.jsonl`,
+        makeNewer(candidate.file.mtimeMs + 1 + i)
+      )
+    }
+
+    trimSessionParseCacheForIdle()
+    expect(getSessionParseCacheEntry(key)).toBeDefined()
   })
 })

@@ -125,14 +125,14 @@ async function parseCachedInLane(
 ): Promise<{ key: string; session: AiVaultSession | null }> {
   const { file } = candidate
   const key = sessionParseCacheKey(candidate.agent, file.path)
-  if (listed) {
-    noteSessionParseCacheListed(key)
-  }
   const forceWholeRead =
     requireRead === 'whole' ||
     (requireRead === 'any' && sessionParseCacheCoversTranscript(candidate, key, platform))
   if (forceWholeRead) {
     requestWholeTranscriptRead(file.path)
+  }
+  if (listed) {
+    noteSessionParseCacheListed(key)
   }
   // Not looked up again after a forced read: a failed database delete would hand the row back.
   const entry = forceWholeRead ? undefined : getSessionParseCacheEntry(key)

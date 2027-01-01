@@ -13,7 +13,7 @@ const IDLE_MEMORY_TRIM_DELAY_MS = 15_000
 export class SessionScannerIdleMemoryTrim {
   private timer: NodeJS.Timeout | null = null
 
-  schedule(canTrim: () => boolean): void {
+  schedule(canTrim: () => boolean, onIdleTrim?: () => void): void {
     if (this.timer) {
       return
     }
@@ -21,6 +21,7 @@ export class SessionScannerIdleMemoryTrim {
       this.timer = null
       if (canTrim()) {
         void flushSessionParseCachePersist({ canTrim })
+        onIdleTrim?.()
       }
     }, IDLE_MEMORY_TRIM_DELAY_MS)
     this.timer.unref?.()

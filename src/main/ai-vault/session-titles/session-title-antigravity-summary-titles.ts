@@ -9,6 +9,10 @@ const SUMMARY_TITLE_CACHE_MAX_IDS_PER_DB = 1_024
 type CachedSummaryDbTitles = { signature: string; titles: Map<string, string | null> }
 const summaryTitleCache = new Map<string, CachedSummaryDbTitles>()
 
+export function clearAntigravitySummaryTitleCache(): void {
+  summaryTitleCache.clear()
+}
+
 /** `(databasePath, conversationId) => picker title`, or `null` when the store cannot name it. */
 export type AntigravitySummaryTitleLookup = (
   dbPath: string,

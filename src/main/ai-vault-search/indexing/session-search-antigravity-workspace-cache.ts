@@ -160,11 +160,15 @@ export class AntigravityWorkspaceSearchCache extends AntigravityBackfillProgress
     }
   }
 
+  trimParsedIndexes(): void {
+    this.parsedIndexes.clear()
+    this.parsedIndexBytes = 0
+  }
+
   override clear(): void {
     super.clear()
     this.titleProgress.clear()
-    this.parsedIndexes.clear()
-    this.parsedIndexBytes = 0
+    this.trimParsedIndexes()
   }
 
   private evictParsedIndexes(): void {
