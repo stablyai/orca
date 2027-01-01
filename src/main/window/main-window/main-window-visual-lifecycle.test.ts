@@ -19,7 +19,7 @@ const { mockIpcMain } = vi.hoisted(() => {
         listeners.get(channel)?.delete(listener)
       },
       emit(channel: string, ...args: unknown[]): void {
-        for (const listener of [...(listeners.get(channel) ?? [])]) {
+        for (const listener of Array.from(listeners.get(channel) ?? [])) {
           listener(...args)
         }
       },
@@ -88,12 +88,13 @@ function createMockWindow(options?: {
     }
   }
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the BrowserWindow members exercised by these unit tests
     window: win as unknown as BrowserWindow,
     invalidate,
     getSize,
     setSize,
     emit: (event: string) => {
-      for (const listener of [...(listeners.get(event) ?? [])]) {
+      for (const listener of Array.from(listeners.get(event) ?? [])) {
         listener()
       }
     },
