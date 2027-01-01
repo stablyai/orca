@@ -183,7 +183,8 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
           'place',
           'noProject',
           'notice',
-          'sending'
+          'sending',
+          'start'
         ])
       if (!(await save()) && !(await save())) {
         return translate(
