@@ -50,6 +50,7 @@ async function dispatched(id: string) {
       rig.proveOpen()
     }
     expect(rig.dispatch.mock.calls.some(([call]) => call.clientMessageId === id)).toBe(true)
+    expect((await rig.submission(id))?.handedOverAt).toBeDefined()
   })
 }
 
@@ -75,6 +76,7 @@ describe('a queue held across a restart', () => {
         accountKey: () => AGY_HOST_SELECTION.current() ?? ''
       })
       const working = await rig.workingSend()
+      await dispatched(working)
       await rig.settleAccepted(working, 'working')
       await runningTurn(working)
 
