@@ -132,14 +132,17 @@ export function getMarkdownReviewCardText(
   if (!text?.startsWith('>') || /\n(?![ \t]*>)/.test(text)) {
     return text
   }
-  // A `>` is a quote marker only at the start of its source line; elsewhere someone typed it.
+  const sourceLines = getReviewExcerptLines(content, note)
+  if (!sourceLines[0]?.trimStart().startsWith('>')) {
+    return text
+  }
+  // Keep a `>` only when its source line shows it typed after the quote markers; edited lines may not match.
   const [firstLine] = text.split(/\r?\n/, 1)
-  const [sourceLine = ''] = getReviewExcerptLines(content, note)
-  const markers = /^(?:[ \t]*>)+/.exec(sourceLine)?.[0] ?? ''
-  const selectionStart = sourceLine.indexOf(firstLine)
-  return selectionStart !== -1 && selectionStart < markers.length
-    ? text.replace(/^(?:[ \t]*>)+/gm, '') || text
-    : text
+  const sourceLine = sourceLines.find((line) => line.includes(firstLine)) ?? ''
+  const markers = /^(?:[ \t]*>)*/.exec(sourceLine)?.[0] ?? ''
+  return sourceLine && sourceLine.indexOf(firstLine) >= markers.length
+    ? text
+    : text.replace(/^(?:[ \t]*>)+/gm, '') || text
 }
 
 export function formatMarkdownReviewCardQuote(text: string | null | undefined): string | undefined {
