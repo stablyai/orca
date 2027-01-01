@@ -92,6 +92,7 @@ describe('redactLocalPaths', () => {
     expect(
       redactLocalPaths('GET /users/ada/../acme/a, GET /users/ada/~/acme/b, /users/:id/../acme/c')
     ).toBe('GET a, GET b, c')
+    expect(redactLocalPaths('GET /users/ada\\acme\\a, /users/:id/acme/b.txt')).toBe('GET a, b.txt')
     expect(redactLocalPaths(`GET /users/ada/${'folder/'.repeat(40)}x.txt`)).toBe('GET x.txt')
   })
 
