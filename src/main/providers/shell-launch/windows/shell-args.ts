@@ -30,15 +30,17 @@ const POWERSHELL_STARTUP_COMMAND_ENV_MAX_CHARS = 32_000
 // Clears the variable before the command runs, so the agent does not inherit it.
 // Invoke-Expression resets $?, which the prompt reports as the agent's exit status, so restore it last.
 const POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV = `Invoke-Expression ((& { $env:${POWERSHELL_STARTUP_COMMAND_ENV}; $env:${POWERSHELL_STARTUP_COMMAND_ENV} = $null }) + "\`n\`$Global:__OrcaStartupOk = \`$?"); if (-not $Global:__OrcaStartupOk) { Write-Error "failure" -ea ignore }`
-// ConPTY repaints the full grid with literal spaces on a code-page change; clear the viewport
-// without CSI 3 J so restored scrollback survives and resizes do not reflow or shift blank rows.
-// Parentheses keep `set /p` from emitting a trailing space and `ver > nul` resets ERRORLEVEL to 0.
-const CMD_UTF8_SETUP_COMMAND = 'chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul'
+// On CJK Windows (CP 932/936/949/950), chcp fills the screen with literal spaces on switch;
+// clear only the viewport (no CSI 3 J) for those four so non-CJK AutoRun banners stay intact.
+// `ver > nul` inside `&& (...)` resets set /p's ERRORLEVEL=1 so `|| chcp 65001` does not re-run.
+const CMD_UTF8_SETUP_COMMAND =
+  '(chcp | findstr /c:932 /c:936 /c:949 /c:950 > nul && (chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul) || chcp 65001 > nul)'
 export const ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV = 'ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE'
 const CMD_CODEX_LAUNCH_PREFLIGHT = `if defined ORCA_CODEX_LAUNCH_PREFLIGHT call %${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}%%ORCA_CODEX_LAUNCH_PREFLIGHT%%${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}% agent hooks prepare-codex > nul 2>&1`
 // Git Bash inherits OEM codepage; select UTF-8 before TUIs write bytes, keep startup working if
-// chcp.com is missing, and clear ConPTY's space-filled repaint without erasing scrollback.
-const GIT_BASH_UTF8_SETUP_COMMAND = "chcp.com 65001 >/dev/null 2>&1; printf '\\033[2J\\033[H'"
+// chcp.com is missing, and clear chcp's CJK screen-fill only when leaving CP 932/936/949/950.
+const GIT_BASH_UTF8_SETUP_COMMAND =
+  'case "$(chcp.com 2>/dev/null)" in *65001*) ;; *932*|*936*|*949*|*950*) chcp.com 65001 >/dev/null 2>&1; printf \'\\033[2J\\033[H\' ;; *) chcp.com 65001 >/dev/null 2>&1 ;; esac'
 const GIT_BASH_UTF8_LOGIN_COMMAND = `${GIT_BASH_UTF8_SETUP_COMMAND}; exec "$BASH" --login -i`
 
 // Every Bash pane needs account-following wrappers; the rcfile also owns login startup.
