@@ -306,7 +306,8 @@ export function recognizeAgentProcessFromCommandLine(
     ? recognizePythonEntrypoint(entrypoint)
     : (recognizeAgentProcess(entrypoint.token) ?? recognizeNodeScriptEntrypoint(entrypoint.token))
   const entrypointArg = tokens[entrypoint.index + 1]
-  if (isQoderIdeLaunch(viaEntrypoint, tokens, entrypoint.index + 1)) {
+  // npm's Node dispatcher outlives its unrecognized CLI child, and ps drops the prompt's quotes, so its row must stay the agent.
+  if (firstNormalized !== 'node' && isQoderIdeLaunch(viaEntrypoint, tokens, entrypoint.index + 1)) {
     return null
   }
   // Node ZCode re-runs its entrypoint as `__zcode-plugin-host <server.js>` to serve plugin MCP; those children are not the TUI.
