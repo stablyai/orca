@@ -163,7 +163,7 @@ it.each([
   // A window that never watched this download hears of it only after subscribing.
   host.unanswered.add('yes')
   const flow = start(true, ['missing', 'ok'])
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await vi.waitFor(() => expect(host.listeners.size).toBe(1))
   host.unanswered.clear()
   if (running) {
     publish(running, 'downloading')
