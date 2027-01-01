@@ -32483,7 +32483,10 @@
         "connected": "Arbeitet als @{{name}}.",
         "stoppedStatus": "Anmeldung funktioniert nicht mehr",
         "stopped": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist.",
-        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>"
+        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "appTeam": "Arbeitet als orca-bots.",
+        "appConnect": "Arbeitet als orca-bots. <action>Konto verbinden</action>",
+        "none": "{{bot}} kann auf {{host}} noch nicht auf GitHub arbeiten."
       },
       "connectAccount": {
         "title": "GitHub-Konto verbinden",

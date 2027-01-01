@@ -29,7 +29,7 @@ import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-br
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, useGhSignedOutHost } from './GhSignedOutLine'
-import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
+import type { GitHubWorksAs } from '#shared/connectors/connector-works-as'
 import { GitHubWorksAsLine } from './GitHubWorksAsLine'
 import { gitHubRowWarning, useGitHubOwnAccount } from './use-github-own-account'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
@@ -44,7 +44,7 @@ export function useGitHubCard(
   view: BotGitHubView
   face: GitHubCardFace
   people: BotWhoCanAskService
-  worksAs: ConnectorWorksAs | undefined
+  worksAs: GitHubWorksAs | undefined
   ghHost: string | null
 } {
   const view = useBotGitHub(bot.hostId)
@@ -54,7 +54,8 @@ export function useGitHubCard(
       : null
   const worksAs = gitHubWorksAsOf(view.status === 'ready' ? view.github : null, bot.id)
   const hostName = useBotHostLabel(bot.hostId)
-  const asSomeoneElse = worksAs?.kind === 'bot' || hasConnectedGitHubAccount(worksAs)
+  const asSomeoneElse =
+    worksAs?.kind === 'bot' || worksAs?.kind === 'none' || hasConnectedGitHubAccount(worksAs)
   const face =
     installation && login
       ? gitHubInstallationFace(installation, asSomeoneElse ? null : login)

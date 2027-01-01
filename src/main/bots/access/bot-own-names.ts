@@ -104,6 +104,9 @@ function gitHubName(
 ): BotWorksAs | undefined {
   const gitHub = botGitHubOf(host)
   const hasStandIn = !sessionId || gitHub.hasStandIn(sessionId)
+  if (takesAppSignIn(agent) && gitHub.hasNoGitHub(bot, onServer)) {
+    return hasStandIn ? 'none' : undefined
+  }
   if (!onServer && takesAppSignIn(agent)) {
     const connected = gitHub.accounts.knownByBot()
     const as = connected && connectedName({ id: bot.id, agent }, connected)
@@ -118,8 +121,11 @@ function gitHubName(
       return { account: `@${as.name}`, ...(as.kind === 'stopped' ? { stopped: true } : {}) }
     }
   }
-  if (onServer || !takesAppSignIn(agent) || !gitHub.mayWorkAsApp(bot)) {
+  if (onServer || !takesAppSignIn(agent) || !gitHub.mayWorkAsApp()) {
     return gh.last() === 'signed-in' ? 'owner' : undefined
+  }
+  if (host.records.shareRoles.onTeam(bot.id)) {
+    return hasStandIn ? 'bot' : undefined
   }
   const signIn = gh.read()
   if (!signIn || signIn === 'signed-in') {
