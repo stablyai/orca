@@ -22,7 +22,7 @@ import { botChatMailReach, botChatTakingMail } from '../../bots/chats/chat-reach
 import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot, type BotSendReceipt } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
+import { assertNoStatusFiles, recordedStatusSender, senderBot } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
@@ -62,7 +62,12 @@ export async function routeBotMail(
     input.to,
     input.params,
     statusSender,
-    callerBotId(context)
+    async () =>
+      // A paired computer's mail names an item by the number it has here.
+      input.messageId === undefined
+        ? ((await senderBot(context.runtime, input.sender, callerSessionId)).bot?.id ??
+          callerBotId(context))
+        : undefined
   )
   const chat = input.homeOnceClosed
     ? await chatUnlessClosed(context.runtime, input.to, rawChat)
@@ -127,7 +132,7 @@ async function chatForItem(
   { chat, item }: { chat?: string; item?: string },
   /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
   statusSender: Bot | null,
-  callerBot: string | undefined
+  sentBy: () => Promise<string | undefined>
 ): Promise<{ chat?: string | undefined; item?: string }> {
   if (item === undefined) {
     return { chat }
@@ -140,7 +145,7 @@ async function chatForItem(
   }
   const bot = addressedBot(runtime, to, '--item', item)
   const store = runtime.parts.bots.botItems.store()
-  const record = await resolveItem(store, item, statusSender?.id ?? callerBot)
+  const record = await resolveItem(store, item, statusSender?.id ?? (await sentBy()))
   if (record.ownerBotId === statusSender?.id) {
     return { item: record.uid }
   }
