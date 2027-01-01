@@ -28784,6 +28784,7 @@
     },
     "loadingActivity": "Cargando actividad…",
     "loadingBots": "Cargando bots…",
+    "loadingThreads": "Cargando hilos…",
     "startupWorktreeRefresh": {
       "loading": "Cargando espacios de trabajo…"
     },

@@ -234,7 +234,9 @@ export async function fetchWithNodeEnvProxy(
   }
 
   for (; ; redirects += 1) {
+    // Bun cannot repeat only the connection, so it gets the combined list from the start.
     const ca =
+      'bun' in process.versions &&
       resolved &&
       (resolved.targetUrl.protocol === 'https:' || resolved.proxyUrl.protocol === 'https:')
         ? await getOsTrustCa()

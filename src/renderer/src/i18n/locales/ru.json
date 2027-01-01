@@ -155,6 +155,7 @@
     },
     "loadingActivity": "Загрузка активности…",
     "loadingBots": "Загрузка ботов…",
+    "loadingThreads": "Загрузка обсуждений…",
     "createProject": {
       "errors": {
         "nameEmpty": "Имя не может быть пустым",

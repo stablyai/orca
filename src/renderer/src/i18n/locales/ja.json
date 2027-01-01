@@ -27445,6 +27445,7 @@
     },
     "loadingActivity": "アクティビティを読み込み中…",
     "loadingBots": "Bots を読み込み中…",
+    "loadingThreads": "スレッドを読み込み中…",
     "startupWorktreeRefresh": {
       "loading": "ワークスペースを読み込み中…"
     },
