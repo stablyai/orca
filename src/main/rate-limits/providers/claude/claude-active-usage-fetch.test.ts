@@ -5,12 +5,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
+import type * as ClaudeCredentials from './claude-oauth-credentials'
 import type * as ClaudeVersions from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { RateLimitService } from '../../service/rate-limit-service'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
+import { readClaudePlan } from './claude-oauth-profile-plan'
 import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 
-vi.mock('./claude-oauth-credentials', () => ({
+vi.mock('./claude-oauth-credentials', async (importOriginal) => ({
+  ...(await importOriginal<typeof ClaudeCredentials>()),
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
 }))
@@ -101,6 +104,17 @@ it('fails closed without calling the app-wide route when the settings proxy is d
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('shows a saved plan only to the sign-in it was read for', async () => {
+  const answer = (response: () => Response) =>
+    setMainHttpClient({ fetch: async () => response(), proxySession: () => null })
+  const read = (login: string) => readClaudePlan(undefined, login, 'token', undefined)
+  answer(() => Response.json({ organization: { organization_type: 'claude_max' } }))
+  await expect(read('alice/org/pro')).resolves.toBe('max')
+  answer(() => new Response('{}', { status: 500 }))
+  await expect(read('alice/org/pro')).resolves.toBe('max')
+  await expect(read('bob/org/pro')).resolves.toBeUndefined()
 })
 
 const refusedPlan = () =>

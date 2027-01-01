@@ -7,6 +7,7 @@ import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
+import { setClaudePlanStore } from '../../rate-limits/providers/claude/claude-oauth-profile-plan'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { CodexAccountService } from '../../codex-accounts/service'
 import { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
@@ -56,7 +57,9 @@ export function createProviderAccountServices(
   reconcileAgentView(pendingAgentHookBirthProof())
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
-    rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
+    const readings = new UsageReadingsStore(options.readingsFilePath)
+    rateLimits.setReadingsStore(readings)
+    setClaudePlanStore(readings)
   }
   const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
