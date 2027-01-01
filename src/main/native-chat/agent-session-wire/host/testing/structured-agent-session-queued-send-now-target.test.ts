@@ -81,7 +81,7 @@ it('never steers a pick into the running turn; it switches once the turn ends', 
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })
 
-it('keeps an unwritten retry and the messages behind it until a person sends again', async () => {
+it('returns only the unwritten retry while the next message goes through', async () => {
   const current = await createQueuedMessageTestRig()
   rig = current
   const warm = await current.workingSend()
@@ -115,14 +115,14 @@ it('keeps an unwritten retry and the messages behind it until a person sends aga
     position: original!.position,
     body: original!.body
   })
-  expect(await card(current, later.id)).toMatchObject({ state: 'waiting' })
-  expect(await current.queuePause()).toBeTruthy()
-  await current.sendNow(id)
-  await eventually(async () => expect((await current.handoff(id))?.handedOverAt).toBeDefined())
-  await current.settleAccepted(await current.handoffId(id), 'retry')
   await eventually(async () =>
     expect((await current.handoff(later.id))?.handedOverAt).toBeDefined()
   )
+  expect(await current.queuePause()).toBeNull()
+  await current.settleAccepted(await current.handoffId(later.id), 'later')
+  await current.sendNow(id)
+  await eventually(async () => expect((await current.handoff(id))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(await current.handoffId(id), 'retry')
   expect(await current.drafts()).toEqual([])
 })
 
