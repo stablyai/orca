@@ -46,7 +46,7 @@ vi.mock('./recipient-routing', async (original) =>
 const RANGER = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
 const RANGER_HOME_ADDRESS = `orca_session_id:${RANGER_THREAD}`
 const RANGER_CHAT_ADDRESS = `orca_session_id:${RANGER_CHAT}`
-const RANGER_THIRD_CHAT = '55555555-5555-4555-8555-555555555555'
+const RANGER_THIRD_CHAT = '66666666-6666-4666-8666-666666666666'
 
 describe('a bot status to another bot is recorded on its item, not delivered', () => {
   const harness = createOrchestrationRpcHarness()
@@ -102,7 +102,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       )
       const moved = there.readMovingItems('ranger', [])
       items.writeMovedItems({ moveId: 'move-1', botId: 'ranger' }, moved, {})
-      dispatchWorker(mail.db)
+      dispatchWorker(mail.db, 'thread')
+      // The item's chat, not the one that started the worker.
+      mail.bots[0]!.chatSessionId = RANGER_CHAT
+      withChat.mockImplementation((_botId, _of, work) => work(RANGER_CHAT))
       const question = { to: 'bot:Ranger', type: 'question', item: '1', body: 'Ready?' }
       const asked = await mail.sent(WORKER, question)
       const request = mail.db.botRequests.getBotRequest(asked.message.id)!
