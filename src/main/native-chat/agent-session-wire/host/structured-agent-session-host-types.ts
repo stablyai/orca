@@ -228,6 +228,8 @@ export type StructuredAgentSessionHostDeps = {
   checkpointFolder: (location: AgentSessionRecord['location'], folder: string) => string | null
   /** Whether pre-turn Git rewind checkpoints are enabled for this chat's host and project; absent defaults on. */
   isRewindCheckpointsEnabled?: (location: AgentSessionRecord['location']) => boolean
+  /** Notifies when global or per-project rewind checkpoint settings change; returns unsubscribe. */
+  subscribeRewindCheckpointsChanged?: (listener: () => void) => () => void
   /** Scoped incremental path resolver sharing one repo/folder/metadata lookup across calls. */
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   /** Whether Orca no longer has the workspace a chat ran in; absent: never. */

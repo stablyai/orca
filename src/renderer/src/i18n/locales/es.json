@@ -23791,7 +23791,7 @@
         "filesKeptAfterRewind": "Se conservaron algunos archivos porque Orca no pudo determinar si ya existían antes de este mensaje.",
         "filesPartlyRestored": "El chat se rebobinó, pero es posible que los archivos de {{folder}} solo se hayan restaurado en parte. Se conservó una copia de seguridad de tus archivos anteriores en {{backupDir}}.",
         "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco.",
-        "unavailableCheckpointsDisabled": "Los puntos de control de Git previos a cada turno están desactivados, por lo que no se guardó ninguna instantánea de archivos para este mensaje."
+        "unavailableCheckpointsDisabled": "Los puntos de control de Git previos a cada turno están desactivados actualmente. No hay ninguna instantánea de archivos disponible para este mensaje."
       },
       "visualUnavailable": "Visualización no disponible",
       "visualImageNotFound": "Imagen no encontrada",

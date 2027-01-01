@@ -24621,7 +24621,7 @@
         "filesKeptAfterRewind": "Einige Dateien wurden behalten, weil Orca nicht feststellen konnte, ob sie schon vor dieser Nachricht vorhanden waren.",
         "filesPartlyRestored": "Der Chat wurde zurückgesetzt, aber die Dateien in {{folder}} wurden möglicherweise nur teilweise wiederhergestellt. Eine Sicherung deiner vorherigen Dateien blieb in {{backupDir}} erhalten.",
         "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten.",
-        "unavailableCheckpointsDisabled": "Git-Checkpoints vor jedem Schritt sind deaktiviert, daher wurde für diese Nachricht kein Datei-Snapshot gespeichert."
+        "unavailableCheckpointsDisabled": "Git-Checkpoints vor jedem Schritt sind derzeit deaktiviert. Für diese Nachricht ist kein Datei-Snapshot verfügbar."
       },
       "drop": {
         "messageTitle": "Ablegen, um Dateien an diese Nachricht anzuhängen",

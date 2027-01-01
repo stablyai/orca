@@ -23406,7 +23406,7 @@
         "filesKeptAfterRewind": "部分文件已保留，因为 Orca 无法判断它们在这条消息之前是否已存在。",
         "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的文件可能只还原了一部分。原文件的备份已保留在 {{backupDir}} 中",
         "filesRestorePartialAfterRewind": "聊天已回溯，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。",
-        "unavailableCheckpointsDisabled": "已关闭每轮对话前的 Git 回溯检查点，因此未为此消息保存文件快照。"
+        "unavailableCheckpointsDisabled": "每轮对话前的 Git 回溯检查点当前已关闭。此消息没有可用的文件快照。"
       },
       "visualUnavailable": "可视化不可用",
       "visualImageNotFound": "找不到图片",

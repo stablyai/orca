@@ -37,6 +37,13 @@ export function resolveRewindCheckpointRepoId(
   return repoId ? repoId : null
 }
 
+type RewindCheckpointSettingsChangeStore = {
+  onStateWritten?: (listener: (dirtyDomains: readonly string[] | undefined) => void) => () => void
+  onSettingsChanged?: (listener: (updates: Partial<GlobalSettings>) => void) => () => void
+}
+
+const REWIND_CHECKPOINT_SETTINGS_DOMAINS = new Set(['settings', 'repos', 'projects'])
+
 /** Resolves effective pre-turn Git rewind checkpoint capture for a session's workspace from host and project settings. */
 export function resolveSessionRewindCheckpointsEnabled(
   location:
@@ -48,11 +55,45 @@ export function resolveSessionRewindCheckpointsEnabled(
   const repoId = resolveRewindCheckpointRepoId(location)
   const repo = repoId
     ? location?.executionHostId && store.getRepoForHost
-      ? (store.getRepoForHost(repoId, location.executionHostId) ?? store.getRepo?.(repoId))
+      ? store.getRepoForHost(repoId, location.executionHostId)
       : store.getRepo?.(repoId)
     : undefined
   return resolveRepoRewindCheckpointsEnabled({
     globalEnabled: store.getSettings().nativeChatRewindCheckpoints,
     repoOverride: repo?.rewindCheckpoints
   })
+}
+
+/** Subscribes to global settings or project catalog updates that may change effective rewind checkpoints. */
+export function subscribeRewindCheckpointsChanged(
+  store: RewindCheckpointSettingsChangeStore,
+  onChanged: () => void
+): () => void {
+  const unsubscribes: (() => void)[] = []
+  if (store.onStateWritten) {
+    unsubscribes.push(
+      store.onStateWritten((dirtyDomains) => {
+        if (
+          dirtyDomains === undefined ||
+          dirtyDomains.some((domain) => REWIND_CHECKPOINT_SETTINGS_DOMAINS.has(domain))
+        ) {
+          onChanged()
+        }
+      })
+    )
+  }
+  if (store.onSettingsChanged) {
+    unsubscribes.push(
+      store.onSettingsChanged((updates) => {
+        if ('nativeChatRewindCheckpoints' in updates) {
+          onChanged()
+        }
+      })
+    )
+  }
+  return () => {
+    for (const unsubscribe of unsubscribes) {
+      unsubscribe()
+    }
+  }
 }

@@ -24619,7 +24619,7 @@
         "filesKeptAfterRewind": "Orca, bu mesajdan önce var olup olmadıklarını belirleyemediği için bazı dosyalar korundu.",
         "filesPartlyRestored": "Sohbet geri alındı, ancak {{folder}} içindeki dosyalar yalnızca kısmen geri yüklenmiş olabilir. Önceki dosyalarınızın bir yedeği {{backupDir}} konumunda tutuldu.",
         "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu.",
-        "unavailableCheckpointsDisabled": "Tur öncesi Git geri dönüş kontrol noktaları kapalı olduğundan bu mesaj için dosya anlık görüntüsü kaydedilmedi."
+        "unavailableCheckpointsDisabled": "Tur öncesi Git geri dönüş kontrol noktaları şu anda kapalı. Bu mesaj için kullanılabilir bir dosya anlık görüntüsü yok."
       },
       "drop": {
         "messageTitle": "Bu mesaja eklemek için bırakın",

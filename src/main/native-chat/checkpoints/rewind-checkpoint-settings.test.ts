@@ -33,8 +33,10 @@ import { REPO_METHODS } from '../../runtime/rpc/methods/projects/repo'
 import { createStructuredAgentSessionRewindCheckpoints } from './rewind-checkpoint-host'
 import {
   resolveRewindCheckpointRepoId,
-  resolveSessionRewindCheckpointsEnabled
+  resolveSessionRewindCheckpointsEnabled,
+  subscribeRewindCheckpointsChanged
 } from './rewind-checkpoint-settings'
+import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
 import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
 import type { RewindCheckpointJournalDatabase } from './rewind-checkpoint-storage'
@@ -72,6 +74,31 @@ async function createGitRepo(): Promise<string> {
   await git(dir, ['add', '.'])
   await git(dir, ['commit', '-m', 'init'])
   return dir
+}
+
+async function createSlowFilterGitRepo(): Promise<{
+  repo: string
+  holdPath: string
+  hashedCount: () => Promise<number>
+}> {
+  const repo = await createGitRepo()
+  await git(repo, [
+    'config',
+    'filter.slow.clean',
+    'echo %f >> .git/hashed; while [ -e .git/hold ]; do sleep 0.05; done; cat'
+  ])
+  await writeFile(path.join(repo, '.gitattributes'), '*.slow filter=slow\n', 'utf8')
+  await git(repo, ['add', '.'])
+  await git(repo, ['commit', '-m', 'add filter'])
+  await writeFile(path.join(repo, 'big.slow'), 'large\n', 'utf8')
+  await utimes(path.join(repo, 'big.slow'), 1_700_000_000, 1_700_000_000)
+  const holdPath = path.join(repo, '.git', 'hold')
+  await writeFile(holdPath, '', 'utf8')
+  const hashedCount = async () =>
+    (await readFile(path.join(repo, '.git', 'hashed'), 'utf8').catch(() => ''))
+      .split('\n')
+      .filter(Boolean).length
+  return { repo, holdPath, hashedCount }
 }
 
 function createMemoryJournalDatabase(): RewindCheckpointJournalDatabase {
@@ -131,6 +158,48 @@ describe('resolveRewindCheckpointRepoId and resolveSessionRewindCheckpointsEnabl
         store
       )
     ).toEqual({ enabled: false, source: 'global' })
+  })
+
+  it('does not inherit another host repo override when the session host has no registration for the repo', () => {
+    const disabledOverride: { rewindCheckpoints: 'disabled' } = { rewindCheckpoints: 'disabled' }
+    const enabledOverride: { rewindCheckpoints: 'enabled' } = { rewindCheckpoints: 'enabled' }
+    const globalOnStore = {
+      getSettings: () => ({ nativeChatRewindCheckpoints: true }),
+      getRepoForHost: (id: string, hostId: string) =>
+        id === 'repo-shared' && hostId === 'ssh:host-a' ? disabledOverride : undefined,
+      getRepo: (id: string) => (id === 'repo-shared' ? disabledOverride : undefined)
+    }
+    expect(
+      resolveSessionRewindCheckpointsEnabled(
+        { executionHostId: 'local', workspaceId: 'repo-shared::/tmp/local' },
+        globalOnStore
+      )
+    ).toEqual({ enabled: true, source: 'global' })
+    expect(
+      resolveSessionRewindCheckpointsEnabled(
+        { executionHostId: 'ssh:host-a', workspaceId: 'ssh:host-a|repo-shared::/srv/a' },
+        globalOnStore
+      )
+    ).toEqual({ enabled: false, source: 'project' })
+
+    const globalOffStore = {
+      getSettings: () => ({ nativeChatRewindCheckpoints: false }),
+      getRepoForHost: (id: string, hostId: string) =>
+        id === 'repo-shared' && hostId === 'ssh:host-a' ? enabledOverride : undefined,
+      getRepo: (id: string) => (id === 'repo-shared' ? enabledOverride : undefined)
+    }
+    expect(
+      resolveSessionRewindCheckpointsEnabled(
+        { executionHostId: 'ssh:host-b', workspaceId: 'ssh:host-b|repo-shared::/srv/b' },
+        globalOffStore
+      )
+    ).toEqual({ enabled: false, source: 'global' })
+    expect(
+      resolveSessionRewindCheckpointsEnabled(
+        { executionHostId: 'ssh:host-a', workspaceId: 'ssh:host-a|repo-shared::/srv/a' },
+        globalOffStore
+      )
+    ).toEqual({ enabled: true, source: 'project' })
   })
 })
 
@@ -223,18 +292,7 @@ describe('rewind checkpoint host gating', () => {
   })
 
   it('skips background index warming when checkpoints are disabled before a slow capture times out', async () => {
-    const repo = await createGitRepo()
-    await git(repo, [
-      'config',
-      'filter.slow.clean',
-      'echo %f >> .git/hashed; while [ -e .git/hold ]; do sleep 0.05; done; cat'
-    ])
-    await writeFile(path.join(repo, '.gitattributes'), '*.slow filter=slow\n', 'utf8')
-    await git(repo, ['add', '.'])
-    await git(repo, ['commit', '-m', 'add filter'])
-    await writeFile(path.join(repo, 'big.slow'), 'large\n', 'utf8')
-    await utimes(path.join(repo, 'big.slow'), 1_700_000_000, 1_700_000_000)
-    await writeFile(path.join(repo, '.git', 'hold'), '', 'utf8')
+    const { repo, holdPath, hashedCount } = await createSlowFilterGitRepo()
 
     const opened = sqliteCheckpointStorage()
     cleanups.push(() => opened.db.close())
@@ -251,10 +309,8 @@ describe('rewind checkpoint host gating', () => {
       },
       () => warmAllowed
     )
-    const hashedCount = async () =>
-      (await readFile(path.join(repo, '.git', 'hashed'), 'utf8').catch(() => ''))
-        .split('\n')
-        .filter(Boolean).length
+    cleanups.push(() => service.dispose())
+    const warmStartSpy = vi.spyOn(RewindCheckpointIndexWarmer.prototype, 'start')
 
     const capturing = service.captureTurnBaseline({
       sessionId: 'sess-timeout',
@@ -270,13 +326,237 @@ describe('rewind checkpoint host gating', () => {
     warmAllowed = false
     expireBudget()
     await capturing
-    await rm(path.join(repo, '.git', 'hold'), { force: true })
-    await service.stopIndexPasses(['sess-timeout'])
+    await rm(holdPath, { force: true })
 
+    await vi.waitFor(() => expect(warmStartSpy).toHaveBeenCalledTimes(1), { timeout: 15_000 })
+    await warmStartSpy.mock.results[0]?.value
     expect(await hashedCount()).toBe(1)
     expect(
       await readdir(path.join(repo, '.git', 'orca-checkpoint-indexes')).catch(() => [])
     ).toEqual([])
+  })
+
+  it('cancels an active index warmup pass immediately when checkpoints are disabled globally without another send', async () => {
+    const { repo, holdPath, hashedCount } = await createSlowFilterGitRepo()
+    const stateDir = await mkdtemp(path.join(tmpdir(), 'orca-rewind-cancel-global-'))
+    cleanups.push(() => rm(stateDir, { recursive: true, force: true }))
+    const store = createSqliteTestStore(Store, { dataFile: path.join(stateDir, 'state.json') })
+    store.addRepo({
+      id: 'repo-global',
+      path: repo,
+      displayName: 'Global Cancel Repo',
+      badgeColor: '#000000',
+      addedAt: 1
+    })
+    const record: AgentSessionRecord = {
+      ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'sess-global' })),
+      launchDirectory: repo,
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: `repo-global::${repo}`,
+        workspaceKind: 'git-worktree'
+      }
+    }
+    const journalDatabase = createMemoryJournalDatabase()
+    const checkpoints = createStructuredAgentSessionRewindCheckpoints(() => ({
+      deps: {
+        journalDatabase,
+        logger: silentLogger,
+        store: {
+          getRecord: (id: string) => (id === 'sess-global' ? record : null),
+          getConversation: () => null,
+          replacedRuntime: () => undefined
+        },
+        agents: {
+          registration: () => ({ definition: { capabilities: { rewind: true } } })
+        },
+        checkpointFolder: (_location, folder) => folder,
+        isRewindCheckpointsEnabled: (location) =>
+          resolveSessionRewindCheckpointsEnabled(location, store).enabled,
+        subscribeRewindCheckpointsChanged: (listener) =>
+          subscribeRewindCheckpointsChanged(store, listener)
+      },
+      sessions: new Map(),
+      runtimeState: { hasDeliveryWork: () => false },
+      clientDelivery: { childWorkOpen: () => false },
+      now: () => 1_700_000_000_000
+    }))
+    cleanups.push(() => checkpoints.dispose())
+
+    const warmStartSpy = vi.spyOn(RewindCheckpointIndexWarmer.prototype, 'start')
+    const captureAbort = new AbortController()
+    const capturing = checkpoints.captureTurnBaseline('sess-global', 'm1', captureAbort.signal)
+    await vi.waitFor(async () => expect(await hashedCount()).toBeGreaterThan(0), {
+      timeout: 15_000
+    })
+    captureAbort.abort(new GitCommandTimeoutError(5_000))
+    await capturing
+    await vi.waitFor(async () => expect(await hashedCount()).toBeGreaterThan(1), {
+      timeout: 15_000
+    })
+    expect(warmStartSpy).toHaveBeenCalledTimes(1)
+
+    // Disable globally without sending another turn; the active warmup must abort while hold still exists.
+    store.updateSettings({ nativeChatRewindCheckpoints: false })
+    await warmStartSpy.mock.results[0]?.value
+
+    expect(await readFile(holdPath, 'utf8')).toBe('')
+    expect(
+      await readdir(path.join(repo, '.git', 'orca-checkpoint-indexes')).catch(() => [])
+    ).toEqual([])
+  })
+
+  it('cancels only affected project warmup passes on project override change and unsubscribes on dispose', async () => {
+    const slowA = await createSlowFilterGitRepo()
+    const slowC = await createSlowFilterGitRepo()
+    const otherRepoDir = await createGitRepo()
+    const stateDir = await mkdtemp(path.join(tmpdir(), 'orca-rewind-cancel-project-'))
+    cleanups.push(() => rm(stateDir, { recursive: true, force: true }))
+    const store = createSqliteTestStore(Store, { dataFile: path.join(stateDir, 'state.json') })
+    store.addRepo({
+      id: 'repo-a',
+      path: slowA.repo,
+      displayName: 'Repo A',
+      badgeColor: '#000000',
+      addedAt: 1
+    })
+    store.addRepo({
+      id: 'repo-b',
+      path: otherRepoDir,
+      displayName: 'Repo B',
+      badgeColor: '#000000',
+      addedAt: 2
+    })
+    store.addRepo({
+      id: 'repo-c',
+      path: slowC.repo,
+      displayName: 'Repo C',
+      badgeColor: '#000000',
+      addedAt: 3
+    })
+    const repoA = store.getRepo('repo-a')
+    const repoB = store.getRepo('repo-b')
+    const repoC = store.getRepo('repo-c')
+    expect(repoA && repoB && repoC).toBeTruthy()
+    if (!repoA || !repoB || !repoC) {
+      return
+    }
+
+    const records = new Map<string, AgentSessionRecord>([
+      [
+        'sess-a',
+        {
+          ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'sess-a' })),
+          launchDirectory: slowA.repo,
+          location: {
+            executionHostId: 'local',
+            wslDistro: null,
+            workspaceId: `repo-a::${slowA.repo}`,
+            workspaceKind: 'git-worktree'
+          }
+        }
+      ],
+      [
+        'sess-c',
+        {
+          ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'sess-c' })),
+          launchDirectory: slowC.repo,
+          location: {
+            executionHostId: 'local',
+            wslDistro: null,
+            workspaceId: `repo-c::${slowC.repo}`,
+            workspaceKind: 'git-worktree'
+          }
+        }
+      ]
+    ])
+    const journalDatabase = createMemoryJournalDatabase()
+    const unsubscribeSpy = vi.fn()
+    const checkpoints = createStructuredAgentSessionRewindCheckpoints(() => ({
+      deps: {
+        journalDatabase,
+        logger: silentLogger,
+        store: {
+          getRecord: (id: string) => records.get(id) ?? null,
+          getConversation: () => null,
+          replacedRuntime: () => undefined
+        },
+        agents: {
+          registration: () => ({ definition: { capabilities: { rewind: true } } })
+        },
+        checkpointFolder: (_location, folder) => folder,
+        isRewindCheckpointsEnabled: (location) =>
+          resolveSessionRewindCheckpointsEnabled(location, store).enabled,
+        subscribeRewindCheckpointsChanged: (listener) => {
+          const stop = subscribeRewindCheckpointsChanged(store, listener)
+          return () => {
+            unsubscribeSpy()
+            stop()
+          }
+        }
+      },
+      sessions: new Map(),
+      runtimeState: { hasDeliveryWork: () => false },
+      clientDelivery: { childWorkOpen: () => false },
+      now: () => 1_700_000_000_000
+    }))
+    cleanups.push(() => checkpoints.dispose())
+
+    const warmStartSpy = vi.spyOn(RewindCheckpointIndexWarmer.prototype, 'start')
+
+    // Part 1: unrelated project disable + global disable while repo-a is explicitly enabled leave repo-a running.
+    const abortA = new AbortController()
+    const capturingA = checkpoints.captureTurnBaseline('sess-a', 'm1', abortA.signal)
+    await vi.waitFor(async () => expect(await slowA.hashedCount()).toBeGreaterThan(0), {
+      timeout: 15_000
+    })
+    abortA.abort(new GitCommandTimeoutError(5_000))
+    await capturingA
+    await vi.waitFor(async () => expect(await slowA.hashedCount()).toBeGreaterThan(1), {
+      timeout: 15_000
+    })
+    expect(warmStartSpy).toHaveBeenCalledTimes(1)
+
+    let passASettled = false
+    const passAPromise = Promise.resolve(warmStartSpy.mock.results[0]?.value).then(() => {
+      passASettled = true
+    })
+    store.updateRepo(repoB, { rewindCheckpoints: 'disabled' })
+    store.updateRepo(repoA, { rewindCheckpoints: 'enabled' })
+    store.updateSettings({ nativeChatRewindCheckpoints: false })
+    expect(passASettled).toBe(false)
+
+    await rm(slowA.holdPath, { force: true })
+    await passAPromise
+    expect(
+      await readdir(path.join(slowA.repo, '.git', 'orca-checkpoint-indexes')).catch(() => [])
+    ).toHaveLength(1)
+
+    // Part 2: disabling repo-c via project override cancels its active warmup immediately without another send.
+    store.updateSettings({ nativeChatRewindCheckpoints: true })
+    const abortC = new AbortController()
+    const capturingC = checkpoints.captureTurnBaseline('sess-c', 'm1', abortC.signal)
+    await vi.waitFor(async () => expect(await slowC.hashedCount()).toBeGreaterThan(0), {
+      timeout: 15_000
+    })
+    abortC.abort(new GitCommandTimeoutError(5_000))
+    await capturingC
+    await vi.waitFor(async () => expect(await slowC.hashedCount()).toBeGreaterThan(1), {
+      timeout: 15_000
+    })
+    expect(warmStartSpy).toHaveBeenCalledTimes(2)
+
+    store.updateRepo(repoC, { rewindCheckpoints: 'disabled' })
+    await warmStartSpy.mock.results[1]?.value
+
+    expect(await readFile(slowC.holdPath, 'utf8')).toBe('')
+    expect(
+      await readdir(path.join(slowC.repo, '.git', 'orca-checkpoint-indexes')).catch(() => [])
+    ).toEqual([])
+
+    checkpoints.dispose()
+    expect(unsubscribeSpy).toHaveBeenCalledTimes(1)
   })
 })
 

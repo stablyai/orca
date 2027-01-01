@@ -328,6 +328,8 @@ export class RewindCheckpointService {
 
   stopIndexPasses = (sessionIds: readonly string[]) => this.indexWarmer.stopSessions(sessionIds)
 
+  cancelDisabledIndexPasses = () => this.indexWarmer.cancelDisabledPass()
+
   dispose = () => this.indexWarmer.dispose()
 
   drainDeletingCheckpoints = () => this.cleaner.drainDeletingCheckpoints()

@@ -93,6 +93,14 @@ export class RewindCheckpointIndexWarmer {
     }
   }
 
+  /** Aborts an active pass whose session now has pre-turn rewind checkpoints disabled. */
+  cancelDisabledPass(): void {
+    const run = this.running
+    if (run && this.shouldWarm?.(run.sessionId) === false) {
+      run.abort.abort()
+    }
+  }
+
   /** Like `stopSessions`, for any chat's pass that reads files of this workspace. */
   async stopInWorkspace(cwd: string, wslDistro: string | null): Promise<void> {
     const run = this.running

@@ -163,7 +163,7 @@ export function sayNativeChatRewindCheckpointUnavailable(
       return options?.checkpointsDisabled
         ? translate(
             'components.native-chat.rewind.unavailableCheckpointsDisabled',
-            'Pre-turn Git rewind checkpoints are turned off, so no file snapshot was saved for this message.'
+            'Pre-turn Git rewind checkpoints are currently turned off. No file snapshot is available for this message.'
           )
         : translate(
             'components.native-chat.rewind.unavailableNoCheckpoint',

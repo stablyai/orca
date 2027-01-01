@@ -24620,7 +24620,7 @@
         "filesKeptAfterRewind": "部分檔案已保留，因為 Orca 無法判斷它們在這則訊息之前是否已存在。",
         "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的檔案可能只還原了一部分。回溯前的檔案已備份在 {{backupDir}}。",
         "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。",
-        "unavailableCheckpointsDisabled": "已關閉每輪對話前的 Git 回溯檢查點，因此未為此訊息儲存檔案快照。"
+        "unavailableCheckpointsDisabled": "每輪對話前的 Git 回溯檢查點目前已關閉。此訊息沒有可用的檔案快照。"
       },
       "drop": {
         "messageTitle": "拖放以附加到此訊息",

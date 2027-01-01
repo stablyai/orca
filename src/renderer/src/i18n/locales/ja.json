@@ -23515,7 +23515,7 @@
         "filesKeptAfterRewind": "このメッセージより前から存在していたかを Orca が判断できなかったため、一部のファイルは残されています。",
         "filesPartlyRestored": "チャットは巻き戻されましたが、{{folder}} のファイルは一部しか復元されていない可能性があります。以前のファイルのバックアップは {{backupDir}} に保持されています。",
         "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。",
-        "unavailableCheckpointsDisabled": "ターン前の Git 巻き戻しチェックポイントがオフのため、このメッセージのファイルスナップショットは保存されていません。"
+        "unavailableCheckpointsDisabled": "ターン前の Git 巻き戻しチェックポイントは現在オフになっています。このメッセージのファイルスナップショットは利用できません。"
       },
       "visualUnavailable": "ビジュアライゼーションを利用できません",
       "visualImageNotFound": "画像が見つかりません",

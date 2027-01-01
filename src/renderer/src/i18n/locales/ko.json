@@ -23504,7 +23504,7 @@
         "filesKeptAfterRewind": "이 메시지 이전부터 있던 파일인지 Orca가 확인할 수 없어 일부 파일을 그대로 두었습니다.",
         "filesPartlyRestored": "채팅은 되돌렸지만 {{folder}}의 파일은 일부만 복원되었을 수 있습니다. 이전 파일의 백업이 {{backupDir}}에 보관되었습니다.",
         "filesRestorePartialAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일 복원 및 롤백이 완전히 끝나지 않았습니다. 이전 파일의 백업이 디스크에 보관되었습니다.",
-        "unavailableCheckpointsDisabled": "턴 시작 전 Git 되감기 체크포인트가 꺼져 있어 이 메시지의 파일 스냅샷이 저장되지 않았습니다."
+        "unavailableCheckpointsDisabled": "턴 시작 전 Git 되감기 체크포인트가 현재 꺼져 있습니다. 이 메시지에 사용할 수 있는 파일 스냅샷이 없습니다."
       },
       "visualUnavailable": "시각화를 사용할 수 없습니다",
       "visualImageNotFound": "이미지를 찾을 수 없습니다",

@@ -24575,7 +24575,7 @@
         "filesKeptAfterRewind": "Certains fichiers ont été conservés, car Orca n’a pas pu déterminer s’ils existaient avant ce message.",
         "filesPartlyRestored": "Le chat a été ramené en arrière, mais les fichiers de {{folder}} n’ont peut-être été restaurés que partiellement. Une sauvegarde de vos fichiers précédents a été conservée dans {{backupDir}}.",
         "filesRestorePartialAfterRewind": "Le chat a été ramené en arrière, mais la restauration et l’annulation des fichiers de l’espace de travail ne se sont pas terminées proprement. Une sauvegarde de vos fichiers précédents a été conservée sur le disque.",
-        "unavailableCheckpointsDisabled": "Les points de contrôle Git avant chaque tour sont désactivés ; aucun instantané de fichiers n’a été enregistré pour ce message."
+        "unavailableCheckpointsDisabled": "Les points de contrôle Git avant chaque tour sont actuellement désactivés. Aucun instantané de fichiers n’est disponible pour ce message."
       },
       "visualUnavailable": "Visualisation indisponible",
       "visualImageNotFound": "Image introuvable",
