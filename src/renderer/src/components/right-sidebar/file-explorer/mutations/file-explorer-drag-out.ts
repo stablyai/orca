@@ -3,7 +3,7 @@ import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { getTopLevelWorkspaceFilePaths } from '@/lib/files/drop/workspace-file-drag'
-import { dirname } from '@/lib/path'
+import { basename, joinPath } from '@/lib/path'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 // Chromium's DownloadURL lets external apps receive the file while Orca targets keep reading the internal MIME types.
@@ -31,7 +31,11 @@ export function writeFileExplorerDragOut(
   )
 }
 
-let lastNativeDragPaths: ReadonlySet<string> = new Set()
+let nativeDragPaths: ReadonlySet<string> = new Set()
+
+function clearNativeDragPaths(): void {
+  nativeDragPaths = new Set()
+}
 
 /** Ctrl+Shift (Cmd+Shift on Mac) picks an OS drag, which replaces the in-app one and so can't be the default. */
 export function startNativeFileDragIfRequested(
@@ -45,18 +49,31 @@ export function startNativeFileDragIfRequested(
   }
   event.preventDefault()
   const files = getTopLevelWorkspaceFilePaths(paths)
-  lastNativeDragPaths = new Set(files.map(normalizeRuntimePathForComparison))
+  nativeDragPaths = new Set(files.map(normalizeRuntimePathForComparison))
+  // The cancelled dragstart gets no dragend, so the next press marks the drag as over.
+  window.addEventListener('pointerdown', clearNativeDragPaths, { capture: true, once: true })
   window.api.app.startNativeFileDrag(files).catch((error: unknown) => {
     console.warn('[file-explorer] native file drag failed', error)
   })
   return true
 }
 
+/** Call once per drop: later drops of the same files are ordinary imports. */
+export function takeNativeDragPaths(): ReadonlySet<string> {
+  const paths = nativeDragPaths
+  clearNativeDragPaths()
+  return paths
+}
+
 /** An OS drag released on the folder it came from would otherwise import duplicates. */
-export function isNativeDragBackInPlace(path: string, destinationDir: string): boolean {
+export function isNativeDragBackInPlace(
+  dragPaths: ReadonlySet<string>,
+  path: string,
+  destinationDir: string
+): boolean {
+  const source = normalizeRuntimePathForComparison(path)
   return (
-    lastNativeDragPaths.has(normalizeRuntimePathForComparison(path)) &&
-    normalizeRuntimePathForComparison(dirname(path)) ===
-      normalizeRuntimePathForComparison(destinationDir)
+    dragPaths.has(source) &&
+    normalizeRuntimePathForComparison(joinPath(destinationDir, basename(path))) === source
   )
 }
