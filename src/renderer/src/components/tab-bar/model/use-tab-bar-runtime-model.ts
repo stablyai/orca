@@ -3,7 +3,13 @@ import { BUILT_IN_WINDOWS_TERMINAL_SHELLS } from '#shared/shell/launch/windows-t
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  resolveTerminalCreatedShell,
+  terminalCreatedShellKeys
+} from '@/store/terminals/tabs/creation/terminal-created-shell'
 import { useWorktreeGitStatusMap } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -251,6 +257,18 @@ export function useTabBarRuntimeModel({
     worktreesByRepo
   ])
   const projectRuntimeShellMenuMode = getProjectRuntimeShellMenuMode(localProjectRuntime)
+  const localWindowsMenu = isWindows && !isWebClient && needsLocalProjectRuntime
+  // A folder can run in WSL even on a Windows drive, or use the host despite a WSL path.
+  const folderShell = useAppStoreFieldsWhen(
+    localWindowsMenu &&
+      isWindowsAbsolutePathLike(defaultWindowsShell) &&
+      parseWorkspaceKey(worktreeId)?.type === 'folder',
+    terminalCreatedShellKeys,
+    (state) =>
+      resolveTerminalCreatedShell(state, worktreeId, undefined, undefined, undefined)
+        .createdShellOverride,
+    undefined
+  )
   const resolvedGroupId = groupId ?? activeGroupIdForWorktree ?? worktreeId
   const unifiedTabByVisibleId = useMemo(
     () => createUnifiedTabLookup(unifiedTabs, resolvedGroupId),
@@ -286,11 +304,10 @@ export function useTabBarRuntimeModel({
     pinTab,
     unpinTab,
     // An executable path from this desktop's settings never describes a remote host.
-    defaultWindowsShell:
-      isWindows && !isWebClient && needsLocalProjectRuntime
-        ? defaultWindowsShell
-        : (BUILT_IN_WINDOWS_TERMINAL_SHELLS.find((shell) => shell === defaultWindowsShell) ??
-          'powershell.exe'),
+    defaultWindowsShell: localWindowsMenu
+      ? (folderShell ?? defaultWindowsShell)
+      : (BUILT_IN_WINDOWS_TERMINAL_SHELLS.find((shell) => shell === defaultWindowsShell) ??
+        'powershell.exe'),
     defaultWindowsPowerShellImplementation,
     windowsTerminalCapabilities,
     showWindowsShellMenu,

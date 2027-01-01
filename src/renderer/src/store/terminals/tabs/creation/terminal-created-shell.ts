@@ -12,8 +12,21 @@ import type { AppState } from '../../../types'
 import type { TerminalActions } from '../../terminal-actions'
 import type { TerminalCreationExecutionFacts } from '../../terminal-contracts'
 
+export const terminalCreatedShellKeys = [
+  'activeRepoId',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId',
+  'folderWorkspaces',
+  'projectGroups',
+  'projects',
+  'repos',
+  'settings',
+  'sshConnectionStates',
+  'worktreesByRepo'
+] as const
+
 export function resolveTerminalCreatedShell(
-  s: AppState,
+  s: Pick<AppState, (typeof terminalCreatedShellKeys)[number]>,
   worktreeId: string,
   shellOverride: string | undefined,
   options: Parameters<TerminalActions['createTab']>[3],
