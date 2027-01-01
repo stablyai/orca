@@ -73,10 +73,13 @@ function syncStartingTaskKind(
   orchestration: OrchestrationDb,
   task: TaskRow,
   kind: StartingWorkerDispatchParams['taskKind']
-): void {
-  if (kind && task.kind !== kind) {
-    orchestration.tasks.setTaskKind(task.id, kind)
+): StartingWorkerDispatchParams['taskKind'] {
+  const current = task.kind === 'worker' || task.kind === 'reviewer' ? task.kind : undefined
+  if (!kind || kind === current) {
+    return current
   }
+  orchestration.tasks.setTaskKind(task.id, kind)
+  return kind
 }
 
 export class WorkerStartStore extends OrchestrationStore {
@@ -176,7 +179,7 @@ export class WorkerStartStore extends OrchestrationStore {
           const taskId = params.taskId ?? ''
           throw taskNotFoundError(`Task ${taskId} was not found.`, { taskId })
         }
-        syncStartingTaskKind(this.orchestration, task, params.taskKind)
+        const acceptedTaskKind = syncStartingTaskKind(this.orchestration, task, params.taskKind)
         const peerRun = this.orchestration.peerRuns.getPeerRun(task.run_id)
         if (peerRun?.state === 'closed') {
           // Starts, follow-ups and helpers alike: its coordinator cancelled it.
@@ -216,8 +219,6 @@ export class WorkerStartStore extends OrchestrationStore {
         }
         const accepting = params.mutationReceipt ?? params.acceptedBy
         if (accepting) {
-          const acceptedKind =
-            task.kind === 'worker' || task.kind === 'reviewer' ? task.kind : undefined
           this.db
             .prepare(
               `UPDATE mutation_receipts
@@ -229,7 +230,7 @@ export class WorkerStartStore extends OrchestrationStore {
                 accepted: {
                   taskId: task.id,
                   dispatchId: id,
-                  ...(acceptedKind ? { kind: acceptedKind } : {})
+                  ...(acceptedTaskKind ? { kind: acceptedTaskKind } : {})
                 }
               }),
               accepting.callerFingerprint,

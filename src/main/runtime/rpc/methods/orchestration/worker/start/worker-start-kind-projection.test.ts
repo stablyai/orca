@@ -162,6 +162,21 @@ function attachProjectedRow(
   return summary
 }
 
+function pendingAcceptedReceipt(fixture: WorkerReleaseFixture, requestId: string): unknown {
+  const row: unknown = fixture.db.db
+    .prepare('SELECT receipt FROM mutation_receipts WHERE request_id = ?')
+    .get(requestId)
+  if (
+    typeof row !== 'object' ||
+    row === null ||
+    !('receipt' in row) ||
+    typeof row.receipt !== 'string'
+  ) {
+    throw new Error('pending mutation receipt not found')
+  }
+  return JSON.parse(row.receipt)
+}
+
 it('persists worker-start --kind reviewer and projects it into a reviewer worktree ps row', async () => {
   const { fixture, projection } = fixtureWithProjection()
   const { taskId, dispatchId } = await startTask(fixture, 'Review the redirect fix', 'reviewer')
@@ -267,4 +282,54 @@ it('keeps a reviewer role on the Task and row through settled follow-through', a
   expect(fixture.db.tasks.getTask(followUp.task_id)?.kind).toBe('reviewer')
   const summary = attachProjectedRow(fixture, projection)
   expect(summary.agents[0]).toMatchObject({ kind: 'reviewer', dispatchId: followUp.id })
+})
+
+it('records the synchronized Task role in the pending acceptance receipt', () => {
+  const fixture = createWorkerReleaseFixture()
+  openFixtures.push(fixture)
+
+  const changed = fixture.db.tasks.createTask({
+    runId: fixture.activeRunId,
+    spec: 'Review the redirect fix',
+    kind: 'reviewer'
+  })
+  const started = fixture.db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskId: changed.id,
+    taskKind: 'worker',
+    startOptions: {},
+    mutationReceipt: {
+      callerFingerprint: 'fp_accept',
+      requestId: 'req_accept_kind_change',
+      method: 'orchestration.workerStart',
+      payloadHash: 'hash_accept_kind_change'
+    }
+  })
+  expect(fixture.db.tasks.getTask(changed.id)?.kind).toBe('worker')
+  expect(pendingAcceptedReceipt(fixture, 'req_accept_kind_change')).toEqual({
+    accepted: { taskId: changed.id, dispatchId: started.dispatch.id, kind: 'worker' }
+  })
+
+  const unmarked = fixture.db.tasks.createTask({
+    runId: fixture.activeRunId,
+    spec: 'Review the follow-up fix'
+  })
+  const assigned = fixture.db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskId: unmarked.id,
+    taskKind: 'reviewer',
+    startOptions: {},
+    mutationReceipt: {
+      callerFingerprint: 'fp_accept',
+      requestId: 'req_accept_kind_assign',
+      method: 'orchestration.workerStart',
+      payloadHash: 'hash_accept_kind_assign'
+    }
+  })
+  expect(fixture.db.tasks.getTask(unmarked.id)?.kind).toBe('reviewer')
+  expect(pendingAcceptedReceipt(fixture, 'req_accept_kind_assign')).toEqual({
+    accepted: { taskId: unmarked.id, dispatchId: assigned.dispatch.id, kind: 'reviewer' }
+  })
 })
