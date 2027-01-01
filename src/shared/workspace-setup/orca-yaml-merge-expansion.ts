@@ -1,22 +1,45 @@
-import { isAlias, isMap, isPair, isScalar, isSeq, visit } from 'yaml'
-import type { Alias, Document, Node } from 'yaml'
+import { isAlias, isMap, isNode, isPair, isScalar, isSeq } from 'yaml'
+import type { Alias, Document, Node, YAMLMap } from 'yaml'
 import { MAX_ORCA_YAML_CODE_UNITS } from './orca-yaml-file-limit'
 
 type ConversionSize = { entries: number; mappingEntries: number }
 
-/** Merge aliases re-convert maps; yaml's alias counter does not bound that work. */
+/** yaml's own check (`uniqueKeys`) compares each key with all earlier ones. */
+function hasDuplicateKey(map: YAMLMap): boolean {
+  const seen = new Set<unknown>()
+  return map.items.some(({ key }) => {
+    const value = isScalar(key) ? key.value : key
+    // yaml compares with ===, so NaN keys (`.nan`, or `e1` in YAML 1.1) never repeat.
+    const known = seen.has(value) && !Number.isNaN(value)
+    seen.add(value)
+    return known
+  })
+}
+
+/** Merge aliases re-convert maps; yaml's alias counter does not bound that work. Refuses duplicate keys too. */
 export function isOrcaYamlConversionWithinLimit(document: Document): boolean {
   const anchors = new Map<string, Node>()
   const targets = new Map<Alias, Node | undefined>()
-  visit(document, {
-    Node(_key, node) {
-      if (isAlias(node)) {
-        targets.set(node, anchors.get(node.source))
-      } else if (node.anchor) {
-        anchors.set(node.anchor, node)
+  // In document order; yaml's `visit` copies the path at every level, slow when nested deeply.
+  const pending: unknown[] = [document.contents]
+  while (pending.length > 0) {
+    const node = pending.pop()
+    if (isAlias(node)) {
+      targets.set(node, anchors.get(node.source))
+    } else if (isNode(node) && node.anchor) {
+      anchors.set(node.anchor, node)
+    }
+    if (isMap(node) && hasDuplicateKey(node)) {
+      return false
+    }
+    if (isPair(node)) {
+      pending.push(node.value, node.key)
+    } else if (isMap(node) || isSeq(node)) {
+      for (let index = node.items.length - 1; index >= 0; index -= 1) {
+        pending.push(node.items[index])
       }
     }
-  })
+  }
 
   const measured = new Map<object, ConversionSize>()
   const active = new Set<object>()

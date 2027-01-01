@@ -1,6 +1,7 @@
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
@@ -58,7 +59,7 @@ export function skillInstallWorkspaceChoices(input: {
       path: value.folderPath
     }))
   const choices = [...worktrees, ...folders].sort((left, right) =>
-    left.label.localeCompare(right.label)
+    compareDisplayName(left.label, right.label)
   )
   const firstPaths = new Map<string, string>()
   const ambiguousLabels = new Set<string>()

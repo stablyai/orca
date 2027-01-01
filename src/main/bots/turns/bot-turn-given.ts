@@ -77,7 +77,7 @@ export type BotTurnGiven = BotTurnSkills & {
   lists: BotListReceipt
   /** What recent sends gave, until one is known to have never run. */
   carried: readonly BotTurnCarried[]
-  /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
+  /** Persisted memo of the stops said (`botIdleItemsNote`); null: none yet. */
   idleItems: string | null
   /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
   personTurns: string | null

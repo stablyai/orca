@@ -157,6 +157,9 @@ export class AcpConnectionClosedError extends Error {
   }
 }
 
+/** The agent stopped reading, usually because it is exiting; Orca refused nothing. */
+export class AcpAgentInputClosedError extends AcpConnectionClosedError {}
+
 /** Side-channel compaction helper did not prove exit; retires the session so no turn races it. */
 export class AcpCompactionExitUnprovenError extends AcpAgentError {
   readonly retryClose?: () => Promise<boolean>

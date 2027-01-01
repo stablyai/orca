@@ -57,7 +57,12 @@ export async function githubLatestReleaseAsset(input: {
     const { status } = sumsResponse
     throw httpStatusError(`${label} ${version} checksum lookup failed (${status})`, status)
   }
-  const listed = (await sumsResponse.text())
+  const sumsText = await sumsResponse.text()
+  if (sumsText.trimStart().startsWith('<')) {
+    // A proxy's own page, answered as if it were the file.
+    throw httpStatusError(`${label} ${version} checksum lookup got a web page`, sumsResponse.status)
+  }
+  const listed = sumsText
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
     .find(([, file]) => file === input.asset)?.[0]

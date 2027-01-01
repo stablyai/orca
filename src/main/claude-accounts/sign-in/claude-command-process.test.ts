@@ -1,6 +1,14 @@
 import type * as ProcessHost from '@orca/process-host'
 import { EventEmitter } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -328,14 +336,18 @@ describe('Claude host sign-in network', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'still starts a Claude only a relative PATH entry finds',
-    async () => {
+  it.skipIf(process.platform === 'win32').each(['relative', 'through a symlink'])(
+    'still starts a Claude only a PATH entry %s finds',
+    async (entry) => {
       noteLaunchReleasesRecorded()
       const home = mkdtempSync(join(tmpdir(), 'relative-claude-'))
-      const folder = relative(process.cwd(), home)
+      mkdirSync(join(home, 'elsewhere', 'deep'), { recursive: true })
+      mkdirSync(join(home, 'elsewhere', 'bin'))
+      symlinkSync(join(home, 'elsewhere', 'deep'), join(home, 'alias'))
+      const bin = join(home, 'elsewhere', 'bin')
+      const folder = entry === 'relative' ? relative(process.cwd(), bin) : `${home}/alias/../bin`
       try {
-        writeFileSync(join(home, 'claude'), '#!/bin/sh\nprintf started\n', { mode: 0o755 })
+        writeFileSync(join(bin, 'claude'), '#!/bin/sh\nprintf started\n', { mode: 0o755 })
         vi.stubEnv('PATH', `${folder}:/usr/bin:/bin`)
         resolveClaudeCommand.mockReturnValue('claude')
         spawnProcess.mockImplementationOnce(host.spawnProcess)

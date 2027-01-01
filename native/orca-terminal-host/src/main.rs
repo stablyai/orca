@@ -74,6 +74,8 @@ enum CommandOp {
         handover_id: Option<String>,
         #[serde(default)]
         start_buffered: bool,
+        #[serde(default = "default_true")]
+        retain_replay_buffers: bool,
     },
     Ping,
     #[serde(rename_all = "camelCase")]
@@ -844,6 +846,7 @@ fn handle_server_connection(
         claim_controller,
         handover_id,
         start_buffered,
+        retain_replay_buffers,
     } = envelope.op
     else {
         return;
@@ -868,6 +871,7 @@ fn handle_server_connection(
         claim_controller,
         handover_id,
         start_buffered,
+        retain_replay_buffers,
         writer: conn.writer,
         cancel: conn.cancel,
         sessions_snapshot: &sessions_snapshot,

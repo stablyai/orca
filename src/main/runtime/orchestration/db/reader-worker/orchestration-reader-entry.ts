@@ -28,7 +28,7 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
-import { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
+import { readRemoteWorkPending, readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
   readAutomationRunsDailyOutcomes,
@@ -130,6 +130,14 @@ function runRead(
       return readWorkerLineageRows(connection, request.args.dispatchIds)
     case 'serverOwnedWorkerRows':
       return readServerOwnedWorkerRows(connection, request.args.dispatchIds)
+    case 'unreadReportDispatches':
+      return connection.db
+        .prepare(
+          `SELECT DISTINCT dispatch_id FROM unread_worker_report_dispatches
+             WHERE dispatch_id IN (SELECT value FROM json_each(?))`
+        )
+        .all(JSON.stringify(request.args.dispatchIds))
+        .map((row) => String(row.dispatch_id))
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
@@ -151,6 +159,8 @@ function runRead(
       return readInboxReply(connection, request.args)
     case 'workerHandoffs':
       return readWorkerHandoffs(connection, request.args)
+    case 'remoteWorkPending':
+      return readRemoteWorkPending(connection, request.args)
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
     case 'orchestrationDailyOutcomes':
