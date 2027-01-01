@@ -26,6 +26,7 @@ import {
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
+  selectPendingCreationShown,
   selectRightSidebarOwnerWorktreeId,
   selectWorktreeCreationSurfaceShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -44,6 +45,8 @@ import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
   activeFolderWorkspaceKey: string | null
+  /** The folder whose remembered tab applies: unlike the active key, it stays under the start page. */
+  folderTabMemoryKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
@@ -224,10 +227,18 @@ export function useRightSidebarActivityItems({
   )
 
   const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
+  const folderTabMemoryKey = useAppStoreFields(OWNER_FIELDS, (s) => {
+    if (!rightSidebarOpen || !s.activeWorktreeId || selectPendingCreationShown(s)) {
+      return null
+    }
+    const key = physicalWorkspaceOf(s.activeWorktreeId)
+    return parseWorkspaceKey(key)?.type === 'folder' ? key : null
+  })
 
   return {
     visibleItems,
     activeFolderWorkspaceKey,
+    folderTabMemoryKey,
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
