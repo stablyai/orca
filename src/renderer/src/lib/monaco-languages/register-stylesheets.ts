@@ -20,7 +20,7 @@ function withValuesOnNextLine(
       valueOnNextLine: [
         // The value is not written yet: the next line is another declaration or opens a block.
         [
-          /^(?=\s*(?:[\w$@*-]|\\.)+\s*:(?:\s|$)|\s*@(?:include|extend)\b|(?:.*[^#@])?\{)/,
+          /^(?=\s*(?:[\w$@*-]|\\.)+\s*:(?:\s|$|(?<!progid:)(?!\/\/)[^;{}]*;)|\s*@(?:include|extend)\b|(?:.*[^#@])?\{)/,
           { token: '', next: '@pop' }
         ],
         ...valueRules
@@ -68,7 +68,10 @@ export function registerStylesheetLanguages(monaco: {
   monaco.languages.registerTokensProviderFactory('less', {
     create: async () => {
       const { language } = await import('monaco-editor/esm/vs/basic-languages/less/less.js')
-      return withValuesOnNextLine(withUnquotedUrls(language), 'root', [{ include: '@attribute' }])
+      return withValuesOnNextLine(withUnquotedUrls(language), 'root', [
+        [/url\((?=\s*(?:[^\s"']|$))/, { token: 'tag', next: '@urldeclaration' }],
+        { include: '@attribute' }
+      ])
     }
   })
 }

@@ -22,14 +22,15 @@ it.each(['css', 'scss', 'less'])('reads a %s value that starts on the next line'
     compile(id, await factories.get(id)!.create()),
     { getValue: () => 20_000, onDidChangeConfiguration: () => ({ dispose() {} }) }
   )
-  const lineStarts = (source: string) => {
+  const tokenTypes = (source: string) => {
     let state = tokenizer.getInitialState()
     return source.split('\n').map((line) => {
       const { tokens, endState } = tokenizer.tokenize(line, true, state)
       state = endState
-      return tokens[0]?.type.replace(`.${id}`, '')
+      return tokens.map(({ type }) => type.replace(`.${id}`, ''))
     })
   }
+  const lineStarts = (source: string) => tokenTypes(source).map(([first]) => first)
   expect(
     lineStarts(`.card {
 transition:
@@ -47,6 +48,14 @@ color: red;
     'attribute.value',
     'attribute.name'
   ])
+  expect(lineStarts('.card {\ntransition:\ncolor:red;\n}')[2]).toBe('attribute.name')
+  expect(
+    lineStarts('.card {\nfilter:\nprogid:DXImageTransform.Microsoft.Alpha(opacity=50);\n}')[2]
+  ).toBe('attribute.value')
+  expect(tokenTypes('.card {\nbackground-image:\nurl(images/bg.png);\n}')[2]).toContain('string')
+  expect(
+    lineStarts('.card {\nbackground-image:\nurl(\nhttps://example.com/bg.png\n);\ncolor: red;\n}')
+  ).toMatchObject({ 3: 'string', 5: 'attribute.name' })
   // None of these may swallow the declaration below them.
   const nextDeclaration = (before: string) => lineStarts(`.card {\n${before}\ncolor: red;`).at(-1)
   expect(
