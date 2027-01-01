@@ -38,6 +38,7 @@ export type ProviderRetryActivityInput = {
   rawMessage?: unknown
   serverOverloaded?: boolean
   connectionError?: boolean
+  usageLimit?: AgentSessionTurnRetryActivity['usageLimit']
 }
 
 export type ProviderRetryActivityResult = {
@@ -161,7 +162,8 @@ export function mapProviderRetryTurnActivity(
     ...(maxAttempts !== undefined ? { maxAttempts } : {}),
     ...(retryAt !== undefined ? { retryAt } : {}),
     ...(input.reason !== undefined ? { reason: input.reason } : {}),
-    ...(rawMessage !== undefined ? { rawMessage } : {})
+    ...(rawMessage !== undefined ? { rawMessage } : {}),
+    ...(input.usageLimit ? { usageLimit: input.usageLimit } : {})
   }
   return {
     // Keep the legacy fallback free of a countdown so older clients never display a frozen timer.

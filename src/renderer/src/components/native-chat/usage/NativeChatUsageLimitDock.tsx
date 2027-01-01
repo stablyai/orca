@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import {
@@ -13,6 +14,7 @@ import {
   initialUsageLimitDockState,
   nativeChatUsageLimitDockCut,
   nextUsageLimitDockState,
+  agentUsageLimitWait,
   resolveActiveUsageLimitStop
 } from './native-chat-usage-limit-dock-state'
 
@@ -24,6 +26,7 @@ export function NativeChatUsageLimitDock({
   messages,
   agentName,
   model,
+  agentWait,
   joinTo,
   scopeKey = 'default',
   focusController,
@@ -33,6 +36,8 @@ export function NativeChatUsageLimitDock({
   agentName?: string
   /** The chat's current model, which names a per-model limit. */
   model?: string
+  /** The limit the agent waits out in its open turn. */
+  agentWait?: AgentSessionUsageLimit
   joinTo: NativeChatDockJoinTarget
   /** Identifies the chat scope (`host:session:epoch`); changes clear any fading snapshot immediately. */
   scopeKey?: string
@@ -48,10 +53,13 @@ export function NativeChatUsageLimitDock({
     [usageLimitCut, usageLimitTurnItemId]
   )
   const current = useMemo(
-    () => resolveActiveUsageLimitStop(messages, activeCut, agentName),
-    [messages, activeCut, agentName]
+    () =>
+      agentWait
+        ? agentUsageLimitWait(messages, agentWait, agentName)
+        : resolveActiveUsageLimitStop(messages, activeCut, agentName),
+    [messages, activeCut, agentName, agentWait]
   )
-  const actionable = usageLimitTurnItemId !== null
+  const actionable = agentWait !== undefined || usageLimitTurnItemId !== null
 
   const [dockState, setDockState] = useState(() =>
     initialUsageLimitDockState(scopeKey, current, actionable)
@@ -139,6 +147,7 @@ export function NativeChatUsageLimitDock({
             block={shown.block}
             failure={shown.failure}
             detail={shown.detail}
+            agentContinues={shown.agentContinues}
             agentName={agentName}
             model={model}
             actionable={nextState.actionable}

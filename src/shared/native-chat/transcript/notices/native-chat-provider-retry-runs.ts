@@ -13,6 +13,17 @@ export function isNativeChatProviderRetryRow(message: NativeChatMessage): boolea
   )
 }
 
+/** What the agent reported for the retry it is on, newest first: only the open turn's end is read. */
+export function latestProviderRetryReport(
+  messages: readonly NativeChatMessage[]
+): string | undefined {
+  const row = messages.findLast(
+    (message) => message.role === 'user' || isNativeChatProviderRetryRow(message)
+  )
+  const block = row?.blocks[0]
+  return block?.type === 'text' ? block.failure?.detail?.text : undefined
+}
+
 function isHiddenLiveProviderRetryRow(message: NativeChatMessage): boolean {
   const block = message.blocks[0]
   return (

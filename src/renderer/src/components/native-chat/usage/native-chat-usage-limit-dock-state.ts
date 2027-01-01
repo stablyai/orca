@@ -8,15 +8,21 @@ import {
 } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureDetailText } from '../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { latestProviderRetryReport } from '#shared/native-chat/transcript/notices/native-chat-provider-retry-runs'
 import type { NativeChatUsageLimitCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { NativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
+
+const AGENT_WAIT_ID = 'agent-usage-limit-wait'
 
 export type UsageLimitDockStop = {
   turnItemId: string
   block: NativeChatTextBlock
   failure: AgentSessionFailureFact
   detail?: string
+  /** The agent waits the limit out in its open turn and goes on by itself. */
+  agentContinues?: true
 }
 
 export type UsageLimitDockState = {
@@ -149,6 +155,28 @@ export function resolveActiveUsageLimitStop(
       }
     }
   }
+  return usageLimitStop(cut.turnItemId, cut, agentName)
+}
+
+/** The limit an agent waits out in its open turn, as the card's stop. */
+export function agentUsageLimitWait(
+  messages: readonly NativeChatMessage[],
+  limit: AgentSessionUsageLimit,
+  agentName?: string
+): UsageLimitDockStop {
+  const detail = latestProviderRetryReport(messages)
+  return {
+    ...usageLimitStop(AGENT_WAIT_ID, limit, agentName),
+    ...(detail ? { detail } : {}),
+    agentContinues: true
+  }
+}
+
+function usageLimitStop(
+  turnItemId: string,
+  cut: Pick<AgentSessionUsageLimit, 'resetsAt' | 'window'>,
+  agentName: string | undefined
+): UsageLimitDockStop {
   const failure: AgentSessionFailureFact = {
     kind: 'usageLimitReached',
     ...(cut.resetsAt !== undefined || cut.window
@@ -169,8 +197,8 @@ export function resolveActiveUsageLimitStop(
       { agentName },
       sayAgentSessionFailureTranslated
     ),
-    usageLimitTurnItemId: cut.turnItemId,
+    usageLimitTurnItemId: turnItemId,
     failure
   }
-  return { turnItemId: cut.turnItemId, block, failure }
+  return { turnItemId, block, failure }
 }

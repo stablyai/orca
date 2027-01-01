@@ -1,3 +1,4 @@
+import type { NativeChatTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
 import {
   useCallback,
   useLayoutEffect,
@@ -74,6 +75,7 @@ export function NativeChatUsageLimitActionsProvider({
     canSwitchAntigravityAccount?: boolean | undefined
     epoch?: string | null
     messages: readonly NativeChatMessage[]
+    turnActivity?: NativeChatTurnActivity | null
     /** The chat's session options, whose model names a per-model limit. */
     optionSnapshot?: readonly SessionOptionDescriptor[]
   }
@@ -358,6 +360,7 @@ export function NativeChatUsageLimitActionsProvider({
             messages={messages}
             agentName={structuredAgentLabel(pane.agent)}
             model={chatModel(recovery.optionSnapshot)}
+            agentWait={recovery.turnActivity?.retry?.usageLimit}
             joinTo={joinTo}
             scopeKey={scopeKey}
             focusController={focusController}
