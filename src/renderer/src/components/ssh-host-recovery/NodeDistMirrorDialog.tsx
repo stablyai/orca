@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { nodeDistMirrorRefusalText } from '@/ssh/ssh-host-node-download-copy'
 import {
   NODE_DIST_MIRROR_SUGGESTION,
@@ -76,6 +77,9 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
       <DialogContent
         surface="security"
         showCloseButton={!busy}
+        onInteractOutside={preventOutsideDismissWhenDirty(
+          () => text !== NODE_DIST_MIRROR_SUGGESTION
+        )}
         onCloseAutoFocus={(event) => {
           if (returnFocusTo?.isConnected) {
             event.preventDefault()
