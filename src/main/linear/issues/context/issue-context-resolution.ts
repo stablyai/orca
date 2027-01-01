@@ -1,9 +1,6 @@
 import type { LinearSearchResult } from '#shared/linear/agent-result-types'
 import { clampLinearSearchLimit } from '#shared/linear/agent-access'
-import { isLinearUuid } from '#shared/linear/uuid'
 import type { LinearWorkspace } from '#shared/linear/workspace-types'
-import { isPlainRecord } from '#shared/validation/plain-record'
-import { LinearError, RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { acquire, release } from '../../requests/linear-request-concurrency'
 import {
   getClients,
@@ -83,8 +80,7 @@ export async function searchLinearIssuesForAgents(args: {
 export async function resolveIssue(
   identifier: string,
   selectors: { workspaceId?: string | null; organizationUrlKey?: string | null },
-  signal?: AbortSignal,
-  access: 'read' | 'write' = 'read'
+  signal?: AbortSignal
 ): Promise<ResolvedIssue> {
   const workspace = resolveWorkspaceSelector(selectors, await getConnectedWorkspaces())
   const selection = workspace?.id ?? selectors.workspaceId ?? 'all'
@@ -100,16 +96,18 @@ export async function resolveIssue(
     throw linearNotConnectedError()
   }
 
-  const results = await readIssueWorkspaces(
+  const { results, failures } = await readIssueWorkspaces(
     entries,
     identifier,
     selection,
-    access,
     entryFailures,
     signal
   )
 
   if (results.length === 0) {
+    if (failures[0]) {
+      throw failures[0].error
+    }
     throw linearError('linear_issue_not_found', `Linear issue ${identifier} was not found.`)
   }
   if (results.length > 1) {
@@ -118,7 +116,35 @@ export async function resolveIssue(
       identifier
     )
   }
+  if (failures.length > 0) {
+    // Why: an unscoped lookup is only unique when every connected workspace answered. A match in
+    // one workspace while another failed to query may be a duplicate identifier, so an unscoped
+    // read or write must not silently act on this one.
+    throw partialWorkspaceResolution(results[0].workspace, failures, identifier)
+  }
   return results[0]
+}
+
+function partialWorkspaceResolution(
+  workspace: LinearWorkspace,
+  failures: WorkspaceReadFailure[],
+  identifier: string
+): ReturnType<typeof linearError> {
+  return linearError(
+    'linear_partial',
+    `Linear issue ${identifier} was found in ${workspace.organizationName}, but ${failures.length} other connected workspace${failures.length === 1 ? '' : 's'} could not be read.`,
+    {
+      workspace: { id: workspace.id, name: workspace.organizationName },
+      workspaceErrors: failures.map(({ workspace: failed, code, message }) => ({
+        workspace: failed,
+        code,
+        message
+      })),
+      nextSteps: [
+        `Retry, or pass --workspace ${workspace.id} to use the match in ${workspace.organizationName}.`
+      ]
+    }
+  )
 }
 
 export const getConnectedWorkspaces = async (): Promise<LinearWorkspace[]> =>
@@ -201,29 +227,6 @@ export async function withLinearRead<T>(
   }
 }
 
-function isRootIssueNotFound(error: unknown): boolean {
-  if (
-    !(error instanceof LinearError) ||
-    error instanceof RateLimitedLinearError ||
-    isAuthError(error) ||
-    (error.status !== undefined && ![200, 400, 404].includes(error.status)) ||
-    (isPlainRecord(error.data) && error.data.issue != null) ||
-    error.errors?.length !== 1
-  ) {
-    return false
-  }
-  const [{ path, extensions, message }] = error.errors
-  if (path?.length !== 1 || path[0] !== 'issue') {
-    return false
-  }
-  const code = extensions?.code
-  return (
-    code === 'ENTITY_NOT_FOUND' ||
-    code === 'NOT_FOUND' ||
-    ((code === undefined || code === 'INPUT_ERROR') && message === 'Entity not found: Issue')
-  )
-}
-
 async function readIssueWorkspace(
   entry: LinearClientForWorkspace,
   identifier: string,
@@ -232,18 +235,11 @@ async function readIssueWorkspace(
   const response = await withLinearRead(
     async () => {
       const client = getPublicFileUrlClient(entry, signal)
-      try {
-        const raw = await client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
-          ISSUE_QUERY,
-          { id: identifier }
-        )
-        return raw.data?.issue ?? null
-      } catch (error) {
-        if (isRootIssueNotFound(error)) {
-          return null
-        }
-        throw error
-      }
+      const raw = await client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
+        ISSUE_QUERY,
+        { id: identifier }
+      )
+      return raw.data?.issue ?? null
     },
     undefined,
     signal
@@ -255,46 +251,33 @@ async function readIssueWorkspaces(
   entries: LinearClientForWorkspace[],
   identifier: string,
   selection: (string & {}) | 'all',
-  access: 'read' | 'write',
   initialFailures: WorkspaceReadFailure[] = [],
   signal?: AbortSignal
-): Promise<ResolvedIssue[]> {
+): Promise<{ results: ResolvedIssue[]; failures: WorkspaceReadFailure[] }> {
   if (selection !== 'all') {
     const selected = await readIssueWorkspace(entries[0], identifier, signal)
-    return selected ? [selected] : []
+    return { results: selected ? [selected] : [], failures: [] }
   }
 
   const settled = await Promise.allSettled(
     entries.map((entry) => readIssueWorkspace(entry, identifier, signal))
   )
   const results: ResolvedIssue[] = []
-  const readFailures: LinearAgentAccessError[] = []
+  const failures: WorkspaceReadFailure[] = [...initialFailures]
 
-  for (const result of settled) {
+  for (let index = 0; index < settled.length; index += 1) {
+    const result = settled[index]
     if (result.status === 'fulfilled') {
       if (result.value) {
         results.push(result.value)
       }
       continue
     }
-    if (result.reason instanceof LinearAgentAccessError) {
-      readFailures.push(result.reason)
-    }
+    failures.push(workspaceFailure(entries[index].workspace, toLinearAccessError(result.reason)))
     console.warn('[linear] agent issue read failed:', result.reason)
   }
 
-  const firstFailure = initialFailures[0]?.error ?? readFailures[0]
-  if (results.length === 0 && firstFailure) {
-    throw firstFailure
-  }
-  // Expired logins and refused access can last, so they must not block every write.
-  const unanswered = readFailures.find(
-    ({ code }) => code !== 'linear_auth_expired' && code !== 'linear_permission_denied'
-  )
-  if (access === 'write' && results.length === 1 && unanswered && !isLinearUuid(identifier)) {
-    throw unanswered
-  }
-  return results
+  return { results, failures }
 }
 
 async function readSearchWorkspace(
