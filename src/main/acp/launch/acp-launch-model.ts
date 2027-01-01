@@ -1,3 +1,4 @@
+import type { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 
 /**
@@ -20,4 +21,19 @@ export function acpAdoptsLaunchModel(
   started: 'new' | 'load' | 'resume'
 ): boolean {
   return started === 'new' || spec.launchesWithModelOnResume === true
+}
+
+/** The model to adopt as already applied when the session reports it running: the saved value
+ *  itself, or the listed key that names a saved display name (older qoder-cn chats). An absent
+ *  result leaves the chat's own model write to apply the saved pick. */
+export function acpRunningLaunchModel(
+  spec: Pick<AcpLaunchSpec, 'dialect'>,
+  options: Pick<AcpStructuredOptions, 'read' | 'runningModelId'>,
+  model: string
+): string | undefined {
+  if (options.runningModelId(model) !== undefined) {
+    return model
+  }
+  const key = spec.dialect.listedSelection?.({ model }, options.read().models)?.model
+  return key !== undefined && options.runningModelId(key) !== undefined ? key : undefined
 }
