@@ -202,6 +202,11 @@ it('leaves other 500s, overloads, rate limits and per-time-unit token limits as 
       failuresAfterCompaction(null, text, { api_error_status: Number(/\d{3}/.exec(text)?.[0]) })
     ).toEqual([text])
   }
+  // The number ends at character 512, the limit for shown details.
+  const longText = `${' input token limit is 30000'.padStart(512, 'x')} per minute`
+  expect(failuresAfterCompaction(null, longText, { api_error_status: 500 })).not.toContain(
+    'contextFull'
+  )
   // A turn the user stopped is no failure, so it never reads as a full chat.
   expect(
     failuresAfterCompaction(null, `API Error: 500 ${gatewayRefusal}`, {

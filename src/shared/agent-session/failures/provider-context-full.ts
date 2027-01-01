@@ -44,10 +44,8 @@ export function providerInputTokenLimitFailure(
   if (error.status != null && error.status !== 500) {
     return null
   }
-  const message =
-    typeof error.message === 'string'
-      ? error.message.slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
-      : ''
+  // Whole text: a cut could hide the unit after a rate limit's number.
+  const message = typeof error.message === 'string' ? error.message.trim() : ''
   return GATEWAY_INPUT_LIMIT_MESSAGES.some((pattern) => pattern.test(message))
     ? agentSessionFailureFact('contextFull')
     : null
