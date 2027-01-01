@@ -8,7 +8,6 @@ type Method = 'resources/subscribe' | 'resources/unsubscribe'
 // A child that watches URI after a subscribe it answered, and stops after an unsubscribe it answered.
 function harness() {
   const subscriptions = new SharedMcpResourceSubscriptions(() => true)
-  const sent: string[] = []
   let watching = false
   const request = (
     method: Method,
@@ -16,17 +15,97 @@ function harness() {
     answer: () => Promise<void> = async () => {}
   ): Promise<Result> =>
     subscriptions.forward({ method, params: { uri: URI } }, session, async () => {
-      sent.push(`${session} ${method}`)
+      if (method === 'resources/subscribe' && watching) {
+        throw new McpError(ErrorCode.InvalidRequest, 'already subscribed')
+      }
       await answer()
       watching = method === 'resources/subscribe'
       return {}
     })!
-  return { subscriptions, sent, request, watching: () => watching }
+  return { subscriptions, request, watching: () => watching }
 }
 
 const refusal = () => Promise.reject(new McpError(ErrorCode.InternalError, 'busy'))
 
 describe('SharedMcpResourceSubscriptions', () => {
+  it('waits for the last unsubscribe before asking the child to watch again', async () => {
+    const { subscriptions, request, watching } = harness()
+    await request('resources/subscribe', 'a')
+    const release = Promise.withResolvers<void>()
+    const aLeaves = request('resources/unsubscribe', 'a', () => release.promise)
+    const bJoins = request('resources/subscribe', 'b')
+
+    release.resolve()
+    await Promise.all([aLeaves, bJoins])
+    expect([...subscriptions.subscribers(URI)]).toEqual(['b'])
+    expect(watching()).toBe(true)
+  })
+
+  it('routes updates to the new holder when the child refuses the pending unsubscribe', async () => {
+    const { subscriptions, request, watching } = harness()
+    await request('resources/subscribe', 'a')
+    const aLeaves = request('resources/unsubscribe', 'a', refusal)
+    const bJoins = request('resources/subscribe', 'b')
+
+    await expect(aLeaves).rejects.toThrow('busy')
+    await bJoins
+    expect([...subscriptions.subscribers(URI)]).toEqual(['b'])
+    expect(watching()).toBe(true)
+  })
+
+  it('releases the child watch when a waiting subscriber aborts and the prior background unsubscribe is refused', async () => {
+    const subscriptions = new SharedMcpResourceSubscriptions(() => true)
+    let watching = false
+    const send = async (method: Method, answer: () => Promise<void> = async () => {}) => {
+      if (method === 'resources/subscribe' && watching) {
+        throw new McpError(ErrorCode.InvalidRequest, 'already subscribed')
+      }
+      await answer()
+      watching = method === 'resources/subscribe'
+      return {}
+    }
+    await subscriptions.forward({ method: 'resources/subscribe', params: { uri: URI } }, 'a', () =>
+      send('resources/subscribe')
+    )
+    const release = Promise.withResolvers<void>()
+    expect(subscriptions.release('a')).toEqual([URI])
+    const bgUnsub = subscriptions
+      .unsubscribe(URI, () =>
+        send('resources/unsubscribe', async () => {
+          await release.promise
+          return refusal()
+        })
+      )
+      .catch(() => {})
+
+    const controller = new AbortController()
+    let retryUnsub: Promise<Result> | undefined
+    const bJoins = subscriptions.forward(
+      { method: 'resources/subscribe', params: { uri: URI } },
+      'b',
+      () => send('resources/subscribe'),
+      {
+        signal: controller.signal,
+        unsubscribe: (uri) => {
+          retryUnsub = subscriptions.unsubscribe(uri, () => send('resources/unsubscribe'))
+        }
+      }
+    )!
+    controller.abort(new Error('cancelled'))
+    await expect(bJoins).rejects.toThrow('cancelled')
+    release.resolve()
+    await bgUnsub
+    await Promise.resolve()
+    await retryUnsub
+
+    expect(watching).toBe(false)
+    await subscriptions.forward({ method: 'resources/subscribe', params: { uri: URI } }, 'c', () =>
+      send('resources/subscribe')
+    )
+    expect([...subscriptions.subscribers(URI)]).toEqual(['c'])
+    expect(watching).toBe(true)
+  })
+
   it('never leaves a holder the child does not watch for, whatever answers arrive late', async () => {
     const { subscriptions, request, watching } = harness()
     await request('resources/subscribe', 'a')

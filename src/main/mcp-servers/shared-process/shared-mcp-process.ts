@@ -331,8 +331,10 @@ export class SharedMcpProcess {
   }
 
   private unsubscribeChild(uri: string): void {
-    void this.client
-      .request({ method: 'resources/unsubscribe', params: { uri } }, ResultSchema)
+    void this.subscriptions
+      .unsubscribe(uri, () =>
+        this.client.request({ method: 'resources/unsubscribe', params: { uri } }, ResultSchema)
+      )
       .catch(() => {})
   }
 

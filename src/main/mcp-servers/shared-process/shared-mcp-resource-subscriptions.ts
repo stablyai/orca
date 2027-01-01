@@ -25,8 +25,8 @@ export class SharedMcpResourceSubscriptions {
   private readonly pendingCalls = new Map<string, Map<string, Set<symbol>>>()
   /** The child's answer to a resource's first subscribe, which later subscribers wait on. */
   private readonly pending = new Map<string, Promise<Result>>()
-  /** A resource's last unsubscribe the child hasn't answered; a newer first subscribe supersedes it. */
-  private readonly leaving = new Map<string, object>()
+  /** A replacement watch must start after the child's last unsubscribe settles. */
+  private readonly leaving = new Map<string, Promise<Result>>()
 
   /**
    * A subscribe or unsubscribe from `session`, sent to the child (`send`) only when it changes what
@@ -59,8 +59,11 @@ export class SharedMcpResourceSubscriptions {
       if (!first) {
         shared = this.pending.get(uri)?.then(() => ({})) ?? Promise.resolve({})
       } else {
-        this.leaving.delete(uri)
-        const sent = send()
+        const leaving = this.leaving.get(uri)
+        const resume = () => (holders.size > 0 ? send() : {})
+        const sent = leaving
+          ? leaving.then(resume, (error: unknown) => (refused(error) ? {} : resume()))
+          : send()
         this.pending.set(uri, sent)
         shared = sent.then(
           (result) => {
@@ -105,7 +108,7 @@ export class SharedMcpResourceSubscriptions {
       )
     }
     if (request.method === 'resources/unsubscribe') {
-      return this.drop(uri, session) ? this.unsubscribe(uri, session, send) : Promise.resolve({})
+      return this.drop(uri, session) ? this.unsubscribe(uri, send, session) : Promise.resolve({})
     }
     return null
   }
@@ -128,15 +131,22 @@ export class SharedMcpResourceSubscriptions {
           if (!stillNeeded) {
             const wasLast = this.drop(uri, session)
             if (wasLast && unsubscribe) {
-              // Wait for the in-flight child subscribe to settle before releasing if nobody else joined.
-              void shared.then(
-                () => {
-                  if (!this.byUri.has(uri)) {
-                    unsubscribe(uri)
+              const cleanup = () => {
+                if (!this.byUri.has(uri) && !this.leaving.has(uri)) {
+                  unsubscribe(uri)
+                }
+              }
+              const leaving = this.leaving.get(uri)
+              if (leaving) {
+                void leaving.catch((error: unknown) => {
+                  if (refused(error)) {
+                    cleanup()
                   }
-                },
-                () => {}
-              )
+                })
+              } else {
+                // Wait for the in-flight child subscribe to settle before releasing if nobody else joined.
+                void shared.then(cleanup, () => {})
+              }
             }
           }
         }
@@ -211,36 +221,32 @@ export class SharedMcpResourceSubscriptions {
   }
 
   /** The last holder lets go; a refusal hands it back unless a newer subscribe came in meanwhile. */
-  private unsubscribe(uri: string, session: string, send: () => Promise<Result>): Promise<Result> {
-    const token = {}
-    this.leaving.set(uri, token)
-    // Its first subscribe may still be answered: the child holds nothing if that fails.
-    const subscribed = this.pending.get(uri)?.then(
-      () => true,
-      () => false
-    )
-    const current = (): boolean => {
-      const ours = this.leaving.get(uri) === token
-      if (ours) {
+  async unsubscribe(uri: string, send: () => Promise<Result>, session?: string): Promise<Result> {
+    // If the queued subscribe lost its last holder, only retry a failed release.
+    const sent =
+      this.leaving.get(uri)?.then(() => ({}), send) ??
+      this.pending.get(uri)?.then(send, () => ({})) ??
+      send()
+    this.leaving.set(uri, sent)
+    try {
+      return await sent
+    } catch (error) {
+      if (
+        session !== undefined &&
+        this.leaving.get(uri) === sent &&
+        !this.byUri.has(uri) &&
+        refused(error) &&
+        this.live(session)
+      ) {
+        this.byUri.set(uri, new Set([session]))
+        this.established.set(uri, new Set([session]))
+      }
+      throw error
+    } finally {
+      if (this.leaving.get(uri) === sent) {
         this.leaving.delete(uri)
       }
-      return ours
     }
-    return send().then(
-      (result) => {
-        current()
-        return result
-      },
-      async (error: unknown) => {
-        // The child still watches it, so the session holds it again: a retry or its end asks again.
-        const held = (await subscribed) ?? true
-        if (current() && held && refused(error) && this.live(session)) {
-          this.byUri.set(uri, new Set([session]))
-          this.established.set(uri, new Set([session]))
-        }
-        throw error
-      }
-    )
   }
 
   /** True when `session` was the last holder of `uri`. */
