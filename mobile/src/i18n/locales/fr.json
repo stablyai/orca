@@ -10561,6 +10561,11 @@
       "ghSignedOut": {
         "line": "gh est déconnecté sur {{host}}. Exécutez-y gh auth login.",
         "copy": "Copier {{text}}"
+      },
+      "worksAs": {
+        "account": "Travaille en tant que @{{name}}, via gh sur {{host}}.",
+        "app": "Travaille en tant que orca-bots. Exécutez gh auth login sur {{host}} pour qu’il travaille en votre nom.",
+        "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests."
       }
     },
     "connect": {

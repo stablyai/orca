@@ -33257,6 +33257,11 @@
         "status": "gh sin sesión en {{host}}",
         "line": "gh no tiene la sesión iniciada en {{host}}. Ejecuta <code>gh auth login</code> allí.",
         "copy": "Copiar {{text}}"
+      },
+      "worksAs": {
+        "account": "Trabaja como @{{name}}, con gh en {{host}}.",
+        "app": "Trabaja como orca-bots. Ejecuta <code>gh auth login</code> en {{host}} para que trabaje como tú.",
+        "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests."
       }
     },
     "upcoming": {
@@ -35191,7 +35196,10 @@
       "reachTeams": "Publicar en Microsoft Teams como {{name}}",
       "controlBriefOwnName": "Pueden hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
       "controlBriefIfAddedOwnName": "Cualquier persona que añadas puede hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
-      "reachOwnName": "Trabajar en {{service}} como {{name}}"
+      "reachOwnName": "Trabajar en {{service}} como {{name}}",
+      "controlBriefAsApp": "Pueden hacer que {{name}} trabaje en GitHub como orca-bots.",
+      "controlBriefIfAddedAsApp": "Cualquier persona que añadas puede hacer que {{name}} trabaje en GitHub como orca-bots.",
+      "reachAsApp": "Comentar, revisar y hacer push en GitHub como orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} ha pedido acceso a {{name}}",

@@ -10516,6 +10516,11 @@
       "ghSignedOut": {
         "line": "В gh на {{host}} не выполнен вход. Выполните там gh auth login.",
         "copy": "Скопировать {{text}}"
+      },
+      "worksAs": {
+        "account": "Работает как @{{name}} через gh ({{host}}).",
+        "app": "Работает как orca-bots. Чтобы работа шла от вашего имени, выполните gh auth login ({{host}}).",
+        "appNoGh": "Работает как orca-bots. Чтобы открывать pull request, нужен gh ({{host}})."
       }
     },
     "connect": {

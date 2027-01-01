@@ -32515,7 +32515,12 @@
         "line": "{{host}} 上的 gh 未登入。請在該主機上執行 <code>gh auth login</code>。",
         "copy": "複製 {{text}}"
       },
-      "repositoryCount_one": "{{accounts}} 中有 {{count}} 個存放庫"
+      "repositoryCount_one": "{{accounts}} 中有 {{count}} 個存放庫",
+      "worksAs": {
+        "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
+        "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
+        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。"
+      }
     },
     "upcoming": {
       "empty": "在聊天中請 {{name}} 依排程或在事件發生時執行某些工作。",
@@ -34295,7 +34300,10 @@
       "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文",
       "controlBriefOwnName": "對方可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
       "controlBriefIfAddedOwnName": "你新增的任何人都可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
-      "reachOwnName": "以 {{name}} 身分在 {{service}} 工作"
+      "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
+      "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
+      "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
+      "reachAsApp": "以 orca-bots 的身分在 GitHub 上留言、審查和推送"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",

@@ -106,9 +106,12 @@ function connectorRow(
   name: string,
   ownNameIn: string | undefined
 ): { text: string; Icon: React.ElementType } {
-  const ownName = ownNameIn
-    ? t('bots.access.reachOwnName', BOT_ACCESS_COPY.reachOwnName, { name, service: ownNameIn })
-    : undefined
+  const ownName =
+    ownNameIn === 'GitHub'
+      ? t('bots.access.reachAsApp', BOT_ACCESS_COPY.reachAsApp)
+      : ownNameIn
+        ? t('bots.access.reachOwnName', BOT_ACCESS_COPY.reachOwnName, { name, service: ownNameIn })
+        : undefined
   switch (connector) {
     case 'slack':
       return {

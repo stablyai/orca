@@ -19,10 +19,11 @@ export type GitHubCardFace = {
   ready: boolean
 }
 
-/** An org's row: where the app may work there, and who is signed in. */
+/** An org's row: where the app may work there, and who is signed in; `login` null where the bot
+ *  doesn't work as them, so that name isn't taken for the bot's. */
 export function gitHubInstallationFace(
   installation: ConnectorGitHubInstallation,
-  login: string
+  login: string | null
 ): GitHubCardFace {
   const repos =
     installation.repositories === null
@@ -32,11 +33,12 @@ export function gitHubInstallationFace(
           .join(', ')
   return {
     place: installation.accountLogin,
-    description: translate(
-      'bots.github.connection.orgDescription',
-      '{{repos}} · signed in as @{{login}}',
-      { repos, login }
-    ),
+    description: login
+      ? translate('bots.github.connection.orgDescription', '{{repos}} · signed in as @{{login}}', {
+          repos,
+          login
+        })
+      : repos,
     status: null,
     ready: true
   }

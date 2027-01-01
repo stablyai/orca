@@ -28,7 +28,9 @@ export const BOT_GITHUB_METHODS = [
     params: null,
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
     handler: async (_params, context): Promise<RpcResultByMethod['bots.github.state']> => {
-      const [state, gh] = await Promise.all([
+      const shared = botShareScopedView(context)?.['bots.github.state']
+      const { bots, host } = context.runtime.parts
+      const [state, gh, worksAs] = await Promise.all([
         withHostCloudClient(context, (client) => {
           const { runtime } = context
           const read = () => client.githubState()
@@ -40,15 +42,17 @@ export const BOT_GITHUB_METHODS = [
               )
             : read()
         }),
-        readGhSignIn()
+        readGhSignIn(),
+        // Whose sign-in it is stays with the owner; a server's bots work as before.
+        shared || host.servesWithoutWindow() ? {} : botGitHubOf(bots).worksAs(bots.records.list())
       ])
       const result = state.ok
         ? {
             ...state,
-            value: { ...state.value, gh } satisfies { gh: ConnectorGitHubState['gh'] }
+            value: { ...state.value, gh, ...worksAs } satisfies ConnectorGitHubState
           }
         : state
-      return viewedAnswer(result, botShareScopedView(context)?.['bots.github.state'])
+      return viewedAnswer(result, shared)
     }
   }),
   defineMethod({

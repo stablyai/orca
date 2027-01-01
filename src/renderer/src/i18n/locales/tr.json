@@ -33422,7 +33422,10 @@
       "reachTeams": "Microsoft Teams’te {{name}} olarak gönder",
       "controlBriefOwnName": "{{name}} botunu {{service}} içinde kendi adıyla çalıştırabilirler.",
       "controlBriefIfAddedOwnName": "Eklediğiniz herkes {{name}} botunu {{service}} içinde kendi adıyla çalıştırabilir.",
-      "reachOwnName": "{{service}} içinde {{name}} olarak çalışma"
+      "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
+      "controlBriefAsApp": "{{name}} botunu GitHub’da orca-bots olarak çalıştırabilirler.",
+      "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da orca-bots olarak çalıştırabilir.",
+      "reachAsApp": "GitHub’da orca-bots olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
     },
     "automations": {
       "failed": "Başarısız",
@@ -35163,6 +35166,11 @@
         "status": "{{host}} üzerindeki gh oturumu kapalı",
         "line": "{{host}} üzerindeki gh oturumu kapalı. Orada <code>gh auth login</code> komutunu çalıştırın.",
         "copy": "{{text}} komutunu kopyala"
+      },
+      "worksAs": {
+        "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
+        "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
+        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}})."
       }
     },
     "accessRequest": {

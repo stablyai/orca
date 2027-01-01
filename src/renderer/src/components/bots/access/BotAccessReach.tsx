@@ -16,7 +16,11 @@ import {
   nativeChatPermissionModeLabel
 } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { Bot } from '#shared/bot-types'
-import { BOT_ACCESS_COPY, type BotAccessCopyId } from '#shared/bots/access/bot-access-copy'
+import {
+  BOT_ACCESS_COPY,
+  ownNameCopy,
+  type BotAccessCopyId
+} from '#shared/bots/access/bot-access-copy'
 import {
   botAccessReach,
   botAccessSummary,
@@ -84,7 +88,7 @@ export function BotAccessControlLine({
   if (brief) {
     const conditional = others.length === 0
     const ownName = ownNameIn
-      ? copy(t, conditional ? 'controlBriefIfAddedOwnName' : 'controlBriefOwnName', {
+      ? copy(t, ownNameCopy(ownNameIn)[conditional ? 'ifAdded' : 'brief'], {
           name: bot.name,
           service: ownNameIn
         })
@@ -181,7 +185,7 @@ function reachWords(
     case 'connector':
       return {
         title: ownNameIn
-          ? copy(t, 'reachOwnName', { name: bot.name, service: ownNameIn })
+          ? copy(t, ownNameCopy(ownNameIn).reach, { name: bot.name, service: ownNameIn })
           : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
         Icon: CONNECTOR_ICON[line.connector]
       }

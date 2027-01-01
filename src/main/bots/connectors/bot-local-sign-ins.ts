@@ -34,6 +34,20 @@ async function askGhSignIn(): Promise<LocalSignIns['gh']> {
   }
 }
 
+/** The account gh works as on github.com here, read from its settings without asking GitHub; null
+ *  while a token in the environment decides it. */
+export async function readGhLogin(): Promise<string | null> {
+  if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) {
+    return null
+  }
+  return await ghExecFileAsync(['config', 'get', 'user', '-h', 'github.com'], {
+    timeout: GH_TOKEN_TIMEOUT_MS
+  }).then(
+    ({ stdout }) => stdout.trim() || null,
+    () => null
+  )
+}
+
 /** `gh auth token` reads the keyring (or GH_TOKEN) offline; a token means gh is signed in here. */
 export function readGhSignIn(): Promise<LocalSignIns['gh']> {
   const now = Date.now()
