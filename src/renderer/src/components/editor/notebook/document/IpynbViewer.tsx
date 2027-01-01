@@ -16,6 +16,7 @@ import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbHeader } from './IpynbHeader'
+import { IpynbFindBar, useIpynbFind } from './IpynbFind'
 import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
@@ -107,6 +108,7 @@ export default function IpynbViewer({
     sourceDrafts,
     cacheKey: scrollCacheKey
   })
+  const find = useIpynbFind(parsed.notebook, sourceDrafts)
   const execution = useIpynbCellExecution({
     fileId,
     notebook: parsed.notebook,
@@ -130,17 +132,24 @@ export default function IpynbViewer({
     await onSave(latestContent)
   }, [flushSourceDrafts, onSave])
 
-  const handleNotebookKeyDownCapture = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>): void => {
-      if (event.repeat || !editorShortcutMatches('editor.save', event)) {
-        return
-      }
+  const handleNotebookKeyDownCapture = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (editorShortcutMatches('editor.find', event)) {
+      find.handleShortcut(event, cellEditorRef.current)
+    } else if (!event.repeat && editorShortcutMatches('editor.save', event)) {
       event.preventDefault()
       event.stopPropagation()
       void saveNotebook()
-    },
-    [saveNotebook]
-  )
+    }
+  }
+
+  const closeFind = (): void => {
+    if (find.match && cellEditorRef.current) {
+      cellEditorRef.current.focus()
+    } else {
+      rootRef.current?.focus({ preventScroll: true })
+    }
+    find.close()
+  }
 
   // Shift+Enter runs a cell and moves to the next; Cmd/Ctrl+Enter runs it in place.
   const handleCellKeyDownCapture = (
@@ -200,15 +209,18 @@ export default function IpynbViewer({
         flushOnFocusLeave(event)
       }}
     >
-      <IpynbHeader
-        filePath={filePath}
-        rootPath={rootPath}
-        notebook={notebook}
-        canRun={canRun}
-        onRunAll={() => execution.runAll(notebook.cells.length)}
-        onClearOutputs={execution.clearAllOutputs}
-        onSave={() => void saveNotebook()}
-      />
+      <div data-ipynb-header className="sticky top-0 z-10">
+        <IpynbHeader
+          filePath={filePath}
+          rootPath={rootPath}
+          notebook={notebook}
+          canRun={canRun}
+          onRunAll={() => execution.runAll(notebook.cells.length)}
+          onClearOutputs={execution.clearAllOutputs}
+          onSave={() => void saveNotebook()}
+        />
+        {find.query !== null && <IpynbFindBar find={find} onClose={closeFind} />}
+      </div>
       <MarkdownPreviewImageContext value={imageContext}>
         <div data-ipynb-cells className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
           {notebook.cells.length === 0 ? (
@@ -245,9 +257,13 @@ export default function IpynbViewer({
                       }
                       cell={cell}
                       source={source}
+                      match={!editing && find.match?.key === cellKey ? find.match : null}
                       editing={editing?.key === cellKey ? editing : null}
                       editorRef={cellEditorRef}
-                      onActivate={() => setEditing({ key: cellKey })}
+                      onActivate={() => {
+                        find.suspendReveal()
+                        setEditing({ key: cellKey })
+                      }}
                       onDeactivate={() =>
                         setEditing((current) => (current?.key === cellKey ? null : current))
                       }

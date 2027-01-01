@@ -1356,6 +1356,14 @@
       }
     },
     "notebook": {
+      "find": {
+        "label": "Find in notebook",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close search",
+        "noResults": "No results",
+        "tooLong": "Shorten search"
+      },
       "errors": {
         "closedBeforeKernelStart": "The notebook closed before its kernel started.",
         "exitedWithCode": "Exited with code {{code}}.",

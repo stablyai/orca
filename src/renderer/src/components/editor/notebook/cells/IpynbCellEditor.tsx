@@ -21,6 +21,7 @@ import {
 import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
+import type { IpynbMatch } from '../document/IpynbFind'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
 import { MarkdownPreviewTable } from '../../markdown-preview/render-tree/MarkdownPreviewTable'
 import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
@@ -66,6 +67,7 @@ type IpynbCellSourceProps = {
   modelKey: string | null
   cell: IpynbCell
   source: string
+  match: IpynbMatch | null
   editing: IpynbEditingCell | null
   editorRef: RefObject<editor.IStandaloneCodeEditor | null>
   onActivate: () => void
@@ -76,7 +78,7 @@ type IpynbCellSourceProps = {
 type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePress: boolean }
 
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
-  const { cell, source, editing, onActivate, onDeactivate } = props
+  const { cell, source, editing, match, onActivate, onDeactivate } = props
   const [press, setPress] = useState<CellPress | null>(null)
   const pressedByTouchRef = useRef(false)
   const leftByEscapeRef = useRef(false)
@@ -97,7 +99,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     }
   }
 
-  if (cell.kind === 'markdown' && (!editing || !cell.editable)) {
+  if (cell.kind === 'markdown' && !match && !editing) {
     return (
       <div
         ref={takeFocusAfterEscape}
@@ -120,10 +122,10 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
 
   return (
     <div className="ipynb-code-surface code-editor-colors overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
-      {editing ? (
+      {editing || match ? (
         <IpynbSourceEditor
           {...props}
-          press={press}
+          press={match ? null : press}
           onEscape={() => {
             leftByEscapeRef.current = true
             onDeactivate()
@@ -218,9 +220,11 @@ function IpynbSourceEditor({
   modelKey,
   cell,
   source,
+  match,
   editing,
   editorRef,
   press,
+  onActivate,
   onDeactivate,
   onEscape,
   onChange
@@ -324,7 +328,7 @@ function IpynbSourceEditor({
       editorInstance.render()
     }
     // Why: a cell resumed with its tab must not pull focus from another pane.
-    if (!editing?.viewState || autoFocusOwnerRef.current) {
+    if (!match && (!editing?.viewState || autoFocusOwnerRef.current)) {
       editorInstance.focus()
     }
     if (press?.replayMousePress) {
@@ -419,5 +423,45 @@ function IpynbSourceEditor({
     fitHeightRef.current?.()
   }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef])
 
-  return <div ref={containerRef} />
+  useIpynbMatchReveal(editorRef, match)
+  return <div ref={containerRef} onFocus={match ? onActivate : undefined} />
+}
+
+function useIpynbMatchReveal(
+  editorRef: RefObject<editor.IStandaloneCodeEditor | null>,
+  match: IpynbMatch | null
+): void {
+  useLayoutEffect(() => {
+    const instance = editorRef.current
+    const model = instance?.getModel()
+    const pane = instance?.getContainerDomNode().closest<HTMLElement>('[data-ipynb-viewport]')
+    if (!match || !instance || !model || !pane) {
+      return
+    }
+    const start = model.getPositionAt(match.start)
+    const end = model.getPositionAt(match.end)
+    const range = monaco.Range.fromPositions(start, end)
+    const lineLimit = instance.getOption(monaco.editor.EditorOption.stopRenderingLineAfter)
+    if (lineLimit >= 0 && end.column > lineLimit) {
+      instance.updateOptions({ stopRenderingLineAfter: end.column })
+    }
+    const highlight = instance.createDecorationsCollection([
+      { range, options: { inlineClassName: 'monaco-search-result-highlight' } }
+    ])
+    instance.setPosition(end)
+    // A tall cell scrolls twice: inside Monaco past its line cap, then inside the notebook.
+    instance.revealRangeInCenter(range, monaco.editor.ScrollType.Immediate)
+    instance.render()
+    const position = instance.getScrolledVisiblePosition(start)
+    if (position) {
+      const top = instance.getContainerDomNode().getBoundingClientRect().top + position.top
+      const paneTop = pane.getBoundingClientRect().top
+      const visibleTop = paneTop + (pane.querySelector('[data-ipynb-header]')?.clientHeight ?? 0)
+      const bottom = paneTop + pane.clientHeight
+      if (top < visibleTop || top + position.height > bottom) {
+        pane.scrollTop += top - (visibleTop + bottom - position.height) / 2
+      }
+    }
+    return () => highlight.clear()
+  }, [match, editorRef])
 }
