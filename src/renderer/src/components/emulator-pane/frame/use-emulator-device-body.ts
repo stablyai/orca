@@ -1,5 +1,8 @@
 import { useCallback, useMemo, type WheelEvent } from 'react'
-import { digitalCrownDeltaFromWheel } from '#shared/emulator/emulator-hardware-frame'
+import {
+  digitalCrownDeltaFromWheel,
+  type HardwareButtonPhase
+} from '#shared/emulator/emulator-hardware-frame'
 import type { EmulatorControlStream } from '../streaming/use-emulator-control-stream'
 import {
   fitDeviceFrameToPane,
@@ -43,16 +46,18 @@ export function useEmulatorDeviceBody({
     () => resolveDeviceFrameProfile(deviceName, deviceRuntime, streamAspectRatio),
     [deviceName, deviceRuntime, streamAspectRatio]
   )
-  const profile = useMemo(
-    () =>
-      matchDevice
-        ? deviceProfile
-        : resolveDeviceFrameProfile(undefined, undefined, streamAspectRatio),
-    [deviceProfile, matchDevice, streamAspectRatio]
-  )
   // An iOS simulator's orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
   const screenAspectRatio =
     (!streamSize && deviceProfile.screenAspectRatio) || visualStreamGeometry.aspectRatio
+  const bodyAspectRatio = (!streamSize && deviceProfile.screenAspectRatio) || streamAspectRatio
+  // Another frame keeps a named phone or tablet body; only a watch's own case gives way to the screen's shape.
+  const profile = useMemo(
+    () =>
+      matchDevice || deviceProfile.kind !== 'watch'
+        ? deviceProfile
+        : resolveDeviceFrameProfile(undefined, undefined, bodyAspectRatio),
+    [bodyAspectRatio, deviceProfile, matchDevice]
+  )
   const frameLayout = useMemo(
     () => fitDeviceFrameToPane(paneSize, screenAspectRatio, profile, frameStyle),
     [frameStyle, profile, screenAspectRatio, paneSize]
@@ -76,7 +81,7 @@ export function useEmulatorDeviceBody({
   )
 
   const pressHardwareControl = useCallback(
-    (control: DeviceHardwareControl, phase: 'down' | 'up') => {
+    (control: DeviceHardwareControl, phase: HardwareButtonPhase) => {
       sendHardwareButton({ button: control.id, ...control.press, phase })
     },
     [sendHardwareButton]

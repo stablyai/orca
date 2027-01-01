@@ -28,6 +28,8 @@ type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
   platform: EmulatorPlatform
   /** A watch has a Digital Crown for Home and doesn't rotate. */
   isWatch: boolean
+  /** An Ultra's Action button, offered in the menu for when the frame is hidden. */
+  hasActionButton?: boolean
   actions: EmulatorDeviceActions
   keyboard: EmulatorKeyboardControls
 }
@@ -48,6 +50,7 @@ export function EmulatorPaneToolbar({
   onFrameChange,
   platform,
   isWatch,
+  hasActionButton = false,
   actions,
   keyboard
 }: EmulatorPaneToolbarProps) {
@@ -170,6 +173,7 @@ export function EmulatorPaneToolbar({
             <EmulatorMoreActionsMenu
               platform={platform}
               isWatch={isWatch}
+              hasActionButton={hasActionButton}
               disabled={loading}
               actions={actions}
               keyboard={keyboard}

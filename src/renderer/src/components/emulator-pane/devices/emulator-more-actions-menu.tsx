@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   Camera,
+  CircleDot,
   Ellipsis,
   Link,
   Loader2,
@@ -54,6 +55,7 @@ export type EmulatorDeviceActions = {
 type EmulatorMoreActionsMenuProps = {
   platform: EmulatorPlatform
   isWatch: boolean
+  hasActionButton: boolean
   disabled: boolean
   actions: EmulatorDeviceActions
   keyboard: EmulatorKeyboardControls
@@ -63,6 +65,7 @@ type EmulatorMoreActionsMenuProps = {
 export function EmulatorMoreActionsMenu({
   platform,
   isWatch,
+  hasActionButton,
   disabled,
   actions,
   keyboard,
@@ -157,10 +160,19 @@ export function EmulatorMoreActionsMenu({
           <DropdownMenuSeparator />
           {isWatch ? (
             // Reachable here too when the frame, and its buttons, are hidden.
-            <DropdownMenuItem onSelect={() => actions.onButton('side-button')}>
-              <Power />
-              {t('emulator.hardware.sideButton', 'Side button')}
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem onSelect={() => actions.onButton('side-button')}>
+                <Power />
+                {t('emulator.hardware.sideButton', 'Side button')}
+              </DropdownMenuItem>
+              {hasActionButton && (
+                // serve-sim's name for the Ultra's Action button.
+                <DropdownMenuItem onSelect={() => actions.onButton('left-side-button')}>
+                  <CircleDot />
+                  {t('emulator.hardware.actionButton', 'Action button')}
+                </DropdownMenuItem>
+              )}
+            </>
           ) : (
             <>
               <DropdownMenuItem onSelect={() => actions.onRotate('left')}>

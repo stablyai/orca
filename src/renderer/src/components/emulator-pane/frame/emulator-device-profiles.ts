@@ -136,11 +136,13 @@ export function resolveNamedDeviceProfile(
   deviceName: string | undefined,
   runtime?: string
 ): DeviceFrameProfile | null {
-  // A renamed watch still runs watchOS, so its name can only pick among watch bodies.
-  const watchOS = runtime !== undefined && /watchos/i.test(runtime)
+  // A renamed device keeps its runtime: watchOS picks only watch bodies, any other runtime never one.
+  const watchOS = runtime ? /watchos/i.test(runtime) : undefined
   const named = deviceName
     ? NAMED_PROFILES.find(
-        ([pattern, profile]) => (!watchOS || profile.kind === 'watch') && pattern.test(deviceName)
+        ([pattern, profile]) =>
+          (watchOS === undefined || watchOS === (profile.kind === 'watch')) &&
+          pattern.test(deviceName)
       )
     : null
   return named?.[1] ?? (watchOS ? SERIES_WATCH : null)

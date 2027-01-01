@@ -69,8 +69,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   const device = devices.find((row) => row.udid === (deviceId ?? selectedUdid))
   const isAndroid = streamsFromAndroid || device?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
-  const isWatch =
-    !isAndroid && resolveNamedDeviceProfile(displayName, device?.runtime)?.kind === 'watch'
+  const namedProfile = isAndroid ? null : resolveNamedDeviceProfile(displayName, device?.runtime)
+  const isWatch = namedProfile?.kind === 'watch'
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const uprightStreamSizeRef = useRef<StreamSize | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
@@ -87,8 +87,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     deviceId: isLive ? deviceId : null,
     deviceName: displayName
   })
-  // Physical Android phones have no emulator console to fake the accelerometer with.
-  const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
+  // Physical Android phones have no emulator console to fake the accelerometer with; watchOS has no shake.
+  const canShake = isAndroid ? Boolean(deviceId?.startsWith('emulator-')) : !isWatch
   const { repairing, repairError, dismissRepairError, repairInput } = useSimulatorInputRepair({
     worktreeId,
     deviceId,
@@ -158,6 +158,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onFrameChange={setFrame}
         platform={platform}
         isWatch={isWatch}
+        hasActionButton={namedProfile?.controls.some((control) => control.id === 'action-button')}
         actions={{
           busy,
           onButton: pressButton,

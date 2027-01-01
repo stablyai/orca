@@ -147,8 +147,7 @@ function useServeSimHardwareInput(
     [send]
   )
 
-  /** serve-sim keeps a button pressed when its socket drops, so a release waits until one can be sent.
-   *  `disown` hands presses still unsent to the next pane on this URL. */
+  /** serve-sim keeps a button held when its socket drops; `disown` leaves unsent releases to the next pane. */
   const releaseHeldButtons = useCallback(
     (disown = false): void => {
       const held = wsUrl ? heldButtonsByUrl.get(wsUrl) : undefined

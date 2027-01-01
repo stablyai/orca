@@ -10,6 +10,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import type { HardwareButtonPhase } from '#shared/emulator/emulator-hardware-frame'
 import type { DeviceFrameLayout } from './emulator-device-frame-layout'
 import type { DeviceHardwareControl } from './emulator-device-profiles'
 import { titaniumCapStyle } from './emulator-watch-case'
@@ -34,7 +35,7 @@ const CAP_TONE: Record<CapTone, string> = {
 type EmulatorHardwareControlsProps = {
   layout: DeviceFrameLayout
   disabled: boolean
-  onPress: (control: DeviceHardwareControl, phase: 'down' | 'up') => void
+  onPress: (control: DeviceHardwareControl, phase: HardwareButtonPhase) => void
   onCrownWheel: WheelEventHandler<HTMLButtonElement>
 }
 
@@ -47,7 +48,8 @@ export function EmulatorHardwareControls({
 }: EmulatorHardwareControlsProps) {
   return layout.profile.controls.map((control) => (
     <HardwareControl
-      key={control.id}
+      // A disabled button never gets its pointer-up, so disabling remounts it and the unmount releases the press.
+      key={`${control.id}:${disabled ? 'off' : 'on'}`}
       control={control}
       layout={layout}
       disabled={disabled}
@@ -71,7 +73,7 @@ function HardwareControl({
 }: HardwareControlProps) {
   const t = useTranslate()
   const [pressed, setPressed] = useState(false)
-  // A control removed mid-press (say, the frame switched off) would leave the guest's button held.
+  // A control removed mid-press (the frame switched off, or disabled) would leave the guest's button held.
   const pressedRef = useRef(false)
   const releaseOnUnmountRef = useRef(() => onPress(control, 'up'))
   useEffect(() => {
@@ -85,10 +87,6 @@ function HardwareControl({
     },
     []
   )
-  // A disabled button gets no pointer-up; the control stream releases the press once its socket is back.
-  if (disabled && pressed) {
-    setPressed(false)
-  }
   const label = hardwareControlLabel(control, t)
   const tone: CapTone = control.accent
     ? 'action'
@@ -111,8 +109,9 @@ function HardwareControl({
     control.edge === 'right' ? layout.hardwareOutset + layout.shellWidth : layout.hardwareOutset
   const left = control.edge === 'right' ? bodyEdge - overlap : bodyEdge + overlap - hitWidth
 
+  // The ref, not state: pointerup and lostpointercapture can both arrive before a re-render.
   const release = (): void => {
-    if (pressed) {
+    if (pressedRef.current) {
       pressedRef.current = false
       setPressed(false)
       onPress(control, 'up')
@@ -138,8 +137,7 @@ function HardwareControl({
   // Assistive tech can activate a button with a bare click (detail 0) and no pointer or key events.
   const handleClick = (event: MouseEvent<HTMLButtonElement>): void => {
     if (event.detail === 0 && !pressed && !disabled) {
-      onPress(control, 'down')
-      onPress(control, 'up')
+      onPress(control, 'press')
     }
   }
   const handleKey = (event: KeyboardEvent<HTMLButtonElement>, down: boolean): void => {
@@ -177,6 +175,8 @@ function HardwareControl({
           onKeyUp={(event) => handleKey(event, false)}
           onBlur={release}
           onWheel={control.rotates ? onCrownWheel : undefined}
+          // A sideways swipe while turning the crown must not page the pane's history.
+          data-orca-history-swipe-ignore={control.rotates && !disabled ? '' : undefined}
         >
           <span
             aria-hidden="true"

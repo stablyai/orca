@@ -1,9 +1,12 @@
+/** `press` is a momentary down and up; serve-sim spaces them so the guest sees both. */
+export type HardwareButtonPhase = 'down' | 'up' | 'press'
+
 export type ServeSimHardwareButtonFrame = {
   /** serve-sim only logs the name; page and usage pick the button. */
   button: string
   page: number
   usage: number
-  phase: 'down' | 'up'
+  phase: HardwareButtonPhase
 }
 
 const SERVE_SIM_BUTTON_MESSAGE_TAG = 0x04
