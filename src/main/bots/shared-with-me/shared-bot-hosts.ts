@@ -18,12 +18,7 @@ import {
   SharedBotHostStore,
   type SharedBotHostEntry
 } from './shared-bot-host-store'
-import {
-  applySharedBotMine,
-  setSharedBotHostSidebarOrder,
-  sharedBotRequests,
-  usableHere
-} from './shared-bot-mine-apply'
+import { applySharedBotMine, sharedBotRequests, usableHere } from './shared-bot-mine-apply'
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
 import { SharedBotOwnersLeft } from './shared-bot-owners-left'
@@ -81,7 +76,7 @@ export class SharedBotHosts {
       deps.onlyAccount ? deps.account : undefined
     )
     this.now = deps.now ?? Date.now
-    this.ownersLeft = new SharedBotOwnersLeft(this.now, this.store)
+    this.ownersLeft = new SharedBotOwnersLeft(this.store)
     this.held = new SharedBotHeldSends({
       store: this.store,
       cloud: deps.cloud,
@@ -160,36 +155,10 @@ export class SharedBotHosts {
 
   views(): SharedBotHostsState['hosts'] {
     const shares = this.currentShares()
-    return [
-      ...this.listed().map((entry) => ({
-        ...sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this),
-        ...this.ownersLeft.leaving(entry.environmentId)
-      })),
-      ...(this.ownersLeftHere()?.views() ?? [])
-    ]
-  }
-
-  /** Null from the moment another account is signed in, before what is kept for the last one goes. */
-  private ownersLeftHere(): SharedBotOwnersLeft | null {
-    return this.currentShares() ? this.ownersLeft : null
-  }
-
-  /** The user removes an ended agent that is still shown; false when it isn't one. */
-  removeEnded(environmentId: string): boolean {
-    const removed = this.ownersLeft.dismiss(environmentId)
-    if (removed) {
-      this.publish()
-    }
-    return removed
-  }
-
-  /** Saves this viewer's sidebar order for a shared agent, one that ended included; null when unknown. */
-  setSidebarOrder(environmentId: string, sidebarOrder: number): 'unchanged' | 'changed' | null {
-    return (
-      setSharedBotHostSidebarOrder(this.store, environmentId, sidebarOrder) ??
-      this.ownersLeftHere()?.place(environmentId, sidebarOrder) ??
-      null
-    )
+    return this.listed().map((entry) => ({
+      ...sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this),
+      ...this.ownersLeft.leaving(entry.environmentId)
+    }))
   }
 
   /** A host's own answer to a call the paired path took to it. */
@@ -272,7 +241,7 @@ export class SharedBotHosts {
     await this.ready()
     const entry = this.entryFor(environmentId)
     if (!entry) {
-      return this.unsharedAnswer(environmentId, method)
+      return this.store.wasRemoved(environmentId) ? sharedBotUnshared(method) : null
     }
     if (method === 'agentSession.send') {
       this.linkFor(entry).dialHeldNow()
@@ -288,12 +257,8 @@ export class SharedBotHosts {
     method: string
   ): Promise<RuntimeRpcResponse<unknown> | null> {
     await this.ready()
-    return this.entryFor(environmentId) ? null : this.unsharedAnswer(environmentId, method)
-  }
-
-  private unsharedAnswer(environmentId: string, method: string) {
-    return this.store.wasRemoved(environmentId)
-      ? sharedBotUnshared(method, this.ownersLeftHere()?.reasonOf(environmentId))
+    return !this.entryFor(environmentId) && this.store.wasRemoved(environmentId)
+      ? sharedBotUnshared(method)
       : null
   }
 
@@ -305,7 +270,7 @@ export class SharedBotHosts {
   ): Promise<RuntimeRpcResponse<unknown>> {
     const reached = await this.reachShared(environmentId)
     if (!reached) {
-      return sharedBotUnshared(method, this.ownersLeftHere()?.reasonOf(environmentId))
+      return sharedBotUnshared(method)
     }
     return callHoldingHost(this.held, reached.entry, reached.link, method, params, send)
   }
@@ -319,20 +284,14 @@ export class SharedBotHosts {
 
   /** Applies the cloud's list: the kept shares it no longer lists are removed. */
   private applyMine(shares: readonly MineShare[], read: number, account: string | null): void {
-    // Signed out, an empty list says nothing of why.
-    if (account !== null) {
-      const listed = new Set(shares.map((share) => share.shareId))
-      this.listed()
-        .filter((entry) => !listed.has(entry.shareId))
-        .forEach((entry) =>
-          this.ownersLeft.shareEnded(entry, this.currentShares()?.get(entry.shareId))
-        )
-    }
-    this.ownersLeft.sharedAgain(shares)
     this.shares = this.offerWaits.applyMine(this.shares, shares)
     this.sharesAccount = account
     const { store, held, closeLink } = this
+    const before = store.list()
     applySharedBotMine({ store, held, closeLink }, shares, read, account)
+    before
+      .filter(({ shareId }) => !store.get(shareId))
+      .forEach(({ environmentId }) => this.ownersLeft.forget(environmentId))
   }
 
   // Its host's connections go even where no link was made here (the window's calls open them too).
@@ -501,9 +460,6 @@ export class SharedBotHosts {
         onLinkChanged: (next, previous) => {
           if (this.closingBatch > 0) {
             return
-          }
-          if (previous === 'live') {
-            this.ownersLeft.linkDropped(entry.environmentId)
           }
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {

@@ -33936,7 +33936,6 @@
     },
     "row": {
       "runsOn": "Em execução em {{host}}",
-      "noLongerShared": "Não está mais compartilhado",
       "disconnected": "Desconectado",
       "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",
@@ -36860,9 +36859,7 @@
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
-      "unshared": "Este agente não está mais compartilhado.",
-      "ownerLeft": "{{owner}} não está mais em {{team}}, por isso {{bot}} não está mais compartilhado.",
-      "removeEnded": "Remover {{bot}}"
+      "unshared": "Este agente não está mais compartilhado."
     },
     "windowMenu": {
       "busy": "O bot já está sendo movido entre janelas.",

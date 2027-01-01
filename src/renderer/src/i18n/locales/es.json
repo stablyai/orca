@@ -34271,7 +34271,6 @@
       "markUnread": "Marcar como no leído",
       "delete": "Eliminar bot",
       "runsOn": "Se ejecuta en {{host}}",
-      "noLongerShared": "Ya no está compartido",
       "disconnected": "Desconectado",
       "hostFull": "Límite de conexiones alcanzado",
       "idle": "Inactivo",
@@ -36953,9 +36952,7 @@
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
-      "unshared": "Este agente ya no está compartido.",
-      "ownerLeft": "{{owner}} ya no está en {{team}}, así que {{bot}} ya no está compartido.",
-      "removeEnded": "Quitar {{bot}}"
+      "unshared": "Este agente ya no está compartido."
     },
     "windowMenu": {
       "busy": "El bot ya se está moviendo entre ventanas.",

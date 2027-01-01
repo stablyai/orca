@@ -32859,7 +32859,6 @@
     },
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
-      "noLongerShared": "Artık paylaşılmıyor",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",
@@ -36042,9 +36041,7 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
-      "unshared": "Bu ajan artık paylaşılmıyor.",
-      "ownerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} artık paylaşılmıyor.",
-      "removeEnded": "{{bot}} botunu kaldır"
+      "unshared": "Bu ajan artık paylaşılmıyor."
     },
     "windowMenu": {
       "busy": "Bot zaten pencereler arasında taşınıyor.",

@@ -33629,7 +33629,6 @@
       "markUnread": "읽지 않음으로 표시",
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
-      "noLongerShared": "더 이상 공유되지 않음",
       "disconnected": "연결 끊김",
       "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",
@@ -36292,9 +36291,7 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
-      "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
-      "ownerLeft": "{{owner}}님이 더 이상 {{team}} 팀에 없어 {{bot}} 공유가 종료되었습니다.",
-      "removeEnded": "{{bot}} 제거"
+      "unshared": "이 에이전트는 더 이상 공유되지 않습니다."
     },
     "windowMenu": {
       "busy": "봇이 이미 창 간에 이동 중입니다.",

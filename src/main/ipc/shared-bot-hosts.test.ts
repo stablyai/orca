@@ -218,47 +218,6 @@ describe('desktop shared agent account isolation', () => {
     await own.hosts.flushed()
   })
 
-  it('keeps the place given to an agent that ended and is still shown', async () => {
-    const dir = tempDir()
-    let shares = [
-      {
-        shareId: 'team-k-a',
-        botId: 'bot-a1',
-        botName: 'Ivy',
-        ownerName: 'Ada',
-        hostOnline: true,
-        state: 'ready',
-        held: []
-      }
-    ]
-    openAccount(dir, 'account-a', true)
-    const { hosts, invoke } = registerDesktop(dir, {
-      readShares: async () => ({ ok: true, value: { v: 1, shares } })
-    })
-    await hosts.refresh()
-    const { environmentId } = hosts.views()[0]!
-    const ownerLeft = { owner: 'Ada', team: 'Acme', bot: 'Ivy' }
-    hosts.noteAnswer(environmentId, 'bots.list', {
-      id: '1',
-      ok: false,
-      error: {
-        code: 'forbidden',
-        message: '',
-        data: { reason: 'bot_team_paused', ownerLeft: { ...ownerLeft, endsInMs: 0 } }
-      },
-      _meta: { runtimeId: 'host' }
-    })
-    shares = []
-    await hosts.refresh()
-    expect(hosts.views()).toMatchObject([{ environmentId, ownerLeft }])
-
-    const place = { environmentId, sidebarOrder: 2 }
-    expect(await invoke('sharedBotHosts:setSidebarOrder', place)).toBe(true)
-    expect(hosts.views()).toMatchObject([{ environmentId, ownerLeft, sidebarOrder: 2 }])
-    expect(await invoke('sharedBotHosts:removeEnded', { environmentId })).toBe(true)
-    expect(await invoke('sharedBotHosts:setSidebarOrder', place)).toBe(false)
-  })
-
   it('closes the previous account connection, clears windows, and removes keys immediately on live A-to-B switch while cloud fails', async () => {
     const dir = tempDir()
     const envId = await seedAccountAShare(dir)
