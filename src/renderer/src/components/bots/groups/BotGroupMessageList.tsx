@@ -12,10 +12,9 @@ import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import {
   createLiveScrollToFn,
-  hasUnseenScroll,
-  isLayoutCommitted,
   isRowAboveReader,
   markLayoutCommitted,
+  readerMovedBeforeCommit,
   readerScrollOffset,
   UNSEEN_SCROLL_PX
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
@@ -214,7 +213,7 @@ export function BotGroupMessageList({
       if (isFollowingEnd()) {
         return false
       }
-      if (!isLayoutCommitted(instance) && hasUnseenScroll(instance)) {
+      if (readerMovedBeforeCommit(instance)) {
         return false
       }
       const firstMeasure = !instance.itemSizeCache.has(item.key)
@@ -250,9 +249,6 @@ export function BotGroupMessageList({
 
   // Keep the last reading position even if the scroller detaches before unmount cleanup.
   const captureReadingPosition = useEffectEvent((scrollTop: number) => {
-    if (pendingRestoreRef.current) {
-      return
-    }
     const anchor = readerAtEnd() ? undefined : virtualizer.getVirtualItemForOffset(scrollTop)
     const message = anchor && messages[anchor.index]
     latestAnchorRef.current =
