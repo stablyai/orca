@@ -568,3 +568,13 @@ KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Re
           "call" is what the button runs: pty.management.restart() and, for each further question, restart(nonce). "button" is the real one in Settings, Manage Sessions.
           Recorded before and after: PIDs of the old service, its shell, the chat and a new shell, launchd jobs, every answer, dialog and message, and what is below the
           old service. Old service alive afterwards = kept. Kept on Bun and not on Node = a Bun fault, told at once. Kept on both = the same on both, cause from the code.
+
+ENDS    Added before any run, asked for by the coordinator. Which ends of the Bun service leave its run file, so that Orca counts a crash, and what macOS still knows about each end.
+          Published v1.4.329, arm64, one CI Mac at a time, test profile. Each row: new profile, service on Bun under launchd with one terminal, app quit, the end, app opened again.
+          Recorded, no pass or fail: process gone and after how long, run file left, launchctl's fields, crash report and its exception, terminal count file, whether the app counted it.
+          Judged only so the run can be read at all: SIGTERM leaves no file; SIGKILL leaves one and is counted. Either wrong = the run says nothing.
+          Expected from the code, written before the run: no file after TERM, INT, bootout. A file after KILL, HUP, QUIT, SEGV, ABRT, TRAP, bootout of a stopped service, memory limit.
+          Simulated pressure and stop/continue (stand-in for sleep) don't end it.
+          PRIVACY, judged: the signed Orca program, as its own launchd job without any grant, lists and reads the user's crash report folder; tccd logs no decision or prompt for
+          com.stablyai.orca and no permission row changes. Control: the same for Desktop must show a decision. If either fails, the crash report field is left out.
+          Can't be done on a CI Mac: real sleep, a reboot, a real logout (it would end the runner; a second user's domain with plain scripts stands in), pressure on a user's Mac.
