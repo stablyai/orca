@@ -35,6 +35,7 @@ import type {
   GitHubWorkItemDetails,
   ListWorkItemsResult
 } from '../../github/work-items/work-item-types'
+import type { ViewerPullRequestsResult } from '../../github/work-items/viewer-pull-requests'
 import type { CodeHostFailure } from '../../source-control/code-host-failure-copy'
 import type {
   GitHubCreateIssueResult,
@@ -55,6 +56,7 @@ export type GitHubRpcResults = {
   'github.listBindableAccounts': GhAccountBindingInventory
   'github.listIssues': IssueInfo[]
   'github.listLabels': GitHubLabelListItem[]
+  'github.listViewerPullRequests': ViewerPullRequestsResult
   'github.listWorkItems': ListWorkItemsResult<GitHubHostWorkItem>
   'github.markPRReadyForReview': GitHubActionResult
   'github.mergePR': { ok: true; queued?: boolean } | { ok: false; error: string }

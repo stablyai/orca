@@ -11,6 +11,8 @@ import { createIssue } from '../../github/issues/issue-create'
 import { getIssue, listIssues } from '../../github/issues/issues'
 import { getWorkItem, getWorkItemByOwnerRepo } from '../../github/client/fetch/get-work-item'
 import { listWorkItems } from '../../github/client/list/list-work-items'
+import { listViewerPullRequests } from '../../github/client/list/viewer-pull-requests'
+import type { ListViewerPullRequestsArgs } from '#shared/github/work-items/viewer-pull-requests'
 import { getPRFileContents } from '../../github/pull-requests/files/pull-request-file-contents'
 import { getWorkItemDetails } from '../../github/work-items/work-item-details'
 import type { Store } from '../../persistence/loading-store/store'
@@ -119,6 +121,22 @@ export function registerGitHubWorkItemHandlers(
             skipExhausted: args.skipExhausted,
             localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
           }),
+        { wake: args.wakeWslDistro === true }
+      )
+    },
+    'gh:listViewerPullRequests': (_event, args: ListViewerPullRequestsArgs) => {
+      const repo = assertRegisteredGitHubRepo(args, store)
+      return readGitHubRepoUnlessWslStopped(
+        store,
+        repo,
+        () =>
+          listViewerPullRequests(
+            repo.path,
+            { query: args.query, limit: args.limit, page: args.page, noCache: args.noCache },
+            repo.issueSourcePreference,
+            getGitHubRepoConnectionId(repo),
+            ...getGitHubLocalGitOptionArgs(store, repo)
+          ),
         { wake: args.wakeWslDistro === true }
       )
     },

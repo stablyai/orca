@@ -21,7 +21,8 @@ export function useTaskPageSearchActions(
     appliedTaskSearch,
     setTaskSearchInput,
     setAppliedTaskSearch,
-    setActiveTaskPreset
+    setActiveTaskPreset,
+    githubPRScope
   } = groups.githubSearch
   const { setTasksFiltering, setTaskRefreshNonce } = groups.githubLoad
   const { activeGithubTaskKind } = groups.githubMutations
@@ -118,7 +119,11 @@ export function useTaskPageSearchActions(
   )
   const handleSelectGithubTaskKind = useCallback(
     (kind: GitHubTaskKind): void => {
-      const preset = getDefaultPresetForGitHubTaskKind(kind)
+      // All of GitHub lists only the viewer's pull requests, so it lands on review requests.
+      const preset =
+        kind === 'prs' && githubPRScope === 'github'
+          ? 'review'
+          : getDefaultPresetForGitHubTaskKind(kind)
       const query = getTaskPresetQuery(preset)
       filteredDraftResumeRef.current = null
       setTaskSearchInput(query)
@@ -133,6 +138,7 @@ export function useTaskPageSearchActions(
     },
     [
       filteredDraftResumeRef,
+      githubPRScope,
       setTaskResumeState,
       setActiveTaskPreset,
       setTasksFiltering,

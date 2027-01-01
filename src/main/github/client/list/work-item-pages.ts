@@ -20,7 +20,7 @@ import {
   type WorkItemRestGate
 } from './work-item-list-request'
 import { withNamedWorkItem } from './named-work-item'
-import { canGroupSearchText } from './work-item-search-query'
+import { canGroupSearchText } from '#shared/github/work-items/search-text-grouping'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
 

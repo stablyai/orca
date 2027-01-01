@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { projectViewErrorMessage } from '@/lib/work-items/github/project-view-error-copy'
 
 export function useProjectItemDetails(
   { owner, repo, host, number, type }: GitHubItemDialogProjectOrigin,

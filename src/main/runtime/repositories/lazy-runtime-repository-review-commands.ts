@@ -52,9 +52,10 @@ export type RuntimeHostedReviewSurface = Pick<
     params: Parameters<typeof readHostedReviewReviewerCandidates>[1]
   ) => ReturnType<typeof readHostedReviewReviewerCandidates>
 }
+// listRepoViewerPullRequests stays off the runtime's command surface; its RPC calls this part.
 export type RuntimeGitHubRepositoryQuerySurface = Pick<
   RuntimeGitHubRepositoryQueryCommands,
-  GitHubRepositoryQueryCommandName
+  GitHubRepositoryQueryCommandName | 'listRepoViewerPullRequests'
 >
 export type RuntimeRepositoryHooksSurface = Pick<
   RuntimeRepositoryHooksCommands,
@@ -152,6 +153,9 @@ export class LazyRuntimeGitHubRepositoryQueryCommands implements RuntimeGitHubRe
   listRepoWorkItemsBatch: RuntimeGitHubRepositoryQuerySurface['listRepoWorkItemsBatch'] = async (
     ...args
   ) => (await this.load()).listRepoWorkItemsBatch(...args)
+
+  listRepoViewerPullRequests: RuntimeGitHubRepositoryQuerySurface['listRepoViewerPullRequests'] =
+    async (...args) => (await this.load()).listRepoViewerPullRequests(...args)
 
   listRepoIssues: RuntimeGitHubRepositoryQuerySurface['listRepoIssues'] = async (...args) =>
     (await this.load()).listRepoIssues(...args)

@@ -103,6 +103,7 @@ export function createGitHubApi(): WebGitHubApi {
     // The host honors a user act's wake for these reads; older hosts drop it.
     countWorkItems: (args) => route(GITHUB_WEB_RPC_METHODS.countWorkItems, args),
     listWorkItems: (args) => route(GITHUB_WEB_RPC_METHODS.listWorkItems, args),
+    listViewerPullRequests: (args) => route(GITHUB_WEB_RPC_METHODS.listViewerPullRequests, args),
     prChecks: (args) => route(GITHUB_WEB_RPC_METHODS.prChecks, args),
     prCheckDetails: (args) => route(GITHUB_WEB_RPC_METHODS.prCheckDetails, args),
     rerunPRCheck: async (args) => {

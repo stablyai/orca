@@ -12,6 +12,7 @@ import {
   WorkItem,
   WorkItemByOwnerRepo,
   WorkItemDetails,
+  ViewerPullRequestsList,
   WorkItemsCount,
   WorkItemsList,
   WorkItemsListBatch
@@ -85,6 +86,20 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
         params.limit,
         params.page,
         params.noCache,
+        { wakeWslDistro: params.wakeWslDistro }
+      )
+  }),
+  defineMethod({
+    name: 'github.listViewerPullRequests',
+    permission: 'workspace',
+    share: 'not-shared',
+    // It lists the owner's pull requests across all of their GitHub accounts, not one project's.
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ViewerPullRequestsList,
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.gitHubRepositoryQueries.listRepoViewerPullRequests(
+        params.repo,
+        { query: params.query, limit: params.limit, page: params.page, noCache: params.noCache },
         { wakeWslDistro: params.wakeWslDistro }
       )
   }),

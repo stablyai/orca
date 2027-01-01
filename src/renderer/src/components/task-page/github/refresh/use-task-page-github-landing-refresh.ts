@@ -25,7 +25,7 @@ export function useTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   const { unreachableTaskSourceHostKey } = groups.sourceHosts
   const { taskResumeApplied } = groups.resumeState
   const { githubMode } = groups.githubModeState
-  const { appliedTaskSearch } = groups.githubSearch
+  const { appliedTaskSearch, githubAllOfGitHubActive } = groups.githubSearch
   const { selectedReposKey, taskRefreshNonce } = groups.githubLoad
   const { githubWorkItemMutationQueryKey } = groups.githubMutations
   useEffect(() => {
@@ -41,6 +41,7 @@ export function useTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
     workItemsInvalidationNonce,
     taskResumeApplied,
     githubWorkItemMutationQueryKey,
-    unreachableTaskSourceHostKey
+    unreachableTaskSourceHostKey,
+    githubAllOfGitHubActive
   ])
 }

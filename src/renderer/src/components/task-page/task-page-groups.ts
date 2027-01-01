@@ -29,6 +29,7 @@ import type { useTaskPageJiraCreationProjects } from './jira/creation/use-task-p
 import type { useTaskPageGitHubListProjection } from './github/listing/use-task-page-github-list-projection'
 import type { useTaskPageGitHubSearchPagination } from './github/listing/use-task-page-github-search-pagination'
 import type { useTaskPageSearchActions } from './use-task-page-search-actions'
+import type { useTaskPageGitHubViewerPullRequests } from './github/viewer-pull-requests/use-task-page-github-viewer-pull-requests'
 import type { useTaskPageWorkspaceActions } from './use-task-page-workspace-actions'
 import type { useTaskPageGitHubIssueCreation } from './github/issue-creation/use-task-page-github-issue-creation'
 import type { useTaskPageLinearProjectCreation } from './linear/creation/use-task-page-linear-project-creation'
@@ -104,6 +105,7 @@ export type TaskPageGroups = {
   githubListing: ReturnType<typeof useTaskPageGitHubListProjection>
   githubPaging: ReturnType<typeof useTaskPageGitHubSearchPagination>
   githubSearchActions: ReturnType<typeof useTaskPageSearchActions>
+  githubViewer: ReturnType<typeof useTaskPageGitHubViewerPullRequests>
   workspaceActions: ReturnType<typeof useTaskPageWorkspaceActions>
   githubIssueActions: ReturnType<typeof useTaskPageGitHubIssueCreation>
   linearProjectActions: ReturnType<typeof useTaskPageLinearProjectCreation>

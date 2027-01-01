@@ -12,6 +12,8 @@ import { listAssignableUsers, listLabels } from '../../../github/issues/issue-fi
 import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositories/github-api-repository'
 import { listIssues } from '../../../github/issues/issues'
 import { listWorkItemQueries, listWorkItems } from '../../../github/client/list/list-work-items'
+import { listViewerPullRequests } from '../../../github/client/list/viewer-pull-requests'
+import type { ViewerPullRequestsResult } from '#shared/github/work-items/viewer-pull-requests'
 import type { MainWorkItem } from '../../../github/client/map/work-item-field-coercion'
 import {
   listGhAccountBindingInventory,
@@ -90,6 +92,29 @@ export class RuntimeGitHubRepositoryQueryCommands {
           noCache,
           localGitOptions: localGitArgs[0]
         }),
+      { wake: options.wakeWslDistro === true }
+    )
+  }
+
+  async listRepoViewerPullRequests(
+    repoSelector: string,
+    args: { query: string; limit?: number; page?: number; noCache?: boolean },
+    /** A client's Tasks Refresh or search; anything else is passive. */
+    options: { wakeWslDistro?: boolean } = {}
+  ): Promise<ViewerPullRequestsResult> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
+      repo.path,
+      localGitArgs[0]?.wslDistro,
+      () =>
+        listViewerPullRequests(
+          repo.path,
+          args,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          ...localGitArgs
+        ),
       { wake: options.wakeWslDistro === true }
     )
   }

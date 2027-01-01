@@ -55,6 +55,7 @@ export function TaskPageGitHubList({
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
+    ensurePRChecksLoaded,
     totalPages
   } = groups.githubListing
   const { handleLoadNextPage } = groups.githubPaging
@@ -139,7 +140,11 @@ export function TaskPageGitHubList({
           </div>
         ) : null}
 
-        <TaskPageGitHubRows groups={groups} />
+        <TaskPageGitHubRows
+          groups={groups}
+          items={showGitHubTaskSkeletons ? null : filteredWorkItems}
+          loadChecks={ensurePRChecksLoaded}
+        />
       </RailPageScroll>
 
       {/* Why: pagination sits outside the scroll container so it

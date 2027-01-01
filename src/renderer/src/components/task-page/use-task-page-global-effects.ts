@@ -41,6 +41,7 @@ export function useTaskPageGlobalEffects(
     | 'newLinearIssue'
     | 'newJiraIssue'
     | 'githubListing'
+    | 'githubViewer'
   >
 ) {
   const { activeModal } = groups.taskPage
@@ -65,7 +66,10 @@ export function useTaskPageGlobalEffects(
   const { githubListPending } = groups.githubListing
   const { closeTaskPage, checkLinearConnection, refreshPreflightStatus, checkJiraConnection } =
     appStoreActions
-  const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
+  const viewerPullRequests = groups.githubViewer
+  const githubTasksBusy = viewerPullRequests.active
+    ? viewerPullRequests.loading
+    : githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
     (taskSource === 'github' && Boolean(dialogWorkItem)) ||

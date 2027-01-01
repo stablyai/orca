@@ -32,6 +32,17 @@ export const WorkItemsListBatch = lazyZodSchema(() =>
   })
 )
 
+export const ViewerPullRequestsList = lazyZodSchema(() =>
+  RepoSelector.extend({
+    query: requiredString('Missing query'),
+    limit: OptionalFiniteNumber,
+    page: z.number().int().positive().optional(),
+    noCache: z.boolean().optional(),
+    /** A Tasks Refresh or search, which may start a stopped WSL distro. */
+    wakeWslDistro: OptionalBoolean
+  })
+)
+
 export const IssuesList = lazyZodSchema(() =>
   RepoSelector.extend({
     limit: OptionalFiniteNumber

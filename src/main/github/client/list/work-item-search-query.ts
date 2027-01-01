@@ -3,6 +3,7 @@ import {
   tokenizeTaskSearchQuery
 } from '../../../../shared/work-items/search-query-tokens'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import { scanSearchTextForGrouping } from '#shared/github/work-items/search-text-grouping'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
 
@@ -20,13 +21,15 @@ function needsAdvancedSearch(freeText: string): boolean {
   )
 }
 
-/** `search` is only correct with the search type `advanced` selects. */
+/** `search` is only correct with the search type `advanced` selects. A null repository searches
+ *  every repository the account can see; `advanced` forces ISSUE_ADVANCED for such a search. */
 export function buildWorkItemSearch(
-  ownerRepo: { owner: string; repo: string },
-  query: ParsedTaskQuery
+  ownerRepo: { owner: string; repo: string } | null,
+  query: ParsedTaskQuery,
+  options: { advanced?: boolean } = {}
 ): { search: string; advanced: boolean } {
-  const advanced = needsAdvancedSearch(query.freeText)
-  const parts: string[] = [`repo:${ownerRepo.owner}/${ownerRepo.repo}`]
+  const advanced = options.advanced === true || needsAdvancedSearch(query.freeText)
+  const parts: string[] = ownerRepo ? [`repo:${ownerRepo.owner}/${ownerRepo.repo}`] : []
   if (query.scope === 'pr') {
     parts.push('is:pull-request')
   } else if (query.scope === 'issue') {
@@ -78,59 +81,6 @@ export function quoteGitHubSearchValue(value: string): string {
 
 // Wrapping a leading/trailing bare boolean operator makes GitHub's advanced search return 0 results.
 const DANGLING_BOOLEAN_OPERATOR = /^(?:AND|OR)(?=\s|$)|(?:^|\s)(?:AND|OR|NOT)$/
-
-function scanSearchTextForGrouping(text: string): { canGroup: boolean; hasTopLevelOr: boolean } {
-  let depth = 0
-  let quoted = false
-  let escaped = false
-  let hasTopLevelOr = false
-  let token = ''
-  for (let i = 0; i <= text.length; i += 1) {
-    const char = text[i]
-    if (quoted) {
-      if (escaped) {
-        escaped = false
-      } else if (char === '\\') {
-        escaped = true
-      } else if (char === '"') {
-        quoted = false
-      }
-      continue
-    }
-    if (char === undefined || /\s/.test(char)) {
-      if (depth === 0) {
-        if (token === 'OR') {
-          hasTopLevelOr = true
-        }
-        token = ''
-      }
-      continue
-    }
-    if (char === '\\') {
-      return { canGroup: false, hasTopLevelOr: false }
-    }
-    if (char === '"') {
-      quoted = true
-    } else if (char === '(') {
-      depth += 1
-    } else if (char === ')') {
-      depth -= 1
-      if (depth < 0) {
-        return { canGroup: false, hasTopLevelOr: false }
-      }
-    }
-    if (depth === 0 || (char === '(' && depth === 1)) {
-      token += char
-    }
-  }
-  return depth === 0 && !quoted
-    ? { canGroup: true, hasTopLevelOr }
-    : { canGroup: false, hasTopLevelOr: false }
-}
-
-export function canGroupSearchText(text: string): boolean {
-  return scanSearchTextForGrouping(text).canGroup
-}
 
 export function wrapTopLevelOrSearchText(text: string): string {
   return scanSearchTextForGrouping(text).hasTopLevelOr && !DANGLING_BOOLEAN_OPERATOR.test(text)

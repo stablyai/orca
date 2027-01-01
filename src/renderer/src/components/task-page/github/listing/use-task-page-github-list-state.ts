@@ -1,6 +1,19 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useTaskPageGitHubCollectionState } from './use-task-page-github-collection-state'
-import { useState, useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useSyncExternalStore
+} from 'react'
+import { getGitHubTaskKind } from '#shared/work-items/task-github-search'
+import {
+  loadGitHubPRListScope,
+  saveGitHubPRListScope,
+  type GitHubPRListScope
+} from '../viewer-pull-requests/github-pr-list-scope'
 import type { TaskViewPresetId } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import {
   PER_REPO_FETCH_LIMIT,
@@ -39,6 +52,17 @@ export function useTaskPageGitHubListState(
   const [activeTaskPreset, setActiveTaskPreset] = useState<TaskViewPresetId | null>(
     defaultTaskViewPreset
   )
+  const [githubPRScope, setGithubPRScopeState] = useState<GitHubPRListScope>(loadGitHubPRListScope)
+  const setGithubPRScope = useCallback((scope: GitHubPRListScope) => {
+    setGithubPRScopeState(scope)
+    saveGitHubPRListScope(scope)
+  }, [])
+  // All of GitHub replaces the project-scoped PR list; issues and Projects keep the project scope.
+  const githubAllOfGitHubActive =
+    taskSource === 'github' &&
+    githubMode === 'items' &&
+    githubPRScope === 'github' &&
+    getGitHubTaskKind(activeTaskPreset, appliedTaskSearch) === 'prs'
   const [tasksLoading, setTasksLoading] = useState(false)
   // The request key the latest landing run dispatched for; a different current key means a request is owed.
   const [landingRequestKey, setLandingRequestKey] = useState('')
@@ -188,6 +212,9 @@ export function useTaskPageGitHubListState(
       taskSearchInputRef,
       activeTaskPreset,
       setActiveTaskPreset,
+      githubPRScope,
+      setGithubPRScope,
+      githubAllOfGitHubActive,
       githubViewerLogin,
       setGitHubViewerLogin
     },

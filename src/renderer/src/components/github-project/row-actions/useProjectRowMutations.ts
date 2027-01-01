@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { projectViewErrorMessage } from '@/lib/work-items/github/project-view-error-copy'
 import { rejectedProjectEdit } from '../auth-errors/rejected-project-edit'
 import type {
   GitHubIssueType,

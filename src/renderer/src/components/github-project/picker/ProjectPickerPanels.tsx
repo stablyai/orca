@@ -1,7 +1,7 @@
 import React from 'react'
 import { AlertTriangle, Loader, Pin, PinOff } from 'lucide-react'
 import { GhAuthErrorHelp } from '../auth-errors/GhAuthErrorHelp'
-import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { projectViewErrorMessage } from '@/lib/work-items/github/project-view-error-copy'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {

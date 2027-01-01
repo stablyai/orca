@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { isViewerPullRequestQuery } from '#shared/github/work-items/viewer-pull-requests'
 import { parseTaskQuery } from '../../../../shared/work-items/task-query'
 import { buildWorkItemListRequest } from './work-item-list-request'
 import { buildWorkItemSearch } from './work-item-search-query'
@@ -56,4 +57,14 @@ it('wraps top-level OR in PR list requests without breaking dangling or ungroupe
     expect(prSearchArg(request.args)).toBe(expectedSearchTerms)
     expect(request.search).toBe(`( ${expectedSearchTerms} ) repo:o/p type:pr`)
   }
+})
+
+it('keeps a typed OR inside the @me anchor of an All of GitHub search', () => {
+  const typedOr = parseTaskQuery('review-requested:@me author:alice author:bob fix OR bug')
+  expect(isViewerPullRequestQuery(typedOr)).toBe(true)
+  expect(buildWorkItemSearch(null, { ...typedOr, scope: 'pr' }, { advanced: true })).toEqual({
+    search: 'is:pull-request (author:alice OR author:bob) review-requested:@me (fix OR bug)',
+    advanced: true
+  })
+  expect(isViewerPullRequestQuery(parseTaskQuery('author:@me fix) OR (bug'))).toBe(false)
 })

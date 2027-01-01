@@ -288,6 +288,7 @@ function PullRequestPageItem({
         viewerReview={details?.viewerReview}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
+        canStartWorkspace={Boolean(effectiveRepoId)}
       />
 
       {(canUseDetailsRepoContext || projectOrigin) && (

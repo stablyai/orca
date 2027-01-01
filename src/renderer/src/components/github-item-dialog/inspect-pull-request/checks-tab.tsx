@@ -343,6 +343,7 @@ export function ChecksTab({
         SummaryIcon={SummaryIcon}
         summaryColor={summaryColor}
         summaryLabel={summaryLabel}
+        needsLocalRepo={!repoId && !canUseChecksRepoContext}
       />
     )
   }

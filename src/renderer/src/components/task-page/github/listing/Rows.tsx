@@ -55,6 +55,7 @@ import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
+import { TaskPageGitHubRowOpenInBrowserButton } from './RowOpenInBrowserButton'
 
 type GitHubRowGroups = Pick<
   TaskPageGroups,
@@ -66,31 +67,39 @@ type GitHubRowGroups = Pick<
   | 'workspaceActions'
 >
 
-export function TaskPageGitHubRows({ groups }: { groups: GitHubRowGroups }): React.JSX.Element {
-  const { filteredWorkItems, showGitHubTaskSkeletons } = groups.githubListing
-  const rowProps = useRowProps(groups)
+type GitHubRowsOptions = {
+  /** Null while skeletons or a notice stand in for the rows. */
+  items: readonly GitHubWorkItem[] | null
+  loadChecks: (item: GitHubWorkItem) => void
+  /** All of GitHub rows name their repository; rows outside a project cannot start a workspace. */
+  showRepositorySlug?: boolean
+}
+
+export function TaskPageGitHubRows({
+  groups,
+  ...options
+}: GitHubRowsOptions & { groups: GitHubRowGroups }): React.JSX.Element {
+  const rowProps = useRowProps(groups, options)
   return (
     <div className="divide-y divide-border/40">
-      {!showGitHubTaskSkeletons &&
-        filteredWorkItems.map((item) => (
-          // Scope React keys by repo, host and item because twins and shared upstreams repeat item IDs.
-          <GitHubTaskRow
-            key={`${item.repoId}:${item.repoHostId ?? ''}:${item.id}`}
-            item={item}
-            rowProps={rowProps}
-          />
-        ))}
+      {options.items?.map((item) => (
+        // Scope React keys by repo, host and item because twins and shared upstreams repeat item IDs.
+        <GitHubTaskRow
+          key={`${item.repoId}:${item.repoHostId ?? ''}:${item.id}:${item.url}`}
+          item={item}
+          rowProps={rowProps}
+        />
+      ))}
     </div>
   )
 }
 
-function useRowProps(groups: GitHubRowGroups) {
+function useRowProps(groups: GitHubRowGroups, options: GitHubRowsOptions) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const { repos, allWorktrees } = groups.repoCatalog
-  const { filteredWorkItems, showGitHubTaskSkeletons } = groups.githubListing
-  const indexAttachments = !showGitHubTaskSkeletons && filteredWorkItems.length > 1
+  const indexAttachments = options.items !== null && options.items.length > 1
   const attachmentIndex = useMemo(
     () => (indexAttachments ? buildGithubWorkItemWorkspaceAttachmentIndex(allWorktrees) : null),
     [allWorktrees, indexAttachments]
@@ -107,7 +116,8 @@ function useRowProps(groups: GitHubRowGroups) {
     githubWorkItemMutation: groups.githubMutations.githubWorkItemMutation,
     showPRManagementColumns: groups.githubListing.showPRManagementColumns,
     githubTaskGridClass: groups.githubListing.githubTaskGridClass,
-    ensurePRChecksLoaded: groups.githubListing.ensurePRChecksLoaded,
+    loadChecks: options.loadChecks,
+    showRepositorySlug: options.showRepositorySlug === true,
     handleUseWorkItem: groups.workspaceActions.handleUseWorkItem,
     handleOpenOrUseGitHubWorkItem: groups.workspaceActions.handleOpenOrUseGitHubWorkItem
   }
@@ -132,11 +142,12 @@ function GitHubTaskRow({
     githubWorkItemMutation,
     showPRManagementColumns,
     githubTaskGridClass,
-    ensurePRChecksLoaded,
+    loadChecks,
+    showRepositorySlug,
     handleUseWorkItem,
     handleOpenOrUseGitHubWorkItem
   } = rowProps
-  const itemRepo = getWorkItemRepo(repos, item) ?? null
+  const itemRepo = item.repoId ? (getWorkItemRepo(repos, item) ?? null) : null
   const attachedWorkspace = findGithubWorkItemWorkspaceAttachment(
     attachmentIndex ? (attachmentIndex.get(`${item.type}:${item.number}`) ?? []) : allWorktrees,
     item.repoId,
@@ -240,7 +251,11 @@ function GitHubTaskRow({
             <TaskPageGitHubWorkItemStateBadge item={item} className="shrink-0 px-1.5 py-0" />
           ) : null}
           <TaskPageGitHubBlockedBadge item={item} />
-          {selectedRepos.length > 1 && itemRepo ? (
+          {showRepositorySlug && item.prRepo ? (
+            <span className="shrink-0 truncate text-[11px] text-muted-foreground">
+              {item.prRepo.owner}/{item.prRepo.repo}
+            </span>
+          ) : selectedRepos.length > 1 && itemRepo ? (
             // Why: disambiguate rows in the merged multi-repo list; a single-repo view doesn't need it.
             <RepoBadgeLabel
               name={itemRepo.displayName}
@@ -252,7 +267,9 @@ function GitHubTaskRow({
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-muted-foreground">
           <span>{item.author ?? t('auto.components.TaskPage.6430594b18', 'unknown author')}</span>
-          {selectedRepos.length === 1 && itemRepo ? <span>{itemRepo.displayName}</span> : null}
+          {!showRepositorySlug && selectedRepos.length === 1 && itemRepo ? (
+            <span>{itemRepo.displayName}</span>
+          ) : null}
           {item.type === 'pr' && item.state === 'draft' ? (
             <>
               <span aria-hidden="true">·</span>
@@ -307,7 +324,7 @@ function GitHubTaskRow({
             <PRChecksCell
               item={item}
               onOpen={() => openGitHubDetailPage(item, 'checks')}
-              onLoadChecks={ensurePRChecksLoaded}
+              onLoadChecks={loadChecks}
             />
           </div>
 
@@ -343,72 +360,78 @@ function GitHubTaskRow({
       </Tooltip>
 
       <div className="flex items-center justify-start gap-1 lg:justify-end">
-        <TaskStartSplit
-          trigger={
-            <Button
-              type="button"
-              variant={attachedWorkspace ? 'default' : 'outline'}
-              size="icon-xs"
-              className={cn(attachedWorkspace ? 'shadow-xs' : 'bg-background/80')}
-              aria-label={
-                item.type === 'pr'
-                  ? t('auto.components.TaskPage.7deb9e59a5', 'More PR actions')
-                  : t('auto.components.TaskPage.66ae7330f6', 'More actions')
+        {showRepositorySlug && !itemRepo ? (
+          <TaskPageGitHubRowOpenInBrowserButton url={item.url} />
+        ) : (
+          <>
+            <TaskStartSplit
+              trigger={
+                <Button
+                  type="button"
+                  variant={attachedWorkspace ? 'default' : 'outline'}
+                  size="icon-xs"
+                  className={cn(attachedWorkspace ? 'shadow-xs' : 'bg-background/80')}
+                  aria-label={
+                    item.type === 'pr'
+                      ? t('auto.components.TaskPage.7deb9e59a5', 'More PR actions')
+                      : t('auto.components.TaskPage.66ae7330f6', 'More actions')
+                  }
+                >
+                  <ChevronDown className="size-3" />
+                </Button>
               }
+              menu={splitsStart ? menuItems : null}
             >
-              <ChevronDown className="size-3" />
-            </Button>
-          }
-          menu={splitsStart ? menuItems : null}
-        >
-          <Button
-            type="button"
-            // Why: Open resumes an existing workspace — solid primary reads stronger than outline Start (new workspace).
-            variant={attachedWorkspace ? 'default' : 'outline'}
-            size="xs"
-            data-contextual-tour-target="tasks-start-workspace"
-            onClick={(event) => {
-              event.stopPropagation()
-              handleOpenOrUseGitHubWorkItem(item)
-            }}
-            className={cn(
-              'min-w-[72px] gap-1 font-semibold',
-              attachedWorkspace ? 'shadow-xs' : 'bg-background/80'
-            )}
-            aria-label={
-              item.type === 'pr'
-                ? attachedWorkspace
-                  ? t('auto.components.TaskPage.67d881244c', 'Resume workspace attached to PR')
-                  : t('auto.components.TaskPage.e4b29c5bcf', 'Start workspace from PR')
-                : attachedWorkspace
-                  ? t('auto.components.TaskPage.2193a99ec1', 'Open workspace attached to issue')
-                  : t('auto.components.TaskPage.e104fa3d3d', 'Start workspace from issue')
-            }
-          >
-            {attachedWorkspace
-              ? item.type === 'pr'
-                ? t('auto.components.TaskPage.7753652524', 'Resume')
-                : t('auto.components.TaskPage.openAction', 'Open')
-              : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
-            <ArrowRight className="size-3" />
-          </Button>
-        </TaskStartSplit>
-        {splitsStart ? null : (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <button
+              <Button
                 type="button"
-                onClick={(e) => e.stopPropagation()}
-                className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted/60 hover:text-foreground"
-                aria-label={t('auto.components.TaskPage.66ae7330f6', 'More actions')}
+                // Why: Open resumes an existing workspace — solid primary reads stronger than outline Start (new workspace).
+                variant={attachedWorkspace ? 'default' : 'outline'}
+                size="xs"
+                data-contextual-tour-target="tasks-start-workspace"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handleOpenOrUseGitHubWorkItem(item)
+                }}
+                className={cn(
+                  'min-w-[72px] gap-1 font-semibold',
+                  attachedWorkspace ? 'shadow-xs' : 'bg-background/80'
+                )}
+                aria-label={
+                  item.type === 'pr'
+                    ? attachedWorkspace
+                      ? t('auto.components.TaskPage.67d881244c', 'Resume workspace attached to PR')
+                      : t('auto.components.TaskPage.e4b29c5bcf', 'Start workspace from PR')
+                    : attachedWorkspace
+                      ? t('auto.components.TaskPage.2193a99ec1', 'Open workspace attached to issue')
+                      : t('auto.components.TaskPage.e104fa3d3d', 'Start workspace from issue')
+                }
               >
-                <EllipsisVertical className="size-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-              {menuItems}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                {attachedWorkspace
+                  ? item.type === 'pr'
+                    ? t('auto.components.TaskPage.7753652524', 'Resume')
+                    : t('auto.components.TaskPage.openAction', 'Open')
+                  : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
+                <ArrowRight className="size-3" />
+              </Button>
+            </TaskStartSplit>
+            {splitsStart ? null : (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={(e) => e.stopPropagation()}
+                    className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted/60 hover:text-foreground"
+                    aria-label={t('auto.components.TaskPage.66ae7330f6', 'More actions')}
+                  >
+                    <EllipsisVertical className="size-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                  {menuItems}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </>
         )}
       </div>
     </div>

@@ -9,7 +9,7 @@ import type { MainWorkItem } from '../map/work-item-field-coercion'
 import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
-const PR_NODE_SELECTION = `__typename ... on PullRequest {
+export const PR_NODE_SELECTION = `__typename ... on PullRequest {
   number title state url createdAt updatedAt isDraft headRefName baseRefName headRefOid
   headRepositoryOwner { login }
   author { __typename login avatarUrl ... on User { name } }
@@ -33,7 +33,7 @@ const actorSchema = lazyZodSchema(() =>
     name: z.string().nullish()
   })
 )
-const prNodeSchema = lazyZodSchema(() =>
+export const prNodeSchema = lazyZodSchema(() =>
   z.object({
     __typename: z.literal('PullRequest'),
     number: z.number().int().positive(),
@@ -72,6 +72,24 @@ const prNodeSchema = lazyZodSchema(() =>
   })
 )
 
+export function mapPullRequestSearchNode(
+  node: z.infer<typeof prNodeSchema>,
+  ownerRepo: OwnerRepo
+): MainWorkItem {
+  return mapPullRequestWorkItem(
+    {
+      ...node,
+      author:
+        node.author?.__typename === 'Bot'
+          ? { ...node.author, login: `app/${node.author.login}` }
+          : node.author,
+      labels: node.labels.nodes,
+      reviewRequests: node.reviewRequests.nodes
+    },
+    ownerRepo
+  )
+}
+
 export async function listPullRequestWorkItemPage(args: {
   ownerRepo: OwnerRepo
   query: ParsedTaskQuery
@@ -103,20 +121,7 @@ export async function listPullRequestWorkItemPage(args: {
       const items = z
         .array(prNodeSchema)
         .parse(nodes)
-        .map((node) =>
-          mapPullRequestWorkItem(
-            {
-              ...node,
-              author:
-                node.author?.__typename === 'Bot'
-                  ? { ...node.author, login: `app/${node.author.login}` }
-                  : node.author,
-              labels: node.labels.nodes,
-              reviewRequests: node.reviewRequests.nodes
-            },
-            args.ownerRepo
-          )
-        )
+        .map((node) => mapPullRequestSearchNode(node, args.ownerRepo))
       acceptEnd?.()
       return items
     } catch (error) {

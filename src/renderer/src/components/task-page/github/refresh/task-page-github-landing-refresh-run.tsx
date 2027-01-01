@@ -41,7 +41,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   const { taskSource } = groups.sourceState
   const { unreachableTaskSourceHostIds, recheckUnreachableTaskSourceHosts } = groups.sourceHosts
   const { githubMode } = groups.githubModeState
-  const { appliedTaskSearch } = groups.githubSearch
+  const { appliedTaskSearch, githubAllOfGitHubActive } = groups.githubSearch
   const { pendingGithubScrollRestoreRef } = groups.githubScroll
   const { retryingSourceKeys, setRetryingSourceKeys } = groups.githubSources
   const { githubWorkItemMutationQueryKey } = groups.githubMutations
@@ -58,7 +58,9 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   const openedSource = spendGitHubLandingEntry(groups.listOptions.visibleTaskProviders)
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
-  if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
+  // All of GitHub lists PRs without the project fan-out.
+  const projectListHidden = githubMode !== 'items' || githubAllOfGitHubActive
+  if (taskSource !== 'github' || projectListHidden || selectedRepos.length === 0) {
     // Coming back to the list is opening it again.
     githubLoad.settledLandingIntentRef.current = null
     setRetryingSourceKeys(new Set())

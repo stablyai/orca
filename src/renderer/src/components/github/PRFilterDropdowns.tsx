@@ -43,6 +43,8 @@ type Props = {
   ownerTarget?: RuntimeClientTarget | null
   onChange: (change: PRFilterChange) => void
   onSetDefaultPreset?: (preset: TaskViewPresetId) => void
+  /** All of GitHub can only list the viewer's pull requests, so Everyone is unavailable. */
+  viewerOnly?: boolean
 }
 
 export type { PRFilterChange } from '@/components/github/PRFilterSections'
@@ -120,7 +122,8 @@ export default function PRFilterDropdowns({
   primarySlug,
   ownerTarget,
   onChange,
-  onSetDefaultPreset
+  onSetDefaultPreset,
+  viewerOnly = false
 }: Props): React.JSX.Element {
   const [openSection, setOpenSection] = useState<SectionKey | null>(null)
   const [popoverOpen, setPopoverOpen] = useState(false)
@@ -295,6 +298,7 @@ export default function PRFilterDropdowns({
               sectionRowRef={registerSectionRow}
               onClearAll={clearAll}
               onSetDefaultPreset={onSetDefaultPreset}
+              viewerOnly={viewerOnly}
             />
           ) : (
             <div

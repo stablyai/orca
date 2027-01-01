@@ -45,7 +45,18 @@ function FilterChip({
 export function TaskPageGitLabFilters({
   groups
 }: {
-  groups: Pick<TaskPageGroups, 'repoScope' | 'gitlabTodoList' | 'gitlabPage' | 'gitlabList'> &
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoScope'
+    | 'gitlabTodoList'
+    | 'gitlabPage'
+    | 'gitlabList'
+    // The project picker offers All of GitHub only on the GitHub pull request list.
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'githubMutations'
+    | 'githubSearchActions'
+  > &
     TaskPageListBandsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()

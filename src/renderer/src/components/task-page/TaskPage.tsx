@@ -226,16 +226,17 @@ function useTaskPageGroups(): TaskPageGroups {
     newJiraIssue,
     newJiraIssueTarget
   })
-  const { githubListing, githubPaging, githubSearchActions } = useTaskPageGitHubListActivity({
-    ...source,
-    githubSearch,
-    githubPages,
-    githubScroll,
-    githubLoad,
-    githubCache,
-    githubSources,
-    githubMutations
-  })
+  const { githubListing, githubPaging, githubSearchActions, githubViewer } =
+    useTaskPageGitHubListActivity({
+      ...source,
+      githubSearch,
+      githubPages,
+      githubScroll,
+      githubLoad,
+      githubCache,
+      githubSources,
+      githubMutations
+    })
   const workspaceActions = useTaskPageWorkspaceActions(source)
   const githubIssueActions = useTaskPageGitHubIssueCreation({
     githubLoad,
@@ -283,7 +284,8 @@ function useTaskPageGroups(): TaskPageGroups {
     linearDetail,
     newLinearIssue,
     newJiraIssue,
-    githubListing
+    githubListing,
+    githubViewer
   })
   useTaskPageLinearEffects({
     ...source,
@@ -377,6 +379,7 @@ function useTaskPageGroups(): TaskPageGroups {
     githubListing,
     githubPaging,
     githubSearchActions,
+    githubViewer,
     workspaceActions,
     githubIssueActions,
     linearProjectActions,

@@ -899,6 +899,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'github.listBindableAccounts': CALLERS_11,
   'github.listIssues': CALLERS_11,
   'github.listLabels': CALLERS_9,
+  'github.listViewerPullRequests': CALLERS_0,
   'github.listWorkItems': CALLERS_9,
   'github.listWorkItemsBatch': CALLERS_9,
   'github.markPRDraft': CALLERS_9,

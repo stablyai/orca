@@ -6,6 +6,7 @@ import {
 } from '../../repositories/github-repository-identity'
 import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../shared/github/work-items/work-items-query-bounds'
+import { canGroupSearchText } from '#shared/github/work-items/search-text-grouping'
 import { parseTaskQuery, type ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
@@ -24,11 +25,7 @@ import {
 } from '../../api/rate-limit'
 import { sameOwnerRepo } from './../github-exec-scope'
 import { buildWorkItemListRequest, resolvePrWorkItemSource } from './work-item-list-request'
-import {
-  buildWorkItemSearch,
-  canGroupSearchText,
-  defaultOpenWorkItemQuery
-} from './work-item-search-query'
+import { buildWorkItemSearch, defaultOpenWorkItemQuery } from './work-item-search-query'
 import { searchWorkItemCount, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 export async function countWorkItemsForQuery(
