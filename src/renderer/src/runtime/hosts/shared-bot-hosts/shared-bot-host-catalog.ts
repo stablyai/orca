@@ -330,6 +330,12 @@ export function useIsSharedBotHost(hostId: ExecutionHostId | undefined): boolean
   return useSharedHostValue(hostId, (host) => host !== null)
 }
 
+/** The name of an agent no longer shared, while its row is still shown; null for any other host. */
+export function useEndedSharedBotName(environmentId: string | null): string | null {
+  const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)
+  return useSharedHostValue(hostId, (host) => (host?.ended ? host.botName : null))
+}
+
 /** Why an agent still shared with this account can't be used for now: its owner left the team. */
 export function useSharedBotOwnerLeaving(environmentId: string | null): BotOwnerLeft | null {
   const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)

@@ -86,7 +86,10 @@ export type BotOwnerLeft = z.infer<typeof BotOwnerLeft>
 const BotTeamPausedSchema = lazyZodSchema(() =>
   z.object({
     reason: z.literal(BOT_TEAM_PAUSED),
-    ownerLeft: BotOwnerLeft.optional().catch(undefined)
+    // `endsInMs`: when the sharing ends for it, unless the owner is back on the team by then.
+    ownerLeft: BotOwnerLeft.extend({ endsInMs: z.number().nonnegative() })
+      .optional()
+      .catch(undefined)
   })
 )
 export type BotTeamPausedRefusal = z.infer<typeof BotTeamPausedSchema>

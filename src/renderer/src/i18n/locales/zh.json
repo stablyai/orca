@@ -33153,6 +33153,7 @@
       "hostFull": "已达到连接上限",
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
+      "noLongerShared": "已停止共享",
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
@@ -36190,7 +36191,8 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
-      "unshared": "此智能体已停止共享。"
+      "unshared": "此智能体已停止共享。",
+      "removeEnded": "移除 {{bot}}"
     },
     "windowMenu": {
       "busy": "bot 正在窗口间移动。",

@@ -32239,7 +32239,8 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
-      "unshared": "This agent is no longer shared."
+      "unshared": "This agent is no longer shared.",
+      "removeEnded": "Remove {{bot}}"
     },
     "connectorBrowser": {
       "openIn": "Open in…",
@@ -32278,6 +32279,7 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
+      "noLongerShared": "No longer shared",
       "permissionNeeded": "Permission needed",
       "deleteDescriptionNoPath": "Its folder stays on {{host}}, with its soul and memory."
     },

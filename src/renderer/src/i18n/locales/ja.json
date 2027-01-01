@@ -33670,6 +33670,7 @@
       "markUnread": "未読にする",
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行",
+      "noLongerShared": "共有は解除されました",
       "disconnected": "切断済み",
       "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
@@ -36326,7 +36327,8 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
-      "unshared": "この Agent の共有は解除されました。"
+      "unshared": "この Agent の共有は解除されました。",
+      "removeEnded": "{{bot}} を削除"
     },
     "windowMenu": {
       "busy": "ボットはすでにウィンドウ間で移動中です。",
