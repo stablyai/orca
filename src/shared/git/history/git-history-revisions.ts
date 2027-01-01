@@ -1,8 +1,8 @@
-import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldSearchText } from '../../locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '#shared/quick-open/quick-open-path-search'
+} from '../../quick-open/quick-open-path-search'
 import type { GitHistoryExecutor, GitHistoryItemRef, GitHistoryRefs } from './git-history-types'
 import { gitHistoryRefFromFullName } from './git-history-log-parser'
 
