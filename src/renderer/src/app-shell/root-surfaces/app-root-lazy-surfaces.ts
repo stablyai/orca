@@ -58,6 +58,9 @@ export const AddProjectFromFolderDialog = lazy(
 export const DiagramViewerModal = lazy(
   () => import('../../components/editor/diagrams/DiagramViewerModal')
 )
+export const BotMentionPeekDialog = lazy(
+  () => import('../../components/bots/peek/BotMentionPeekDialog')
+)
 export const ProjectAddedDialog = lazy(
   () => import('../../components/sidebar/project-admission/completion/ProjectAddedDialog')
 )

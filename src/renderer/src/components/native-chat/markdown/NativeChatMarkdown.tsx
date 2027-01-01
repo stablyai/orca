@@ -56,6 +56,7 @@ import {
   NativeChatSlackPeopleContext,
   withBoundBotMentions
 } from '../native-chat-markdown-mentions'
+import { useNativeChatPlainBotNames } from '../NativeChatClickableBotMention'
 import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
@@ -116,15 +117,18 @@ function withFileDestinations(
   mentionNames: readonly string[] | null,
   everyone = true,
   slackMentions = false,
-  slackPeople: ChatPeople | null = null
+  slackPeople: ChatPeople | null = null,
+  plainBotNames: readonly string[] | null = null
 ): CommentMarkdownExtension {
-  const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
+  const names =
+    mentionNames ?? (slackMentions || slackPeople || plainBotNames?.length ? NO_NAMES : null)
   const mentions = names
     ? createNativeChatMentionExtension(
         names,
         everyone && names.length > 0,
         slackMentions,
-        slackPeople
+        slackPeople,
+        plainBotNames ?? NO_NAMES
       )
     : null
   // Mentions draw their spans over a visual's, as the merge below already lets them.
@@ -139,7 +143,15 @@ function withFileDestinations(
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins
     ],
-    rehypePlugins: [...(visualExtension?.rehypePlugins ?? []), rehypeChatEmojiShortcodes],
+    preSanitizeRehypePlugins: [
+      ...(visualExtension?.preSanitizeRehypePlugins ?? []),
+      ...(mentions?.preSanitizeRehypePlugins ?? [])
+    ],
+    rehypePlugins: [
+      ...(visualExtension?.rehypePlugins ?? []),
+      ...(mentions?.rehypePlugins ?? []),
+      rehypeChatEmojiShortcodes
+    ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],
@@ -259,23 +271,35 @@ function NativeChatMarkdownImageFallback({
   )
 }
 
-function createNativeChatImageExtension(
-  visualExtension: CommentMarkdownExtension | undefined,
-  onLinkClick: CommentMarkdownLinkClickHandler | undefined,
-  mentionNames: readonly string[] | null,
-  everyone: boolean,
-  slackMentions: boolean,
-  slackPeople: ChatPeople | null,
-  renderImages: boolean,
+function createNativeChatImageExtension({
+  visualExtension,
+  onLinkClick,
+  mentionNames,
+  everyone,
+  slackMentions,
+  slackPeople,
+  plainBotNames,
+  renderImages,
+  documentVariant
+}: {
+  visualExtension: CommentMarkdownExtension | undefined
+  onLinkClick: CommentMarkdownLinkClickHandler | undefined
+  mentionNames: readonly string[] | null
+  everyone: boolean
+  slackMentions: boolean
+  slackPeople: ChatPeople | null
+  plainBotNames: readonly string[] | null
+  renderImages: boolean
   documentVariant: boolean
-): CommentMarkdownExtension {
+}): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const chat = withFileDestinations(
     visualExtension,
     mentionNames,
     everyone,
     slackMentions,
-    slackPeople
+    slackPeople,
+    plainBotNames
   )
   const base = documentVariant ? withInsightCallouts(chat) : chat
   return {
@@ -368,23 +392,26 @@ export function NativeChatMarkdown({
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
+  const plainBotNames = useNativeChatPlainBotNames(variant === 'document' && !slackMentions)
   const extension = useMemo(() => {
-    const base = createNativeChatImageExtension(
+    const base = createNativeChatImageExtension({
       visualExtension,
       onLinkClick,
       mentionNames,
       everyone,
       slackMentions,
       slackPeople,
+      plainBotNames,
       renderImages,
-      variant === 'document'
-    )
+      documentVariant: variant === 'document'
+    })
     return imageCount ? withImageTags(base, imageCount) : base
   }, [
     imageCount,
     everyone,
     mentionNames,
     onLinkClick,
+    plainBotNames,
     renderImages,
     slackMentions,
     slackPeople,

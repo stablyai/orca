@@ -61,6 +61,7 @@ import {
   ContextualTourOverlay,
   DeleteOldOrcaChatsDialog,
   DeleteWorktreeDialog,
+  BotMentionPeekDialog,
   DiagramViewerModal,
   DictationController,
   FeatureTipsModal,
@@ -225,6 +226,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         {activeModal === 'diagram-viewer' ? (
           <ModalBoundary boundaryId="modal.diagram-viewer" resetKey>
             <DiagramViewerModal />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'bot-mention-peek' ? (
+          <ModalBoundary boundaryId="modal.bot-mention-peek" resetKey>
+            <BotMentionPeekDialog />
           </ModalBoundary>
         ) : null}
       </Suspense>

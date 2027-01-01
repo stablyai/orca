@@ -32835,6 +32835,30 @@
       "mentionOwnChats": "Your other chats",
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
+    "mentionPeek": {
+      "thisComputer": "This computer",
+      "chooseBotAria": "Choose {{name}} to peek",
+      "disambiguateHeading": "Multiple bots match \"{{name}}\"",
+      "hostPaused": "{{host}} · Paused",
+      "peekBotAria": "Peek {{name}} chat",
+      "homeChat": "Home Chat",
+      "back": "Back to previous bot",
+      "unavailableTitle": "Bot unavailable",
+      "unavailableSubtitle": "This bot is no longer listed on its host.",
+      "needsYou": "Needs you",
+      "working": "Working",
+      "jumpToBot": "Jump to Bot",
+      "notFound": "This bot could not be found.",
+      "loadFailed": "Could not load chat preview",
+      "hostUnreachable": "Could not reach this bot host right now.",
+      "noSessionTitle": "No messages in Home Chat yet",
+      "noSessionBody": "Jump to {{name}} to start a conversation.",
+      "loading": "Loading chat…",
+      "emptyChat": "No messages yet.",
+      "needsDecisionBanner": "{{name}} is waiting for your decision.",
+      "openToRespond": "Open to respond",
+      "footerHint": "Quick peek — close to return to your chat without losing your place."
+    },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "avatar": {
       "intake": {
