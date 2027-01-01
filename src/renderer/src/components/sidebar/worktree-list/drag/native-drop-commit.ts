@@ -55,7 +55,7 @@ export function commitWorktreeNativeDrop(
   if (stopsReorder) {
     event.stopPropagation()
   }
-  const rawDropPoint = getWorktreeReorderDropPoint(event, drop, container)
+  const rawDropPoint = getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
   const dropPoint =
     ctx.captureParentRetention?.(rawDropPoint, session.pickedCopies, session.sourceGroupKey) ??
     rawDropPoint

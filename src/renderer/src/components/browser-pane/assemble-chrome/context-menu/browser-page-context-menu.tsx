@@ -153,8 +153,9 @@ export function BrowserPageContextMenu({
 
   // Before paint, so the menu never shows at the uncorrected place.
   useLayoutEffect(() => {
-    if (contextMenuRef.current && contextMenu) {
-      placeMenuAtPoint(contextMenuRef.current, contextMenu)
+    const menu = contextMenuRef.current
+    if (menu && contextMenu) {
+      placeMenuAtPoint(menu, contextMenu)
     }
   }, [contextMenu])
 

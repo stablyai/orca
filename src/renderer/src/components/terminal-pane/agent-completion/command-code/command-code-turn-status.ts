@@ -31,7 +31,7 @@ type CommandCodeTurnStatus = {
 
 /** Writes a pane's Command Code status row from its output, for shown and parked terminals alike. */
 export function trackCommandCodeTurnStatus(pane: CommandCodePane): CommandCodeTurnStatus {
-  const { paneKey } = pane
+  const { paneKey, tabId, paneId } = pane
 
   const outputOwnsPane = (): boolean => {
     const state = useAppStore.getState()
@@ -64,7 +64,8 @@ export function trackCommandCodeTurnStatus(pane: CommandCodePane): CommandCodeTu
     if (currentPrompt && currentPrompt !== normalizedPrompt) {
       return
     }
-    writeStatus(pane, 'done', currentPrompt || normalizedPrompt, routing)
+    const title = readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tabId, paneId)
+    writeStatus(state, paneKey, 'done', currentPrompt || normalizedPrompt, title, routing)
   }
 
   return {
@@ -77,7 +78,9 @@ export function trackCommandCodeTurnStatus(pane: CommandCodePane): CommandCodeTu
       if (!routing) {
         return
       }
-      const entry = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+      const state = useAppStore.getState()
+      const entry = state.agentStatusByPaneKey.get(paneKey)
+      const title = readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, tabId, paneId)
       const normalizedPrompt = prompt.trim()
       if (
         entry?.agentType === 'command-code' &&
@@ -87,7 +90,7 @@ export function trackCommandCodeTurnStatus(pane: CommandCodePane): CommandCodeTu
         return
       }
       const workingPrompt = entry?.state === 'working' ? entry.prompt : ''
-      writeStatus(pane, 'working', normalizedPrompt || workingPrompt, routing)
+      writeStatus(state, paneKey, 'working', normalizedPrompt || workingPrompt, title, routing)
     },
     onDone: (prompt) => {
       if (!outputOwnsPane()) {
@@ -106,12 +109,13 @@ export function trackCommandCodeTurnStatus(pane: CommandCodePane): CommandCodeTu
 }
 
 function writeStatus(
-  { paneKey, tabId, paneId }: CommandCodePane,
+  store: ReturnType<typeof useAppStore.getState>,
+  paneKey: string,
   state: 'working' | 'done',
   prompt: string,
+  title: string | undefined,
   routing: NonNullable<ReturnType<CommandCodePane['resolveRouting']>>
 ): void {
-  const store = useAppStore.getState()
   store.setAgentStatus(
     paneKey,
     {
@@ -124,7 +128,7 @@ function writeStatus(
         kind: 'transition'
       })
     },
-    readLiveRuntimePaneTitle(store.runtimePaneTitlesByTabId, tabId, paneId),
+    title,
     undefined,
     routing
   )

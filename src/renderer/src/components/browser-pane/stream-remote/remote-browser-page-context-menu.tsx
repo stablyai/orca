@@ -194,8 +194,9 @@ export function RemoteBrowserPageContextMenu({
   const contextMenuRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
-    if (contextMenuRef.current) {
-      placeMenuAtPoint(contextMenuRef.current, contextMenu)
+    const menu = contextMenuRef.current
+    if (menu) {
+      placeMenuAtPoint(menu, contextMenu)
     }
   }, [contextMenu])
 
