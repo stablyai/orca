@@ -28,17 +28,21 @@ export function nativeChatRewindRestoresFilesStart(saved: boolean): boolean {
  */
 export function rememberNativeChatRewindRestoresFiles(restoreFiles: boolean): void {
   const save = ++latestSave
+  // The reply's value, not this one: another window can save between this write and its reply.
+  let stored = restoreFiles
   pending = { restoreFiles }
   toast.dismiss(SAVE_FAILED_TOAST_ID)
   void useAppStore
     .getState()
-    .updateSettingsOrThrow({ nativeChatRewindRestoresFiles: restoreFiles })
+    .updateSettingsOrThrow({ nativeChatRewindRestoresFiles: restoreFiles }, (reply) => {
+      stored = reply.nativeChatRewindRestoresFiles ?? restoreFiles
+    })
     .then(
       () => {
         if (save === latestSave) {
           const { settings } = useAppStore.getState()
-          const held = settings?.nativeChatRewindRestoresFiles === restoreFiles
-          pending = held ? null : { restoreFiles, savedOver: settings }
+          const held = settings?.nativeChatRewindRestoresFiles === stored
+          pending = held ? null : { restoreFiles: stored, savedOver: settings }
         }
       },
       () => {
