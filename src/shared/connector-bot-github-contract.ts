@@ -42,7 +42,11 @@ export type ConnectorGitHubLinkedAccount = z.infer<typeof GitHubLinkedAccount>
 
 const WorksAs: z.ZodType<ConnectorWorksAs> = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('account'), name: z.string() }),
+    z.object({
+      kind: z.literal('account'),
+      name: z.string(),
+      connected: z.literal(true).optional().catch(undefined)
+    }),
     z.object({ kind: z.literal('stopped'), name: z.string() }),
     z.object({ kind: z.literal('bot'), canSignIn: z.boolean() })
   ])
@@ -90,7 +94,15 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
     /** Whose name each bot works under, set by the host as `gh` is; absent while the account isn't on
      *  for it. */
     worksAs: z
-      .array(z.object({ botId: z.string(), as: WorksAs }))
+      .array(
+        z.object({
+          botId: z.string(),
+          /** Absent where its host can't tell. */
+          as: WorksAs.optional(),
+          /** An account can be connected to this bot there. */
+          mayConnect: z.literal(true).optional().catch(undefined)
+        })
+      )
       .optional()
       .catch(undefined)
   })
@@ -155,6 +167,29 @@ export function gitHubWorksAsOf(
   botId: string
 ): ConnectorWorksAs | undefined {
   return state?.worksAs?.find((entry) => entry.botId === botId)?.as
+}
+
+/** Whether the bot has an account of its own there, working or not. */
+export function hasConnectedGitHubAccount(worksAs: ConnectorWorksAs | undefined): boolean {
+  return worksAs?.kind === 'stopped' || (worksAs?.kind === 'account' && worksAs.connected === true)
+}
+
+/** The account given to the bot, and what the person looking can do with it: a teammate nothing. */
+export function gitHubOwnAccount(
+  state: ConnectorGitHubState | null,
+  botId: string,
+  teammate: boolean
+): { isConnected: boolean; isStopped: boolean; login: string | null; mayConnect: boolean } {
+  const entry = state?.worksAs?.find((one) => one.botId === botId)
+  const as = entry?.as
+  const isConnected = hasConnectedGitHubAccount(as)
+  return {
+    isConnected,
+    isStopped: as?.kind === 'stopped',
+    /** The one to disconnect. */
+    login: isConnected && !teammate && as && as.kind !== 'bot' ? as.name : null,
+    mayConnect: !teammate && entry?.mayConnect === true
+  }
 }
 
 /** The account the bot works as on GitHub, as it is written there; undefined where its host doesn't say. */

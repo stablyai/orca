@@ -19,6 +19,7 @@ export function PluginSignInStep(p: {
   service: string
   title: string
   signIn: ConnectorPluginSignIn
+  onUnsavedChange: (unsaved: boolean) => void
   onAnswer: (ask: string, typed: Record<string, string>) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -33,6 +34,7 @@ export function PluginSignInStep(p: {
         key={ask?.id}
         fields={ask?.fields ?? []}
         busy={!ask}
+        onUnsavedChange={p.onUnsavedChange}
         onSubmit={(typed) => ask && p.onAnswer(ask.id, typed)}
         above={
           <div className="flex flex-col items-start gap-3">

@@ -31,9 +31,9 @@ export async function archiveProjectEnv(
   if (!localOnly(repo)) {
     return undefined
   }
+  const owner = store.parts.projects.getProjectOwner(repoId)
   const authorizedProject = () => {
     const current = store.getRepo(repoId)
-    const owner = store.parts.projects.getProjectOwner(repoId)
     return owner?.setup.hostId === LOCAL_EXECUTION_HOST_ID &&
       owner.setup.path === path &&
       current?.path === path &&
@@ -77,6 +77,7 @@ export async function archiveProjectEnv(
   const isCurrent = () => {
     const current = authorizedProject()?.project
     return (
+      grant.isCurrent() &&
       current?.id === id &&
       (!hasValues || (current.updatedAt === updatedAt && (bindingsCurrent?.() ?? true)))
     )

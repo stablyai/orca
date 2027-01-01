@@ -72,9 +72,22 @@ export class ProjectCollectionOperations {
 
   getProjectOwner(repoId: string) {
     const { projectHostSetups, projects } = this.runtime.state
-    const setup = projectHostSetups.find((row) => row.repoId === repoId)
-    const project = setup && projects.find((row) => row.id === setup.projectId)
-    return setup && project ? { setup, project } : undefined
+    const setupIndex = projectHostSetups.findIndex((row) => row.repoId === repoId)
+    const setup = projectHostSetups[setupIndex]
+    if (!setup) {
+      return undefined
+    }
+    const projectIndex = projects.findIndex((row) => row.id === setup.projectId)
+    const project = projects[projectIndex]
+    if (!project) {
+      return undefined
+    }
+    const isCurrent = () =>
+      this.runtime.state.projectHostSetups[setupIndex] === setup &&
+      this.runtime.state.projects[projectIndex] === project &&
+      setup.repoId === repoId &&
+      setup.projectId === project.id
+    return { setup, project, isCurrent }
   }
 
   getProjects(): Project[] {

@@ -84,7 +84,7 @@ export function canMoveTabToAnotherWorkspace(worktreeId: string, tabId: string):
   )
 }
 
-/** The workspaces on its host a tab can go to, last visited first. */
+/** The workspaces on its host a tab can go to, last visited first, then most recently active. */
 export function listTabMoveTargets(worktreeId: string, tabId: string): TabMoveTarget[] {
   const from = workspaceTabCanLeave(worktreeId, tabId)
   if (!from) {
@@ -109,6 +109,9 @@ export function listTabMoveTargets(worktreeId: string, tabId: string): TabMoveTa
     })
   )
   return [...targets.values()].sort(
-    (a, b) => visitedAt(b) - visitedAt(a) || compareDisplayName(a.displayName, b.displayName)
+    (a, b) =>
+      visitedAt(b) - visitedAt(a) ||
+      b.lastActivityAt - a.lastActivityAt ||
+      compareDisplayName(a.displayName, b.displayName)
   )
 }

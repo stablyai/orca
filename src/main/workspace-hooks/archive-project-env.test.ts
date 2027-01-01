@@ -10,6 +10,7 @@ it('restricts project values to the current local archive command on the registe
     parts: {
       projects: {
         getProjectOwner: () => ({
+          isCurrent: () => hostId === 'local',
           project: {
             id: 'project',
             displayName: 'test',
