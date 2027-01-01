@@ -1,5 +1,7 @@
-import { win32 } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { isAbsolute, join, win32 } from 'node:path'
 import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { isUninstallerStagingDirectory } from '../../updater/lifecycle/windows-update-install-directory'
 import {
   isWindowsPackagedBundledCommand,
@@ -125,7 +127,12 @@ export class CliPathRegistration {
     const current = await this.readWindowsUserPathForMutation()
     const previousEntries = splitPathEntries('win32', current.value)
     // Older builds could register a failed update's temporary copy, which would still run first.
-    const entries = previousEntries.filter((entry) => !this.isFailedUpdateCommandDirectory(entry))
+    const entries: string[] = []
+    for (const entry of previousEntries) {
+      if (!(await this.isFailedUpdateCommandDirectory(entry))) {
+        entries.push(entry)
+      }
+    }
     if (
       !entries.some((entry) =>
         samePathEntry('win32', entry, pathDirectory, this.windowsEnvironment, current.expandable)
@@ -144,13 +151,20 @@ export class CliPathRegistration {
   }
 
   // A %VAR% can hold several folders, and Orca only ever wrote literal paths.
-  private isFailedUpdateCommandDirectory(entry: string): boolean {
-    const directory = normalizeWindowsPath(entry)
-    return (
-      !entry.includes('%') &&
-      directory.endsWith('\\resources\\bin') &&
-      isUninstallerStagingDirectory(win32.resolve(directory, '..', '..'))
-    )
+  private async isFailedUpdateCommandDirectory(entry: string): Promise<boolean> {
+    const directory = normalizePathEntry('win32', entry)
+    if (
+      directory.includes('%') ||
+      !isAbsolute(directory) ||
+      !normalizeWindowsPath(directory).endsWith('\\resources\\bin') ||
+      !isUninstallerStagingDirectory(win32.resolve(directory, '..', '..'))
+    ) {
+      return false
+    }
+    // Other NSIS applications use the same staging layout.
+    return stat(join(directory, 'orca.exe'))
+      .then((file) => file.isFile())
+      .catch(() => false)
   }
 
   async removeWindowsPathEntry(pathDirectory: string): Promise<void> {

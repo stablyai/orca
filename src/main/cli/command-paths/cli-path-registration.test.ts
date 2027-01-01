@@ -86,6 +86,9 @@ it('never puts the temporary copy left by a failed Windows update on PATH', asyn
     expect(await installer.getStatus()).toMatchObject({ supported: false, state: 'unsupported' })
 
     // Registering the reinstalled app drops an entry an older build left for that copy.
+    const otherBin = join(root, 'nsOther.tmp', 'old-install', 'resources', 'bin')
+    mkdirSync(otherBin, { recursive: true })
+    writeFileSync(join(otherBin, 'other.exe'), 'stub')
     const installedResources = join(root, 'Orca', 'resources')
     mkdirSync(join(installedResources, 'bin'), { recursive: true })
     writeFileSync(join(installedResources, 'bin', 'orca.exe'), 'stub')
@@ -96,12 +99,12 @@ it('never puts the temporary copy left by a failed Windows update on PATH', asyn
       windowsEnvironment: { MYPATHS: `${join(root, 'tools')};${join(resourcesPath, 'bin')}` },
       userPathReader: async () => ({
         state: 'success',
-        value: `%MYPATHS%;%BASE%\\AppData\\Local\\Temp\\nsk1.tmp\\old-install\\resources\\bin;${join(resourcesPath, 'bin')};C:\\Tools`,
+        value: `%MYPATHS%;${otherBin};%BASE%\\AppData\\Local\\Temp\\nsk1.tmp\\old-install\\resources\\bin;${join(resourcesPath, 'bin')};C:\\Tools`,
         expandable: true
       })
     }).install()
     expect(written).toEqual([
-      `%MYPATHS%;%BASE%\\AppData\\Local\\Temp\\nsk1.tmp\\old-install\\resources\\bin;C:\\Tools;${join(installedResources, 'bin')}`
+      `%MYPATHS%;${otherBin};%BASE%\\AppData\\Local\\Temp\\nsk1.tmp\\old-install\\resources\\bin;C:\\Tools;${join(installedResources, 'bin')}`
     ])
   } finally {
     removeTreeSync(root)
