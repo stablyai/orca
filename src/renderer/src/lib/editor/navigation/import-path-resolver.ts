@@ -2,6 +2,7 @@ import type { LanguageFamilyId } from './language-grammar-registry'
 import {
   buildRelativeImportCandidates,
   isRelativeSpecifier,
+  normalizePosixUnderRoot,
   resolveFirstExistingCandidatePaths,
   resolveLiteralThenStrippedPath
 } from './import-candidate-paths'
@@ -21,9 +22,11 @@ import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
+type SpecifierMode = PackageSubpathMode | 'url'
+
 type ImportSpecifierAtCursor = {
   specifier: string
-  packageMode?: PackageSubpathMode
+  packageMode?: SpecifierMode
   /** 1-based start column of the specifier text inside the line. */
   startColumn: number
   /** 1-based end column (exclusive) of the specifier text inside the line. */
@@ -181,6 +184,13 @@ function extractEsImportSpecifierAtColumn(
         return null
       }
       const beforeQuote = (codeBefore + lineText.slice(segmentStart, openQuoteIdx)).trimEnd()
+      if (
+        /\bnew\s+URL\s*\($/.test(beforeQuote) &&
+        /^\s*,\s*import\.meta\.url\s*,?\s*\)/.test(lineText.slice(closeQuoteIdx + 1)) &&
+        /^\.{1,2}\//.test(specifier)
+      ) {
+        return { specifier, startColumn, endColumn, packageMode: 'url' }
+      }
       const isRequire = /\brequire\s*\($/.test(beforeQuote)
       const isImportContext =
         isRequire ||
@@ -301,7 +311,7 @@ export async function resolveImportTargetPath(
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
   cacheScopeKey = 'local',
-  packageMode: PackageSubpathMode = 'import',
+  packageMode: SpecifierMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
   const findExisting = (relCandidates: string[]) => {
@@ -312,6 +322,12 @@ export async function resolveImportTargetPath(
           .slice(0, MAX_PASSIVE_PROBES)
       : relCandidates
     return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+  }
+  if (packageMode === 'url') {
+    // A worker URL names an exact file. Never substitute a sibling .ts file for .js.
+    const directory = currentRelativePath.replace(/\\/g, '/').split('/').slice(0, -1)
+    const path = normalizePosixUnderRoot([...directory, specifier.split(/[?#]/, 1)[0]].join('/'))
+    return path && !signal?.aborted ? findExisting([path]) : null
   }
   const findTsconfigAliasTarget = (targetPath: string) =>
     resolveTsconfigAliasTarget(
