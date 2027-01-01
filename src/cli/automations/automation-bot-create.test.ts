@@ -1,6 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBotAgentSetupEdit } from './automation-bot-create'
+import { automationItemFlag } from './automation-item-link'
+
+describe('automationItemFlag', () => {
+  it('rejects a blank --item flag before calling the host', async () => {
+    const call = vi.fn()
+    await expect(
+      automationItemFlag({ call }, new Map<string, string | boolean>([['item', '']]), 'bot-1')
+    ).rejects.toMatchObject({ code: 'invalid_argument', message: 'Missing value for --item' })
+    expect(call).not.toHaveBeenCalled()
+  })
+})
 
 describe('getBotAgentSetupEdit', () => {
   it('returns undefined when no agent setup flags are passed', () => {
