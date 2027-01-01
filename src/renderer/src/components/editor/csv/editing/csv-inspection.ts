@@ -12,7 +12,7 @@ const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 // `1,200.50` or `1,25,000.50`. A leading 0 (`0,750`) means the comma is a decimal point.
 const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{3}|\d+)(?:\.\d+)?$/
 // Amounts that sorted by value before units could also follow: `-$5`, `12%`.
-const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
+const FORMATTED_NUMBER = /^[+-−－]?[$€£¥]?[+-−－]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`, `$  5.00`.
 const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|CNY|CN¥|EUR|GBP|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
@@ -44,9 +44,12 @@ function csvAmount(cell: string): {
   bracketed?: boolean
   groupedDecimalPoint?: boolean
 } {
-  // Skips the slower AMOUNT pattern for ordinary numbers.
-  if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
-    return { text: cell, unit: '' }
+  // Skips the slower AMOUNT pattern for ordinary numbers, including written scientific
+  // notation, and normalises their sign the same way AMOUNT does.
+  const plain = /^([-+−－]?)(\d+(?:\.\d+)?(?:e[-+]?\d+)?)$/i.exec(cell)
+  if (plain) {
+    const sign = plain[1]
+    return { text: `${sign && sign !== '+' ? '-' : ''}${plain[2]!}`, unit: '' }
   }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
