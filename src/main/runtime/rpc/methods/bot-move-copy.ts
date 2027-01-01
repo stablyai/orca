@@ -28,13 +28,13 @@ import { assertNoComposioEvents } from './bots/composio/composio-ingress'
 import type { Step } from './chat-move-transfer'
 import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
 
-/** The home this computer packed last, for every try to bring that bot to that computer. Lost by a restart,
+/** By bot, the home this computer packed last, for every try to bring it to that computer. Lost by a restart,
  *  then the next copy is a whole one. */
-let lastHome: (PackedHome & { move: BotMoveIdentity; sessionIds: string[] }) | undefined
-const lastHomeOf = ({ botId, targetInstallationId }: BotMoveIdentity) =>
-  lastHome?.move.botId === botId && lastHome.move.targetInstallationId === targetInstallationId
-    ? lastHome
-    : undefined
+const lastHomes = new Map<string, PackedHome & { move: BotMoveIdentity; sessionIds: string[] }>()
+const lastHomeOf = ({ botId, targetInstallationId }: BotMoveIdentity) => {
+  const last = lastHomes.get(botId)
+  return last?.move.targetInstallationId === targetInstallationId ? last : undefined
+}
 
 export async function packBot(
   ctx: RpcContext,
@@ -67,7 +67,7 @@ export async function packBot(
     await discardChatFile(root, { id })
     throw error
   })
-  lastHome = { ...packed, move, copy, sessionIds }
+  lastHomes.set(botId, { ...packed, move, copy, sessionIds })
   return { file: { id, ...file }, leftOut }
 }
 

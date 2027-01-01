@@ -286,12 +286,77 @@ export function botArrivals(
           // Only now: a card whose chat isn't here is given up for good.
           await deps().openMovedCards?.(move.botId)
         }
-        await deps().filesystem.removeTree(path)
+        // Never the files of another try, whatever this row says.
+        const isOthers = await queue(async (store) => lastTry(store, move)?.path === path)
+        await (isOthers || deps().filesystem.removeTree(path))
         await queue((store) => save(store, { move, state }))
       }
     } catch (error) {
       console.warn('[bots] could not finish a move here; the next start tries again', error)
     }
+  }
+
+  const lastTry = (store: BotStore, { botId, moveId }: BotMoveIdentity) =>
+    store.parts.bots
+      .getBotArrivals()
+      .find(
+        ({ move, state }) => move.botId === botId && move.moveId !== moveId && state !== 'cancelled'
+      )
+
+  const makeRoom = async (
+    store: BotStore,
+    input: BotMoveIdentity,
+    settings: z.input<typeof ArrivingBot>
+  ): Promise<{ answer: ChatMoveAnswer; copy?: number }> => {
+    const { move, row } = readMove(store, input)
+    if (row && row.state !== 'arriving') {
+      return { answer: answerOf(row) }
+    }
+    const copyAt = ({ home }: BotArrivalState) => (home?.copy ? { copy: home.copy } : {})
+    if (row?.path) {
+      return { answer: 'absent', ...copyAt(row) }
+    }
+    if (deps().accountUserId?.() === null) {
+      // Only Orca Cloud moves the bot's connections, so nothing is sent first.
+      throw new Error('bot_move_signed_out')
+    }
+    const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
+    const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
+    // The next start drops a bot it can't read.
+    BotSchema.parse({ ...bot, folder: botFolderName(bot.name), folderWorkspaceId: 'new' })
+    assertFree(store, bot.id, bot.name)
+    const { bots } = store.parts
+    const last = lastTry(store, move)
+    if (last) {
+      if (!last.home || !last.path || last.state !== 'arriving') {
+        throw new Error('bot_move_bot_exists')
+      }
+      if (last.asked) {
+        // The cloud says that it is still open: its old computer is about to call it off.
+        throw new Error('bot_move_busy')
+      }
+      const home = { bot, ...copyAt(last) }
+      // In one write: with two rows for one folder, the end of one would take the other's files.
+      await save(store, { move, state: 'arriving', path: last.path, home }, undefined, () => {
+        bots.saveBotOfferRow('botArrival', last.move.moveId, {
+          move: last.move,
+          state: 'cancelled'
+        })
+        return () => bots.saveBotOfferRow('botArrival', last.move.moveId, last)
+      })
+      // Each try sends its chats anew.
+      await deps()
+        .filesystem.removeTree(join(last.path, 'chats'))
+        .catch(() => undefined)
+      return { answer: 'absent', ...copyAt(last) }
+    }
+    const { botsRoot, filesystem } = deps()
+    await filesystem.makeDirectory(botsRoot())
+    // Beside the real bots folder, which may be a link to another disk.
+    const beside = dirname(await realpath(botsRoot()))
+    const path = join(beside, 'arriving-bots', randomUUID())
+    await save(store, { move, state: 'arriving', path, home: { bot } })
+    return { answer: 'absent' }
   }
 
   /** Saves `next` where the bot can live here now. */
@@ -379,47 +444,22 @@ export function botArrivals(
   return {
     /** Makes room for the bot's files and chats until the move is decided. A new try takes over what the last
      *  one left here, and hears which copy of the files that is. */
-    arrive: (
+    arrive: async (
       input: BotMoveIdentity,
       settings: z.input<typeof ArrivingBot>
-    ): Promise<{ answer: ChatMoveAnswer; copy?: number }> =>
-      queue(async (store) => {
-        const { move, row } = readMove(store, input)
-        if (row && row.state !== 'arriving') {
-          return { answer: answerOf(row) }
+    ): Promise<{ answer: ChatMoveAnswer; copy?: number }> => {
+      const { move } = await queue(async (store) => readMove(store, input))
+      const lastId = await queue(async (store) => lastTry(store, move)?.move.moveId)
+      // What the last try still does is done first: both use its folder.
+      return inLane(lastId ?? move.moveId, async () => {
+        const last = lastId === undefined ? undefined : await rowOf(lastId)
+        if (last?.asked && last.state === 'arriving' && (await ask(last)) === null) {
+          throw new Error('bot_move_unreachable')
         }
-        let copy = row?.home?.copy
-        if (!row?.path) {
-          if (deps().accountUserId?.() === null) {
-            // Only Orca Cloud moves the bot's connections, so nothing is sent first.
-            throw new Error('bot_move_signed_out')
-          }
-          const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
-          const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
-          // The next start drops a bot it can't read.
-          BotSchema.parse({ ...bot, folder: botFolderName(bot.name), folderWorkspaceId: 'new' })
-          assertFree(store, bot.id, bot.name)
-          const last = store.parts.bots
-            .getBotArrivals()
-            .find((other) => other.move.botId === move.botId)
-          if (last) {
-            if (last.asked || last.state !== 'arriving' || !last.home) {
-              throw new Error('bot_move_bot_exists')
-            }
-            copy = last.home.copy
-            await save(store, { move, state: 'arriving', path: last.path, home: { bot, copy } })
-            await save(store, { move: last.move, state: 'cancelled' })
-            return { answer: 'absent', copy }
-          }
-          const { botsRoot, filesystem } = deps()
-          await filesystem.makeDirectory(botsRoot())
-          // Beside the real bots folder, which may be a link to another disk.
-          const beside = dirname(await realpath(botsRoot()))
-          const path = join(beside, 'arriving-bots', randomUUID())
-          await save(store, { move, state: 'arriving', path, home: { bot } })
-        }
-        return { answer: 'absent', ...(copy ? { copy } : {}) }
-      }),
+        await (last && settle(last.move.moveId))
+        return queue((store) => makeRoom(store, input, settings))
+      })
+    },
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
     /** Takes the bot at the cloud, which both computers then go by. `refused`: not now, and nothing changed.

@@ -372,6 +372,14 @@ describe('a second copy of the folder', () => {
     })
   })
 
+  it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
+    const script = write('run.sh', 'one')
+    chmodSync(script, 0o644)
+    const { packed } = await packBotFolder(home, packedAt(), {})
+    chmodSync(script, 0o755)
+    expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['run.sh'])
+  })
+
   it('sends a file again that was written just before it was listed', async () => {
     const large = Buffer.alloc(100_000, 7)
     write('large.bin', large)
