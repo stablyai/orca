@@ -24,7 +24,10 @@ import {
 } from '../source-control/review/terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../source-control/review/terminal-delivery/review-terminal-reply-schema'
 import type { AiVaultResumeTargetStatus } from '#shared/ai-vault/resume/ai-vault-resume-target'
-import { QODER_OWNED_TERMINAL_CREATE_CAPABILITY } from '#shared/agent-launch/startup/qoder-terminal-create-capability'
+import {
+  QODER_CN_OWNED_TERMINAL_CREATE_CAPABILITY,
+  QODER_OWNED_TERMINAL_CREATE_CAPABILITY
+} from '#shared/agent-launch/startup/qoder-terminal-create-capability'
 import { agentHistoryHostStatusSchema } from './agent-history-reply-schema'
 import { readMobileRuntimeHostPlatform } from '../transport/connection/mobile-runtime-host-platform'
 import { translate } from '../i18n/mobile-i18n'
@@ -91,10 +94,16 @@ export async function resumeAiVaultSessionInTerminal(
 ): Promise<MobileReviewTerminalTab> {
   assertCurrentOwner?.()
   // Qoder's execution host must select its installed executable before the resume starts.
+  const requiredOwnedCreateCapability =
+    launch.launchAgent === 'qoder'
+      ? QODER_OWNED_TERMINAL_CREATE_CAPABILITY
+      : launch.launchAgent === 'qoder-cn'
+        ? QODER_CN_OWNED_TERMINAL_CREATE_CAPABILITY
+        : null
   const launchAtCreate =
-    launch.launchAgent === 'qoder' &&
+    requiredOwnedCreateCapability !== null &&
     Boolean(launch.clientMutationId) &&
-    launch.hostCapabilities?.includes(QODER_OWNED_TERMINAL_CREATE_CAPABILITY) === true
+    launch.hostCapabilities?.includes(requiredOwnedCreateCapability) === true
   // Await requests outside refusal handling so transport errors keep their original delivery-unknown identity.
   const created = await reviewTerminalCreateRun.request(
     client,
