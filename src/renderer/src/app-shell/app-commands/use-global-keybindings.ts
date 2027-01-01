@@ -253,7 +253,8 @@ export function useGlobalKeybindings(args: {
       if (
         !floatingTerminalOpen &&
         matchShortcut('floatingWorkspace.maximize') &&
-        floatingWorkspaceShortcutsActive
+        floatingWorkspaceShortcutsActive &&
+        !isModalBackdropShown()
       ) {
         input.preventDefault()
         runBuiltInOrReplacement('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
