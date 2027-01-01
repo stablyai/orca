@@ -22,7 +22,7 @@ function providerSessionLiveInAnotherPane(resume: SleepingAgentSessionRecord): b
     const pane = entry.paneKey === resume.paneKey ? null : parsePaneKey(entry.paneKey)
     return (
       pane !== null &&
-      conversationAgentOf(entry.agentType) === resume.agent &&
+      conversationAgentOf(entry.agentType, entry.harness) === resume.agent &&
       agentProviderSessionsEqual(resume.agent, entry.providerSession, resume.providerSession) &&
       stablePaneHasLivePty(
         pane.tabId,

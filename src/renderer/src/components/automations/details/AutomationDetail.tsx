@@ -1,5 +1,5 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
-import { AutomationWontFireNote } from './AutomationWontFireNote'
+import { AutomationBotNotes } from './AutomationBotNotes'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -178,7 +178,12 @@ export function AutomationDetail({
     hostLabelById
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
-  const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
+  const newestRun = indexLatestAutomationRuns(runs).get(automation.id)
+  // A pending run is not in lastRunAt yet; dropping it would show an older run or "Not run yet".
+  const latestRun =
+    runsNotice && newestRun && (automation.lastRunAt ?? 0) >= newestRun.createdAt
+      ? undefined
+      : newestRun
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
   const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
@@ -342,7 +347,7 @@ export function AutomationDetail({
         </header>
 
         {automation.bot ? (
-          <AutomationWontFireNote automation={automation} className="pt-5" />
+          <AutomationBotNotes automation={automation} host={hostEntry} className="pt-5" />
         ) : null}
 
         <Collapse open={needsMigration || automation.executionTargetType === 'ssh'}>

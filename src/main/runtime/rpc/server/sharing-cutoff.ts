@@ -2,7 +2,9 @@ import type { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot
 import { onSharedHostOneLinkTurnedOff } from '../../../bots/team-share/shared-host-one-link-switch'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
-import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { ClientSockets } from './client-sockets'
 
 /** Closes a teammate's sockets as soon as what let them in ends: their share, its role, sharing, or lanes. */
@@ -15,11 +17,7 @@ export class SharingCutoff {
     private readonly host: {
       sockets: Pick<ClientSockets, 'close' | 'closeLanes'>
       phoneCredentials: Pick<BotSharePhoneCredentialOutbox, 'drain' | 'stop'>
-      runtime: {
-        parts: {
-          bots: Pick<RuntimeBotsPart, 'records' | 'onBotsWritten'>
-        }
-      }
+      runtime: OrcaRuntimeService
     }
   ) {}
 
@@ -32,13 +30,14 @@ export class SharingCutoff {
       runtime.parts.bots.records.shareRoles.endSignIns()
     })
     // A role that gives more or less: their devices, phones too, connect again and read it afresh.
-    this.stopFollowingRoles = runtime.parts.bots.records.shareRoles.onAccessChanged((people) =>
+    this.stopFollowingRoles = runtime.parts.bots.records.shareRoles.onAccessChanged((people) => {
+      people.forEach((person) => this.touchTabList(person))
       sockets.close(({ device: { botShare } }) =>
         people.some(
           (person) => person.botId === botShare?.botId && person.accountId === botShare.accountId
         )
       )
-    )
+    })
     // Sharing off: every teammate's socket closes at once; their devices stay stored for when it's back.
     this.stopFollowingSharing = onTeamSharingSwitched((on) => {
       if (on) {
@@ -52,6 +51,18 @@ export class SharingCutoff {
       }
     })
     this.stopFollowingLanes = onSharedHostOneLinkTurnedOff(() => sockets.closeLanes())
+  }
+
+  /** A Member is shown fewer of their tabs than an Admin, and apps drop a list at a version they have. */
+  private touchTabList({ botId, accountId }: { botId: string; accountId: string }): void {
+    const { bots, tabs } = this.host.runtime.parts
+    const bot = bots.records.list().find(({ id }) => id === botId)
+    if (bot) {
+      tabs.touchSessionTabList({
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+        holder: teammateTabListKey({ botId, accountId })
+      })
+    }
   }
 
   stopFollowing(): void {
