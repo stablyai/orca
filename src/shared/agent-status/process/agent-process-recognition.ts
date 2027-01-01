@@ -238,6 +238,14 @@ export function recognizeCustomCliAgentProcess(
   return agent ? { agent, processName: normalized } : null
 }
 
+// Qoder's public dispatcher scripts route a leading non-flag argument to the IDE rather than the agent CLI.
+function isQoderIdeLaunch(
+  recognized: RecognizedAgentProcess | null,
+  firstArg: string | undefined
+): boolean {
+  return /^(?:qoder|qodercn)$/.test(recognized?.processName ?? '') && /^[^-]/.test(firstArg ?? '')
+}
+
 export function recognizeAgentProcessFromCommandLine(
   commandLine: string | null | undefined,
   // TUI status/shadows exclude headless one-shots; non-interactivity guards include them because they cannot answer prompts.
@@ -264,12 +272,7 @@ export function recognizeAgentProcessFromCommandLine(
   ) {
     direct = recognizedAgentForProcess('claude')
   }
-  // Qoder's public dispatcher routes these commands to the IDE rather than the agent CLI.
-  if (
-    (firstNormalized === 'qoder' || firstNormalized === 'qodercn') &&
-    tokens[1] &&
-    !tokens[1].startsWith('-')
-  ) {
+  if (isQoderIdeLaunch(direct, tokens[1])) {
     return null
   }
   // Why: the generic Orca CLI is not an agent; only this subcommand launches its TUI mode.
@@ -293,6 +296,9 @@ export function recognizeAgentProcessFromCommandLine(
     ? recognizePythonEntrypoint(entrypoint)
     : (recognizeAgentProcess(entrypoint.token) ?? recognizeNodeScriptEntrypoint(entrypoint.token))
   const entrypointArg = tokens[entrypoint.index + 1]
+  if (isQoderIdeLaunch(viaEntrypoint, entrypointArg)) {
+    return null
+  }
   // Node ZCode re-runs its entrypoint as `__zcode-plugin-host <server.js>` to serve plugin MCP; those children are not the TUI.
   if (viaEntrypoint?.agent === 'zcode' && entrypointArg === '__zcode-plugin-host') {
     return null

@@ -37,10 +37,18 @@ it.each([
   ['openclaude -p hi', null],
   ['openclaude --output-format json --print hi', null],
   ['openclaude --output-format json', 'openclaude'],
-  ['openclaude -- --print', 'openclaude'],
-  ['qodercn .', null],
-  ['qodercn --resume s1', 'qoder-cn']
+  ['openclaude -- --print', 'openclaude']
 ])('reads only a print flag as headless in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
+it.each([
+  ['qodercn .', null],
+  ['qodercn --resume s1', 'qoder-cn'],
+  ['/bin/bash /Users/me/.qoder-cn/entry/qodercn .', null],
+  ['/bin/bash /Users/me/.qoder-cn/entry/qodercn --resume s1', 'qoder-cn'],
+  ['/bin/bash /Users/me/.qoder/entry/qoder .', null]
+])('reads a leading path as a Qoder IDE launch in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
