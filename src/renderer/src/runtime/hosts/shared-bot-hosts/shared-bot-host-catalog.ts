@@ -5,25 +5,26 @@ import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseSharedFolderWorkspaceId } from '#shared/workspace/identity/shared-folder-workspace-id'
 import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   applySharedHostMembership,
   indexSharedBotHosts,
   withSharedBotSidebarOrder
 } from './shared-bot-host-index'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_HOSTS = indexSharedBotHosts([])
 const NO_REQUESTS: readonly SharedBotRequestView[] = []
@@ -77,9 +78,38 @@ export function installSharedBotHostCatalog(
   onHostsChanged: SharedBotHostsChanged = () => {}
 ): () => void {
   hostsChanged = onHostsChanged
-  const stop = window.api.sharedBotHosts.onChanged(setState)
-  firstAnswer = window.api.sharedBotHosts.list().then(setState, () => {})
+  let revision = 0
+  let latest: Promise<void>
+  const refresh = (): Promise<void> => {
+    const request = ++revision
+    const answer: Promise<void> = window.api.sharedBotHosts
+      .list()
+      .then(
+        (state) => {
+          if (request === revision) {
+            setState(state)
+          }
+        },
+        () => {}
+      )
+      .then(() => (answer === latest ? undefined : latest))
+    latest = answer
+    return answer
+  }
+  const stop = window.api.sharedBotHosts.onChanged((state) => {
+    revision++
+    setState(state)
+  })
+  const off = window.api.ssh?.onBackendConnectionChanged?.((connected) => {
+    revision++
+    if (connected) {
+      void refresh()
+    }
+  })
+  firstAnswer = refresh()
   return () => {
+    revision++
+    off?.()
     stop()
     firstAnswer = Promise.resolve()
     const before = catalog
@@ -270,7 +300,6 @@ export function useTeamSharingOffered(): boolean {
 }
 
 const NO_SHARED_REQUESTS: readonly SharedBotRequestView[] = []
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoSharedRequests = (): readonly SharedBotRequestView[] => NO_SHARED_REQUESTS
 
 /** The shares offered to this account that wait for its Accept or Decline. */

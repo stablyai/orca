@@ -1,8 +1,8 @@
 import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { openDirectory } from '../../../../shared/open-directory'
-import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '#shared/open-directory'
+import { isLegacySharedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import {
   hostCodexSessionsDirs,
@@ -47,10 +47,10 @@ export async function findCodexThreadRollout(
 }
 
 /** Codex archives a thread's segments together; its current one has the newest name. */
-async function findCodexArchivedRollout(
+export async function findCodexArchivedRollout(
   sessionsDir: string,
   threadId: string,
-  { strictErrors, assertCurrent }: CodexStoreRolloutOptions
+  { strictErrors, assertCurrent }: CodexStoreRolloutOptions = {}
 ): Promise<string | null> {
   assertCurrent?.()
   const archivedDir = codexArchivedDirForSessionsDir(sessionsDir)

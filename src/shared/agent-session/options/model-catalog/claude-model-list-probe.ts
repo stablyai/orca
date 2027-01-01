@@ -83,7 +83,7 @@ function claudeAliasLabel(
 /** Aliases that run another model in plan mode, so they never stand in for the one the CLI says they resolve to. */
 const PLAN_MODE_ALIASES: ReadonlySet<string> = new Set(['haiku', 'opusplan'])
 
-export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
+type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
 
 /** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,
  *  then aliases no row is keyed by. The `default` entry marks the row it runs, window ignored, adding one only if none is listed. */
@@ -147,10 +147,13 @@ export function claudeListingRows<
   const addAliases = (aliases: readonly T[]) => {
     for (const entry of aliases) {
       if (!rows.some((row) => row.id === entry.id)) {
+        // A gateway CLI can name an alias by the raw route it runs, which doesn't identify it.
+        const label =
+          entry.label === entry.resolvedModel ? claudeListedModelLabel(entry.id) : entry.label
         rows.push({
           entry,
           id: entry.id,
-          label: claudeAliasLabel(entry.id, entry.label, rows),
+          label: claudeAliasLabel(entry.id, label, rows),
           isDefault: false
         })
       }
@@ -183,7 +186,7 @@ export function claudeListingRows<
   return rows
 }
 
-export type ClaudeListedModel = {
+type ClaudeListedModel = {
   /** Value the CLI accepts for `--model` and `/model` (e.g. `opus[1m]`). */
   id: string
   /** The CLI's own picker label (e.g. `Opus (1M context)`). */

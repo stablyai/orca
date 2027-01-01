@@ -1,7 +1,4 @@
-import type {
-  Automation,
-  AutomationCreateInput
-} from '../../../shared/automations/automation-definition'
+import type { Automation, AutomationCreateInput } from '#shared/automations/automation-definition'
 
 /** The bot target, event triggers, wait and explicit zone a new automation keeps, each only when set. */
 export function botAndTriggerFields(

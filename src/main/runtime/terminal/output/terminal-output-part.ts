@@ -15,7 +15,6 @@ import { createTerminalAgentStatusProcessor } from '#shared/program-status/termi
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalTitleFactMeta } from '#shared/terminal/output/terminal-output-side-effects'
 import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import {
   reattachedPaintEntry,
@@ -23,7 +22,7 @@ import {
   retainedFrameIsProven
 } from '../wait/reattached-paint-ledger'
 import type { CommandCodeCompletion } from './command-code-completion'
-import { PtyEscapeTails } from './pty-escape-tails'
+import { type PreScannedEscapeBoundary, PtyEscapeTails } from './pty-escape-tails'
 import { PtyOutputSequences } from './pty-output-sequences'
 import { RecentPtyOutputs } from './recent-pty-outputs'
 import {
@@ -144,6 +143,10 @@ export class TerminalOutputPart implements TerminalOutput {
 
   getTerminalSideEffectSnapshot(ptyId: string): TerminalSideEffectBatch | null {
     return this.terminalSideEffects.titleSnapshot(ptyId)
+  }
+
+  isMode2031Subscribed(ptyId: string): boolean {
+    return this.terminalSideEffects.isMode2031Subscribed(ptyId)
   }
 
   /** The raw title, for main's synthetic title producer, which must see its own frames. */

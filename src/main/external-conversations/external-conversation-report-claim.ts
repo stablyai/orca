@@ -1,7 +1,7 @@
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalConnectorClaim } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import type { JournalConnectorReplyCut } from '../../shared/agent-session/journal/journal-connector-reply'
-import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalConnectorClaim } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import type { JournalConnectorReplyCut } from '#shared/agent-session/journal/journal-connector-reply'
+import { journalTurnAnsweredMessages } from '#shared/agent-session/journal/journal-turn-answered-messages'
 import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
 import {
   findLinkForSession,
@@ -47,6 +47,7 @@ export async function claimReportCut(
   const submissionItemId = agentJournalSubmissionKey(cut.turnId)
   const window = await reads
     ?.operationWindow({
+      caller: 'report-claim',
       turnIds: [cut.turnId],
       itemIds: [cut.turnId, submissionItemId],
       anchorsOnly: true,

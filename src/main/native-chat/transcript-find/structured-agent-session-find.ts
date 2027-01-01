@@ -1,14 +1,14 @@
 import { setImmediate } from 'node:timers/promises'
-import { findFoldedText } from '../../../shared/locale-lowercase-index'
+import { findFoldedText } from '#shared/locale-lowercase-index'
 import {
   NATIVE_CHAT_FIND_SEGMENT_BREAK,
   scanNativeChatFindMatches
-} from '../../../shared/native-chat/find/native-chat-find-match-count'
+} from '#shared/native-chat/find/native-chat-find-match-count'
 import type {
   NativeChatFindEntry,
   NativeChatFindInput,
   NativeChatFindResult
-} from '../../../shared/native-chat/find/native-chat-session-find'
+} from '#shared/native-chat/find/native-chat-session-find'
 import {
   JOURNAL_FIND_TEXTS_PAGE,
   type JournalFindRow,
@@ -38,7 +38,7 @@ async function countRows(
   signal?.throwIfAborted()
   const rows = opened.rows
   const start = firstOnly ? firstFrom(rows, anchor) : 0
-  const variants = foldSearchVariants === true
+  const variants = foldSearchVariants ?? false
   const folded = findFoldedText(query, variants)
   if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
     return { counts: firstOnly ? [] : rows.map(() => 0), complete: true }
@@ -176,10 +176,21 @@ export async function findInStructuredAgentSession(
   try {
     opened = await openFindRows(reads, cache, signal)
     const { rows } = opened
+    const contextOf = async (sequence: number) => {
+      const { contextBefore } = await reads.findContext(sequence, signal)
+      signal?.throwIfAborted()
+      return contextBefore
+    }
     const { counts, complete, firstHit } = await countRows(cache, opened, input, signal)
     if (input.firstOnly) {
       const match = firstHit
-        ? { itemId: firstHit.itemId, sequence: firstHit.sequence, occurrence: 0, index: -1 }
+        ? {
+            itemId: firstHit.itemId,
+            sequence: firstHit.sequence,
+            contextBefore: await contextOf(firstHit.sequence),
+            occurrence: 0,
+            index: -1
+          }
         : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
@@ -214,12 +225,18 @@ export async function findInStructuredAgentSession(
       }
       total += count
     }
+    // Only the last drawn message can lack its replies.
+    const end = covered.at(-1)
+    if (end?.count) {
+      end.contextBefore = await contextOf(end.sequence)
+    }
     const match =
       hitRow === -1
         ? null
         : {
             itemId: rows[hitRow].itemId,
             sequence: rows[hitRow].sequence,
+            contextBefore: await contextOf(rows[hitRow].sequence),
             occurrence: (index ?? hitStart) - hitStart,
             index: index ?? hitStart
           }

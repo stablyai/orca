@@ -3,7 +3,7 @@ import {
   clampNativeChatFontSize,
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
   resolveNativeChatAppearanceSettings
-} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useAppStore } from '../../../store/index'
 import {
   chatFontSizeForAction,

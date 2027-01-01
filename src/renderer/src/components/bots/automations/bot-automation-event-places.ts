@@ -34,6 +34,23 @@ function unnamedPlaces(source: Rule['source'], count: number): string {
         count,
         defaultValue_one: 'a Linear team'
       })
+    case 'lark':
+      return translate(
+        'automations.botEvents.unnamed.larkGroup',
+        '{{count}} Feishu / Lark groups',
+        { count, defaultValue_one: 'a Feishu / Lark group' }
+      )
+    case 'telegram':
+      return translate('automations.botEvents.unnamed.telegramGroup', '{{count}} Telegram groups', {
+        count,
+        defaultValue_one: 'a Telegram group'
+      })
+    case 'teams':
+      return translate(
+        'automations.botEvents.unnamed.teamsChannel',
+        '{{count}} Microsoft Teams channels',
+        { count, defaultValue_one: 'a Microsoft Teams channel' }
+      )
   }
 }
 
@@ -57,6 +74,19 @@ function unnamedWorkspaces(source: Rule['source'], count: number): string {
         '{{count}} Linear workspaces',
         { count, defaultValue_one: 'a Linear workspace' }
       )
+    case 'lark':
+      return translate('automations.botEvents.unnamed.larkApp', '{{count}} Feishu / Lark apps', {
+        count,
+        defaultValue_one: 'a Feishu / Lark app'
+      })
+    case 'telegram':
+      return translate('automations.botEvents.unnamed.telegramBot', '{{count}} Telegram bots', {
+        count,
+        defaultValue_one: 'a Telegram bot'
+      })
+    // No rule listens in a whole company.
+    case 'teams':
+      return unnamedPlaces(source, count)
   }
 }
 
@@ -153,6 +183,18 @@ export function subjectPhrase(rule: Rule): string | null {
           channel: name
         })
       : translate('automations.botEvents.slackThreadUnnamed', 'in a thread in a Slack channel')
+  }
+  if (rule.source === 'teams') {
+    // A thread has no name of its own; its rule may name the channel it is in.
+    const channel = rule.in?.find((place) => rule.subject?.startsWith(`${place}:`))
+    return translate('automations.botEvents.slackThread', 'in a thread in {{channel}}', {
+      channel: name ?? (channel && nameOf(rule, channel)) ?? unnamedPlaces(rule.source, 1)
+    })
+  }
+  if (rule.source === 'telegram') {
+    return translate('automations.botEvents.telegramTopic', 'in a topic in {{group}}', {
+      group: name ?? unnamedPlaces(rule.source, 1)
+    })
   }
   return translate('automations.botEvents.subject', 'on {{subject}}', {
     subject:

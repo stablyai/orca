@@ -5,12 +5,12 @@ import {
   BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL,
   type BrowserPasskeyRequestChangedEvent,
   type BrowserPasskeyRequestNotice
-} from '../../../shared/browser/prompts/browser-passkey-request'
-import type { BrowserPasskeyRequest } from '../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/prompts/browser-passkey-request'
+import type { BrowserPasskeyRequest } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserPasskeyPendingGuestIndex } from './browser-passkey-guest-index'
 import { BrowserPasskeyNoticeThrottle } from './browser-passkey-notice-throttle'
 
-export type BrowserPasskeyRendererContext = {
+type BrowserPasskeyRendererContext = {
   browserPageId: string
   renderer: WebContents
 }

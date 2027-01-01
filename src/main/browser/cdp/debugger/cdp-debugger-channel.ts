@@ -3,6 +3,8 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
+import { invalidSelectorError } from './cdp-invalid-selector'
+import { capPageTextInEvent } from './cdp-page-text-cap'
 import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import {
@@ -10,7 +12,10 @@ import {
   noteClientDragInterception,
   takeClientDragEnd
 } from '../input/cross-site-frame-html-drag'
-import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
+import {
+  isOrcaFrameSessionTraffic,
+  noteClientFrameSession
+} from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { noteGuestNetworkCommand } from './guest-network-record-release'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
@@ -20,7 +25,7 @@ import {
   runBoundedNativeDescribeNode,
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
 export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics; identity: number }
@@ -75,12 +80,13 @@ export class CdpDebuggerChannel {
       ) {
         return
       }
+      noteClientFrameSession(this.webContents, method, params)
       const client = this.getClient()
       if (!client || client.readyState !== WebSocket.OPEN) {
         return
       }
       // Electron uses an empty root session ID; agent-browser expects its attachToTarget ID.
-      const msg: Record<string, unknown> = { method, params }
+      const msg: Record<string, unknown> = { method, params: capPageTextInEvent(method, params) }
       msg.sessionId = sessionId || this.sessions.rootEventSessionId(method)
       try {
         this.responder.send(msg, client)
@@ -208,7 +214,13 @@ export class CdpDebuggerChannel {
         : pending
       reply
         .then((result) => {
-          if (this.responder.isActiveClient(client)) {
+          if (!this.responder.isActiveClient(client)) {
+            return
+          }
+          const selectorError = invalidSelectorError(method, result)
+          if (selectorError) {
+            this.responder.sendError(clientId, selectorError, client)
+          } else {
             this.responder.sendResult(clientId, result, client)
           }
         })

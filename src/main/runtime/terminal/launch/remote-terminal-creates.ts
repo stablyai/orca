@@ -1,7 +1,7 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { inferWorktreeIdFromPtyId } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
@@ -10,7 +10,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
 
-export type RemoteTerminalCreatesHost = {
+type RemoteTerminalCreatesHost = {
   resolveLaunchScope(
     selector: string,
     options: { wslUserAct?: boolean }

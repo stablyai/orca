@@ -1,9 +1,9 @@
-import type { BundledSkillRefusalNotice } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
+import type { BundledSkillRefusalNotice } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
 /** The path is never part of a sentence: it sits on its own line between `reason` and `next`. */
-export type SkillRefusalLines = { reason: string; path: string; next: string }
+type SkillRefusalLines = { reason: string; path: string; next: string }
 
 /** Why a copy stayed on another drive, and what the user can do about it. */
 export function skillRefusalLines(

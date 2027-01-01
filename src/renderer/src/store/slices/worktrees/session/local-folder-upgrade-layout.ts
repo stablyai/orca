@@ -1,7 +1,4 @@
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 
 export function pickActiveId(
@@ -12,7 +9,7 @@ export function pickActiveId(
   return prev && retainedIds.has(prev) ? prev : fallbackId
 }
 
-export function partitionGroup(
+function partitionGroup(
   group: TabGroup,
   keep: (id: string) => boolean,
   targetWorktreeId: string
@@ -55,7 +52,7 @@ export function pruneAndRemapLayoutForGroups(
   return first ?? second
 }
 
-export function mintUniqueGroupId(baseId: string, usedIds: Set<string>): string {
+function mintUniqueGroupId(baseId: string, usedIds: Set<string>): string {
   let candidate = `${baseId}:local`
   let suffix = 2
   while (usedIds.has(candidate)) {

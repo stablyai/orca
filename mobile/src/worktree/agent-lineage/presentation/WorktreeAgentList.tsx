@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import type { AgentChildRowModel } from '../../../../../src/shared/agent-status/presentation/agent-child-row-model'
-import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   buildAgentRowLineageTree,
   flattenAgentRowLineage,
@@ -15,7 +15,7 @@ import {
   toggleDisclosure
 } from '../agent-child-disclosure'
 import { agentDotState } from '../agent-row-display'
-import type { AgentListStatus as AgentDotState } from '../../../../../src/shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus as AgentDotState } from '#shared/agent-status/presentation/agent-list-status'
 import { WorktreeAgentChildToggle, WorktreeAgentIdleGroupRow } from './WorktreeAgentChildDisclosure'
 import { WorktreeAgentRow } from './WorktreeAgentRow'
 import { WorktreeAgentSummary } from './WorktreeAgentSummary'

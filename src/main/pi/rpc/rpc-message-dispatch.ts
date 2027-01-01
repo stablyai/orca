@@ -1,10 +1,10 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { ClaudeDispatchContentError } from '../../claude/structured/dispatch/claude-structured-dispatch-content'
 import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
 import type {
@@ -14,19 +14,10 @@ import type {
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { PiRpcPromptError, preparePiRpcPrompt, type PiRpcPrompt } from './prompts/rpc-prompt'
+import { piExitedBeforeDispatch } from './prompts/rpc-prompt-delivery'
 import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
 
 type DispatchInput = Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
-
-function exited(): AgentSessionDispatchOutcome {
-  return {
-    state: 'rejected',
-    ...agentSessionFailureWords(agentSessionFailureFact('providerExited'), {
-      agentName: 'Pi',
-      surface: 'rejection'
-    })
-  }
-}
 
 export async function dispatchPiRpcMessage(
   session: PiRpcSession,
@@ -48,14 +39,14 @@ export async function dispatchPiRpcMessage(
       ...agentSessionFailureWords(
         error instanceof PiRpcPromptError || error instanceof ClaudeDispatchContentError
           ? error.failure
-          : agentSessionFailureFact('attachmentUnreadable'),
+          : agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true }),
         { agentName: 'Pi', surface: 'rejection' }
       )
     }
   }
   input.signal?.throwIfAborted()
-  if (!isCurrent() || session.connection.closed) {
-    return exited()
+  if (!isCurrent() || session.rootExited || session.connection.closed) {
+    return piExitedBeforeDispatch()
   }
   input.onInputPreparation?.()
   // Pi refuses prompts during a requested compaction. Wait it out, then reapply this send's
@@ -81,8 +72,8 @@ export async function dispatchPiRpcMessage(
         )
       } catch (error) {
         input.signal?.throwIfAborted()
-        if (session.connection.closed) {
-          return exited()
+        if (session.rootExited || session.connection.closed) {
+          return piExitedBeforeDispatch()
         }
         if (error instanceof JsonlRpcResponseError) {
           throw withProviderDiagnostic(
@@ -98,8 +89,8 @@ export async function dispatchPiRpcMessage(
     await waitForPromiseWithSignal(session.backgroundCompaction.beforeTurnOrCompact(), input.signal)
   }
   input.signal?.throwIfAborted()
-  if (!isCurrent() || session.connection.closed) {
-    return exited()
+  if (!isCurrent() || session.rootExited || session.connection.closed) {
+    return piExitedBeforeDispatch()
   }
   return submitPiRpcPrompt(session, input, prompt)
 }

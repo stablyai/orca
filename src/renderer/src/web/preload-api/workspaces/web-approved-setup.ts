@@ -1,8 +1,8 @@
-import { WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type {
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult
-} from '../../../../../shared/worktree/create-types'
+} from '#shared/worktree/create-types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 
@@ -14,7 +14,7 @@ export async function runApprovedSetupOnWebHost(
   if (!status.capabilities?.includes(WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY)) {
     return { status: 'unsupported' }
   }
-  return callRuntimeResult<RunApprovedWorktreeSetupResult>('worktree.runApprovedSetup', {
+  return callRuntimeResult('worktree.runApprovedSetup', {
     worktree: toRuntimeWorktreeSelector(args.worktreeId),
     approvedSetupHash: args.approvedSetupHash
   })

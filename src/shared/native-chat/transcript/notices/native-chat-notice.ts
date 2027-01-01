@@ -15,6 +15,7 @@ import {
   readAgentPermissionNextMessageFrame,
   type AgentPermissionNextMessageNotice
 } from './agent-permission-next-message-notice'
+import { readBotOfflineSkillsFrame, type BotOfflineSkillsNotice } from './bot-offline-skills-notice'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import {
   isAgentSessionHostStatusPresentation,
@@ -30,6 +31,10 @@ import {
   type AgentSessionHarnessSwitchRow
 } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
+import {
+  AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION,
+  hookSentBackReason
+} from '../../../agent-session/journal/agent-session-hook-outcome'
 import type { AgentSessionCompactionTokens } from '../../../agent-session/conversation-context/agent-session-compaction'
 import {
   readWholeAgentSessionFailureFact,
@@ -91,6 +96,8 @@ export type NativeChatNoticeLook =
   | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
   /** A permission pick that couldn't apply to the running reply and waits for the next message. */
   | ({ kind: 'permission-next-message' } & AgentPermissionNextMessageNotice)
+  /** A bot's chat that started without the skills of its offline WSL projects. */
+  | ({ kind: 'bot-offline-skills' } & BotOfflineSkillsNotice)
   /** Faint, as a system row with no notice of its own is. */
   | { kind: 'aside' }
   | {
@@ -110,6 +117,8 @@ export type NativeChatNoticeLook =
       agent: 'Codex'
       tone: NativeChatNoticeTone
     }
+  /** The person's own hook sent the agent back to work. */
+  | { kind: 'hook'; reason: string }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -143,6 +152,13 @@ export function nativeChatNoticeLook(
   const failure = readWholeAgentSessionFailureFact(block.failure)
   if (failure?.kind === 'compactionFailed' || failure?.kind === 'compactionUnconfirmed') {
     return { kind: 'compaction', failure }
+  }
+  const hook =
+    presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION
+      ? hookSentBackReason(block.text)
+      : null
+  if (hook) {
+    return { kind: 'hook', reason: hook }
   }
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }
@@ -222,6 +238,13 @@ export function nativeChatNoticeLook(
       : null
   if (permissionNextMessage) {
     return { kind: 'permission-next-message', ...permissionNextMessage }
+  }
+  const offlineSkills =
+    presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
+      ? readBotOfflineSkillsFrame(block.providerFrame)
+      : null
+  if (offlineSkills) {
+    return { kind: 'bot-offline-skills', ...offlineSkills }
   }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {

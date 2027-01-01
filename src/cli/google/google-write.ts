@@ -1,12 +1,5 @@
 // `orca gmail draft|send|archive|label|mark-read`, `orca calendar create|update|delete|respond|
 // suggest-time`: Google changes the host makes as a connected account; this prints them.
-import type {
-  CalendarSuggestView,
-  CalendarWriteView,
-  GmailDraftView,
-  GmailModifyView,
-  GmailSendView
-} from '../../shared/google/google-write-types'
 import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
 import { splitAddresses } from '../../shared/google/email-address-list'
@@ -28,7 +21,8 @@ import {
   formatCalendarWrite,
   formatGmailDraft,
   formatGmailModify,
-  formatGmailSend
+  formatGmailSend,
+  formatGmailTrashDraft
 } from './google-write-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { calendarTarget, callGoogle, googleCallParams } from './google-call'
@@ -105,7 +99,7 @@ async function modify(
   labels: { add: string[]; remove: string[] },
   done: 'archived' | 'marked read' | 'labelled'
 ) {
-  const result = await callGoogle<GmailModifyView>(client, 'google.gmail.modify', {
+  const result = await callGoogle(client, 'google.gmail.modify', {
     ...googleCallParams(flags),
     refs: getPresentNonBlankRepeatedStringFlag(flags, 'ref'),
     ...labels
@@ -139,7 +133,12 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       to: addressList(flags, 'to'),
       cc: addressList(flags, 'cc'),
       bcc: addressList(flags, 'bcc'),
-      ...optional(flags, ['subject']),
+      // On a revision, --subject "" clears the old subject and omission keeps it.
+      ...optional(
+        flags,
+        ['subject'],
+        draft === undefined ? getOptionalStringFlag : getOptionalStringFlagAllowingEmpty
+      ),
       ...(draft === undefined ? {} : { draft }),
       ...(forward === undefined ? {} : { forward }),
       ...(replyTo === undefined ? {} : { replyTo }),
@@ -154,15 +153,22 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
         'The body and attachments together are too large for one draft; shorten the body or share the files as a Drive link.'
       )
     }
-    const result = await callGoogle<GmailDraftView>(client, 'google.gmail.draft', params)
+    const result = await callGoogle(client, 'google.gmail.draft', params)
     printResult(result, json, (view) => formatGmailDraft(view, followUpServerFlag(flags)))
   },
   'gmail send': async ({ flags, client, json }) => {
-    const result = await callGoogle<GmailSendView>(client, 'google.gmail.send', {
+    const result = await callGoogle(client, 'google.gmail.send', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref')
     })
     printResult(result, json, formatGmailSend)
+  },
+  'gmail trash-draft': async ({ flags, client, json }) => {
+    const result = await callGoogle(client, 'google.gmail.trashDraft', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref')
+    })
+    printResult(result, json, formatGmailTrashDraft)
   },
   'gmail archive': (context) => modify(context, { add: [], remove: ['inbox'] }, 'archived'),
   'gmail mark-read': (context) => modify(context, { add: [], remove: ['unread'] }, 'marked read'),
@@ -173,14 +179,16 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       'labelled'
     ),
   'calendar create': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.create', {
+    const result = await callGoogle(client, 'google.calendar.create', {
       ...(await eventFields(flags, cwd)),
-      ...optional(flags, ['where', 'repeat'])
+      ...optional(flags, ['where']),
+      // An empty recurrence rule would silently create a one-off event.
+      ...optional(flags, ['repeat'], getPresentNonBlankStringFlag)
     })
     printResult(result, json, formatCalendarWrite)
   },
   'calendar update': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.update', {
+    const result = await callGoogle(client, 'google.calendar.update', {
       ...(await eventFields(flags, cwd)),
       where: getOptionalStringFlagAllowingEmpty(flags, 'where'),
       ref: getRequiredStringFlag(flags, 'ref'),
@@ -190,7 +198,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatCalendarWrite)
   },
   'calendar delete': async ({ flags, client, json }) => {
-    const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.delete', {
+    const result = await callGoogle(client, 'google.calendar.delete', {
       ...googleCallParams(flags),
       ...calendarTarget(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
@@ -200,17 +208,21 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatCalendarWrite)
   },
   'calendar respond': async ({ flags, client, json }) => {
-    const result = await callGoogle<CalendarWriteView>(client, 'google.calendar.respond', {
-      ...googleCallParams(flags),
-      ...calendarTarget(flags),
-      ref: getRequiredStringFlag(flags, 'ref'),
-      answer: getRequiredStringFlag(flags, 'answer').toLowerCase(),
-      ...(on(flags, 'series') ? { series: true } : {})
-    })
+    const result = await callGoogle<'google.calendar.respond', Record<string, unknown>>(
+      client,
+      'google.calendar.respond',
+      {
+        ...googleCallParams(flags),
+        ...calendarTarget(flags),
+        ref: getRequiredStringFlag(flags, 'ref'),
+        answer: getRequiredStringFlag(flags, 'answer').toLowerCase(),
+        ...(on(flags, 'series') ? { series: true } : {})
+      }
+    )
     printResult(result, json, formatCalendarWrite)
   },
   'calendar suggest-time': async ({ flags, client, json }) => {
-    const result = await callGoogle<CalendarSuggestView>(client, 'google.calendar.suggestTime', {
+    const result = await callGoogle(client, 'google.calendar.suggestTime', {
       ...googleCallParams(flags),
       with: addressList(flags, 'with'),
       duration: getRequiredStringFlag(flags, 'duration'),

@@ -3,9 +3,9 @@ import { closeHistory, history, redo, undo } from '@tiptap/pm/history'
 import { Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
-import { createPromptTextMapping } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-text'
-import { NativeChatPromptPillKeys } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
+import * as botMention from '#shared/native-chat/input/composer/dom/bot-mention'
+import { createPromptTextMapping } from '#shared/native-chat/input/composer/dom/prompt-text'
+import { NativeChatPromptPillKeys } from '#shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   IMAGE_REFERENCE_NODE,
   imageMarker,
@@ -25,7 +25,7 @@ const leafText = (node: ProseMirrorNode): string =>
       ? imageMarker(node.attrs.number)
       : (node.text ?? '')
 
-export const { promptText, promptTextOffset, promptTextPosition } =
+export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
   createPromptTextMapping(leafText)
 
 export const promptSliceText = (slice: Slice): string =>

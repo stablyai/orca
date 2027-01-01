@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { pendingCreationChatDraftScopeKey } from '@/lib/workspace/creation/pending-worktree-creation'
 

@@ -1,8 +1,12 @@
 // Who may ask an assistant, answer its prompts or share files on a local connector.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+import { botMemberSource, type Bot } from '#shared/bot-types'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 
 export type SenderRole = 'owner' | 'member'
+
+/** What someone who may not is told, in every local connector. */
+export const refusedText = (action: string): string =>
+  `Only the bot’s owner and people they added can ${action}. Ask the owner to add you.`
 
 export function localSenderRole(
   bot: Pick<Bot, 'members'>,
@@ -70,7 +74,7 @@ export const quotedAuthorAccess = (
   return mayAsk ? {} : { noAccess: true }
 }
 
-// Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
+// The owner, or a member invited under "Who can ask", may answer prompts or stop turns.
 export const canActOnLocalConversation = (
   bot: Pick<Bot, 'members'>,
   source: ConnectorSource,

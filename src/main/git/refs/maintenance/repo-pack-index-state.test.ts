@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { probeRepoPackIndexDirectory } from './repo-pack-index-state'
 
-vi.mock('../../../../shared/open-directory', { spy: true })
+vi.mock('#shared/open-directory', { spy: true })
 
 describe('probeRepoPackIndexDirectory', () => {
   const dirs: string[] = []

@@ -4,8 +4,8 @@ import {
   nativeSkillPathSemantics,
   normalizedSkillPath,
   skillPathInside
-} from '../../../shared/skills/paths/skill-path-containment'
-import type { SkillPlacementResult } from '../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/paths/skill-path-containment'
+import type { SkillPlacementResult } from '#shared/skills/installation/skill-install-contract'
 import { nativeBundledSkillFilesystem } from '../bundled-skill-install/bundled-skill-filesystem'
 import {
   linkPointsAt,

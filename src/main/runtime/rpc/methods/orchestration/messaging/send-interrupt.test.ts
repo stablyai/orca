@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW,
@@ -122,7 +122,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     })
 
     const startsBefore = rig.starts.mock.calls.length
-    const cancelSpy = vi.spyOn(rig.host, 'cancel')
+    const cancelSpy = vi.spyOn(rig.host.mutations, 'cancel')
 
     const receipt = await harness.call(
       'orchestration.send',
@@ -145,7 +145,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
         fence: 1
       })
     )
-    // Never invokes chat Stop (host.cancel), never closes or restarts the provider process, never pauses queued prompts.
+    // Never invokes chat Stop (host.mutations.cancel), never closes or restarts the provider process, never pauses queued prompts.
     expect(cancelSpy).not.toHaveBeenCalled()
     expect(rig.cancelTurn).not.toHaveBeenCalled()
     expect(rig.closeSession).not.toHaveBeenCalled()

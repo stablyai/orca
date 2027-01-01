@@ -6,7 +6,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import {
   resolveNewModelLineEnding,
   type EditorLineEnding
-} from '../../../../../../shared/editor/saving/editor-end-of-line'
+} from '#shared/editor/saving/editor-end-of-line'
 import { resolveEditorFileHostPlatform } from '../identity/editor-file-host-platform'
 import {
   isExistingFileModel,
@@ -18,9 +18,9 @@ import {
   isProgrammaticContentSyncInFlight
 } from './monaco-programmatic-sync'
 
-/** Why: the editor's built-in [shellscript] default is LF and outranks the global choice. */
-export function keepsEditorDefaultLineEnding(language: string): boolean {
-  return language === 'shellscript'
+/** Why: a shell cannot run a CRLF script, so shell files take LF over the global choice. */
+export function resolveLanguageLineEnding(language: string): EditorLineEnding | null {
+  return language === 'shell' ? '\n' : null
 }
 
 /** The ending one-line models of this open file's host take, before any per-language exception. */
@@ -63,7 +63,7 @@ type LineEndingModel = Pick<
  * Sets the ending of a model that has at most one line. A model with line breaks is never
  * converted: its text and undo history already carry its ending.
  */
-export function applyNewModelLineEnding(
+function applyNewModelLineEnding(
   model: LineEndingModel,
   lineEnding: EditorLineEnding | null,
   modelKey: string
@@ -96,6 +96,14 @@ export function trackNewModelLineEnding(
   if (model.getLineCount() > 1) {
     markExistingFileModel(model)
   }
+  return subscribeNewModelLineEnding(model, lineEnding, modelKey)
+}
+
+function subscribeNewModelLineEnding(
+  model: LineEndingModel,
+  lineEnding: EditorLineEnding | null,
+  modelKey: string
+): { dispose(): void } {
   applyNewModelLineEnding(model, lineEnding, modelKey)
   let disposed = false
   const subscription = model.onDidChangeContent(() => {
@@ -128,23 +136,27 @@ export function useNewModelLineEnding(
   const activeModel = model && model.uri.toString() === modelUri ? model : null
   const selectLineEnding = useCallback(
     (state: AppState, statuses: RuntimeStatuses): EditorLineEnding | null => {
-      if (
-        !activeModel ||
-        isExistingFileModel(activeModel) ||
-        keepsEditorDefaultLineEnding(language)
-      ) {
+      if (!activeModel || isExistingFileModel(activeModel)) {
         return null
       }
-      return resolveOpenFileNewModelLineEnding(state, statuses, fileId)
+      return (
+        resolveLanguageLineEnding(language) ??
+        resolveOpenFileNewModelLineEnding(state, statuses, fileId)
+      )
     },
     [activeModel, fileId, language]
   )
   const lineEnding = useAppStoreWithHostStatuses(selectLineEnding)
   useEffect(() => {
+    if (activeModel && activeModel.getLineCount() > 1) {
+      markExistingFileModel(activeModel)
+    }
+  }, [activeModel, modelUri])
+  useEffect(() => {
     if (!activeModel) {
       return
     }
-    const tracker = trackNewModelLineEnding(activeModel, lineEnding, modelUri)
+    const tracker = subscribeNewModelLineEnding(activeModel, lineEnding, modelUri)
     return () => tracker.dispose()
   }, [activeModel, modelUri, lineEnding])
 }

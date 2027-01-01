@@ -9,7 +9,7 @@ import { createTerminalPaneMenuAgentSessionActions } from './terminal-pane-menu-
 import { createTerminalPaneMenuQuickCommand } from '../quick-commands/create-terminal-pane-menu-quick-command'
 import { useCallback, useRef } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { useTerminalPaneSplitActions } from '../layout/split/use-terminal-pane-split-actions'
 import { useTerminalContextMenuTrigger } from './use-terminal-context-menu-trigger'
 import { resetTerminalInputModes } from '../input/terminal-input-mode-reset'
@@ -199,7 +199,7 @@ export function useTerminalPaneContextMenu({
     paneCount,
     menuPaneId,
     menuPane,
-    // Escape or an item that skips refocus (e.g. an empty paste) unmounts the focused menu onto <body>.
+    // Escape or an item that skips refocus unmounts the focused menu onto <body>.
     onRestoreTerminalFocus: () => focusPaneIfFocusUnclaimed(resolveMenuPane()),
     onContextMenuCapture,
     onMouseDownCapture,

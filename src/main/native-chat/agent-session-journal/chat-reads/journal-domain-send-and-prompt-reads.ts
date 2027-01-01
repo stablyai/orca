@@ -1,8 +1,8 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import { sendHeads, type Send } from '../operation-window/journal-operation-window-sends'
 import {
@@ -305,4 +305,17 @@ export function readJournalDomainSendFingerprints(
       clientMessageId: String(scope.examined(row).message_id),
       fingerprint: String(row.fingerprint)
     }))
+}
+
+export function readJournalDomainTurnContinuation(
+  scope: JournalSqlScope,
+  turnItemIds: readonly string[]
+): AgentJournalSubmission | null {
+  const row = scope.db
+    .prepare(`SELECT payload_json FROM journal_submission_attempts
+    WHERE session_id=? AND epoch=? AND current=1
+    AND json_extract(payload_json,'$.continuesTurnItemId') IN (SELECT value FROM json_each(?))
+    ORDER BY ordinal DESC LIMIT 1`)
+    .get(...scope.prefix, JSON.stringify(turnItemIds))
+  return row ? scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json) : null
 }

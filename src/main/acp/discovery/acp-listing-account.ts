@@ -1,22 +1,20 @@
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AgentModelCatalogLookup } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AcpLaunchInvocation, AcpLaunchInvocationDeps } from '../launch/acp-launch-invocation'
 import { resolveAcpLaunchInvocation } from '../launch/acp-structured-launch-resolution'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
 import { AcpListingRefused } from './acp-listing-refused'
 
 export { AcpListingRefused }
 
-/** Resolves a model listing's invocation with saved-environment fallback for non-recovery lookups. */
+/** Only recovery may refresh a missing command's environment. */
 export function resolveAcpListingInvocation(
   accountSpec: AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
-  deps: AcpLaunchInvocationDeps & {
-    resolveSavedEnvironment?: () => Promise<Record<string, string>>
-  },
+  deps: AcpLaunchInvocationDeps,
   options: {
     lookup: AgentModelCatalogLookup
     cwd: string
@@ -25,12 +23,7 @@ export function resolveAcpListingInvocation(
 ): Promise<AcpLaunchInvocation> {
   return resolveAcpLaunchInvocation(accountSpec, accountHome, {
     ...deps,
-    ...(options.lookup !== 'recover'
-      ? {
-          resolveEnvironment: deps.resolveSavedEnvironment ?? deps.resolveEnvironment,
-          refreshEnvironmentAfterMiss: undefined
-        }
-      : {}),
+    ...(options.lookup !== 'recover' && { refreshEnvironmentAfterMiss: undefined }),
     operation: options.operation,
     resolveWorkingDirectory: () => options.cwd
   })

@@ -13,6 +13,9 @@ import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-w
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 import type { JournalSqlStoredRecords } from './chat-reads/journal-sql-database-read'
 import { loadJournalRolloutConfig } from './store/journal-rollout-flag'
+import { restoreJournalSqlFailure } from './journal-sql-failure'
+import { isSqliteCorruptionCode, isSqliteReadOnly } from '../../sqlite/sqlite-read-failure'
+import { recordChatWriterReplacedReadOnly } from '../../telemetry/open-performance-summary'
 import * as ownerHolds from './sql-writer/journal-sql-owner-holds'
 import * as ownerWorker from './sql-writer/journal-sql-owner-worker'
 
@@ -27,6 +30,7 @@ export class JournalSqlOwner {
   private deferredIndexesStarted = false
   private activeWorker: ownerWorker.JournalSqlWorkerHandle | undefined
   private workerReadySettled = false
+  private workerReadOnly = false
   private readonly initialOpened = Promise.withResolvers<boolean>()
   private hasOpened = false
   private readonly holds = new ownerHolds.JournalSqlOwnerHolds()
@@ -35,6 +39,8 @@ export class JournalSqlOwner {
   private readonly pending = new Map<number, ownerWorker.PendingJournalSqlRequest>()
   private nextId = 0
   private failure: Error | undefined
+  /** Chat handles with an unanswered write; they stay refused until the chat is opened again. */
+  private readonly unansweredHandles = new Set<string>()
   private closing = false
   private recordInstallationRequired = false
   private recordInstallation: Promise<JournalSqlStoredRecords> | undefined
@@ -89,7 +95,7 @@ export class JournalSqlOwner {
           !this.holds.active,
         currentWorker: () => this.activeWorker,
         sendClose: (worker) => this.sendToWorker(worker, { type: 'close' }),
-        onCloseError: (worker, exited, error) => this.failAndTerminate(worker, exited, error)
+        onCloseError: (worker, exited, error) => this.replaceAfterFailedStop(worker, exited, error)
       }
     )
     this.rollout = ownerWorker.startJournalSqlRolloutWatches({
@@ -99,9 +105,41 @@ export class JournalSqlOwner {
     this.spawnWorker()
   }
 
-  private async failAndTerminate(worker: Worker, exited: Promise<void>, error: unknown) {
-    this.fault(error instanceof Error ? error : new Error(String(error)))
+  private async replaceAfterFailedStop(worker: Worker, exited: Promise<void>, error: unknown) {
+    if (this.activeWorker?.worker === worker) {
+      this.failWorker(error instanceof Error ? error : new Error(String(error)))
+    }
     await ownerWorker.terminateJournalSqlWorker(worker, exited)
+  }
+
+  /** An unfinished chat copy keeps its files only through this writer, so it is not replaced then.
+   *  Unanswered requests fail and are never replayed; the next one starts a writer once this one exits. */
+  private failWorker(error: Error, unanswered?: JournalSqlRequest['command']): void {
+    const handle = this.activeWorker
+    const commands = [...this.pending.values()].map((entry) => entry.command)
+    const lost = ownerWorker.journalHandlesLeftUnanswered(
+      unanswered ? [unanswered, ...commands] : commands
+    )
+    if (
+      !handle ||
+      !this.hasOpened ||
+      this.closing ||
+      this.failure ||
+      !lost ||
+      this.holds.active ||
+      isSqliteCorruptionCode(error) ||
+      ownerWorker.isPermanentJournalOpenFailure(error)
+    ) {
+      this.fault(error)
+      return
+    }
+    lost.forEach((ownerToken) => this.unansweredHandles.add(ownerToken))
+    console.warn('[agent-session-journal] replacing the chat writer after a failure', error)
+    this.activeWorker = undefined
+    this.workerReadySettled = false
+    this.idle.releaseFailedReopen(handle, error)
+    ownerWorker.rejectPendingJournalSqlRequests(this.pending, error)
+    void handle.worker.terminate().catch(() => undefined)
   }
 
   opened(): Promise<boolean> {
@@ -131,7 +169,12 @@ export class JournalSqlOwner {
     this.idle.schedule()
   }
 
-  write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
+  async write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
+    if (this.unansweredHandles.has(command.target.ownerToken)) {
+      throw new ownerWorker.JournalIndeterminateWriteError(
+        'an earlier write of this open chat was not answered'
+      )
+    }
     return this.sessionCommits.write(command)
   }
 
@@ -173,8 +216,9 @@ export class JournalSqlOwner {
 
   private spawnWorker(): ownerWorker.JournalSqlWorkerHandle {
     this.workerReadySettled = false
-    const tracked = (worker: Worker) =>
-      this.activeWorker?.worker === worker || this.idle.isStoppingWorker(worker)
+    this.workerReadOnly = false
+    this.holds.reset()
+    const tracked = (worker: Worker) => this.activeWorker?.worker === worker
     this.activeWorker = ownerWorker.spawnJournalSqlWorker({
       workerPath: this.workerPath,
       filename: this.filename,
@@ -185,20 +229,60 @@ export class JournalSqlOwner {
       initialized: this.hasOpened,
       onMessage: (worker, ready, response) =>
         tracked(worker) && this.receive(worker, ready, response),
-      onError: (worker, error) => tracked(worker) && this.fault(error),
+      onError: (worker, error) =>
+        tracked(worker) && !this.releaseFailedReopen(worker, error) && this.failWorker(error),
       onExit: (worker, code) => this.handleWorkerExit(worker, code)
     })
     return this.activeWorker
   }
 
+  private takeFailedReopenHandle(worker: Worker): ownerWorker.JournalSqlWorkerHandle | undefined {
+    if (
+      !this.hasOpened ||
+      this.workerReadySettled ||
+      this.closing ||
+      this.failure ||
+      this.activeWorker?.worker !== worker
+    ) {
+      return undefined
+    }
+    const handle = this.activeWorker
+    this.activeWorker = undefined
+    return handle
+  }
+
+  private releaseFailedReopen(worker: Worker, error: Error): boolean {
+    const handle = this.takeFailedReopenHandle(worker)
+    if (!handle) {
+      return false
+    }
+    this.idle.releaseFailedReopen(handle, error)
+    return true
+  }
+
   private handleWorkerExit(worker: Worker, code: number): void {
-    const wasIdleStop = this.idle.consumeStoppingWorker(worker)
+    const wasStopping = this.idle.consumeStoppingWorker(worker)
+    const failedReopen = this.takeFailedReopenHandle(worker)
+    if (failedReopen) {
+      failedReopen.ready.reject(ownerWorker.journalWriterExitedError(code))
+      this.writeVolume?.flush()
+      return
+    }
     const exitedHandle = this.activeWorker?.worker === worker ? this.activeWorker : undefined
+    const idleStopped = wasStopping && this.pending.size === 0 && code === 0
+    if (exitedHandle && !this.closing && !idleStopped) {
+      this.writeVolume?.flush()
+      this.failWorker(ownerWorker.journalWriterExitedError(code))
+      if (!this.failure) {
+        return
+      }
+    }
     if (exitedHandle) {
       this.activeWorker = undefined
       this.workerReadySettled = false
     }
-    if (wasIdleStop && !this.closing && this.pending.size === 0 && code === 0) {
+    // A writer that was already replaced has nothing left to report.
+    if (!exitedHandle || (idleStopped && !this.closing)) {
       this.writeVolume?.flush()
       return
     }
@@ -298,6 +382,7 @@ export class JournalSqlOwner {
       this.hasOpened = true
       if (this.activeWorker?.worker === worker) {
         this.workerReadySettled = true
+        this.workerReadOnly = response.readOnly
       }
       ready.resolve(response.readOnly)
       this.initialOpened.resolve(response.readOnly)
@@ -307,17 +392,35 @@ export class JournalSqlOwner {
       this.idle.schedule()
       return
     }
-    if (this.hasOpened && this.idle.releaseFailedReopen(response)) {
-      return
+    if (response.type === 'failed' && !this.workerReadySettled) {
+      const cause = restoreJournalSqlFailure(response.error)
+      if (
+        !ownerWorker.isPermanentJournalOpenFailure(cause) &&
+        this.releaseFailedReopen(worker, cause)
+      ) {
+        return
+      }
     }
     ownerWorker.settleJournalSqlResponse(response, this.pending, {
       stalls: this.stalls,
       writeVolume: this.writeVolume,
       onTiming: this.onTiming,
       onComplete: (command, settled) => this.holds.recordCompletion(command, settled),
-      onFail: (cause) => this.fault(cause),
+      onFail: (cause, unanswered) => this.failWorker(cause, unanswered),
       onIdle: () => this.idle.schedule()
     })
+    if (
+      response.type === 'failed' &&
+      !this.closing &&
+      !this.failure &&
+      this.activeWorker?.worker === worker &&
+      this.workerReadySettled &&
+      !this.workerReadOnly &&
+      isSqliteReadOnly(response.error) &&
+      this.idle.retire()
+    ) {
+      recordChatWriterReplacedReadOnly()
+    }
   }
 
   fault(error: Error): void {

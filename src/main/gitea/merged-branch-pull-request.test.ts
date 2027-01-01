@@ -104,11 +104,14 @@ function serveMergedPullRequest(number: number): string[] {
 }
 
 beforeEach(() => {
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
   headIsEquivalent.mockResolvedValue(false)
 })
 
 afterEach(() => {
   setMainHttpClient(null)
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
 })
 
@@ -342,5 +345,26 @@ it('keeps a merged PR whose commit list is empty', async () => {
   expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
     number: 24,
     state: 'merged'
+  })
+})
+
+it('falls back to scanning pages when a recently updated closed unmerged PR precedes an open PR', async () => {
+  const head = { ref: 'feature', sha: NEW_HEAD }
+  serve(
+    [
+      { number: 30, closed: true, merged: false, head: { ref: 'feature', sha: OLD_HEAD } },
+      { number: 31, closed: false, merged: false, head }
+    ],
+    []
+  )
+  readHead.mockResolvedValue(NEW_HEAD)
+
+  expect(
+    await getGiteaPullRequestForBranchOrThrow('/repo', 'feature', null, null, {
+      creationBaseBranch: 'main'
+    })
+  ).toMatchObject({
+    number: 31,
+    state: 'open'
   })
 })

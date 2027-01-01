@@ -8,7 +8,7 @@ import {
   createSameHostBotIndexCache,
   isLocalBotSender,
   resolveSameHostSenderBot
-} from '../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
+} from '#shared/bots/core/agent-message-sender-bot'
 import {
   useLeasedSenderSelector,
   useStableSenderTarget
@@ -40,14 +40,13 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { normalizeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function systemSenderDisplayLabel(address: string, t: Translate = translate): string | null {
   const { own, suffix } = pairedLabelParts(address)
   switch (own) {
     case 'orca:automations':
       return `${t('components.native-chat.agentMessage.automationsSender', 'Automations')}${suffix}`
-    case 'orca:items':
-      return `${t('components.native-chat.agentMessage.itemsSender', 'Items')}${suffix}`
     case 'orca:background-tasks':
       return `${t('components.native-chat.agentMessage.backgroundTasksSender', 'Background tasks')}${suffix}`
     case 'orca:side-chat':
@@ -212,7 +211,6 @@ function useAgentMessageSenderChat(
   return useLeasedSenderSelector(NO_ROWS, select)
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
 const sameHostBotIndex = createSameHostBotIndexCache<Bot>()
 
 function useSameHostFallbackBot(

@@ -8,15 +8,19 @@ import type {
 
 export type NativeChatAttachmentFocusOptions = { focus?: boolean }
 
-export type NativeChatResolvedPathOperation = {
+type NativeChatResolvedPathOperation = {
   apply: (
-    insertReferences: ((paths: string[], placements?: AttachmentInsertion[]) => void) | null
+    insertReferences:
+      | ((paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => void)
+      | null
   ) => boolean
   cancel: () => void
 }
 
 export type NativeChatResolvedPathOptions = NativeChatAttachmentFocusOptions & {
   operation?: NativeChatResolvedPathOperation
+  /** A sibling upload may fail while this insertion waits for IME composition. */
+  preserveUploadNotice?: () => boolean
   /** Revalidates the destination without granting workspace-file provenance. */
   destinationIsCurrent?: () => boolean
   /** Revalidates internal path ownership when an IME-delayed attachment is applied. */

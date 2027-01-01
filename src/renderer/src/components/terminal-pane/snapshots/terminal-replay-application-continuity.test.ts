@@ -4,8 +4,9 @@ import {
   buildParityMainBufferSnapshot,
   createRendererParityTerminal,
   writeToTerminal
-} from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+} from '#shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
+import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import { buildMainModelSnapshotReplayWrites } from './terminal-snapshot-replay-paint'
 
 async function replayInto(
@@ -105,6 +106,52 @@ describe('real TUI shapes survive a replay', () => {
       expect(pane.modes.showCursor).toBe(false)
       await writeToTerminal(pane, payload)
       expect(pane.modes.showCursor).toBe(false)
+    } finally {
+      model.terminal.dispose()
+      pane.dispose()
+    }
+  })
+
+  // A stale tracking mode leaves the wheel dead; a lost encoding garbles a live TUI's reports.
+  it('drops mouse tracking the app turned off and keeps the encoding an older host omits', async () => {
+    const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+    const pane = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
+    try {
+      await writeToTerminal(model.terminal, 'inline')
+      await writeToTerminal(pane, '\x1b[?1049h\x1b[?1002h\x1b[?1006hview')
+
+      await replayInto(pane, model, true)
+      expect(pane.modes.mouseTrackingMode).toBe('none')
+
+      // The model never saw ?1006h, so its snapshot carries no encoding.
+      await writeToTerminal(model.terminal, '\x1b[?1049h\x1b[?1002hdiff')
+      await replayInto(pane, model, false)
+
+      expect(pane.modes.mouseTrackingMode).toBe('drag')
+      expect(readTerminalMouseEncoding(pane)).toBe('sgr')
+    } finally {
+      model.terminal.dispose()
+      pane.dispose()
+    }
+  })
+
+  // ?1049h banks the cursor the shell resumes at; homing it first puts the next prompt over old output.
+  it('returns the shell to its own row when the app exits after a replay', async () => {
+    const model = createRendererParityTerminal({ cols: 20, rows: 6 })
+    const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 6 })
+    try {
+      const live = 'old output\r\n$ less log\r\n\x1b[?1049h\x1b[2J\x1b[Hpage'
+      await writeToTerminal(model.terminal, live)
+      await writeToTerminal(pane, live)
+
+      await replayInto(pane, model, true)
+      await writeToTerminal(pane, '\x1b[?1049l\x1b[J$ next')
+
+      expect([0, 1, 2].map((index) => row(pane, index))).toEqual([
+        'old output',
+        '$ less log',
+        '$ next'
+      ])
     } finally {
       model.terminal.dispose()
       pane.dispose()

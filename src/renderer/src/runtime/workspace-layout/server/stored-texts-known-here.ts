@@ -2,9 +2,9 @@
 
 import type { AppState } from '@/store/types'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../../../shared/workspace-session/repeated-editor-files'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
 import type { TrackedDraft } from './pure-client-desktop-overlay-diff'
 
 /** Per server, from its last connection of this page: the texts this window had sent, by file. */
@@ -24,6 +24,13 @@ export function noteTextsHadAtDisconnect(
       ])
     )
   )
+}
+
+/** Left as "had none", not deleted: a WSL host added again has the same id, and main can still store its texts. */
+export function forgetTextsHadOf(environmentId: string): void {
+  if (hadWhenConnectionEnded.get(environmentId)?.size) {
+    hadWhenConnectionEnded.set(environmentId, new Map())
+  }
 }
 
 /** After Disconnect or a new pairing, or while the server restarts: main can have set texts apart since. */

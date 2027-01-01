@@ -1,3 +1,4 @@
+import { isBotWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
@@ -5,7 +6,7 @@ import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-pa
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect } from 'react'
 import { useSettingsKeyboardNavigation } from '../navigation/use-settings-keyboard-navigation'
-import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
+import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '#shared/updater/updater-renderer-events'
 import { useAppStore } from '../../../store/index'
 import { resolveAppearanceAccordionDeepLink } from '../appearance/appearance-usage-percentage-search'
 import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'
@@ -176,7 +177,9 @@ export function useSettingsPageEffects(
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
     pendingScrollTargetRef.current =
-      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
+      (settingsNavigationTarget.pane === 'bots' &&
+        !isBotWorkChoicesRowId(settingsNavigationTarget.sectionId)) ||
+      settingsNavigationTarget.pane === 'mcp-servers'
         ? paneSectionId
         : (settingsNavigationTarget.sectionId ?? paneSectionId)
     if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {

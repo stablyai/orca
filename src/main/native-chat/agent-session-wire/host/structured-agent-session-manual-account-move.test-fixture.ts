@@ -1,9 +1,9 @@
 import { captureMoveQueue, movePrompts } from './structured-agent-session-account-move-queue'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { expect, afterEach } from 'vitest'
 import { join } from 'node:path'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -21,10 +21,17 @@ export let rig: QueuedMessageTestRig
 afterEach(async () => {
   await rig?.dispose()
 })
-export async function setup() {
+export async function setup(
+  options: Pick<
+    NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>,
+    'now' | 'usageLimitAutoContinue' | 'beforeAttach' | 'agent'
+  > & { selected?: () => string } = {}
+) {
   let root = ''
   rig = await createQueuedMessageTestRig({
-    beforeAttach: (_, dir) => {
+    ...options,
+    beforeAttach: (host, dir) => {
+      options.beforeAttach?.(host, dir)
       root = dir
     },
     restartable: true,
@@ -34,7 +41,10 @@ export async function setup() {
       steeringMode: () => 'queue',
       acquire: async (request) => {
         const acquired = await adapter.acquire(request)
-        const accountId = request.targetAccount?.accountId ?? 'a'
+        if (request.identity.agent !== 'codex') {
+          return acquired
+        }
+        const accountId = request.targetAccount?.accountId ?? options.selected?.() ?? 'a'
         const path = join(root, accountId)
         return {
           ...acquired,
@@ -50,9 +60,13 @@ export async function setup() {
       }
     })
   })
-  const session = rig.host.collaboratorsForTests().sessions.get(id)!
-  await eventually(() => expect(session.child?.phase).toBe('ready'))
+  const currentSession = () => rig.host.collaboratorsForTests().sessions.get(id)!
+  await eventually(() => expect(currentSession().child?.phase).toBe('ready'))
   return async (): Promise<AccountMove> => {
+    // A move is refused while the last send is still being handed over.
+    const { runtimeState } = rig.host.collaboratorsForTests()
+    await eventually(() => expect(runtimeState.hasDeliveryWork(id)).toBe(false))
+    const session = currentSession()
     const work = await rig.host.currentWork(id)
     const active = work?.activeTurn()
     const record = rig.store.requireWritableRecord(id)
@@ -85,9 +99,7 @@ export async function setup() {
     }
   }
 }
-export async function busy(waiting = true) {
-  const snapshot = await setup()
-  const work = await rig.workingSend()
+export async function startCodexTurn(work: string) {
   await rig.settleAccepted(work, 'work')
   await rig.journal().appendItem(
     { provider: 'codex', threadId, turnId: 'work', ordinal: 0 },
@@ -98,8 +110,16 @@ export async function busy(waiting = true) {
       userItemId: agentJournalSubmissionKey(work),
       state: 'running'
     },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    {
+      fence: rig.store.requireWritableRecord(id).lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
   )
+}
+
+export async function busy(waiting = true) {
+  const snapshot = await setup()
+  await startCodexTurn(await rig.workingSend())
   if (!waiting) {
     return snapshot
   }

@@ -10,7 +10,7 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
   WslMoveOrchestratorUserAction
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
 import { withWslMoveUserAskDropped, withWslMoveUserAskLapsed } from './wsl-move-orchestrator-retake'
 import {
@@ -24,13 +24,16 @@ import {
 } from './wsl-move-orchestrator-transitions'
 import {
   withoutWslMoveNeedsAttention,
+  withoutWslMoveUsersPart,
   withWslMoveNotice,
   wslMoveNeedsAttention
 } from './wsl-move-orchestrator-notice'
+import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
+import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+} from '#shared/wsl-move/wsl-move-orchestrator-answer'
 
 /** The record in a new state, carrying the user's prompt answer (also one only its state held). */
 function keepingAnswer(
@@ -103,18 +106,14 @@ function isDeclined(record: WslMoveOrchestratorRecord): boolean {
  */
 export function applyWslMoveNewHostAccepted(
   record: WslMoveOrchestratorRecord,
-  finished: { migrationId: string },
-  distroGuid: string,
+  acceptedDistro: { migrationId: string; distroGuid: string },
   left: readonly WslMoveNewDistroProject[],
+  state: WslMoveOrchestratorState,
   now: number
 ): WslMoveOrchestratorRecord {
-  const { migrationId } = finished
   return {
-    ...withWslMoveNewDistroProjects(
-      keepingAnswer(record, { kind: 'done', migrationId }, now),
-      left
-    ),
-    acceptedDistro: { migrationId, distroGuid }
+    ...withWslMoveNewDistroProjects(keepingAnswer(record, state, now), left),
+    acceptedDistro
   }
 }
 
@@ -158,7 +157,9 @@ export function applyWslMoveMenuMove(
     return replaced(applyWslMoveMenuMove(moved, now), now)
   }
   // The user moved the distro's projects themselves: what Orca's own moves could not do is moot.
-  const record = withoutWslMoveNeedsAttention(moved)
+  const { lostMove: _settled, ...record } = withoutWslMoveUsersPart(
+    withoutWslMoveNeedsAttention(moved)
+  )
   const { state } = record
   const choice =
     state.kind === 'parked' &&
@@ -169,6 +170,35 @@ export function applyWslMoveMenuMove(
   }
   const answer = wslMoveOrchestratorAnswerOf(record) ?? { choice: 'not-asked' as const }
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { answer })
+}
+
+/** What the user's own finished move took. `all`: nothing is left that a move could take. */
+export type WslMoveUsersFinished = { migrationId: string; all: boolean }
+
+/** Orca's own failures end with it: the next launch would read them as a move that still fails. */
+export function withWslMoveOwnFailuresOver(
+  record: WslMoveOrchestratorRecord,
+  { migrationId, all }: WslMoveUsersFinished,
+  now: number
+): WslMoveOrchestratorRecord {
+  const { state } = record
+  if (!all) {
+    return withoutWslMoveFailedTries(record, now, 'part')
+  }
+  const cleared = {
+    ...withoutWslMoveFailedTries(record, now, 'move'),
+    attempts: 0,
+    oneMoreTryUsed: undefined
+  }
+  const stopped =
+    state.kind === 'backoff' ||
+    state.kind === 'deferred' ||
+    (state.kind === 'parked' &&
+      state.reason !== 'removal-pending' &&
+      state.reason !== 'finish-pending')
+  return stopped
+    ? withWslMoveOrchestratorState(cleared, { kind: 'done', migrationId }, now)
+    : cleared
 }
 
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
@@ -194,8 +224,8 @@ export function applyWslMoveUserAction(
   }
   // Only the notice: it outlives every state, a move under way included.
   if (action === 'notice-seen') {
-    const { notice: _seen, ...seen } = record
-    return record.notice ? { ...seen, updatedAt: now } : record
+    const { notice: _seen, unlistedWorkspaces: _named, ...seen } = record
+    return record.notice || record.unlistedWorkspaces ? { ...seen, updatedAt: now } : record
   }
   if (record.state.kind === 'moving') {
     return record
@@ -216,6 +246,8 @@ export function applyWslMoveUserAction(
   // replaced distro's host keeps the answer until a move really starts: it may find nothing to move.
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
+    oneMoreTryUsed: undefined,
+    lostMove: undefined,
     appVersion,
     answer:
       record.state.kind === 'distro-replaced'
@@ -301,9 +333,22 @@ function withOlderBackoffExhausted(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  if (record.state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+  const { state } = record
+  if (state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
     return record
   }
+  // Tried once a day. A daily try that paused nothing has its own count.
+  if (wslMoveOnlyChanged(state) || (state.retries ?? state.waits) !== undefined) {
+    return record
+  }
+  return wslMoveGivenUp(record, now)
+}
+
+/** Given up without another try; the user is told unless they asked for the move. */
+export function wslMoveGivenUp(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
   const parked = withWslMoveOrchestratorState(
     record,
     { kind: 'parked', reason: 'attempts-exhausted' },
@@ -323,7 +368,12 @@ export function settleWslMoveOrchestratorRecord(
     record.state.kind === 'moving' ||
     (record.state.kind === 'parked' && record.state.reason === 'finish-pending')
   const settled = resumed
-    ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+    ? withWslMoveOrchestratorState(
+        record,
+        { kind: 'pending' },
+        now,
+        record.state.kind === 'moving' && record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}
+      )
     : withOlderBackoffExhausted(record, now)
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)

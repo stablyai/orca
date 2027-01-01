@@ -3,6 +3,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
+import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { PendingOutputRecord } from '../protocol/daemon-rpc-contract'
 import type { RustPtySubprocessMeta } from './session-subprocess-handle'
 import type {
@@ -11,7 +12,7 @@ import type {
   SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
-export type SerializedEmulatorCheckpoint = {
+type SerializedEmulatorCheckpoint = {
   compressedPayloadBase64: string
   uncompressedByteLength: number
   visibleProjection: BaseVisibleProjectionSnapshot
@@ -30,11 +31,12 @@ export type OutputPlaneHandoverState = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
 
-export type HandoverRustPtyRecord = {
+type HandoverRustPtyRecord = {
   ptyId: number
   pid: number
   ptsName?: string
@@ -54,7 +56,10 @@ export type HandoverSessionRecord = {
   sessionId: string
   incarnationId: string
   terminalHandle?: string
+  openCodeProfileId?: string
   launchAgent?: TuiAgent
+  /** Null for none or an unproven one; older daemons omit it. */
+  launchNote?: DaemonLaunchNote | null
   wslDistro?: string
   ownerBackend?: PtyOwnerBackend
   cols: number
@@ -70,11 +75,12 @@ export type OutputPlaneHandoverHydration = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
 
-export function serializeSuspendedCheckpoint(
+function serializeSuspendedCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint
 ): SerializedEmulatorCheckpoint {
   return {
@@ -90,7 +96,7 @@ export function serializeSuspendedCheckpoint(
   }
 }
 
-export function deserializeSuspendedCheckpoint(
+function deserializeSuspendedCheckpoint(
   serialized: SerializedEmulatorCheckpoint
 ): SuspendedEmulatorCheckpoint {
   return {
@@ -118,6 +124,7 @@ export function hydrateOutputPlaneHandoverState(
     pendingOutputRecords: serialized.pendingOutputRecords,
     pendingOutputSeq: serialized.pendingOutputSeq,
     pendingOutputOverflowed: serialized.pendingOutputOverflowed,
+    pendingOutputClearSeq: serialized.pendingOutputClearSeq,
     historySeeded: serialized.historySeeded,
     historySeedShellPosition: serialized.historySeedShellPosition
   }
@@ -172,6 +179,7 @@ export function buildOutputPlaneHandoverState(params: {
   pendingOutputRecords: readonly PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }): OutputPlaneHandoverState | null {
@@ -185,6 +193,7 @@ export function buildOutputPlaneHandoverState(params: {
     pendingOutputRecords: params.pendingOutputRecords.slice(),
     pendingOutputSeq: params.pendingOutputSeq,
     pendingOutputOverflowed: params.pendingOutputOverflowed,
+    pendingOutputClearSeq: params.pendingOutputClearSeq,
     ...(params.historySeeded !== undefined ? { historySeeded: params.historySeeded } : {}),
     ...(params.historySeedShellPosition !== undefined
       ? { historySeedShellPosition: params.historySeedShellPosition }
@@ -196,7 +205,9 @@ export function buildHandoverSessionRecord(params: {
   sessionId: string
   incarnationId: string
   terminalHandle: string | null
+  openCodeProfileId?: string
   launchAgent: TuiAgent | null
+  launchNote: DaemonLaunchNote | null
   wslDistro: string | null
   ownerBackend?: PtyOwnerBackend
   appliedSize: { cols: number; rows: number } | null
@@ -211,7 +222,9 @@ export function buildHandoverSessionRecord(params: {
     sessionId: params.sessionId,
     incarnationId: params.incarnationId,
     ...(params.terminalHandle ? { terminalHandle: params.terminalHandle } : {}),
+    ...(params.openCodeProfileId ? { openCodeProfileId: params.openCodeProfileId } : {}),
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
+    launchNote: params.launchNote,
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),
     ...(params.ownerBackend ? { ownerBackend: params.ownerBackend } : {}),
     cols: params.appliedSize?.cols ?? output.checkpoint.cols,

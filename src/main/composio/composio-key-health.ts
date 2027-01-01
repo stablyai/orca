@@ -2,7 +2,7 @@
 // month. Clients hear only a change, and while a limit holds no automatic call goes out, so a
 // re-read on the change can't feed another request. Each call takes a ticket when it starts, and
 // only a call started after the refusal or limit was noted can lift it.
-import type { ComposioLimit } from '../../shared/composio/composio-apps'
+import type { ComposioLimit } from '#shared/composio/composio-apps'
 import { ComposioKeyRejectedError, ComposioLimitError } from './composio-api-errors'
 
 export class ComposioKeyHealth {

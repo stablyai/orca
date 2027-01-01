@@ -1,9 +1,5 @@
 import * as z from 'zod'
-import {
-  openEnum,
-  salvagedOptional,
-  salvagingArray
-} from '../../../../src/shared/validation/zod-salvage'
+import { openEnum, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Require only unguarded consumer fields; unread host metadata must not become a compatibility gate.
 
@@ -57,7 +53,8 @@ export const gitUpstreamStatusSchema = z.looseObject({
   hasConfiguredPushTarget: z.boolean().optional(),
   behindCommitsArePatchEquivalent: z.boolean().optional(),
   headOid: salvagedOptional('headOid', z.string()),
-  upstreamOid: salvagedOptional('upstreamOid', z.string())
+  upstreamOid: salvagedOptional('upstreamOid', z.string()),
+  formerBranchTip: salvagedOptional('formerBranchTip', z.string())
 })
 
 // Only entries is read unguarded; salvage malformed rows and optional fields instead of failing the screen.
@@ -69,7 +66,8 @@ export const gitStatusHostPayloadSchema = z.looseObject({
   ignoreCase: salvagedOptional('ignoreCase', z.boolean()),
   upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema),
   // The host's own failure reading status, sent with whatever entries it got.
-  readError: salvagedOptional('readError', z.string())
+  readError: salvagedOptional('readError', z.string()),
+  folderProject: salvagedOptional('folderProject', z.boolean())
 })
 
 export type MobileGitStatusEntry = z.output<typeof gitStatusEntrySchema>
@@ -85,6 +83,7 @@ type MobileGitStatusProjection = {
   head: string | undefined
   upstreamStatus: MobileProjectedUpstreamStatus | undefined
   didHitLimit: boolean | undefined
+  readError: string | undefined
 }
 
 // Preserve projected keys with undefined values; optional-key omission changes the established projection.
@@ -98,7 +97,8 @@ const projectedUpstreamStatusSchema = z
     behindCommitsArePatchEquivalent: salvagedOptional(
       'behindCommitsArePatchEquivalent',
       z.boolean()
-    )
+    ),
+    upstreamOid: salvagedOptional('upstreamOid', z.string())
   })
   .transform((value) => ({
     hasUpstream: value.hasUpstream,
@@ -106,7 +106,8 @@ const projectedUpstreamStatusSchema = z
     ahead: value.ahead,
     behind: value.behind,
     hasConfiguredPushTarget: value.hasConfiguredPushTarget,
-    behindCommitsArePatchEquivalent: value.behindCommitsArePatchEquivalent
+    behindCommitsArePatchEquivalent: value.behindCommitsArePatchEquivalent,
+    upstreamOid: value.upstreamOid
   }))
 
 const projectedEntrySchema = z.object({
@@ -131,7 +132,8 @@ export const gitStatusProjectionSchema: z.ZodType<MobileGitStatusProjection | nu
     branch: salvagedOptional('branch', z.string()),
     head: salvagedOptional('head', z.string()),
     upstreamStatus: salvagedOptional('upstreamStatus', projectedUpstreamStatusSchema),
-    didHitLimit: salvagedOptional('didHitLimit', z.boolean())
+    didHitLimit: salvagedOptional('didHitLimit', z.boolean()),
+    readError: salvagedOptional('readError', z.string())
   })
   .transform((value): MobileGitStatusProjection => ({
     entries: value.entries.map((entry) => ({
@@ -152,7 +154,8 @@ export const gitStatusProjectionSchema: z.ZodType<MobileGitStatusProjection | nu
     branch: value.branch,
     head: value.head,
     upstreamStatus: value.upstreamStatus,
-    didHitLimit: value.didHitLimit
+    didHitLimit: value.didHitLimit,
+    readError: value.readError
   }))
   .nullable()
   .catch(null)

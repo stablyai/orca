@@ -1,5 +1,5 @@
-import type { RuntimeTerminalUnavailableReason } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import type { RuntimeTerminalUnavailableReason } from '#shared/remote-runtime/protocol/runtime-capability-degradation'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   parseIncompatibleArchitecture,
   parseMissingSharedLibrary,

@@ -1,4 +1,4 @@
-import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { DesktopPairingNotification } from '#shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { PairedDevicesChange } from './device-registry-store'
 
 /** Tells the desktop shell about pairing. Headless serve sets no listener. */
@@ -17,11 +17,16 @@ export class PairingNotices {
     this.pairedDevicesListener = listener
   }
 
-  notifyDesktop(notification: DesktopPairingNotification): void {
+  notifyDesktop(notification: DesktopPairingNotification): boolean {
+    if (!this.desktopListener) {
+      return false
+    }
     try {
-      this.desktopListener?.(notification)
+      this.desktopListener(notification)
+      return true
     } catch (error) {
       console.error('[runtime] Failed to report desktop pairing notification:', error)
+      return false
     }
   }
 

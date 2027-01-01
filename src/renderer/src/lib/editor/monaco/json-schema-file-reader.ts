@@ -10,7 +10,7 @@ import {
   normalizeRuntimePathSeparators,
   relativePathInsideRoot,
   resolveRuntimePath
-} from '../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 
 function deriveWorkspaceRoot(filePath: string, relativePath: string): string | null {
   const normFile = normalizeRuntimePathSeparators(filePath)

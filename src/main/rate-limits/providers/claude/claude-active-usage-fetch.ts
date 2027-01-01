@@ -1,7 +1,8 @@
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   readClaudeOAuthCredentials,
   type ClaudeOAuthCredentialReadResult,
@@ -9,20 +10,20 @@ import {
 } from './claude-oauth-credentials'
 import { readClaudeProfilePlanType } from './claude-oauth-profile-plan'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
-import { fetchClaudeResetGrants, isClaudeResetGrantEligible } from './claude-reset-grants'
-import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import {
   abortedClaudeRateLimitResult,
   CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+  claudeUsageUnavailable,
   makeClaudeUsageResult
 } from './claude-usage-result'
-import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { CLAUDE_PROFILE_MISSING_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
 import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 import * as A from './claude-usage-admission'
@@ -63,7 +64,7 @@ async function readActiveClaudeRateLimits(
   const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
   const [home, credOpts] = [
     H.resolveClaudeUsageHomeKey(auth),
-    resolveClaudeOAuthCredentialReadOptions(auth)
+    resolveClaudeOAuthCredentialReadOptions(auth, () => getClaudeProfileRouter()?.userConfigDir())
   ]
   const hold = H.checkClaudeRateLimitHold(home)
   if (hold) {
@@ -74,6 +75,16 @@ async function readActiveClaudeRateLimits(
       attemptedSources: ['oauth'],
       retryAtMs: hold.retryAtMs
     })
+  }
+  if (auth?.runtime === 'wsl' && auth.wslDistro) {
+    // The distro may have stopped since the login was looked up: reading its file would boot it.
+    const stopped = await requireRunningForReads(auth.wslDistro)().then(
+      () => false,
+      () => true
+    )
+    if (stopped) {
+      return claudeUsageUnavailable()
+    }
   }
   const credentials = await A.readClaudeCredentialsShared(
     JSON.stringify(credOpts ?? null),
@@ -143,7 +154,7 @@ async function readActiveClaudeRateLimits(
     if (copiedMismatch) {
       return makeClaudeUsageResult(
         'error',
-        `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
+        `Claude CLI login credentials match ${copiedMismatch.email}. Sign in to the Claude CLI login again.`,
         {
           ...metadata,
           failureKind: 'missing-credentials',
@@ -162,13 +173,15 @@ async function readActiveClaudeRateLimits(
       ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
       : undefined
   const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
-  const req = { k: home, d: dig, exp, at, sig, onFreshDenial }
   const bRes = await A.admitClaudeRead({
-    ...req,
-    ep: 'base',
+    k: home,
+    d: dig,
+    exp,
+    at,
+    sig,
+    onFreshDenial,
     pace: options?.paceBeforeDispatch,
     shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
-    grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
       const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, credentials.planType)
       const ok = value.status === 'ok'
@@ -180,32 +193,16 @@ async function readActiveClaudeRateLimits(
   }
   if (bRes.kind !== 'ok') {
     emitOutcome(bRes.outcome, bRes.retryAtMs)
-    return usageErrorResult(bRes.error, credentials, metadata, bRes.retryAtMs)
+    return usageErrorResult(bRes.error, credentials, metadata, bRes.retryAtMs, bRes.refusedAt)
   }
   const usage = bRes.value
-  if (usage.status !== 'ok') {
-    A.finishClaudeBaseCycleGrant(bRes.cycle, false)
-    emitOutcome(bRes.outcome)
-    return usage
-  }
-  const elO = { ...options, runtime: auth?.runtime, explicit: exp, authProvenance: prov }
-  const elig = isClaudeResetGrantEligible(usage, { ...elO, readingAccount: auth?.readingAccount })
-  const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
-    const f = { c: false, s: false }
-    const gh = { ...h, onCacheable: () => void (f.c = true), onSkipped: () => void (f.s = true) }
-    const value = await fetchClaudeResetGrants(tok, s, proxy, undefined, gh)
-    return { kind: 'ok' as const, value, cacheable: f.c, skipped: f.s }
-  }
-  const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', run: runGrant }) : null
-  const g = gRes && gRes.kind !== 'aborted' ? gRes : null
-  const gDeny = g?.outcome === 'fresh-http-denial'
-  const gOk = !sig?.aborted && (!elig || (g?.kind === 'ok' && g.ok && !gDeny))
-  A.finishClaudeBaseCycleGrant(bRes.cycle, gOk)
-  if (sig?.aborted) {
+  if (usage.status === 'ok' && sig?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
-  emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
+  emitOutcome(bRes.outcome)
+  if (usage.status !== 'ok') {
+    return usage
+  }
   // Optional profile request: same proxy settings, and never sent once cancelled, while rate
   // limited, or once a 401 or 403 holds this token.
   // It runs after this read settles, so it only asks whether to stop and never marks the caller stopped.
@@ -217,17 +214,13 @@ async function readActiveClaudeRateLimits(
       proxy,
       credentials.planType,
       sig,
-      () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, 'base', true)),
+      () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, true)),
       credentials.refreshTokenHash
     ) ?? credentials.planType
   return {
     ...usage,
     ...(planType ? { planType } : {}),
-    ...(grants && {
-      claudeResetGrants: grants,
-      rateLimitResetCredits: summarizeClaudeResetCredits(grants)
-    }),
-    usageMetadata: { ...usage.usageMetadata, ...metadata, ...(retryAtMs ? { retryAtMs } : {}) }
+    usageMetadata: { ...usage.usageMetadata, ...metadata }
   }
 }
 
@@ -235,7 +228,8 @@ function usageErrorResult(
   error: unknown,
   credentials: ClaudeOAuthCredentialReadResult,
   metadata: UsageRateLimitMetadata,
-  explicitRetryAtMs?: number
+  explicitRetryAtMs?: number,
+  refusedAt?: number
 ): ProviderRateLimits {
   const { failureKind } = classifyClaudeOAuthUsageError(error)
   if (failureKind === 'stale-token' && !canClaudeRenewLogin(credentials, error)) {
@@ -260,7 +254,10 @@ function usageErrorResult(
       ...metadata,
       failureKind,
       attemptedSources: ['oauth'],
-      ...(retryAtMs !== undefined ? { retryAtMs } : {})
+      ...(retryAtMs !== undefined ? { retryAtMs } : {}),
+      ...(failureKind === 'no-subscription' && refusedAt !== undefined
+        ? { planRefusedAt: refusedAt }
+        : {})
     }
   )
 }

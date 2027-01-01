@@ -9,21 +9,29 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { botTarget } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
-import { botChatPeople } from '../../../../../shared/bots/chats/bot-chat-people'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { botRefKey, botTarget } from '@/lib/bot-hosts'
+import type { Bot } from '#shared/bot-types'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { botChatPeople } from '#shared/bots/chats/bot-chat-people'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   OWNER_VIEW_ACCOUNT,
   personWorkspaceKey,
   type PersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
+import { teamAccessNow } from '#shared/bots/sharing/bot-team-everyone'
+import type { BotTeamEveryoneRow } from '../team-share/use-bot-team-everyone'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,
@@ -52,15 +60,16 @@ type Teammate = {
 
 export default function BotPeoplePanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
-  const bot = useBotForWorkspace(workspaceId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(workspaceId, hostId)
   const canView = useCanViewTeammates(bot)
   if (!bot || !canView) {
     return null
   }
   return bot.shareViewer ? (
-    <TeammatesPeople key={bot.id} bot={bot} viewer={bot.shareViewer} />
+    <TeammatesPeople key={botRefKey(bot)} bot={bot} viewer={bot.shareViewer} />
   ) : (
-    <OwnersPeople key={bot.id} bot={bot} />
+    <OwnersPeople key={botRefKey(bot)} bot={bot} />
   )
 }
 
@@ -114,7 +123,7 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
       }),
     [bot, lastActive]
   )
-  const list = useBotTeamShareList(bot)
+  const list = useBotTeamShareList(bot, { readsTeam: false })
   const account = useBotHostOrcaAccount(bot.hostId)
   const ownName = account?.state === 'signed-in' ? (botAccountDisplayName(account) ?? '') : ''
   return (
@@ -234,6 +243,7 @@ function PeopleList({
       ? ownerKey
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
+  const everyone = manage?.list.everyone
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
@@ -246,10 +256,11 @@ function PeopleList({
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
   const searchable = teammates.length + waiting.length + (owner ? 2 : 1) >= SEARCH_FROM
-  const needle = searchable ? query.trim().toLowerCase() : ''
+  const needle = toComposedSearchQuery(foldSearchText(searchable ? query.trim() : ''))
   const youLabel = t('bots.chats.filter.you', 'You')
   const matches = (...names: string[]): boolean =>
-    !needle || names.some((name) => name.toLowerCase().includes(needle))
+    needle.lower.length === 0 ||
+    names.some((name) => includesComposedSearchText(foldSearchText(name), needle))
   // Their last tab change, as their host stamps it; an older host's lists show their last chat.
   const changedAt = (person: Teammate): number =>
     changes.changedAt.get(person.key) ?? person.lastActiveAt
@@ -329,7 +340,14 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={!person.email || person.name === person.email ? null : person.email}
+              description={
+                [
+                  teamAccessLabel(person.shareId, everyone, t),
+                  person.name === person.email ? '' : person.email
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || null
+              }
               selected={viewed === person.key}
               fresh={changes.fresh.has(person.key)}
               changedAt={changedAt(person)}
@@ -341,7 +359,8 @@ function PeopleList({
                   icon: <ArrowRight />,
                   onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
                 },
-                ...(manage && person.shareId
+                // The team gives it to them: nothing to take away here.
+                ...(manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
                   ? [
                       {
                         key: 'remove',
@@ -374,6 +393,23 @@ function PeopleList({
       {manage?.dialog}
     </div>
   )
+}
+
+/** With the team's switch on, who only uses the bot and who has all of it; else everybody has all. */
+function teamAccessLabel(
+  shareId: string | undefined,
+  everyone: BotTeamEveryoneRow | null | undefined,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (!shareId || !everyone?.on) {
+    return ''
+  }
+  const access = teamAccessNow(everyone, shareId)
+  return access === 'member'
+    ? t('bots.teamShare.member', 'Member')
+    : access === 'full'
+      ? t('bots.teamShare.fullAccess', 'Full access')
+      : ''
 }
 
 /** Built like the Connectors tab's empty state: marks, one line, one button. */

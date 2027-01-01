@@ -33,7 +33,7 @@ export function createAccumulator(): SearchAccumulator {
 
 export const DEFAULT_SEARCH_MAX_RESULTS = 2000
 export const SEARCH_TIMEOUT_MS = 15_000
-export const SEARCH_JSON_STRUCTURE_LIMITS = {
+const SEARCH_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 32 * 1024,
   nestingDepth: 16
 } as const
@@ -47,6 +47,8 @@ export type SearchOptionsLike = Pick<
 > & {
   /** Root-relative, `/`-separated folders to skip. */
   excludePathPrefixes?: readonly string[]
+  /** File name globs that, unlike an include glob, do not override .gitignore. */
+  includeNameGlobs?: readonly string[]
 }
 
 // Windows fails to start a process whose command line exceeds 32,767 characters.
@@ -65,14 +67,25 @@ function excludeFolderGlobs(prefixes: readonly string[], otherArgs: readonly str
   )
 }
 
-/** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
-export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
-  const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
+/** Search . or root-relative folders with cwd at the search root so anchored globs match root-relative paths. */
+export function buildRgArgs(
+  query: string,
+  targets: readonly string[],
+  opts: SearchOptionsLike
+): string[] {
+  const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex, opts.wholeWord)
+  const nameGlobs = opts.includeNameGlobs ?? []
+  // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
+  const withDescendants = targets[0] !== '.'
   const globs = [
-    ...toRgIncludeGlobs(opts.includePattern ?? ''),
-    // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
-    ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.')
+    ...toRgIncludeGlobs(opts.includePattern ?? '', withDescendants),
+    ...toRgExcludeGlobs(opts.excludePattern ?? '', withDescendants)
   ].flatMap((glob) => ['--glob', glob])
+  const filters = [
+    ...nameGlobs.flatMap((glob) => ['--type-add', `orca:${glob}`]),
+    ...(nameGlobs.length > 0 ? ['--type', 'orca'] : []),
+    ...globs
+  ]
   const args: string[] = [
     '--no-config',
     '--json',
@@ -83,10 +96,10 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--max-count',
     String(opts.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS),
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
-    ...(opts.wholeWord ? ['--word-regexp'] : []),
+    ...(opts.wholeWord && opts.useRegex ? ['--word-regexp'] : []),
     ...modeArgs,
-    ...globs,
-    ...excludeFolderGlobs(opts.excludePathPrefixes ?? [], [...globs, pattern]).flatMap((glob) => [
+    ...filters,
+    ...excludeFolderGlobs(opts.excludePathPrefixes ?? [], [...filters, pattern]).flatMap((glob) => [
       '--glob',
       glob
     ]),
@@ -95,7 +108,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '!{.git,.jj}',
     '--',
     pattern,
-    target
+    ...targets
   ]
   return args
 }
@@ -140,6 +153,10 @@ export function ingestRgJsonLine(
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
+  // rg sends no submatch for a failed lookbehind, but also for real matches on blank or unterminated lines.
+  if (data.submatches?.length === 0 && /[^\r\n]\r?\n$/.test(data.lines?.text?.slice(-3) ?? '')) {
+    return 'continue'
+  }
   const locate = createMatchLineLocator(lineContent, data.line_number ?? 0)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true

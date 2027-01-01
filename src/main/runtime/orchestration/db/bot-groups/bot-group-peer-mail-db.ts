@@ -2,7 +2,7 @@ import type Database from '../../../../sqlite/sync-database'
 import {
   botGroupOfRoomMailAddress,
   botGroupRoomMailAddress
-} from '../../../../../shared/bots/groups/bot-group-room-mail'
+} from '#shared/bots/groups/bot-group-room-mail'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
@@ -39,7 +39,8 @@ export class BotGroupMailStore {
   listBotGroupRemoteAnswerMessages(
     address: string,
     environmentId: string,
-    requestId: string
+    requestId: string,
+    unreadOnly = false
   ): MessageRow[] {
     // Explicit column list enables SyncDatabase statement caching across repeated ask lookups.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ALIASED_MESSAGE_COLUMNS projects every MessageRow column.
@@ -49,7 +50,7 @@ export class BotGroupMailStore {
        JOIN peer_mail_messages p ON p.message_id = m.id
        JOIN peer_mail_conversations c ON c.conversation_id = p.conversation_id
        WHERE c.role = 'home' AND c.local_party = ? AND c.environment_id = ?
-         AND m.to_handle = ? AND m.thread_id = ?
+         AND m.to_handle = ? AND m.thread_id = ?${unreadOnly ? ' AND m.read = 0' : ''}
        ORDER BY m.sequence`
       )
       .all(address, environmentId, address, requestId) as MessageRow[]

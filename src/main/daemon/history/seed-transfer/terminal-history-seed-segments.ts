@@ -3,11 +3,11 @@ import { normalizePtySize } from '../../protocol/daemon-pty-size'
 import {
   PROCESS_BOUNDARY_GROUND,
   RESET_GRAPHIC_RENDITION
-} from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { buildDefaultTabStopSequence } from '../../../../shared/terminal/replay/terminal-tab-stop-restore'
-import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildDefaultTabStopSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
+import { buildFreshShellViewportSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 
-export type HistorySeedSource = {
+type HistorySeedSource = {
   modes: { alternateScreen: boolean }
   scrollbackAnsi?: string
   snapshotAnsi: string
@@ -77,6 +77,15 @@ export function resolveHistorySeedSegments(
     },
     buildFreshShellViewportSequence(opts.rows, process.platform === 'win32')
   )
+}
+
+/** A slept pane's saved screen already ends at a process boundary. */
+export function sleptScreenSeedSegments(
+  scrollback: string,
+  rows: number,
+  shellPosition = freshShellViewport({ rows })
+): readonly string[] {
+  return [`${RESET_GRAPHIC_RENDITION}${scrollback}`, shellPosition]
 }
 
 export function isMemoryHistorySeeded(

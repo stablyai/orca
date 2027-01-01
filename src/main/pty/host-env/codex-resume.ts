@@ -1,12 +1,12 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { dropAgentResumeArgvFromCommand } from '../../../shared/agent-launch/startup/agent-resume-argv-drop'
-import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../shared/agent-launch/startup/powershell-call-operator'
-import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { dropAgentResumeArgvFromCommand } from '#shared/agent-launch/startup/agent-resume-argv-drop'
+import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '#shared/agent-launch/startup/powershell-call-operator'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import { dropUnverifiedCodexResumeArgv } from '../../codex/history/resume/codex-unverified-resume-launch'
 import type { CodexSessionResumePreparation } from '../../codex/history/resume/codex-session-resume-home'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, codexHomePathsEqual } from './codex-home'
@@ -16,6 +16,7 @@ export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_r
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
 
 export type CodexResumeLaunch = {
+  restoredFromAccountId?: string
   codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
   command: string | undefined
   notifyResumeUnavailable: boolean
@@ -34,6 +35,7 @@ export type PrepareCodexResumeHomeArgs = {
   providerSession?: AgentProviderSessionMetadata
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
+  savedCodexAccountId?: string
   useSelectedAccount?: boolean
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
@@ -58,6 +60,15 @@ export function shouldSkipCodexResumePrep(args: {
   ) {
     return true
   }
+  return reattachesLivePty(args)
+}
+
+export function reattachesLivePty(
+  args: Pick<
+    Parameters<typeof shouldSkipCodexResumePrep>[0],
+    'reattachCandidate' | 'sessionId' | 'provider'
+  >
+): boolean | Promise<boolean> {
   if (!args.reattachCandidate || !args.sessionId) {
     return false
   }
@@ -103,6 +114,7 @@ export function prepareCodexResumeHome(
       target: args.target,
       launchEnv: args.launchEnv,
       accountRestart: args.accountRestart,
+      savedCodexAccountId: args.savedCodexAccountId,
       ...(args.useSelectedAccount !== undefined
         ? { useSelectedAccount: args.useSelectedAccount }
         : {})
@@ -133,7 +145,10 @@ export function resolveCodexResumeLaunch(
         command,
         notifyResumeUnavailable: false,
         droppedResumeArgv: false,
-        providerSession
+        providerSession:
+          providerSession.transcriptPath && prepared?.transcriptPath
+            ? { ...providerSession, transcriptPath: prepared.transcriptPath }
+            : providerSession
       }
     }
     const dropped = dropUnverifiedCodexResumeArgv({

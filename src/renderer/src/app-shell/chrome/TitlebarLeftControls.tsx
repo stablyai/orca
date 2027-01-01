@@ -25,8 +25,8 @@ import type { AppChromeLayout } from './use-app-chrome-layout'
 import {
   registerTitlebarSidebarToggle,
   unregisterTitlebarSidebarToggle
-} from './titlebar-sidebar-toggle-ref'
-import { useLatchedOpen } from '../root-surfaces/use-latched-open'
+} from '@/components/app-rail/titlebar-sidebar-toggle-ref'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import {
   isSecondaryAppWindow,
   isTabWindow,
@@ -150,6 +150,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const showAppName = showTitlebarAppName && savedSidebarOpen
   // Same rule for the Windows/Linux logo so the menu and toggle hold their x across every page.
   const showLogo = savedSidebarOpen
+  // Only this chrome puts the menu next to the toggle, so only here do they share one box.
+  const leftButtonClass = `sidebar-toggle${hasCustomTitleBar ? ' titlebar-left-button' : ''}`
 
   return (
     // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
@@ -159,7 +161,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         leftTitlebarChromeLayout.isFloating ? ' w-max' : ' w-full'
       }`}
     >
-      <div className="flex h-full items-center">
+      <div className={`flex h-full items-center${hasCustomTitleBar ? ' gap-1' : ''}`}>
         {hasMacTrafficLights && !isFullScreen ? (
           <div className="titlebar-traffic-light-pad" />
         ) : hasCustomTitleBar ? (
@@ -170,14 +172,14 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  // Keep a 10px leading inset so the menu never hugs the window edge or left-side native buttons.
-                  className="titlebar-icon-button ml-2.5"
+                  // Keep a 10px leading inset (with the row gap) so the menu never hugs the window edge or left-side native buttons.
+                  className="titlebar-icon-button titlebar-left-button ml-1.5"
                   ref={menuButtonRef}
                   aria-label={t('auto.App.8b0b8eb54f', 'Application menu')}
                   onClick={() => window.api.ui.popupMenu()}
                   {...keepPaneFocusPressProps}
                 >
-                  <MoreHorizontal size={14} />
+                  <MoreHorizontal size={16} />
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom" sideOffset={6}>
@@ -194,7 +196,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           <Tooltip>
             <TooltipTrigger asChild>
               <button
-                className="sidebar-toggle"
+                className={leftButtonClass}
                 disabled={movingBack}
                 onClick={moveBack}
                 {...keepPaneFocusPressProps}
@@ -214,7 +216,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             <TooltipTrigger asChild>
               <button
                 ref={sidebarToggleRef}
-                className="sidebar-toggle"
+                className={leftButtonClass}
                 onClick={() => {
                   if (!showWorkspaceListThen(useAppStore)) {
                     toggleSidebar()
@@ -261,7 +263,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
         // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.
         <div
-          className={`ml-auto ${leftTitlebarChromeLayout.isFloating ? 'mr-0.5' : 'mr-3'} flex items-center pl-2`}
+          className={`ml-auto ${leftTitlebarChromeLayout.isFloating ? 'mr-0.5' : 'mr-3'} flex items-center ${hasCustomTitleBar ? 'pl-3' : 'pl-2'}`}
         >
           <Tooltip>
             <TooltipTrigger asChild>

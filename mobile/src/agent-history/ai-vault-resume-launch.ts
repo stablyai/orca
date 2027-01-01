@@ -1,30 +1,30 @@
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../src/shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   buildAiVaultLocalResumeStartup,
   type AiVaultResumeCommandSession,
   type AiVaultResumeLaunchSettings
-} from '../../../src/shared/ai-vault/resume/ai-vault-resume-startup'
+} from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import {
   buildAiVaultRemoteResumeStartup,
   resolveAiVaultResumeHostShell
-} from '../../../src/shared/ai-vault/resume/ai-vault-resume-host-startup'
-import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
-import { parseWslUncPath } from '../../../src/shared/file-access/wsl-paths'
-import { resolveWindowsShellStartupFamily } from '../../../src/shared/shell/launch/windows-terminal-shell'
+} from '#shared/ai-vault/resume/ai-vault-resume-host-startup'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
 import { RESUME_RPC_TIMEOUT_MS } from './ai-vault-resume-preparation'
-import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import {
   reviewTerminalCreateRun,
-  reviewTerminalSendRun
+  sendReviewTerminalText
 } from '../source-control/review/terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../source-control/review/terminal-delivery/review-terminal-reply-schema'
-import type { AiVaultResumeTargetStatus } from '../../../src/shared/ai-vault/resume/ai-vault-resume-target'
-import { QODER_OWNED_TERMINAL_CREATE_CAPABILITY } from '../../../src/shared/agent-launch/startup/qoder-terminal-create-capability'
+import type { AiVaultResumeTargetStatus } from '#shared/ai-vault/resume/ai-vault-resume-target'
+import { QODER_OWNED_TERMINAL_CREATE_CAPABILITY } from '#shared/agent-launch/startup/qoder-terminal-create-capability'
 import { agentHistoryHostStatusSchema } from './agent-history-reply-schema'
 import { readMobileRuntimeHostPlatform } from '../transport/connection/mobile-runtime-host-platform'
 import { translate } from '../i18n/mobile-i18n'
@@ -37,7 +37,7 @@ export function readMobileAiVaultResumeHost(statusResult: unknown) {
   }
 }
 
-export type MobileAiVaultResumeLaunch = {
+type MobileAiVaultResumeLaunch = {
   command: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -52,7 +52,9 @@ export function buildMobileAiVaultResumeLaunch(args: {
   hostTerminalWindowsShell?: string | null
   settings?: AiVaultResumeLaunchSettings | null
 }): MobileAiVaultResumeLaunch {
-  const commandOverride = args.settings?.agentCmdOverrides?.[args.session.agent]
+  const commandOverride = isTuiAgent(args.session.agent)
+    ? args.settings?.agentCmdOverrides?.[args.session.agent]
+    : undefined
   const startup =
     buildAiVaultRemoteResumeStartup(args.session, commandOverride) ??
     buildAiVaultLocalResumeStartup({
@@ -78,7 +80,7 @@ export function buildMobileAiVaultResumeLaunch(args: {
 }
 
 export async function resumeAiVaultSessionInTerminal(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   launch: MobileAiVaultResumeLaunch & {
     clientMutationId?: string
@@ -124,19 +126,11 @@ export async function resumeAiVaultSessionInTerminal(
     return terminalTab
   }
   assertCurrentOwner?.()
-  const sent = await reviewTerminalSendRun.request(
+  const accepted = await sendReviewTerminalText(
     client,
-    {
-      terminal: terminalTab.terminal,
-      text: launch.command,
-      enter: true
-    },
+    { terminal: terminalTab.terminal, text: launch.command },
+    translate('session.aiVaultResumeLaunch.sendFailed', 'Failed to send resume command'),
     { timeoutMs: RESUME_RPC_TIMEOUT_MS }
-  )
-  let accepted
-  accepted = interpretOrThrowRefusalMessage(
-    () => reviewTerminalSendRun.interpret(sent),
-    translate('session.aiVaultResumeLaunch.sendFailed', 'Failed to send resume command')
   )
   if (!accepted) {
     throw new Error(

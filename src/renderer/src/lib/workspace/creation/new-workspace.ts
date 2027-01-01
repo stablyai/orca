@@ -11,7 +11,6 @@ import {
   resolveAgentStartupTabId
 } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
 import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../../../../../shared/worktree/types'
-import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export const CLIENT_PLATFORM: NodeJS.Platform = navigator.userAgent.includes('Windows')
@@ -50,40 +49,30 @@ export function renderIssueCommandTemplate(
   return rendered
 }
 
-export function getAttachmentLabel(pathValue: string): string {
-  const segments = pathValue.split(/[/\\]/)
-  return segments.at(-1) || pathValue
-}
-
 export function getWorkspaceSeedName(args: {
   explicitName: string
-  prompt: string
   linkedIssueNumber: number | null
   linkedPR: number | null
+  linkedGitLabMR?: number | null
   /** Use repo-unique marine names when other sources yield none; literal workspace seeds collide. */
   fallbackName?: string
 }): string {
-  const { explicitName, prompt, linkedIssueNumber, linkedPR, fallbackName } = args
+  const { explicitName, linkedIssueNumber, linkedPR, linkedGitLabMR, fallbackName } = args
   if (explicitName.trim()) {
     return explicitName.trim()
   }
   if (linkedPR !== null) {
     return `pr-${linkedPR}`
   }
+  if (linkedGitLabMR != null) {
+    return `mr-${linkedGitLabMR}`
+  }
   if (linkedIssueNumber !== null) {
     return `issue-${linkedIssueNumber}`
-  }
-  // Bound free-form prompts to usable branch seeds; emoji/CJK/punctuation may sanitize away entirely, requiring stable fallback.
-  if (prompt.trim()) {
-    const slug = slugifyForWorkspaceName(prompt)
-    if (slug) {
-      return slug
-    }
   }
   if (fallbackName && fallbackName.trim()) {
     return fallbackName.trim()
   }
-  // Optional empty prompts still need a stable workspace/branch seed.
   return 'workspace'
 }
 
@@ -91,11 +80,11 @@ export async function ensureAgentStartupInTerminal(args: {
   worktreeId: string
   primaryTabId?: string | null
   startup: AgentStartupPlan
-}): Promise<void> {
+}): Promise<boolean> {
   const { worktreeId, primaryTabId, startup } = args
   const draftPrompt = startup.draftPrompt ?? null
   if (startup.followupPrompt === null && draftPrompt === null) {
-    return
+    return true
   }
   const launchToken = ensureStartupLaunchToken(startup)
 
@@ -119,27 +108,31 @@ export async function ensureAgentStartupInTerminal(args: {
   if (!tabId || !ptyId) {
     if (tabId) {
       // Background tabs may stay unmounted beyond readiness budgets; bind delivery to the seed until reveal spawns its PTY.
+      const pending = Promise.withResolvers<boolean>()
       queuePendingAgentStartupDelivery({
+        resolve: pending.resolve,
         worktreeId,
         tabId,
         launchToken,
         startup,
         deliver: deliverAgentStartupToTerminal
       })
+      return pending.promise
     }
-    return
+    return false
   }
 
   if (beginAgentStartupDeliveryAttempt({ worktreeId, tabId, launchToken })) {
-    await deliverAgentStartupToTerminal(tabId, ptyId, startup)
+    return deliverAgentStartupToTerminal(tabId, ptyId, startup)
   }
+  return false
 }
 
 async function deliverAgentStartupToTerminal(
   _tabId: string,
   ptyId: string,
   startup: AgentStartupPlan
-): Promise<void> {
+): Promise<boolean> {
   const draftPrompt = startup.draftPrompt ?? null
   // Legacy stdin-after-start agents need live typed/submitted prompts; wait for agent ownership before writing.
   if (startup.followupPrompt) {
@@ -151,12 +144,13 @@ async function deliverAgentStartupToTerminal(
     // Report dropped follow-ups so users know to open the workspace and paste manually.
     if (!delivered) {
       showAutomationPromptNotSentToast(startup.agent)
+      return false
     }
   }
 
   // Share atomic unsubmitted bracketed paste with direct work-item launches.
   if (draftPrompt) {
-    await pasteDraftToAgentPtyWhenReady({
+    return pasteDraftToAgentPtyWhenReady({
       ptyId,
       content: draftPrompt,
       agent: startup.agent,
@@ -166,6 +160,7 @@ async function deliverAgentStartupToTerminal(
       onTimeout: () => showAutomationPromptNotSentToast(startup.agent)
     })
   }
+  return true
 }
 
 function ensureStartupLaunchToken(startup: AgentStartupPlan): string {

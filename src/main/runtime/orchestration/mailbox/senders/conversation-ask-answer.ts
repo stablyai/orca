@@ -3,32 +3,11 @@
 // item mail carrying the owner's answer to a question the chat asked during such a turn.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
+import { botRequestRecord } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
+import { requestNamed } from '../../federation/client-asks/client-ask-replies'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
-
-/** The request a reply answers: its answer payload names it, else its thread is it. */
-function answeredRequestId(
-  message: Pick<MessageRow, 'payload'> & { thread_id?: string | null }
-): string | null {
-  if (message.payload) {
-    try {
-      const payload: unknown = JSON.parse(message.payload)
-      if (
-        typeof payload === 'object' &&
-        payload !== null &&
-        'botAnswer' in payload &&
-        'requestId' in payload &&
-        typeof payload.requestId === 'string'
-      ) {
-        return payload.requestId
-      }
-    } catch {
-      // Not an answer's payload; its thread may still name the request.
-    }
-  }
-  return message.thread_id ?? null
-}
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 
 const sameSession = (a: string, b: string): boolean =>
   a === b ||
@@ -57,10 +36,10 @@ function answersItemAsk(payloadText: string | null, readerSessionId: string): bo
 }
 
 /** Whether this mail answers a request, or an item question, the reading chat sent from a turn its
- *  conversation owned. */
+ *  conversation owned. The request it names decides, never its thread, which other mail can share. */
 export function answersConversationAsk(
   db: OrchestrationDb | null,
-  message: Pick<MessageRow, 'id' | 'from_handle' | 'payload'> & { thread_id?: string | null },
+  message: Pick<MessageRow, 'id' | 'from_handle' | 'payload' | 'reply_to'>,
   readerSessionId: string | undefined
 ): boolean {
   if (!readerSessionId) {
@@ -69,24 +48,23 @@ export function answersConversationAsk(
   if (message.from_handle === BOT_ITEM_MAIL_SENDER) {
     return answersItemAsk(message.payload, readerSessionId)
   }
-  const requestId = answeredRequestId(message)
-  if (!db || !requestId || requestId === message.id) {
-    return false
-  }
-  const row = db.botRequests.getBotRequest(requestId)
-  if (!row) {
-    return false
-  }
-  try {
-    const record: unknown = JSON.parse(row.record)
-    return (
-      typeof record === 'object' &&
-      record !== null &&
-      'askedInConversation' in record &&
-      typeof record.askedInConversation === 'string' &&
-      sameSession(record.askedInConversation, readerSessionId)
-    )
-  } catch {
-    return false
-  }
+  const requestId = requestNamed(message.reply_to, message.payload)
+  const record = db && requestId ? botRequestRecord(db, requestId) : null
+  return (
+    db !== null &&
+    record?.askedInConversation !== undefined &&
+    sameSession(record.askedInConversation, readerSessionId) &&
+    cameFromAsked(db, message.id, record.peerConversation)
+  )
+}
+
+/** Mail from another computer answers only what this Orca sent on that same conversation. Mail that
+ *  crossed from none is this Orca's own: a local answer, or its notice that a pairing ended. */
+function cameFromAsked(
+  db: OrchestrationDb,
+  messageId: string,
+  peerConversation: string | undefined
+): boolean {
+  const route = db.peerMail.getPeerMailMessage(messageId)
+  return route === undefined || route.conversation_id === peerConversation
 }

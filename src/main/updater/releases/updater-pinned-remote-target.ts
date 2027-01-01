@@ -1,26 +1,32 @@
-import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
+import { normalizeTagToVersion, type ReleaseChannel } from '#shared/updater/release-channel'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate } from '#shared/updater/update-status-types'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
+import {
+  fetchNewerReleaseTagsWithReadiness,
+  isPerfPrereleaseTag,
+  REMOTE_SERVER_FEED_WAIT_MS
+} from './updater-prerelease-feed'
 import { fetchOlderReleaseTags, isReleaseOldEnough, toDelayedUpdate } from './updater-release-delay'
 import {
   managesUpdates,
   releaseSelectionPolicy,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type {
+  RemoteServerUpdateDistribution,
+  RemoteServerUpdateInstallMode
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerRequiredAsset,
   type PlatformManifestStatus
 } from './updater-release-readiness'
 
-export type HostPinnedTargetResult =
+type HostPinnedTargetResult =
   | { kind: 'ready'; tag: string; includePrerelease: boolean; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
   | { kind: 'invalid-tag'; tag: string }
@@ -36,6 +42,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
   expectedVersion: string
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
+  distribution?: RemoteServerUpdateDistribution
   team: TeamUpdatePolicy | undefined
   memberChannel: ReleaseChannel | null
   getUpdateDelayDays: (() => number) | null
@@ -76,6 +83,7 @@ export async function isTagOldEnoughForDelay(options: {
   minimumVersion?: string
   hostPlatform?: NodeJS.Platform
   installMode?: RemoteServerUpdateInstallMode
+  distribution?: RemoteServerUpdateDistribution
   fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
   now?: () => number
   signal?: AbortSignal
@@ -83,9 +91,7 @@ export async function isTagOldEnoughForDelay(options: {
   const { tag, minimumVersion } = options
   const now = (options.now ?? Date.now)()
   const minReleaseAgeMs = updateDelayDaysToMs(options.delayDays)
-  const requiredAsset = isLinuxHeadlessServerTarget(options)
-    ? ORCA_SERVER_SHA256SUMS_ASSET
-    : undefined
+  const requiredAsset = getRemoteServerRequiredAsset(options)
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
     includePrerelease: options.includePrerelease,
@@ -96,6 +102,7 @@ export async function isTagOldEnoughForDelay(options: {
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
     ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
+    feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
     signal: options.signal
   })
   if (!result.releaseDelay) {

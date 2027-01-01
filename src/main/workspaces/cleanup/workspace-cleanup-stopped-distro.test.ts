@@ -4,16 +4,16 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WorktreeRecords from '../../git/worktrees/catalog/worktree-list-from-records'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
-import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
-import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { scanWorkspaceCleanup } from './scan/workspace-cleanup-scan'
+import { evaluateWorkspaceCleanup } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   getDefaultWorkspaceCleanupRules,
   type ResolvedWorkspaceCleanupPolicy
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import type * as WslGate from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   disposeCleanupScenarios,

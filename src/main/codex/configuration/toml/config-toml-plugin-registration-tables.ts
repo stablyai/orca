@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -10,11 +11,11 @@ import { isTomlContentLine } from './config-toml-syntax'
 
 // Decode registration names so equivalent quoted headers reconcile as one entry.
 
-export const CODEX_REGISTRATION_ROOTS = ['marketplaces', 'plugins'] as const
+const CODEX_REGISTRATION_ROOTS = ['marketplaces', 'plugins'] as const
 
 export type CodexRegistrationRoot = (typeof CODEX_REGISTRATION_ROOTS)[number]
 
-export type CodexRegistrationField = {
+type CodexRegistrationField = {
   raw: string
   /** Multiline values cannot be rewritten by line edits. */
   multiline: boolean
@@ -33,12 +34,12 @@ export type CodexRegistrationEntry = {
   fields: ReadonlyMap<string, CodexRegistrationField>
 }
 
-export function getCodexRegistrationKey(root: CodexRegistrationRoot, name: string): string {
+function getCodexRegistrationKey(root: CodexRegistrationRoot, name: string): string {
   return `${root}:${name}`
 }
 
 export function readCodexRegistrationEntries(config: string): Map<string, CodexRegistrationEntry> {
-  const lines = config.split('\n')
+  const lines = splitByteOrderMark(config).text.split('\n')
   const headers = scanTomlTableHeaders(lines)
   const entries = new Map<string, CodexRegistrationEntry>()
   for (let index = 0; index < headers.length; index += 1) {
@@ -92,7 +93,7 @@ export function readCodexRegistrationRootsDefinedOutsideTables(config: string): 
   const roots = new Set<string>()
   let table: string[] = []
   let state = createTomlLineScanState()
-  for (const line of config.split('\n')) {
+  for (const line of splitByteOrderMark(config).text.split('\n')) {
     const structural = isTomlStructuralLine(state)
     state = updateTomlLineScanState(state, line)
     if (!structural) {

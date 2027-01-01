@@ -11,18 +11,18 @@ import {
   pairedFolderChildrenOnce,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
-import { createWorkspaceCleanupListing } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
-import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { createWorkspaceCleanupListing } from './scan/workspace-cleanup-worktree-listing'
+import { backfillWorkspaceCleanupPRCache } from './scan/workspace-cleanup-pr-backfill'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   hasEnabledGeneralWorkspaceCleanupRule,
   type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { shortWorkspaceCleanupBranchName } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupEvaluationInput } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupWorkspaceRef } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import { shortWorkspaceCleanupBranchName } from '#shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import { scanCleanupTargets, unscannedCleanupInput } from './workspace-cleanup-target-scan'
 import type { WorkspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 import {
@@ -34,8 +34,8 @@ import {
 import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
-} from './workspace-cleanup-bot-automation-index'
-import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+} from './scan/workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
   findBotCleanupPRBackfillIds,
@@ -126,7 +126,12 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     const readPairedFolderChildren =
       args.readPairedFolderChildren ?? pairedFolderChildrenOnce(runtime)
     const loadSummaries = async () => {
-      const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId)
+      const ps = await runtime.parts.overview.getWorktreePs(
+        WORKTREE_PS_LIMIT,
+        true,
+        false,
+        scopedWorktreeId
+      )
       if (ps.truncated) {
         throw new Error('Could not list every workspace on this host.')
       }

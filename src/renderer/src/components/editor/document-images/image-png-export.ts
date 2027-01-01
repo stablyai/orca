@@ -4,10 +4,10 @@ import {
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR,
   assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit
-} from '../../../../../shared/clipboard/clipboard-image'
-import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
-import { MEDIA_PREVIEW_SCHEME } from '../../../../../shared/file-preview/media-preview-scheme'
-import { svgMarkupDataUri } from '../../../../../shared/file-preview/svg-document'
+} from '#shared/clipboard/clipboard-image'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
+import { MEDIA_PREVIEW_SCHEME } from '#shared/file-preview/media-preview-scheme'
+import { svgMarkupDataUri } from '#shared/file-preview/svg-document'
 import { blobToBase64, convertImageBlobToPng } from '../../../lib/clipboard/images/image-blob-png'
 
 const PREFERRED_PIXEL_RATIO = 2
@@ -16,10 +16,10 @@ const MAX_CANVAS_SIDE = 16384
 // Main's per-call bound for preview range reads.
 const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
 
-export type ImagePngLayout = { width: number; height: number; pixelRatio: number }
+type ImagePngLayout = { width: number; height: number; pixelRatio: number }
 
 /** Vectors render at 2x for crisp text, scaled down to fit the clipboard pixel budget and Chromium's canvas limit. */
-export function imagePngLayout(
+function imagePngLayout(
   size: PanZoomSize,
   maxPixels = CLIPBOARD_IMAGE_MAX_PIXELS
 ): ImagePngLayout | null {

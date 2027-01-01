@@ -1,5 +1,5 @@
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import { listedModelDescribing } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 
 /** null effort means config sets none; absent means a session pick obscured config. */
 export type AgentModelCatalogConfiguredChoice = {
@@ -14,6 +14,10 @@ export type AgentModelCatalogConfiguredDefault = {
   sameModelIds?: string[]
   effort?: string
   at: number
+  /** A settings-backed choice can coexist with later chat inventory. */
+  fromDiscovery?: true
+  /** For chat-learned defaults, the discovery stamp may predate this choice. */
+  inputStamp?: string
 }
 
 /** The listed row a configured model runs: an exact row first, else the row a configured alias

@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 import type { PluginDeclarativeEmit } from './PluginDeclarativeControls'
 import { nextTableRow, nextTableSelection } from './plugin-declarative-table-selection'
@@ -11,7 +11,7 @@ import { PluginDeclarativeRelativeTimeText } from './PluginDeclarativeRelativeTi
 import {
   PLUGIN_TABLE_MIN_WIDTHS,
   pluginTableVisibleColumns
-} from '../../../../../shared/plugins/declarative/plugin-declarative-table-columns'
+} from '#shared/plugins/declarative/plugin-declarative-table-columns'
 
 type TableProps = PluginDeclarativeProps<'Table'>
 type Column = TableProps['columns'][number]

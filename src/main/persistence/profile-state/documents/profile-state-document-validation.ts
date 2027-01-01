@@ -1,5 +1,5 @@
 import * as crypto from 'node:crypto'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateDocument = {
   domain: string
@@ -40,10 +40,7 @@ export class ProfileStateRevisionConflictError extends Error {
 }
 
 export function hashProfileStatePayload(payload: string): string {
-  // Node 18 SSH companions can import this module without the one-shot API.
-  return typeof crypto.hash === 'function'
-    ? crypto.hash('sha256', payload, 'hex')
-    : crypto.createHash('sha256').update(payload, 'utf8').digest('hex')
+  return crypto.hash('sha256', payload, 'hex')
 }
 
 export function parseProfileStateRoot(rawJson: string): Record<string, unknown> {

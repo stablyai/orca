@@ -4,8 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useEditorPanelContentState } from './useEditorPanelContentState'
 
 type Read = PromiseWithResolvers<{ content: string; isBinary: boolean }>
@@ -281,7 +283,39 @@ it.each([
   await act(async () => click())
   await act(() => vi.advanceTimersByTimeAsync(0))
   expect(reads).toHaveLength(before + 1)
-  expect(reads[before]!.wakeWslDistro).toBeFalsy()
+  expect(reads[before]!.wakeWslDistro).toBe(true)
   await answer(before, 'on disk')
   expect(content()?.content).toBe('on disk')
+})
+
+// Data loss: the disk text replaced typing a rich view had not handed over yet.
+it('keeps Markdown typing one of two views still holds when a read lands', async () => {
+  fileId += '-note'
+  useAppStore.setState(({ openFiles }) => ({
+    openFiles: [
+      {
+        ...openFiles[0]!,
+        id: fileId,
+        language: 'markdown',
+        isDirty: false,
+        lastKnownDiskSignature: getDiskBaselineSignature('saved')
+      }
+    ],
+    editorDrafts: {}
+  }))
+  await restoreFile()
+  useAppStore.getState().markFileDirty(fileId, true)
+  const views = [
+    registerPendingEditorFlush(fileId, () =>
+      useAppStore.getState().setEditorDraft(fileId, 'saved, typed')
+    ),
+    registerPendingEditorFlush(fileId, () => {})
+  ]
+  await answer(0, 'written by an agent')
+  views.forEach((unregister) => unregister())
+  expect(useAppStore.getState().editorDrafts[fileId]).toBe('saved, typed')
+  expect(useAppStore.getState().openFiles[0]).toMatchObject({
+    isDirty: true,
+    externalMutation: 'changed'
+  })
 })

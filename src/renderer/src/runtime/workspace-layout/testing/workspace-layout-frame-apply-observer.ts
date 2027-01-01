@@ -3,7 +3,7 @@
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { FrameApplyLiveTitles } from './frame-apply-live-titles'
 import type { LocalRetirements } from '../frames/frame-local-pane-observations'
 import { verifyRendererFrameApply } from './renderer-layout-cache-oracle-harness'

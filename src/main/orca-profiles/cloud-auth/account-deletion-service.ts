@@ -1,9 +1,9 @@
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import type {
   AccountDeletionPreviewResult,
   DesktopAccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-profiles/account-deletion'
+import { errorMessage } from '#shared/errors/error-message'
 import { ensureActiveOrcaProfile, type ActiveOrcaProfileState } from '../profile-index-store'
 import {
   runWithFreshOrcaCloudSession,
@@ -80,7 +80,7 @@ async function runAccountDeletionSessionCall<T>(
 
 export async function previewCurrentOrcaAccountDeletion(
   userDataPath: string,
-  fetchImpl: typeof fetch = mainSessionFetch
+  fetchImpl: typeof fetch = cloudSessionFetch
 ): Promise<AccountDeletionPreviewResult> {
   try {
     const result = await runAccountDeletionSessionCall(userDataPath, (config, session) =>
@@ -132,7 +132,7 @@ export async function startCurrentOrcaAccountDeletion(
   userDataPath: string,
   email: string,
   expectedUserId: string,
-  fetchImpl: typeof fetch = mainSessionFetch
+  fetchImpl: typeof fetch = cloudSessionFetch
 ): Promise<DesktopAccountDeletionStartResult> {
   const trimmedEmail = email.trim()
   if (!trimmedEmail) {

@@ -11,11 +11,11 @@ import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
 import { useAppStore } from '@/store/index'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { getDefaultWorkspaceSession } from '../../../../../../shared/orca-profiles/constants'
-import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
 import {
   claimHostCatalogFence,
@@ -219,9 +219,9 @@ it("keeps the text of an SSH host's project while startup has not read the list 
       })
     )
   })
-  applySshManagedServerTransition('box', undefined, { kind: 'managed', environmentId: 'server' })
-  await dropped
-  await settle()
+  const managedServer = { kind: 'managed' as const, environmentId: 'server' }
+  applySshManagedServerTransition('box', undefined, { managedServer })
+  await dropped.then(settle)
   expect(created).toEqual([])
 })
 

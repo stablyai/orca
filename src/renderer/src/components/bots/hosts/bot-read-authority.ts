@@ -1,8 +1,10 @@
 // Which host incarnation answered a bot read: a delete it authorizes may only reach that same incarnation.
 import { botTarget, callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type BotReadAuthority =
   | { kind: 'local' }
@@ -11,7 +13,7 @@ export type BotReadAuthority =
   | { kind: 'environment-unavailable'; environmentId: string }
 
 /** Captured synchronously before a read is sent, so a re-pair during it cannot retarget it. */
-export function captureBotReadAuthority(target: RuntimeClientTarget): BotReadAuthority {
+function captureBotReadAuthority(target: RuntimeClientTarget): BotReadAuthority {
   // This app's own runtime: the target lib/bot-hosts resolved is the whole authority.
   if (target.kind === 'local') {
     return target
@@ -43,19 +45,18 @@ export function sameBotReadAuthority(a: BotReadAuthority, b: BotReadAuthority): 
 }
 
 /** One bot RPC fenced to the incarnation captured before it was sent, with that incarnation. */
-export async function callBotRpcWithAuthority<TResult>(
+export async function callBotRpcWithAuthority<Method extends TypedReplyMethod>(
   bot: BotOnHost,
-  method: RpcMethodName,
-  params: unknown
-): Promise<{ result: TResult; authority: BotReadAuthority }> {
+  method: Method,
+  params: RpcSendParams<Method>,
+  background = false
+): Promise<{ result: RpcResultByMethod[Method]; authority: BotReadAuthority }> {
   const authority = captureBotReadAuthority(botTarget(bot))
-  const result = await callBotRpc<TResult>(
-    bot,
-    method,
-    params,
-    authority.kind === 'environment'
+  const result = await callBotRpc(bot, method, params, {
+    ...(authority.kind === 'environment'
       ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
-      : undefined
-  )
+      : {}),
+    ...(background ? { background: true } : {})
+  })
   return { result, authority }
 }

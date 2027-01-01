@@ -3,7 +3,7 @@ import {
   type HostWorktreeTarget,
   composeWorktreeHostIdentity,
   hostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   hasWorktreeIdentityMigrationCollision,
   worktreeIdentityMigrationTouchesOtherHostSessions

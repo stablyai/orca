@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   isSettledBackgroundTaskState,
   normalizeBackgroundTaskKind
-} from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpBackgroundTaskUpdate, AcpDialectNotification } from './acp-dialect'
 
@@ -56,7 +56,7 @@ const resultOutputSchema = lazyZodSchema(() =>
   })
 )
 type GrokTask = z.infer<typeof taskSchema>
-export type GrokTaskResult = z.infer<typeof taskResultSchema>
+type GrokTaskResult = z.infer<typeof taskResultSchema>
 const MONITOR_COMMAND = /^\[monitor[:\]]/
 const SUBAGENT_COMMAND = /^\[subagent[:\]]/
 

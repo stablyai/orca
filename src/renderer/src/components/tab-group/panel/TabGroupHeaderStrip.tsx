@@ -8,11 +8,8 @@ import { useTabGroupWorkspaceModel } from '../workspace-model/useTabGroupWorkspa
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
 import { resolveGroupTabFromVisibleId } from '../workspace-model/tab-group-visible-id'
 import type { HoveredTabInsertion } from '../drag/tab-insertion'
-import {
-  toVisibleTabType,
-  type TabGroup
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { ClientHostedBrowserRow } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import { toVisibleTabType, type TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { resolveClientHostedBrowserRowStripGroupId } from '../../tab-bar/browser-tabs/client-hosted-browser-row-strip-placement'
 import { holdTabStripPointerGestureUntilRelease } from '../../tab-bar/strip/tab-strip-pointer-gesture'

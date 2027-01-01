@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { PRCheckAnnotation } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckAnnotation } from '#shared/github/checks/check-types'
 
 export function CheckRunAnnotationsSection({
   annotations

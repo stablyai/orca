@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isRecord } from '#shared/validation/record'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { readClaudePlanType } from './claude-oauth-credentials'
@@ -39,10 +40,6 @@ const lookupsInFlight = new Map<string, Promise<void>>()
 // later never replaces the newer answer, and a newer one that fails or skips blocks nothing.
 const answeredLookupByRefreshTokenHash = new Map<string, number>()
 let lookupsStarted = 0
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function planFromProfile(data: unknown): string | undefined {
   const org = isRecord(data) && isRecord(data.organization) ? data.organization : undefined

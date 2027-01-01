@@ -3,7 +3,8 @@ import { basename } from 'node:path'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
+import { botSentFilesText } from '#shared/bots/connectors/bot-sent-files'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
 import { prepareAnswerDelivery } from './lark-cards'
@@ -22,6 +23,7 @@ import {
   checkNotLarkWaking,
   LarkActionAbortedError,
   larkPostedRef,
+  noteLarkPost,
   resolveLarkDeliveryTarget,
   sendLarkToDestination
 } from './lark-action-writes'
@@ -122,7 +124,7 @@ export async function handleLarkAttach(
         }
         // Send the full comment file first so a summary card never goes out claiming an attachment that failed.
         sendAttempted = true
-        await sendLarkToDestination(
+        const textFile = await sendLarkToDestination(
           host,
           client,
           target,
@@ -132,6 +134,7 @@ export async function handleLarkAttach(
           context.signal
         )
         commentFileSent = true
+        await noteLarkPost(host, dest, target, textFile, text.plain, context)
         if (context.signal?.aborted) {
           throw new LarkActionAbortedError()
         }
@@ -149,6 +152,9 @@ export async function handleLarkAttach(
         context.signal
       )
       recordLarkSentReply(note.messageId, text.plain)
+      if (!commentFileSent) {
+        await noteLarkPost(host, dest, target, note, text.plain, context)
+      }
       commentPosted = true
       if (context.signal?.aborted) {
         throw new LarkActionAbortedError()
@@ -186,6 +192,9 @@ export async function handleLarkAttach(
         if (asImage && (phase === 'upload' || isLarkDefinite4xx(err))) {
           return sendAs(false)
         }
+        if (phase === 'upload') {
+          return mapLarkActionError(err, { verb: 'attach', label })
+        }
         throw err
       }
     }
@@ -193,6 +202,7 @@ export async function handleLarkAttach(
     if ('ok' in sent) {
       return commentPosted ? withCommentAlreadyPosted(sent) : sent
     }
+    await noteLarkPost(host, dest, target, sent, botSentFilesText([file]), context)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
   } catch (error) {
     const mapped =

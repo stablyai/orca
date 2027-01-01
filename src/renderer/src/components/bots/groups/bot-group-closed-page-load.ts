@@ -4,7 +4,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botItemsClosedInTimeOrder } from '../../../../../shared/bots/bot-item-groups'
 import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/items/bot-item-merge'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemsClosedPage, BotItemsShownList } from '../items/use-bot-items-shown-list'
+import type { BotItemsClosedPage, BotItemsShownList } from '../items/list/use-bot-items-shown-list'
 
 export type GroupClosedMemberRead = {
   bot: Bot
@@ -133,7 +133,7 @@ export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
   }, [shownReads, memberClosed, generation, retry, visible, activeLoadsRef, pagedOwners])
 }
 
-export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
+function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
   args: {
     memberClosed: (read: T) => ClosedRows
     current: () => GroupClosedReports<T> | null

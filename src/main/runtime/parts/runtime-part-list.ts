@@ -1,3 +1,4 @@
+import type { MainSurfacesPart } from '../terminal/surface/main-surfaces-part'
 import type { RuntimeWindowPart } from '../window-ownership/runtime-window-part'
 import type { RuntimeHostPart } from '../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../orchestration/runtime-orchestration-part'
@@ -37,6 +38,7 @@ import type { CrewActivityPart } from '../orchestration/crew/crew-activity-part'
 import type { WorkspaceRemovalPart } from '../workspaces/removal/workspace-removal-part'
 import type { RuntimeProjectsPart } from '../repositories/runtime-projects-part'
 import type { RuntimeWorkspacesPart } from '../workspaces/runtime-workspaces-part'
+import type { ThreadsPart } from '../threads/threads-part'
 import type { WorkspaceOverviewPart } from '../workspaces/process-listing/workspace-overview-part'
 import type { HostMovesPart } from '../hosts/host-moves-part'
 import type { SidebarInputsPart } from '../sidebar-inputs/sidebar-inputs-part'
@@ -51,6 +53,8 @@ import type { WindowGraphPart } from '../session-graph/window-graph-part'
 /** Every part of the runtime, in the order they are built. */
 export type RuntimeParts = {
   // ground
+  /** The terminal panes main publishes from the saved layouts, with or without a window. */
+  readonly mainSurfaces: MainSurfacesPart
   /** Which window is in charge, what it shows, and how to notify it. */
   readonly window: RuntimeWindowPart
   /** The store, the inputs, and what identifies this runtime. */
@@ -139,6 +143,8 @@ export type RuntimeParts = {
   readonly projects: RuntimeProjectsPart
   /** Workspace metadata, sleep, base branches and removal requests. */
   readonly workspaces: RuntimeWorkspacesPart
+  /** Which threads are done, snoozed or closed. */
+  readonly threads: ThreadsPart
   /** The list of every workspace with what runs in it. No other part calls it. */
   readonly overview: WorkspaceOverviewPart
   /** Moves workspaces and their terminals to another host. */

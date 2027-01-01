@@ -1,7 +1,12 @@
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { disposePtyIpc, installPtyIpc } from '../../../ipc/pty/register-handlers'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import { describe, expect, it, vi } from 'vitest'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { trackRunningNotebookKernel } from '../../../notebook/running-notebook-kernels'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { WorktreeTerminalStops } from '../../terminal/stop/worktree-terminal-stop'
 import { ABANDONED_SWEEP_GRACE_MS } from './forced-sweep-settlement'
 import {
@@ -116,10 +121,16 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
         return true
       }
     } as RuntimePtyController
+    const ptyHost: WorktreeTeardownRuntime['parts']['ptyHost'] = {
+      getPtyLivenessVerdict: () => null
+    }
     const removal = killAllProcessesForWorktree(worktreeId, {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teardown without structured sessions calls only this runtime member.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teardown without structured sessions reads only these runtime parts.
       runtime: {
-        stopTerminalsForWorktree: (...args) => terminalStops.stop(...args)
+        parts: {
+          ptyHost,
+          stops: { stopTerminalsForWorktree: (...args) => terminalStops.stop(...args) }
+        }
       } as WorktreeTeardownRuntime,
       resolvedWorktreeId: worktreeId,
       localProvider: {
@@ -209,4 +220,41 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('stops a surviving shell on the provider installed during deletion', async () => {
+  const previous = getLocalPtyProvider()
+  const getLocalProvider = vi.fn(getLocalPtyProvider)
+  const runtime = new OrcaRuntimeService(null, undefined, { getLocalProvider: getLocalPtyProvider })
+  const gate = Promise.withResolvers<void>()
+  const waiting = Promise.withResolvers<void>()
+  const awaitLocalPtyProviderStartup = () => {
+    waiting.resolve()
+    return gate.promise
+  }
+  const restored = new LocalPtyProvider()
+  let live = true
+  restored.listProcesses = async () =>
+    live ? [{ id: 'folder:home@@survivor', cwd: '/checkout', title: 'agent' }] : []
+  restored.shutdown = async () => {
+    live = false
+  }
+  try {
+    installPtyIpc({ runtime, options: { awaitLocalPtyProviderStartup } })
+    const removal = teardownFolderWorkspacePtys(
+      { runtime, getLocalProvider, onPtyStopped: null },
+      'folder:home',
+      null
+    )
+    await waiting.promise
+    await new Promise(setImmediate)
+    expect(getLocalProvider).not.toHaveBeenCalled()
+    setLocalPtyProvider(restored)
+    gate.resolve()
+    await removal
+    expect(live).toBe(false)
+  } finally {
+    disposePtyIpc()
+    setLocalPtyProvider(previous)
+  }
 })

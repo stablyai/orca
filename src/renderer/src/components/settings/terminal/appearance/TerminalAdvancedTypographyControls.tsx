@@ -5,11 +5,11 @@ import {
   TERMINAL_FONT_WEIGHT_STEP,
   normalizeTerminalFontWeight,
   normalizeTerminalFontWeightBold
-} from '../../../../../../shared/terminal/appearance/terminal-fonts'
+} from '#shared/terminal/appearance/terminal-fonts'
 import {
   fontFamilyHasKnownLigatures,
   resolveTerminalLigaturesEnabled
-} from '../../../../../../shared/terminal/appearance/terminal-ligatures'
+} from '#shared/terminal/appearance/terminal-ligatures'
 import {
   NumberField,
   SettingsRow,
@@ -18,11 +18,11 @@ import {
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
-import { defaultTerminalFontWeight } from '../../../../../../shared/terminal/appearance/terminal-platform-defaults'
+import { defaultTerminalFontWeight } from '#shared/terminal/appearance/terminal-platform-defaults'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { getTerminalAdvancedTypographySearchEntries } from './terminal-typography-search'
 import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weight-search'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type TerminalAdvancedTypographyControlsProps = {
   settings: GlobalSettings

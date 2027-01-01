@@ -2,26 +2,26 @@ import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Check } from 'lucide-react'
-import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
+import { normalizeKagiSessionLink } from '#shared/browser/navigation/browser-url'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-export type KagiSessionLinkDraftState = {
+type KagiSessionLinkDraftState = {
   persisted: string
   value: string
 }
 
-export function createKagiSessionLinkDraftState(persisted: string): KagiSessionLinkDraftState {
+function createKagiSessionLinkDraftState(persisted: string): KagiSessionLinkDraftState {
   return {
     persisted,
     value: persisted
   }
 }
 
-export function resolveKagiSessionLinkDraftState(
+function resolveKagiSessionLinkDraftState(
   state: KagiSessionLinkDraftState,
   persisted: string
 ): KagiSessionLinkDraftState {

@@ -1,6 +1,6 @@
-import type { GitHubPRMergeMethod } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import { githubRepoIdentityKey } from '../../../../../../src/shared/github/repositories/repository-identity-key'
-import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
@@ -52,8 +52,10 @@ export type PrActionMutations = {
     prNumber: number
     method?: GitHubPRMergeMethod
     prRepo?: GitHubPrRepoSlug | null
-    /** The PR head on screen; the host refuses the merge if the PR moved past it, except a GitLab rebase. */
+    /** The PR head on screen; the host refuses the merge if the PR moved past it; a GitLab rebase checks just before. */
     expectedHeadSha?: string | null
+    /** The branch the sheet said it merges into; the GitHub host refuses a merge that lands elsewhere. */
+    expectedBaseRefName?: string | null
   }) => Promise<GitHubPrMutationOutcome>
   setPRAutoMerge: (args: {
     prNumber: number

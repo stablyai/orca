@@ -11,13 +11,13 @@
 1 src/main/automations/observation/retained-run-reconciliation.ts
 1 src/main/backend/backend-desktop-owner-watch.ts # why: Linux backend polls main's pid every 2 s and stops once main is gone; Node exposes no exit event for a non-child pid
 1 src/main/bots/access/bot-access-request-watch.ts
+1 src/main/bots/team-share/bot-team-everyone.ts # why: Orca Cloud sends nothing when a team changes, so a team with a bot is read every 5 min; asks nothing while no bot has one, and closes what a paused team still has open
 1 src/main/browser/extensions/native-messaging/browser-extension-native-ports.ts
 1 src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts
 1 src/main/cli/appimage/appimage-serve-preparation.ts
-1 src/main/codex-accounts/login/codex-login-session.ts
+1 src/main/codex-accounts/login/codex-login-auth-snapshot.ts
 1 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 1 src/main/composio/composio-upkeep.ts
-1 src/main/connector-cloud/connector-wake-socket.ts
 1 src/main/crash-reporting/memory/pre-gone-host-memory.ts
 1 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/daemon/admission/host-terminal-ledger.ts
@@ -29,15 +29,15 @@
 1 src/main/git/refs/maintenance/pack-refs-lock-ownership.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog-entry.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts
-1 src/main/ipc/runtime-environments/catalog/runtime-environment-preference.ts
-1 src/main/ipc/worktrees/git/worktree-git-common-narrow-watch.ts
-1 src/main/ipc/worktrees/git/worktree-git-common-native-upgrade-poll.ts
+1 src/main/runtime/environments/catalog/runtime-environment-preference.ts
+1 src/main/workspaces/watchers/git-directory/worktree-git-common-narrow-watch.ts
+1 src/main/workspaces/watchers/git-directory/worktree-git-common-native-upgrade-poll.ts
 1 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
 1 src/main/native-chat/agent-session-attachments/agent-session-attachment-sweep.ts
 1 src/main/native-chat/agent-session-wire/host/structured-agent-session-lease-renewer.ts
 1 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue.ts
 1 src/main/native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep.ts
-1 src/main/notifications/desktop-presence-reporter.ts
+1 src/main/notifications/desktop-away-state.ts
 1 src/main/orca-profiles/orca-server-sign-in.ts
 1 src/main/orcad/browser-providers/orcad-browser-install-park.ts
 1 src/main/orcad/diagnostics/orcad-event-loop-watchdog.ts
@@ -71,7 +71,7 @@
 1 src/main/telemetry/wsl-usage-reporter.ts
 1 src/main/webhooks/webhook-recovery-sweep.ts
 1 src/main/window/ownership/floating-drag-row-window.ts
-1 src/main/wsl/orcad/wsl-orcad-connect-stop-fence.ts
+1 src/main/wsl/orcad/connection/wsl-orcad-connect-stop-fence.ts
 1 src/renderer/src/app-shell/storage/use-app-session-persistence.ts
 1 src/renderer/src/components/bots/google/google-account-readiness.ts
 1 src/renderer/src/components/browser-pane/host-guest/viewport/browser-client-page-position-driver.ts

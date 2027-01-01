@@ -1,4 +1,3 @@
-import '../../remote-runtime/protocol/protocol-version'
 import type { RuntimeCapability } from '../../remote-runtime/protocol/protocol-version'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../browser/runtime/browser-runtime-capabilities'
 

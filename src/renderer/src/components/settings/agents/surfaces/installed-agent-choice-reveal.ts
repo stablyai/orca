@@ -12,7 +12,7 @@ const AVAILABLE_CHOICE = '[role="radiogroup"] [role="radio"]:not([aria-disabled=
  * picked, preferring its current choice. Unavailable options stay focusable but ignore clicks, and
  * disabled agents have none, so both are skipped.
  */
-export function findInstalledAgentChoice(list: HTMLElement): HTMLElement | null {
+function findInstalledAgentChoice(list: HTMLElement): HTMLElement | null {
   const rows = list
     .querySelector('[data-settings-group-body]')
     ?.querySelectorAll<HTMLElement>('[data-agent-opens-as]')

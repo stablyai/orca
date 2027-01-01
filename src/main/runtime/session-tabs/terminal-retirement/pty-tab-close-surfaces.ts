@@ -12,7 +12,7 @@ import type { MobileTerminalSurfaces } from '../../terminal/view/mobile-terminal
 import type { TerminalSplitSources } from '../../terminal/launch/terminal-split-sources'
 import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type PtyTabCloseSurfacesHost = {
+type PtyTabCloseSurfacesHost = {
   getStore(): RuntimeStore | null
   getLivePty(handle: string): LivePtyHandle | null
   tabWorkspaceOf(pty: RuntimePtyWorktreeRecord): string
@@ -47,7 +47,7 @@ export class PtyTabCloseSurfaces {
       return null
     }
     const [hostId] = this.host.getSessionHostIdsForTab(list, surface.tab.parentTabId)
-    const session = hostId ? (this.host.getStore()?.getWorkspaceSession?.(hostId) ?? null) : null
+    const session = hostId ? (this.host.getStore()?.getWorkspaceSession(hostId) ?? null) : null
     const sessionWorktreeId = session ? resolveTerminalSessionWorktreeId(session, list) : null
     const persistedTab = sessionWorktreeId
       ? session?.tabsByWorktree[sessionWorktreeId]?.find(
