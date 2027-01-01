@@ -1,3 +1,4 @@
+import { useWorkspacePaneExpansion } from '@/components/tab-group/expanded-tab-group'
 import { useMemo } from 'react'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTabGroupTabCloseCommands } from '../../../tab-group/workspace-model/useTabGroupTabCloseCommands'
@@ -12,10 +13,10 @@ const EMPTY_GROUPS: TabGroup[] = []
 
 /** A bot's Home stays open, as its tab's close is locked; a pinned tab closes only as one of several groups. */
 function canCloseChatPane(groupCount: number, tab: Tab | undefined, lockedHome: boolean): boolean {
-  if (lockedHome) {
+  if (!tab || lockedHome) {
     return false
   }
-  return groupCount > 1 || !tab?.isPinned
+  return groupCount > 1 || !tab.isPinned
 }
 
 export function useStructuredChatPaneActions(tabId: string, worktreeId: string, groupId: string) {
@@ -29,6 +30,7 @@ export function useStructuredChatPaneActions(tabId: string, worktreeId: string, 
   const bot = useBotForChatTab(worktreeId, tab?.executionHostId)
   const lockedHome = tab !== undefined && isBotHomeTab(tab, bot)
   const { closeItem } = useTabGroupTabCloseCommands({ worktreeId })
+  const expansion = useWorkspacePaneExpansion(worktreeId, tab?.id)
   const closeLabel =
     groups.length < 2 || groupTabs.length > 1
       ? t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
@@ -38,8 +40,20 @@ export function useStructuredChatPaneActions(tabId: string, worktreeId: string, 
       runNativeChatSplitTarget({ kind: 'workspace-tab', unifiedTabId: tabId, groupId }, 'right'),
     onSplitDown: () =>
       runNativeChatSplitTarget({ kind: 'workspace-tab', unifiedTabId: tabId, groupId }, 'down'),
-    canClosePane: canCloseChatPane(groups.length, tab, lockedHome),
-    closeLabel,
-    onClosePane: () => closeItem(tabId)
+    lockedHome,
+    hasFocusTarget: () =>
+      groups.some(
+        (group) =>
+          group.id !== groupId &&
+          tabs.some(
+            (candidate) =>
+              candidate.id === group.activeTabId &&
+              (candidate.contentType === 'terminal' || candidate.contentType === 'agent-session')
+          )
+      ),
+    expansion,
+    close: canCloseChatPane(groups.length, tab, lockedHome)
+      ? { label: closeLabel, binding: 'tab.close' as const, run: () => closeItem(tabId) }
+      : undefined
   }
 }

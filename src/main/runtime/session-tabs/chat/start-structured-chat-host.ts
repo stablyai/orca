@@ -1,3 +1,4 @@
+import { scheduleLazyCompileCacheRelease } from '../../../shutdown-hooks/compile-cache-release'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
@@ -39,6 +40,7 @@ export async function startStructuredChatHost(
   )
   // Starts watches not yet running once the host has served: a failed first start or a teardown retries here.
   deps.commands().startPullRequestWatches()
+  scheduleLazyCompileCacheRelease()
 }
 
 function storageDeps({ host, orchestration, chats, commands, agents }: StructuredChatHostDeps) {
@@ -114,11 +116,8 @@ function sessionEventDeps(
     firstWorkRenameRuntime: host.service,
     structuredAgentStatusSinkFn: host.inputs.structuredAgentStatusSink,
     botAttentionDeliveryDeps: () => bots.botAttentionDeliveryDeps(),
-    // Gives installed bots' older background chats their rows once the chat host is up.
+    // Runs with no bots too: until the backfill is recorded, no chat counts as closed.
     backfillBotBackgroundChats: async () => {
-      if (bots.wiredBots().length === 0) {
-        return
-      }
       const { backfillInstalledBotBackgroundChats } =
         await import('../../../bots/runs/bot-background-chat-backfill')
       await backfillInstalledBotBackgroundChats(() => bots.wiredBots())

@@ -167,14 +167,14 @@ export function createBrowserProfileImportActions(
             : s
         )
       } catch {
-        set((s) => {
-          if (!isCurrent(s)) {
-            return s
-          }
-          return runtimeEnvironmentId
-            ? { detectedBrowsers: [], detectedBrowsersLoaded: true, detectedBrowsersHost: null }
-            : { detectedBrowsersLoaded: true }
-        })
+        // Unloaded makes the import dialog offer Retry; a local list already read is kept.
+        if (runtimeEnvironmentId) {
+          set((s) =>
+            isCurrent(s)
+              ? { detectedBrowsers: [], detectedBrowsersLoaded: false, detectedBrowsersHost: null }
+              : s
+          )
+        }
       } finally {
         const latest = detections.get(hostId)
         if (latest === promise) {

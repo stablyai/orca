@@ -11,6 +11,8 @@ function runUpdates(
   options: {
     numbersMessages?: boolean
     dialect?: AcpDialect
+    /** Announces this child session and sends the updates from it. */
+    child?: string
     requestAfterIndex?: { index: number; toolCallId: string }
   } = {}
 ) {
@@ -36,8 +38,18 @@ function runUpdates(
     }
   }
   apply(translator.openPrompt('prompt-1', 1).events)
+  if (options.child) {
+    const update = {
+      sessionUpdate: 'subagent_update',
+      sessionId: options.child,
+      title: 'Child',
+      state: { state: 'running' }
+    }
+    apply(translator.notification('session/update', { sessionId: 'sess-1', update }, 1))
+  }
+  const sessionId = options.child ?? 'sess-1'
   updates.forEach((update, index) => {
-    apply(translator.notification('session/update', { sessionId: 'sess-1', update }, index + 2))
+    apply(translator.notification('session/update', { sessionId, update }, index + 2))
     if (options.requestAfterIndex?.index === index) {
       const req = translator.request(
         'session/request_permission',
@@ -85,6 +97,31 @@ const thought = (text: string) => ({
 })
 
 describe('ACP anonymous text channel transitions', () => {
+  it('keeps whitespace-only chunks between progress updates for an open tool', () => {
+    const progress = { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'in_progress' }
+    expect(
+      runUpdates([
+        message('Before.'),
+        { sessionUpdate: 'tool_call', toolCallId: 't', title: 'Search', status: 'in_progress' },
+        message('Beam-F'),
+        progress,
+        message('iber'),
+        { ...progress, content: [{ type: 'terminal', terminalId: 'term-1' }] },
+        message(' '),
+        { ...progress, content: [{ type: 'diff', path: '/a.ts', oldText: 'a', newText: 'b' }] },
+        message('Coupling'),
+        { ...message('Separate.'), messageId: 'another' },
+        progress,
+        message('After.')
+      ]).messages
+    ).toEqual([
+      { role: 'assistant', text: 'Before.' },
+      { role: 'assistant', text: 'Beam-Fiber Coupling' },
+      { role: 'assistant', text: 'Separate.' },
+      { role: 'assistant', text: 'After.' }
+    ])
+  })
+
   it('starts a new message on each channel switch instead of concatenating', () => {
     expect(
       runUpdates([message('A1'), thought('R1'), message('A2'), thought('R2')]).messages
@@ -93,6 +130,39 @@ describe('ACP anonymous text channel transitions', () => {
       { role: 'reasoning', text: 'R1' },
       { role: 'assistant', text: 'A2' },
       { role: 'reasoning', text: 'R2' }
+    ])
+  })
+
+  it("keeps a child's messages separate when only tool progress runs between them", () => {
+    const progress = { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'in_progress' }
+    expect(
+      runUpdates(
+        [
+          { sessionUpdate: 'tool_call', toolCallId: 't', title: 'Search', status: 'in_progress' },
+          message('A'),
+          progress,
+          message('1'),
+          progress,
+          thought('T1'),
+          progress,
+          message('A2'),
+          progress,
+          thought('T2'),
+          progress,
+          message('A3'),
+          { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Go on' } },
+          progress,
+          message('A4')
+        ],
+        { child: 'child-1' }
+      ).messages
+    ).toEqual([
+      { role: 'assistant', text: 'A1' },
+      { role: 'reasoning', text: 'T1' },
+      { role: 'assistant', text: 'A2' },
+      { role: 'reasoning', text: 'T2' },
+      { role: 'assistant', text: 'A3' },
+      { role: 'assistant', text: 'A4' }
     ])
   })
 

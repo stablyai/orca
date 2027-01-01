@@ -88,6 +88,7 @@ export class LarkRestClient {
   get appId(): string {
     return this.transport.appId
   }
+  localAppId = (appId: string): string => this.transport.localAppId(appId)
   get region(): LarkRegion {
     return this.transport.region
   }
@@ -192,6 +193,13 @@ export class LarkRestClient {
     await this.transport.authedJson('DELETE', `/open-apis/im/v1/messages/${enc(messageId)}`)
   }
 
+  private decodeListed = (rec: LarkRawRecord): LarkListedMessage | null => {
+    const msg = decodeListedLarkMessage(rec)
+    return msg?.senderId && msg.senderType === 'app'
+      ? { ...msg, senderId: this.localAppId(msg.senderId) }
+      : msg
+  }
+
   async getMessage(
     messageId: string,
     options?: {
@@ -204,7 +212,7 @@ export class LarkRestClient {
     // Without user_id_type: asking for open_id returns a tagged bot's app id in its place.
     const path = `/open-apis/im/v1/messages/${enc(messageId)}${card ? `?card_msg_content_type=${card}` : ''}`
     const res = await this.transport.authedJson('GET', path, undefined, options)
-    return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage).items
+    return mapPageItems(asLarkRecord(res.data), this.decodeListed).items
   }
 
   async listMessages(input: {
@@ -229,7 +237,7 @@ export class LarkRestClient {
     )
     const path = `/open-apis/im/v1/messages?${q}`
     const res = await this.transport.authedJson('GET', path, undefined, input)
-    return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage)
+    return mapPageItems(asLarkRecord(res.data), this.decodeListed)
   }
 
   async pinMessage(messageId: string): Promise<void> {
@@ -345,7 +353,7 @@ export class LarkRestClient {
   }
 
   async getApplicationCreator(
-    appId: string = this.appId
+    appId: string = this.transport.wireAppId
   ): Promise<{ creatorId?: string; appName?: string } | null> {
     try {
       const path = `/open-apis/application/v6/applications/${enc(appId)}?lang=en_us`

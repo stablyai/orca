@@ -22,6 +22,7 @@ import {
   type BotRunDeliveryDependencies
 } from '../../bots/runs/bot-run-results'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
+import { makeDeliveryDeps } from '../../bots/runs/bot-run-background-work.test-fixture'
 
 async function setup(hops: number, onSwitch?: () => void) {
   let n = 0
@@ -135,11 +136,24 @@ async function setup(hops: number, onSwitch?: () => void) {
     })
     return rig.dispatch.mock.calls.at(-1)![0].clientMessageId
   }
+  /** The background work of `after` wakes a turn that the usage limit cuts. */
+  const cutFollowUp = async (after: string, name: string, at: number) => {
+    await appendUsageLimitedTurn(journal, {
+      fence: fence(),
+      name,
+      at,
+      originTurnItemId: agentJournalItemKey({ provider: 'orca', clientMessageId: after }),
+      resetsAt: NOW + 3_600_000
+    })
+    host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
+    await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+  }
   return {
     rig,
     host,
     id,
     turn,
+    cutFollowUp,
     continued,
     send,
     bot: () =>
@@ -163,6 +177,35 @@ it('keeps a scheduled bot post open for the answer after switching', async () =>
     await t.rig.dispose()
   }
 })
+it.each([
+  { joined: false, status: 'completed', posts: ['answer b'] },
+  { joined: true, status: 'dispatch_failed', posts: [] }
+])(
+  'ends a run whose follow-up turn the limit cuts as $status (another message joined: $joined)',
+  async ({ joined, status, posts }) => {
+    const t = await setup(1)
+    const { posted, deliver } = makeDeliveryDeps()
+    try {
+      await t.turn(t.id, 'a', 'ok', NOW + 400)
+      if (joined) {
+        await t.rig.host.mutations.settleLateDispatch({
+          sessionId: SESSION,
+          clientMessageId: await t.rig.workingSend(),
+          providerIdentity: { provider: 'orca', clientMessageId: 'joined' },
+          answeredInTurn: { turn: { provider: 'orca', clientMessageId: 'wake' }, via: 'steer' }
+        })
+      }
+      await t.cutFollowUp('a', 'wake', NOW + 500)
+      const run = t.bot().then(deliver)
+      const next = await t.continued(joined ? 3 : 2)
+      await t.turn(next, 'b', 'ok', NOW + 2000)
+      expect(await run).toMatchObject({ status })
+      expect(posted).toEqual(posts)
+    } finally {
+      await t.rig.dispose()
+    }
+  }
+)
 it.each(['before the switch', 'after the switch', 'after a refusal'])(
   'starts nothing and keeps the run and handoff open for a pause %s, then goes on',
   async (when) => {

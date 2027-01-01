@@ -9,6 +9,7 @@ import { recordRendererCrashBreadcrumb } from '../../diagnostics/crash-reporting
 
 type ShutdownCheckpointGuard = {
   persistOnce: () => boolean
+  renew: () => void
   abortAfterCheckpointFailure: () => void
   abandonAttempt: () => void
 }
@@ -41,6 +42,17 @@ export function createShutdownCheckpointGuard(
       persisted = true
       clearShutdownCheckpointFailureReason()
       return true
+    },
+    renew(): void {
+      // A window without a checkpoint takes its first one when it unloads.
+      if (!persisted) {
+        return
+      }
+      try {
+        persist()
+      } catch (error) {
+        console.error('[app] Shutdown checkpoint renewal failed; keeping the earlier one', error)
+      }
     },
     abortAfterCheckpointFailure(): void {
       persisted = false
