@@ -356,7 +356,7 @@ A link from `orca pair` waits until a client uses it. Pass `--expires` to make a
 orca pair --address 100.64.1.20 --expires 10m   # also 2h or 1h30m, up to 168h
 ```
 
-A client that pairs in time keeps its access until you revoke it. An unused link you made earlier keeps its own lifetime; add `--rotate` to retire it.
+A client that pairs in time keeps its access until you revoke it. An unused link you made earlier may keep working for its own lifetime; add `--rotate` to retire it.
 
 A browser paired with the server can show the phone QR code itself: turn on **Orca Mobile** in the rail's **Customize** menu and open it. When the server listens on the network, QR codes requested by a paired browser or desktop use the server's `--pairing-address`. If it is unset or a loopback address, the server uses its bound address or selects a LAN or Tailscale address. For a one-off override, run `orca pair --mobile --address` on the server.
 

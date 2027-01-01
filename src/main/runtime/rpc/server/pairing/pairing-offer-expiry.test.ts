@@ -19,7 +19,7 @@ function offer(offerExpiresAt?: number): DeviceEntry {
 
 describe('reusablePairingOffer', () => {
   // Security: a link asked to die in 10 minutes must not be one that still works in a week.
-  it('never hands out an unused offer that outlives the lifetime asked for', () => {
+  it('only hands out an unused offer made for the lifetime asked for', () => {
     const weekLong = offer(NOW + 7 * 24 * 60 * MINUTE)
     const forever = offer()
     const nineMinutesLeft = offer(NOW + 9 * MINUTE)
@@ -29,5 +29,9 @@ describe('reusablePairingOffer', () => {
     expect(reusablePairingOffer([nineMinutesLeft], [], 10 * MINUTE, undefined, NOW)).toBe(
       nineMinutesLeft
     )
+    // A week-long link must not be one that lapses in nine minutes.
+    expect(
+      reusablePairingOffer([nineMinutesLeft], [], 7 * 24 * 60 * MINUTE, undefined, NOW)
+    ).toBeNull()
   })
 })
