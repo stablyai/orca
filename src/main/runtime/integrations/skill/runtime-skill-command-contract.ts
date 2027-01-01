@@ -46,10 +46,11 @@ import type {
 import type { RuntimeSkillCommands } from './runtime-skill-command-surface'
 
 /** Picked from the class, so go-to-definition on the service reaches the method. */
-export type RuntimeSkillCommandSurface = Pick<
-  RuntimeSkillCommands,
-  keyof RuntimeSkillCommandContract
->
+export type RuntimeSkillCommandSurface = Omit<
+  Pick<RuntimeSkillCommands, keyof RuntimeSkillCommandContract>,
+  'cancelSharedSkillInstall'
+> &
+  Pick<RuntimeSkillCommandContract, 'cancelSharedSkillInstall'>
 
 export type RuntimeSkillCommandContract = {
   setSkillCloudService(service: SkillCloudService): void
@@ -120,7 +121,7 @@ export type RuntimeSkillCommandContract = {
     request: BundledSkillAutoUpdateRequest
   ): Promise<BundledSkillInstallResult>
   getSharedSkillInstallProgress(operationId: string): SkillBundleInstallProgress | null
-  cancelSharedSkillInstall(operationId: string): boolean
+  cancelSharedSkillInstall(operationId: string): boolean | Promise<boolean>
   previewSharedSkillInstallRequest(
     request: SkillInstallPreviewRequest
   ): Promise<SkillInstallPreview>

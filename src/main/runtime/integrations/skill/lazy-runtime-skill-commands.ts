@@ -29,9 +29,6 @@ function getState(owner: LazyRuntimeSkillCommands): LazySkillState {
 
 function loadSkillCommands(owner: LazyRuntimeSkillCommands): Promise<RuntimeSkillCommands> {
   const state = getState(owner)
-  if (state.loaded) {
-    return Promise.resolve(state.loaded)
-  }
   if (!state.loadingPromise) {
     state.loadingPromise = import('./runtime-skill-command-surface')
       .then(({ RuntimeSkillCommands: Ctor }) => {
@@ -181,7 +178,13 @@ export class LazyRuntimeSkillCommands implements RuntimeSkillCommandOwner {
   }
 
   cancelSharedSkillInstall(operationId: string) {
-    return getState(this).loaded?.cancelSharedSkillInstall(operationId) ?? false
+    // Installs waiting on this promise register before the cancellation runs.
+    return (
+      getState(this).loadingPromise?.then(
+        (commands) => commands.cancelSharedSkillInstall(operationId),
+        () => false
+      ) ?? false
+    )
   }
 
   async previewSharedSkillInstallRequest(
