@@ -6,14 +6,11 @@ import { cn } from '@/lib/class-names'
 import type { Repo } from '#shared/repository/repo-types'
 import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import type { Worktree } from '#shared/worktree/types'
-import {
-  defineFixture,
-  type ComponentFixture
-} from '../../../../component-fixtures/component-fixture'
-import { useHostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
-import { useHostedReviewActionState } from '../../hosted-review/provider-actions/use-hosted-review-action-state'
-import type { HostedReviewActionInfo } from '../../hosted-review/provider-actions/use-hosted-review-actions'
-import { usePullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
+import { defineFixture, type ComponentFixture } from '@/component-fixtures/component-fixture'
+import { useHostedReviewActionModel } from '@/components/right-sidebar/hosted-review/provider-actions/HostedReviewActions'
+import { useHostedReviewActionState } from '@/components/right-sidebar/hosted-review/provider-actions/use-hosted-review-action-state'
+import type { HostedReviewActionInfo } from '@/components/right-sidebar/hosted-review/provider-actions/use-hosted-review-actions'
+import { usePullRequestHeaderActions } from '@/components/right-sidebar/hosted-review/provider-actions/use-pull-request-header-actions'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 
 // The fixture frame pads its content, so this adds to the sidebar width under review.

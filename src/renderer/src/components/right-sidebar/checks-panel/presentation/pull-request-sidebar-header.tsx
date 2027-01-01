@@ -14,10 +14,10 @@ import { formatPrCommentRelativeTime } from '#shared/source-control/review-comme
 import {
   getTerminalUrlOrcaBrowserHint,
   getTerminalUrlSystemBrowserHint
-} from '../../../terminal-pane/links/terminal-link-open-hints'
-import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
-import { PullRequestPrimaryButton } from '../../hosted-review/provider-actions/pull-request-primary-button'
-import type { PullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
+} from '@/components/terminal-pane/links/terminal-link-open-hints'
+import { HostedReviewActionError } from '@/components/right-sidebar/hosted-review/provider-actions/HostedReviewStateActions'
+import { PullRequestPrimaryButton } from '@/components/right-sidebar/hosted-review/provider-actions/pull-request-primary-button'
+import type { PullRequestHeaderActions } from '@/components/right-sidebar/hosted-review/provider-actions/use-pull-request-header-actions'
 import type { ChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { PullRequestBranchLine } from './pull-request-branch-line'
 import { PullRequestHeaderMenu, type PullRequestLinkActions } from './pull-request-header-menu'

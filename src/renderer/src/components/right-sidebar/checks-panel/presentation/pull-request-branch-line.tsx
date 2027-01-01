@@ -82,9 +82,11 @@ export function PullRequestBranchLine({
           <>
             <ArrowRight aria-hidden className="size-3.5 shrink-0" />
             <FullName name={base} boundary={boundary}>
+              {/* Focusable so the keyboard opens the full name's tooltip too. */}
               <span
+                tabIndex={0}
                 className={cn(
-                  'flex max-w-1/2 min-w-0 shrink-0',
+                  'flex max-w-1/2 min-w-0 shrink-0 rounded outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                   wraps && '@max-[340px]:max-w-full @max-[340px]:justify-self-start'
                 )}
               >

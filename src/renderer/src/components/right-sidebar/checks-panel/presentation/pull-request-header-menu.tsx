@@ -9,7 +9,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
@@ -54,15 +53,6 @@ export function PullRequestHeaderMenu({
       () => toast.success(t('pullRequestSidebar.linkCopied', 'Link copied')),
       () => toast.error(t('pullRequestSidebar.copyLinkFailed', 'Could not copy link'))
     )
-  const unlinkItem = (
-    <HostedReviewUnlinkMenuItem
-      reviewLabel={shortLabel}
-      reviewIdentifier={numberLabel}
-      providerLabel={providerName}
-      disabled={!links.canUnlink}
-      onSelect={links.onUnlink}
-    />
-  )
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -91,25 +81,22 @@ export function PullRequestHeaderMenu({
           {t('pullRequestSidebar.copyLink', 'Copy link')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        {links.canUnlink ? (
-          unlinkItem
-        ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* The disabled row ignores the pointer, so its wrapper shows the reason. */}
-              <span className="pointer-events-auto block">{unlinkItem}</span>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" collisionBoundary={boundary} collisionPadding={4}>
-              {t(
-                'pullRequestSidebar.notLinked',
-                "This {{review}} isn't linked to this workspace.",
-                {
-                  review: shortLabel
-                }
-              )}
-            </TooltipContent>
-          </Tooltip>
-        )}
+        <HostedReviewUnlinkMenuItem
+          reviewLabel={shortLabel}
+          reviewIdentifier={numberLabel}
+          providerLabel={providerName}
+          disabledReason={
+            links.canUnlink
+              ? undefined
+              : t(
+                  'pullRequestSidebar.notLinked',
+                  "This {{review}} isn't linked to this workspace.",
+                  { review: shortLabel }
+                )
+          }
+          boundary={boundary}
+          onSelect={links.onUnlink}
+        />
         {links.canLinkAnother && (
           <DropdownMenuItem onSelect={links.onLinkAnother}>
             <Link />

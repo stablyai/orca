@@ -32,13 +32,14 @@ export function PullRequestHeaderTitle({
 }): React.JSX.Element {
   const t = useTranslate()
   const editButtonRef = useRef<HTMLButtonElement>(null)
-  const restoreEditFocusRef = useRef(false)
+  const wasEditingRef = useRef(false)
   const editingTitle = edit?.editingTitle ?? false
+  // Closing the editor removes the focused field, so Tab would start over from the top.
   useEffect(() => {
-    if (!editingTitle && restoreEditFocusRef.current) {
-      restoreEditFocusRef.current = false
+    if (wasEditingRef.current && !editingTitle && document.activeElement === document.body) {
       editButtonRef.current?.focus()
     }
+    wasEditingRef.current = editingTitle
   }, [editingTitle])
   const editLabel = t('pullRequestSidebar.editTitle', 'Edit title')
   if (edit?.editingTitle) {
@@ -52,10 +53,7 @@ export function PullRequestHeaderTitle({
           className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm font-semibold text-foreground outline-none focus:ring-1 focus:ring-ring"
           value={edit.titleDraft}
           onChange={(event) => edit.setTitleDraft(event.target.value)}
-          onKeyDown={(event) => {
-            restoreEditFocusRef.current = event.key === 'Escape'
-            edit.handleTitleKeyDown(event)
-          }}
+          onKeyDown={edit.handleTitleKeyDown}
           disabled={edit.titleSaving}
         />
         <Button
@@ -64,10 +62,7 @@ export function PullRequestHeaderTitle({
           variant="ghost"
           aria-label={saveLabel}
           title={saveLabel}
-          onClick={() => {
-            restoreEditFocusRef.current = false
-            void edit.handleSaveTitle()
-          }}
+          onClick={() => void edit.handleSaveTitle()}
           disabled={edit.titleSaving}
         >
           {edit.titleSaving ? (
@@ -82,10 +77,7 @@ export function PullRequestHeaderTitle({
           variant="ghost"
           aria-label={cancelLabel}
           title={cancelLabel}
-          onClick={() => {
-            restoreEditFocusRef.current = false
-            edit.handleCancelEdit()
-          }}
+          onClick={edit.handleCancelEdit}
           disabled={edit.titleSaving}
         >
           <X className="size-4" />
@@ -107,7 +99,7 @@ export function PullRequestHeaderTitle({
       </div>
       {edit && (
         // Its space is always kept, so showing the pencil never rewraps the title.
-        <span className="-mt-[3px] -mr-1.5 flex shrink-0 can-hover:not-group-hover/title:not-focus-within:opacity-0">
+        <span className="-mt-[3px] -mr-1.5 flex shrink-0 can-hover:not-group-hover/title:not-has-focus-visible:opacity-0">
           <Button
             ref={editButtonRef}
             type="button"
