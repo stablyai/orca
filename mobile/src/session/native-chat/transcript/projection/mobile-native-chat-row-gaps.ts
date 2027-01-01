@@ -81,7 +81,8 @@ type MobileNativeChatRowParts = { lead: MobileNativeChatEdge | null; lines: bool
 
 export function mobileNativeChatRowParts(
   message: Chat.NativeChatMessage,
-  workRun?: readonly Chat.NativeChatMessage[]
+  workRun?: readonly Chat.NativeChatMessage[],
+  toolsFolded = false
 ): MobileNativeChatRowParts {
   const isReasoning = isNativeChatThought(message)
   if (isReasoning && !workRun) {
@@ -94,7 +95,7 @@ export function mobileNativeChatRowParts(
   const backgroundTasks = isReasoning
     ? []
     : deriveNativeChatRowContent(message.blocks).backgroundTasks
-  const lines = backgroundTasks.length > 0 || asks.length > 0 || tools.length > 0
+  const lines = backgroundTasks.length > 0 || asks.length > 0 || (!toolsFolded && tools.length > 0)
   if (agentFrom || nativeChatMessageDrawsOneLineRow(message)) {
     return { lead: 'line', lines }
   }
@@ -149,6 +150,8 @@ type MobileNativeChatRowShape = {
   diff: boolean
   receipt: boolean
   workRun: readonly Chat.NativeChatMessage[] | undefined
+  /** Its steps fold into its collapsed turn's line. */
+  toolsFolded?: boolean
   /** The reply draws its copy and ⋯. */
   actions: boolean
   liveReasoning: boolean
@@ -230,7 +233,7 @@ function mobileNativeChatContentEdges(
     return draws ? { top: 'line', bottom: 'line' } : null
   }
   const edges = mobileNativeChatPartsEdges(
-    mobileNativeChatRowParts(message, row.workRun),
+    mobileNativeChatRowParts(message, row.workRun, row.toolsFolded),
     row.actions
   )
   return edges && message.orcaNotice === 'took-over' ? { ...edges, top: 'boundary' } : edges
@@ -249,6 +252,8 @@ function mobileNativeChatRowEdges(row: MobileNativeChatRowShape): MobileNativeCh
   return top && bottom ? { top, bottom } : null
 }
 
+const NO_FOLDED_TOOLS: ReadonlySet<number> = new Set()
+
 export type MobileNativeChatRowGaps = {
   /** The gap above each drawn row after the first, by row index. */
   above: ReadonlyMap<number, number>
@@ -256,6 +261,8 @@ export type MobileNativeChatRowGaps = {
   turnLine: ReadonlyMap<number, number>
   /** What each drawn row draws last, by row index. */
   bottoms: ReadonlyMap<number, MobileNativeChatEdge>
+  /** Kept rows whose steps fold into their collapsed turn's line. */
+  toolsFolded: ReadonlySet<number>
 }
 
 export function mobileNativeChatRowGaps(
@@ -266,12 +273,17 @@ export function mobileNativeChatRowGaps(
   const above = new Map<number, number>()
   const turnLine = new Map<number, number>()
   const bottoms = new Map<number, MobileNativeChatEdge>()
+  let toolsFolded: Set<number> | null = null
   let last: MobileNativeChatEdge | null = null
   let lastDrawn = -1
   let lastTurn: string | undefined
   let replyEnded = false
   for (let index = 0; index < count; index++) {
     const shape = shapeAt(index)
+    if (shape.toolsFolded && !shape.hidden) {
+      toolsFolded ??= new Set()
+      toolsFolded.add(index)
+    }
     const edges =
       shape.hidden && !shape.bar && !shape.diff
         ? null
@@ -308,7 +320,7 @@ export function mobileNativeChatRowGaps(
     lastTurn = shape.turnKey
     replyEnded = false
   }
-  return { above, turnLine, bottoms }
+  return { above, turnLine, bottoms, toolsFolded: toolsFolded ?? NO_FOLDED_TOOLS }
 }
 
 /** The gap above the live line or an unshown ask: under the last row the list draws. */

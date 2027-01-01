@@ -17,6 +17,7 @@ import {
   type MobileNativeChatTurnFold
 } from './mobile-native-chat-turn-fold'
 import { mobileNativeChatStartRowTurnKeys } from './mobile-native-chat-start-row-turn-keys'
+import { mobileNativeChatRowToolsFold } from './mobile-native-chat-folded-tool-rows'
 import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
@@ -314,24 +315,43 @@ export function useMobileNativeChatTranscriptRows({
       workTurnKeys
     ]
   )
+  const liveUnsettledTurnKey =
+    active?.workedSeconds == null ? (activeTurnKey ?? undefined) : undefined
   const rowGaps = useMemo(() => {
+    const mayFoldTools = fold.foldableTurnKeys.size > 0 && turnLines.size > 0
     return mobileNativeChatRowGaps(
       rows.length,
       (index) => {
         const message = rows[index]!
+        const turnKey = turnKeys[index]
         const receipt = receipts?.has(message.id) === true
+        const hidden =
+          ((fold.foldedRows.has(index) || undrawnRows.has(index)) && !receipt) ||
+          workRuns.joined.has(index) ||
+          quiet?.ids.has(message.id) === true
+        const workRun = workRuns.heads.get(index)
         return {
           message,
-          turnKey: turnKeys[index],
+          turnKey,
           // An answered receipt stays drawn when its turn folds.
-          hidden:
-            ((fold.foldedRows.has(index) || undrawnRows.has(index)) && !receipt) ||
-            workRuns.joined.has(index) ||
-            quiet?.ids.has(message.id) === true,
+          hidden,
           bar: turnLines.get(index),
           diff: turnDiffs.get(message.id) !== undefined,
           receipt,
-          workRun: workRuns.heads.get(index),
+          workRun,
+          toolsFolded:
+            mayFoldTools &&
+            !hidden &&
+            !receipt &&
+            message.role === 'assistant' &&
+            turnKey !== undefined &&
+            turnKey !== liveUnsettledTurnKey &&
+            fold.foldableTurnKeys.has(turnKey) &&
+            !expandedTurnKeys.has(turnKey) &&
+            !keptOpenTurnKeys.has(turnKey) &&
+            bars.has(turnKey) &&
+            quiet?.turns.has(turnKey) !== true &&
+            mobileNativeChatRowToolsFold(message, workRun),
           actions: replyActionIndices.has(index),
           liveReasoning: message.id === liveReasoningId,
           othersInReply: othersInReply?.has(index)
@@ -344,8 +364,12 @@ export function useMobileNativeChatTranscriptRows({
         mobileNativeChatArrivesAfterTurn(rows, turnKeys, index)
     )
   }, [
+    bars,
+    expandedTurnKeys,
     fold,
+    keptOpenTurnKeys,
     liveReasoningId,
+    liveUnsettledTurnKey,
     quiet,
     receipts,
     othersInReply,
