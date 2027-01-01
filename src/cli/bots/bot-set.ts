@@ -1,20 +1,31 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
-import { BOT_AGENTS } from '../../shared/bot-types'
-import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '#shared/errors/error-message'
+import { BOT_AGENTS, type Bot } from '#shared/bot-types'
+import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   BOT_WORK_CHOICE_NAMES,
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
-import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
-import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { BotSetupEditSchema, type BotSetupEdit } from '#shared/rpc-contract/bots-params'
+import {
+  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveBotAgentId } from './bot-agent-id'
 import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
+import {
+  assertBotAvatarUploadSupported,
+  botAvatarUploadPng,
+  readBotAvatarFile,
+  uploadBotAvatarPng
+} from './bot-avatar-file'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
 function invalid(message: string): never {
@@ -24,12 +35,12 @@ function invalid(message: string): never {
 async function parseBotSetSetupEdit({
   flags,
   client
-}: Pick<HandlerContext, 'flags' | 'client'>): Promise<BotSetupEdit> {
+}: Pick<HandlerContext, 'flags' | 'client'>): Promise<BotSetupEdit | undefined> {
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
   if (rawAgent === undefined && rawModel === undefined && rawEffort === undefined) {
-    invalid('Pass --agent, --model, --effort, or a combination; or --code-work, --questions.')
+    return undefined
   }
   if (rawAgent === 'bot') {
     invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
@@ -98,8 +109,8 @@ async function setWorkChoices(
   { flags, client, json }: HandlerContext,
   choices: BotWorkChoicesEdit
 ): Promise<void> {
-  if (['agent', 'model', 'effort'].some((flag) => flags.has(flag))) {
-    invalid('Set --code-work and --questions apart from --agent, --model and --effort.')
+  if (['agent', 'model', 'effort', 'avatar'].some((flag) => flags.has(flag))) {
+    invalid('Set --code-work and --questions apart from --agent, --model, --effort and --avatar.')
   }
   const name = getPresentNonBlankStringFlag(flags, 'bot')
   if (flags.has('all-bots')) {
@@ -126,6 +137,12 @@ async function setWorkChoices(
   printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
+const formatLaunchUpdate = (launchUpdated: Bot): string => {
+  const model = launchUpdated.launch?.model ?? 'the default model'
+  const effort = launchUpdated.launch?.options?.effort
+  return `Updated ${launchUpdated.name}'s default for future chats and automations to ${launchUpdated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
@@ -138,19 +155,63 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       invalid('--all-bots only goes with --code-work or --questions.')
     }
     const setupEdit = await parseBotSetSetupEdit(ctx)
+    const avatarPath = flags.has('avatar') ? getOptionalStringFlag(flags, 'avatar') : undefined
+    if (flags.has('avatar') && !avatarPath) {
+      invalid('Missing --avatar <path-to-png>.')
+    }
+    if (setupEdit === undefined && avatarPath === undefined) {
+      invalid('Pass --agent, --model, --effort, --avatar, --code-work, or --questions.')
+    }
+    // The picture is read and checked here, before anything is written.
+    const png = avatarPath ? botAvatarUploadPng(await readBotAvatarFile(avatarPath)) : undefined
+
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    if (png) {
+      await assertBotAvatarUploadSupported(client)
+    }
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
-    const result = await onNewEnoughHost(
-      callBots(client, 'bots.update', {
-        botId: bot.id,
-        ...(botToken ? { botToken } : {}),
-        updates: { setupEdit }
-      })
-    )
+    const launchResult = setupEdit
+      ? await onNewEnoughHost(
+          callBots(client, 'bots.update', {
+            botId: bot.id,
+            ...(botToken ? { botToken } : {}),
+            updates: { setupEdit }
+          })
+        )
+      : undefined
+    // A launch write leaves the picture's revision alone, so the one read above still guards it.
+    let avatarResult: Awaited<ReturnType<typeof uploadBotAvatarPng>> | undefined
+    if (png) {
+      try {
+        avatarResult = await uploadBotAvatarPng(client, bot, png)
+      } catch (error) {
+        if (launchResult) {
+          const appliedLine = formatLaunchUpdate(launchResult.result.bot)
+          const code = error instanceof RuntimeClientError ? error.code : 'internal_error'
+          const message = errorMessage(error)
+          throw new RuntimeClientError(code, `${appliedLine}\nPicture upload failed: ${message}`, {
+            appliedSetup: { bot: launchResult.result.bot },
+            ...(error instanceof RuntimeClientError && error.data !== undefined
+              ? { uploadErrorData: error.data }
+              : {})
+          })
+        }
+        throw error
+      }
+    }
+    const result = avatarResult ?? launchResult
+    if (!result) {
+      invalid('No bot changes were requested.')
+    }
     printResult(result, json, ({ bot: updated }) => {
-      const model = updated.launch?.model ?? 'the default model'
-      const effort = updated.launch?.options?.effort
-      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+      const lines: string[] = []
+      if (launchResult) {
+        lines.push(formatLaunchUpdate(launchResult.result.bot))
+      }
+      if (avatarResult) {
+        lines.push(`Set ${updated.name}'s picture.`)
+      }
+      return lines.join('\n')
     })
   }
 }
