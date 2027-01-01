@@ -99,28 +99,18 @@ function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
   return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
 }
 
-/** What a typed text or a list of choices may hold, in words for the card. */
-function answerLimits(property: Property): { min: number; max: number; words?: string } {
-  const list = property.type === 'array'
-  const min = (list ? property.minItems : property.minLength) ?? 0
-  const max = (list ? property.maxItems : property.maxLength) ?? Infinity
-  const noun = (count: number): string =>
-    `${count} ${list ? 'choice' : 'character'}${count === 1 ? '' : 's'}`
-  if (min === max) {
-    return { min, max, words: `Exactly ${noun(max)}` }
-  }
-  if (max !== Infinity) {
-    return { min, max, words: min > 1 ? `From ${min} to ${noun(max)}` : `At most ${noun(max)}` }
-  }
-  return { min, max, ...(min > 1 ? { words: `At least ${noun(min)}` } : {}) }
+function outOfBounds(property: Property): AcpRpcError {
+  return new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
 }
 
 function withinLimits<T extends string | string[]>(property: Property, answer: T): T {
-  const { min, max, words } = answerLimits(property)
+  const list = property.type === 'array'
+  const min = (list ? property.minItems : property.minLength) ?? 0
+  const max = (list ? property.maxItems : property.maxLength) ?? Infinity
   // Form schemas count characters rather than UTF-16 units.
   const count = Array.from<string>(answer).length
   if (count < min || count > max) {
-    throw new AcpRpcError(-32602, words ?? 'The answer is empty')
+    throw outOfBounds(property)
   }
   return answer
 }
@@ -131,7 +121,7 @@ function textFieldValue(property: Property, text: string): number | string {
   }
   const value = parseNumberField(property, text)
   if (value === undefined) {
-    throw new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+    throw outOfBounds(property)
   }
   return value
 }
@@ -259,12 +249,11 @@ export function acpFormElicitationPresentation(
     const id = `q${index + 1}`
     const defaults = defaultChoiceValues(property)
     const ownText = [property.title, property.description].filter(Boolean)
-    const limits = property.type === 'array' || !choices ? answerLimits(property).words : undefined
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
     const shared = message && (index === 0 || ownText.length === 0) ? [message] : []
     const question: AgentJournalQuestion = {
       id,
-      question: [...new Set([...shared, ...ownText, ...(limits ? [limits] : [])])].join('\n\n'),
+      question: [...new Set([...shared, ...ownText])].join('\n\n'),
       ...(property.title ? { header: property.title } : {}),
       multiSelect: property.type === 'array',
       options: (choices ?? []).map((choice, choiceIndex) => ({
@@ -338,7 +327,10 @@ export function acpFormElicitationPresentation(
           values.push(answer.other)
         }
         if (question.multiSelect) {
-          content[key] = withinLimits(properties[key]!, values)
+          // Companion text alone answers an optional list, which is left out when it can't be empty.
+          if (values.length > 0 || !properties[key]!.minItems) {
+            content[key] = withinLimits(properties[key]!, values)
+          }
         } else if (values[0] !== undefined) {
           content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
