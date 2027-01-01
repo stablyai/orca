@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import type * as FsPromises from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,25 +9,7 @@ import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listin
 import { assertNestedWorktreeRemovalApproval } from './nested-worktree-removal-plan'
 import { assertShownCheckout } from './shown-checkout'
 
-const fsCounts = vi.hoisted(() => ({ reads: 0 }))
-vi.mock('node:fs/promises', async (original) => {
-  const real = await original<typeof FsPromises>()
-  return {
-    ...real,
-    readFile: (...args: Parameters<typeof real.readFile>) => {
-      fsCounts.reads += 1
-      return real.readFile(...args)
-    },
-    stat: (...args: Parameters<typeof real.stat>) => {
-      fsCounts.reads += 1
-      return real.stat(...args)
-    },
-    readdir: (...args: Parameters<typeof real.readdir>) => {
-      fsCounts.reads += 1
-      return real.readdir(...args)
-    }
-  }
-})
+vi.mock('node:fs/promises', { spy: true })
 
 let root: string
 let repo: string
@@ -135,10 +117,14 @@ it('makes no file read per worktree while listing', async () => {
   }
   const first = await listWorktreesStrict(repo)
   await _waitForCheckoutIdLearningForTests(repo)
-  fsCounts.reads = 0
+  vi.clearAllMocks()
   const second = await listWorktreesStrict(repo)
   await _waitForCheckoutIdLearningForTests(repo)
-  expect(fsCounts.reads).toBe(0)
+  // Windows checks the repository's own .git to choose how to run Git.
+  const reads = [readFile, readdir, stat].flatMap((read) =>
+    vi.mocked(read).mock.calls.map(([file]) => String(file))
+  )
+  expect(reads.filter((file) => file !== join(repo, '.git'))).toHaveLength(0)
   expect(second.filter((row) => !row.isMainWorktree).map((row) => row.checkoutId)).toEqual(
     first.filter((row) => !row.isMainWorktree).map((row) => row.checkoutId)
   )
