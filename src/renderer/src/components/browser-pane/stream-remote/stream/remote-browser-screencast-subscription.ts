@@ -34,7 +34,7 @@ export type RemoteBrowserScreencastSubscribe = (
   trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }>
 
-export type RemoteBrowserScreencastRequest = {
+type RemoteBrowserScreencastRequest = {
   environmentId: string
   worktree: string
   pageId: string

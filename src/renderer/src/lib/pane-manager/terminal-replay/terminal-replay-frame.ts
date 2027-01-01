@@ -1,4 +1,4 @@
-export type TerminalReplayFrameCapture =
+type TerminalReplayFrameCapture =
   | { kind: 'retained'; frame: HTMLElement }
   // Nothing painted to keep (hidden or never-rendered screen): withholding it shows no less.
   | { kind: 'empty' }
@@ -90,7 +90,7 @@ export function retainTerminalReplayFrame(
       Object.assign(copy.style, {
         position: 'absolute',
         left: `${canvas.offsetLeft}px`,
-        top: `${canvas.offsetTop}px`
+        top: canvas.style.top || `${canvas.offsetTop}px`
       })
       context.drawImage(canvas, 0, 0)
     }

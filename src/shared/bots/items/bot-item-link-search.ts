@@ -2,7 +2,7 @@ import { foldSearchText } from '../../locale-lowercase-index'
 import { botItemWorkerState, type BotItemLinkRow } from './bot-item-link-rows'
 
 /** The kinds a Links list filters by; web links and automations show only under all. */
-export type BotItemLinkKind = 'workers' | 'prs' | 'files'
+type BotItemLinkKind = 'workers' | 'prs' | 'files'
 export type BotItemLinkFilter = 'all' | BotItemLinkKind
 export const BOT_ITEM_LINK_KINDS: readonly BotItemLinkKind[] = ['workers', 'prs', 'files']
 
@@ -43,7 +43,14 @@ function searchFields(row: BotItemLinkRow): (string | null | undefined)[] {
         row.link.report?.subject
       ]
     case 'github':
-      return [row.title, `#${row.number}`, `${row.repo}#${row.number}`, row.state, row.type]
+      return [
+        row.title,
+        `#${row.number}`,
+        `${row.repo}#${row.number}`,
+        row.url,
+        row.state,
+        row.type
+      ]
     case 'server-pr':
       return ['pr']
     case 'web':

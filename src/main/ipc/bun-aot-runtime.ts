@@ -1,4 +1,5 @@
-import { app, ipcMain } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { IpcHandleRegistrar } from './lazy-ipc-group'
 import type { BunAotRolloutPolicy } from '#shared/runtime/bun-aot-rollout-policy'
 import {
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
@@ -16,6 +17,8 @@ import {
   resolveBunAotTarget
 } from '../bun-runtime/bun-aot-runtime-download'
 import { writeBunAotDisabledAfterFailureMarker } from '../bun-runtime/bun-aot-runtime-boot'
+import { selectDaemonJitForOptIn } from '../bun-runtime/bun-aot-staged-rollout'
+import { deliverDaemonJitNow } from '../bun-runtime/daemon-jit-delivery'
 import {
   createInitialEarlyBunAotSafetyState,
   disableBunAotForFutureSpawns,
@@ -44,8 +47,6 @@ import {
   trackBunAotRuntimeAutoDisabled,
   trackBunAotRuntimeBootOutcome
 } from '../bun-runtime/bun-aot-runtime-manager'
-import { sendToAllFullWindows } from '../window/app-window-routing'
-import { isFullTrustUIRenderer } from './ui'
 
 type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
 
@@ -67,13 +68,14 @@ function getOrCreateBootState(store: Store): BootState {
   if (bootState) {
     return bootState
   }
+  const app = getAppEnvironment()
   const userDataPath = app.getPath('userData')
   const appVersion = app.getVersion()
-  const resourcesPath = app.isPackaged ? process.resourcesPath : undefined
+  const resourcesPath = app.isPackaged() ? process.resourcesPath : undefined
   const checkedAtBoot = shouldReadBunAotAtBoot({
     store,
     appVersion,
-    isPackaged: app.isPackaged
+    isPackaged: app.isPackaged()
   })
   const state: BootState = {
     ...createInitialEarlyBunAotSafetyState(),
@@ -96,7 +98,7 @@ function getOrCreateBootState(store: Store): BootState {
       userDataPath,
       appVersion,
       resourcesPath,
-      isPackaged: app.isPackaged
+      isPackaged: app.isPackaged()
     })
   }
   bootState = state
@@ -104,6 +106,7 @@ function getOrCreateBootState(store: Store): BootState {
 }
 
 function getOrCreateManager(state: BootState, store: Store): BunAotRuntimeManager {
+  const app = getAppEnvironment()
   state.manager ??= new BunAotRuntimeManager(app.getPath('userData'), app.getVersion(), {
     resourcesPath: state.resourcesPath,
     getRolloutState: () => {
@@ -142,6 +145,7 @@ export async function prepareBunAotRuntimeForBoot(store: Store): Promise<boolean
 /** Starts pruning, update pre-staging, boot self-heal, and boot telemetry once telemetry is ready. */
 export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotRuntimeManager> {
   const state = getOrCreateBootState(store)
+  const app = getAppEnvironment()
   const { boot, decision } = await state.preparePromise
   const manager = getOrCreateManager(state, store)
   const bootEnrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
@@ -229,7 +233,7 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
         syncMarker
       })
     const hydrateCachedPolicy = createBunAotPolicyCacheHydrator({
-      isPackaged: app.isPackaged,
+      isPackaged: app.isPackaged(),
       userDataPath,
       appVersion,
       isAlive: () => state.lifecycle === lifecycle,
@@ -244,6 +248,15 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       policyChannel,
       isEnabled,
       isExplicitOptOut,
+      onOptedIn: async () => {
+        await selectDaemonJitForOptIn({
+          userDataPath,
+          appVersion,
+          isPackaged: app.isPackaged(),
+          isOptedOut: isExplicitOptOut
+        })
+        await deliverDaemonJitNow()
+      },
       hydrateCachedPolicy,
       syncMarker
     })
@@ -261,7 +274,7 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       syncMarker,
       onBootInitialized: (binaryPresent) => lifecycle.onBootInitialized(binaryPresent)
     })
-    app.once('will-quit', () => {
+    app.onWillQuit(() => {
       state.installCancelEpoch += 1
       cancelHousekeeping()
       unbindSettingsAndManager()
@@ -279,7 +292,12 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
   return manager
 }
 
-export function registerBunAotRuntimeHandlers(store: Store): void {
+export function registerBunAotRuntimeHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar,
+  broadcast: (channel: typeof BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status: BunAotRuntimeStatus) => void
+): void {
+  const app = getAppEnvironment()
   const state = getOrCreateBootState(store)
   void startBunAotRuntimeLifecycle(store)
   if (state.handlersRegistered) {
@@ -287,17 +305,9 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
   }
   state.handlersRegistered = true
   const manager = getOrCreateManager(state, store)
-  manager.subscribe((status: BunAotRuntimeStatus) => {
-    sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
-  })
-  const handleTrusted = <T>(channel: string, fn: () => T): void => {
-    ipcMain.handle(channel, (event) => {
-      if (!isFullTrustUIRenderer(event.sender)) {
-        throw new Error('Unauthorized renderer')
-      }
-      return fn()
-    })
-  }
+  const publish = (status: BunAotRuntimeStatus): void =>
+    broadcast(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
+  manager.subscribe(publish)
   const actions = createBunAotIpcActions({
     state,
     manager,
@@ -305,8 +315,8 @@ export function registerBunAotRuntimeHandlers(store: Store): void {
     getUserDataPath: () => app.getPath('userData'),
     getAppVersion: () => app.getVersion()
   })
-  handleTrusted('app:bunAotRuntime:getStatus', actions.getStatus)
-  handleTrusted('app:bunAotRuntime:install', actions.install)
-  handleTrusted('app:bunAotRuntime:cancel', actions.cancel)
-  handleTrusted('app:bunAotRuntime:remove', actions.remove)
+  ipc.handle('app:bunAotRuntime:getStatus', actions.getStatus)
+  ipc.handle('app:bunAotRuntime:install', actions.install)
+  ipc.handle('app:bunAotRuntime:cancel', actions.cancel)
+  ipc.handle('app:bunAotRuntime:remove', actions.remove)
 }

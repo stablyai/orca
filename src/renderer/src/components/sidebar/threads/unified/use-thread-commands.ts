@@ -17,6 +17,7 @@ import { hasNewMessage, type SnoozeFields } from '../snooze/snooze-history'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import type { useThreadsEngine } from '../use-threads-engine'
 import { prepareArchiveClose } from './close-archived-pane'
+import { readTerminalBell } from './read-terminal-bell'
 import { placeholderTabId } from './thread-archive-rule'
 import { shownThreadTitle } from './thread-list-title'
 import {
@@ -225,6 +226,10 @@ function threadCommands(profile: Owner['profile']) {
       thread && !record.tabOnly && !placeholderTabId(record.pane)
         ? prepareArchiveClose(thread, record)
         : undefined
+    // A done row shows no unread. Read now, not after the save, which could clear a later bell.
+    if (thread?.plainTerminal && thread.unread) {
+      readTerminalBell(thread)
+    }
     const request: PendingArchive = { restore: false }
     pending.set(record.key, request)
     try {

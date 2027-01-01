@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
-import { sliceAtGraphemeCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // Room kept for the end of a long name: its extension and a few letters before it.
 const NAME_END = 6

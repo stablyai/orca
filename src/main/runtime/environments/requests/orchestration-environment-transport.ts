@@ -1,20 +1,20 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   listEnvironments,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   pairedOrchestrationPeers,
   type OrchestrationEnvironmentTransport
 } from '../../orchestration/federation/environment-transport'
-import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { pairedRuntimeConnectionIdentity } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   listSharedHostEnvironments,
   sharedHostEnvironmentNamed,
   sharedHostKey,
   sharedHostsReady
-} from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+} from '#shared/remote-runtime/pairing/shared-host-keys'
 import { onRemoteRuntimeConnectionReady } from '../connections/runtime-environment-connection-ready'
 import { onRuntimeEnvironmentRemoved } from '../catalog/runtime-environment-removal-hooks'
 
@@ -91,6 +91,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
             ? {}
             : { expectedEnvironmentRuntimeId: send.expectedRuntimeId }),
           ...(send.observeOnly ? { observeOnly: true } : {}),
+          ...(send.relayed ? { relayed: true } : {}),
           ...(send.signal ? { signal: send.signal } : {}),
           ...(send.readyOnly
             ? { background: true, preparation: { wslStart: 'never' as const, background: true } }

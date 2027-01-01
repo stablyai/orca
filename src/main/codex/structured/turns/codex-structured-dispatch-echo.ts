@@ -4,9 +4,9 @@ import {
   MAX_CODEX_RECORDED_TURN_ENDS,
   type CodexExpectedDispatchReceipt
 } from './codex-dispatch-receipt-correlation'
-import type { ProviderDiagnostic } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ProviderDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnJoin } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type CodexTurnEnd =
   | { status: 'completed' }

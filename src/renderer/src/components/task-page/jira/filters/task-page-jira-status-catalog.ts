@@ -1,5 +1,5 @@
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import type { JiraProjectReference } from '../../../../../../shared/jira/jira-project-reference'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type { JiraProjectReference } from '#shared/jira/jira-project-reference'
 import { getJiraProjectSelectionKey } from '../task-page-jira-project-selection'
 
 export function getJiraStatusCatalogScopeKey(
@@ -31,7 +31,7 @@ export function buildJiraStatusCatalog(issues: readonly JiraIssue[]): JiraStatus
   return orderJiraStatusCatalog([...statuses.values()])
 }
 
-export function orderJiraStatusCatalog(items: JiraStatusCatalogItem[]): JiraStatusCatalogItem[] {
+function orderJiraStatusCatalog(items: JiraStatusCatalogItem[]): JiraStatusCatalogItem[] {
   return [...items].sort((left, right) => {
     const category =
       (STATUS_CATEGORY_ORDER.get(left.categoryKey) ?? 3) -

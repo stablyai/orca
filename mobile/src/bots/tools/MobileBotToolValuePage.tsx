@@ -11,7 +11,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 
-export type ToolValueField = {
+type ToolValueField = {
   label: string
   placeholder?: string
   /** A header or variable value: masked until shown, and a saved one never reaches the phone. */
@@ -21,7 +21,7 @@ export type ToolValueField = {
   maxLength?: number
 }
 
-export type ToolValueProblem = { text: string; fix?: { label: string; values: string[] } }
+type ToolValueProblem = { text: string; fix?: { label: string; values: string[] } }
 
 export function MobileBotToolValuePage(props: {
   title: string
@@ -65,11 +65,13 @@ export function MobileBotToolValuePage(props: {
         title={props.title}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: props.onCancel,
           disabled: props.busy
         }}
         trailing={{
           label: t('common.done', 'Done'),
+          symbol: 'check',
           onPress: done,
           disabled: !ready,
           busy: props.busy

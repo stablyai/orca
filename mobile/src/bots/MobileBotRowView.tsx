@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import type { BotSearchRange } from '#shared/bots/sidebar/bot-sidebar-search'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { MotionView } from '../components/motion/css-transition'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -169,7 +169,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   divider: {
     position: 'absolute',
     top: 0,
-    right: 0,
+    right: spacing.lg,
     // The title's edge: the row's padding, the face's lane and its gap.
     left: spacing.lg + BOT_LANE + spacing.md,
     height: StyleSheet.hairlineWidth,

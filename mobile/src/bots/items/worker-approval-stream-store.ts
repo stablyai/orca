@@ -1,9 +1,9 @@
 // Shared live worker-approval streams by coordinator chat, keyed per mounted publisher so unmounting
 // one list never drops a surviving sibling's stream snapshot.
-import type { WorkerApprovalAnswerDecision } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalAnswerDecision } from '#shared/orchestration/approvals/worker-approval-payload'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileWorkerApproval } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type CoordinatorApprovals = {
   open: readonly MobileWorkerApproval[]

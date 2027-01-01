@@ -5,20 +5,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect } from 'expo-router'
-import type { BotToolProblem } from '../../../src/shared/bot-tools'
+import type { BotToolProblem } from '#shared/bot-tools'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
-import { MCP_SERVER_AGENTS, normalizeMcpAgentId } from '../../../src/shared/mcp-servers/mcp-servers'
+} from '#shared/execution-host/execution-host'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { MCP_SERVER_AGENTS, normalizeMcpAgentId } from '#shared/mcp-servers/mcp-servers'
+import {
+  getRepoDisplayLabelKey,
+  getRepoDisplayLabelsByPath
+} from '#shared/repository/appearance/repo-display-labels'
 import { hostRepoCatalogQuery, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
-import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../query/host-query'
+import { setScreenReadAhead } from '../query/screen-read-ahead'
 import { hostQueryKey } from '../query/host-query-key'
 import { refetchHostQueryAfterInFlight } from '../query/host-event-router'
 import { preflightDetectAgentsRead } from '../session/agent-launch/mobile-agent-detection-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { mcpServerListStorage } from './mcp-server-list-storage'
 import {
   isMcpMethodNotYet,
   mcpFolderWorkspacesRead,
@@ -31,7 +37,7 @@ import {
 } from './mcp-server-operations'
 
 const mcpServersQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, PhoneMcpServerList>({
-  family: 'mcpServers.list',
+  ...mcpServerListStorage,
   fetch: async (client) =>
     mcpServersListRead.interpret(await mcpServersListRead.request(client, {})),
   staleTime: 0,
@@ -39,6 +45,16 @@ const mcpServersQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, PhoneMcpServe
   refetchOnWindowFocus: true,
   signal: { events: ['mcpServersChanged'] }
 })
+
+setScreenReadAhead('mcp', (queryClient, host) =>
+  prefetchHostQuery(
+    queryClient,
+    mcpServersQuery,
+    host,
+    { exec: LOCAL_EXECUTION_HOST_ID },
+    NO_HOST_LIST_INPUT
+  )
+)
 
 // Null: the host can't list them yet (a later Orca adds it), so the section stays hidden.
 const discoveredQuery = defineHostQuery({
@@ -241,8 +257,18 @@ export function useMcpServersData(
     const local = (repos.data?.catalog ?? []).filter(
       (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     )
+    const labelled = local.map(({ id, displayName, path }) => ({
+      id,
+      displayName,
+      path: path ?? id
+    }))
+    const labels = getRepoDisplayLabelsByPath(labelled)
     return [
-      ...local.map((repo) => ({ key: repo.id, name: repo.displayName, folder: false })),
+      ...labelled.map((repo) => ({
+        key: repo.id,
+        name: labels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName,
+        folder: false
+      })),
       ...(folders.data ?? [])
         .filter(
           (folder) =>
@@ -270,7 +296,10 @@ export function useMcpServersData(
     loading: list.isPending,
     discovered: discovered.data ?? null,
     agents: agents.data ?? null,
-    agentsFailed: agents.isError,
+    // Asking again after a failed first read is pending, not failed; what failed stays up meanwhile.
+    agentsFailed: agents.isError || (agents.isPending && agents.errorUpdateCount > 0),
+    agentsReading: agents.isFetching,
+    retryAgents: () => void refetchAgents(),
     workspaces,
     workspacesLoaded,
     problems,

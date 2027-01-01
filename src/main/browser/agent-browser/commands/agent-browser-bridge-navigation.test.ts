@@ -34,6 +34,7 @@ const { CdpWsProxyMock } = vi.hoisted(() => {
     this.start = vi.fn(async () => 'ws://127.0.0.1:9222')
     this.stop = vi.fn(async () => {})
     this.getPort = vi.fn(() => 9222)
+    this.missesFrames = () => false
     instances.push(this)
   })
   return { CdpWsProxyMock: Object.assign(MockClass, { instances }) }
@@ -41,6 +42,11 @@ const { CdpWsProxyMock } = vi.hoisted(() => {
 
 vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
   CdpWsProxy: CdpWsProxyMock
+}))
+// Fake timers do not reach the promise timers.
+vi.mock('node:timers/promises', () => ({
+  // ast-grep-ignore: test-no-real-time-wait -- Routes the promise timer to the fake clock.
+  setTimeout: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 }))
 vi.mock('../../browser-error', () => ({
   BrowserError: class BrowserError extends Error {
@@ -52,7 +58,22 @@ vi.mock('../../browser-error', () => ({
   }
 }))
 
+vi.mock('../../../runtime/rpc/callers/browser-engine-sidecar-launch', () => ({
+  isBrowserEngineSidecarLaunch: () => true
+}))
+
+import { runWithActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import type { RpcCallerIdentity } from '../../../runtime/rpc/callers/rpc-caller-identity'
+import {
+  forwardedPersonInput,
+  localSocketRpcCaller
+} from '../../../runtime/rpc/callers/sidecar-person-input'
 import { AgentBrowserBridge } from '../agent-browser-bridge'
+import {
+  keepBrowserDocument,
+  trackBrowserGuestDocument
+} from '../../guest-lifecycle/browser-guest-document'
+import { waitForBrowserPageReady } from '../../guest-lifecycle/browser-page-memory'
 
 import {
   answerAgentBrowserCommands,
@@ -136,6 +157,42 @@ describe('AgentBrowserBridge', () => {
     await expect(
       bridge.goto('https://example.com/', undefined, 'tab-1', { reportEffects: false })
     ).rejects.toThrow('ERR_CONNECTION_REFUSED (-102) loading https://example.com/')
+  })
+
+  it('accepts a failed load only when that load became the download', async () => {
+    const wc = mockWebContents(100, 'https://example.com/builds', 'Builds')
+    webContentsFromIdMock.mockReturnValue(wc)
+    const file = 'https://example.com/app.zip'
+    const gotoWhileDownloading = (
+      url: string | null,
+      contents = wc,
+      state = 'progressing',
+      defaultPrevented = false
+    ) => {
+      wc.loadURL.mockImplementationOnce(async () => {
+        if (url) {
+          const item = { getState: () => state, getURL: () => url, getURLChain: () => [url] }
+          const event = { defaultPrevented }
+          setTimeout(() => wc.session.emit('will-download', event, item, contents), 5)
+        }
+        throw Object.assign(new Error(`ERR_FAILED (-2) loading '${file}'`), { errno: -2 })
+      })
+      return bridge.goto(file, undefined, 'tab-1', { reportEffects: false })
+    }
+    await expect(gotoWhileDownloading(file)).resolves.toEqual({
+      url: 'https://example.com/builds',
+      title: 'Builds'
+    })
+    const otherPage = mockWebContents(200)
+    for (const failed of [
+      gotoWhileDownloading(null),
+      gotoWhileDownloading('https://example.com/other.zip'),
+      gotoWhileDownloading(file, otherPage),
+      gotoWhileDownloading(file, wc, 'cancelled'),
+      gotoWhileDownloading(file, wc, 'progressing', true)
+    ]) {
+      await expect(failed).rejects.toThrow('ERR_FAILED (-2)')
+    }
   })
 
   it('rejects exec batch refs from another tab before a snapshot', async () => {
@@ -236,6 +293,86 @@ describe('AgentBrowserBridge', () => {
     await expect(pending).resolves.toEqual({ url: 'https://example.com', title: 'After' })
   })
 
+  it('does not report a page that never finishes loading as the next one while that commits', async () => {
+    vi.useFakeTimers()
+    try {
+      const { EventEmitter } = await import('node:events')
+      const guest = new EventEmitter()
+      let url = 'https://example.com/old'
+      const wc = Object.assign(guest, mockWebContents(100), {
+        getURL: () => url,
+        on: guest.on.bind(guest),
+        removeListener: guest.removeListener.bind(guest),
+        loadURL: vi.fn(() => new Promise<void>(() => {}))
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The tracker uses only the events and state of this guest.
+      const stopTracking = trackBrowserGuestDocument(wc as unknown as Electron.WebContents)
+      webContentsFromIdMock.mockReturnValue(wc)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      const settled = vi.fn()
+      const next = 'https://example.com/next'
+      const pending = bridge.goto(next, undefined, 'tab-1', { reportEffects: false }).then(settled)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(wc.loadURL).toHaveBeenCalledWith(next)
+      expect(settled).not.toHaveBeenCalled()
+
+      url = next
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+      await pending
+      expect(settled).toHaveBeenCalledWith({ url: next, title: 'Example' })
+      stopTracking()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a command off the page being left until the next one is usable', async () => {
+    vi.useFakeTimers()
+    try {
+      const { EventEmitter } = await import('node:events')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Readiness uses only the events and state of this guest.
+      const guest = Object.assign(new EventEmitter(), {
+        id: 100,
+        isDestroyed: () => false,
+        isLoadingMainFrame: () => true,
+        isWaitingForResponse: () => false
+      }) as unknown as Electron.WebContents & InstanceType<typeof EventEmitter>
+      const stopTracking = trackBrowserGuestDocument(guest)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      guest.emit('did-start-navigation', {}, 'https://example.com/file', false, true)
+      const ready = vi.fn()
+      const afterDownload = waitForBrowserPageReady('tab-1', guest).then(ready)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(ready).not.toHaveBeenCalled()
+      keepBrowserDocument(guest)
+      await vi.advanceTimersByTimeAsync(200)
+      await afterDownload
+      expect(ready).toHaveBeenCalledTimes(1)
+
+      guest.emit('did-start-navigation', {}, 'https://example.com/next', false, true)
+      const afterNavigation = waitForBrowserPageReady('tab-1', guest).then(ready)
+      await vi.advanceTimersByTimeAsync(1_000)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(ready).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await afterNavigation
+      expect(ready).toHaveBeenCalledTimes(2)
+      stopTracking()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('fails immediately with browser_no_tab if the tab is destroyed during reload', async () => {
     const { EventEmitter } = await import('node:events')
     const emitter = new EventEmitter()
@@ -299,4 +436,52 @@ describe('AgentBrowserBridge', () => {
       })
     }
   })
+
+  const PERSON: RpcCallerIdentity = { kind: 'paired-device', deviceId: 'laptop' }
+  const AGENT: RpcCallerIdentity = { ...PERSON, agent: true }
+
+  // The caller the browser engine sees for a goto that its server relays.
+  function relayed(caller: RpcCallerIdentity): RpcCallerIdentity {
+    const personInput = runWithActiveRpcCaller(caller, () => forwardedPersonInput('browser.goto'))
+    return localSocketRpcCaller({
+      id: '1',
+      authToken: '',
+      method: 'browser.goto',
+      params: { personInput }
+    })
+  }
+
+  it.each([
+    { name: 'the CLI', caller: { kind: 'local-cli' }, named: true },
+    { name: 'the CLI over a pairing', caller: AGENT, named: true },
+    { name: 'a paired window, which may open a link of a page', caller: PERSON, named: false },
+    { name: 'nobody known', caller: undefined, named: false },
+    { name: 'a relayed CLI', caller: relayed({ kind: 'local-cli' }), named: true },
+    { name: 'a relayed CLI over a pairing', caller: relayed(AGENT), named: true },
+    { name: 'a relayed paired window', caller: relayed(PERSON), named: false },
+    {
+      name: 'an older server that does not say who called',
+      caller: localSocketRpcCaller({ id: '1', authToken: '', method: 'browser.goto', params: {} }),
+      named: false
+    }
+  ] satisfies { name: string; caller: RpcCallerIdentity | undefined; named: boolean }[])(
+    'lets credentials follow only an address an agent named: $name',
+    async ({ caller, named }) => {
+      webContentsFromIdMock.mockReturnValue(mockWebContents(100))
+      const commanded: string[] = []
+      const gotoBridge = new AgentBrowserBridge(
+        mockBrowserManager(undefined, undefined, {
+          noteCommandedNavigation: (_guest, url) => {
+            commanded.push(url)
+          }
+        })
+      )
+
+      await runWithActiveRpcCaller(caller, () =>
+        gotoBridge.goto('https://app.example.test/', undefined, 'tab-1', { reportEffects: false })
+      )
+
+      expect(commanded).toEqual(named ? ['https://app.example.test/'] : [])
+    }
+  )
 })

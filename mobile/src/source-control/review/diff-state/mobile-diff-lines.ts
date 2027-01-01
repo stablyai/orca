@@ -1,7 +1,7 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { buildMobileDiffChanges, type MobileDiffChange } from './mobile-diff-line-changes'
 
-export type MobileDiffLineKind = 'context' | 'add' | 'delete' | 'no-final-newline'
+type MobileDiffLineKind = 'context' | 'add' | 'delete' | 'no-final-newline'
 
 export type MobileDiffLine = {
   kind: MobileDiffLineKind

@@ -48,7 +48,7 @@ export function edgeCohortBucket(relayHostId: string): number {
 // The percent bucket times ten plus a digit from the hash's higher part, so for every percent P a
 // host is under P × 10 permille exactly when it is under P percent: no host moves when the env
 // percent becomes the equal permille.
-export function edgeCohortBucketPermille(relayHostId: string): number {
+function edgeCohortBucketPermille(relayHostId: string): number {
   const hash = edgeCohortHash(relayHostId)
   return (hash % 100) * 10 + (Math.floor(hash / 100) % 10)
 }
@@ -130,6 +130,13 @@ export const EDGE_LOCKED_CALLS_MAX = 8
 export class EdgeMoveDeferredError extends Error {
   constructor(reason: 'units_held' | 'push_failed' | 'edge_busy') {
     super(`relay_edge_move_deferred:${reason}`)
+  }
+}
+
+// Another account holds the host on the edge. Never retried, and never at another epoch.
+export class EdgeOwnerConflictError extends Error {
+  constructor() {
+    super('relay_edge_owner_conflict')
   }
 }
 

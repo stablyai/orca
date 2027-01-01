@@ -7,9 +7,10 @@ import {
   rpcResultVariant,
   rpcResultVariants
 } from '../../transport/rpc/rpc-operation-result-reader'
-import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../../../src/shared/file-listing/file-dir-page'
-import { compareDirEntries } from '../../../../src/shared/file-listing/file-name-sort'
+import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '#shared/file-listing/file-dir-page'
+import { compareDirEntries } from '#shared/file-listing/file-name-sort'
 import { fileDirectoryEntriesSchema, fileDirectoryPageSchema } from './file-explorer-reply-schema'
+import { fileDirectoryStorage } from './file-directory-storage'
 import { DIRECTORY_PAGE_SIZE, type MobileDirEntry } from './file-tree'
 
 // Skip refusals so the panel shows the host's own message.
@@ -39,7 +40,7 @@ const symlinkStatSchema = z.looseObject({
   isDirectory: z.boolean()
 })
 
-export const fileSymlinkStatRead = bindDeferredRpcOperation(
+const fileSymlinkStatRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.explorer-symlink-stat',
     method: 'files.stat',
@@ -49,7 +50,7 @@ export const fileSymlinkStatRead = bindDeferredRpcOperation(
   })
 )
 
-export type SymlinkTargetKind = 'directory' | 'other' | 'transport-error'
+type SymlinkTargetKind = 'directory' | 'other' | 'transport-error'
 
 export async function resolveSymlinkTargetKind(
   client: RpcClient,
@@ -157,7 +158,7 @@ async function readDirectory(
 
 // One listing per folder, so reopening a folder paints its last rows while it revalidates.
 export const fileDirectoryQuery = defineHostQuery({
-  family: 'files.readDir',
+  ...fileDirectoryStorage,
   fetch: (client, target, input: { relativePath: string }, previous: DirectoryRead | undefined) =>
     readDirectory(client, target.worktree ?? '', input.relativePath, previous)
 })

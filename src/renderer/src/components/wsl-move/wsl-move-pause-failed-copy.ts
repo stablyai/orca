@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 
 /** Names what to close when it is known; offers a restart only where one helps. */
 export function wslMovePauseFailedMessage(

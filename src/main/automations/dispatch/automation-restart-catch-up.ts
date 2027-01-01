@@ -1,3 +1,4 @@
+import { waitRuns } from '#shared/automation-once'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
@@ -58,7 +59,7 @@ export function restartCatchUpDecision(input: {
     return 'strand'
   }
   if (automation.once) {
-    return 'launch'
+    return waitRuns(automation, [run]).length > 0 ? 'launch' : 'strand'
   }
   if (
     missedBeyondGrace({

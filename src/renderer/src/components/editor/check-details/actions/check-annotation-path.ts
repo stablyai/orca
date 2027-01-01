@@ -1,8 +1,5 @@
-import type { PRCheckAnnotation } from '../../../../../../shared/github/checks/check-types'
-import {
-  relativePathInsideRoot,
-  resolveRuntimePath
-} from '../../../../../../shared/file-access/cross-platform-path'
+import type { PRCheckAnnotation } from '#shared/github/checks/check-types'
+import { relativePathInsideRoot, resolveRuntimePath } from '#shared/file-access/cross-platform-path'
 
 const WORKFLOW_PSEUDO_ANNOTATION_PATH = '.github'
 

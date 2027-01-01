@@ -3,7 +3,7 @@ import type { DnrFrameAllowState } from '../matching/extension-matcher'
 import type { DnrResponseHeaders } from '../request-context'
 
 /** What a frame's navigation request carried, which its committed document is matched with. */
-export type DnrNavigation = { url: string; isPost: boolean; responseHeaders?: DnrResponseHeaders }
+type DnrNavigation = { url: string; isPost: boolean; responseHeaders?: DnrResponseHeaders }
 
 function originOf(url: string): string | null {
   try {

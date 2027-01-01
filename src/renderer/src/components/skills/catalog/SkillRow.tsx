@@ -15,8 +15,8 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DiscoveredSkill, SkillProvider } from '../../../../../shared/skills/discovery/skills'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DiscoveredSkill, SkillProvider } from '#shared/skills/discovery/skills'
 import { sourceKindLabel } from '../presentation/skill-display-labels'
 import {
   SkillRowContextActions,
@@ -49,6 +49,7 @@ function formatUpdatedAt(
 export function SkillRow({
   skill,
   index,
+  setSize,
   selectionMode,
   selected,
   selectable,
@@ -69,6 +70,8 @@ export function SkillRow({
 }: {
   skill: DiscoveredSkill
   index: number
+  /** All listed skills: long lists mount only part of them. */
+  setSize: number
   selectionMode: boolean
   selected: boolean
   selectable: boolean
@@ -89,7 +92,7 @@ export function SkillRow({
   /** Host the skill file lives on. */
   ownerHostId: ExecutionHostId
   onFocus: (skillId: string) => void
-  onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
+  onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>, index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -163,6 +166,8 @@ export function SkillRow({
       <ContextMenuTrigger asChild>
         <div
           role="option"
+          aria-setsize={setSize}
+          aria-posinset={index + 1}
           aria-selected={selectionMode ? selected : false}
           aria-describedby={showReason ? reasonId : undefined}
           tabIndex={focusable ? 0 : -1}
@@ -179,10 +184,14 @@ export function SkillRow({
               activate(event.shiftKey)
               return
             }
-            onKeyDown(event)
+            // Keys from the open actions menu bubble here through its portal.
+            if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
+              onKeyDown(event, index)
+            }
           }}
           className={cn(
-            'group flex w-full cursor-pointer items-start gap-3 border-b border-border/50 rail-page-row-gutter py-2.5 text-left transition-colors last:border-b-0 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            'group flex w-full cursor-pointer items-start gap-3 rail-page-row-gutter py-2.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            index < setSize - 1 && 'border-b border-border/50',
             selected && 'bg-accent',
             selectionBlocked && 'opacity-60'
           )}

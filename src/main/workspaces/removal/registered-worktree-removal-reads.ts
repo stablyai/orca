@@ -66,7 +66,7 @@ function valueOf<T>(result: PromiseSettledResult<T>): T {
   return result.value
 }
 
-export type RegisteredWorktreeRemovalReads = {
+type RegisteredWorktreeRemovalReads = {
   worktrees: readonly GitWorktreeInfo[]
   /** Throws the read's own refusal, so the caller keeps deciding in order: listing, lock, identity, submodules. */
   guard: () => AcceptedCheckoutGuard

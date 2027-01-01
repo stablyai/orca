@@ -63,7 +63,7 @@ export type BotItemCardTap = {
   role: 'owner' | 'member'
 }
 
-export type LocalItemCardsDeps = {
+type LocalItemCardsDeps = {
   /** Slack's queue, sending to a local app instead. */
   queue: (local: Partial<BotItemSlackDrainDeps>) => BotItemSlackDrain
   existingStore: BotItemSlackDrainDeps['existingStore']

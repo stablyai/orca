@@ -12,7 +12,7 @@ import {
   resolveWslBridgeOfflineForStore
 } from './wsl-bridge-offline-rollout'
 import { wslMoveAutoStartsRefusal } from './wsl-host-gate'
-import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 export type MainWslBridgeOfflineLaunch = {
   serveMode: boolean

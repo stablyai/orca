@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatDiffCard } from './NativeChatDiffCard'
-import { editFilesFromPatchText } from '../../../../../../shared/native-chat/tools/native-chat-edit-patch-files'
-import { editFilesFromToolPair } from '../../../../../../shared/native-chat/tools/native-chat-edit-normalize'
+import { editFilesFromPatchText } from '#shared/native-chat/tools/native-chat-edit-patch-files'
+import { editFilesFromToolPair } from '#shared/native-chat/tools/native-chat-edit-normalize'
 
 const snippet = editFilesFromToolPair({
   name: 'Edit',

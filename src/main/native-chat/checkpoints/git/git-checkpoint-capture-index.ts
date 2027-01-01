@@ -65,8 +65,7 @@ const shortHash = (value: string): string =>
 const scopeOf = (checkpointRef: string): string =>
   checkpointRef.slice(0, checkpointRef.lastIndexOf('/') + 1)
 
-export const scopeDirectoryPrefix = (scopeRefPrefix: string): string =>
-  `${shortHash(scopeRefPrefix)}-`
+const scopeDirectoryPrefix = (scopeRefPrefix: string): string => `${shortHash(scopeRefPrefix)}-`
 
 export const captureIndexStoreRoot = (gitCommonDir: string): string =>
   path.join(gitCommonDir, DIRECTORY)

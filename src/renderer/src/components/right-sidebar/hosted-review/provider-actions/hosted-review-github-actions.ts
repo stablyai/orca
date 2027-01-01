@@ -1,19 +1,8 @@
-import type {
-  GitHubPRMergeMethod,
-  PRInfo
-} from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import {
-  GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-  GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type GitHubPRRepo = PRInfo['prRepo']
 
@@ -52,8 +41,7 @@ export async function mergeGitHubHostedReview(args: {
         prRepo: args.prRepo ?? null,
         expectedHeadSha: args.expectedHeadSha
       },
-      // GitHub stack merges can take several asynchronous minutes.
-      { timeoutMs: 4 * 60_000 }
+      { timeoutMs: 30_000 }
     )
   }
   return window.api.gh.mergePR({
@@ -159,11 +147,6 @@ export async function markGitHubHostedReviewReadyForReview(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.markPRReadyForReview>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
-    await assertRuntimeEnvironmentCapability(
-      target.environmentId,
-      GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-      GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
-    )
     return callRuntimeRpc(
       target,
       'github.markPRReadyForReview',

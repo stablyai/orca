@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const MASKED_TEXT_MAX_CHARS = 160
 

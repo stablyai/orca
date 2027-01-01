@@ -5,10 +5,11 @@ import { botMemoryLineKey } from '#shared/bot-memory-lines'
 import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import { botMemoryLineKind, isOwnerRuleLine } from '#shared/bot-memory-line-kinds'
 import type { TidyUpPlan } from './bot-memory-tidy-up-draft'
-import { lineGroups, memorySnapshot } from './bot-memory-ops'
+import { memorySnapshot } from './bot-memory-ops'
+import { lineGroups } from './bot-memory-tidy-up-groups'
 
 /** Lines one run moves, oldest first; the rest wait for the next run. */
-export const STATUS_MIGRATION_MAX_LINES = 1_000
+const STATUS_MIGRATION_MAX_LINES = 1_000
 
 const STATUS_MARKERS = [
   /(?:(?<![\w/])#|\/pull\/)\d{2,6}\b|\bPR\s*#?\d{2,6}\b/i,
@@ -21,18 +22,18 @@ const STATUS_MARKERS = [
   /\b(?:merged|CI green|CI red|head)\b/i
 ]
 
-export function statusMarkerCount(text: string): number {
+function statusMarkerCount(text: string): number {
   return STATUS_MARKERS.filter((marker) => marker.test(text)).length
 }
 
 /** Status, by two or more different markers; never a typed line or an owner rule. */
-export function isStatusLine(text: string): boolean {
+function isStatusLine(text: string): boolean {
   return (
     statusMarkerCount(text) >= 2 && botMemoryLineKind(text).kind === null && !isOwnerRuleLine(text)
   )
 }
 
-export function journalTopic(today: string): string {
+function journalTopic(today: string): string {
   return `journal/${today.slice(0, 7)}`
 }
 
@@ -95,7 +96,6 @@ export function statusMigrationPlan(
   const topic = journalTopic(today)
   return {
     change: { added: [], removed: status.map(({ raw, after }) => ({ line: raw, after })) },
-    kept: new Map(),
     topics: new Map([
       [
         topic,

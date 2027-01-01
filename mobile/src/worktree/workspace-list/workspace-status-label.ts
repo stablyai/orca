@@ -1,4 +1,4 @@
-import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
+import { DEFAULT_WORKSPACE_STATUSES } from '#shared/workspace/status/workspace-status-defaults'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 /** Translate only shipped status names, as desktop does; names set on the host stay literal. */
