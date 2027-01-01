@@ -14451,6 +14451,8 @@
         "PluginContributionActionPanel": {
           "open": "パネルを開く",
           "openName": "パネルを開く: {{value0}}",
+          "openPage": "ページを開く",
+          "openPageName": "ページを開く: {{value0}}",
           "needsWorkspace": "ワークスペースを開く必要があります"
         },
         "PluginContributionActionLanguage": {
@@ -15589,13 +15591,14 @@
           "typeIconTheme": "ファイルアイコンのテーマ",
           "typeSyntax": "シンタックスハイライト",
           "typeInstructions": "Agent 向けの指示",
-          "typePanel": "サイドバーパネル",
+          "typePanel": "パネル",
           "typeWorker": "バックグラウンドコード",
           "adds": "Orca に追加されるもの",
           "replaces": "{{value0}} のショートカットを置き換えます",
           "changeShortcuts": "ショートカットで変更",
           "command": "コマンド",
           "panel": "サイドバーパネル",
+          "page": "フルページ",
           "recipe": "マシンレシピ",
           "access": "アクセスできる範囲",
           "accessLoading": "プラグインを読み込み中…",
@@ -22440,6 +22443,7 @@
         "startNoAnswerStep": "過負荷になっていないか確認してから、メッセージをもう一度送信してください。",
         "startNoAnswerHint": "Linux の場合は、ユーザーサービス（systemd）が応答していない可能性があります。",
         "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
+        "startModelProviderMissing": "{{agent}} はこのチャットのモデルプロバイダーを見つけられません。config.toml に追加し直すか、新しいチャットを開始してください。",
         "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピュータで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
@@ -29128,6 +29132,18 @@
       "usageOnly": "使用量のみ",
       "openBrowser": "ブラウザを開く",
       "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。"
+    },
+    "googleSignIn": {
+      "title": "Antigravity にサインイン",
+      "openDetail": "Google でサインインし、表示されたコードを貼り付けてください。",
+      "continue": "Google で続行",
+      "opening": "Google を開いています…",
+      "pasteTitle": "コードを貼り付け",
+      "pasteDetail": "サインインすると、Google の画面に表示されます。",
+      "verifyDetail": "Antigravity がコードを確認しています。",
+      "openAgain": "Google をもう一度開く",
+      "failedTitle": "サインインが完了しませんでした",
+      "retry": "再試行"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -37207,6 +37223,12 @@
       "workerOwed": "オーケストレーションがまだこのチャットを待っています",
       "home": "管理対象の Agent のホームチャットは削除できません"
     }
+  },
+  "pluginPages": {
+    "toolbar": "プラグインページ",
+    "more": "その他のプラグインページ",
+    "moveOutOfMore": "「その他」から出す",
+    "description": "{{name}} のプラグインページ"
   },
   "activityBar": {
     "moveUp": "上へ移動",
