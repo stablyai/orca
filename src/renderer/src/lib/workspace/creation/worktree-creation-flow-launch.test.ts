@@ -65,6 +65,7 @@ describe('launchCreatedWorktreeInWindow hand-over gate', () => {
     mocks.launchStructured.mockResolvedValue({
       accepted: true,
       cancelled: false,
+      started: true,
       activation: false,
       primaryTabId: null
     })
@@ -76,5 +77,48 @@ describe('launchCreatedWorktreeInWindow hand-over gate', () => {
     })
     expect(outcome).toEqual({ ok: true, completed: true })
     expect(mocks.complete).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the launch incomplete when the structured session settles without starting', async () => {
+    mocks.launchStructured.mockResolvedValue({
+      accepted: true,
+      cancelled: false,
+      started: false,
+      activation: false,
+      primaryTabId: null
+    })
+    const outcome = await launchCreatedWorktreeInWindow({
+      creationId: 'creation-3',
+      request,
+      result,
+      shouldActivateOnCompletion: true
+    })
+    expect(outcome).toEqual({ ok: true, completed: false })
+    expect(mocks.complete).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the launch incomplete when a host-planned start has no terminal receipt', async () => {
+    const outcome = await launchCreatedWorktreeInWindow({
+      creationId: 'creation-4',
+      request: { ...request, agentLaunchRoute: 'terminal-tui' },
+      result: { ...result, hostPlannedStartup: true },
+      shouldActivateOnCompletion: false
+    })
+    expect(outcome).toEqual({ ok: true, completed: false })
+    expect(mocks.complete).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the launch complete when a host-planned start has a terminal receipt', async () => {
+    const outcome = await launchCreatedWorktreeInWindow({
+      creationId: 'creation-5',
+      request: { ...request, agentLaunchRoute: 'terminal-tui' },
+      result: {
+        ...result,
+        hostPlannedStartup: true,
+        startupTerminal: { spawned: true, tabId: 'tab-1' }
+      },
+      shouldActivateOnCompletion: false
+    })
+    expect(outcome).toEqual({ ok: true, completed: true })
   })
 })

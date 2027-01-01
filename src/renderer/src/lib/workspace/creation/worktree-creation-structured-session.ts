@@ -37,6 +37,8 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 export type WorktreeCreationStructuredSessionResult = {
   accepted: boolean
   cancelled: boolean
+  /** A session surface took the launch (chat opened, declined terminal or TUI fallback reached). */
+  started: boolean
   retainedInput?: true
   activation: ActivateAndRevealResult | false
   primaryTabId: string | null
@@ -60,7 +62,7 @@ export async function launchStructuredWorktreeSession(
   args: LaunchStructuredWorktreeSessionArgs
 ): Promise<WorktreeCreationStructuredSessionResult> {
   let { activation, primaryTabId } = args
-  const settled = { accepted: true, cancelled: false }
+  const settled = { accepted: true, cancelled: false, started: false }
   const handoff = args.crossWindowHandoff
   if (!args.request.agent || args.agentLaunchRoute !== 'structured-native-chat') {
     return { ...settled, activation, primaryTabId }
@@ -127,7 +129,7 @@ export async function launchStructuredWorktreeSession(
     )
   const retainInput = (): WorktreeCreationStructuredSessionResult => {
     if (handoff) {
-      return { accepted: false, cancelled: false, activation, primaryTabId }
+      return { accepted: false, cancelled: false, started: false, activation, primaryTabId }
     }
     useAppStore.getState().updatePendingWorktreeCreation(args.creationId, {
       worktreeId: args.worktreeId,
@@ -239,7 +241,7 @@ export async function launchStructuredWorktreeSession(
       }
     })
     if (!launch && handoff) {
-      return { accepted: false, cancelled: false, activation, primaryTabId }
+      return { accepted: false, cancelled: false, started: false, activation, primaryTabId }
     }
     if (launch) {
       // Keep the pending chat until the layout owner's answering frame provides its replacement.
@@ -311,7 +313,7 @@ export async function launchStructuredWorktreeSession(
     if (inputLost() && !isCancelled()) {
       return retainInput()
     }
-    return { ...settled, activation, primaryTabId }
+    return { ...settled, started: reached, activation, primaryTabId }
   } finally {
     if (handoff && !chatOpened) {
       detachNativeChatStagedFiles(sourceScope)
@@ -321,5 +323,5 @@ export async function launchStructuredWorktreeSession(
     abandoned.signal.removeEventListener('abort', stopWaiting)
     unsubscribe()
   }
-  return { ...settled, activation, primaryTabId }
+  return { ...settled, started: reached, activation, primaryTabId }
 }

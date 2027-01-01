@@ -22,7 +22,7 @@ import type { OwnershipWorktreeCreationLaunchPayload } from '#shared/window-owne
 type CreatedWorktreeLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
-  /** The launch reached completion: the agent/session start was initiated and the pending card closed. */
+  /** The launch confirmed the agent/session start (or had no agent to start) and closed the pending card. */
   readonly completed?: boolean
 }
 
@@ -128,7 +128,7 @@ export async function launchCreatedWorktreeInWindow(args: {
   }
 
   let structuredLaunchAccepted = structuredLaunch
-  let structuredLaunchFailed = false
+  let structuredLaunchStarted = true
   if (agentLaunchRoute === 'structured-native-chat' && agent) {
     let structuredSession: WorktreeCreationStructuredSessionResult | null = null
     try {
@@ -151,16 +151,17 @@ export async function launchCreatedWorktreeInWindow(args: {
           message: error instanceof Error ? error.message : undefined
         }
       }
-      structuredLaunchFailed = true
+      structuredLaunchStarted = false
     }
     if (structuredSession) {
       structuredLaunchAccepted = structuredSession.accepted
       activation = structuredSession.activation
       primaryTabId = structuredSession.primaryTabId
+      structuredLaunchStarted = structuredSession.started
       if (structuredSession.cancelled || structuredSession.retainedInput) {
         return { ok: true, completed: false }
       }
-      if (crossWindowHandoff && !structuredSession.accepted) {
+      if (crossWindowHandoff && (!structuredSession.accepted || !structuredSession.started)) {
         return { ok: false }
       }
     }
@@ -184,7 +185,8 @@ export async function launchCreatedWorktreeInWindow(args: {
     focusOnCompletion: shouldActivateOnCompletion,
     ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
-  return { ok: true, completed: !structuredLaunchFailed }
+  const hostPlannedUnconfirmed = result.hostPlannedStartup === true && !backendSpawned
+  return { ok: true, completed: structuredLaunchStarted && !hostPlannedUnconfirmed }
 }
 
 /** Reconstruct the WorktreeCreationRequest shape from a cross-window payload and run the same launch flow. */

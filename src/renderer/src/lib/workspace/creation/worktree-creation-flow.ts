@@ -330,7 +330,7 @@ async function retryCreatedWorktreeChat(
     hostPlannedStartup: false,
     focusOnCompletion: false
   })
-  if (!request.handToBot) {
+  if (!result.started || !request.handToBot) {
     return
   }
   const [{ findWorktreeById }, { handOverCreatedWorktreeWithToast }] = await Promise.all([

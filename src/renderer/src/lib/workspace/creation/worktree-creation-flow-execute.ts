@@ -42,6 +42,8 @@ import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/
 import { whenOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 
 export async function executeWorktreeCreation(
   creationId: string,
@@ -189,6 +191,8 @@ export async function executeWorktreeCreation(
   const launchRequest = preparedRequest.canSwitchToChat ? pending.request : preparedRequest
   // The launch applies the pending-chat harness pick, so the notice names that agent, not creation-time metadata.
   const launchAgent = pending.chatLaunchPick?.agent ?? launchRequest.agent
+  const hostPlannedUnconfirmed =
+    result.hostPlannedStartup === true && result.startupTerminal?.spawned !== true
   // Hand over only after the launch started the agent: the bot's notice says its agents keep
   // running, and the pending card is gone so a cancel can no longer drop the launch.
   const handOverCreatedWorktreeToBot = async (): Promise<void> => {
@@ -196,6 +200,20 @@ export async function executeWorktreeCreation(
       return
     }
     await handOverCreatedWorktreeWithToast(worktree, preparedRequest.handToBot, launchAgent)
+  }
+  // A host that planned the startup without a terminal receipt may still be starting the agent,
+  // so leave the hand-over to the user instead of treating it as a launch failure.
+  const notifyHandToBotOnceAgentRuns = (): void => {
+    if (!preparedRequest.handToBot) {
+      return
+    }
+    toast.info(
+      translate(
+        'components.newWorkspace.handToBotOnceAgentRuns',
+        '{{name}} was created. Once its agent is running, use Hand to bot from its menu.',
+        { name: worktree.displayName }
+      )
+    )
   }
   if (launchRequest.canSwitchToChat) {
     appStoreActions.updatePendingWorktreeCreation(creationId, {
@@ -243,7 +261,11 @@ export async function executeWorktreeCreation(
       keepsStartPageDraft: !launched
     })
     if (launched) {
-      await handOverCreatedWorktreeToBot()
+      if (hostPlannedUnconfirmed) {
+        notifyHandToBotOnceAgentRuns()
+      } else {
+        await handOverCreatedWorktreeToBot()
+      }
     }
     return
   }
@@ -264,6 +286,8 @@ export async function executeWorktreeCreation(
   })
   if (launch.completed) {
     await handOverCreatedWorktreeToBot()
+  } else if (hostPlannedUnconfirmed) {
+    notifyHandToBotOnceAgentRuns()
   }
 }
 
