@@ -40,6 +40,9 @@ export function departureOf(state: object, botId: string): BotDeparture | undefi
 export type BotArrivalState = {
   move: BotMoveIdentity
   state: 'arriving' | 'arrived' | 'cancelled'
+  /** The cloud account that was asked to give the bot to this computer. From then on only the cloud knows who
+   *  has it. */
+  asked?: string
   /** The move's own folder, here as long as something is left to do: the bot's home and its chats. */
   path?: string
   /** The bot until it is saved as one, which copy of its files is here, and its folder's name among the

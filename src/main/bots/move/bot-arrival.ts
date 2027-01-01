@@ -24,8 +24,11 @@ import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-con
 import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
 import type { UnpackedHome } from './bot-move-folder'
+import { stepBotMove } from './bot-move-server'
 import { newBotRecord } from '../create/bot-new-record'
 import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
+
+const ASK_AGAIN_MS = 3_000
 
 const ArrivingBot = lazyZodSchema(() =>
   BotCreate.pick({
@@ -159,7 +162,8 @@ async function installChats(
 export function botArrivals(
   deps: () => BotControllerDependencies,
   /** The bots queue: one move, or one change of a bot, at a time. */
-  queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>
+  queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
 ) {
   const lanes = new Map<string, Promise<void>>()
   /** Everything one move does, one thing at a time. */
@@ -287,26 +291,87 @@ export function botArrivals(
     }
   }
 
+  /** Saves `next` where the bot can live here now. */
+  const saveReady = async (store: BotStore, row: BotArrivalState | undefined, next: object) => {
+    const home = row?.path && row.home && homeIn(row.path, row.home)
+    if (!home || (await isFree(home))) {
+      return false
+    }
+    assertFree(store, row.move.botId, row.home!.bot.name)
+    await assertCanGoLive(home, deps().botsRoot())
+    await save(store, { ...row, ...next })
+    return true
+  }
+
+  /** What the cloud says of a move it was asked to give to this computer. Null while nobody knows. */
+  const ask = async (row: BotArrivalState, step?: 'take') => {
+    const cloud = deps().connectorCloud?.()
+    if (!cloud || cloud.signedInAccount() !== row.asked) {
+      return null
+    }
+    const answer = await stepBotMove(cloud, requireBotStore(deps().getStore()), row.move, step)
+    if ('refused' in answer && answer.refused !== 'unknown_move') {
+      return answer.refused === 'unreachable' ? null : answer
+    }
+    if ('refused' in answer || answer.state !== 'open') {
+      const state = 'here' in answer && answer.here ? 'arrived' : 'cancelled'
+      await queue((store) => save(store, { ...row, state }))
+    }
+    return answer
+  }
+
   const decide = (input: BotMoveIdentity, state: 'arrived' | 'cancelled') =>
     inLane(input.moveId, async (): Promise<ChatMoveAnswer> => {
-      await queue(async (store) => {
+      const asked = await queue(async (store) => {
         const { move, row } = readMove(store, input)
         if (row && row.state !== 'arriving') {
-          return
+          return undefined
         }
-        if (state === 'arrived') {
-          const home = row?.path && row.home && homeIn(row.path, row.home)
-          if (!home || (await isFree(home))) {
-            return
-          }
-          assertFree(store, move.botId, row.home!.bot.name)
-          await assertCanGoLive(home, deps().botsRoot())
+        if (row?.asked) {
+          return row
         }
-        await save(store, { ...row, move, state })
+        await (state === 'arrived'
+          ? saveReady(store, row, { state })
+          : save(store, { ...row, move, state }))
+        return undefined
       })
+      if (asked) {
+        await ask(asked)
+      }
       await settle(input.moveId)
       return answerOf(await rowOf(input.moveId))
     })
+
+  const askUntilDecided = async (moveId: string) => {
+    const isOpen = async () => {
+      const row = await rowOf(moveId)
+      return row?.state === 'arriving' && row.asked !== undefined
+    }
+    for (let ms = ASK_AGAIN_MS; await isOpen(); ms = Math.min(ms * 2, 60_000)) {
+      await inLane(moveId, async () => {
+        const row = await rowOf(moveId)
+        if (row?.state === 'arriving') {
+          await ask(row)
+          await settle(moveId)
+        }
+      }).catch((error: unknown) =>
+        console.warn('[bots] could not ask who has a bot that moves here; trying again', error)
+      )
+      if (await isOpen()) {
+        await wait(ms)
+      }
+    }
+  }
+  const asking = new Set<string>()
+  /** In the background, until the cloud has said who has the bot. */
+  const keepAsking = (moveId: string) => {
+    if (!asking.has(moveId)) {
+      asking.add(moveId)
+      void askUntilDecided(moveId)
+        .catch((error: unknown) => console.warn('[bots] no longer asks who has a bot', error))
+        .finally(() => asking.delete(moveId))
+    }
+  }
 
   return {
     /** Makes room for the bot's files and chats until the move is decided. */
@@ -343,6 +408,32 @@ export function botArrivals(
       }),
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
+    /** Takes the bot at the cloud, which both computers then go by. `refused`: not now, and nothing changed.
+     *  'absent' while nobody knows, which is asked again until it is decided. */
+    take: (input: BotMoveIdentity) =>
+      inLane(input.moveId, async (): Promise<ChatMoveAnswer | { refused: string }> => {
+        const asked = deps().connectorCloud?.()?.signedInAccount()
+        // On disk before the cloud hears of it, whose answer can get lost.
+        const row = await queue(async (store) => {
+          const { move, row: saved } = readMove(store, input)
+          if (saved && saved.state !== 'arriving') {
+            return undefined
+          }
+          if (!saved?.asked && !(asked && (await saveReady(store, saved, { asked })))) {
+            throw new Error('bot_move_changed')
+          }
+          return store.parts.bots.getBotOfferRow('botArrival', move.moveId)
+        })
+        const answer = row && (await ask(row, 'take'))
+        if (answer && 'refused' in answer && answer.refused !== 'unknown_move') {
+          return answer
+        }
+        await settle(input.moveId)
+        if (answer === null) {
+          keepAsking(input.moveId)
+        }
+        return answerOf(await rowOf(input.moveId))
+      }),
     cancel: (move: BotMoveIdentity) => decide(move, 'cancelled'),
     decision: (move: BotMoveIdentity) =>
       queue(async (store) => answerOf(readMove(store, move).row)),
@@ -410,10 +501,11 @@ export function botArrivals(
         await settle(moveId)
         return answerOf(await rowOf(moveId)) === 'arrived'
       }),
-    /** At start: a decided move that a stop cut. */
+    /** At start: a decided move that a stop cut, and one that only the cloud knows the end of. */
     resume: async () => {
       for (const { move } of requireBotStore(deps().getStore()).parts.bots.getBotArrivals()) {
         await inLane(move.moveId, () => settle(move.moveId))
+        keepAsking(move.moveId)
       }
     }
   }

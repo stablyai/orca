@@ -41,7 +41,7 @@ import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
 import { BotItemError } from './bot-item-error'
-import { BotItemWriteRevisions, itemsWrittenBy } from './bot-item-write-revisions'
+import { BotItemWriteRevisions, botGivenItem, itemsWrittenBy } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -76,19 +76,17 @@ function isHomeChat(
   return home ? root(home) === chatId : false
 }
 
+/** `gone` is read again right before the write is sent, so no bot goes between the two. */
 async function refuseItemsOf(
-  bots: ReadonlySet<string>,
+  gone: () => ReadonlySet<string>,
   store: Pick<BotItemsRemote, 'get'>,
-  uids: readonly string[]
+  uids: readonly string[],
+  given: string | undefined
 ): Promise<void> {
-  for (const uid of uids) {
-    const item = await store.get(uid)
-    if (item && bots.has(item.ownerBotId)) {
-      throw new BotItemError(
-        'not_found',
-        'The bot this item belongs to is on another computer now.'
-      )
-    }
+  const items = await Promise.all(uids.map((uid) => store.get(uid)))
+  const bots = gone()
+  if ([given, ...items.map((item) => item?.ownerBotId)].some((bot) => bot && bots.has(bot))) {
+    throw new BotItemError('not_found', 'The bot this item belongs to is on another computer now.')
   }
 }
 
@@ -145,9 +143,10 @@ export class BotItemsHost {
         (around) =>
           this.deps.db.items(path, async (op, run, args) => {
             const written = itemsWrittenBy(op, args)
-            const gone = written.length > 0 ? this.deps.goneBots?.() : undefined
-            if (gone?.size) {
-              await refuseItemsOf(gone, opened.remote, written)
+            const given = botGivenItem(op, args)
+            const { goneBots } = this.deps
+            if ((written.length > 0 || given) && goneBots?.().size) {
+              await refuseItemsOf(goneBots, opened.remote, written, given)
             }
             return around(op, run, args)
           }),

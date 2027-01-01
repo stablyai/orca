@@ -18,6 +18,7 @@ import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { BotController } from '../core/bot-controller'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import type { stepBotMove } from './bot-move-server'
 import { workHere } from './bot-moved-work'
 
 const BOT_ID = 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11'
@@ -57,8 +58,25 @@ const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bo
 const waiting = () => readdirSync(join(root, 'arriving-bots'))
 const textOf = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
 
+type Step = 'take' | undefined
+/** What the cloud says to each step; null when its answer is lost. */
+type Says = (step: Step) => { state: string; here: boolean } | { error: string } | null
+
 /** This computer, started on what the last run left on disk. */
-function start() {
+function start(says: Says = () => null) {
+  const asked: Step[] = []
+  const call = async (_path: string, body: { step?: 'take' } | undefined) => {
+    asked.push(body?.step)
+    const answer = says(body?.step)
+    const no = { ok: false, retryAfterMs: null } as const
+    return !answer
+      ? { ...no, status: null, error: null }
+      : 'error' in answer
+        ? { ...no, status: 409, error: answer.error }
+        : { ok: true, value: answer }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these two, and its answers are of its schema.
+  const cloud = <Parameters<typeof stepBotMove>[0]>{ call, signedInAccount: () => 'ada' }
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
   const deps = {
     getStore: () => store,
@@ -71,10 +89,12 @@ function start() {
     botsRoot: () => join(root, 'bots'),
     slackIconsRoot: () => join(root, 'icons'),
     shareRolesFile: () => join(root, 'roles.json'),
-    filesystem: { ...localBotHomeFilesystem }
+    filesystem: { ...localBotHomeFilesystem },
+    connectorCloud: () => cloud
   }
   const bots = new BotController(deps)
   return {
+    asked,
     store,
     deps,
     bots,
@@ -617,6 +637,70 @@ describe('a bot that moves here', () => {
     expect(await arrivals.open(otherMove)).toBe('arrived')
     expect([departure(), to.live()]).toEqual([undefined, [[BOT_ID, 'Scout']]])
     expect(store.listAutomations()).toMatchObject([{ id: 'new' }])
+  })
+
+  // The old computer hears from the cloud that the bot went: then it must be here, whatever got lost.
+  it.each([
+    { left: 'taken by this one', says: { state: 'taken', here: true }, ends: [[BOT_ID, 'Scout']] },
+    { left: 'taken by another', says: { state: 'taken', here: false }, ends: [] },
+    { left: 'called off', says: { state: 'cancelled', here: false }, ends: [] },
+    { left: 'unknown to the cloud', says: { error: 'unknown_move' }, ends: [] }
+  ])('hears at the next start that the move was $left', async ({ says, ends }) => {
+    const first = start()
+    await arrive(first)
+    expect(await first.arrivals.take(move)).toBe('absent')
+    // The old one's word alone decides nothing any more.
+    expect(await first.arrivals.cancel(move)).toBe('absent')
+    expect([first.live(), waiting().length]).toEqual([[], 1])
+    await first.stop()
+    await closeTestStores()
+
+    const second = start(() => says)
+    await second.arrivals.resume()
+    await vi.waitFor(() => expect(second.store.parts.bots.getBotArrivals()).toEqual([]))
+    expect([second.live(), waiting(), second.asked]).toEqual([ends, [], [undefined]])
+    await second.stop()
+    await closeTestStores()
+    expect(start().live()).toEqual(ends)
+  })
+
+  it('asks again until the cloud answers, and takes nothing by asking', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      let answer: ReturnType<Says> = null
+      const here = start(() => answer)
+      await arrive(here)
+      expect(await here.arrivals.take(move)).toBe('absent')
+      await vi.waitFor(() => expect(here.asked).toEqual(['take', undefined]))
+      answer = { state: 'open', here: false }
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(3_000)
+        expect(here.asked.length).toBeGreaterThan(2)
+      })
+      expect([here.live(), here.asked.filter(Boolean)]).toEqual([[], ['take']])
+      answer = { state: 'taken', here: true }
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(here.live()).toEqual([[BOT_ID, 'Scout']])
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes the bot only when the cloud gives it', async () => {
+    let answer: ReturnType<Says> = { error: 'not_yet' }
+    const here = start(() => answer)
+    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_changed')
+    await here.arrivals.arrive(move, input)
+    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_changed')
+    expect(here.asked).toEqual([])
+    await sendHome(here, 1)
+    expect(await here.arrivals.take(move)).toEqual({ refused: 'not_yet' })
+    expect([here.live(), waiting().length]).toEqual([[], 1])
+    answer = { state: 'taken', here: true }
+    expect(await here.arrivals.take(move)).toBe('arrived')
+    expect([here.live(), waiting()]).toEqual([[[BOT_ID, 'Scout']], []])
   })
 
   it('has its workspace on disk before a chat names it', async () => {

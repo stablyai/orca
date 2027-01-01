@@ -136,9 +136,7 @@ export function installConnectorHost({
         ...store.parts.bots
           .getBotArrivals()
           .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : [])),
-        ...store.parts.bots
-          .getBotDepartures()
-          .flatMap(([botId, { state }]) => (state === 'gone' ? [botId] : []))
+        ...store.parts.bots.getGoneBots()
       ]),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>

@@ -108,6 +108,13 @@ export class BotPersistence {
     )
   }
 
+  /** Bots another computer has now. Whatever finds a bot missing asks here whether it was deleted. */
+  getGoneBots(): ReadonlySet<string> {
+    return new Set(
+      this.getBotDepartures().flatMap(([id, { state }]) => (state === 'gone' ? [id] : []))
+    )
+  }
+
   /** Something of a move is left to do at the next start. */
   hasCutMove(): boolean {
     return (

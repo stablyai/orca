@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { ConnectorBotGoogle } from '../../connector-cloud/connector-bot-google'
 import type { ConnectorCloudOptions } from '../../connector-cloud/connector-cloud'
@@ -14,10 +16,13 @@ import { closeTestStores, createSqliteTestStore } from '../../persistence/persis
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { StructuredSessionStartup } from '../../runtime/session-tabs/chat/structured-session-startup'
 import { listedBotHomePaths } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { collectBotCleanupPreGitContext } from '../../workspaces/cleanup/workspace-cleanup-bot-evidence-collection'
+import { readWorktreeBotItemsCleanupHolds } from '../../workspaces/cleanup/scan/workspace-cleanup-bot-item-holds'
 import { BotController } from '../core/bot-controller'
 import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
-import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import { runtimeBotItemSlackDrain } from '../items/bot-item-question-origin-runtime'
+import { botHomeSpellings, localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botDepartures } from './bot-departure'
 import type { stepBotMove } from './bot-move-server'
 
@@ -238,6 +243,57 @@ describe('a bot that moves away', () => {
     await isKept()
   })
 
+  // A clean-up asks for both before it deletes a worktree that the bot works with.
+  it('still holds what its items link once it is gone', async () => {
+    vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root)
+    const { departures, id, cloud, store } = await locked()
+    runBotsDbWorkerInProcess()
+    const runtime = new OrcaRuntimeService(store)
+    await runtime.parts.bots.botItems.store().add(
+      {
+        ownerBotId: id,
+        chatId: 'chat-one',
+        source: { kind: 'home', title: null },
+        actsForAccounts: [],
+        title: 'Look',
+        status: 'working',
+        links: [{ kind: 'file', ref: 'work/notes.md' }]
+      },
+      { kind: 'bot', botId: id, chatId: 'chat-one' }
+    )
+    const [bot] = store.getBots()
+    const [home] = await botHomeSpellings(bot!)
+    const path = join(home!, 'work')
+    const repo = { id: 'r', path: root, displayName: 'r', badgeColor: '', addedAt: 0 }
+    const holds = async () => {
+      const context = await collectBotCleanupPreGitContext({
+        store,
+        runtime,
+        summaries: [],
+        anyRuleEnabled: false
+      })
+      const items = await readWorktreeBotItemsCleanupHolds({
+        store,
+        runtime,
+        prCache: {},
+        worktrees: [{ worktreeId: 'r::work', repoId: 'r', branch: 'work', path }],
+        repos: new Map([['r', repo]]),
+        orchestrationSnapshot: { status: 'absent' }
+      })
+      return [
+        [...context.botHomeKeys],
+        'heldWorktreePaths' in items && [...items.heldWorktreePaths]
+      ]
+    }
+    const before = [[folderWorkspaceKey(bot!.folderWorkspaceId)], [path]]
+    expect(await holds()).toEqual(before)
+    await departures.open(id)
+    cloud.state = 'taken'
+    expect(await departures.hear(id)).toBe('gone')
+    expect(await holds()).toEqual(before)
+  })
+
   // Its items are the other computer's now: a change here would never get there.
   it('has no item that can be changed once it is gone', async () => {
     const { departures, id, cloud, store, bots } = await locked()
@@ -266,8 +322,79 @@ describe('a bot that moves away', () => {
     await expect(close(its.uid)).rejects.toThrow('another computer')
     await expect(close(others.uid, its.uid)).rejects.toThrow('another computer')
     expect((await items.get(its.uid))?.status).toBe('working')
+    // Neither is one given to it, also not when it went while a write was on its way.
+    await expect(made(id)).rejects.toThrow('another computer')
+    const give = () =>
+      items.reassign(others.uid, { kind: 'bot', botId: id, name: null }, { kind: 'owner' })
+    await expect(give()).rejects.toThrow('another computer')
+    expect((await items.get(others.uid))?.ownerBotId).toBe(other.id)
     await close(others.uid)
     expect((await items.get(others.uid))?.status).toBe('done')
+  })
+
+  // Its open card is the other computer's: a word from here would close it there.
+  it('has no question card that is changed from here once it is gone', async () => {
+    const { departures, id, cloud, store } = await locked()
+    runBotsDbWorkerInProcess()
+    const runtime = new OrcaRuntimeService(store)
+    const items = runtime.parts.bots.botItems.store()
+    const actor = { kind: 'bot', botId: id, chatId: 'chat-one' } as const
+    const thread = { source: 'slack', externalId: 'T1:C1:1700.1:U1' } as const
+    const { uid } = await items.add(
+      {
+        ownerBotId: id,
+        chatId: 'chat-one',
+        source: { kind: 'thread', title: '#eng' },
+        actsForAccounts: [],
+        title: 'Look',
+        status: 'working',
+        links: [],
+        startedIn: 'https://app.slack.com/client/T1/C1/thread/C1-1700.1',
+        slackOrigin: {
+          ...thread,
+          accountId: 'ada',
+          hostId: 'here',
+          botId: id,
+          rootChatId: 'chat-one'
+        }
+      },
+      actor
+    )
+    const said: string[] = []
+    const drain = runtimeBotItemSlackDrain(runtime, {
+      accountId: () => 'ada',
+      knownAccountId: () => 'ada',
+      hostId: () => 'here',
+      cloudFeatures: () => new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE]),
+      linkOfChat: async () => ({ ...thread, bot: { kind: 'bot', botId: id } }),
+      replyPending: () => false,
+      note: async () => void said.push('note'),
+      sync: async ({ state, cycle, revision }) => {
+        said.push(state)
+        return { ok: true, value: { status: 'posted', cycle, revision } }
+      }
+    })
+    await items.set(uid, { status: 'needs_you', comment: 'Blue or red?' }, actor)
+    drain.nudge()
+    await vi.waitFor(() => expect(said).toEqual(['open']))
+    await vi.waitFor(async () =>
+      expect((await items.slackIntentsForItem(uid))[0]?.ackedRevision).toBe(1)
+    )
+    await departures.open(id)
+    cloud.state = 'taken'
+    expect(await departures.hear(id)).toBe('gone')
+    await drain.startRecovery()
+    drain.refreshOpenCards()
+    await vi.waitFor(() => expect(Reflect.get(drain, 'loop')).toBeNull())
+    expect(said).toEqual(['open'])
+    drain.dispose()
+  })
+
+  it('opens no move for a bot that was deleted while it was locked', async () => {
+    const { departures, bots, id, cloud, store } = await locked()
+    await bots.delete({ botId: id, deleteFolder: true })
+    await expect(departures.open(id)).rejects.toThrow('bot_move_changed')
+    expect([cloud.state, store.parts.bots.getBotDepartures()]).toEqual(['none', []])
   })
 
   it('is where it was when a step does not reach the disk', async () => {

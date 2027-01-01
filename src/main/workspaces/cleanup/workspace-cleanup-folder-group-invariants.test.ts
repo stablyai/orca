@@ -16,6 +16,7 @@ vi.mock('../../runtime/hosts/platform-probe/host-descriptor', () => ({
 function createStubStore(): RuntimeStore {
   const raw = {
     getBots: () => [],
+    getBotsWithHome: () => [],
     getAllWorkspaceLineage: () => ({}),
     getAllWorktreeLineage: () => ({}),
     getAllCrossStoreWorkspaceLineage: () => ({}),
@@ -242,6 +243,7 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
     // Recheck listing holds only C; B (parent A) and A exist only in stored lineage.
     const raw = {
       getBots: () => [],
+      getBotsWithHome: () => [],
       getAllWorkspaceLineage: () => ({
         'worktree:wt-b': {
           childWorkspaceKey: 'worktree:wt-b',

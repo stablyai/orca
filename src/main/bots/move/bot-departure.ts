@@ -36,7 +36,14 @@ export function botDepartures(
       ) {
         return
       }
-      const bot = row?.state === 'gone' ? saved.getBots().find(({ id }) => id === botId) : undefined
+      const listed = saved.getBots().find(({ id }) => id === botId)
+      if (row && row.state !== 'gone' && (!listed || listed.deleting)) {
+        // Deleted meanwhile, so it goes nowhere any more.
+        saved.parts.bots.saveBotOfferRow('botDeparture', botId)
+        await persistBotStore(saved)
+        throw new Error('bot_move_changed')
+      }
+      const bot = row?.state === 'gone' ? listed : undefined
       try {
         // Its record stays beside the bots, where no list and no older Orca finds it.
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, bot ? { ...row!, bot } : row)
