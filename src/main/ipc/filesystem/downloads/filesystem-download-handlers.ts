@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
-import { open, writeFile } from 'node:fs/promises'
+import { open, rm, writeFile } from 'node:fs/promises'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { sanitizeLocalDownloadFilename } from './local-download-filename'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
@@ -200,7 +200,11 @@ export function registerFilesystemDownloadHandlers(
     'fs:cancelDownloadedFile',
     async (_event, args: { transferId?: string }): Promise<{ ok: true }> => {
       const transferId = validateRequiredString(args?.transferId, 'transferId')
-      await closeDownloadSession(transferId, true)
+      const session = await closeDownloadSession(transferId, true)
+      if (session) {
+        // Closing ignores a failed removal; the person who cancelled must hear about a file left behind.
+        await rm(session.tempPath, { force: true })
+      }
       return { ok: true }
     }
   )

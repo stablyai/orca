@@ -169,7 +169,14 @@ export async function streamDownloadedFile(
   } finally {
     progress.close()
     if (!finished) {
-      await window.api.fs.cancelDownloadedFile({ transferId: download.transferId }).catch(() => {})
+      await window.api.fs
+        .cancelDownloadedFile({ transferId: download.transferId })
+        .catch((error: unknown) => {
+          // Cancel promises the partial file is gone; any other failure is already being reported.
+          if (progress.signal.aborted) {
+            throw error
+          }
+        })
     }
   }
 }

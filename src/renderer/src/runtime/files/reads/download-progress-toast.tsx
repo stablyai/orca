@@ -85,15 +85,17 @@ function DownloadProgressDetail({
   received: number
   total: number | null
 }): React.JSX.Element {
+  // A host can report less than it sends, such as 0 for a procfs file.
+  const knownTotal = total !== null && received <= total ? total : null
   return (
     <div className="flex w-full flex-col gap-1.5">
       <span className="tabular-nums">
-        {total === null
+        {knownTotal === null
           ? formatBytes(received)
-          : `${formatBytes(received)} / ${formatBytes(total)}`}
+          : `${formatBytes(received)} / ${formatBytes(knownTotal)}`}
       </span>
-      {total ? (
-        <Progress value={Math.min(100, Math.round((received / total) * 100))} className="h-1.5" />
+      {knownTotal ? (
+        <Progress value={Math.floor((received / knownTotal) * 100)} className="h-1.5" />
       ) : null}
     </div>
   )
