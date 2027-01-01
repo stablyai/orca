@@ -18,7 +18,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 
 ## What you can do from mobile
 
-- Use the **Threads** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
+- Use the **Threads** tab to see agents across connected desktops in one list — questions on top, then recent work, with pull requests and failures on each row. Filter by project, and swipe left on a row to snooze, mark done, wake, or reopen it, or long-press to also delete it; those choices sync with your paired computers. Activity status comes from each desktop.
 - See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change. A workspace on an SSH host shows that host's health on its row badge — the same wording the desktop uses — so a machine that dropped is visible at a glance.
 - See desktop project groups in the workspace list.
 - Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone. On iPhone, iPad, and Android 10 or later, choose **Save video** from a workspace video's preview menu to copy it to Photos or the phone's gallery. WebM videos don't offer it on iPhone or iPad; use **Share** instead. Canceling can't stop a copy that has already started.
@@ -39,6 +39,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Edit a saved host's display name or connection address without re-pairing (for example when the desktop moves between home LAN and Tailscale).
 - Move between the hosts list and an open session with a slide transition; **Back** slides the page's host stack back to where you were.
 - On iPad, hosts stay reachable from a single sidebar and chat drafts are kept when you move between the host list and a session.
+- Open photos from their thumbnail in chat, select a message's words in its action sheet, and follow your phone's text size on every page. The phone app uses glass-style bars, buttons, menus, and a floating tab bar you can hold and slide across.
 - Get push notifications when an agent finishes, mirroring [desktop notifications](/docs/notifications). The app also tells you when a newer mobile binary is available to install and links to that release.
 
 The mobile app is a companion to the desktop or server that owns your sessions. Some actions require a matching mobile build and an updated host.
@@ -54,11 +55,11 @@ On supported paired computers, open **New workspace** and choose **Add project�
 ## Pairing
 
 1. On desktop, open Orca's pairing flow from the account / status menu. Orca shows a pairing code. Treat it as a secret and share it only with the device you want to authorize.
-1. On mobile, open the Orca companion app and choose **Pair**, then paste the code. (You can also follow a deep link from the desktop directly into the mobile pairing screen.)
+1. On mobile, open the Orca companion app and scan the QR code, or choose **Paste code**. If the phone already has a computer, tap **Pair a computer** in **Feed** first. If you don't see **Paste code**, open the QR scanner first. (You can also follow a deep link from the desktop directly into the mobile pairing screen.)
 1. Prefer **Orca Relay** for pairing when it is available — sign-in is required for Relay only. The local network address picker is optional on Relay (expand it when you want a LAN fast path); LAN pairing still needs an address.
 1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose. With updated clients and desktop, the code stops working once the paired device saves its own sign-in; existing paired devices are unaffected.
 
-To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **LAN** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then use **Pair** on the phone. The same screen lists paired phones and lets you revoke one.
+To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **LAN** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then scan it in the phone app. The same screen lists paired phones and lets you revoke one.
 
 Closing the desktop app drops a direct/LAN session until you reopen it. Relay-backed pairing follows the desktop Relay connection — reopen desktop if the host goes offline.
 
@@ -86,7 +87,7 @@ For supported agents, mobile can open the session in **Chat UI** instead of the 
 - **Device default** — on first launch, mobile asks how threads should open on this phone. Change it later under **Settings → Default agent view**. The default is terminal until you choose Chat UI.
 - **Per-session** — long-press a session tab and choose **Switch to chat** or **Switch to terminal**. That override sticks for that tab without changing the device default.
 - **Composer** — type a reply, `@` mention workspace files or folders, use agent-aware `/` slash commands from the shared catalog (Claude vs Codex sets, with descriptions), attach a photo, or dictate. Attached images appear as removable thumbnails and ride along on send (including image-only sends and multi-image attachments).
-- **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection and provider-aware **Fast mode** when the active model supports it) without dropping into the raw terminal.
+- **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection and provider-aware **Fast mode** when the active model supports it) without dropping into the raw terminal. When a model requires a newer Claude Code or Codex, the model list and refusal card explain the requirement (naming the required version when it is known) and offer **Update** when Orca can install it on that host.
 - **Desktop still owns the agent** — Chat UI is a view over the paired desktop session, not a separate cloud agent.
 
 With a matching mobile build, you can edit an agent's automations, manage its connectors, share it by link, or import an agent from another app. You can also read its soul, edit its memory, manage its skills and who can ask, and hand a thread from Agent history to another agent. See [Bots quickstart](/docs/bots) and [Agent session history](/docs/agents/session-history).
@@ -143,9 +144,9 @@ On the hosts list, tap the host card's **⋯** button (or long-press the card) a
 
 Saving an address change reconnects to the new endpoint. Pairing token stays the same.
 
-On supported computers, **Edit computer** also offers updates for Orca and agent command-line tools. When an Orca update is available, choose **Update** to download it and review what the restart will stop. The computer restarts only after you confirm. Hosts that cannot update this way show manual update instructions instead. See [Install → Updates](/docs/install#updates).
+On supported computers, **Edit computer** also offers updates for Orca and agent command-line tools. When the paired host itself is a supported supervised Linux x64 server, toggle **Update automatically** there to control its self-updates. When an Orca update is available, choose **Update** to download it and review what the restart will stop. The computer restarts only after you confirm. Hosts that cannot update this way show manual update instructions instead. See [Install → Updates](/docs/install#updates).
 
-The **Updates** section can also offer updates for servers that computer reaches. A self-updating server opens the update sheet; for a server managed over SSH, the computer performs the update. If terminals are running on an SSH-managed server, review the prompt before choosing **Update anyway**.
+The **Updates** section can also offer updates for servers that computer reaches. A self-updating server opens the update sheet (without the **Update automatically** switch—pair with that server directly or select it in desktop **Settings → General → Updates** to change it); for a server managed over SSH, the computer performs the update. If terminals are running on an SSH-managed server, review the prompt before choosing **Update anyway**.
 
 ## Source control on mobile
 
@@ -171,7 +172,7 @@ In mobile **Settings**, choose **Light**, **Dark**, or **System** under Appearan
 
 The mobile terminal has a dedicated settings screen, titled **Terminal** (Settings → Terminal):
 
-- **Font and size** — a 50%–200% baseline zoom the WebView applies on top of fit-to-width. Pinch-to-zoom in the terminal snaps to the same presets and persists. The setting is per-device and doesn't change the desktop terminal.
+- **Font and size** — choose the terminal font, size (8–26 pt), line spacing, and weight, with a live preview. Pinching in a terminal also changes the size and saves it in whole points. These settings are per-device and don't change the desktop terminal's font.
 - **Predictive local echo** — choose Off, Auto, or Always and a predicted text style for the phone terminal. Auto predicts typing on high-latency connections; see [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
 
 The keyboard covers the page the way it does on a native screen, and the page reports its height so the composer and active field stay visible while you type.

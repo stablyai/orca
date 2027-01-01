@@ -10,7 +10,7 @@ import {
   whomBotTurnIsFor,
   whomReadIsFor
 } from '../../../../../bots/turns/bot-read-for'
-import { botTurnFor, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
+import { botTurnFor, runningTurnOf, turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { registerLocalChatActions } from '../../../../../local-connectors/chat-actions'
 import { hearingNotes } from '../../automations/automation-trigger-omissions'
@@ -42,6 +42,10 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
   '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
@@ -71,8 +75,11 @@ const DANA: BotRequestAsker = {
 const typed = { typedBy: { by: 'host' } }
 const fromDana = askedBy('U_DANA', 'Dana')
 const digest: AutomationBotTarget = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
-const mailed = (messageId: string) => ({
-  from: { sessionId: WORKER, orchestration: { message: 'mail-notice', messages: [{ messageId }] } }
+const mailed = (...ids: string[]) => ({
+  from: {
+    sessionId: WORKER,
+    orchestration: { message: 'mail-notice', messages: ids.map((messageId) => ({ messageId })) }
+  }
 })
 
 describe('a card’s answer', () => {
@@ -295,6 +302,82 @@ describe('a card’s answer', () => {
     expect(await changesFor()).toMatchObject(danasLogin)
   })
 
+  const reportFor = (person: BotRequestAsker, to: string) => {
+    const { id: dispatchId } = dispatchWorker(mail.db)
+    mail.db.db
+      .prepare('UPDATE dispatch_contexts SET acts_for = ? WHERE id = ?')
+      .run(JSON.stringify([person]), dispatchId)
+    return mail.db.messages.insertMessage({
+      from: `orca_session_id:${WORKER}`,
+      to,
+      subject: 'done',
+      type: 'worker_done',
+      payload: JSON.stringify({ dispatchId })
+    }).id
+  }
+  const goesOn = { origin: 'restart-continuation' }
+  it.each([
+    ['in one delivery with the owner’s request', 'follow-up'],
+    ['into a turn the owner typed', 'follow-up'],
+    ['into a turn the owner typed', 'question'],
+    ['into a turn the owner’s request opened', 'question'],
+    ['into one that goes on with the owner’s', 'follow-up'],
+    ['into one that goes on with the owner’s', 'question'],
+    ['into one that goes on after a report for the owner', 'follow-up'],
+    ['into one that goes on after a report for the owner', 'question'],
+    ['into one that goes on twice with the owner’s', 'follow-up'],
+    ['into one that goes on twice with the owner’s', 'question'],
+    ['into one that goes on twice after a report for the owner', 'question'],
+    ['into one that goes on after a report alone', 'question'],
+    ['into one that goes on after a report alone', 'follow-up']
+  ])('never acts for the owner alone once a teammate’s mail came %s: %s', async (how, kind) => {
+    mail.db.botConversationActsFor.recordBotConversationActsFor(DOCS_CHAT, { actsFor: [OWNER] })
+    const askDocs = async (from: Record<string, unknown>, body: string) => {
+      turns(RANGER_THREAD, from)
+      return (await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body })).message.id
+    }
+    const to = `orca_session_id:${DOCS_CHAT}`
+    const dana = { name: 'Dana', role: 'member' } as const
+    const person = {
+      kind: 'person',
+      source: 'orca',
+      userId: 'acct_dana',
+      workspaceId: null
+    } as const
+    const followUp = () =>
+      mail.db.peerMail.insertPeerMailMessage({
+        conversationId: 'peerconv_dddddddddddd',
+        peerFingerprint: 'dana',
+        remoteParty: 'bot:scout',
+        teammateAsker: { ...person, ...dana, relayed: true },
+        message: { id: 'msg_dddddddddddd', from: 'bot:scout', to, subject: 'Ship it too' }
+      }).message!.id
+    const danas = kind === 'question' ? await askDocs(fromDana, 'For Dana?') : followUp()
+    if (how.startsWith('in one')) {
+      turns(DOCS_CHAT, mailed(await askDocs(typed, 'For me?'), danas))
+    } else {
+      const before = how.includes('request')
+        ? [mailed(await askDocs(typed, 'For me?'))]
+        : [
+            ...(how.includes('alone') ? [] : [typed]),
+            ...(how.includes('report') ? [mailed(reportFor(OWNER, to))] : [])
+          ]
+      const opened = how.includes('goes on') ? [...before, goesOn] : before
+      turns(DOCS_CHAT, ...opened, ...(how.includes('twice') ? [goesOn] : []))
+      journals[DOCS_CHAT]!.push({
+        ...message('joined', mailed(danas)),
+        turnScope: { kind: 'turn', turnItemId: `${DOCS_CHAT}-t${opened.length - 1}` }
+      })
+    }
+    expect(await says(DOCS_CHAT)).toBe('someone_else')
+    const turn = await runningTurnOf(mail.runtime, DOCS_CHAT)
+    // A request says itself whom it is for; what the opener starts stays theirs.
+    const work = kind === 'question' ? [] : [turnsWorkIsFor(turn)]
+    for (const people of [requestAskersOf(turn), turn.wrote, ...work]) {
+      expect(people).toContainEqual(expect.objectContaining(dana))
+    }
+  })
+
   it('says why a refused read isn’t the person’s own, when it is saved and when it runs', async () => {
     const why =
       'No channel can be read for Dana here, not even one they are in: others wrote in the request, a card was answered, or another assistant passed it on. They can ask for it again in one message of their own.'
@@ -368,17 +451,7 @@ describe('a card’s answer', () => {
 
   it('stays with the person a helper’s question came from', async () => {
     turns(RANGER_THREAD, fromDana)
-    const { id: dispatchId } = dispatchWorker(mail.db)
-    mail.db.db
-      .prepare('UPDATE dispatch_contexts SET acts_for = ? WHERE id = ?')
-      .run(JSON.stringify([DANA]), dispatchId)
-    const done = mail.db.messages.insertMessage({
-      from: `orca_session_id:${WORKER}`,
-      to: `orca_session_id:${RANGER_THREAD}`,
-      subject: 'done',
-      type: 'worker_done',
-      payload: JSON.stringify({ dispatchId })
-    }).id
+    const done = reportFor(DANA, `orca_session_id:${RANGER_THREAD}`)
     turns(RANGER_THREAD, fromDana, typed, mailed(done))
     await asks()
     turns(RANGER_THREAD, typed, itemMail((await answers()).id))

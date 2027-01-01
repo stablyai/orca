@@ -124,18 +124,13 @@ export function MobileSessionSidebar({
   const handlers = {
     pick,
     ask: stopConfirm.ask,
-    askNote: askAboutUnsavedNote,
-    close: handleCloseSessionTab
+    askNote: askAboutUnsavedNote
   }
   const latest = useRef(handlers)
   useEffect(() => {
     latest.current = handlers
   })
   const onPick = useCallback((tab: MobileSessionTabSummary['tab']) => latest.current.pick(tab), [])
-  const closeTab = useCallback<typeof handleCloseSessionTab>(
-    (tab, closingTogether) => latest.current.close(tab, closingTogether),
-    []
-  )
   const askNote = useCallback<typeof askAboutUnsavedNote>((tab) => latest.current.askNote(tab), [])
   const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const holdsUnsent = useCallback(
@@ -239,7 +234,7 @@ export function MobileSessionSidebar({
           <MobileSessionSidebarTabs
             activeSessionTabId={activeSessionTabId}
             askAboutUnsavedNote={askNote}
-            handleCloseSessionTab={closeTab}
+            handleCloseSessionTab={handleCloseSessionTab}
             tabs={tabs}
             now={now}
             frozen={!sidebar.docked}

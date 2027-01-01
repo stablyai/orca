@@ -26,9 +26,9 @@ import { dfAvailableKb } from '../host-state/remote-filesystem-space'
 import {
   PACKED_SLOT_MISMATCH_EXIT,
   PACKED_SLOT_REFUSED_EXIT
-} from '../install/orcad-packed-slot-upload'
+} from '../install/upload/orcad-packed-slot-upload'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
-import { remoteFreeSpaceProbeCommand } from '../install/remote-install-out-of-space'
+import { remoteFreeSpaceProbeCommand } from '../install/upload/remote-install-out-of-space'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import { installOrcadSlot } from './orcad-bun-deploy'
