@@ -191,6 +191,7 @@ export function LanguageBrowser({
           coverage !== undefined && coverage < PLUGIN_LANGUAGE_PACK_MIN_COVERAGE
             ? coverage
             : undefined,
+        official: !availablePack && 'official' in pack && pack.official === true,
         selected: current === pack.id,
         device: pinned,
         autoFocusTarget: pinned,

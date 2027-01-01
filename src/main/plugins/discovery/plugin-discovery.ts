@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
@@ -54,6 +55,7 @@ export type ValidDiscoveredPlugin = {
   consentFingerprint: string
   /** Content identity included in consent for declarative packs (see hashDeclarativePluginContent). */
   consentContentHash?: string | null
+  manifestDigest?: string
   /** Null for mutable dev trees. */
   contentHash: string | null
   /** Present for team requirements only and bound to the installed bytes. */
@@ -98,8 +100,11 @@ async function readManifestDir(
   installedContentHash?: string
 ): Promise<DiscoveredPlugin> {
   let rawText: string
+  let manifestBytes: Buffer | undefined
   try {
-    rawText = await readPluginManifestText(rootDir)
+    rawText = await readPluginManifestText(rootDir, (bytes) => {
+      manifestBytes = bytes
+    })
   } catch (error) {
     return {
       rootDir,
@@ -179,6 +184,9 @@ async function readManifestDir(
         ? await devFolderConsentIdentity(rootDir, consentContentIdentity)
         : consentContentIdentity
     ),
+    ...(installedContentHash && !isDev && manifest.contributes.languagePacks.length && manifestBytes
+      ? { manifestDigest: createHash('sha256').update(manifestBytes).digest('hex') }
+      : {}),
     consentContentHash: consentContentIdentity ?? null,
     contentHash: null,
     ...(isDev && manifest.main ? { devRevision } : {}),

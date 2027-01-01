@@ -1,3 +1,6 @@
+import { readCurrentPluginProvenance } from '../installation/plugin-install-provenance'
+import { getUserPluginsDir } from '../discovery/plugin-discovery'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import {
   isInvalidDiscoveredPlugin,
@@ -46,9 +49,10 @@ export class PluginContentPackRegistry {
     /** Read per reconcile: inert floating aliases own no chord while it is false. */
     private readonly floatingWorkspaceShortcutsActive: () => boolean = () => false,
     /** Read per reconcile: board aliases own no chord on a profile without the board. */
-    private readonly workspaceBoardAvailable: () => boolean = () => true
+    private readonly workspaceBoardAvailable: () => boolean = () => true,
+    provenance?: (pluginKey: string) => Promise<PluginLockEntry | null>
   ) {
-    this.languagePacks = new PluginLanguagePackRegistry(contentVerifier)
+    this.languagePacks = new PluginLanguagePackRegistry(contentVerifier, provenance)
     this.themes = createPluginThemeRegistry(contentVerifier, appearance?.overlayAppThemes)
     this.terminalThemes = createPluginTerminalThemeRegistry(
       contentVerifier,
@@ -190,6 +194,7 @@ export function createPluginContentPacks(
     options.appearance,
     () => options.getFloatingWorkspaceShortcutsActive?.() === true,
     // Fail-open like the setting: only a stamped new profile drops board aliases.
-    () => options.getWorkspaceBoardAvailable?.() !== false
+    () => options.getWorkspaceBoardAvailable?.() !== false,
+    (key) => readCurrentPluginProvenance(getUserPluginsDir(options.userDataPath), key)
   )
 }
