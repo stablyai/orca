@@ -137,6 +137,43 @@ describe('restartCodexPanes', () => {
     vi.useRealTimers()
   })
 
+  it.each(['missing pane', 'deleted copy'])(
+    'keeps an unresolvable detached copy running (%s)',
+    async (reason) => {
+      const kill = vi.fn(async () => {})
+      vi.stubGlobal('api', { pty: { kill } })
+      try {
+        const { tabsByWorktree, terminalLayoutsByTabId } = useAppStore.getState()
+        const [tab] = tabsByWorktree.wt
+        useAppStore.setState({
+          tabsByWorktree: { wt: [{ ...tab, launchAgent: 'codex', launchAgentCopy: 'codex.work' }] },
+          terminalLayoutsByTabId: reason === 'missing pane' ? {} : terminalLayoutsByTabId,
+          codexRestartNoticeByPtyId: { p1: { ...notice, restartRequested: true } },
+          pendingPaneAccountRestarts: { p1: 'codex' }
+        })
+        if (reason === 'deleted copy') {
+          useAppStore.getState().registerAgentLaunchConfig(
+            makePaneKey(tab.id, leaf(0)),
+            {
+              agentCopy: 'codex.work',
+              agentCommand: 'work-cli',
+              agentArgs: '',
+              agentEnv: {}
+            },
+            { agentType: 'codex', terminalHandle: 'p1' }
+          )
+        }
+        await sweepUnclaimedCodexPaneRestarts()
+        expect(kill).not.toHaveBeenCalled()
+        expect(useAppStore.getState().tabsByWorktree.wt[0].ptyId).toBe('p1')
+        expect(notices().p1).toEqual(notice)
+      } finally {
+        useAppStore.getState().clearAgentLaunchConfig(makePaneKey('tab-p1', leaf(0)))
+        vi.unstubAllGlobals()
+      }
+    }
+  )
+
   it('warns when a confirmed agy has no saved session and the window still sees a shell', async () => {
     vi.stubGlobal('api', { pty: { confirmForegroundProcess: async () => 'agy' } })
     const before = toast.getToasts().length

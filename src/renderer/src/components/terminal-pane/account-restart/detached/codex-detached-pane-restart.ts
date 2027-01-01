@@ -162,6 +162,11 @@ async function executeDetachedCodexPaneRestart(
     if (agent !== 'codex') {
       return
     }
+    // Without a pane identity we cannot replay a copy or tell which split it belongs to.
+    if (tab.launchAgentCopy || Object.keys(tab.launchAgentCopiesByLeafId ?? {}).length) {
+      reopenCurrentCodexRestartPrompt(located, ptyId)
+      return
+    }
     // Without a usable layout leaf, stop the old PTY and let the next mount run Codex startup.
     const startup = buildFreshAccountRestartStartup('codex', {
       worktreeId: located.worktreeId,
@@ -183,7 +188,9 @@ async function executeDetachedCodexPaneRestart(
     shellOverride: tab.shellOverride
   })
   if (!startup) {
-    if (agent !== 'codex') {
+    if (agent === 'codex') {
+      reopenCurrentCodexRestartPrompt(located, ptyId)
+    } else {
       warnRunningSessionsUnchecked(agent)
     }
     return
