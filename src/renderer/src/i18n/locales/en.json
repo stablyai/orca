@@ -29089,8 +29089,19 @@
       "signInCodex": "Sign in with Codex",
       "loadError": "Could not load accounts",
       "openBrowser": "Open browser",
-      "approveAccess": "Orca adds the account after you approve access.",
-      "googleCode": "Enter the code from Google"
+      "approveAccess": "Orca adds the account after you approve access."
+    },
+    "googleSignIn": {
+      "title": "Sign in to Antigravity",
+      "openDetail": "Sign in with Google, then paste the code it gives you.",
+      "continue": "Continue with Google",
+      "opening": "Opening Google…",
+      "pasteTitle": "Paste your code",
+      "pasteDetail": "Google shows it once you're signed in.",
+      "verifyDetail": "Antigravity is checking your code.",
+      "openAgain": "Open Google again",
+      "failedTitle": "Sign-in didn't finish",
+      "retry": "Try again"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",
