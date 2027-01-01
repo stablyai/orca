@@ -1,3 +1,5 @@
+import { hostname } from 'node:os'
+import { pairedLabelParts } from '#shared/orchestration/mailbox/sender-address-name'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { MessageRow } from '../../db/orchestration-records'
@@ -221,6 +223,35 @@ export function orchestrationCheckMailboxFlag(mailboxHandle: string | undefined)
   return ''
 }
 
+// This text is typed into a PTY. Only include bounded address labels, never message content.
+function terminalSenderSummary(messages: readonly Pick<MessageRow, 'from_handle'>[]): string {
+  const computer = hostname()
+  const senders = new Set<string>()
+  const shown = new Set<string>()
+  for (const { from_handle } of messages) {
+    if (senders.has(from_handle)) {
+      continue
+    }
+    // Different addresses can share a sanitized label. Count those senders in "more".
+    senders.add(from_handle)
+    if (shown.size >= 4) {
+      continue
+    }
+    const { own, suffix } = pairedLabelParts(from_handle)
+    const handle = /^[\p{L}\p{M}\p{N}._:@-]{1,80}$/u.test(own) ? own : 'an agent'
+    const host = (suffix ? suffix.slice(' on '.length) : computer)
+      .replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '_')
+      .trim()
+      .slice(0, 64)
+    shown.add(host ? `${handle} on ${host}` : handle)
+  }
+  const labels = [...shown]
+  if (senders.size > labels.length) {
+    labels.push(`${senders.size - labels.length} more`)
+  }
+  return labels.length ? ` from ${labels.join(', ')}` : ''
+}
+
 export function formatMessagePointer(
   count: number,
   mailboxHandle?: string,
@@ -228,13 +259,15 @@ export function formatMessagePointer(
   heldDeliveryId?: string,
   terminalHandle?: string,
   /** Named so a check that comes back empty is still traceable to the mail it was woken for. */
-  messageIds?: readonly string[]
+  messageIds?: readonly string[],
+  terminalMessages?: readonly Pick<MessageRow, 'from_handle'>[]
 ): string {
   const noun = `${count === 1 ? 'message' : 'messages'}${messageIds?.length ? ` (${messageIds.join(', ')})` : ''}`
+  const from = terminalMessages ? terminalSenderSummary(terminalMessages) : ''
   const mailboxFlag = orchestrationCheckMailboxFlag(mailboxHandle)
   const checkCommand = `${cliCommand} orchestration check${mailboxFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
   if (heldDeliveryId) {
-    return `\nYou have ${count} new orchestration ${noun} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
+    return `\nYou have ${count} new orchestration ${noun}${from} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
   }
-  return `\nYou have ${count} orchestration ${noun}. Run \`${checkCommand}\`.\n`
+  return `\nYou have ${count} orchestration ${noun}${from}. Run \`${checkCommand}\`.\n`
 }

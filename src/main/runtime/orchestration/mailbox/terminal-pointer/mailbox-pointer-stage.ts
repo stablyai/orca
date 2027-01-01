@@ -1,8 +1,6 @@
 import { formatMessagePointer } from '../formatting/message-formatting'
-import type {
-  OrchestrationMailboxPointerMessage,
-  PointerDeliveryDependencies
-} from './mailbox-pointer-delivery-contract'
+import type { MessageRow } from '../../db/orchestration-records'
+import type { PointerDeliveryDependencies } from './mailbox-pointer-delivery-contract'
 import {
   shouldReleaseOrchestrationPointer,
   type OrchestrationMessageWaiter
@@ -38,7 +36,7 @@ type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   holds: OrchestrationMailboxPointerHolds
   terminal: OrchestrationMailboxTerminal
   mailboxHandle: string
-  messages: readonly OrchestrationMailboxPointerMessage[]
+  messages: readonly MessageRow[]
   heldDeliveryId?: string
   newestSequence: number
   settle: (
@@ -107,7 +105,9 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     isDefaultDispatch ? undefined : args.mailboxHandle,
     args.deps.getCliCommand(expectedTarget.terminal.handle),
     args.heldDeliveryId,
-    expectedTarget.terminal.handle
+    expectedTarget.terminal.handle,
+    undefined,
+    args.messages
   )
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
