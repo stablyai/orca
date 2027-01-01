@@ -7,6 +7,7 @@ import {
   HOME_PREFIX,
   PATH_BEFORE_PROSE,
   REFERENCE,
+  REFERENCE_BEFORE_URL,
   SPACED_ACCOUNT,
   STARTS_LOCAL,
   STILL_PRIVATE
@@ -358,7 +359,22 @@ export function redactLocalPaths(text: string, insideDelimiters = false): string
       : undefined
     scan.lastIndex = remoteUrlEnd(text, Math.min(link?.end ?? start, runEnd), runEnd, validation)
   }
-  for (let match = scan.exec(text); match; match = scan.exec(text)) {
+  let gluedScan: RegExp | undefined
+  // A path glued to a URL stops at the next URL, so that no text is read again for every URL.
+  const nextMatch = (): RegExpExecArray | null => {
+    if (scan.lastIndex < runEnd) {
+      gluedScan ??= new RegExp(REFERENCE_BEFORE_URL)
+      gluedScan.lastIndex = scan.lastIndex
+      const glued = gluedScan.exec(text)
+      if (!glued || glued.index < runEnd) {
+        scan.lastIndex = gluedScan.lastIndex
+        return glued
+      }
+      scan.lastIndex = glued.index
+    }
+    return scan.exec(text)
+  }
+  for (let match = nextMatch(); match; match = nextMatch()) {
     const groups = match.groups ?? {}
     const label = groups.markdownLabel ?? ''
     const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)

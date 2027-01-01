@@ -203,6 +203,10 @@ describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
       String.raw`「https://example.com/a」はC:\Users\Ada Lovelace\b.md`,
       '「https://example.com/a」はb.md'
     ],
+    [
+      '详情见https://example.com/a，日志在/tmp/log.txt，PR是https://github.com/o/r/pull/5',
+      '详情见https://example.com/a，日志在log.txt，PR是https://github.com/o/r/pull/5'
+    ],
     ['“https://example.com/a”和/Users/ada/b.md', '“https://example.com/a”和b.md'],
     // Read as one path, this would show the second path's account name.
     [String.raw`https://example.com/a，\\wsl$\Ubuntu\x /Users/ada`, 'https://example.com/a，x ~']
