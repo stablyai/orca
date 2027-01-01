@@ -11,3 +11,5 @@ START TIME, last round. 8 jobs, x64. In each job 6 blocks; in each block main (L
  CONTROL: the same for the copy minus L. It must include 0 and be narrower than 150 ms in all, else the round says nothing and is reported as that.
  Complete: at least 40 of 48 blocks. Failed sessions are named. Judged once. No further round.
 ADDED before any run: in cases 5, 11 and 12 the activation folder is listed just before the space is freed. L, P, C: no lock folder that names nobody and is older than the attempt under way. Case 12 fails on any reinstall.
+
+RUN 53069393778. L: case 12 HELD on x64 (1.2 s) and arm64 (2.5 s). Main: lock left with an empty owner file, back after 717 s. P: cases 5, 11, 12 HELD on x64 and arm64. C: case 5 HELD; cases 11 and 12 are NOT JUDGED: a lab error. The card is looked at for 15 s first, the server was back by then, and the time by itself was never set, so the check failed and the steps after it did not run. Both run again with the time starting at 0 (it then counts from after the look at the card).

@@ -683,6 +683,7 @@ async function nodeCases() {
       }
       n.back = {}
       if (/full/.test(name)) {
+        n.selfMs = 0
         for (const t = Date.now(); Date.now() - t < (file ? 1500000 : 30000) && r.facts().server === 'none'; await sleep(1000)) n.selfMs = Date.now() - t
         if (file) must(r.facts().server === 'node' && n.selfMs < 120000, `not back by itself within 2 minutes (${n.selfMs} ms, ${r.facts().server})`)
       }
