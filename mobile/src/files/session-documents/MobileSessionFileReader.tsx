@@ -351,6 +351,7 @@ function FileReaderDocument({
   if (doc.kind === 'media') {
     return (
       <MobileFileMediaPreview
+        key={doc.refreshSeq}
         media={doc.media}
         client={client}
         title={title}
