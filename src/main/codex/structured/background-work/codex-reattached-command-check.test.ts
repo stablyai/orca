@@ -285,6 +285,89 @@ it('asks Codex only once the held replay is handed over', async () => {
   ])
 })
 
+it('delivers replay but samples only the next live reply on reader return', async () => {
+  const c = await newChat()
+  const samples: unknown[] = []
+  const delivered: unknown[] = []
+  let seq = 4
+  let notify: ((method: string, params: unknown) => void) | undefined
+  const adapter = new CodexStructuredSessionAdapter({
+    promptSuggestions: () => true,
+    onEvent: (event) => {
+      if (event.type === 'notification' && event.method === 'turn/completed') {
+        delivered.push(event.params)
+      }
+    },
+    resolveLaunch: async () => ({
+      command: 'codex',
+      args: ['app-server'],
+      cwd: c.root,
+      codexHome: null,
+      resumeThreadId: THREAD
+    }),
+    readProcessStartTime: async () => 1,
+    mintAcquisitionGeneration: () => 'g1',
+    openConnection: async (_launch, handlers) => {
+      notify = handlers?.onNotification
+      return {
+        pid: 42,
+        closed: false,
+        request: async (method, params) => {
+          if (method === 'thread/resume') {
+            return { thread: { id: THREAD, turns: [] } }
+          }
+          if (method === 'thread/sample') {
+            samples.push(params)
+          }
+          return { data: [], nextCursor: null }
+        },
+        notify: () => {},
+        respond: () => true,
+        respondWithError: () => {},
+        close: async () => true,
+        relay: {
+          reattached: true,
+          ownServer: true,
+          recordSeq: () => seq,
+          replayThrough: () => 4,
+          endedWork: () => undefined,
+          openWork: () => undefined,
+          releaseOutput: async () => {
+            notify?.('turn/completed', { threadId: THREAD, turn: turn(0) })
+          }
+        }
+      }
+    }
+  })
+  const identity = {
+    sessionId: SESSION,
+    workspaceId: 'workspace-1',
+    hostId: 'local',
+    agent: 'codex' as const,
+    providerHandle: codexProviderHandle(THREAD)
+  }
+  await adapter.acquire({ identity, fence: 1, spawnToken: 'spawn-1', events: c.deferred.sink })
+  await adapter.open({
+    sessionId: SESSION,
+    fence: 1,
+    acquisitionGeneration: 'g1',
+    signal: new AbortController().signal
+  })
+  expect(delivered).toEqual([{ threadId: THREAD, turn: turn(0) }])
+  adapter.promptSuggestionInterestChanged(SESSION, true)
+  expect(samples).toEqual([])
+
+  adapter.promptSuggestionInterestChanged(SESSION, false)
+  seq = 5
+  notify?.('turn/started', { threadId: THREAD, turn: { id: 'turn-1', status: 'inProgress' } })
+  seq = 6
+  notify?.('turn/completed', { threadId: THREAD, turn: turn(1) })
+  expect(samples).toEqual([])
+  adapter.promptSuggestionInterestChanged(SESSION, true)
+  adapter.promptSuggestionInterestChanged(SESSION, true)
+  expect(samples).toMatchObject([{ threadId: THREAD, expectedTurnId: 'turn-1' }])
+})
+
 it('keeps every restated command the answer cannot prove gone', async () => {
   const fail = (error: Error) => () => {
     throw error
