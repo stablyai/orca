@@ -76,6 +76,17 @@ describe('isQoderComposerReady', () => {
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
 
+  it('clears an answered Chinese trust dialog when the unframed composer returns', () => {
+    const dialog = ['你信任此文件夹中的文件吗？', '❯ 1. 信任文件夹', '  2. 不信任并退出']
+    const answered = [...dialog, '  输入消息或 @path/to/file']
+    expect(findTerminalWaitBlockedSignal(answered.join('\n'))).toBeNull()
+    expect(isQoderComposerReady(answered)).toBe(true)
+
+    const reopened = [...answered, ...dialog]
+    expect(findTerminalWaitBlockedSignal(reopened.join('\n'))?.reason).toBe('agent-trust-workspace')
+    expect(isQoderComposerReady(reopened)).toBe(false)
+  })
+
   it('recognizes the active Chinese composer placeholder and vetoes an active Chinese trust menu without matching scrollback quotes', async () => {
     expect(isQoderComposerReady(['  输入消息或 @path/to/file'])).toBe(true)
     const chineseTrustRows = [

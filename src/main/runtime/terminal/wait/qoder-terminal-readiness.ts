@@ -41,7 +41,7 @@ function cursorRestsInEmptyFramedComposer(cursor: TerminalCursorContext | null):
   )
 }
 
-function showsActiveChineseComposerPlaceholder(nonBlankLines: readonly string[]): boolean {
+export function showsActiveChineseQoderPlaceholder(nonBlankLines: readonly string[]): boolean {
   const tailStart = Math.max(0, nonBlankLines.length - 6)
   for (let i = nonBlankLines.length - 1; i >= tailStart; i -= 1) {
     if (!CHINESE_PLACEHOLDER_LINE_RE.test(nonBlankLines[i])) {
@@ -60,7 +60,11 @@ function showsActiveChineseTrustDialog(nonBlankLines: readonly string[]): boolea
     if (!CHINESE_TRUST_EXIT_LINE_RE.test(nonBlankLines[i])) {
       continue
     }
-    return !nonBlankLines.slice(i + 1).some((row) => COMPOSER_FRAME_LINE.test(row))
+    const below = nonBlankLines.slice(i + 1)
+    return (
+      !below.some((row) => COMPOSER_FRAME_LINE.test(row)) &&
+      !showsActiveChineseQoderPlaceholder(below)
+    )
   }
   return false
 }
@@ -78,7 +82,7 @@ export function isQoderComposerReady(
   return (
     // Why the placeholder too: screen-reader mode draws the composer without rules.
     (screen.includes('type your message or @path/to/file') ||
-      showsActiveChineseComposerPlaceholder(nonBlankLines) ||
+      showsActiveChineseQoderPlaceholder(nonBlankLines) ||
       cursorRestsInEmptyFramedComposer(readCursor(COMPOSER_CURSOR_ROWS))) &&
     !screen.includes("don't trust and exit") &&
     !showsActiveChineseTrustDialog(nonBlankLines)

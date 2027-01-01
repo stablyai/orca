@@ -1,4 +1,5 @@
 import { escapeRegex } from '#shared/text/regex-escaping'
+import { showsActiveChineseQoderPlaceholder } from '../terminal/wait/qoder-terminal-readiness'
 import { findStartupDialogBlockedSignals } from '../terminal/wait/startup-dialog-blocked-signals'
 import { startOfLastNonBlankLines } from '../terminal/wait/terminal-wait-tail-window'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
@@ -76,11 +77,17 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
   }
   // Qoder's Chinese folder-trust dialog; a reply quoting only its question is not the dialog.
   const qoderChineseTrustIndex = normalized.lastIndexOf('你信任此文件夹')
-  if (
-    qoderChineseTrustIndex !== -1 &&
-    normalized.includes('不信任并退出', qoderChineseTrustIndex)
-  ) {
-    candidates.push({ reason: 'agent-trust-workspace', index: qoderChineseTrustIndex })
+  if (qoderChineseTrustIndex !== -1) {
+    const exitIndex = normalized.lastIndexOf('不信任并退出')
+    if (exitIndex > qoderChineseTrustIndex) {
+      const lines = normalized
+        .slice(exitIndex)
+        .split('\n')
+        .filter((line) => line.trim().length > 0)
+      if (!showsActiveChineseQoderPlaceholder(lines)) {
+        candidates.push({ reason: 'agent-trust-workspace', index: qoderChineseTrustIndex })
+      }
+    }
   }
   const interactivePromptIndex = Math.max(
     normalized.lastIndexOf('press enter to confirm'),
