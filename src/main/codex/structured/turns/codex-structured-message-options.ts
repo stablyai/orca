@@ -16,6 +16,7 @@ import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-cont
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -109,11 +110,13 @@ function withPickedSkillRefresh(
       }
       const admission = input.admitFreshInput
         ? await input.admitFreshInput(write, signal, kind)
-        : write(
-            (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
-              session.permissions?.acquiredMode ??
-              'ask',
-            false
+        : commitInputDecision(
+            write(
+              (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
+                session.permissions?.acquiredMode ??
+                'ask',
+              false
+            )
           )
       if (!refresh || admission.kind !== 'prepare') {
         return admission

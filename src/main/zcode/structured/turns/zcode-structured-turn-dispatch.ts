@@ -13,6 +13,7 @@ import {
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -249,9 +250,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
       }
       sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
       context = input.instructions?.signal
-      const response = sendZcodeTurn(input, prepared, identity, context)
-      void response.catch(() => {})
-      return { kind: 'sent', response }
+      return { kind: 'write', send: () => sendZcodeTurn(input, prepared, identity, context) }
     }
     const admission = dispatch.admitFreshInput
       ? await dispatch.admitFreshInput(
@@ -259,7 +258,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
           dispatch.signal,
           dispatch.liveTurnId !== undefined || lane.openTurnId ? 'steer' : 'fresh'
         )
-      : enqueue('own', false)
+      : commitInputDecision(enqueue('own', false))
     if (admission.kind === 'sent') {
       try {
         const response = asRecord(await admission.response)

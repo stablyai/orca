@@ -10,10 +10,26 @@ export type StructuredAgentSessionAcquireReason =
   | 'replaced'
   | 'account'
 
-export type StructuredAgentSessionInputAdmission =
+type InputDeferred =
   | { kind: 'prepare' }
   | { kind: 'acquire'; reason?: StructuredAgentSessionAcquireReason }
+
+export type InputDecision =
+  | InputDeferred
+  | { kind: 'write'; canWrite?: () => boolean; send: () => Promise<unknown> }
+export type StructuredAgentSessionInputAdmission =
+  | InputDeferred
   | { kind: 'sent'; response: Promise<unknown> }
+
+export function commitInputDecision(decision: InputDecision): StructuredAgentSessionInputAdmission {
+  if (decision.kind !== 'write') {
+    return decision
+  }
+  if (decision.canWrite?.() === false) {
+    return { kind: 'prepare' }
+  }
+  return { kind: 'sent', response: decision.send() }
+}
 
 /** The synchronous writer runs under host ordering; its response is awaited outside it. */
 export type StructuredAgentSessionAdmitFreshInput = (
@@ -21,7 +37,7 @@ export type StructuredAgentSessionAdmitFreshInput = (
     mode: AgentChatPermissionChoice,
     inheritRunning: boolean,
     body?: AgentJournalMessageItem
-  ) => StructuredAgentSessionInputAdmission,
+  ) => InputDecision,
   signal?: AbortSignal,
   kind?: 'fresh' | 'steer'
 ) => Promise<StructuredAgentSessionInputAdmission>
@@ -62,10 +78,13 @@ export async function admitStructuredAgentSessionInput(
     return
   }
   const result = await admit(
-    () => {
-      commit()
-      return { kind: 'sent', response: Promise.resolve() }
-    },
+    () => ({
+      kind: 'write',
+      send: () => {
+        commit()
+        return Promise.resolve()
+      }
+    }),
     undefined,
     'steer'
   )
