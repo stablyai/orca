@@ -29,6 +29,8 @@ export type NativeChatMediaViewerProps = {
   onInteractOutside?: React.ComponentProps<typeof DialogContent>['onInteractOutside']
   /** Runs before the viewer's own close focus handling; preventDefault to skip it. */
   onCloseAutoFocus?: (event: Event) => void
+  /** Receives the guarded close, for dock actions that must run after notes are handed off. */
+  closeThenRef?: React.RefObject<((then: () => void) => void) | null>
   /** Extra controls at the end of the dock, after the file actions (Markdown image actions). */
   toolbarActions?: React.ReactNode
   copySrc?: string

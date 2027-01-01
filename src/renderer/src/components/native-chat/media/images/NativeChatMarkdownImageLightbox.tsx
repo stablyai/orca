@@ -18,6 +18,7 @@ export function NativeChatMarkdownImageLightbox({
   opener,
   annotatable,
   startAnnotating,
+  closeThenRef,
   toolbarActions,
   onCloseAutoFocus
 }: {
@@ -33,6 +34,8 @@ export function NativeChatMarkdownImageLightbox({
   opener: RefObject<HTMLButtonElement | null>
   annotatable: boolean
   startAnnotating: boolean
+  /** Receives the viewer's guarded close, so File/Link actions run after notes are handed off. */
+  closeThenRef: RefObject<((then: () => void) => void) | null>
   /** Download and File/Link actions, as the Markdown preview offers them. */
   toolbarActions: ReactNode
   onCloseAutoFocus: (event: Event) => void
@@ -51,6 +54,7 @@ export function NativeChatMarkdownImageLightbox({
       opener={opener}
       annotatable={annotatable}
       startAnnotating={startAnnotating}
+      closeThenRef={closeThenRef}
       copySrc={copyableNativeChatImageSrc(copySrc)}
       onInteractOutside={keepPreviewOpenForChatMenu}
       onCloseAutoFocus={onCloseAutoFocus}

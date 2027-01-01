@@ -135,6 +135,15 @@ function NativeChatMarkdownImagePreview({
   const [loadedDisplaySrc, setLoadedDisplaySrc] = useState<string | null>(null)
   const [decoded, setDecoded] = useState<{ cacheKey: string; src: string }>()
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  // The viewer's guarded close, for File/Link actions so notes are handed off or kept first.
+  const closeThen = useRef<((then: () => void) => void) | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   // Opened by Annotate (context menu or the chat's image set): the viewer starts placing notes.
   const [annotatingOnOpen, setAnnotatingOnOpen] = useState(false)
@@ -266,10 +275,12 @@ function NativeChatMarkdownImagePreview({
     setOpen(nextOpen)
   }
   const annotateImage = (): boolean => {
-    if (!visible || !annotatable || !displaySrc) {
+    const trigger = triggerRef.current
+    // The gallery keeps this callback after capture: a removed row can't take the handoff.
+    if (!mounted.current || !trigger?.isConnected || !visible || !annotatable || !displaySrc) {
       return false
     }
-    nominateNativeChatMediaViewerOpener(triggerRef.current)
+    nominateNativeChatMediaViewerOpener(trigger)
     setAnnotatingOnOpen(true)
     handleOpenChange(true)
     return true
@@ -315,10 +326,13 @@ function NativeChatMarkdownImagePreview({
   })
   const runAction = (action: LinkAction): void => {
     handingOff.current = true
-    flushSync(() => {
-      setMenuOpen(false)
-      setOpen(false)
-    })
+    flushSync(() => setMenuOpen(false))
+    const closeWith = closeThen.current
+    if (closeWith) {
+      closeWith(() => void action.run())
+      return
+    }
+    setOpen(false)
     void action.run()
   }
   const copySrc =
@@ -442,6 +456,8 @@ function NativeChatMarkdownImagePreview({
           !displaySrc && (activeLocalFailed || Boolean(blocked) || errored || settledWithoutFile)
         }
         onRetryImage={() => {
+          // Clear the inline failure latch so URL images request again as well as local ones.
+          setFailedSrc(undefined)
           setRetryKey((key) => key + 1)
           retry()
         }}
@@ -450,6 +466,7 @@ function NativeChatMarkdownImagePreview({
         opener={triggerRef}
         annotatable={annotatable}
         startAnnotating={annotatingOnOpen}
+        closeThenRef={closeThen}
         onCloseAutoFocus={(event) => {
           if (handingOff.current) {
             event.preventDefault()

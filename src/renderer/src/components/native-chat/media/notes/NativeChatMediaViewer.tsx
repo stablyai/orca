@@ -126,6 +126,7 @@ function ViewerBody({
   videoTab,
   onOpenInEditor,
   toolbarActions,
+  closeThenRef,
   actionsRef,
   picture: { frame, src: currentSrc, imageFailed, stepped: animateSwap, onImageLoaded },
   frozenDockTop,
@@ -218,6 +219,16 @@ function ViewerBody({
       setAnnotating(true)
     }
   })
+  // Dock actions that close first (File/Link actions) go through the same guarded close.
+  useLayoutEffect(() => {
+    if (!closeThenRef) {
+      return
+    }
+    closeThenRef.current = (then) => void close(then)
+    return () => {
+      closeThenRef.current = null
+    }
+  }, [close, closeThenRef])
   // A click outside closes through the same guard as Close, never dropping notes without a word.
   const handleScrimClick = useCallback((): void => {
     if (menuOpenAtPointerDownRef.current) {
@@ -344,7 +355,15 @@ function ViewerBody({
         videoContext={videoContext}
         videoTab={videoTab}
         sendNotes={sendNotes}
-        retryImage={failed ? onRetryImage : undefined}
+        retryImage={
+          failed
+            ? () => {
+                // Clear the viewer's own failure latch so the loader mounts and retries.
+                setBrokenSrc(null)
+                onRetryImage?.()
+              }
+            : undefined
+        }
         editor={editor}
         onClose={() => void close()}
       />
