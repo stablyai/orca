@@ -26485,6 +26485,8 @@
       "explicitChatWindows": "O chat deste agente ainda não está disponível no Windows. Abra-o em um terminal.",
       "fork": {
         "action": "Criar ramificação a partir desta resposta",
+        "lockedAction": "Ramificar chat",
+        "lockedHint": "Ou ramifique a partir da última resposta e envie sua mensagem no novo chat.",
         "hostUnsupported": "Este host executa uma versão antiga do Orca. Atualize o Orca no host e tente novamente.",
         "pending": "Criando ramificação deste chat…",
         "checking": "Verificando se este chat pode ser ramificado…",

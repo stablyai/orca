@@ -23764,6 +23764,8 @@
       "explicitChatWindows": "此智能体的聊天暂不支持 Windows。请改为在终端中打开",
       "fork": {
         "action": "从此回复创建分支",
+        "lockedAction": "创建聊天分支",
+        "lockedHint": "或者从最后一条回复创建分支，然后在新聊天中发送你的消息。",
         "pending": "正在为此聊天创建分支…",
         "checking": "正在检查是否可以为此聊天创建分支…",
         "tooltip": "从此回复创建分支。新聊天将包含本轮结束前的完整回复",
