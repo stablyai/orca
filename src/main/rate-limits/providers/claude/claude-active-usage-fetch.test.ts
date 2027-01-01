@@ -246,6 +246,9 @@ it.each([12, 90, 100])('sends only the plain usage read on a refresh at %i%%', a
   const sent: { url: string; method?: string; userAgent: string | null }[] = []
   setMainHttpClient({
     fetch: async (url, init) => {
+      if (url.endsWith('/oauth/profile')) {
+        return Response.json({})
+      }
       sent.push({
         url,
         method: init?.method,

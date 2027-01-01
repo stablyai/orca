@@ -35,13 +35,14 @@ async function fetchProfilePlan(
   return plan && KNOWN_PLAN.test(plan) ? plan : undefined
 }
 
-/** The credential's plan is only written at sign-in, so a lookup every half hour corrects it. Only a login with no answer yet waits for one, and briefly. */
+/** The credential's plan is only written at sign-in, so a lookup every half hour corrects it. Only the selected account waits, briefly, while it has no answer yet. */
 export async function readClaudePlanAndRefresh(
   loginKey: string,
   credentialPlan: string | undefined,
   token: string,
   account: ClaudeUsageAccount | undefined,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  skipWait?: boolean
 ): Promise<string | undefined> {
   let login = planByLogin.get(loginKey)
   // A credential that names another plan is newer than the last lookup.
@@ -62,7 +63,7 @@ export async function readClaudePlanAndRefresh(
       () => undefined
     )
   }
-  if (!login.profilePlan && login.lookup) {
+  if (!skipWait && !login.profilePlan && login.lookup) {
     await withTimeout(login.lookup, FIRST_ANSWER_WAIT_MS, undefined)
   }
   return login.profilePlan ?? credentialPlan
