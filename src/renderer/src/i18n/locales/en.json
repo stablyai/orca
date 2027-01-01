@@ -32014,6 +32014,11 @@
     "activity": {
       "title": "Activity",
       "completed": "Completed",
+      "last24Hours": "Last 24 hours",
+      "dailyRunning": "{{value0}} running",
+      "dailyFinished": "{{value0}} finished",
+      "dailyFailed": "{{value0}} failed",
+      "dailyEmpty": "Nothing finished in the last 24 hours.",
       "worker": "Worker",
       "thread": "{{source}} thread",
       "workers": "Workers",

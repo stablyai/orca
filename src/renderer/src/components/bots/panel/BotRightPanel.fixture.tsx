@@ -80,8 +80,28 @@ const UP_NEXT: BotUpNext = {
     )
   ]
 }
+const summaryWorker: BotSessionActivityRow = {
+  ...worker('d9', 'Draft perf notes for Q4', 'done'),
+  at: now - 2 * 60_000,
+  worker: {
+    dispatchId: 'd9',
+    taskId: 'task-d9',
+    runId: 'run-d9',
+    title: 'Draft perf notes for Q4',
+    agent: 'claude',
+    state: 'completed',
+    liveness: 'exited',
+    host: 'local',
+    worktreeId: null,
+    paneKey: null,
+    chatSessionId: null,
+    summary: 'Drafted the Q4 performance notes and linked the startup traces.',
+    startedAt: now - 32 * 60_000,
+    settledAt: now - 2 * 60_000
+  }
+}
 const RECENT: BotSessionActivityRow[] = [
-  { ...worker('d9', 'Draft perf notes for Q4', 'done'), at: now - 2 * 60_000 },
+  summaryWorker,
   {
     kind: 'run',
     key: 'run:r0',
@@ -119,6 +139,26 @@ const BUSY: BotActivity = {
   automations: [digest, prReview, releaseNotes],
   waits: [mergeWait],
   upNext: UP_NEXT
+}
+const DAILY: BotActivity = {
+  ...BUSY,
+  completed: [
+    summaryWorker,
+    { ...worker('d10', 'Export the launch metrics', 'failed'), at: now - 60 * 60_000 },
+    {
+      kind: 'run',
+      key: 'run:r-failed',
+      automationId: 'a-digest',
+      automationName: 'Morning standup digest',
+      runId: 'r-failed',
+      status: 'dispatch_failed',
+      sessionId: null,
+      dot: null,
+      at: now - 3 * 3_600_000
+    },
+    ...RECENT.slice(1),
+    { ...worker('d-old', 'Archive last month’s notes', 'done'), at: now - 25 * 3_600_000 }
+  ]
 }
 const NEEDS_YOU: BotActivity = {
   workers: [
@@ -164,6 +204,27 @@ export const busy = defineFixture({
   width: 360,
   store: botPanelPage(true, 'working'),
   setup: stubBotPanel(BUSY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummary = defineFixture({
+  width: 360,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryNarrow = defineFixture({
+  width: 260,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryWide = defineFixture({
+  width: 440,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY),
   render: () => <BotPanelFrame />
 })
 
