@@ -300,7 +300,7 @@ function ClientAskRequestRow({
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
       leading={<AskedBotFace bot={bot} name={card.toBotName} />}
-      badge={view.badge}
+      badge={reading.outcome === 'dropped' ? 'failed' : view.badge}
       title={
         answer
           ? `${card.toBotName} ${t('components.native-chat.botRequest.answered', 'answered')}`
