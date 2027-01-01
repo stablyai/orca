@@ -65,6 +65,16 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
 })
 
+it('sorts amounts with a fullwidth minus sign by value', () => {
+  // Why: CJK exports write negative signs as U+FF0D; without it the whole column sorts as text.
+  const rows = [['amount'], ['－0.5'], ['－0.25'], ['－300'], ['300'], ['1200']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([
+    3, 1, 2, 4, 5
+  ])
+  const currency = [['amount'], ['－$1.500'], ['－$2.500'], ['$3.000']]
+  expect(csvInspectionRows(currency, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3])
+})
+
 function filteredRows(
   { rows, source, delimiter }: CsvTextDocument,
   filter: string,
