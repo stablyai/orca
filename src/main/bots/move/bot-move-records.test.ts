@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { movedUploadIds } from '../../native-chat/agent-session-journal/forks/chat-move-paths'
@@ -9,6 +9,7 @@ import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { Store } from '../../persistence/loading-store/store'
+import { reseedOffZoneNextRuns } from '../../persistence/scheduling-automations/automation-zone-reseed'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BotItemsStore } from '../items/bot-items-store'
 import type { Bot } from '#shared/bot-types'
@@ -189,17 +190,24 @@ it('brings the settings, with its chats and events as they are called here', asy
     expect(settings).not.toHaveProperty(field)
   }
   expect(await bring()).toEqual(settings)
-  const newer = { ...sent, settings: { ...sent.settings, fromTomorrow: 1 } }
-  writeFileSync(file, JSON.stringify(newer))
-  await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('needs-update')
+  // Each would be lost, or stop the move once it is decided.
+  for (const newer of [
+    { fromTomorrow: 1 },
+    { itemsStale: 30 },
+    { paused: 'until noon' },
+    { shares: [{ kind: 'invite', ...share, until: 5 }] }
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...sent, settings: { ...sent.settings, ...newer } }))
+    await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('needs-update')
+  }
 })
 
 // Else an automation runs twice or never, a thread starts over, or a chat acts for the wrong person.
 it('brings its automations with their history, its threads, and whom its chats act for', async () => {
   const { root, old, here } = twoComputers()
   const bot: Bot = { ...scout, folderWorkspaceId: old.home.id }
-  const automation = (botId: string) =>
-    old.stores.store.createAutomation({
+  const automation = (botId: string, on = old) =>
+    on.stores.store.createAutomation({
       name: `Each morning for ${botId}`,
       prompt: 'Look',
       agentId: 'claude',
@@ -251,8 +259,14 @@ it('brings its automations with their history, its threads, and whom its chats a
       here.home.id,
       here.uploads
     )
-    expect(here.stores.store.listAutomations()).toHaveLength(tries)
-    written.keep()
+    expect(here.stores.store.listAutomations()).toEqual([])
+    const undo = written.keep()
+    expect(here.stores.store.listAutomations()).toHaveLength(1)
+    if (!tries) {
+      // Its bot could not be saved.
+      undo()
+      expect(here.stores.store.getAutomationRunsSnapshot()).toEqual([])
+    }
   }
   await here.stores.store.flushPendingOrThrowAsync()
   await closeTestStores()
@@ -281,4 +295,47 @@ it('brings its automations with their history, its threads, and whom its chats a
   const copied = { ...here.stores, store: again }
   await expect(checkMovedRecords(copied, 'robin', file)).rejects.toThrow('invalid')
   await checkMovedRecords(copied, 'scout', file)
+  const theirs = { ...mine, id: 'of-robin', bot: { ...mine.bot, botId: 'robin' } }
+  const { work } = sent
+  for (const foreign of [
+    { automations: [...work.automations, theirs] },
+    { runs: [{ ...work.runs[0], automationId: 'of-robin' }] },
+    { links: [{ ...link('cleared'), bot: { kind: 'bot', botId: 'robin' } }] },
+    { links: [link('left-behind')] },
+    { actsFor: { 'left-behind': gus } }
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...sent, work: { ...work, ...foreign } }))
+    await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('invalid')
+  }
+  const clash = automation('robin', here)
+  const taken = here.stores.store.parts.automations.createAutomationRun(clash, 5)
+  writeFileSync(
+    file,
+    JSON.stringify({ ...sent, work: { ...work, runs: [{ ...work.runs[0], id: taken.id }] } })
+  )
+  await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('invalid')
+})
+
+it('runs a daily automation today where the old computer was eleven hours behind', () => {
+  vi.stubEnv('TZ', 'UTC')
+  onTestFinished(() => void vi.unstubAllEnvs())
+  const { stores } = twoComputers().old
+  const daily = stores.store.createAutomation({
+    name: 'Each morning',
+    prompt: 'Look',
+    agentId: 'claude',
+    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+    projectId: '',
+    workspaceMode: 'existing',
+    timezone: 'Pacific/Pago_Pago',
+    rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+    dtstart: Date.UTC(2026, 0, 1)
+  })
+  // 9:00 there.
+  const nextRunAt = Date.UTC(2027, 0, 5, 20)
+  const now = Date.UTC(2027, 0, 5, 8)
+  const { automations } = reseedOffZoneNextRuns([{ ...daily, nextRunAt }], 'desktop', now, {
+    [daily.id]: 11 * 60
+  })
+  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 5, 9))
 })

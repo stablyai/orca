@@ -9,14 +9,16 @@ import { reseedOffZoneNextRuns } from './automation-zone-reseed'
 export function putMovedAutomations(
   operations: AutomationDefinitionOperations,
   automations: readonly Automation[],
-  runs: readonly AutomationRun[]
+  runs: readonly AutomationRun[],
+  /** By automation, its next run's offset from UTC on the clock it was saved on, in minutes. */
+  clocks: Readonly<Record<string, number>>
 ): void {
   const { state, storageAuthority } = operations
   const ids = new Set(automations.map(({ id }) => id))
   const incoming = automations.map(automationCanonicalDefinition)
   state.automations = [
     ...(state.automations ?? []).filter(({ id }) => !ids.has(id)),
-    ...reseedOffZoneNextRuns(incoming, storageAuthority).automations
+    ...reseedOffZoneNextRuns(incoming, storageAuthority, Date.now(), clocks).automations
   ]
   const previous = state.automationRuns ?? []
   const others = previous.filter(({ automationId }) => !ids.has(automationId))

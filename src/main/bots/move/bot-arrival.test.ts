@@ -473,12 +473,21 @@ describe('a bot that moves here', () => {
     const first = start()
     const written: string[] = []
     // Its automations: one that is due is skipped while there is no bot.
-    const kept: unknown[] = []
-    const keep = () => void kept.push(first.store.getBots().map(({ id }) => id))
+    const kept: [string, number][] = []
+    const note = (what: string) => void kept.push([what, first.store.getBots().length])
+    const keep = () => {
+      note('keep')
+      return () => note('undo')
+    }
+    const live = () => note('live')
     const writeMovedRecords = async (_move: typeof move, path: string) => {
       written.push(readFileSync(path, 'utf8'))
-      kept.push('written')
-      return { settings: { paused: true, chatSessionId: 'its-home' }, keep }
+      note('written')
+      return {
+        settings: { paused: true, chatSessionId: 'its-home', avatarRevision: 2 },
+        keep,
+        live
+      }
     }
     // A card whose bot isn't there is given up for good.
     const opened: string[][][] = []
@@ -496,10 +505,27 @@ describe('a bot that moves here', () => {
         throw new Error('stopped')
       }
     }
-    await first.arrivals.open(move)
+    const flush = first.store.flushPendingOrThrowAsync
+    vi.spyOn(first.store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
+      if (first.store.getBots().length && !kept.some(([what]) => what === 'undo')) {
+        throw new Error('disk full')
+      }
+      return flush(...args)
+    })
+    expect(await first.arrivals.open(move)).toBe('absent')
+    expect(await first.arrivals.settled(move.moveId)).toBe(true)
     expect(opened).toEqual([[[BOT_ID, 'Scout']]])
     expect(first.bots.list()).toMatchObject([{ paused: true, chatSessionId: 'its-home' }])
-    expect(kept).toEqual(['written', [BOT_ID]])
+    expect(kept).toEqual([
+      ['written', 0],
+      ['keep', 1],
+      ['undo', 0],
+      ['written', 0],
+      ['keep', 1],
+      ['live', 1]
+    ])
+    // Else no picture can be given to it again.
+    expect(JSON.parse(textOf('bots', 'scout', 'bot.json'))).toMatchObject({ avatarRevision: 2 })
     await first.stop()
 
     const second = start()
@@ -508,7 +534,7 @@ describe('a bot that moves here', () => {
     expect([second.live(), homes(), written]).toEqual([
       [[BOT_ID, 'Scout']],
       ['scout'],
-      ['its items']
+      ['its items', 'its items']
     ])
     const { path } = second.store.parts.bots.getBotOfferRow('botArrival', move.moveId)!
     expect(path).toBeUndefined()

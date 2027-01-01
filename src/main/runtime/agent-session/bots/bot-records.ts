@@ -48,10 +48,7 @@ export function createBotRecords(
       const written = await writeMovedRecords(movedRecordStores(host.service), ...args, root)
       return {
         ...written,
-        keep: () => {
-          written.keep()
-          host.service.parts.events.notifyAutomationsChanged({ reason: 'definition' })
-        }
+        live: () => host.service.parts.events.notifyAutomationsChanged({ reason: 'definition' })
       }
     },
     openMovedCards: async (botId) => {
