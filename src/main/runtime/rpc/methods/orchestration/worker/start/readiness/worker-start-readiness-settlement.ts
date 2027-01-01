@@ -67,8 +67,9 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   bindReusedTerminal?: () => void
   /** The slept agent this start resumed in the caller's `terminalHandle`. */
   wokenAgent?: string | null
-  /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
+  /** True when the brief pointer rode the launch command line (no PTY paste). */
   startupPromptCarried?: boolean
+  briefOnResume?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
   carriedPromptDelivery?: RuntimeTerminalPromptDelivery
   setupReceipt: WorkerSetupReceipt
@@ -145,6 +146,10 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         Math.max(0, ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS - (Date.now() - deliveryStartedAt))
       )
     }))
+  if (args.briefOnResume && turnStart.verdict === 'unsupported') {
+    turnStart.verdict = 'unobserved'
+    turnStart.reason = "Orca hasn't confirmed that CodeBuddy read the brief. Don't resend the task."
+  }
   const deliveredPrompt = turnStart.prompt ?? promptDelivery
   monitorWorkerSetup({
     runtime,
