@@ -28462,6 +28462,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "채팅에서 재개 가능한 세션만",
+      "hideGeneratedTitles": "임시 제목 숨기기",
       "loadMore": "일치 항목 더 로드",
       "hostsSkipped": "검색되지 않음: {{value0}}",
       "sortRelevance": "관련성 높은 순",

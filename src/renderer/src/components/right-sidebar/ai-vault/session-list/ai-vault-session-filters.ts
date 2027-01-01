@@ -1,4 +1,12 @@
 import { useMemo } from 'react'
+import { generatedSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { canResumeAiVaultSearchHit } from '@/components/right-sidebar/ai-vault/search/ai-vault-search-session'
+import type { AiVaultHistoryFilters } from '@/components/right-sidebar/ai-vault/scope/use-persisted-ai-vault-view-options'
+import type { AiVaultResumeInChatEligibility } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat'
+import {
+  aiVaultSessionRowResumeGating,
+  type AiVaultSessionResumeState
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type {
   AiVaultGroup,
   AiVaultSession
@@ -48,6 +56,10 @@ export function useAiVaultPanelSessions(
     projectLabelByKey,
     sessionKind,
     hideEmptySessions,
+    historyFilters,
+    getSessionResumeState,
+    getSessionResumeInChat,
+    isStructuredSessionOpen,
     alwaysHideEmptySessions = false,
     searchHits,
     titleFallback = null,
@@ -55,8 +67,12 @@ export function useAiVaultPanelSessions(
   }: AiVaultSessionFilterState & {
     /** Hide empty rows whatever the sidebar's setting. A hit with a text match stays: the index may
      * not have counted its turns yet, while an operator-only query lists sessions with no evidence. */
+    historyFilters?: AiVaultHistoryFilters
+    getSessionResumeState: (session: AiVaultSession) => AiVaultSessionResumeState
+    getSessionResumeInChat: (session: AiVaultSession) => AiVaultResumeInChatEligibility
+    isStructuredSessionOpen: (session: AiVaultSession) => boolean
     alwaysHideEmptySessions?: boolean
-    searchHits?: ReadonlyMap<string, Pick<AiVaultSearchHit, 'evidence'>>
+    searchHits?: ReadonlyMap<string, AiVaultSearchHit>
     /** History to title-filter and list after the hits, when no hit matched message text. */
     titleFallback?: readonly AiVaultSession[] | null
     roomRows?: AiVaultRoomRows
@@ -64,7 +80,7 @@ export function useAiVaultPanelSessions(
 ) {
   // Only the picker's hit filter reads hits; other lists don't recompute on a new hit map.
   const hitEvidence = alwaysHideEmptySessions && mode === 'search-hits' ? searchHits : undefined
-  const { matchingSessions, narrowed } = useMemo(() => {
+  const { matchingSessions: candidates, narrowed } = useMemo(() => {
     const titleMatches = (rows: readonly AiVaultSession[]) =>
       filterAiVaultSessions(roomRows.place(rows), {
         query,
@@ -120,6 +136,44 @@ export function useAiVaultPanelSessions(
     titleFallback,
     roomRows
   ])
+  const { resumableOnly, hideGeneratedTitles } = historyFilters ?? {}
+  const resumeHits = resumableOnly && mode === 'search-hits' ? searchHits : undefined
+  const matchingSessions = useMemo(() => {
+    if (!resumableOnly && !hideGeneratedTitles) {
+      return candidates
+    }
+    return candidates.filter((session) => {
+      if (
+        hideGeneratedTitles &&
+        session.titleKind !== 'named' &&
+        session.title === generatedSessionTitle(session.agent, session.sessionId)
+      ) {
+        return false
+      }
+      if (!resumableOnly || (session.structuredSession && isStructuredSessionOpen(session))) {
+        return true
+      }
+      const hit = resumeHits?.get(session.id)
+      if (hit && !canResumeAiVaultSearchHit(hit)) {
+        return false
+      }
+      if (!session.structuredSession) {
+        return getSessionResumeInChat(session).available
+      }
+      const state = getSessionResumeState(session)
+      return (
+        Boolean(state.worktreeId) && !aiVaultSessionRowResumeGating(session, state).resumeDisabled
+      )
+    })
+  }, [
+    candidates,
+    resumableOnly,
+    hideGeneratedTitles,
+    resumeHits,
+    isStructuredSessionOpen,
+    getSessionResumeState,
+    getSessionResumeInChat
+  ])
   // Folded like the list, so a room's other members never read as hidden; unfiltered rows are already folded.
   const narrowedTotal = useMemo(
     () => (narrowed ? roomRows.fold(sessions).length : null),
@@ -158,7 +212,7 @@ export function useAiVaultPanelSessions(
           }),
     [mode, filteredSessions, group, projectLabelByKey, groupedProjectById]
   )
-  return { filteredSessions, counts, groups, loadedCount: narrowedTotal ?? matchingSessions.length }
+  return { filteredSessions, counts, groups, loadedCount: narrowedTotal ?? candidates.length }
 }
 
 // A hit and its history row share host, agent and session id; a redacted hit has no path.

@@ -28534,6 +28534,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "Yalnızca sohbette sürdürülebilenler",
+      "hideGeneratedTitles": "Geçici başlıkları gizle",
       "loadMore": "Daha fazla eşleşme yükle",
       "hostsSkipped": "Aranmadı: {{value0}}",
       "sortRelevance": "En alakalı",

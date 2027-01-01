@@ -28567,6 +28567,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "Resumable in chat only",
+      "hideGeneratedTitles": "Hide placeholder titles",
       "loadMore": "Load more matches",
       "hostsSkipped": "Not searched: {{value0}}",
       "sortRelevance": "Most relevant",

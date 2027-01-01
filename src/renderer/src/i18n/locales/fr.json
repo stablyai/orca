@@ -28986,6 +28986,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "Reprise possible dans le chat",
+      "hideGeneratedTitles": "Masquer les titres provisoires",
       "loadMore": "Charger plus de correspondances",
       "hostsSkipped": "Non recherché : {{value0}}",
       "sortRelevance": "Le plus pertinent",

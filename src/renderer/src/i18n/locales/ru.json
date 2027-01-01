@@ -29564,6 +29564,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "Только с продолжением в чате",
+      "hideGeneratedTitles": "Скрыть временные заголовки",
       "loadMore": "Загрузить ещё совпадения",
       "hostsSkipped": "Поиск не выполнен: {{value0}}",
       "sortRelevance": "По соответствию",

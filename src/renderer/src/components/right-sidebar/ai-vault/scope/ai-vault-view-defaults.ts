@@ -24,6 +24,7 @@ export function countAiVaultViewAdjustments(options: {
   availableAgents?: readonly AiVaultAgent[]
   sessionKind: AiVaultSessionKind
   group: AiVaultGroup
+  historyFilters?: { resumableOnly: boolean; hideGeneratedTitles: boolean }
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
 }): number {
@@ -31,6 +32,8 @@ export function countAiVaultViewAdjustments(options: {
   // Agent swaps preserve length but still deviate from the all-enabled default.
   const allAgentsEnabled = catalog.every((agent) => options.agents.includes(agent))
   return (
+    Number(options.historyFilters?.resumableOnly === false) +
+    Number(options.historyFilters?.hideGeneratedTitles === true) +
     (allAgentsEnabled ? 0 : 1) +
     (options.sessionKind === DEFAULT_AI_VAULT_SESSION_KIND ? 0 : 1) +
     (options.group === DEFAULT_AI_VAULT_GROUP ? 0 : 1) +

@@ -19,6 +19,16 @@ import {
 } from './ai-vault-view-options-persistence'
 import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
+export type AiVaultHistoryFilters = {
+  resumableOnly: boolean
+  hideGeneratedTitles: boolean
+  set: (key: 'resumableOnly' | 'hideGeneratedTitles', enabled: boolean) => void
+}
+
+function setHistoryFilter(key: 'resumableOnly' | 'hideGeneratedTitles', enabled: boolean): void {
+  updateOptions((current) => (current[key] === enabled ? current : { ...current, [key]: enabled }))
+}
+
 type AiVaultViewOptionsUpdate = (current: AiVaultViewOptions) => AiVaultViewOptions
 
 // Share options between sidebar/resume panels so independent writes cannot undo each other; reread after all unmount.
@@ -146,6 +156,7 @@ export function usePersistedAiVaultViewOptions(
   searchSort: AiVaultSearchSort
   sessionKind: AiVaultSessionKind
   group: AiVaultGroup
+  historyFilters: AiVaultHistoryFilters
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   setSort: (sort: AiVaultSort) => void
@@ -246,7 +257,12 @@ export function usePersistedAiVaultViewOptions(
         collapsedGroups: current.collapsedGroups,
         // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
         ...(local
-          ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }
+          ? {
+              disabledAgents: current.disabledAgents,
+              hideEmptySessions: current.hideEmptySessions,
+              resumableOnly: current.resumableOnly,
+              hideGeneratedTitles: current.hideGeneratedTitles
+            }
           : {})
       }))
       if (local) {
@@ -279,6 +295,11 @@ export function usePersistedAiVaultViewOptions(
     searchSort: options.searchSort,
     sessionKind: options.sessionKind,
     group: options.group,
+    historyFilters: {
+      resumableOnly: options.resumableOnly,
+      hideGeneratedTitles: options.hideGeneratedTitles,
+      set: setHistoryFilter
+    },
     hideEmptySessions: options.hideEmptySessions,
     sessionLimit: options.sessionLimit,
     setSort,

@@ -2,6 +2,7 @@ import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { LoaderCircle, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import type { AiVaultHistoryFilters } from '@/components/right-sidebar/ai-vault/scope/use-persisted-ai-vault-view-options'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   AiVaultAgent,
@@ -25,6 +26,7 @@ type AiVaultPanelHeaderProps = {
   agents: readonly AiVaultAgent[]
   availableAgents?: readonly AiVaultAgent[]
   group: AiVaultGroup
+  historyFilters?: AiVaultHistoryFilters
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   adjustmentCount: number
@@ -57,6 +59,7 @@ export function AiVaultPanelHeader({
   agents,
   availableAgents,
   group,
+  historyFilters,
   hideEmptySessions,
   sessionLimit,
   adjustmentCount,
@@ -101,6 +104,7 @@ export function AiVaultPanelHeader({
             agents={agents}
             availableAgents={availableAgents}
             group={group}
+            historyFilters={historyFilters}
             hideEmptySessions={hideEmptySessions}
             sessionLimit={sessionLimit}
             adjustmentCount={adjustmentCount}

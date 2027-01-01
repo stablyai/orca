@@ -28531,6 +28531,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "僅顯示可在聊天中繼續的工作階段",
+      "hideGeneratedTitles": "隱藏預留位置標題",
       "loadMore": "載入更多符合項目",
       "hostsSkipped": "未搜尋：{{value0}}",
       "sortRelevance": "最相關",

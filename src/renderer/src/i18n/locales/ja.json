@@ -28450,6 +28450,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "チャットで再開できるもののみ",
+      "hideGeneratedTitles": "仮のタイトルを非表示",
       "loadMore": "一致する結果をさらに読み込む",
       "hostsSkipped": "検索されていません: {{value0}}",
       "sortRelevance": "関連性の高い順",

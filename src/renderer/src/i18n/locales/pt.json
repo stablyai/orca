@@ -1342,6 +1342,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "Só as retomáveis no chat",
+      "hideGeneratedTitles": "Ocultar títulos provisórios",
       "loadMore": "Carregar mais resultados",
       "hostsSkipped": "Não pesquisado: {{value0}}",
       "remoteDisabled": "A busca está desativada neste computador. Ative a indexação de transcrições nesse computador para pesquisar suas sessões.",

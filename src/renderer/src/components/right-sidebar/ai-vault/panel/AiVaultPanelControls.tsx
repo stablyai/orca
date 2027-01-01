@@ -35,6 +35,7 @@ import {
   agentLabel,
   type AiVaultSessionGroup
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import type { AiVaultHistoryFilters } from '@/components/right-sidebar/ai-vault/scope/use-persisted-ai-vault-view-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
@@ -224,6 +225,7 @@ export function VaultViewMenu({
   agents,
   availableAgents = AI_VAULT_AGENTS,
   group,
+  historyFilters,
   hideEmptySessions,
   sessionLimit,
   adjustmentCount,
@@ -238,6 +240,7 @@ export function VaultViewMenu({
   agents: readonly AiVaultAgent[]
   availableAgents?: readonly AiVaultAgent[]
   group: AiVaultGroup
+  historyFilters?: AiVaultHistoryFilters
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   adjustmentCount: number
@@ -374,6 +377,27 @@ export function VaultViewMenu({
               sessionLimit={sessionLimit}
               onSessionLimitChange={onSessionLimitChange}
             />
+          </>
+        )}
+        {historyFilters && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={historyFilters.resumableOnly}
+              onCheckedChange={(checked) => historyFilters.set('resumableOnly', checked === true)}
+              onSelect={(event) => event.preventDefault()}
+            >
+              {t('sessionSearch.panel.resumableOnly', 'Resumable in chat only')}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={historyFilters.hideGeneratedTitles}
+              onCheckedChange={(checked) =>
+                historyFilters.set('hideGeneratedTitles', checked === true)
+              }
+              onSelect={(event) => event.preventDefault()}
+            >
+              {t('sessionSearch.panel.hideGeneratedTitles', 'Hide placeholder titles')}
+            </DropdownMenuCheckboxItem>
           </>
         )}
         {adjustmentCount > 0 ? (

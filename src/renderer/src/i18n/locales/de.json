@@ -28534,6 +28534,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "Nur im Chat fortsetzbare Sitzungen",
+      "hideGeneratedTitles": "Platzhaltertitel ausblenden",
       "loadMore": "Weitere Treffer laden",
       "hostsSkipped": "Nicht durchsucht: {{value0}}",
       "sortRelevance": "Relevanteste",

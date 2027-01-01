@@ -29150,6 +29150,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "Solo reanudables en el chat",
+      "hideGeneratedTitles": "Ocultar títulos provisionales",
       "retry": "Probar de nuevo",
       "loadMore": "Cargar más coincidencias",
       "hostsSkipped": "Sin buscar: {{value0}}",

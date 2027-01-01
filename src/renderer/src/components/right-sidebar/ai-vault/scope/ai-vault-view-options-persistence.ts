@@ -32,6 +32,8 @@ export type AiVaultViewOptions = {
   sessionKind: AiVaultSessionKind
   group: AiVaultGroup
   hideEmptySessions: boolean
+  resumableOnly: boolean
+  hideGeneratedTitles: boolean
   sessionLimit: AiVaultSessionLimit
   collapsedGroups: string[]
 }
@@ -44,6 +46,8 @@ type AiVaultViewOptionsStorage = {
 export function createDefaultAiVaultViewOptions(): AiVaultViewOptions {
   return {
     disabledAgents: [],
+    resumableOnly: true,
+    hideGeneratedTitles: false,
     sort: DEFAULT_AI_VAULT_SORT,
     searchSort: DEFAULT_AI_VAULT_SEARCH_SORT,
     sessionKind: DEFAULT_AI_VAULT_SESSION_KIND,
@@ -109,6 +113,9 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
         ? record.sessionKind
         : DEFAULT_AI_VAULT_SESSION_KIND,
     group: isAiVaultGroup(record.group) ? record.group : DEFAULT_AI_VAULT_GROUP,
+    // Existing profiles keep their full history until they opt in.
+    resumableOnly: record.resumableOnly === true,
+    hideGeneratedTitles: record.hideGeneratedTitles === true,
     hideEmptySessions:
       typeof record.hideEmptySessions === 'boolean'
         ? record.hideEmptySessions

@@ -28469,6 +28469,8 @@
   },
   "sessionSearch": {
     "panel": {
+      "resumableOnly": "仅显示可在聊天中继续的会话",
+      "hideGeneratedTitles": "隐藏占位标题",
       "loadMore": "加载更多匹配项",
       "hostsSkipped": "未搜索：{{value0}}",
       "sortRelevance": "最相关",
