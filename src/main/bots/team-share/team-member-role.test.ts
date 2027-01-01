@@ -801,6 +801,20 @@ describe('where a share’s role is kept', () => {
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
+  it('tells the app once the file of a bot without a team can be read again', async () => {
+    const r = await rigByHand()
+    writeFileSync(file(), '{"v":1,"tea')
+    let now = NOW
+    const changed = vi.fn()
+    const bots = () => r.runtime.parts.bots.records.list()
+    const damaged = new BotShareRoles({ file, bots, now: () => now, changed })
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(true)
+    writeFileSync(file(), '{"v":1,"teams":{}}')
+    now += 60_000
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(false)
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {
     const r = await rig()
     await saveTeam(r, team('admin'))

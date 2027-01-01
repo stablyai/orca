@@ -243,7 +243,9 @@ export class BotShareRoles {
     const people = botIds.flatMap((botId) => this.peopleOf(botId))
     const read = () => ({
       access: people.map((person) => this.accessOf(person)),
-      teams: botIds.map((id) => [this.isPaused(id), this.teamOf(id)?.people])
+      teams: botIds.map((id) => [this.isPaused(id), this.teamOf(id)?.people]),
+      // `onlyOwnerConnects` goes by it, also for a bot without a team.
+      unreadable: this.unreadable
     })
     const before = read()
     change()
