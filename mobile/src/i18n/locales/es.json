@@ -5809,6 +5809,9 @@
         "tidied_other": "Ordenó {{count}} líneas",
         "tidied_many": "Ordenó {{count}} líneas",
         "tidyUp": "Limpieza · Deshacer restaura todos sus cambios en MEMORY.md",
+        "approved": "Aprobado por {{name}}, solicitado por {{asker}}",
+        "theOwner": "el propietario",
+        "somebody": "alguien",
         "undo": "Deshacer"
       },
       "githubStatus": {
@@ -7451,7 +7454,9 @@
       "letBotReactHelp": "Cada resultado inicia un turno para que {{name}} pueda actuar en consecuencia.",
       "time": "Hora",
       "minute": "Minuto",
-      "runs": "Ejecución"
+      "runs": "Ejecución",
+      "changedSinceTyped": "El texto guardado ha cambiado desde que escribiste esto. Al guardar se reemplaza.",
+      "useStoredText": "Usar el texto guardado"
     },
     "botEvents": {
       "label": "Eventos",
@@ -10039,6 +10044,7 @@
         "invitedYou": "{{owner}} te invitó",
         "view": "Ver invitación",
         "sharedWithYou": "{{owner}} lo compartió contigo",
+        "ownChats": "Tienes tus propios chats en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en el ordenador de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "pausesThere": "Se pausa mientras ese ordenador está apagado.",

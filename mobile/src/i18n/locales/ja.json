@@ -181,7 +181,7 @@
       "messages_one": "{{count}} 件のメッセージ",
       "messages_other": "{{count}} 件のメッセージ",
       "resumeSession": "Agent スレッドを再開",
-      "continueInCli": "CLIで続行",
+      "continueInCli": "CLI で続行",
       "thisWorkspace": "このワークスペース"
     },
     "useAgentHistoryState": {
@@ -2231,7 +2231,7 @@
     },
     "htmlPreview": {
       "previewRenderedHtml": "レンダリングした HTML をプレビュー",
-      "title": "HTMLプレビュー",
+      "title": "HTML プレビュー",
       "viewHtmlSource": "HTML ソースを表示"
     },
     "jiraConnectPrompt": {
@@ -2329,7 +2329,7 @@
     "richMarkdownEditor": {
       "imageUrl": "画像 URL",
       "insert": "挿入",
-      "linkUrl": "リンクURL"
+      "linkUrl": "リンク URL"
     },
     "richMarkdownToolbar": {
       "bold": "太字",
@@ -2677,7 +2677,7 @@
         "sharedAccount": "現在の共有アカウント",
         "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",
-        "apiKeyAuth": "APIキーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
+        "apiKeyAuth": "API キーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
         "title": "{{provider}} の使用量",
         "loading": "{{provider}} の使用量を読み込み中…",
         "account": "このチャットで使用するアカウント",
@@ -4914,7 +4914,7 @@
       "linkCopied": "リンクをコピーしました",
       "copyLinkFailed": "リンクをコピーできませんでした",
       "shellPowerShell": "PowerShell",
-      "shellCmd": "CMDプロンプト",
+      "shellCmd": "CMD プロンプト",
       "shellGitBash": "Git Bash",
       "shellWsl": "WSL",
       "terminalName": "ターミナル名",
@@ -5667,6 +5667,9 @@
         "tidied_other": "{{count}} 行を整理しました",
         "tidied_one": "{{count}} 行を整理しました",
         "tidyUp": "整理 · 元に戻すと、この整理で行った MEMORY.md の変更をすべて取り消します",
+        "approved": "{{name}} が承認、{{asker}} が依頼",
+        "theOwner": "所有者",
+        "somebody": "誰か",
         "undo": "元に戻す"
       },
       "githubStatus": {
@@ -5791,7 +5794,7 @@
       "cancelGeneration": "コミットメッセージの生成をキャンセル",
       "commitMessageDisabled": "コミットメッセージは入力できません。ステージ済みのファイルがありません。",
       "commitMessagePlaceholder": "コミットメッセージ",
-      "generateMessage": "AIでコミットメッセージを生成",
+      "generateMessage": "AI でコミットメッセージを生成",
       "noChanges": "変更はありません",
       "regenerateHint": "再生成するには、メッセージをクリアしてください。",
       "stageAllNeedsNewerOrca": "すべての変更をステージするには新しいバージョンが必要です。何もステージされていません。"
@@ -6273,7 +6276,7 @@
       "versusBase": "{{base}} と比較"
     },
     "diff": {
-      "truncatedPreview": "... モバイルプレビュー用に差分を省略 ...",
+      "truncatedPreview": "… モバイルプレビュー用に差分を省略 …",
       "noFinalNewline": "ファイル末尾に改行がありません"
     },
     "reviewErrors": {
@@ -6629,7 +6632,7 @@
       "linearSettingsLink": "Linear の設定を開く",
       "linearTeam": "Linear チーム",
       "origin": "origin",
-      "personalApiKey": "個人用APIキー",
+      "personalApiKey": "個人用 API キー",
       "repository": "リポジトリ",
       "team": "チーム",
       "title": "タイトル",
@@ -7274,7 +7277,9 @@
       "letBotReactHelp": "結果ごとにターンが始まり、{{name}} がそれに対応できます。",
       "time": "時刻",
       "minute": "分",
-      "runs": "実行"
+      "runs": "実行",
+      "changedSinceTyped": "入力後に、保存済みのテキストが変更されました。保存すると置き換えられます。",
+      "useStoredText": "保存済みのテキストを使う"
     },
     "botEvents": {
       "label": "イベント",
@@ -7551,7 +7556,7 @@
           "codexResetFailedHttp": "Codex のリセットに失敗しました: HTTP {{status}}",
           "codexResetUnknownOutcome": "Codex のリセット結果が不明です",
           "codexResetIdempotencyRequired": "Codex のリセットには冪等性キーが必要です",
-          "noSubscriptionApiKeyBilling": "サブスクリプションプランなし — APIキーによる課金",
+          "noSubscriptionApiKeyBilling": "サブスクリプションプランなし — API キーによる課金",
           "claudeWaitingCredentialRotate": "実行中の Claude ターミナルが認証情報を更新するのを待っています。完了後に Claude の使用量が更新されます。",
           "unknown": "不明なエラー",
           "codexTemporarilyRateLimited": "Codex の使用量の取得が一時的にレート制限されています。",
@@ -8895,7 +8900,7 @@
       "orphanedNote": "{{bot}} の Orca にこのオートメーションがなくなったため、呼び出しは実行されません。",
       "url": "URL",
       "copy": "コピー",
-      "copyUrl": "URLをコピー",
+      "copyUrl": "URL をコピー",
       "checksLabel": "チェック",
       "starts": "開始",
       "onlyWhen": "次の場合のみ",
@@ -9824,6 +9829,7 @@
         "invitedYou": "{{owner}} さんから招待されました",
         "view": "招待を表示",
         "sharedWithYou": "{{owner}} さんがあなたと共有しました",
+        "ownChats": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャットを持てます。",
         "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
         "pausesThere": "そのコンピュータがオフの間は一時停止します。",
@@ -10510,7 +10516,7 @@
       "chatsShared": "{{name}} と、全員とのチャットが完全に削除されます。",
       "trash": "ファイルはゴミ箱に移動します。",
       "recycleBin": "ファイルはごみ箱に移動します。",
-      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "noTrash": "ファイルはそのコンピュータに残ります。",
       "inUse": "中にプロジェクトまたはワークスペースがあるため、フォルダーは残ります。",
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
