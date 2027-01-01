@@ -36987,6 +36987,11 @@
     "sendReport": "Send report"
   },
   "tabBar": {
+    "quickCommands": {
+      "run": "Run {{name}} in active terminal",
+      "insert": "Insert {{name}} into active terminal",
+      "unavailable": "Could not send the command. Check the active terminal and try again."
+    },
     "createRow": {
       "label": "New tab actions. Left and Right choose; the last one customizes this row.",
       "shownLabel": "In the + menu",

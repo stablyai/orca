@@ -1,3 +1,4 @@
+import type { TerminalCommandQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import React, { useCallback, useRef, useState } from 'react'
 import { ChevronDown, Play } from 'lucide-react'
 import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -36,6 +37,7 @@ type TabBarQuickCommandsMenuProps = {
   addHosts: readonly TerminalQuickCommandHost[]
   hostLoadFailed: boolean
   hostOwnershipPending: boolean
+  onRunInTerminal?: (command: TerminalCommandQuickCommand) => boolean
   onAddCommand: (hostId: TerminalQuickCommandHost['hostId']) => void
   onDeleteCommand: (entry: HostedTerminalQuickCommand) => void
   onEditCommand: (entry: HostedTerminalQuickCommand) => void
@@ -52,6 +54,7 @@ export function TabBarQuickCommandsMenu({
   addHosts,
   hostLoadFailed,
   hostOwnershipPending,
+  onRunInTerminal,
   onAddCommand,
   onDeleteCommand,
   onEditCommand,
@@ -66,7 +69,7 @@ export function TabBarQuickCommandsMenu({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
   const interactedOutsideRef = useRef(false)
-  const commandOpenedTabRef = useRef(false)
+  const commandTookFocusRef = useRef(false)
   // Suppress tooltip reopening when closing the menu restores focus to its chevron.
   const suppressMoreCommandsTooltipRef = useRef(false)
 
@@ -86,7 +89,7 @@ export function TabBarQuickCommandsMenu({
         focusBeforeOpenRef.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null
         interactedOutsideRef.current = false
-        commandOpenedTabRef.current = false
+        commandTookFocusRef.current = false
         onMenuOpen()
         suppressMoreCommandsTooltipRef.current = false
         setMoreCommandsTooltipOpen(false)
@@ -104,7 +107,7 @@ export function TabBarQuickCommandsMenu({
   const runAndClose = useCallback(
     (entry: HostedTerminalQuickCommand): void => {
       closeMenu()
-      commandOpenedTabRef.current = onRunCommand(entry)
+      commandTookFocusRef.current = onRunCommand(entry)
     },
     [closeMenu, onRunCommand]
   )
@@ -223,9 +226,10 @@ export function TabBarQuickCommandsMenu({
               triggerRef={triggerRef}
               focusBeforeOpenRef={focusBeforeOpenRef}
               interactedOutsideRef={interactedOutsideRef}
-              commandOpenedTabRef={commandOpenedTabRef}
+              commandTookFocusRef={commandTookFocusRef}
               onCloseMenu={closeMenu}
               onRunAndClose={runAndClose}
+              onRunInTerminal={onRunInTerminal}
               onAddCommand={onAddCommand}
               onEditCommand={onEditCommand}
               onDeleteCommand={onDeleteCommand}

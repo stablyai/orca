@@ -1,5 +1,6 @@
+import type { TerminalCommandQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { useId, type MouseEvent, type PointerEvent } from 'react'
-import { Check, Copy, Pencil, Play, Trash2 } from 'lucide-react'
+import { Check, Copy, Pencil, Play, SquareTerminal, Trash2 } from 'lucide-react'
 import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand
@@ -19,6 +20,7 @@ type TabBarQuickCommandItemProps = {
   totalCount?: number
   onHighlight?: () => void
   onActiveElementChange?: (element: HTMLDivElement | null) => void
+  onRunInTerminal?: (command: TerminalCommandQuickCommand) => void
   onRun: () => void
   onEdit: () => void
   onDelete: () => void
@@ -38,6 +40,7 @@ export function TabBarQuickCommandItem({
   totalCount,
   onHighlight,
   onActiveElementChange,
+  onRunInTerminal,
   onRun,
   onEdit,
   onDelete
@@ -47,6 +50,13 @@ export function TabBarQuickCommandItem({
   const { command } = entry
   const body = getTerminalQuickCommandBody(command)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(body)
+
+  const terminalCommand = isTerminalAgentQuickCommand(command) ? null : command
+  const terminalLabel = terminalCommand?.appendEnter
+    ? t('tabBar.quickCommands.run', 'Run {{name}} in active terminal', { name: command.label })
+    : t('tabBar.quickCommands.insert', 'Insert {{name}} into active terminal', {
+        name: command.label
+      })
 
   const copyLabel =
     status === 'copied'
@@ -110,8 +120,24 @@ export function TabBarQuickCommandItem({
           'auto.components.tab.bar.TabBarQuickCommandsButton.192a4616a5',
           'Quick command actions'
         )}
-        className="flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100"
+        className="flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity focus-within:opacity-100 group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100"
       >
+        {terminalCommand && onRunInTerminal ? (
+          <button
+            type="button"
+            data-quick-command-pane=""
+            onPointerDown={stopRowSelect}
+            onClick={(event) => {
+              stopRowSelect(event)
+              onRunInTerminal(terminalCommand)
+            }}
+            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            aria-label={terminalLabel}
+            title={terminalLabel}
+          >
+            <SquareTerminal className="size-3" />
+          </button>
+        ) : null}
         <button
           type="button"
           disabled={!canCopy}

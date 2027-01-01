@@ -1,3 +1,4 @@
+import type { TerminalCommandQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Command, CommandInput } from '@/components/ui/command'
 import { DropdownMenuContent } from '@/components/ui/dropdown-menu'
@@ -29,9 +30,10 @@ export function TabBarQuickCommandsMenuContent({
   triggerRef,
   focusBeforeOpenRef,
   interactedOutsideRef,
-  commandOpenedTabRef,
+  commandTookFocusRef,
   onCloseMenu,
   onRunAndClose,
+  onRunInTerminal,
   onAddCommand,
   onEditCommand,
   onDeleteCommand
@@ -47,9 +49,10 @@ export function TabBarQuickCommandsMenuContent({
   triggerRef: React.RefObject<HTMLButtonElement | null>
   focusBeforeOpenRef: React.RefObject<HTMLElement | null>
   interactedOutsideRef: React.RefObject<boolean>
-  commandOpenedTabRef: React.RefObject<boolean>
+  commandTookFocusRef: React.RefObject<boolean>
   onCloseMenu: () => void
   onRunAndClose: (entry: HostedTerminalQuickCommand) => void
+  onRunInTerminal?: (command: TerminalCommandQuickCommand) => boolean
   onAddCommand: (hostId: TerminalQuickCommandHost['hostId']) => void
   onEditCommand: (entry: HostedTerminalQuickCommand) => void
   onDeleteCommand: (entry: HostedTerminalQuickCommand) => void
@@ -164,6 +167,14 @@ export function TabBarQuickCommandsMenuContent({
       onHighlight={() => setCommandValueOverride(entry.key)}
       onActiveElementChange={attachActiveCommand}
       onRun={() => onRunAndClose(entry)}
+      onRunInTerminal={
+        onRunInTerminal
+          ? (command) => {
+              onCloseMenu()
+              commandTookFocusRef.current = onRunInTerminal(command)
+            }
+          : undefined
+      }
       onEdit={() => {
         onCloseMenu()
         onEditCommand(entry)
@@ -187,8 +198,8 @@ export function TabBarQuickCommandsMenuContent({
       onCloseAutoFocus={(event) => {
         const focusBeforeOpen = focusBeforeOpenRef.current
         focusBeforeOpenRef.current = null
-        // Radix would hand focus back to the trigger, taking it from the tab the command just opened.
-        if (!isFocused || commandOpenedTabRef.current) {
+        // Radix would hand focus back to the trigger, taking it from the command's target terminal.
+        if (!isFocused || commandTookFocusRef.current) {
           event.preventDefault()
           return
         }
@@ -216,12 +227,16 @@ export function TabBarQuickCommandsMenuContent({
           return
         }
         const content = event.currentTarget
-        const addButtons = [
-          ...content.querySelectorAll<HTMLButtonElement>('[data-quick-command-add]')
+        const actionButtons = [
+          ...content.querySelectorAll<HTMLButtonElement>(
+            '[data-selected=true] [data-quick-command-pane], [data-quick-command-add]'
+          )
         ]
-        const addButton =
+        const actionButton =
           event.target instanceof Element
-            ? event.target.closest<HTMLButtonElement>('[data-quick-command-add]')
+            ? event.target.closest<HTMLButtonElement>(
+                '[data-quick-command-pane], [data-quick-command-add]'
+              )
             : null
         // Radix cancels Tab and only assigns focus to its own menu items.
         if (showSearch && event.key === 'Tab') {
@@ -229,10 +244,11 @@ export function TabBarQuickCommandsMenuContent({
             return
           }
           const searchInput = searchInputRef.current
-          const nextTarget = addButton
-            ? (addButtons[addButtons.indexOf(addButton) + (event.shiftKey ? -1 : 1)] ?? searchInput)
+          const nextTarget = actionButton
+            ? (actionButtons[actionButtons.indexOf(actionButton) + (event.shiftKey ? -1 : 1)] ??
+              searchInput)
             : event.target === searchInput && !event.shiftKey
-              ? addButtons[0]
+              ? actionButtons[0]
               : null
           if (nextTarget) {
             event.preventDefault()
@@ -240,11 +256,12 @@ export function TabBarQuickCommandsMenuContent({
           }
           return
         }
-        if (addButton) {
+        if (actionButton) {
           if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault()
-            const index = addButtons.indexOf(addButton)
-            const nextIndex = event.key === 'ArrowUp' ? index - 1 : (index + 1) % addButtons.length
+            const index = actionButtons.indexOf(actionButton)
+            const nextIndex =
+              event.key === 'ArrowUp' ? index - 1 : (index + 1) % actionButtons.length
             if (nextIndex < 0) {
               if (showSearch) {
                 searchInputRef.current?.focus()
@@ -252,14 +269,14 @@ export function TabBarQuickCommandsMenuContent({
                 content.focus()
               }
             } else {
-              addButtons[nextIndex]?.focus()
+              actionButtons[nextIndex]?.focus()
             }
           }
           return
         }
-        if (event.key === 'ArrowDown' && !showSearch && addButtons.length > 0) {
+        if (event.key === 'ArrowDown' && !showSearch && actionButtons.length > 0) {
           event.preventDefault()
-          addButtons[0]?.focus()
+          actionButtons[0]?.focus()
           return
         }
         if (event.key !== 'Enter' || showSearch || filteredVisibleCommands.length !== 1) {

@@ -36929,6 +36929,11 @@
     "sending": "正在发送…"
   },
   "tabBar": {
+    "quickCommands": {
+      "run": "在当前终端运行 {{name}}",
+      "insert": "在当前终端插入 {{name}}",
+      "unavailable": "无法发送命令，请检查当前终端后重试。"
+    },
     "createRow": {
       "label": "新建标签页操作，按左右方向键选择，最后一项用于自定义这一行",
       "shownLabel": "显示在 + 菜单中",

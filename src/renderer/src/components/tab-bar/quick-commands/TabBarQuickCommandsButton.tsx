@@ -1,3 +1,9 @@
+import { toast } from 'sonner'
+import {
+  captureQuickCommandTerminal,
+  sendToQuickCommandTerminal,
+  type QuickCommandTerminal
+} from './quick-command-terminal-target'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useState } from 'react'
 import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -71,6 +77,7 @@ export function TabBarQuickCommandsButton({
   const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
     useTerminalQuickCommandHosts(worktreeId)
   const confirm = useConfirmationDialog()
+  const [target, setTarget] = useState<QuickCommandTerminal | null>(null)
   // Floating terminals have a synthetic workspace ID without a repo; never treat that sentinel as a run target.
   const repoId = useMemo(() => {
     if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
@@ -204,7 +211,26 @@ export function TabBarQuickCommandsButton({
           addHosts={hosts}
           hostLoadFailed={remoteHostLoadFailed}
           hostOwnershipPending={remoteHostPending}
-          onMenuOpen={refreshRemoteHost}
+          onMenuOpen={() => {
+            setTarget(captureQuickCommandTerminal(worktreeId, groupId))
+            refreshRemoteHost()
+          }}
+          onRunInTerminal={
+            target
+              ? (command) => {
+                  const sent = sendToQuickCommandTerminal(worktreeId, groupId, target, command)
+                  if (!sent) {
+                    toast.error(
+                      t(
+                        'tabBar.quickCommands.unavailable',
+                        'Could not send the command. Check the active terminal and try again.'
+                      )
+                    )
+                  }
+                  return sent
+                }
+              : undefined
+          }
           onAddCommand={addRepoCommand}
           onEditCommand={(entry) =>
             setEditor({ mode: 'edit', command: entry.command, hostId: entry.hostId })
