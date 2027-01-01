@@ -30,6 +30,14 @@ import { loginFailureReason, withSignInReason } from '../../telemetry/sign-in-fa
 import { hasOAuthDenialText } from '../../telemetry/account-sign-in-telemetry'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 
+// Codex 0.36 never answers this version's first message; one that is only slow can sign in from its window too.
+const NO_ANSWER_MS = 15_000
+
+/** Codex 0.46 refuses a method it doesn't know without naming it. */
+const isLoginUnknown = (error: unknown): boolean =>
+  isCodexMethodRefusal(error) ||
+  (isCodexAppServerRequestError(error) && error.message.endsWith(' failed: Invalid request'))
+
 // The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
 export async function copyCodexLoginLink(options: {
   command: string
@@ -51,6 +59,13 @@ export async function copyCodexLoginLink(options: {
   let loginId: string | null = null
   let finished = false
   let stopWatching: (() => void) | undefined
+  let unanswered = false
+  const noAnswer = options.openAuthUrl
+    ? setTimeout(() => {
+        unanswered = true
+        controller.abort()
+      }, NO_ANSWER_MS)
+    : undefined
   cancellation.setSpawnedCancel(() => {
     if (finished || options.authenticated()) {
       return false
@@ -86,6 +101,7 @@ export async function copyCodexLoginLink(options: {
       },
       async (rpc) => {
         const result = readRecord(await rpc.request('account/login/start', { type: 'chatgpt' }))
+        clearTimeout(noAnswer)
         loginId = readString(result, 'loginId')
         const url = readString(result, 'authUrl')
         if (!loginId || !url?.startsWith('https://') || !isCodexLoginAuthUrl(url)) {
@@ -107,6 +123,9 @@ export async function copyCodexLoginLink(options: {
       }
     )
   } catch (error) {
+    if (unanswered && !cancellation.isCancelled()) {
+      return 'console'
+    }
     if (controller.signal.aborted) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
@@ -152,11 +171,11 @@ export async function copyCodexLoginLink(options: {
       if (
         options.openAuthUrl &&
         !loginId &&
-        (!isCodexAppServerRequestError(error) || isCodexMethodRefusal(error))
+        (!isCodexAppServerRequestError(error) || isLoginUnknown(error))
       ) {
         return 'console'
       }
-      if (isCodexMethodRefusal(error)) {
+      if (isLoginUnknown(error)) {
         throw withSignInReason(error, 'unsupported_cli')
       }
       if ('code' in error && (error.code === 'EPIPE' || error.code === 'ECONNRESET')) {
@@ -171,6 +190,7 @@ export async function copyCodexLoginLink(options: {
     }
     throw error
   } finally {
+    clearTimeout(noAnswer)
     stopWatching?.()
   }
 }
