@@ -70,10 +70,10 @@ export function getProjectProxySearchEntry(t: Translate): SettingsSearchEntry {
     ),
     keywords: searchKeywords(
       [
-        ['settings.project.proxy.title', 'proxy', { aliases: ['socks', 'http', 'network'] }],
+        ['settings.project.proxy.search.proxyKeyword', 'proxy', { aliases: ['socks', 'http'] }],
         ['settings.project.search.proxy', 'outbound proxy'],
         ['settings.project.search.bypass', 'bypass'],
-        ['auto.components.settings.AdvancedNetworkSettingsSection.c46cdbbd4e', 'network']
+        ['settings.project.proxy.search.networkKeyword', 'network']
       ],
       t
     )

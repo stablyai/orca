@@ -35,6 +35,8 @@ export function useProjectProxyState(project: Project | null) {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [unsupportedHostId, setUnsupportedHostId] = useState<ExecutionHostId | null>(null)
   const seqRef = useRef(0)
+  const urlDraftRef = useRef('')
+  const bypassDraftRef = useRef('')
 
   const targets = useMemo<ProjectProxyTarget[]>(() => {
     if (!project) {
@@ -79,10 +81,31 @@ export function useProjectProxyState(project: Project | null) {
     activeTarget?.label ?? t('settings.project.secrets.localHost', 'This device')
   const hostUnsupported = unsupportedHostId === activeHostId
 
+  // 异步完成时用来确认结果仍属于当前项目与主机，避免旧请求覆盖新选择。
+  const activeIdentityRef = useRef<{ projectId: string | null; hostId: ExecutionHostId }>({
+    projectId: project?.id ?? null,
+    hostId: activeHostId
+  })
+  activeIdentityRef.current = { projectId: project?.id ?? null, hostId: activeHostId }
+
   const applyLoaded = useCallback((settings: ProjectProxySettings | null): void => {
+    const url = settings?.httpProxyUrl ?? ''
+    const bypass = settings?.httpProxyBypassRules ?? ''
+    urlDraftRef.current = url
+    bypassDraftRef.current = bypass
     setSaved(settings)
-    setUrlDraft(settings?.httpProxyUrl ?? '')
-    setBypassDraft(settings?.httpProxyBypassRules ?? '')
+    setUrlDraft(url)
+    setBypassDraft(bypass)
+  }, [])
+
+  const updateUrlDraft = useCallback((value: string): void => {
+    urlDraftRef.current = value
+    setUrlDraft(value)
+  }, [])
+
+  const updateBypassDraft = useCallback((value: string): void => {
+    bypassDraftRef.current = value
+    setBypassDraft(value)
   }, [])
 
   const load = useCallback(async (): Promise<void> => {
@@ -91,6 +114,7 @@ export function useProjectProxyState(project: Project | null) {
     }
     const seq = ++seqRef.current
     setLoading(true)
+    setSaving(false)
     setLoadError(null)
     setSaveError(null)
     try {
@@ -133,6 +157,7 @@ export function useProjectProxyState(project: Project | null) {
     setLoadError(null)
     setSaveError(null)
     setLoading(false)
+    setSaving(false)
   }
 
   /** Saves the draft; an empty URL clears the project override so the project inherits the global proxy.
@@ -144,23 +169,43 @@ export function useProjectProxyState(project: Project | null) {
     if (!project) {
       return null
     }
+    const projectId = project.id
+    const hostId = activeHostId
+    const submittedUrl = urlDraftRef.current
+    const submittedBypass = bypassDraftRef.current
+    const isCurrent = (): boolean =>
+      activeIdentityRef.current.projectId === projectId &&
+      activeIdentityRef.current.hostId === hostId
     setSaving(true)
     setSaveError(null)
     try {
-      const settings = await setProjectProxySettings(project.id, input, activeHostId)
-      applyLoaded(settings)
-      setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
+      const settings = await setProjectProxySettings(projectId, input, hostId)
+      if (!isCurrent()) {
+        return null
+      }
+      if (urlDraftRef.current === submittedUrl && bypassDraftRef.current === submittedBypass) {
+        applyLoaded(settings)
+      } else {
+        // 保存期间用户继续编辑了草稿：只更新已保存值，不覆盖新输入。
+        setSaved(settings)
+      }
+      setUnsupportedHostId((prev) => (prev === hostId ? null : prev))
       return { settings }
     } catch (error) {
+      if (!isCurrent()) {
+        return null
+      }
       if (isProjectProxyMethodUnsupportedError(error)) {
-        setUnsupportedHostId(activeHostId)
+        setUnsupportedHostId(hostId)
         return null
       }
       const detail = readIpcErrorDetail(error) ?? String(error)
       setSaveError(detail)
       throw error
     } finally {
-      setSaving(false)
+      if (isCurrent()) {
+        setSaving(false)
+      }
     }
   }
 
@@ -172,9 +217,9 @@ export function useProjectProxyState(project: Project | null) {
     hostUnsupported,
     saved,
     urlDraft,
-    setUrlDraft,
+    setUrlDraft: updateUrlDraft,
     bypassDraft,
-    setBypassDraft,
+    setBypassDraft: updateBypassDraft,
     loading,
     saving,
     loadError,
