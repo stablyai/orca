@@ -7,12 +7,6 @@ import { livePushTargets } from '../../runtime/push/push-target-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 
-type OrcadDesktopPushOptions = {
-  /** Forward saved servers' notifications on headless orcad; desktop mirrors them via its renderer. */
-  forwardSavedServerNotifications?: boolean
-  userDataPath?: string
-}
-
 const lazyExecutionHostPushCoverage: ExecutionHostPushCoverage = {
   ask: async (executionHost, request) => {
     const { executionHostPushCoverage } =
@@ -21,19 +15,18 @@ const lazyExecutionHostPushCoverage: ExecutionHostPushCoverage = {
   }
 }
 
-/** Phones register push tokens with this host; the service stops when orcad quits. */
+/** Phones register push tokens with this host; pass `headlessUserDataPath` on headless orcad to forward saved servers' notifications. */
 export function startOrcadDesktopPushService(
   runtime: OrcaRuntimeService,
   runtimeRpc: OrcaRuntimeRpcServer,
   coverage?: ExecutionHostPushCoverage,
-  options?: OrcadDesktopPushOptions
+  headlessUserDataPath?: string
 ): () => void {
   const pushService = DesktopPushService.create({
     runtime,
     runtimeRpc,
     coverage:
-      coverage ??
-      (options?.forwardSavedServerNotifications ? lazyExecutionHostPushCoverage : undefined),
+      coverage ?? (headlessUserDataPath !== undefined ? lazyExecutionHostPushCoverage : undefined),
     gatewayUrl: resolvePushGatewayOrigin(process.env, getAppEnvironment().isPackaged())
   })
   pushService?.start()
@@ -43,10 +36,10 @@ export function startOrcadDesktopPushService(
   let stopForwarder: (() => void) | null = null
   let stopPushTrigger: (() => void) | null = null
 
-  if (options?.forwardSavedServerNotifications && pushService) {
+  if (headlessUserDataPath !== undefined && pushService) {
     const registry = runtimeRpc.getDeviceRegistry()
     if (registry) {
-      const userDataPath = options.userDataPath ?? getAppEnvironment().getPath('userData')
+      const userDataPath = headlessUserDataPath || getAppEnvironment().getPath('userData')
       const ensureForwarder = (): void => {
         if (
           stopped ||
