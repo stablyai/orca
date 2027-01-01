@@ -300,12 +300,14 @@ export default function SortableTab({
           style={{ backgroundColor: tab.color }}
         />
       )}
-      {isExpanded && !isEditing && (
-        <PaneRestoreButton
-          className="mr-1 flex size-4 shrink-0 items-center justify-center rounded-sm"
-          onRestore={() => onToggleExpand(tab.id)}
-        />
-      )}
+      <span className="flex w-0 shrink-0 overflow-clip not-empty:w-5 motion-safe:transition-[width] motion-safe:duration-150 motion-safe:ease-out">
+        {isExpanded && !isEditing && (
+          <PaneRestoreButton
+            className="tab-pane-restore flex size-4 shrink-0 items-center justify-center rounded-sm"
+            onRestore={() => onToggleExpand(tab.id)}
+          />
+        )}
+      </span>
       {!isEditing && closable && (
         <SortableTabCloseButton
           tabTitle={fork ? forkMarkedNameText(t, displayTitle) : tabTitle}

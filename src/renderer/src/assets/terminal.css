@@ -808,7 +808,7 @@
   opacity: 0;
 }
 
-button > .pane-expansion-icon[data-expanded='true'] {
+button:not(.tab-pane-restore) > .pane-expansion-icon[data-expanded='true'] {
   color: var(--tab-active-foreground, var(--foreground));
   background-color: color-mix(in srgb, currentColor 16%, transparent);
 }
