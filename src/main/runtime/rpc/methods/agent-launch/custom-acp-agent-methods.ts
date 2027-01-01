@@ -11,10 +11,10 @@ import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredAgentSessionSendBody } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { CustomAcpAgentLaunch } from '#shared/rpc-contract/agent-launch/custom-acp-agent-launch-params'
 import type { CustomAcpAgentLaunchParams } from '#shared/rpc-contract/agent-launch/custom-acp-agent-launch-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { BotSessionRefusedError } from '../../../../bots/chats/bot-session-refused-error'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -134,7 +134,7 @@ async function launchCustomAcpAgentOnHost(
     entry.id
   )
   if ('refusal' in prepared) {
-    throw new BotSessionRefusedError(entry.id, prepared.refusal)
+    throw new AgentSessionRefusalError(prepared.refusal)
   }
   assertAgentPromptRequestActive(context.signal)
   const created = await commitStructuredAgentSessionCreate({
@@ -147,7 +147,7 @@ async function launchCustomAcpAgentOnHost(
     author: chatAuthorOf(context.callerScope)
   })
   if (!created.ok) {
-    throw new BotSessionRefusedError(entry.id, created.refusal)
+    throw new AgentSessionRefusalError(created.refusal)
   }
   const worktreeId = prepared.tab?.workspaceId ?? prepared.attachParams.location.workspaceId
   if (agentLaunchTabViewerRule(context, params.presentation) === 'focus-window') {
