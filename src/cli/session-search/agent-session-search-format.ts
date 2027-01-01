@@ -102,12 +102,12 @@ type SessionSearchInvocation = {
   serverFlag?: string
 }
 
-function formatQueryArgument(query: string): string {
+function formatSearchArgument(flag: 'query' | 'path', value: string): string {
   // The parser treats a separate `-h` as help. Quote joined arguments whole because
   // PowerShell can split a bare `--query=package.json` at the dot.
-  return query === '-h' || query.startsWith('--')
-    ? quoteCliCommandArgument(`--query=${query}`)
-    : `--query ${quoteCliCommandArgument(query)}`
+  return value === '-h' || value.startsWith('--')
+    ? quoteCliCommandArgument(`--${flag}=${value}`)
+    : `--${flag} ${quoteCliCommandArgument(value)}`
 }
 
 function formatNextPageCommand(invocation: SessionSearchInvocation, cursor: string): string {
@@ -116,13 +116,13 @@ function formatNextPageCommand(invocation: SessionSearchInvocation, cursor: stri
   return [
     resolveInvokedCliCommand(),
     'search',
-    formatQueryArgument(request.query),
+    formatSearchArgument('query', request.query),
     ...(request.scope ? [`--scope ${request.scope}`] : []),
     ...(request.limit === undefined ? [] : [`--limit ${request.limit}`]),
     ...(filters.sort ? [`--sort ${filters.sort}`] : []),
     ...(filters.since ? [`--since ${quoteCliCommandArgument(filters.since)}`] : []),
     ...(filters.agents ?? []).map((agent) => `--agent ${agent}`),
-    ...(filters.scopePaths ?? []).map((path) => `--path ${quoteCliCommandArgument(path)}`),
+    ...(filters.scopePaths ?? []).map((path) => formatSearchArgument('path', path)),
     ...(serverFlag === undefined ? [] : [serverFlag]),
     `--cursor ${quoteCliCommandArgument(cursor)}`
   ].join(' ')
