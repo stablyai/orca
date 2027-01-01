@@ -1520,6 +1520,7 @@
         "editTooltip": "Bearbeiten",
         "removeAria": "{{name}} entfernen",
         "removeTooltip": "Entfernen",
+        "removeDescription": "Orca löscht den Befehl, die Umgebungsvariablen und weitere Einstellungen dieses Agenten auf {{host}}. Dies kann nicht rückgängig gemacht werden.",
         "probeFailed": "Der ACP-Agent konnte nicht erreicht werden.",
         "probeTitle": "Verbindungsprüfung",
         "probing": "Wird getestet…",
@@ -16348,6 +16349,9 @@
           "updating": "Orca auf {{host}} wird aktualisiert…",
           "starting": "Orca auf {{host}} wird gestartet…",
           "notServing": "Orca konnte nicht bestätigen, dass sein Server auf {{host}} antwortet.",
+          "programMissing": "Der Orca-Server läuft auf {{host}} nicht, weil seine Dateien dort fehlen oder nicht lesbar sind. Stelle die Verbindung her, um sie erneut zu installieren.",
+          "hostDiskFull": "Der Orca-Server läuft auf {{host}} nicht, weil der Datenträger dort voll ist. Gib dort Speicherplatz frei und stelle die Verbindung dann erneut her.",
+          "hostNoWrite": "Der Orca-Server läuft auf {{host}} nicht, weil Orca dort nicht in seinen Ordner schreiben kann. Gib deinem Konto Schreibzugriff darauf. Wenn der Server nicht von selbst startet, stelle die Verbindung erneut her.",
           "hostNewer": "Führt eine neuere Version des Orca-Servers als diese App aus; diese Version wird beibehalten.",
           "failureDetails": "Details",
           "cause": {
@@ -32483,7 +32487,10 @@
         "connected": "Arbeitet als @{{name}}.",
         "stoppedStatus": "Anmeldung funktioniert nicht mehr",
         "stopped": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist.",
-        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>"
+        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "appTeam": "Arbeitet als orca-bots.",
+        "appConnect": "Arbeitet als orca-bots. <action>Konto verbinden</action>",
+        "none": "{{bot}} kann auf {{host}} noch nicht auf GitHub arbeiten."
       },
       "connectAccount": {
         "title": "GitHub-Konto verbinden",
@@ -38215,6 +38222,13 @@
     "queued": "In der Warteschlange",
     "readyForReview": "Für das Review freigeben",
     "resolveComments": "Kommentare auflösen",
-    "resolveConflicts": "Konflikte lösen"
+    "resolveConflicts": "Konflikte lösen",
+    "copyLink": "Link kopieren",
+    "copyLinkFailed": "Link konnte nicht kopiert werden",
+    "editTitle": "Titel bearbeiten",
+    "linkCopied": "Link kopiert",
+    "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
+    "openedAt": "Geöffnet: {{date}}",
+    "refreshing": "Wird aktualisiert…"
   }
 }

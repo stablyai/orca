@@ -4261,7 +4261,6 @@
       "changesRequested": "要求更改",
       "commented": "已评论",
       "dismissed": "已撤销",
-      "loadFailed": "无法加载评审人。请点按刷新重试",
       "noReviewers": "尚未请求评审",
       "pending": "待处理",
       "removeReviewer": "移除 {{login}}",
@@ -10042,7 +10041,9 @@
         "app": "以 orca-bots 的身份工作。在 {{host}} 上运行 gh auth login，即可让它以你的身份工作。",
         "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。",
         "connected": "以 @{{name}} 的身份工作。",
-        "stopped": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。"
+        "stopped": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。",
+        "appTeam": "以 orca-bots 的身份工作。",
+        "none": "{{bot}} 暂时无法在 {{host}} 上使用 GitHub。"
       },
       "connectAccount": {
         "title": "连接 GitHub 账户",
