@@ -239,7 +239,11 @@ export function MobileBotAddConnector(props: {
   }
 
   const nothing =
-    shown.length === 0 && mcpShown.length === 0 && apps.length === 0 && !catalog.loading
+    shown.length === 0 &&
+    mcpShown.length === 0 &&
+    apps.length === 0 &&
+    !catalog.loading &&
+    !catalog.failed
   return (
     <>
       <SheetHeader
