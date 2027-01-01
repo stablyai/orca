@@ -22,7 +22,7 @@ import {
 } from '../../../../shared/work-items/task-providers'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { PaletteFilterState } from './palette-filter'
+import type { ResolvedPaletteFilter } from './palette-filter'
 import { getTaskEligibleRepos } from '../../../../shared/work-items/task-repo-selection'
 import { getRepoBackedProviderAvailability } from '../task-page/source-selection/task-source-provider-availability'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
@@ -50,7 +50,7 @@ export function createCmdJTaskSearchRequests(args: {
   repos: readonly Repo[]
   settings: GlobalSettings | null
   accountBackedTaskSourceHostId: ExecutionHostId
-  filter: PaletteFilterState
+  filter: ResolvedPaletteFilter
   hostLabels: ReadonlyMap<string, string>
   /** Runtime hosts known unreachable: their requests fail without dialling, as on the Tasks page. */
   unreachableHostIds: ReadonlySet<string>
@@ -64,7 +64,7 @@ export function createCmdJTaskSearchRequests(args: {
   const requests: CmdJTaskSearchRequest[] = []
   const eligibleRepos = args.repos.filter(
     (repo) =>
-      (!filter.repoIds.length || filter.repoIds.includes(repo.id)) &&
+      (filter.repoIds === null || filter.repoIds.includes(repo.id)) &&
       (!filter.hostIds.length || filter.hostIds.includes(getRepoExecutionHostId(repo)))
   )
   for (const repo of getTaskEligibleRepos(eligibleRepos)) {
@@ -172,7 +172,7 @@ export function createCmdJTaskSearchRequests(args: {
   }
   const hostIds = filter.hostIds.length
     ? filter.hostIds
-    : filter.repoIds.length
+    : filter.repoIds !== null
       ? [...new Set(eligibleRepos.map(getRepoExecutionHostId))]
       : [args.accountBackedTaskSourceHostId]
   const accountRequestIds = new Set<string>()
@@ -183,7 +183,7 @@ export function createCmdJTaskSearchRequests(args: {
     }
     const initialRepo =
       eligibleRepos.find((repo) => getRepoExecutionHostId(repo) === requestedHostId) ?? null
-    if (filter.repoIds.length && !initialRepo) {
+    if (filter.repoIds !== null && !initialRepo) {
       continue
     }
     for (const provider of ['linear', 'jira'] as const) {
