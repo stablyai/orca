@@ -230,7 +230,7 @@ describe('report turn continuation keeps its connector thread link', () => {
         'superseded',
         'manual',
         ...(mode === 'event'
-          ? ['manual dispatched', 'host failed', 'steered', 'steered Continue']
+          ? ['manual dispatched', 'manual completed', 'host failed', 'steered', 'steered Continue']
           : [])
       ].map((action) => ({ mode, action }))
     )
@@ -245,7 +245,7 @@ describe('report turn continuation keeps its connector thread link', () => {
         { answeredInTurn: { turnItemId: action === 'steered' ? 't1' : 't2', via: 'steer' } }
       )
     }
-    const answered = action === 'manual dispatched' || action === 'host failed'
+    const answered = action.startsWith('manual ') || action === 'host failed'
     let notice: 'held' | 'superseded' | 'moved' | number | undefined =
       action === 'manual' ? undefined : action.startsWith('steered') ? 'moved' : 'held'
     if (answered) {
@@ -268,6 +268,8 @@ describe('report turn continuation keeps its connector thread link', () => {
       }
       if (mode === 'event' && (action === 'manual' || action === 'host failed')) {
         runStatus.value = 'dispatch_failed'
+      } else if (action === 'manual completed') {
+        runStatus.value = 'completed'
       }
       if (action.startsWith('quit')) {
         r.seam().flushSlackHolds()

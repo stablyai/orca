@@ -227,7 +227,7 @@ export function usageLimitCutForBoundary(
 
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
-  floor = 0,
+  floor = state.contextFloor(),
   switchingFrom?: string
 ): HostUsageLimitCut | null {
   const latest = latestRequestBoundary(state, floor, undefined, switchingFrom)

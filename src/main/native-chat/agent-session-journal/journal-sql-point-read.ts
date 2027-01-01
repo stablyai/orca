@@ -241,7 +241,7 @@ function read(
       return operation.kind === 'usage-limit-cut'
         ? {
             kind: 'usage-limit-cut',
-            cut: readJournalSqlUsageLimitCut(state, 0, operation.switchingFrom)
+            cut: readJournalSqlUsageLimitCut(state, undefined, operation.switchingFrom)
           }
         : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
     }

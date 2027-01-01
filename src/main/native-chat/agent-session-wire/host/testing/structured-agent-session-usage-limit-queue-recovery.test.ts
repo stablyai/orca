@@ -313,27 +313,41 @@ it('redraws a held run when the limit’s mark comes or goes under an unchanged 
   expect(shown(queue({}))).toEqual(['mine', 'too'])
 })
 
-it('keeps Orca messages a Clear holds out of the cards, also at a limit', async () => {
-  const chat = await relaunchedChat()
-  const { current, fence, host, journal } = chat
-  const actions = queueActions(chat)
-  chat.setEnabled(false)
-  const run = await actions.queue('nightly run', { origin: 'automation-run' })
-  const answer = await actions.queue('card answer', { origin: 'card-answer' })
-  const mine = await actions.queue('mine')
-  expect((await publishedQueue(host)).shown).toEqual([run, answer, mine])
-  await journal.write({
-    kind: 'context-clear',
-    boundary: { operationId: 'clear-1', afterFence: fence(), clearedAt: NOW }
-  })
-  const { messages, shown } = await publishedQueue(host)
-  expect(messages.map(({ queuePaused }) => queuePaused)).toEqual([true, true, true])
-  expect(await current.queuePause()).toBeNull()
-  expect(shown).toEqual([mine])
-  for (const id of [run, answer]) {
-    expect(await journal.queuedMessages.get(id)).toMatchObject({ state: 'waiting' })
+it.each([
+  { name: 'automation event', opts: { origin: 'automation-run' as const } },
+  { name: 'agent message', opts: { mail: true } }
+])(
+  'clearing at a limit lets a waiting $name go on while keeping a person’s message held until the next turn',
+  async ({ opts }) => {
+    const chat = await relaunchedChat()
+    const { current, fence, host, journal, pass } = chat
+    const actions = queueActions(chat)
+    const mine = await actions.queue('mine')
+    const auto = await actions.queue('auto-work', opts)
+    const before = current.dispatch.mock.calls.length
+    const fields = { command: 'clear' as const }
+    expect(
+      await host.conversationCommand(QUEUED_RIG_CALLER, {
+        envelope: {
+          ...current.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId()),
+          expectedRuntimeFence: fence()
+        },
+        ...fields
+      })
+    ).toMatchObject({ ok: true })
+    await eventually(async () => expect((await current.handoff(auto))?.handedOverAt).toBeDefined())
+    await completeTurn(current, journal, fence, await current.handoffId(auto), NOW + 2_000, 'auto')
+    expect(await journal.queuedMessages.get(mine)).toMatchObject({ state: 'waiting' })
+    expect((await publishedQueue(host)).shown).toEqual([mine])
+    expect(await current.queuePause()).toBeNull()
+    expect(await pass(65_000, reading(0, NOW + 65_000))).toEqual([])
+    expect(current.dispatch.mock.calls.slice(before)).toHaveLength(1)
+    const next = current.send('new turn', undefined, { fence: fence() })
+    expect(await next.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+    await completeTurn(current, journal, fence, next.id, NOW + 70_000, 'person')
+    await eventually(async () => expect((await current.handoff(mine))?.handedOverAt).toBeDefined())
   }
-})
+)
 
 it('keeps the other cards of a limited queue as they are when Edit opens and closes', async () => {
   const chat = await relaunchedChat()

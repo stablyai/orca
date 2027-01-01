@@ -119,7 +119,7 @@ function clearJournalDomainContext(
   const clear = writeJournalDomainQueueClear(db, target, sequence, {
     operationId: boundary.operationId,
     messageIds: unsettled
-      .filter(({ card }) => card.state === 'waiting' && !card.body.command)
+      .filter(({ card }) => card.state === 'waiting' && !card.body.command && !card.unattended)
       .map(({ card }) => card.messageId)
   })
   const commit: JournalDomainContextCommit = {
