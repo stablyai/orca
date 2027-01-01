@@ -12,15 +12,14 @@ import {
 } from './antigravity-usage-credential-gate'
 import { readAntigravityErrorEnvelope } from './antigravity-usage-response'
 
-export const ANTIGRAVITY_USAGE_FAILURE_REASONS: Partial<Record<UsageRateLimitFailureKind, string>> =
-  {
-    'rate-limited':
-      'Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.',
-    'no-subscription':
-      'Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.',
-    server:
-      'Antigravity usage is not available right now. The Antigravity API returned a server error.'
-  }
+const ANTIGRAVITY_USAGE_FAILURE_REASONS: Partial<Record<UsageRateLimitFailureKind, string>> = {
+  'rate-limited':
+    'Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.',
+  'no-subscription':
+    'Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.',
+  server:
+    'Antigravity usage is not available right now. The Antigravity API returned a server error.'
+}
 
 export const ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON =
   'Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.'
@@ -58,13 +57,13 @@ export const ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON =
 export const ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON =
   'Antigravity usage is not available. The OS PAC proxy routes Antigravity’s quota and OAuth endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.'
 
-export const ANTIGRAVITY_PROXY_AUTH_REQUIRED_REASON =
+const ANTIGRAVITY_PROXY_AUTH_REQUIRED_REASON =
   'Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.'
 
 // `agy usage` prints this same prose for a revoked token and a transient refresh error (#65208).
 const AMBIGUOUS_USAGE_SILENT_AUTH_PHRASE = 'please sign in to view account usage'
 
-export const ANTIGRAVITY_SILENT_AUTH_UNVERIFIED_REASON =
+const ANTIGRAVITY_SILENT_AUTH_UNVERIFIED_REASON =
   'Antigravity usage is not available right now. Could not verify Antigravity sign-in. Try refreshing again; if this keeps happening, run `agy` to sign in.'
 
 export const ANTIGRAVITY_NO_QUOTA_REASON =
@@ -73,7 +72,7 @@ export const ANTIGRAVITY_NO_QUOTA_REASON =
 // `agy usage` (1.5.22+) exits 1 with this where `agy -p /usage` answers SUCCESS with empty groups.
 const NO_QUOTA_SUMMARY_PHRASE = 'no quota summary is available for this account'
 
-export type AntigravityUsageFailure = {
+type AntigravityUsageFailure = {
   failureKind: UsageRateLimitFailureKind
   /** Missing authentication requires sign-in guidance. */
   signedOut: boolean
@@ -124,7 +123,7 @@ function classifyStructured(error: StructuredAgyError): AntigravityUsageFailure 
 }
 
 // Structured errors outrank prose; an unknown diagnostic supplies no failure cause.
-export function classifyAntigravityUsageFailure(output: string): AntigravityUsageFailure | null {
+function classifyAntigravityUsageFailure(output: string): AntigravityUsageFailure | null {
   for (const error of parseStructuredErrors(output)) {
     const classified = classifyStructured(error)
     if (classified) {

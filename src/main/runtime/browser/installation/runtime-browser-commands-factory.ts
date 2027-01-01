@@ -1,3 +1,4 @@
+import type { respondToStreamedBrowserPagePrompt } from '../../../browser/guest-lifecycle/prompts/browser-page-prompts'
 import type {
   BrowserExtensionListParams,
   BrowserExtensionReloadParams,
@@ -43,6 +44,7 @@ const emptyEngineSessionTabsReader: RuntimeBrowserEngineSessionTabsReader = () =
   EMPTY_ENGINE_SESSION_TABS
 
 export type RuntimeBrowserCommandsFactoryOptions = {
+  answerPagePrompt?: typeof respondToStreamedBrowserPagePrompt
   /** The provider creates pages against this runtime's client-host lease registry. */
   clientHosting?: boolean
   /** Only the desktop installs access to its local extension manager. */
@@ -289,16 +291,19 @@ export function createRuntimeBrowserCommands(
 }
 
 export function browserUnavailableError(): BrowserError {
+  const { reason } = runtimeBrowserUnavailableCause()
   return new BrowserError(
     BROWSER_UNAVAILABLE_ERROR_CODE,
     'Browser automation is unavailable on this host.',
-    runtimeBrowserUnavailableCause().reason === 'unconfigured'
-      ? { reason: 'unconfigured' }
-      : undefined
+    reason === 'unconfigured' || reason === 'driver_missing' ? { reason } : undefined
   )
 }
 
 /** Requires an available desktop extension provider; headless and remote browser providers are unsupported. */
+export function runtimeBrowserPagePromptAnswer() {
+  return currentOptions.answerPagePrompt
+}
+
 export function getRuntimeBrowserExtensions(): NonNullable<
   RuntimeBrowserCommandsFactoryOptions['extensions']
 > {

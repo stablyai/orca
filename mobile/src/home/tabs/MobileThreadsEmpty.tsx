@@ -2,7 +2,7 @@ import { SquareTerminal } from 'lucide-react-native'
 import type { ReactElement } from 'react'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
+import { MobileHomeTabEmpty, MobileHomeTabOffline } from './MobileHomeTabEmpty'
 
 /** Why the Threads list has nothing to show. */
 export function MobileThreadsEmpty(props: {
@@ -11,19 +11,14 @@ export function MobileThreadsEmpty(props: {
   paired: boolean
   /** Some computer answered. */
   anyLive: boolean
+  /** Some computer's threads are known, live or as last seen. */
+  anyRead: boolean
   /** One that hasn't yet still may. */
   awaiting: boolean
   filtered: boolean
   onClearFilters: () => void
 }): ReactElement {
   const t = useMobileTranslation()
-  if (props.query) {
-    return (
-      <ThreadsEmpty
-        title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: props.query })}
-      />
-    )
-  }
   if (!props.paired) {
     return (
       <ThreadsEmpty
@@ -32,14 +27,18 @@ export function MobileThreadsEmpty(props: {
       />
     )
   }
-  // "No agents running" is only true of a computer that answered.
-  if (!props.anyLive) {
+  // "No agents running" is only true of a computer that answered, "no match" of threads that were read.
+  if (props.query ? !props.anyRead : !props.anyLive) {
     return props.awaiting ? (
       <MobileStateView loading title={t('homeSessions.loading', 'Loading threads…')} />
     ) : (
+      <MobileHomeTabOffline icon={SquareTerminal} />
+    )
+  }
+  if (props.query) {
+    return (
       <ThreadsEmpty
-        title={t('agents.list.noComputerTitle', 'No computer connected')}
-        message={t('homeSessions.noComputerBody', 'Threads show up here once a computer connects.')}
+        title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: props.query })}
       />
     )
   }

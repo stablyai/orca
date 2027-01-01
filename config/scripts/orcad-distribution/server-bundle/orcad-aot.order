@@ -2574,7 +2574,7 @@ M 1030 src/shared/connector-bot-slack-contract.ts
 F 1030 0 b0 - 1:1
 M 1031 src/shared/connector-prompt-contract.ts
 F 1031 0 b0 - 1:1
-M 1032 src/shared/connector-item-ask-contract.ts
+M 1032 src/shared/connectors/connector-item-ask-contract.ts
 F 1032 0 b0 - 1:1
 M 1033 src/shared/connectors/connector-failure-contract.ts
 F 1033 0 b0 - 1:1
@@ -2582,9 +2582,9 @@ M 1034 src/shared/connector-webhook-id-pattern.ts
 F 1034 0 b0 - 1:1
 M 1035 src/shared/connector-webhook-contract.ts
 F 1035 0 b0 - 1:1
-M 1036 src/shared/connector-trigger-event-contract.ts
+M 1036 src/shared/connectors/connector-trigger-event-contract.ts
 F 1036 0 b0 - 1:1
-M 1037 src/shared/connector-pr-event-contract.ts
+M 1037 src/shared/connectors/connector-pr-event-contract.ts
 F 1037 0 b0 - 1:1
 M 1038 src/shared/agent-launch/permissions/agent-chat-permission-values.ts
 F 1038 0 b0 - 1:1
@@ -2607,7 +2607,7 @@ M 1046 src/shared/bots/sharing/agent-card-contract.ts
 F 1046 0 b0 - 1:1
 M 1047 src/shared/connectors/connector-cloud-paths.ts
 F 1047 0 b0 - 1:1
-M 1048 src/shared/connector-share-contract.ts
+M 1048 src/shared/connectors/connector-share-contract.ts
 F 1048 0 b0 - 1:1
 M 1049 src/shared/connectors/connector-cloud-schemas.ts
 F 1049 0 b0 - 1:1
@@ -4186,7 +4186,7 @@ M 1659 src/main/daemon/terminal-host/terminal-host-handover-bundle.ts
 F 1659 0 b0 - 1:1
 M 1660 src/main/daemon/protocol/daemon-launch-note-protocol.ts
 F 1660 0 b0 - 1:1
-M 1661 src/main/network/macos-system-resolver-health.ts
+M 1661 src/main/daemon/health/macos-system-resolver-health.ts
 F 1661 0 b0 - 1:1
 M 1662 src/main/macos-permissions/macos-full-disk-access-status.ts
 F 1662 0 b0 - 1:1
@@ -7237,7 +7237,7 @@ M 2234 src/main/managed-server/lifecycle/orcad-runtime-target.ts
 F 2234 0 b0 - 1:1
 M 2235 src/main/ssh/remote-exec/remote-host-answered-failure.ts
 F 2235 0 b0 - 1:1
-M 2236 src/main/managed-server/install/orcad-remote-node-runtime-report.ts
+M 2236 src/main/managed-server/install/node-runtime/orcad-remote-node-runtime-report.ts
 F 2236 0 b0 - 1:1
 M 2237 src/shared/terminal/pty/lifecycle/wsl-distro-not-found-output.ts
 F 2237 0 b0 - 1:1
@@ -8402,7 +8402,7 @@ M 2797 src/main/workspaces/cleanup/scan/workspace-cleanup-candidate.ts
 F 2797 0 b0 - 1:1
 M 2798 src/main/wsl/discovery/wsl-distro-holder-record.ts
 F 2798 0 b0 - 1:1
-M 2799 src/main/wsl/host-lifecycle/wsl-host-add-admission.ts
+M 2799 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-add-admission.ts
 F 2799 0 b0 - 1:1
 M 2800 src/main/wsl/host-lifecycle/wsl-host-failure-note.ts
 F 2800 0 b0 - 1:1
@@ -9502,7 +9502,7 @@ M 3308 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 3308 0 b0 - 1:1
 M 3309 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 3309 0 b0 - 1:1
-M 3310 src/main/bun-runtime/bun-aot-scanner-slow-start.ts
+M 3310 src/main/bun-runtime/bun-aot-slow-start.ts
 F 3310 0 b0 - 1:1
 M 3311 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 3311 0 b0 - 1:1
@@ -10071,37 +10071,37 @@ M 3577 src/main/ssh/file-transfer/sftp/sftp-stream-late-error.ts
 F 3577 0 b0 - 1:1
 M 3578 src/main/managed-server/host-state/remote-filesystem-space.ts
 F 3578 0 b0 - 1:1
-M 3579 src/main/managed-server/install/remote-install-out-of-space.ts
+M 3579 src/main/managed-server/install/upload/remote-install-out-of-space.ts
 F 3579 0 b0 - 1:1
-M 3580 src/main/managed-server/install/remote-install-transfers.ts
+M 3580 src/main/managed-server/install/upload/remote-install-transfers.ts
 F 3580 0 b0 - 1:1
 M 3581 src/main/managed-server/install/remote-node-runtime-host-download.ts
 F 3581 0 b0 - 1:1
-M 3582 src/main/managed-server/install/remote-install-lock-boot-identity.ts
+M 3582 src/main/managed-server/install/install-lock/remote-install-lock-boot-identity.ts
 F 3582 0 b0 - 1:1
 M 3583 src/main/managed-server/activation/orcad-activation-fence-scope.ts
 F 3583 0 b0 - 1:1
-M 3584 src/main/managed-server/install/remote-install-local-gate.ts
+M 3584 src/main/managed-server/install/install-lock/remote-install-local-gate.ts
 F 3584 0 b0 - 1:1
-M 3585 src/main/managed-server/install/remote-install-lock-holder-commands.ts
+M 3585 src/main/managed-server/install/install-lock/remote-install-lock-holder-commands.ts
 F 3585 0 b0 - 1:1
-M 3586 src/main/managed-server/install/remote-install-lock-commands.ts
+M 3586 src/main/managed-server/install/install-lock/remote-install-lock-commands.ts
 F 3586 0 b0 - 1:1
 M 3587 src/main/managed-server/install/cleanup/remote-install-gc-claim.ts
 F 3587 0 b0 - 1:1
-M 3588 src/main/managed-server/install/remote-install-lock-errors.ts
+M 3588 src/main/managed-server/install/install-lock/remote-install-lock-errors.ts
 F 3588 0 b0 - 1:1
-M 3589 src/main/managed-server/install/remote-install-lock.ts
+M 3589 src/main/managed-server/install/install-lock/remote-install-lock.ts
 F 3589 0 b0 - 1:1
-M 3590 src/main/managed-server/install/remote-node-runtime-store-lock.ts
+M 3590 src/main/managed-server/install/node-runtime/remote-node-runtime-store-lock.ts
 F 3590 0 b0 - 1:1
-M 3591 src/main/managed-server/install/orcad-remote-node-runtime-windows.ts
+M 3591 src/main/managed-server/install/node-runtime/orcad-remote-node-runtime-windows.ts
 F 3591 0 b0 - 1:1
 M 3592 src/main/managed-server/install/orcad-remote-host-support.ts
 F 3592 0 b0 - 1:1
-M 3593 src/main/managed-server/install/orcad-remote-node-runtime-commands.ts
+M 3593 src/main/managed-server/install/node-runtime/orcad-remote-node-runtime-commands.ts
 F 3593 0 b0 - 1:1
-M 3594 src/main/managed-server/install/orcad-remote-node-runtime.ts
+M 3594 src/main/managed-server/install/node-runtime/orcad-remote-node-runtime.ts
 F 3594 0 b0 - 1:1
 M 3595 src/main/ai-vault/scanners/opencode/reader-transport/opencode-wsl-database-probe.ts
 F 3595 0 b0 - 1:1
@@ -10332,7 +10332,7 @@ M 3706 src/main/antigravity/transcripts/antigravity-transcript-import.ts
 F 3706 0 b0 - 1:1
 M 3707 src/main/antigravity/transcripts/antigravity-transcript-reconcile-cache.ts
 F 3707 0 b0 - 1:1
-M 3708 src/shared/bot-items-ui.ts
+M 3708 src/shared/bots/items/bot-items-ui.ts
 F 3708 0 b0 - 1:1
 M 3709 src/main/antigravity/acp/antigravity-orca-host-prompt.ts
 F 3709 0 b0 - 1:1
@@ -11212,7 +11212,7 @@ M 4116 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
 F 4116 0 b0 - 1:1
 M 4117 src/main/orca-profiles/cloud-auth/profile-cloud-dev-auth.ts
 F 4117 0 b0 - 1:1
-M 4118 src/shared/connector-computer-contract.ts
+M 4118 src/shared/connectors/connector-computer-contract.ts
 F 4118 0 b0 - 1:1
 M 4119 src/shared/orca-profiles/orca-cloud-capabilities.ts
 F 4119 0 b0 - 1:1
@@ -12104,7 +12104,7 @@ M 4517 src/shared/file-write/staged-file-save.ts
 F 4517 0 b0 - 1:1
 M 4518 src/shared/file-write/file-bytes-write.ts
 F 4518 0 b0 - 1:1
-M 4519 src/shared/file-search/mobile-file-content-search.ts
+M 4519 src/shared/file-access/mobile-file-content-search.ts
 F 4519 0 b0 - 1:1
 M 4520 src/shared/file-access/files-runtime-capabilities.ts
 F 4520 0 b0 - 1:1
@@ -15641,11 +15641,11 @@ M 6224 src/main/workspaces/catalog/lazy-repo-git-enrichment.ts
 F 6224 0 b0 - 1:1
 M 6225 src/main/runtime/terminal/stop/project-terminal-stop.ts
 F 6225 0 b0 - 1:1
-M 6226 src/shared/connector-slack-card-limits.ts
+M 6226 src/shared/connectors/connector-slack-card-limits.ts
 F 6226 0 b0 - 1:1
-M 6227 src/shared/connector-slack-card-schema.ts
+M 6227 src/shared/connectors/connector-slack-card-schema.ts
 F 6227 0 b0 - 1:1
-M 6228 src/shared/connector-slack-card.ts
+M 6228 src/shared/connectors/connector-slack-card.ts
 F 6228 0 b0 - 1:1
 M 6229 src/shared/connector-action-contract.ts
 F 6229 0 b0 - 1:1
@@ -16123,7 +16123,7 @@ M 6460 src/shared/worktree/creation/sparse-preset-failure.ts
 F 6460 0 b0 - 1:1
 M 6461 src/shared/agent-launch/contracts/agent-launch-target-forbidden.ts
 F 6461 0 b0 - 1:1
-M 6462 src/shared/connector-review-contract.ts
+M 6462 src/shared/connectors/connector-review-contract.ts
 F 6462 0 b0 - 1:1
 M 6463 src/shared/rpc-contract/connectors/connector-params.ts
 F 6463 0 b0 - 1:1
@@ -16618,7 +16618,7 @@ M 6702 src/main/wsl/host-lifecycle/wsl-host-idle-stop.ts
 F 6702 0 b0 - 1:1
 M 6703 src/shared/remote-runtime/relay/relayed-client-audience.ts
 F 6703 0 b0 - 1:1
-M 6704 src/main/wsl/host-lifecycle/wsl-host-phone-reach.ts
+M 6704 src/main/wsl/host-lifecycle/connecting/wsl-host-phone-reach.ts
 F 6704 0 b0 - 1:1
 M 6705 src/shared/remote-runtime/relay/relayed-wsl-wake-budget.ts
 F 6705 0 b0 - 1:1
@@ -16791,7 +16791,7 @@ M 6786 src/main/runtime/events/event-listener-fanout.ts
 F 6786 0 b0 - 1:1
 M 6787 src/main/ipc/renderer-requests/renderer-lifetime-abort.ts
 F 6787 0 b0 - 1:1
-M 6788 src/main/ipc/pty/pane/renderer-terminal-serializer-readiness.ts
+M 6788 src/main/pty/pane/renderer-terminal-serializer-readiness.ts
 F 6788 0 b0 - 1:1
 M 6789 src/main/ipc/pty/pane/serializer-state.ts
 F 6789 0 b0 - 1:1
@@ -16825,7 +16825,7 @@ M 6803 src/shared/terminal/pty/lifecycle/pane-attach-only-view.ts
 F 6803 0 b0 - 1:1
 M 6804 src/main/daemon/providers/lifecycle/daemon-unasked-rescan.ts
 F 6804 0 b0 - 1:1
-M 6805 src/main/ipc/pty/pane/unasked-daemon-pane-owner.ts
+M 6805 src/main/pty/pane/unasked-daemon-pane-owner.ts
 F 6805 0 b0 - 1:1
 M 6806 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
 F 6806 0 b0 - 1:1
@@ -16835,7 +16835,7 @@ M 6808 src/main/ipc/pty/pane/launch-authority.ts
 F 6808 0 b0 - 1:1
 M 6809 src/main/pty/host-env/types.ts
 F 6809 0 b0 - 1:1
-M 6810 src/main/ipc/pty/spawn/pty-starts-in-progress.ts
+M 6810 src/main/pty/spawn/pty-starts-in-progress.ts
 F 6810 0 b0 - 1:1
 M 6811 src/main/claude/configuration/claude-os-policy-settings.ts
 F 6811 0 b0 - 1:1
@@ -17060,7 +17060,7 @@ M 6914 src/main/ipc/pty/spawn/claude-plugin-update-env.ts
 F 6914 0 b0 - 1:1
 M 6915 src/shared/workspace-layout/terminal-topology/terminal-pane-placement.ts
 F 6915 0 b0 - 1:1
-M 6916 src/main/ipc/pty/spawn/pty-spawn-timing.ts
+M 6916 src/main/pty/spawn/pty-spawn-timing.ts
 F 6916 0 b0 - 1:1
 M 6917 src/shared/terminal/pty/lifecycle/pane-attach-reply.ts
 F 6917 0 b0 - 1:1
@@ -17095,7 +17095,7 @@ M 6931 src/main/ipc/pty/session.ts
 F 6931 0 b0 - 1:1
 M 6932 src/main/runtime/terminal/pty-endpoint-loss-signal.ts
 F 6932 0 b0 - 1:1
-M 6933 src/main/ipc/pty/pane/terminal-pane-status-lifecycle.ts
+M 6933 src/main/pty/pane/terminal-pane-status-lifecycle.ts
 F 6933 0 b0 - 1:1
 M 6934 src/main/ipc/pty/register-handlers.ts
 F 6934 0 b0 - 1:1
@@ -17405,9 +17405,9 @@ M 7076 src/main/persistence/loading-store/codex-reset-credits/codex-reset-credit
 F 7076 0 b0 - 1:1
 M 7077 src/main/remote-layout-snapshot/remote-layout-snapshot-persistence.ts
 F 7077 0 b0 - 1:1
-M 7078 src/main/host-repo-catalog-snapshot/host-repo-catalog-snapshot-persistence.ts
+M 7078 src/main/persistence/tracking-repos/host-repo-catalog-snapshot-persistence.ts
 F 7078 0 b0 - 1:1
-M 7079 src/main/ports/paired-forwards/paired-port-forward-persistence.ts
+M 7079 src/main/persistence/loading-store/paired-port-forward-persistence.ts
 F 7079 0 b0 - 1:1
 M 7080 src/main/persistence/loading-store/project-catalog/sparse-preset-persistence.ts
 F 7080 0 b0 - 1:1
@@ -20374,9 +20374,9 @@ M 7645 src/shared/remote-runtime/pairing/remote-pairing-verification.ts
 F 7645 0 b0 - 1:1
 M 7646 src/main/runtime/hosts/identity/runtime-environment-identity-verification.ts
 F 7646 0 b0 - 1:1
-M 7647 src/main/managed-server/install/orcad-loopback-owner-gone-script.ts
+M 7647 src/main/managed-server/install/launch/orcad-loopback-owner-gone-script.ts
 F 7647 0 b0 - 1:1
-M 7648 src/main/managed-server/install/orcad-relaunch-probe-verdict.ts
+M 7648 src/main/managed-server/install/launch/orcad-relaunch-probe-verdict.ts
 F 7648 0 b0 - 1:1
 M 7649 src/main/managed-server/install/orcad-remote-pid-marker.ts
 F 7649 0 b0 - 1:1
@@ -20384,7 +20384,7 @@ M 7650 src/main/managed-server/activation/orcad-launch-blocked.ts
 F 7650 0 b0 - 1:1
 M 7651 src/main/managed-server/install/orcad-remote-runtime.ts
 F 7651 0 b0 - 1:1
-M 7652 src/main/managed-server/install/orcad-cross-ns-probe.ts
+M 7652 src/main/managed-server/install/launch/orcad-cross-ns-probe.ts
 F 7652 0 b0 - 1:1
 M 7653 src/main/managed-server/host-state/orcad-state-snapshot-members.ts
 F 7653 0 b0 - 1:1
@@ -20394,7 +20394,7 @@ M 7655 src/main/managed-server/host-state/orcad-machine-name-home.ts
 F 7655 0 b0 - 1:1
 M 7656 src/main/managed-server/host-state/orcad-machine-home.ts
 F 7656 0 b0 - 1:1
-M 7657 src/main/managed-server/install/orcad-node-runtime-globs.ts
+M 7657 src/main/managed-server/install/node-runtime/orcad-node-runtime-globs.ts
 F 7657 0 b0 - 1:1
 M 7658 src/main/managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge-script.ts
 F 7658 0 b0 - 1:1
@@ -20408,19 +20408,19 @@ M 7661 src/main/managed-server/host-state/orcad-windows-host-script.ts
 F 7661 0 b0 - 1:1
 M 7662 src/main/managed-server/install/orcad-remote-windows-node.ts
 F 7662 0 b0 - 1:1
-M 7663 src/main/managed-server/install/orcad-launch-ssh-session.ts
+M 7663 src/main/managed-server/install/launch/orcad-launch-ssh-session.ts
 F 7663 0 b0 - 1:1
-M 7664 src/main/managed-server/install/orcad-ssh-auth-sock-command.ts
+M 7664 src/main/managed-server/install/launch/orcad-ssh-auth-sock-command.ts
 F 7664 0 b0 - 1:1
-M 7665 src/main/managed-server/install/orcad-ssh-auth-sock.ts
+M 7665 src/main/managed-server/install/launch/orcad-ssh-auth-sock.ts
 F 7665 0 b0 - 1:1
-M 7666 src/main/managed-server/install/orcad-remote-launch.ts
+M 7666 src/main/managed-server/install/launch/orcad-remote-launch.ts
 F 7666 0 b0 - 1:1
 M 7667 src/main/managed-server/install/orcad-runtime-metadata-parse.ts
 F 7667 0 b0 - 1:1
-M 7668 src/main/managed-server/install/orcad-remote-launch-windows.ts
+M 7668 src/main/managed-server/install/launch/orcad-remote-launch-windows.ts
 F 7668 0 b0 - 1:1
-M 7669 src/main/managed-server/install/orcad-remote-readiness-wait.ts
+M 7669 src/main/managed-server/install/launch/orcad-remote-readiness-wait.ts
 F 7669 0 b0 - 1:1
 M 7670 src/main/managed-server/install/orcad-remote-runtime-control.ts
 F 7670 0 b0 - 1:1
@@ -20438,7 +20438,7 @@ M 7676 src/main/ssh/remote-host/ssh-host-platform-memo.ts
 F 7676 0 b0 - 1:1
 M 7677 src/main/managed-server/install/orcad-remote-context.ts
 F 7677 0 b0 - 1:1
-M 7678 src/main/managed-server/install/remote-install-completeness-command.ts
+M 7678 src/main/managed-server/install/upload/remote-install-completeness-command.ts
 F 7678 0 b0 - 1:1
 M 7679 src/main/managed-server/install/remote-versioned-install.ts
 F 7679 0 b0 - 1:1
@@ -20676,7 +20676,7 @@ M 7786 src/main/external-conversations/external-conversation-leave-lines.ts
 F 7786 0 b0 - 1:1
 M 7787 src/main/external-conversations/external-conversation-place.ts
 F 7787 0 b0 - 1:1
-M 7788 src/shared/connector-work-link-contract.ts
+M 7788 src/shared/connectors/connector-work-link-contract.ts
 F 7788 0 b0 - 1:1
 M 7789 src/main/external-conversations/slack-mirror-held.ts
 F 7789 0 b0 - 1:1
@@ -27819,7 +27819,7 @@ M 8873 src/main/ipc/pty/spawn/claude-fork-resume-fallback.ts
 F 8873 0 o0 - 28:1
 M 8874 src/main/ipc/pty/spawn/claude-never-prompted-resume.ts
 F 8874 0 o0 - 45:1
-M 8875 src/main/ipc/pty/spawn/terminal-project-env.ts
+M 8875 src/main/pty/host-env/terminal-project-env.ts
 F 8875 1 o0 - 45:1
 F 8875 2 b0 - 9:1
 F 5353 2 o0 - 222:1
@@ -27899,7 +27899,7 @@ F 3416 13 b0 - 87:52
 F 3416 11 b0 - 30:34
 F 3416 12 b0 - 32:26
 F 3481 2 b0 - 262:1
-M 8885 src/main/ipc/pty/spawn/spawn-size-seed.ts
+M 8885 src/main/pty/delivery/spawn-size-seed.ts
 F 8885 1 b0 - 12:1
 F 8839 0 b0 - 30:1
 F 2195 8 b0 - 180:1
@@ -28783,7 +28783,7 @@ F 6193 1 o1 - 147:1
 F 6193 1 b0 - 147:1
 F 8946 1 o1 - 36:1
 F 8946 1 b0 - 36:1
-M 8951 src/main/ipc/pty/delivery/attached-pty-size.ts
+M 8951 src/main/pty/delivery/attached-pty-size.ts
 F 8951 0 b0 - 66:1
 F 8951 3 b0 - 39:1
 F 8951 2 o1 - 53:1
@@ -28805,7 +28805,7 @@ F 3007 3 b0 - 24:3
 M 8952 src/main/agent-hooks/server/panes/pane-agent-identity.ts
 F 8952 2 b0 - 26:1
 F 2929 6 b0 - 22:1
-M 8953 src/main/ipc/pty/pane/resume-launch-identity.ts
+M 8953 src/main/pty/pane/resume-launch-identity.ts
 F 8953 1 b0 - 9:1
 F 8953 0 b0 - 38:1
 F 4404 14 b0 - 145:1

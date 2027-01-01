@@ -19,11 +19,15 @@ export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
 export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
 export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
 
-export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
+export function backendRuntimeUnavailableResponse(
+  id: string,
+  message: string,
+  code: string = BACKEND_RUNTIME_UNAVAILABLE_CODE
+): RuntimeRpcFailure {
   return {
     id,
     ok: false,
-    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
+    error: { code, message },
     _meta: { runtimeId: null }
   }
 }
@@ -141,19 +145,48 @@ const unavailableMessages = new Set([
   'Orca disconnected. Try again after it reconnects.'
 ])
 
+// Electron keeps only the text of an error, so the whole sentence is what identifies it.
+const IPC_INVOKE_WRAPPER = /^Error invoking remote method '[^']*': Error: /
+
+export const BACKEND_OUTCOME_UNKNOWN_CODE = 'backend_outcome_unknown'
+export const BACKEND_OUTCOME_UNKNOWN_MESSAGE =
+  'Orca restarted before it could confirm this. It may have been done.'
+
+/** Electron keeps only an error's text, which a Git hook can print too, so a lost change answers as a value. */
+export const lostAnswerReply = {
+  ok: false,
+  success: false,
+  error: BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+  errorCode: BACKEND_OUTCOME_UNKNOWN_CODE
+} as const
+
+/** For calls whose own result cannot say so: turns that value back into a coded error. */
+export async function orLostAnswer<T>(call: Promise<T>): Promise<T> {
+  const reply = await call
+  if (
+    typeof reply === 'object' &&
+    reply !== null &&
+    'errorCode' in reply &&
+    reply.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE
+  ) {
+    throw Object.assign(new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE), {
+      code: BACKEND_OUTCOME_UNKNOWN_CODE
+    })
+  }
+  return reply
+}
+
+/** A change whose answer was lost: a finished answer, so offer no retry or repair. Never judged by text. */
+export const isBackendOutcomeUnknown = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === BACKEND_OUTCOME_UNKNOWN_CODE
+
 export function isForwardedCoreDisconnect(message: string): boolean {
-  const prefix = `${BACKEND_RUNTIME_UNAVAILABLE_CODE}: `
-  const start = message.lastIndexOf(prefix)
-  return (
-    start !== -1 &&
-    (start === 0 || message.slice(0, start).endsWith(': Error: ')) &&
-    unavailableMessages.has(message.slice(start + prefix.length))
-  )
+  return unavailableMessages.has(message.replace(IPC_INVOKE_WRAPPER, ''))
 }
 
 export function coreIpcError(error: unknown): unknown {
   if (error instanceof Error && unavailableMessages.has(error.message)) {
-    return Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
+    return Object.assign(new Error(error.message), {
       code: BACKEND_RUNTIME_UNAVAILABLE_CODE
     })
   }

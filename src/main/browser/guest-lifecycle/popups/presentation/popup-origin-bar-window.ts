@@ -16,6 +16,8 @@ import type { PopupChildWindowOptions, PopupOriginBarWindow } from './browser-po
 
 export const POPUP_ORIGIN_BAR_HEIGHT = 34
 
+const popupWindowByContents = new WeakMap<Electron.WebContents, BaseWindow>()
+
 const DEFAULT_POPUP_CONTENT_WIDTH = 800
 const DEFAULT_POPUP_CONTENT_HEIGHT = 600
 
@@ -90,6 +92,14 @@ function closeUnpreparedPopup(
   }
 }
 
+/** Brings a page's popup window up within Orca, never over the app the user is in. */
+export function presentPopupWindow(contents: Electron.WebContents): void {
+  const window = popupWindowByContents.get(contents)
+  if (window && !isBackgroundLaunch()) {
+    showWhenAppActive(window)
+  }
+}
+
 /** A child Chromium opened without adoptable contents (its OpenURL path) has no opener. */
 export function popupChildOpener(options: PopupChildWindowOptions): Electron.WebFrameMain | null {
   return (options.nativeWindow?.webContents ?? options.webContents)?.opener ?? null
@@ -116,6 +126,7 @@ export function openPopupWithOriginBar(
   prepareContent?: (contents: Electron.WebContents) => boolean
 ): PopupOriginBarWindow {
   if (options.nativeWindow) {
+    popupWindowByContents.set(options.nativeWindow.webContents, options.nativeWindow)
     return prepareNativeBrowserPopup(options.nativeWindow, prepareContent)
   }
   const { width, height } = clampPopupContentSize(options)
@@ -146,9 +157,6 @@ export function openPopupWithOriginBar(
   if (openerPlacement) {
     const position = centerPopupOverOpener(openerPlacement, window.getBounds())
     window.setPosition(position.x, position.y)
-  }
-  if (presentable && !options.showWhenAppActive) {
-    window.show()
   }
 
   // Isolate the trusted origin bar from the arbitrary web content below it.
@@ -188,12 +196,19 @@ export function openPopupWithOriginBar(
   layoutViews()
 
   const contentWebContents = contentView.webContents
-  if (
-    (!options.webContents && !options.loadInitialUrl) ||
-    (prepareContent && !prepareContent(contentWebContents))
-  ) {
+  let prepared = Boolean(options.webContents || options.loadInitialUrl)
+  if (prepared && prepareContent) {
+    try {
+      prepared = prepareContent(contentWebContents)
+    } catch (error) {
+      closeUnpreparedPopup(window, contentWebContents, originBarWebContents)
+      throw error
+    }
+  }
+  if (!prepared) {
     return closeUnpreparedPopup(window, contentWebContents, originBarWebContents)
   }
+  popupWindowByContents.set(contentWebContents, window)
   const renderOrigin = (): void => {
     const { label, insecure } = describeCommittedPopupOrigin(contentWebContents)
     // Reset stale titles on navigation; only the origin bar is trusted to identify the destination.
@@ -284,8 +299,12 @@ export function openPopupWithOriginBar(
     }
   })
 
-  if (presentable && options.showWhenAppActive) {
-    showWhenAppActive(window)
+  if (presentable) {
+    if (options.showWhenAppActive) {
+      showWhenAppActive(window)
+    } else if (!window.isDestroyed()) {
+      window.show()
+    }
   }
   return {
     contentWebContents,

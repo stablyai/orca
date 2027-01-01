@@ -17,7 +17,7 @@ import {
   type SharedBotHeldView
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
-import { MAX_HELD_MESSAGE_CHARS } from '#shared/connector-share-contract'
+import { MAX_HELD_MESSAGE_CHARS } from '#shared/connectors/connector-share-contract'
 import type { SharedHostLink } from '#shared/remote-runtime/relay/client/shared-host-relay-link'
 import { SendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'

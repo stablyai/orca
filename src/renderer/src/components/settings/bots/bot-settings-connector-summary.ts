@@ -2,7 +2,7 @@ import { type BotConnector, botsLinkSummary } from '@/components/bots/connectors
 import { botDiscordErrorMessage } from '@/components/bots/discord/bot-discord-copy'
 import { slackWorkspaces } from '@/components/bots/slack/SlackWorkspacesSettings'
 import { translate } from '@/i18n/i18n'
-import type { BotDiscordView } from '@/lib/bot-discord-state'
+import type { BotDiscordView } from '@/lib/bots/connectors/bot-discord-state'
 import type { Bot } from '#shared/bot-types'
 import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
 

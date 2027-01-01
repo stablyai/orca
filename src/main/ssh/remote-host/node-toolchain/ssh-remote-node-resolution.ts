@@ -21,7 +21,7 @@ import { REMOTE_NODE_PATH_PROBE_SCRIPT } from './ssh-remote-node-probe-script'
 const LOGIN_SHELL_PROBE_TIMEOUT_MS = 8_000
 
 /** The probes answered and no usable Node.js + npm exists; only `strict` resolution proves it. */
-export class RemoteNodeNotFoundError extends Error {
+class RemoteNodeNotFoundError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'RemoteNodeNotFoundError'
@@ -72,7 +72,7 @@ function memoizeCandidateCheck<T>(check: CandidateCheck<T>): CandidateCheck<T> {
 }
 type ResolvedCandidate<T> = { nodePath: string; result: T }
 /** `strict` rethrows unanswered probes rather than reading them as "no Node here". */
-export type ProbeOptions = RemoteNodeResolutionOptions & {
+type ProbeOptions = RemoteNodeResolutionOptions & {
   strict?: boolean
   onResolvedNodeMajor?: (major: number) => void
 }
@@ -125,7 +125,7 @@ async function tryResolveViaKnownPaths<T>(
 }
 
 // Probe configured login shell then validate Node; permissive callers fall through on failures, strict callers retain unanswered evidence.
-export async function tryResolveViaLoginShell<T>(
+async function tryResolveViaLoginShell<T>(
   conn: SshConnection,
   check: CandidateCheck<T>,
   options?: ProbeOptions

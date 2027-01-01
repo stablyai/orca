@@ -133,7 +133,7 @@ export function isSameAgentProcess(a: AgentProcessIdentity, b: AgentProcessIdent
   return a.pid === b.pid && a.platform === b.platform && a.startTime === b.startTime
 }
 
-/** A hook without a process identity can only be told apart from the owner by its provider. */
+/** The same live process is never another owner; without a process identity, compare providers. */
 export function hasOtherAgentProcessOwner(
   presence: AgentProcessPresence | undefined,
   incoming: { agent: string; process?: AgentProcessIdentity }
@@ -144,7 +144,8 @@ export function hasOtherAgentProcessOwner(
     !presence.ended &&
     !presence.suspended &&
     presence.agent !== 'unknown' &&
-    (presence.agent !== incoming.agent ||
-      (incoming.process && !isSameAgentProcess(presence.process, incoming.process)))
+    (incoming.process
+      ? !isSameAgentProcess(presence.process, incoming.process)
+      : presence.agent !== incoming.agent)
   )
 }

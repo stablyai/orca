@@ -6,7 +6,7 @@ import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
 import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
-import { readOmpContextReport } from './omp-context-report'
+import { OMP_CONTEXT_REPORT } from './omp-context-report'
 import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
@@ -188,7 +188,7 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
-  contextReport: { name: 'context', read: readOmpContextReport },
+  contextReport: OMP_CONTEXT_REPORT,
   // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
   skillDescription: ({ name, description }) =>
     name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,

@@ -20,7 +20,7 @@ import {
   selectFloatingVisibleTabCount,
   selectFloatingWorkspaceEnabled
 } from '../../../store/workspaces/floating/floating-workspace-panel-selector'
-import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   claimFloatingTerminalForThisWindow,
   isFloatingTerminalOwnedByThisWindow,
@@ -210,9 +210,12 @@ export function useFloatingWorkspacePanel() {
 
   const shouldMountPanel =
     enabled && isOwnedByThisWindow && (effectiveOpen || (enabledInSettings && visibleTabCount > 0))
+  // A tab window can't take the floating workspace from the window that has it.
   // The status bar has no launcher when the saved setting is off.
   const showToggleButton =
-    enabled && (!enabledInSettings || triggerLocation === 'floating-button' || !statusBarVisible)
+    !isTabWindow() &&
+    enabled &&
+    (!enabledInSettings || triggerLocation === 'floating-button' || !statusBarVisible)
   // Stable identity lets memoized root surfaces skip the App render each workspace switch causes.
   return useMemo(
     () => ({
