@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   notificationReplyFields,
   readNotificationReplyTarget
-} from '../../../../src/shared/notifications/notification-reply'
+} from '#shared/notifications/notification-reply'
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
 
 describe('notification reply target decoding', () => {
