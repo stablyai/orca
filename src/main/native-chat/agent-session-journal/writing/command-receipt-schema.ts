@@ -22,7 +22,7 @@ export function commandReceiptScope(
 }
 
 // Missing referenced rows never authorize rerunning spent commands; replay remaining facts or answer unknown.
-export const commandReceiptResultSchema = lazyZodSchema(() =>
+const commandReceiptResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.strictObject({
       kind: z.literal('journal-row'),

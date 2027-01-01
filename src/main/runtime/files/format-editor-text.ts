@@ -9,9 +9,9 @@ import {
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isPathInsideOrEqual, normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
-import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import type { RuntimeFileExplorerPath } from '../runtime/files/file-target'
-import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { RuntimeFileExplorerPath } from './file-target'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Formatter paths use '/'; a backslash is a file-name character on POSIX worktrees. */

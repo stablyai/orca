@@ -1,4 +1,5 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
@@ -11,7 +12,6 @@ import {
   workspaceOrScratchFileAddress
 } from '../runtime-file-routing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { remoteFileRequest, type RemoteFileLocator } from '#shared/file-access/remote-file-locator'
 
 /** A file on a paired runtime, addressed the way its host's `files.*` methods expect. */
