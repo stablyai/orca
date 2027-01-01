@@ -40,7 +40,9 @@ export async function createShellLifecycleStateFile(): Promise<string | undefine
     if (directory) {
       try {
         await rmdir(directory)
-      } catch {}
+      } catch {
+        // A nonempty directory must be left alone when setup could not verify ownership.
+      }
     }
     return undefined
   }
@@ -79,7 +81,9 @@ export async function releaseShellLifecycleStateFile(
     }
     await unlink(path)
     await rmdir(dirname(path))
-  } catch {}
+  } catch {
+    // Temporary state may already be gone. Cleanup must not mask the terminal operation.
+  }
 }
 
 export async function withShellLifecycleStateFile<T>(
