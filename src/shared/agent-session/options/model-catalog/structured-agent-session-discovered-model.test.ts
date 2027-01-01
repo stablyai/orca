@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { discoveredModel } from './structured-agent-session-discovered-model'
+import { launchModelValues } from '../launch/agent-session-option-launch-values'
 
 const efforts = [
   { value: 'low', label: 'Low' },
@@ -31,5 +32,18 @@ describe('discovered model effort options', () => {
       defaultValue: 'low',
       defaultIsCliDefault: true
     })
+  })
+
+  it('normalizes a saved Grok Low launch value to the model fallback', () => {
+    const option = discoveredModel(model('grok-4.7', 'low'), false, 'grok').options[0]!
+    expect(
+      launchModelValues(
+        { models: [], modelApply: {} },
+        { id: 'grok-4.7', label: 'grok-4.7', options: [option] },
+        [option],
+        { effort: 'low' },
+        false
+      )
+    ).toEqual({ effort: 'medium' })
   })
 })

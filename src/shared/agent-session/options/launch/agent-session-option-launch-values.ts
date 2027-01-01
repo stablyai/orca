@@ -5,7 +5,10 @@ import type {
   CatalogOption
 } from '../catalog-providers/agent-session-option-catalog-types'
 import { decodeCatalogOptionValue } from '../selection/structured-agent-session-option-codec'
-import { supportedEffortChoices } from '../model-catalog/structured-agent-session-discovered-model'
+import {
+  supportedEffortChoices,
+  supportedEffortDefault
+} from '../model-catalog/structured-agent-session-discovered-model'
 
 /** Unlisted models also accept the catalog's launch-only efforts, which their picker menu never offers.
  *  The host's own listing, when read, decides their efforts instead. */
@@ -51,12 +54,20 @@ export function launchModelValues(
           typeof explicitValue === 'string' &&
           supportedEffortChoices('grok', model.id, [{ value: explicitValue, label: explicitValue }])
             .length === 0
+        if (unsupportedGrokEffort && option.kind.type === 'select') {
+          const fallback = supportedEffortDefault(
+            'grok',
+            model.id,
+            option.kind.choices,
+            option.kind.defaultValue
+          )
+          return fallback === undefined ? [] : [[option.id, fallback]]
+        }
         if (
-          unsupportedGrokEffort ||
-          (!model &&
-            option.kind.type === 'select' &&
-            option.kind.choices.length > 0 &&
-            !launchAcceptsChoice(catalog, model, option, explicitValue, listedEfforts))
+          !model &&
+          option.kind.type === 'select' &&
+          option.kind.choices.length > 0 &&
+          !launchAcceptsChoice(catalog, model, option, explicitValue, listedEfforts)
         ) {
           return []
         }
