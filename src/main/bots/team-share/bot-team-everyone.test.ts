@@ -25,7 +25,7 @@ import { BotShareRoles } from './bot-share-roles'
 import { BotTeamEveryone } from './bot-team-everyone'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { endBotShare } from './end-bot-share'
-import { renewedTeamShareId, teamShareId, withTeamOffers } from './team-offers'
+import { renewedTeamShareId, teamShareId, toldTeamOf, withTeamOffers } from './team-offers'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -36,7 +36,7 @@ const member = (name: string, role = 'member', email: string | null = `${name}@a
   role
 })
 const MAYA = member('maya', 'owner')
-const listOf = (...members: unknown[]) => ({ status: 200, body: { members } })
+const listOf = (...members: unknown[]) => ({ status: 200, body: { teamPlan: true, members } })
 const NOT_ON_IT = { status: 403, body: { error: 'not_a_member' } }
 const DOWN = { status: 503, body: null }
 const byHand = (name: string): BotAccountShare => ({
@@ -199,9 +199,11 @@ describe('Everyone on the team', () => {
   it.each([
     ['empty', listOf()],
     ['without the owner', listOf(member('ben'))],
-    ['cut in the middle', { status: 200, body: { members: [MAYA, { role: 'member' }] } }],
+    ['cut in the middle', listOf(MAYA, { role: 'member' })],
     ['no list', { status: 200, body: null }],
-    ['a refusal of another kind', { status: 403, body: { error: 'suspended' } }]
+    ['a refusal of another kind', { status: 403, body: { error: 'suspended' } }],
+    ['of a team without a plan', { status: 200, body: { teamPlan: false, members: [MAYA] } }],
+    ['silent about the plan', { status: 200, body: { members: [MAYA] } }]
   ])('2: changes nobody for a list that is %s', async (_name, broken) => {
     const r = rig([byHand('zoe')])
     const host = r.start()
@@ -218,6 +220,12 @@ describe('Everyone on the team', () => {
       ['zoe', 'ben']
     ])
     expect(host.roles.teamOf('scout')!.readAt).toBe(readAt)
+    r.later(90 * 24 * HOUR)
+    await host.everyone.sync()
+    expect([host.access('ben'), host.access('zoe')]).toEqual(['paused', 'full'])
+    expect(r.people()).toEqual(['zoe', 'ben'])
+    await host.everyone.set('scout', SEEN, false)
+    expect(await host.everyone.view('scout', true)).toBeNull()
   })
 
   it('2: keeps the role of somebody whose email goes missing', async () => {
@@ -676,20 +684,17 @@ describe('Everyone on the team', () => {
         [{ ...r.state.bots[0]!, shares: [...r.state.bots[0]!.shares!, again] }],
         (id) => host.roles.offeringTeam(id)
       )[0]!.shares!.map((share) => share.email.split('@')[0])
-    expect(told()).toEqual(['zoe', 'ben', 'mia', 'lea'])
+    const toldTeam = () => toldTeamOf(host.roles, 'scout')
+    expect([told(), toldTeam()]).toEqual([['zoe', 'ben', 'mia', 'lea'], SEEN.orgId])
     const nobodyNew = async () => {
-      expect(told()).toEqual(['zoe', 'ben'])
+      expect([told(), toldTeam()]).toEqual([['zoe', 'ben'], undefined])
       expect(() => renewedTeamShareId(host.roles.offeringTeam('scout'), 'acct-lea')).toThrow()
       expect([host.access('ben'), host.access('zoe'), host.offered()]).toEqual([
         'paused',
         'full',
         []
       ])
-      await host.everyone.answered({
-        botId: 'scout',
-        accountId: 'acct-lea',
-        shareId: lea.shareId
-      })
+      await host.everyone.answered({ botId: 'scout', accountId: 'acct-lea', shareId: lea.shareId })
       expect(r.people()).toEqual(['zoe', 'ben'])
     }
     r.state.account = 'acct-sam'

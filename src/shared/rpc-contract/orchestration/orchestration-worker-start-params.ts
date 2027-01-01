@@ -61,7 +61,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
        *  the workers it starts start as chats here too. */
       chatLineage: z.literal(true).optional(),
       /** Only from the paired Orca coordinating this Run: the effort range of the bot starting this worker. */
-      agentEffortRange: BotAgentEffortRangeSchema.optional()
+      agentEffortRange: BotAgentEffortRangeSchema.optional(),
+      /** Only from the paired Orca coordinating this Run: the worker's bot doesn't work as anybody here. */
+      withoutGitHub: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

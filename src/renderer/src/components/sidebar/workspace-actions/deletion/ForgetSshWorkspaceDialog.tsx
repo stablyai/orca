@@ -14,7 +14,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
-import { wslDistroNotInstalled } from '@/components/wsl-move/wsl-bridge-offline'
+import { wslDistroNotInstalled } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { useTranslate } from '@/i18n/use-translate'
@@ -118,7 +118,8 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
   // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
-    executionHostId: forgetResolutionHostId(resolution)
+    executionHostId: forgetResolutionHostId(resolution),
+    checkoutId: null
   }
 
   // Why (STA-11912): a replacement at the same host and id must not inherit this confirmation.

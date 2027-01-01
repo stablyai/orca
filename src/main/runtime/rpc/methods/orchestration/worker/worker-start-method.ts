@@ -314,13 +314,22 @@ export async function prepareWorkerStart(
       reopensTerminal,
       retainedChat,
       chatEffort,
+      assertReusable,
       earlierWork,
       ...launchPlacement
     } = placement
     const earlier = delivery === 'started_fresh' ? earlierWork : undefined
     const spec = [params.spec, earlier].filter(Boolean).join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, chatEffort, earlierWork }
+    followUp = {
+      ...followUp,
+      reopen,
+      reopensTerminal,
+      retainedChat,
+      chatEffort,
+      assertReusable,
+      earlierWork
+    }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     const { agentEffortRange } = params

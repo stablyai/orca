@@ -78,7 +78,8 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
     actionablePromptIds: state.actionablePromptIds,
     working: state.working,
     backgroundTasks: state.backgroundTasks,
-    unloadedTurnRevisions: state.unloadedTurnRevisions
+    unloadedTurnRevisions: state.unloadedTurnRevisions,
+    transcriptGeneration: state.transcriptGeneration
   }
 }
 
@@ -95,7 +96,8 @@ function hasVisibleTranscript({ items, submissions }: StructuredAgentSessionStat
 
 export function buildCompactWarmReadSnapshot(
   current: StructuredAgentSessionReadSnapshot,
-  maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES
+  maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES,
+  preferredOwnLimit?: number
 ): WarmReadSnapshot | null {
   const { state, providerSession, preserveInitialPage } = current
   if (
@@ -119,12 +121,18 @@ export function buildCompactWarmReadSnapshot(
   // A shorter tail would put bookmarks beyond the three-page restore budget. Prefer cold hydration.
   const legacy = state.latestTurn === undefined && state.working === undefined
   const initialLimit = legacy ? NATIVE_CHAT_INITIAL_LIMIT : AGENT_SESSION_INITIAL_HISTORY_LIMIT
-  const steps = preserveInitialPage ? [initialLimit] : WARM_SNAPSHOT_OWN_ITEM_STEPS
+  const baseSteps: readonly number[] = preserveInitialPage
+    ? [initialLimit]
+    : WARM_SNAPSHOT_OWN_ITEM_STEPS
+  const steps =
+    preferredOwnLimit !== undefined && preferredOwnLimit > baseSteps[0]!
+      ? [preferredOwnLimit, ...baseSteps]
+      : baseSteps
   for (const ownLimit of steps) {
     const trimmed = trimStructuredAgentSessionHistory(state, ownLimit)
     if (preserveInitialPage && trimmed.hasOlder) {
       const restored = legacy ? trimmed.items.filter(countsTowardInitialHistory) : trimmed.items
-      if (restored.length < ownLimit) {
+      if (restored.length < initialLimit) {
         return null
       }
     }

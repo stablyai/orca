@@ -24,8 +24,7 @@ const RecordedStartOptions = lazyZodSchema(() =>
             model: z.string().nullish(),
             effort: z.string().nullish()
           })
-          .nullish(),
-        effectiveSource: z.string().optional().catch(undefined)
+          .nullish()
       })
       .nullish()
   })
@@ -38,8 +37,6 @@ export type RecordedWorkerLaunchOptions = {
   effort?: string
   ownerEffort?: true
   effective?: { agent?: string; model?: string; effort?: string }
-  /** It went into an open chat, whose agent, model and effort `effective` then holds. */
-  intoOpenChat?: true
   resolvedWorktreeId?: string
 }
 
@@ -71,7 +68,6 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
       model: nonEmptyOption(effective?.model),
       effort: nonEmptyOption(effective?.effort)
     },
-    ...(parsed.data.launch?.effectiveSource === 'session' ? { intoOpenChat: true } : {}),
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
 }
@@ -92,20 +88,24 @@ export function withFollowedOwnerEffort(
     : receipt
 }
 
-/** A follow-up keeps its chat's options without requesting them, and one into an open chat names its
- *  agent only there; a first Dispatch's are only defaults. */
+/** A follow-up keeps its chat's options without requesting them; a first Dispatch's are only defaults. */
 export function parseRetriedWorkerLaunchOptions(
   raw: string,
   dispatch: { follow_up_of_dispatch_id: string | null },
   underEffortRange: boolean
 ): RecordedWorkerLaunchOptions {
   const prior = parseRecordedWorkerLaunchOptions(raw)
-  const requestedNothing = !prior.model && !prior.effort
-  // Only a start under a bot's effort range takes an effort without its model.
-  const { effective } = prior
-  const keeps = effective?.model || (underEffortRange && effective?.effort)
-  if (!dispatch.follow_up_of_dispatch_id || !requestedNothing || !(keeps || prior.intoOpenChat)) {
+  if (!dispatch.follow_up_of_dispatch_id) {
     return prior
   }
-  return { ...prior, ...(keeps ? effective : {}), agent: prior.agent ?? effective?.agent }
+  const agent = prior.agent ?? prior.effective?.agent
+  const requestedNothing = !prior.model && !prior.effort
+  // A launch refuses an effort without its model, except under a bot's effort range.
+  const { effective } = prior
+  const keeps = effective?.model || (underEffortRange && effective?.effort)
+  return requestedNothing && keeps
+    ? { ...prior, agent, model: effective.model, effort: effective.effort }
+    : agent !== prior.agent
+      ? { ...prior, agent }
+      : prior
 }

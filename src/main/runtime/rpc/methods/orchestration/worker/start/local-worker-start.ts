@@ -84,6 +84,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     createsWorktree,
     existingWorktree,
     reopensTerminal: followUp?.reopensTerminal,
+    reopensChat: Boolean(followUp?.retainedChat || (followUp?.reopen && !followUp.reopensTerminal)),
     targetLabel,
     runtime,
     resolveTarget: async () =>
@@ -92,13 +93,13 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         : { worktree: existingWorktree }
   })
   const { agent } = resolvedLaunch
+  const workerAgent = agent ?? resolvedLaunch.launch.customAcpAgent
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -148,7 +149,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
-    agent,
+    agent: workerAgent,
     launchReceipt: launch.receipt
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
@@ -187,7 +188,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       taskId: task.id,
       workerAddress: terminalHandle,
       task: task.spec,
-      agent: agent ?? null,
+      agent: workerAgent ?? null,
       followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
     })
   }
@@ -289,8 +290,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         coordinatorHandle: params.from,
         devMode: params.devMode,
         requestId,
-        agent: agent ?? null,
-        launchedAgent: external || workerChat ? null : (agent ?? null),
+        agent: workerAgent ?? null,
+        launchedAgent: external || workerChat ? null : (workerAgent ?? null),
         reusedProcess,
         bindReusedTerminal: reusedProcess && bindTerminal,
         wokenAgent: slept?.agent,
