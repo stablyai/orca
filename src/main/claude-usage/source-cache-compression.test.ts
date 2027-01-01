@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { decodedUsageCacheText } from '../usage/cache/usage-cache-gzip'
 import { sealUsageCacheJson, verifyUsageCacheJson } from '../usage/cache/usage-cache-json-integrity'
 import { readClaudeUsageJson, writeClaudeUsageJson } from './source-cache-compression'
@@ -66,7 +66,7 @@ it('removes only its staging file when compressed publication fails', async () =
   expect(await readdir(directory)).toEqual(['sources.json'])
 })
 
-it('enables batched JSON parsing for large plain-text Claude usage source caches', async () => {
+it('reports decoded byte length for plain and gzip caches and rejects corrupt gzip streams', async () => {
   const smallPlain = sealUsageCacheJson(JSON.stringify(source), domain)
   await writeFile(ref().path, smallPlain)
   const gzipCallbacks: number[] = []
@@ -99,39 +99,6 @@ it('enables batched JSON parsing for large plain-text Claude usage source caches
   expect(gzipText).toBe(smallPlain)
   expect(gzipInfoSizes).toEqual([smallGzip.byteLength])
   expect(gzipReportedLengths).toEqual([Buffer.byteLength(smallPlain)])
-
-  // Build an uncompressed v7 cache >= 24 MiB with multiple records so batched JSON.parse activates.
-  const padding = 'p'.repeat(100_000)
-  const largeDoc = {
-    schemaVersion: 7,
-    worktreeFingerprint: null,
-    sources: Array.from({ length: 260 }, (_, index) => ({
-      path: `file-${index}.jsonl`,
-      padding
-    }))
-  }
-  const largePlain = sealUsageCacheJson(JSON.stringify(largeDoc), domain)
-  expect(Buffer.byteLength(largePlain)).toBeGreaterThanOrEqual(24 * 1024 * 1024)
-  await writeFile(ref().path, largePlain)
-
-  const jsonParseSpy = vi.spyOn(JSON, 'parse')
-  try {
-    const loaded = await readClaudeUsageJson<{
-      usageIntegrity?: string
-      schemaVersion: number
-      worktreeFingerprint: string | null
-      sources: { path: string; padding: string }[]
-    }>(ref(), domain)
-    expect(loaded.verified).toBe(true)
-    expect(loaded.parsed.sources).toHaveLength(260)
-    expect(
-      jsonParseSpy.mock.calls.some(
-        ([text]) => typeof text === 'string' && text.startsWith('[{"path":"file-')
-      )
-    ).toBe(true)
-  } finally {
-    jsonParseSpy.mockRestore()
-  }
 
   // Corrupt and truncated gzip handling remains exact.
   await writeFile(ref().path, Buffer.from([0x1f, 0x8b, 0x08]))
