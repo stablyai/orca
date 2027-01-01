@@ -104,6 +104,30 @@ describe('Waiting items', () => {
     expect(checked(late)).toEqual([])
   })
 
+  it('answers a link saved after the other item closed, which no close will wake', () => {
+    const store = open()
+    const [target, waiting] = [addWorking(store), addWorking(store)]
+    store.set(waiting, { status: 'waiting', note: 'item 1' }, BOT)
+    const links = [{ kind: 'item' as const, ref: '1' }]
+    expect(store.get(target)?.status).toBe('working')
+    store.close(target, 'done', undefined, BOT)
+    const told = { codes: ['already_closed'], tip: 'Item 1 is already done.' }
+    expect(store.link(waiting, links, BOT).advice).toEqual(told)
+    expect(store.link(waiting, links, BOT)).toMatchObject({ unchanged: true, advice: told })
+    const added = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Follow up',
+        status: 'planned',
+        links
+      },
+      BOT
+    )
+    expect(added.advice).toEqual(told)
+  })
+
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
     const db = new SyncDatabase(':memory:')
     for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {
