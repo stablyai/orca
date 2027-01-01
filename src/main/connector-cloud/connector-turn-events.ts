@@ -7,11 +7,12 @@ import {
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   type ConnectorConversation,
   type ConnectorEvent
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
+import { registerConnectorTurnEventsSettled } from '../shutdown-hooks/core-shutdown-hooks'
 import { SIGNED_OUT, type ConnectorFailure } from './connector-cloud-request'
 import { ConnectorOutbox, type ConnectorOutboxHead, type ConnectorStamp } from './connector-outbox'
 import { ConnectorTurnEndFile } from './connector-turn-outbox-file'
@@ -386,3 +387,5 @@ export class ConnectorTurnEvents {
   /** Every queued save of pending turn ends, landed; for quit. */
   static readonly settled = (): Promise<void> => ConnectorTurnEndFile.settled()
 }
+
+registerConnectorTurnEventsSettled(() => ConnectorTurnEvents.settled())

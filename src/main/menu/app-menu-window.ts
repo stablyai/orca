@@ -95,7 +95,8 @@ export function createAppWindowMenu(
     for (const item of state.secondaryWindows) {
       submenu.push({
         id: windowMenuEntryId(item.windowKey),
-        label: item.label,
+        // Why: native menus read `&` as a mnemonic marker, so `Q&A` would show as `QA`.
+        label: item.label.replaceAll('&', '&&'),
         type: 'radio',
         checked: item.checked,
         click: () => item.onFocus()

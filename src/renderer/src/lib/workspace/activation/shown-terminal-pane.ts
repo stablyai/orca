@@ -4,10 +4,10 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { ownsGlobalSelection } from '@/store/workspaces/selection/global-selection-owner'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
-import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type { TerminalPaneRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 
 /** Under main's 10 s reveal limit, so a pane that never appears is answered rather than timed out. */
 const SHOWN_TERMINAL_PANE_TIMEOUT_MS = 8_000

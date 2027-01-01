@@ -27,7 +27,7 @@ const setupsKey = (entry: AgentPickerEntry): string =>
 const shownModel = (entry: AgentPickerEntry, draft: AgentPickerDraft): string | undefined =>
   agentLaunchSetupState(entry, draft, undefined, false).currentModel
 
-export function keepOpenedSurface(
+function keepOpenedSurface(
   scope: AgentPickerDraftOwner,
   agent: Agent,
   surface: AgentPickerSurface

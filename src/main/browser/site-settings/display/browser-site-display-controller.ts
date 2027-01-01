@@ -11,14 +11,14 @@ import {
   type BrowserPageSiteDisplay,
   type BrowserSiteColorScheme,
   type BrowserSiteDisplay
-} from '../../../../shared/browser/site-settings/browser-site-display'
+} from '#shared/browser/site-settings/browser-site-display'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
   nextBrowserPageZoomLevel,
   normalizeBrowserPageZoomLevel,
   type BrowserPageZoomDirection
-} from '../../../../shared/browser/site-settings/browser-page-zoom'
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
+} from '#shared/browser/site-settings/browser-page-zoom'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 
 type TrackedGuest = {
   guest: Electron.WebContents
@@ -133,11 +133,15 @@ export class BrowserSiteDisplayController {
   // Apply the committed site's scheme before document scripts read prefers-color-scheme.
   onMainFrameNavigationCommitted(guestId: number): void {
     this.applyColorScheme(guestId)
-    this.applyZoom(guestId)
     const tracked = this.guests.get(guestId)
     if (!tracked || tracked.guest.isDestroyed()) {
       return
     }
+    // A PDF puts its page in manual zoom, and the page after it would keep the PDF's scale and ignore ours.
+    if (tracked.guest.getZoomMode() !== 'isolated') {
+      tracked.guest.setZoomMode('isolated')
+    }
+    this.applyZoom(guestId)
     const display = this.getPageDisplay(guestId)
     if (tracked.guest.isLoadingMainFrame()) {
       // Normal navigations apply on dom-ready; only BFcache restores commit with a loaded frame.

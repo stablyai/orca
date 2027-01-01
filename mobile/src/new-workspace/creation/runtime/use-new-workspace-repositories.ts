@@ -5,9 +5,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../src/shared/execution-host/default-worktree-host'
-import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
+} from '#shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useServerRepos } from '../../../worktree/repositories/use-server-repos'
 import { useLastVisitedWorktreeRepoId } from '../../../worktree/navigation/use-last-visited-worktree-repo'
@@ -19,10 +19,10 @@ import {
 import {
   getNewWorkspaceDialogEligibleRepos,
   resolveNewWorkspaceDialogRepoId
-} from '../../../../../src/shared/new-workspace/new-workspace-dialog-repo'
-import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
+} from '#shared/new-workspace/new-workspace-dialog-repo'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { routeExecutionHostOf } from '../../../worktree/row-presentation/host-list-highlight'
-import { isRepoHiddenFromProjects } from '../../../../../src/shared/project/catalog/hidden-projects'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 import { resolveDraftProject } from '../../launcher/launcher-draft-project'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { useDesktopRepos } from './use-desktop-repos'

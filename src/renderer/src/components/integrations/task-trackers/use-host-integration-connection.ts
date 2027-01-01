@@ -8,10 +8,10 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { HostOwnedIntegration } from '../../../../../shared/settings/host-owned-integrations'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { HostOwnedIntegration } from '#shared/settings/host-owned-integrations'
+import { errorMessage } from '#shared/errors/error-message'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   useServerSettingValue,
@@ -74,6 +74,7 @@ export type HostIntegrationAdapter<
   afterConnect: (result: ConnectResult, status: Status) => Status
   rereadAfterConnect?: (result: ConnectResult) => boolean
   afterTest: (result: ConnectResult, arg: TestArg, status: Status) => Status
+  rereadAfterTest?: (result: ConnectResult) => boolean
   afterDisconnect: (arg: DisconnectArg, status: Status) => Status
   rereadAfterDisconnect?: (arg: DisconnectArg, status: Status) => boolean
   failedResult: (error: string) => ConnectResult
@@ -303,8 +304,10 @@ export function useHostIntegrationConnection<
       if (typeof admission === 'string') {
         return adapter.failedResult(admission)
       }
-      return applyChange(adapter.test(target, arg, admission.pin), (result, status) =>
-        adapter.afterTest(result, arg, status)
+      return applyChange(
+        adapter.test(target, arg, admission.pin),
+        (result, status) => adapter.afterTest(result, arg, status),
+        { shouldReread: adapter.rereadAfterTest }
       ).catch((error) => adapter.failedResult(errorMessage(error)))
     },
     disconnect: async (arg) => {

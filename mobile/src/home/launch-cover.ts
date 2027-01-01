@@ -42,7 +42,8 @@ export function onLaunchTap(listener: () => void): () => void {
 
 /** Home has drawn. A picture of it waits for the rows, so it never gives way to grey stand-ins. */
 export async function revealHome(homeInView: () => boolean): Promise<void> {
-  if (launchCoverIsPicture()) {
+  // A link's screen opens in Home's place, whose rows then never come.
+  if (launchCoverIsPicture() && homeInView()) {
     await Promise.race([
       filled,
       new Promise<void>((resolve) => setTimeout(resolve, FILL_DEADLINE_MS))

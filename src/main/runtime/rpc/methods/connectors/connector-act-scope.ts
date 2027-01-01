@@ -28,15 +28,17 @@ import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
 
-/** Refuses any ref or explicit cross-app --workspace before dispatching; never guesses on bare workspace names. */
+/** Refuses any ref or explicit cross-app --workspace before dispatching; never guesses on bare workspace names,
+ *  nor on what `find` looks for: a channel may be called ENG-42. */
 export function enforceScopedSource(
   source: ConnectorSource | undefined,
   ref: string | undefined,
-  workspace: string | undefined
+  workspace: string | undefined,
+  verb: ConnectorActionVerb
 ): void {
   if (source) {
     const refusal =
-      wrongSourceRefusal(source, ref) ??
+      wrongSourceRefusal(source, ref, { findsNames: verb === 'find' }) ??
       wrongSourceRefusal(source, workspace, { explicitOnly: true })
     if (refusal !== null) {
       throw new ConnectorActError(refusal.code, refusal.message)
@@ -160,6 +162,7 @@ export async function dispatchLocalConnectorAction(
     { verb: input.verb, ref: input.ref, args },
     {
       bot: input.bot,
+      sessionId: input.sessionId,
       runtime,
       wakingTarget: target,
       readIsFor: async () => {

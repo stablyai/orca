@@ -25,9 +25,9 @@ import {
   findWslHostForDistro,
   wslMoveProjectOfWorkspace
 } from '@/components/wsl-move/wsl-move-scope-rows'
-import type { WslMoveRowRef } from '../../../../../shared/wsl-move/wsl-move-driver-types'
-import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Flat so a shallow-compared selector can return it. */
 export type WslHostChatOffer = {
@@ -40,7 +40,7 @@ export type WslHostChatOffer = {
   bridgeOffline?: true
 }
 
-export type WslHostChatAction = {
+type WslHostChatAction = {
   label: string
   primary: true
   disabled: boolean
@@ -48,7 +48,7 @@ export type WslHostChatAction = {
 }
 
 /** This workspace's local WSL project, while this desktop can add WSL hosts; else null. */
-export type WslHostChatOfferState = Parameters<typeof readWslHostOfferGate>[0] & {
+type WslHostChatOfferState = Parameters<typeof readWslHostOfferGate>[0] & {
   repos: Parameters<typeof wslMoveProjectOfWorkspace>[0]['repos']
   folderWorkspaces?: Parameters<typeof wslMoveProjectOfWorkspace>[0]['folders']
   runtimeEnvironments: Parameters<typeof findWslHostForDistro>[0]
@@ -141,7 +141,7 @@ export function wslHostChatOfferAction(
 }
 
 /** Resolves when this click's work is done; a click during a setup joins it and opens nothing. */
-export async function runWslHostChatOffer(
+async function runWslHostChatOffer(
   hostReady: boolean,
   distro: string,
   only: WslMoveRowRef
@@ -155,6 +155,12 @@ export async function runWslHostChatOffer(
   if (hostReady || (await setUpWslHostForChat(distro))) {
     openWslMoveDialogFor(distro, only)
   }
+}
+
+function setUpFailedTitle(distro: string): string {
+  return translate('wslMove.bridgePrompt.moveFailed', "Couldn't set up the {{distro}} host.", {
+    distro
+  })
 }
 
 async function setUpWslHostForChat(distro: string): Promise<boolean> {
@@ -178,12 +184,17 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
       addWslHost: addWslHostDistro
     })
     if (refusal) {
-      toastWslHostSetupFailure(failedKey, wslHostAddRefusalMessage(refusal), { failure: refusal })
+      toastWslHostSetupFailure(failedKey, setUpFailedTitle(distro), {
+        description: wslHostAddRefusalMessage(refusal),
+        failure: refusal
+      })
       return false
     }
     return true
   } catch (cause) {
-    toastWslHostSetupFailure(failedKey, readIpcErrorDetail(cause) ?? String(cause))
+    toastWslHostSetupFailure(failedKey, setUpFailedTitle(distro), {
+      description: readIpcErrorDetail(cause) ?? String(cause)
+    })
     return false
   } finally {
     stopProgress?.()

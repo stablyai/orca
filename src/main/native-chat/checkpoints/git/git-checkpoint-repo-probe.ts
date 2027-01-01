@@ -35,7 +35,7 @@ export async function resolveLocalGitTopLevel(
 }
 
 /** Resolve the real .git directory for a local repo or linked worktree without spawning Git. */
-export async function resolveLocalGitDir(cwd: string): Promise<string | null> {
+async function resolveLocalGitDir(cwd: string): Promise<string | null> {
   const root = await resolveLocalGitTopLevel(cwd)
   if (!root) {
     return null
@@ -119,7 +119,7 @@ export async function isGitCheckpointRepository(target: CheckpointGitTarget): Pr
   return result.exitCode === 0 && result.stdout.trim() === 'true'
 }
 
-export type CaptureRepositoryInfo = {
+type CaptureRepositoryInfo = {
   gitCommonDir: string
   indexPath: string | undefined
   topLevel: string | undefined

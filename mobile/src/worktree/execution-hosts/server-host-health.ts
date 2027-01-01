@@ -1,12 +1,12 @@
 // A relayed server's health as its workspace pill says it; no transport, so list builders can read it.
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getExecutionHostVmStateHealth,
   type ExecutionHostHealth
-} from '../../../../src/shared/execution-host/execution-host-health'
+} from '#shared/execution-host/execution-host-health'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { getHostHealthBadgeLabel } from './worktree-host-health'
 
 export function serverHostHealth(host: MobileRelayHost): ExecutionHostHealth {
@@ -33,6 +33,10 @@ export function serverHostHealthLabel(host: MobileRelayHost, t: Translate): stri
   }
   if (host.vmState !== undefined && host.relay !== 'ready') {
     return getHostHealthBadgeLabel(getExecutionHostVmStateHealth(host.vmState), t, host.vmState)
+  }
+  // Why: an update fixes neither a refused pairing nor a different server.
+  if (host.blockedReason === 'access-revoked' || host.blockedReason === 'server-replaced') {
+    return getHostHealthBadgeLabel('error', t)
   }
   return undefined
 }

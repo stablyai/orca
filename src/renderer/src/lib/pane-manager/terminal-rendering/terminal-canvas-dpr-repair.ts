@@ -1,5 +1,5 @@
 import type { ManagedPane } from '../pane-manager-types'
-import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import { recordTerminalWebglDiagnostic } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { presentPaneViewport } from './pane-viewport-present'
 import { presentEmptiedCanvas } from './terminal-render-pause-release'
 import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-release'
@@ -17,7 +17,7 @@ type XtermRendererInternals = {
 }
 
 // 'released': the hidden backing was collapsed and its reveal restore resizes at the current DPR, so callers treat it as current.
-export type PaneWebglCanvasDprRepairState = 'current' | 'deferred' | 'released' | 'repaired'
+type PaneWebglCanvasDprRepairState = 'current' | 'deferred' | 'released' | 'repaired'
 
 function getXtermRenderer(pane: ManagedPane): XtermRendererInternals | undefined {
   return (

@@ -31,7 +31,7 @@ type ImportedWorktreeCardActionDeps = {
   ) => Promise<boolean>
 }
 
-export function getImportedWorktreesShowError(): string {
+function getImportedWorktreesShowError(): string {
   return translate(
     'auto.components.sidebar.importedWorktreesCardActions.showError',
     'Could not show discovered worktrees. Try again.'

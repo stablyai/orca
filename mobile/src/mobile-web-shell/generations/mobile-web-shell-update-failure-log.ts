@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { MobileWebBundleErrorCodeSchema } from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+import { MobileWebBundleErrorCodeSchema } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import { joinUri } from './generation-cache-uri'
 import type { GenerationFileSystem } from './generation-store-file-system'
 import {
@@ -10,11 +10,11 @@ import {
 } from '../update-recovery/mobile-web-shell-update-failure'
 
 // Keep enough history to distinguish one bad download from repeated failures without growing diagnostic storage.
-export const MAX_UPDATE_FAILURES_PER_HOST = 5
+const MAX_UPDATE_FAILURES_PER_HOST = 5
 // Bound all hosts too; cached-host eviction does not bound failure-log hosts.
-export const MAX_UPDATE_FAILURES = 30
+const MAX_UPDATE_FAILURES = 30
 
-export const UPDATE_FAILURE_LOG_FILE_NAME = 'update-failures.json'
+const UPDATE_FAILURE_LOG_FILE_NAME = 'update-failures.json'
 
 const BUILD_ID_PATTERN = /^[a-f0-9]{64}$/
 
@@ -61,7 +61,7 @@ function logUri(fs: GenerationFileSystem): string {
 }
 
 // Treat unreadable data as absent and skip bad entries; diagnostics must not prevent shell use.
-export async function readUpdateFailureLogState(
+async function readUpdateFailureLogState(
   fs: GenerationFileSystem
 ): Promise<{ entries: MobileWebShellUpdateFailure[]; readOk: boolean }> {
   let text: string | null
@@ -122,7 +122,7 @@ export async function recordUpdateFailureIn(
   return next
 }
 
-export async function forgetHostUpdateFailuresIn(
+async function forgetHostUpdateFailuresIn(
   fs: GenerationFileSystem,
   hostId: string
 ): Promise<{ entries: MobileWebShellUpdateFailure[]; readOk: boolean }> {

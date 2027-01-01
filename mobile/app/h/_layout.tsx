@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { StackSideArea, useStackSideInsets } from '../../src/layout/screen-side-area'
+import { OutsideNavRail } from '../../src/layout/nav-rail-scope'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
   HOST_SIDEBAR_DEFAULT_WIDTH,
@@ -14,18 +15,24 @@ import {
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
+import { OpensInOwnPage } from '../../src/components/host-connection/OpensInOwnPage'
 import { useHostProtocolGates } from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { updateLastConnected } from '../../src/host-catalog/host-connection-history'
+import { useOpenOverHome } from '../../src/navigation/open-beside'
 import { HostStack } from '../../src/navigation/host-stack'
 import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
 import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
-import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
+import {
+  HostSidebarRevealContext,
+  HostSidebarShownContext
+} from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
 import { NEW_WORKSPACE_OVERLAY_PATH } from '../../src/new-workspace/new-workspace-overlay-route'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
+import { ThreadPutAsideToast } from '../../src/agents/threads/ThreadPutAsideToast'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
 
 // Keep at least this much room for the detail pane when resizing the sidebar.
@@ -100,6 +107,8 @@ export default function HostGroupLayout() {
     }
   }, [])
 
+  const besideHome = useContext(HostSidebarShownContext)
+  const openOverHome = useOpenOverHome()
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
   const [hostAreaServing, setHostAreaServing] = useState(false)
@@ -107,7 +116,8 @@ export default function HostGroupLayout() {
   // One owner: the page only with its init fact; natively all but a host route its page is serving.
   const sidebarDrawnHere =
     Platform.OS === 'web' ? pageOwnsHostArea : !(pathname === `/h/${hostId}` && hostAreaServing)
-  const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere
+  // Beside Home, Home is the list.
+  const showSidebar = isWideLayout && !!hostId && sidebarDrawnHere && !openOverHome
   const detailHasContent = !!hostId && pathname !== `/h/${hostId}`
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
@@ -173,7 +183,11 @@ export default function HostGroupLayout() {
 
   // Keep detail Stack at a stable tree position so fold/rotation cannot remount navigation.
   return (
-    <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
+    <HostProtocolGate
+      hostId={hostId}
+      transparentWhilePending={overlayRoute}
+      blocked={openOverHome ? <OpensInOwnPage open={openOverHome} /> : undefined}
+    >
       <HostConnectionRecorder hostId={hostId} />
       {/* One dictation per host document, outliving the session screen that started it. */}
       <StackSideArea panel={showSidebar}>
@@ -196,12 +210,14 @@ export default function HostGroupLayout() {
                   <AgentSpinnerActiveContext value={sidebarVisible}>
                     {/* Android ignores a GestureDetector that has no root above it. */}
                     <GestureHandlerRootView>
-                      <HostScreen
-                        embedded
-                        hostId={hostId}
-                        hidden={!sidebarVisible}
-                        onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-                      />
+                      <OutsideNavRail>
+                        <HostScreen
+                          embedded
+                          hostId={hostId}
+                          hidden={!sidebarVisible}
+                          onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                        />
+                      </OutsideNavRail>
                     </GestureHandlerRootView>
                   </AgentSpinnerActiveContext>
                 </RouteShownContext>
@@ -219,12 +235,15 @@ export default function HostGroupLayout() {
                     showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
                   }
                 >
-                  <HostStack animation={showSidebar ? 'none' : 'default'} />
+                  <HostSidebarShownContext value={sidebarVisible || besideHome}>
+                    <HostStack animation={showSidebar ? 'none' : 'default'} />
+                  </HostSidebarShownContext>
                 </HostSidebarRevealContext.Provider>
               </HostAreaServingContext.Provider>
             </View>
           </View>
           <MobileDictationPillLayer />
+          <ThreadPutAsideToast />
         </MobileDictationHostProvider>
       </StackSideArea>
     </HostProtocolGate>

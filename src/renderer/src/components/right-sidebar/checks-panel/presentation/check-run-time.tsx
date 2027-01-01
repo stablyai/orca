@@ -7,14 +7,14 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { formatUiNarrowDuration, formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { formatCheckTimestamp } from '@/components/github/pr-check-presentation'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
 /** What a row shows that only changes with its data; the age is derived from it on each clock tick. */
-export type CheckRunTimeFacts = {
+type CheckRunTimeFacts = {
   /** When the check last moved: its finish, or its start while it still runs. */
   whenMs: number | null
   running: boolean
@@ -69,7 +69,7 @@ function formatRunDuration(durationMs: number, intlLocale?: string): string {
   return formatUiNarrowDuration(seconds, 'second', intlLocale)
 }
 
-export function getCheckRunTimeFacts(
+function getCheckRunTimeFacts(
   check: Pick<PRCheckDetail, 'status' | 'startedAt' | 'completedAt' | 'notLatestCommitSha'>,
   t: Translate = translate,
   intlLocale?: string
@@ -128,7 +128,7 @@ export function getCheckRunTimeFacts(
   }
 }
 
-export function formatCheckRunAge(
+function formatCheckRunAge(
   facts: CheckRunTimeFacts,
   nowMs: number,
   t?: Translate,

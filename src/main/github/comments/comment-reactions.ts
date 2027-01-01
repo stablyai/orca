@@ -10,7 +10,7 @@ type GitHubGraphQLReactionContent =
   | 'ROCKET'
   | 'EYES'
 
-export type GitHubGraphQLReactionGroup = {
+type GitHubGraphQLReactionGroup = {
   content?: string | null
   reactors?: { totalCount?: number | null } | null
   viewerHasReacted?: boolean | null

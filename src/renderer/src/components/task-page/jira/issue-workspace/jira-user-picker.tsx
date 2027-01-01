@@ -7,11 +7,11 @@ import { jiraSearchUsers } from '@/runtime/jira/runtime-jira-user-fields-client'
 import type { RowLessSource as RuntimeJiraSettings } from '@/runtime/hosts/selection/default-creation-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { JiraUser } from '../../../../../../shared/jira/jira-types'
+import type { JiraUser } from '#shared/jira/jira-types'
 
 const USER_SEARCH_DEBOUNCE_MS = 250
 
-export function JiraUserOptionList({
+function JiraUserOptionList({
   users,
   onSelect
 }: {
@@ -127,6 +127,9 @@ export function JiraUserPicker({
   const handleOpenChange = (nextOpen: boolean): void => {
     setOpen(nextOpen)
     setLoading(nextOpen)
+    if (!nextOpen) {
+      setQuery('')
+    }
   }
 
   return (

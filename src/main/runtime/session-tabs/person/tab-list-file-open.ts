@@ -12,7 +12,7 @@ import { joinWorktreeRelativePath } from '../../../filesystem/runtime-relative-p
 
 type OpenedFile = { relativePath: string; mode: 'edit' | 'diff'; oldPath?: string }
 
-export type TabListFileOpenHost = {
+type TabListFileOpenHost = {
   getBots(): readonly Bot[]
   resolveWorkspace(selector: string): Promise<{ id: string; path: string }>
   openInWindow(selector: string, file: OpenedFile): Promise<unknown>

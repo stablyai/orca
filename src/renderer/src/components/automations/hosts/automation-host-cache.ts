@@ -18,15 +18,15 @@ import {
   type AutomationHostRow
 } from './automation-host-cache-types'
 
-export type AutomationHostCacheFreshness = 'missing' | 'fresh' | 'stale'
+type AutomationHostCacheFreshness = 'missing' | 'fresh' | 'stale'
 
-export type AutomationHostCommitInput = {
+type AutomationHostCommitInput = {
   rows: readonly AutomationHostRow[]
   /** Authoritative orphan count when the response carried one. */
   orphanCount?: number | null
 }
 
-export type AutomationHostCacheOptions = {
+type AutomationHostCacheOptions = {
   now?: () => number
   ttlMs?: number
   retiredLimit?: number

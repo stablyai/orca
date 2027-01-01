@@ -1,5 +1,5 @@
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { matchesSettingsSearch } from '../search/settings-search'

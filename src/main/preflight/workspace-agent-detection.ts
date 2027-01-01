@@ -1,9 +1,10 @@
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { ProjectLaunchContext } from '../../shared/rpc-contract/preflight/preflight-params'
-import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { WORKSPACE_ON_OTHER_RUNTIME } from '../../shared/remote-runtime/protocol/preflight-runtime-capabilities'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { ProjectLaunchContext } from '#shared/rpc-contract/preflight/preflight-params'
+import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { WORKSPACE_ON_OTHER_RUNTIME } from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import { refreshAtRestCommandContext } from '../native-chat/agent-session-wire/options/at-rest-command-context'
 import { captureHostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
@@ -11,15 +12,15 @@ import {
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   findFolderWorkspaceCandidateRepos,
   resolveFolderWorkspaceHost,
   type QualifiedFolderWorkspaceSelection
-} from '../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   resolveLocalProjectRuntimeForProject,
   resolveLocalWorkspaceRuntime,
@@ -36,7 +37,10 @@ import {
   detectInstalledAgentsWithShellPathHydration,
   refreshShellPathAndDetectAgents
 } from './agent-detection'
-import type { RefreshAgentsResult } from '#shared/rpc-contract/preflight/preflight-rpc-results'
+import type {
+  InstalledCustomCliAgent,
+  RefreshAgentsResult
+} from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import {
   beginExplicitNativeAgentRefresh,
   recordExplicitNativeAgentRefresh,
@@ -44,6 +48,7 @@ import {
 } from './background-agent-revalidation'
 import {
   agentCommandOverrideDetectionOptions,
+  detectInstalledAgentsAndCustomCliWithShellPathHydration,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
 import {
@@ -206,6 +211,21 @@ export async function detectAgentsOnHost(
   return detectInstalledAgentsWithShellPathHydration(host.context, options)
 }
 
+export async function detectAgentsAndCustomCliOnHost(
+  host: AgentDetectionHost,
+  options: InstalledAgentDetectionOptions | undefined,
+  customCliEntries: readonly CustomCliAgentConfig[]
+): Promise<{ agents: TuiAgent[]; customCliAgents: InstalledCustomCliAgent[] }> {
+  if (host.kind === 'ssh') {
+    throw new SshHostNotServedError(host.connectionId)
+  }
+  return detectInstalledAgentsAndCustomCliWithShellPathHydration(
+    host.context,
+    options,
+    customCliEntries
+  )
+}
+
 /** Background detection in a WSL runtime refuses a stopped distro; a user act for it passes. */
 export async function assertAgentDetectionHostRunning(
   host: AgentDetectionHost,
@@ -254,8 +274,12 @@ export async function refreshAgentsOnHost(
       recordExplicitNativeAgentRefresh(generation, options, result)
     }
     const modelCatalogsExpired = userInitiated && !wsl
-    notifyAgentsRefreshedOnHost(modelCatalogsExpired)
-    return userInitiated ? { ...result, modelCatalogsExpired } : result
+    const availabilityRevision = notifyAgentsRefreshedOnHost(modelCatalogsExpired)
+    return {
+      ...result,
+      ...(userInitiated ? { modelCatalogsExpired } : {}),
+      ...(availabilityRevision !== undefined ? { availabilityRevision } : {})
+    }
   }
   return wsl ? refresh() : refreshAtRestCommandContext(refresh)
 }

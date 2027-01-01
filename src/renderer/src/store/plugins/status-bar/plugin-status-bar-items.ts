@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
-import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
-import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginStatusBarItemAlignment } from '#shared/plugins/contributions/plugin-status-bar-item-contribution'
+import type { PluginStatusBarOverrides } from '#shared/plugins/contributions/plugin-status-bar-state'
+import type { PluginDeclarativeTone } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import {
   fromPlugin,
   installedPluginDisplayNames,
@@ -27,7 +27,7 @@ export type ActivePluginStatusBarItem = {
 }
 
 /** Mirrors main's snapshot of `statusBar.update` changes. */
-export const usePluginStatusBarStore = create<{ overrides: PluginStatusBarOverrides }>(() => ({
+const usePluginStatusBarStore = create<{ overrides: PluginStatusBarOverrides }>(() => ({
   overrides: {}
 }))
 
@@ -47,7 +47,7 @@ function watchPluginStatusBar(): void {
     .catch(() => undefined)
 }
 
-export function collectPluginStatusBarItems(
+function collectPluginStatusBarItems(
   plugins: readonly PluginHostListEntry[],
   overrides: PluginStatusBarOverrides,
   t?: Translate

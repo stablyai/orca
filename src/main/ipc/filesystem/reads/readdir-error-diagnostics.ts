@@ -3,7 +3,7 @@ import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-re
 export type ReadDirThrowSite = 'ssh-provider' | 'authorize' | 'readdir'
 
 /** Classify failed directory paths without collecting raw paths in crash diagnostics. */
-export function classifyReadDirPath(
+function classifyReadDirPath(
   dirPath: string,
   connectionId: string | undefined
 ): CrashReportBreadcrumbData {
