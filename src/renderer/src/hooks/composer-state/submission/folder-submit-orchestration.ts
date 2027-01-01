@@ -140,7 +140,6 @@ export function useFolderSubmitOrchestration(
             return
           }
           groupSetup.commitHooks(inspected)
-          groupSetup.assertSetupUnchanged(inspected.hookSettings)
           const inspectedGroup = { ...selectedProjectGroup, hookSettings: inspected.hookSettings }
           const setup = deriveWorkspaceSetupState(
             inspectedGroup,
@@ -149,8 +148,10 @@ export function useFolderSubmitOrchestration(
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
             stopForSetupChoice()
+            groupSetup.assertSetupUnchanged(inspected.hookSettings)
             return
           }
+          groupSetup.assertSetupUnchanged(inspected.hookSettings)
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
           const confirmed = await confirmWorkspaceSetupDecision(
             useAppStore.getState,
