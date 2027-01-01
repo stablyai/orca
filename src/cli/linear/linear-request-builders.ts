@@ -136,9 +136,13 @@ export function buildIssueRequest(
     )
   }
   const input = getOptionalStringFlag(flags, 'id')
+  const current = flags.get('current') === true
+  if (input && current) {
+    throw new RuntimeClientError('invalid_argument', 'Pass either <id> or --current, not both')
+  }
   return {
     input,
-    current: input ? false : flags.get('current') === true,
+    current,
     workspaceId,
     include: includes,
     depth: includes.children ? clampLinearIssueDepth(requestedDepth) : 0,
