@@ -184,8 +184,23 @@ async function session(spec) {
     r.lines = []
     for (const t of T) {
       const written = JSON.parse(text(f(t, 'last'))).n
+      const readAt = Date.now()
       const got = (await contents(o, t.tabId)).lines.map((l) => l[0])
-      r.lines.push({ name: t.name, written, ...lines(got, 'P', wordOf(t.name)) })
+      const line = { name: t.name, written, ...lines(got, 'P', wordOf(t.name)) }
+      if (process.env.DIAGNOSE) {
+        const now = (await o.rpc('terminal.list', {})).terminals.find((x) => x.tabId === t.tabId)
+        Object.assign(line, { readAt: readAt - o.openedAt, listed: now })
+        if (line.unbroken < 4900) {
+          // Late, or gone for good?
+          await sleep(5000)
+          line.again = lines(
+            (await contents(o, t.tabId)).lines.map((l) => l[0]),
+            'P',
+            wordOf(t.name)
+          )
+        }
+      }
+      r.lines.push(line)
     }
     const { wrote } = JSON.parse(text(f(V, 'last'))),
       screen = await o.page.evaluate(() => globalThis.__screen ?? []),
@@ -197,7 +212,7 @@ async function session(spec) {
     const seen = await o.app.evaluate(() => globalThis.__reopen)
     r.watched = mark(seen.installed)
     r.calls = seen.calls
-      .filter((c) => c.asked < o.openedAt + 60000)
+      .filter((c) => process.env.DIAGNOSE || c.asked < o.openedAt + 60000)
       .map((c) => ({ ...c, asked: mark(c.asked), answered: mark(c.answered) }))
     // Unbroken lines a terminal still has from before the app asked for its first terminal; later ones reach every build alike.
     const asked = r.calls.find((c) => c.kind === 'createOrAttach')?.asked + o.openedAt
@@ -206,7 +221,7 @@ async function session(spec) {
       r.lines[i].before = at - (r.lines[i].last - r.lines[i].unbroken)
     }
     r.pane = seen.pane
-      .filter((p) => p.at < o.openedAt + 60000)
+      .filter((p) => process.env.DIAGNOSE || p.at < o.openedAt + 60000)
       .map((p) => ({ ...p, asked: mark(p.asked), at: mark(p.at) }))
     r.screen = screen.slice(0, 80).map((s) => [mark(s[0]), ...s.slice(1)])
     r.wrote = wrote.slice(0, 1)

@@ -152,7 +152,12 @@ jobs:
           (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
       - name: Run
         shell: bash
-        env: { SESSIONS: '${{ matrix.job.sessions }}', EXPECT: '${{ matrix.job.expect }}' }
+        env:
+          {
+            SESSIONS: '${{ matrix.job.sessions }}',
+            EXPECT: '${{ matrix.job.expect }}',
+            DIAGNOSE: '${{ fromJSON(needs.plan.outputs.b).diagnose }}'
+          }
         run: |
           cd "$LAB/tool"
           # "<round> <session> …; <round> …"
