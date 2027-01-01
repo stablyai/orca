@@ -147,6 +147,8 @@ export function WorkerDockRowHoverCard({
   const [open, setOpen] = useState(false)
   const [{ side, look }, setPlace] = useState<CardPlace>({ side: 'right', look: {} })
   const trigger = useRef<HTMLAnchorElement>(null)
+  // Over the list, the card would block the rows under it; beside it, the pointer can go in to scroll.
+  const reachable = side !== 'top'
   return (
     <HoverCard
       open={open && details !== null}
@@ -157,7 +159,7 @@ export function WorkerDockRowHoverCard({
         setOpen(next)
       }}
       openDelay={400}
-      closeDelay={0}
+      closeDelay={reachable ? 120 : 0}
     >
       <HoverCardTrigger asChild ref={trigger}>
         {children}
@@ -170,8 +172,7 @@ export function WorkerDockRowHoverCard({
           sideOffset={side === 'top' ? 4 : 12}
           collisionPadding={8}
           variant="chat-row-details"
-          // The list closes when the pointer leaves it, so the card is never somewhere to go.
-          className="pointer-events-none"
+          className={cn(!reachable && 'pointer-events-none')}
         >
           <div className="native-chat-appearance text-xs leading-4" style={look}>
             <WorkerDockRowDetailsCard details={details} />
