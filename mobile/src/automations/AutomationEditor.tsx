@@ -224,7 +224,7 @@ export function AutomationEditor(props: {
   }
 
   const savedTextChanged = (field: AutomationTextField) =>
-    settled && form.savedTextChanged(field) ? (
+    row && settled && form.savedTextChanged(field) ? (
       <View key={`${field}-changed`}>
         <SavedTextChanged disabled={props.busy} onUseSaved={() => form.useSavedText(field)} />
       </View>

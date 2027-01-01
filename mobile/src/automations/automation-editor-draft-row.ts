@@ -97,10 +97,8 @@ function slotFor(key: string): Slot {
         },
         snapshot: () => created.edits,
         saved: (unchanged) => {
-          if (!unchanged) {
-            markTextStarts(key, created.edits ?? {}, {})
-            saveTextStarts(key)
-          }
+          markTextStarts(key, created.edits ?? {}, {})
+          saveTextStarts(key, unchanged)
         },
         restore: (saved) => {
           const parsed = editsSchema.safeParse(saved)

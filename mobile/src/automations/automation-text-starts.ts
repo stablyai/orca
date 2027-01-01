@@ -51,12 +51,15 @@ export const replacesOtherText = (
   saved: AutomationText,
   starts: TextStarts
 ): boolean =>
+  starts[field] !== undefined &&
   asSaved(text, field) !== asSaved(first, field) &&
   starts[field] !== draftTextHash(asSaved(saved, field))
 
 // Per draft row a mark `<field>:<hash of its typed text>:<start>` for each field, in the store's cache: a full
 // phone evicts these before they cost a draft room.
 const marks = new Map<string, string[]>()
+// The marks that cache holds, once read.
+const stored = new Map<string, string>()
 
 /** Asked for before the draft row, the marks are there once it is; without them a form says nothing. */
 export async function readTextStarts(key: string): Promise<void> {
@@ -66,6 +69,9 @@ export async function readTextStarts(key: string): Promise<void> {
     .catch(() => null)
   const raw = read?.status === 'ok' && read.values[0]
   const saved = raw && decodeDeviceStoreValue(raw)
+  if (read?.status === 'ok') {
+    stored.set(key, typeof saved === 'string' ? saved : '')
+  }
   if (typeof saved === 'string') {
     marks.set(key, [...(marks.get(key) ?? []), ...saved.split(' ')])
   }
@@ -104,10 +110,15 @@ export function markTextStarts(
   marks.set(key, unread ? [...next, ...(marks.get(key) ?? [])] : next)
 }
 
-/** For once the draft row has landed, so its marks never go first. */
-export function saveTextStarts(key: string): void {
+/** For once the draft row has landed, so its marks never go first. `unchanged`: it already held this text, whose
+ *  start may still be another. */
+export function saveTextStarts(key: string, unchanged = false): void {
   const { hostId, storeKey } = splitDraftRowKey(key)
-  const text = marks.get(key)?.join(' ')
+  const text = marks.get(key)?.join(' ') ?? ''
+  if (unchanged && (stored.get(key) ?? text) === text) {
+    return
+  }
+  stored.set(key, text)
   void readPageDeviceStore(hostId)
     ?.write('cache', [{ key: storeKey, value: text ? encodeDeviceStoreValue(text) : null }])
     .catch(() => undefined)
