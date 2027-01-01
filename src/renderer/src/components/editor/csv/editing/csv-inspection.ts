@@ -113,11 +113,12 @@ function amountInput(text: string): string {
     return text.trim()
   }
   return text.replace(/[\s\u061c\u200e\u200f]+/g, (gap: string, start: number) => {
-    const end = start + gap.length
-    if (start === 0 || end === text.length) {
+    const before = text[start - 1]
+    const after = text[start + gap.length]
+    if (before === undefined || after === undefined) {
       return ''
     }
-    return /^[\p{Sc}%]/u.test(text.slice(end)) ? gap.replace(/[\u061c\u200e\u200f]/g, '') : gap
+    return /\d/.test(before) && /\d/.test(after) ? gap : gap.replace(/[\u061c\u200e\u200f]/g, '')
   })
 }
 
