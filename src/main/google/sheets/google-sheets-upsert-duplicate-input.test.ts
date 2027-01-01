@@ -38,14 +38,28 @@ function sheetApi(writes: GoogleWrite[], existingRows?: Cell[][]): GoogleApi {
   }
 }
 
-it('rejects column-letter upserts without a header row before writing any data', async () => {
-  for (const rows of [[], [[' ', '']]]) {
-    const writes: GoogleWrite[] = []
-    await expect(
-      upsertSheet(sheetApi(writes, rows), { ref: id, key: 'A', values: [['new', 'first']] })
-    ).rejects.toThrow(/add a header row first/i)
-    expect(writes).toEqual([])
-  }
+it('updates a record in row 1 of a sheet without a header when the key is a column letter', async () => {
+  const writes: GoogleWrite[] = []
+  const result = await upsertSheet(sheetApi(writes, [['INV-1', 'open']]), {
+    ref: id,
+    key: 'A',
+    values: [['INV-1', 'paid']]
+  })
+  expect(result.done).toBe('Updated 1, added 0')
+  expect(writes.map((write) => write.json)).toEqual([
+    {
+      valueInputOption: 'USER_ENTERED',
+      data: [{ range: "'Data'!A1", values: [[null, 'paid']] }]
+    }
+  ])
+})
+
+it('adds a header passed with the data to an empty sheet when the key is a column letter', async () => {
+  const writes: GoogleWrite[] = []
+  const values = [header, ['INV-1', 'open']]
+  const result = await upsertSheet(sheetApi(writes, []), { ref: id, key: 'A', values })
+  expect(result.done).toBe('Updated 0, added 2')
+  expect(writes.map((write) => write.json)).toEqual([{ majorDimension: 'ROWS', values }])
 })
 
 it('rejects repeated input keys before sending either updates or additions', async () => {

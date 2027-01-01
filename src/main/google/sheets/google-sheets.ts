@@ -302,7 +302,9 @@ export async function upsertSheet(
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   const existing = createUpsertRowIndex(keys, args.key)
-  for (let i = 1; i < current.values.length; i++) {
+  // A key given by letter may mean a sheet without a header, so row 1 can hold a record.
+  const firstRow = header[keyIndex]?.toLowerCase() === args.key.trim().toLowerCase() ? 1 : 0
+  for (let i = firstRow; i < current.values.length; i++) {
     const key = asText(current.values[i][keyIndex]).trim()
     const previous = existing.get(key)
     if (previous === undefined) {
@@ -336,11 +338,6 @@ export async function upsertSheet(
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
       values: cellsForInput([row.with(keyIndex, null)], formulas, amounts)
     })
-  }
-  if (!header.some(Boolean) && additions.length > 0) {
-    throw new GoogleToolError(
-      `Cannot upsert into "${tab}" without a header. Add a header row first.`
-    )
   }
   const ranges: string[] = []
   // Matched rows go first: an append can insert above rows that sit below a blank one.
