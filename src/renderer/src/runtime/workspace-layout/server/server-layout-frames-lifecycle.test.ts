@@ -321,8 +321,9 @@ describe('paired server layout frames lifecycle', () => {
           }
           if (method === 'browser.tabClose') {
             const closed = pages.delete(params.page)
-            await send(serverLayout([]))
-            return { ok: true, result: { closed, frameSeq: seq } }
+            // The answer can overtake the frame without the tab.
+            void settle().then(() => send(serverLayout([])))
+            return { ok: true, result: { closed, frameSeq: seq + 1 } }
           }
           throw new Error(`Unexpected request ${method}`)
         }

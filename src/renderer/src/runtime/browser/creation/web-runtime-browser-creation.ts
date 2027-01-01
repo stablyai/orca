@@ -137,11 +137,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
-    if (!context.frameDrawn && context.releaseDrawn) {
-      // Use the mirror unless the server took over this workspace with the create's frame.
-      await waitForLayoutFrame(created.frameSeq, environmentId)
-      context.frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
-    }
     assertCurrentNavigationRequest(args)
     if (navigateAfterCreate && !args.initialNavigationSignal) {
       void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
@@ -152,6 +147,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       context.staged !== null && !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId)
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
+    if (!context.frameDrawn && context.releaseDrawn) {
+      // Use the mirror unless the server took over this workspace with the create's frame.
+      await waitForLayoutFrame(created.frameSeq, environmentId)
+      context.frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
     }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
@@ -271,7 +271,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         if (!closeResult.closed) {
           throw new Error('The paired runtime did not close the unreconciled browser tab.')
         }
-        if (context.frameDrawn) {
+        if (context.frameDrawn || context.releaseDrawn) {
           // The hold ends after the frame without the tab, so the closed placeholder never redraws.
           await waitForLayoutFrame(closeResult.frameSeq, environmentId)
         }
