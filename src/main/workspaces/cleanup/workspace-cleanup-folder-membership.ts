@@ -102,13 +102,17 @@ export function buildFolderMembership(
           ? null
           : `${elsewhere.parent.installationId}|${elsewhere.parent.workspaceKey}`
       }
-      id = row?.parentWorktreeId ?? current?.parentWorktreeId ?? null
-      if (id && current?.parentWorktreeInstanceId) {
+      // The child may have moved while the listing refreshed. Validate the parent we follow.
+      const link: RuntimeWorktreePsSummary | WorktreeLineage | undefined = row?.parentWorktreeId
+        ? row
+        : current
+      id = link?.parentWorktreeId ?? null
+      const expectedInstance =
+        link?.parentWorktreeInstanceId ??
+        (current?.parentWorktreeId === id ? current.parentWorktreeInstanceId : undefined)
+      if (id && expectedInstance) {
         const parent = byIdentity.get(composeWorktreeHostIdentity(hostId, id))
-        if (
-          parent?.worktreeInstanceId &&
-          parent.worktreeInstanceId !== current.parentWorktreeInstanceId
-        ) {
+        if (parent?.worktreeInstanceId && parent.worktreeInstanceId !== expectedInstance) {
           return null
         }
       }

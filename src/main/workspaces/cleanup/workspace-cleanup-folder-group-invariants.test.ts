@@ -114,6 +114,49 @@ function makeWorkspace(
 }
 
 describe('workspace cleanup folder-group and paired-host invariants', () => {
+  it('checks the listed parent instance when the saved parent changes during refresh', async () => {
+    const a = { ...summary('a', 'group'), worktreeInstanceId: 'instance-a' }
+    const b = { ...summary('b', 'group'), worktreeInstanceId: 'instance-b' }
+    const child = {
+      ...summary('x', 'group'),
+      workspaceLineage: undefined,
+      worktreeInstanceId: 'instance-x',
+      parentWorktreeId: 'b',
+      parentWorktreeInstanceId: 'instance-b'
+    }
+    // The listing saw X under B. The store now has X under A in the same folder.
+    const store = createStubStore({
+      workspaceLineage: {},
+      crossStoreLineage: {},
+      worktreeLineage: {
+        x: {
+          worktreeInstanceId: 'instance-x',
+          parentWorktreeId: 'a',
+          parentWorktreeInstanceId: 'instance-a'
+        }
+      }
+    })
+    const membership = buildFolderMembership(store, [a, b, child])
+    expect(membership.localFolderKeyOf(child)).toBe('folder:group')
+    const decisions = await decideWorkspaceCleanups(
+      createStubRuntime(),
+      [
+        makeWorkspace(a, membership),
+        makeWorkspace(b, membership),
+        makeWorkspace(child, membership, { pinned: true })
+      ],
+      10_000_000
+    )
+    expect(decisions.map((d) => d.action)).toEqual(['keep', 'keep', 'keep'])
+    const replaced = { ...b, worktreeInstanceId: 'replacement' }
+    expect(buildFolderMembership(store, [a, replaced, child]).localFolderKeyOf(child)).toBeNull()
+    const hidden = { ...child, parentWorktreeId: null, parentWorktreeInstanceId: undefined }
+    const reused = { ...a, worktreeInstanceId: 'replacement' }
+    const legacy = { ...hidden, parentWorktreeId: 'a' }
+    expect(buildFolderMembership(store, [reused, b, legacy]).localFolderKeyOf(legacy)).toBeNull()
+    expect(buildFolderMembership(store, [reused, b, hidden]).localFolderKeyOf(hidden)).toBeNull()
+  })
+
   it.each(['direct', 'nested'] as const)(
     'keeps hidden %s siblings together only while held',
     async (kind) => {
