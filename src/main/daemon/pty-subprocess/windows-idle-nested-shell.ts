@@ -13,7 +13,11 @@ function startedBefore(
   return childStartMs !== undefined && parentStartMs !== undefined && childStartMs < parentStartMs
 }
 
-/** Keep-awake only: true when a Windows PTY job holds only an unbranched chain of interactive shells with readable command lines. */
+/**
+ * Keep-awake only: true when a Windows PTY job holds only an unbranched chain of interactive shells with readable command lines.
+ * Limitation: `WindowsProcessRow` does not expose POSIX-like process state (`S`/`R`) or CPU time, so pure in-shell built-in loops
+ * without child processes cannot be distinguished from an idle prompt on Windows (the same boundary applies to a single Windows shell).
+ */
 export async function isWindowsIdleInteractiveNestedShellChain(
   shellPid: number,
   spawnedShellPath: string,

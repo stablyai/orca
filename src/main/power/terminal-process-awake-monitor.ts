@@ -13,6 +13,9 @@ import {
 const DEFAULT_ACTIVE_POLL_MS = 10_000
 const DEFAULT_IDLE_BACKOFF_MS: readonly number[] = [5_000, 10_000, 20_000, 30_000]
 const DEFAULT_EVENT_DEBOUNCE_MS = 150
+const DEFAULT_INCONCLUSIVE_GRACE_SCANS = 1
+
+type TerminalProcessScanOutcome = 'active' | 'idle' | 'inconclusive'
 
 type TerminalProcessAwakeMonitorDeps = {
   listLocalPtyIds: () => readonly string[]
@@ -21,6 +24,7 @@ type TerminalProcessAwakeMonitorDeps = {
   activePollMs?: number
   idleBackoffMs?: readonly number[]
   eventDebounceMs?: number
+  maxInconclusiveGraceScans?: number
 }
 
 function isInteractiveAgentProcess(processName: string): boolean {
@@ -45,24 +49,36 @@ function isWslHostProcess(processName: string): boolean {
   return basename === 'wslhost' || basename === 'wslhost.exe'
 }
 
-/** True when an inspected local terminal is running an active non-agent command or child process. */
-export function hasActiveTerminalProcess(inspection: TerminalProcessInspection): boolean {
-  if (isClientOnlyUnverifiableInspection(inspection) || inspection.idleShellProven === true) {
-    return false
+function classifyTerminalProcessInspection(
+  inspection: TerminalProcessInspection
+): TerminalProcessScanOutcome {
+  if (isClientOnlyUnverifiableInspection(inspection)) {
+    return 'inconclusive'
+  }
+  if (inspection.idleShellProven === true) {
+    return 'idle'
   }
   const foreground = inspection.foregroundProcess?.trim() ?? ''
   if (foreground.length > 0 && !isShellProcess(foreground)) {
     // Windows cannot inspect processes inside a WSL guest; keep-awake must not hold indefinitely on idle WSL prompts.
     if (isWslHostProcess(foreground)) {
-      return false
+      return 'idle'
     }
     // Interactive agent CLIs keep helper children while idle at their prompt; Agent keep-awake owns them.
-    return !isInteractiveAgentProcess(foreground)
+    return isInteractiveAgentProcess(foreground) ? 'idle' : 'active'
   }
   if (inspection.childProcessEvidence !== undefined) {
-    return inspection.childProcessEvidence === 'children'
+    if (inspection.childProcessEvidence === 'children') {
+      return 'active'
+    }
+    return inspection.childProcessEvidence === 'no-children' ? 'idle' : 'inconclusive'
   }
-  return inspection.hasChildProcesses === true
+  return inspection.hasChildProcesses === true ? 'active' : 'idle'
+}
+
+/** True when an inspected local terminal is running an active non-agent command or child process. */
+export function hasActiveTerminalProcess(inspection: TerminalProcessInspection): boolean {
+  return classifyTerminalProcessInspection(inspection) === 'active'
 }
 
 /** Watches registered local terminals while opt-in terminal keep-awake is enabled; completely idle when off or empty. */
@@ -70,7 +86,9 @@ export class TerminalProcessAwakeMonitor {
   private readonly activePollMs: number
   private readonly idleBackoffMs: readonly number[]
   private readonly eventDebounceMs: number
+  private readonly maxInconclusiveGraceScans: number
   private readonly activePtyIds = new Set<string>()
+  private readonly inconclusiveRetryCounts = new Map<string, number>()
   private readonly exitedDuringScan = new Set<string>()
   private enabled = false
   private disposed = false
@@ -89,6 +107,10 @@ export class TerminalProcessAwakeMonitor {
         ? deps.idleBackoffMs
         : DEFAULT_IDLE_BACKOFF_MS
     this.eventDebounceMs = deps.eventDebounceMs ?? DEFAULT_EVENT_DEBOUNCE_MS
+    this.maxInconclusiveGraceScans = Math.max(
+      0,
+      Math.floor(deps.maxInconclusiveGraceScans ?? DEFAULT_INCONCLUSIVE_GRACE_SCANS)
+    )
   }
 
   setEnabled(enabled: boolean): void {
@@ -103,12 +125,14 @@ export class TerminalProcessAwakeMonitor {
     this.idleStep = 0
     if (!enabled) {
       this.activePtyIds.clear()
+      this.inconclusiveRetryCounts.clear()
       this.exitedDuringScan.clear()
       this.publishCount(0)
       return
     }
     if (this.deps.listLocalPtyIds().length === 0) {
       this.activePtyIds.clear()
+      this.inconclusiveRetryCounts.clear()
       this.publishCount(0)
       return
     }
@@ -123,9 +147,15 @@ export class TerminalProcessAwakeMonitor {
     for (const ptyId of this.activePtyIds) {
       if (!liveIds.has(ptyId)) {
         this.activePtyIds.delete(ptyId)
+        this.inconclusiveRetryCounts.delete(ptyId)
         if (this.scanning) {
           this.exitedDuringScan.add(ptyId)
         }
+      }
+    }
+    for (const ptyId of this.inconclusiveRetryCounts.keys()) {
+      if (!liveIds.has(ptyId)) {
+        this.inconclusiveRetryCounts.delete(ptyId)
       }
     }
     this.publishCount(this.activePtyIds.size)
@@ -160,6 +190,7 @@ export class TerminalProcessAwakeMonitor {
     if (this.scanning) {
       this.exitedDuringScan.add(ptyId)
     }
+    this.inconclusiveRetryCounts.delete(ptyId)
     if (this.activePtyIds.delete(ptyId)) {
       this.publishCount(this.activePtyIds.size)
     }
@@ -182,6 +213,7 @@ export class TerminalProcessAwakeMonitor {
     this.clearTimer()
     this.rescanRequested = false
     this.activePtyIds.clear()
+    this.inconclusiveRetryCounts.clear()
     this.exitedDuringScan.clear()
     this.publishCount(0)
   }
@@ -242,6 +274,7 @@ export class TerminalProcessAwakeMonitor {
     const ptyIds = [...new Set(this.deps.listLocalPtyIds())]
     if (ptyIds.length === 0) {
       this.activePtyIds.clear()
+      this.inconclusiveRetryCounts.clear()
       this.publishCount(0)
       return
     }
@@ -251,15 +284,15 @@ export class TerminalProcessAwakeMonitor {
     const scanGeneration = this.generation
     const abortController = new AbortController()
     this.inFlightAbort = abortController
-    let results: readonly (readonly [string, boolean])[]
+    let results: readonly (readonly [string, TerminalProcessScanOutcome])[]
     try {
       results = await Promise.all(
-        ptyIds.map(async (ptyId): Promise<readonly [string, boolean]> => {
+        ptyIds.map(async (ptyId): Promise<readonly [string, TerminalProcessScanOutcome]> => {
           try {
             const inspection = await this.deps.inspectPty(ptyId, abortController.signal)
-            return [ptyId, hasActiveTerminalProcess(inspection)]
+            return [ptyId, classifyTerminalProcessInspection(inspection)]
           } catch {
-            return [ptyId, false]
+            return [ptyId, 'inconclusive']
           }
         })
       )
@@ -284,16 +317,51 @@ export class TerminalProcessAwakeMonitor {
       return
     }
     const stillLive = new Set(this.deps.listLocalPtyIds())
-    this.activePtyIds.clear()
-    for (const [ptyId, active] of results) {
-      if (active && stillLive.has(ptyId) && !this.exitedDuringScan.has(ptyId)) {
-        this.activePtyIds.add(ptyId)
-      }
-    }
+    this.applyScanResults(results, stillLive)
     this.exitedDuringScan.clear()
     this.publishCount(this.activePtyIds.size)
     if (stillLive.size > 0) {
       this.scheduleNextScan()
+    }
+  }
+
+  private applyScanResults(
+    results: readonly (readonly [string, TerminalProcessScanOutcome])[],
+    stillLive: ReadonlySet<string>
+  ): void {
+    const previousActive = new Set(this.activePtyIds)
+    this.activePtyIds.clear()
+    for (const ptyId of this.inconclusiveRetryCounts.keys()) {
+      if (!stillLive.has(ptyId) || this.exitedDuringScan.has(ptyId)) {
+        this.inconclusiveRetryCounts.delete(ptyId)
+      }
+    }
+    for (const [ptyId, outcome] of results) {
+      if (!stillLive.has(ptyId) || this.exitedDuringScan.has(ptyId)) {
+        this.inconclusiveRetryCounts.delete(ptyId)
+        continue
+      }
+      if (outcome === 'active') {
+        this.inconclusiveRetryCounts.delete(ptyId)
+        this.activePtyIds.add(ptyId)
+        continue
+      }
+      if (outcome === 'idle') {
+        this.inconclusiveRetryCounts.delete(ptyId)
+        continue
+      }
+      // Never start a hold from an inconclusive read; retain already-active holds for a bounded grace window.
+      if (!previousActive.has(ptyId)) {
+        this.inconclusiveRetryCounts.delete(ptyId)
+        continue
+      }
+      const nextCount = (this.inconclusiveRetryCounts.get(ptyId) ?? 0) + 1
+      if (nextCount <= this.maxInconclusiveGraceScans) {
+        this.inconclusiveRetryCounts.set(ptyId, nextCount)
+        this.activePtyIds.add(ptyId)
+      } else {
+        this.inconclusiveRetryCounts.delete(ptyId)
+      }
     }
   }
 

@@ -348,4 +348,123 @@ describe('TerminalProcessAwakeMonitor', () => {
     }
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('retains known-active holds across a single transient failure or unverifiable read while releasing on repeated failures, confirmed idle, exit, or disable', async () => {
+    const localPtys = new Set(['pty-1'])
+    let nextStep: () => Promise<TerminalProcessInspection> = async () =>
+      clientOnlyUnverifiableInspection('timeout')
+    const reported: number[] = []
+
+    const monitor = new TerminalProcessAwakeMonitor({
+      listLocalPtyIds: () => [...localPtys],
+      inspectPty: () => nextStep(),
+      onActiveCountChanged: (count) => reported.push(count),
+      activePollMs: 1_000,
+      idleBackoffMs: [500],
+      eventDebounceMs: 50
+    })
+
+    try {
+      // Inactive PTY with unverifiable or throwing inspection must never start a hold.
+      monitor.setEnabled(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reported).toEqual([])
+
+      nextStep = async () => {
+        throw new Error('transient ps failure')
+      }
+      await vi.advanceTimersByTimeAsync(500)
+      expect(reported).toEqual([])
+
+      // Active PTY engages keep-awake.
+      const activeInspection: TerminalProcessInspection = {
+        foregroundProcess: 'cargo',
+        hasChildProcesses: true,
+        childProcessEvidence: 'children'
+      }
+      nextStep = async () => activeInspection
+      await vi.advanceTimersByTimeAsync(500)
+      expect(reported).toEqual([1])
+
+      // Single transient throw retains active hold -> next active scan keeps count at [1] without flapping.
+      nextStep = async () => {
+        throw new Error('transient ps timeout')
+      }
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(reported).toEqual([1])
+
+      nextStep = async () => activeInspection
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(reported).toEqual([1])
+
+      // Single transient unverifiable child verdict retains hold, then recovers cleanly.
+      nextStep = async () => ({
+        foregroundProcess: 'zsh',
+        hasChildProcesses: true,
+        childProcessEvidence: 'unverifiable'
+      })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(reported).toEqual([1])
+
+      nextStep = async () => activeInspection
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(reported).toEqual([1])
+
+      // Single client-only unverifiable inspection retains hold, then a second consecutive failure exceeds grace and releases.
+      nextStep = async () => clientOnlyUnverifiableInspection('timeout')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(reported).toEqual([1])
+
+      nextStep = async () => {
+        throw new Error('persistent failure')
+      }
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(reported).toEqual([1, 0])
+
+      // Confirmed idle states (idleShellProven, WSL host, interactive agent CLI) release immediately with zero grace delay.
+      for (const confirmedIdle of [
+        {
+          foregroundProcess: 'zsh',
+          hasChildProcesses: false,
+          childProcessEvidence: 'no-children',
+          idleShellProven: true
+        } satisfies TerminalProcessInspection,
+        {
+          foregroundProcess: 'wsl.exe',
+          hasChildProcesses: true,
+          childProcessEvidence: 'unverifiable'
+        } satisfies TerminalProcessInspection,
+        {
+          foregroundProcess: 'claude',
+          hasChildProcesses: true,
+          childProcessEvidence: 'children'
+        } satisfies TerminalProcessInspection
+      ]) {
+        nextStep = async () => activeInspection
+        monitor.noteTerminalActivity('pty-1')
+        await vi.advanceTimersByTimeAsync(50)
+        expect(reported.at(-1)).toBe(1)
+
+        nextStep = async () => confirmedIdle
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(reported.at(-1)).toBe(0)
+      }
+
+      // Disable and exit release immediately even while in grace.
+      nextStep = async () => activeInspection
+      monitor.noteTerminalActivity('pty-1')
+      await vi.advanceTimersByTimeAsync(50)
+      expect(reported.at(-1)).toBe(1)
+      nextStep = async () => {
+        throw new Error('transient')
+      }
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(reported.at(-1)).toBe(1)
+      monitor.setEnabled(false)
+      expect(reported.at(-1)).toBe(0)
+    } finally {
+      monitor.dispose()
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })
