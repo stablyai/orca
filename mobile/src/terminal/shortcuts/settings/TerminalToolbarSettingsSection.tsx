@@ -59,6 +59,8 @@ export function TerminalToolbarSettingsSection(props: Props): React.JSX.Element 
         <SettingsSection first>
           <ListRow
             title={label}
+            wrapTitle
+            subtitleLines={0}
             subtitle={t(
               'components.terminalToolbarSettings.largeScreensDescription',
               'Replace the scrolling key row and input field with the same toolbar you use on a phone.'

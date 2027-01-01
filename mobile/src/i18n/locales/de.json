@@ -2769,6 +2769,8 @@
       "backToDiff": "Zurück zum Diff"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "Symbolleiste auf großen Bildschirmen",
+      "largeScreensDescription": "Die Symbolleiste vom Smartphone ersetzt die scrollbare Tastenleiste und das Eingabefeld.",
       "toolbar": "Symbolleiste",
       "footer": "Wische ein Element nach links, um es zu entfernen. Mikrofon und Tastatur bleiben am Ende.",
       "footerEditing": "Mikrofon und Tastatur bleiben am Ende.",

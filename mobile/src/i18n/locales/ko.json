@@ -2762,6 +2762,8 @@
       "title": "이 휴대폰에서는 채팅이 숨겨져 있습니다"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "큰 화면에서 도구 모음 사용",
+      "largeScreensDescription": "스크롤할 수 있는 키 행과 입력란을 휴대폰과 같은 도구 모음으로 바꿉니다.",
       "toolbar": "도구 모음",
       "footer": "항목을 왼쪽으로 스와이프하여 제거하세요. 마이크와 키보드는 끝에 유지됩니다.",
       "footerEditing": "마이크와 키보드는 끝에 유지됩니다.",
