@@ -160,13 +160,13 @@ export async function refusedCliRefresh(
   options: AgentJournalSubmission['options'],
   owesWork: () => Promise<boolean>
 ): Promise<LaunchToolsRefresh> {
-  const child = sessions.get(sessionId)?.child
-  if (
-    !child ||
-    child.close ||
-    !asksRefusedModel(child.refusedModels, options) ||
-    !(await adapter.newerCliInstalled?.(sessionId))
-  ) {
+  const { child, params } = sessions.get(sessionId) ?? {}
+  if (!child || !params || child.close || !asksRefusedModel(child.refusedModels, options)) {
+    return 'not-due'
+  }
+  const chat = { sessionId, provider: params.provider }
+  const newer = await adapter.newerCliInstalled?.(chat, { version: child.refusedCliVersion })
+  if (!newer || (newer === 'unknown' && (await owesWork()))) {
     return 'not-due'
   }
   const kept = await adapter.keptLaunchOutgrown?.(sessionId, true, owesWork)

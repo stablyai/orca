@@ -290,8 +290,8 @@ it('replaces a Claude that refused a model only for a newer one, and once when t
   expect(await asks('first', '2.1.270')).toBe(true)
   expect(await asks('second', '2.1.300')).toBe(false)
 
-  expect(await asks('second', null)).toBe(true)
-  expect(await asks('second', null)).toBe(true)
+  expect(await asks('second', null)).toBe('unknown')
+  expect(await asks('second', null)).toBe('unknown')
   expect(await asks('third', 'dev')).toBe(false)
 
   // An update can leave the script in front of Claude as it was, even while its version is read.
@@ -315,7 +315,7 @@ it('replaces a Claude that refused a model only for a newer one, and once when t
   installed = null
   now += 1
   notifyAgentCliUpdateFinished('claude')
-  expect(await asks('fifth', '2.1.340')).toBe(true)
+  expect(await asks('fifth', '2.1.340')).toBe('unknown')
   expect(await asks('sixth', '2.1.340')).toBe(false)
   const launch = { command, prefixArgs: [], cwd: chat.cwd, env: {} }
   expect(await cliFlags.check(CLAUDE_EFFORT_FLAG, launch)).toBe('supported')

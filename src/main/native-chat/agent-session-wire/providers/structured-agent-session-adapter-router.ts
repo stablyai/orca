@@ -178,7 +178,12 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
     this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
-  newerCliInstalled = async (id: string) => (await this.live(id)?.newerCliInstalled?.(id)) ?? false
+  /** Routed by the record's agent: a chat just reopened asks before its kept agent attaches. */
+  newerCliInstalled: NonNullable<Adapter['newerCliInstalled']> = async (chat, saved) =>
+    (await this.capabilityOwner(chat.sessionId, chat.provider)?.adapter.newerCliInstalled?.(
+      chat,
+      saved
+    )) ?? false
   noteCliUpdated = (id: string) => this.live(id)?.noteCliUpdated?.(id)
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)

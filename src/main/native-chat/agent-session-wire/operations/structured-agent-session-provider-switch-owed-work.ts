@@ -59,18 +59,32 @@ async function readHeldModels(
     return []
   }
   const record = context.deps.store.getRecord(sessionId)
+  // Unknown never holds: nothing would say when to let the message go.
+  const newer = async (version?: string) => {
+    const cwd =
+      record && child?.phase !== 'ready'
+        ? (record.launchDirectory ??
+          (await context.deps.createWorkspacePathResolver?.()(record.location.workspaceId)))
+        : undefined
+    const chat = { sessionId, provider: params.provider }
+    return (await context.deps.adapter.newerCliInstalled?.(chat, { version, cwd })) === true
+  }
   if (!child) {
     // A manual Send can arrive before the kept agent publishes its background work.
     const run = record && agentSessionRunPlacement(record)
     if (!record || run?.kind !== 'relayed' || run.rootExited || run.outcomeLost) {
       return []
     }
-    const { refusedModels: saved = [] } = await journal.reads.outgrownChild({
+    const { refusedModels: saved = [], refusedCliVersion } = await journal.reads.outgrownChild({
       fence: run.fence + 1,
       launchFence: run.launchFence ?? run.fence,
       readSavedRefusals: true
     })
-    return saved.length && (await providerRelayRunLiveness(record)) === 'gone' ? [] : saved
+    return saved.length &&
+      (await newer(refusedCliVersion)) &&
+      (await providerRelayRunLiveness(record)) === 'kept'
+      ? saved
+      : []
   }
   const launchFence = agentSessionRunLaunchFence(record, child.fence)
   const starting = child.phase === 'starting'
@@ -82,15 +96,14 @@ async function readHeldModels(
     (launchFence < child.fence && !child.refusedModels)
   ) {
     const read = { fence: child.fence, launchFence, readSavedRefusals: !child.refusedModels }
-    noteRefusedModels(child, (await journal.reads.outgrownChild(read)).refusedModels)
+    noteRefusedModels(child, await journal.reads.outgrownChild(read))
   }
   const refused = child.refusedModels ?? []
   const work = retainedStructuredAgentSessionWork(context, sessionId)
   const waits =
     refused.length > 0 &&
-    (starting ||
-      ((await structuredAgentSessionChildOwesWork(work)) &&
-        (await context.deps.adapter.newerCliInstalled?.(sessionId))))
+    (starting || (await structuredAgentSessionChildOwesWork(work))) &&
+    (await newer(child.refusedCliVersion))
   return waits ? refused : []
 }
 

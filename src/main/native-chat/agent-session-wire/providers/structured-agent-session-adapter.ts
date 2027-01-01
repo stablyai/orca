@@ -290,8 +290,12 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number,
     owesWork: () => Promise<boolean>
   ): Promise<boolean | 'pending'> | boolean
-  /** A start now would run a newer CLI than the live child's; yes while neither can be told apart. */
-  newerCliInstalled?(sessionId: string): Promise<boolean>
+  /** A start now would run a newer CLI than the chat's agent. `saved` stands in for what an agent
+   *  not attached, or not heard from since, can't say. `unknown` allows one replacement, no wait. */
+  newerCliInstalled?(
+    chat: Pick<AgentSessionRecord, 'sessionId' | 'provider'>,
+    saved: { version?: string; cwd?: string | null }
+  ): Promise<boolean | 'unknown'>
   /** An update of this chat's CLI was verified, so `newerCliInstalled` must read again. */
   noteCliUpdated?(sessionId: string): void
   /** Captures only this input's pending answer/output in the supplied live acquisition. */

@@ -8,6 +8,7 @@ import { USER_MESSAGE_SOURCE } from '#shared/agent-session/journal/agent-session
 import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { isAgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalOutgrownChild } from '../../agent-session-journal/item-lifecycle/journal-lifecycle-reads'
 import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
@@ -37,8 +38,12 @@ type OutgrownChildReading = Pick<
 /** The saved refusals join the agent's own marks, which outlast the turn that was refused. */
 export function noteRefusedModels(
   child: NonNullable<OutgrownChildReading['child']>,
-  refused: readonly string[] | undefined
+  {
+    refusedModels: refused,
+    refusedCliVersion
+  }: Pick<JournalOutgrownChild, 'refusedModels' | 'refusedCliVersion'>
 ): void {
+  child.refusedCliVersion ??= refusedCliVersion
   const all = refused && [...(child.refusedModels ?? []), ...refused]
   child.refusedModels = all ? [...new Set(all)] : child.refusedModels
 }
@@ -257,7 +262,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
   })
   const running = child.phase !== 'starting' && !child.close
-  noteRefusedModels(child, facts.refusedModels)
+  noteRefusedModels(child, facts)
   const refusedCli = running ? await deps.refusedCliRefresh?.() : 'not-due'
   if (refusedCli === 'pending') {
     return 'deferred'
