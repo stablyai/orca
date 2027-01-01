@@ -1,9 +1,10 @@
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { joinPath } from '@/lib/path'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
-import type {
-  RuntimeUploadFileStreamRequest,
-  StagedRuntimeUploadFileIdentity
+import {
+  RUNTIME_UPLOAD_CANCELED_MESSAGE,
+  type RuntimeUploadFileStreamRequest,
+  type StagedRuntimeUploadFileIdentity
 } from '#shared/file-import/runtime-upload-staging-contract'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
@@ -51,6 +52,8 @@ export async function uploadRuntimeFileWithoutClobber(
   expectedExecutionHostId?: 'local' | `ssh:${string}`,
   transfer?: RuntimeUploadTransfer
 ): Promise<void> {
+  // Before the try: a file cancelled while it waited has no temp file to delete.
+  transfer?.signal.throwIfAborted()
   const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
   const contactAtStart = readRuntimeHostContact(session.target.environmentId)
   let hostRemovedTemp = false
@@ -73,7 +76,11 @@ export async function uploadRuntimeFileWithoutClobber(
       })
     } catch (error) {
       // Import results expose this text directly; remove Electron’s remote-method wrapper.
-      throw new Error(extractIpcErrorMessage(error, 'Upload failed'))
+      const message = extractIpcErrorMessage(error, 'Upload failed')
+      if (message === RUNTIME_UPLOAD_CANCELED_MESSAGE) {
+        transfer?.signal.throwIfAborted()
+      }
+      throw new Error(message)
     }
     // A cancel during the last slice must not still commit the file.
     transfer?.signal.throwIfAborted()
@@ -117,7 +124,6 @@ async function streamUploadThroughMain(
     await window.api.fs.uploadExternalFileToRuntime(request)
     return
   }
-  transfer.signal.throwIfAborted()
   const uploadId = createNonSecureContextUuid()
   const stopProgress = window.api.fs.onRuntimeUploadProgress((event) => {
     // Ids are per file, so a late event from an earlier file is never counted here.

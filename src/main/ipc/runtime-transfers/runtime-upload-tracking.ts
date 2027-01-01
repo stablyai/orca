@@ -1,8 +1,10 @@
 import type { WebContents } from 'electron'
-import type { RuntimeUploadProgressEvent } from '#shared/file-import/runtime-upload-staging-contract'
+import {
+  RUNTIME_UPLOAD_CANCELED_MESSAGE,
+  type RuntimeUploadProgressEvent
+} from '#shared/file-import/runtime-upload-staging-contract'
 
 export const RUNTIME_UPLOAD_PROGRESS_CHANNEL = 'fs:runtimeUploadProgress'
-export const RUNTIME_UPLOAD_CANCELED_MESSAGE = 'Upload canceled'
 
 const PROGRESS_SEND_INTERVAL_MS = 100
 

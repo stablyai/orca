@@ -43,8 +43,13 @@ export type UploadProgressToast = {
   close: () => void
 }
 
-/** One loading toast per drop, updated in place: a row per file when several upload, each with its own cancel. */
-export function showUploadProgressToast(title: string): UploadProgressToast {
+/** One loading toast per drop to a runtime, updated in place: a row per file when several upload, each with its own cancel. */
+export function showUploadProgressToast(fileCount: number): UploadProgressToast {
+  const title = translate(
+    'auto.components.terminal.pane.terminal.drop.handler.uploadingFiles',
+    'Uploading {{count}} files to runtime…',
+    { count: fileCount, defaultValue_one: 'Uploading {{count}} file to runtime…' }
+  )
   const id = `runtime-file-upload:${nextUploadToastId++}`
   const controller = new AbortController()
   const sourceControllers: AbortController[] = []
@@ -127,9 +132,7 @@ export function showUploadProgressToast(title: string): UploadProgressToast {
       }
     },
     onDone: (index, outcome) => {
-      if (!isPending(rows[index])) {
-        return
-      }
+      // Also corrects a cancelled row: its file landed before the cancel, or failed for its own reason.
       updateRow(index, { status: outcome })
       render()
     },

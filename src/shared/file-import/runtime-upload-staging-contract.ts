@@ -56,5 +56,8 @@ export type RuntimeUploadFileStreamRequest = {
   uploadId?: string
 } & SshMutationExpectation
 
+/** How a cancelled upload rejects; IPC keeps only an error's text. */
+export const RUNTIME_UPLOAD_CANCELED_MESSAGE = 'Upload canceled'
+
 /** Main → renderer: bytes of one file the runtime has acknowledged. */
 export type RuntimeUploadProgressEvent = { uploadId: string; sentBytes: number }

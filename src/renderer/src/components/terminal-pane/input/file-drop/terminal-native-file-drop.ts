@@ -152,13 +152,7 @@ async function uploadRuntimeDropPaths(
     targetShell: TerminalTargetShell
   }
 ): Promise<void> {
-  const progress = showUploadProgressToast(
-    translate(
-      'auto.components.terminal.pane.terminal.drop.handler.uploadingFiles',
-      'Uploading {{count}} files to runtime…',
-      { count: args.dataPaths.length, defaultValue_one: 'Uploading {{count}} file to runtime…' }
-    )
-  )
+  const progress = showUploadProgressToast(args.dataPaths.length)
   try {
     const { staged, skipped, failed } = await stageClientFilesForAgent(
       {
@@ -174,22 +168,19 @@ async function uploadRuntimeDropPaths(
       args.assertCurrent,
       { transfer: progress }
     )
-    // Cancel puts nothing in the terminal, even when it lands after the last file finished.
-    if (progress.signal.aborted) {
-      return
-    }
     // The upload is over, so Cancel can no longer apply mid-paste.
     progress.close()
-    await pasteResolvedDropPaths({
-      ...args,
-      paths: staged.map(({ hostPath }) => hostPath),
-      uploaded: true
-    })
+    // Cancel all puts nothing in the terminal, even when some files finished first.
+    if (!progress.signal.aborted) {
+      await pasteResolvedDropPaths({
+        ...args,
+        paths: staged.map(({ hostPath }) => hostPath),
+        uploaded: true
+      })
+    }
     reportTerminalDropUploadSkipsAndFailures(skipped, failed)
   } catch (err) {
-    if (!progress.signal.aborted) {
-      toast.error(terminalFileDropErrorMessage(err, 'upload'))
-    }
+    toast.error(terminalFileDropErrorMessage(err, 'upload'))
   } finally {
     progress.close()
   }

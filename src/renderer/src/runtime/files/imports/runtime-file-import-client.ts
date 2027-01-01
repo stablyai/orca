@@ -26,10 +26,12 @@ import { RuntimeFolderUploadBatch } from './runtime-folder-upload-batch'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import { errorMessage } from '#shared/errors/error-message'
+import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { stagedRuntimeUploadByteLength } from '#shared/file-import/runtime-upload-staging-contract'
 
-/** Per-source progress and cancel for one runtime import; aborting `signal` rejects the whole import. */
+/** Per-source progress and cancel; a cancelled source is left out of the results, a failed one never is. */
 export type RuntimeImportTransfer = {
+  /** Aborting it cancels every source that has not finished. */
   signal: AbortSignal
   /** The staged sources in upload order; the other callbacks index into this list. */
   onStart: (sources: { sourcePath: string; name: string; byteLength: number }[]) => void
@@ -108,9 +110,11 @@ export async function importExternalPathsToRuntime(
     sourcePaths,
     nameExtensionlessImages: options?.nameExtensionlessImages
   })
-  importSession.assertCurrent()
   const transfer = options?.transfer
-  transfer?.signal.throwIfAborted()
+  if (transfer?.signal.aborted) {
+    return { results: [] }
+  }
+  importSession.assertCurrent()
   transfer?.onStart(
     staged.sources.flatMap((source) =>
       source.status === 'staged'
@@ -142,14 +146,12 @@ export async function importExternalPathsToRuntime(
       continue
     }
     const index = ++stagedIndex
-    transfer?.signal.throwIfAborted()
-    const sourceSignal = transfer?.sourceSignal(index)
-    // Cancelled while it waited: neither pasted nor reported as failed.
-    if (sourceSignal?.aborted) {
+    const uploadSignal =
+      transfer && AbortSignal.any([transfer.signal, transfer.sourceSignal(index)])
+    // Cancelled while it waited: nothing was sent for it.
+    if (uploadSignal?.aborted) {
       continue
     }
-    const uploadSignal =
-      transfer && sourceSignal && AbortSignal.any([transfer.signal, sourceSignal])
     let createdDirectoryImportRoot: string | null = null
     let sourceSentBytes = 0
     transfer?.onProgress(index, 0)
@@ -239,8 +241,10 @@ export async function importExternalPathsToRuntime(
         // Rollback must not race an upload; an earlier file's failure replaces a later one.
         await batch.settle()
       }
-      // No await from here to onDone, so a cancel either lands above or finds the source done.
-      uploadSignal?.throwIfAborted()
+      // A committed file stays on the host, so only a folder can still be cancelled and removed here.
+      if (source.kind === 'directory') {
+        uploadSignal?.throwIfAborted()
+      }
       reservedNames.add(finalName)
       results.push({
         sourcePath: source.sourcePath,
@@ -265,11 +269,8 @@ export async function importExternalPathsToRuntime(
           { background: true }
         ).catch(() => {})
       }
-      // Cancel all ends the whole import; cancelling one source leaves it out and goes on.
-      if (transfer?.signal.aborted) {
-        throw error
-      }
-      if (sourceSignal?.aborted) {
+      // Only the cancel itself is dropped; a failure that lands after the click is still reported.
+      if (isAbortSignalReason(uploadSignal, error)) {
         continue
       }
       results.push({
@@ -281,7 +282,5 @@ export async function importExternalPathsToRuntime(
     }
   }
 
-  // A Cancel that lands during the last commit still rejects the import.
-  transfer?.signal.throwIfAborted()
   return { results }
 }
