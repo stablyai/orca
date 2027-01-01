@@ -122,6 +122,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   ],
   // Bot chats titled with the live-work list Orca sends alone when no other chat is recent.
   ['live_work_title_rows_version', `instr(rows.session, '"title":"[Orca: your live work now') > 0`],
+  // Bot chats titled with a cut live-work list or no-live-work note.
+  [
+    'clipped_live_work_title_rows_version',
+    `instr(rows.session, '"title":"[Orca: your live work now') > 0 OR instr(rows.session, '"title":"[Orca: you have no') > 0`
+  ],
   // Claude and Qoder rows that previewed injected turns as the user's.
   [
     'claude_harness_preview_rows_version',
