@@ -189,12 +189,8 @@ export const handleBotItemAskPress = (
 
 /** The Slack thread the press came from; null unless this bot answers there. */
 function pressedPlace({ link, botId }: BotItemAskPressInput) {
-  return link.source === 'slack' &&
-    !link.muted &&
-    link.bot?.kind === 'bot' &&
-    link.bot.botId === botId
-    ? parseCanonicalSlackExternalId(link.externalId)
-    : null
+  const place = link.source === 'slack' ? parseCanonicalSlackExternalId(link.externalId) : null
+  return !link.muted && link.bot?.kind === 'bot' && link.bot.botId === botId ? place : null
 }
 
 /** The one decision the item still waits on, if it is the question whose card was pressed. */

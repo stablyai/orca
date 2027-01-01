@@ -291,54 +291,49 @@ const wholeFileDiffRewrite = (
 
 const factKey = (text: string) => botMemoryLineKey({ line: text, after: null })
 
-type MemoryFileEdit = NonNullable<ReturnType<typeof landedEditFiles>>[number]
+type EditedFile = NonNullable<ReturnType<typeof landedEditFiles>>[number]
 
-/** What a completed edit did to MEMORY.md; 'truncated' when it can't show which lines it added. */
-function memoryFileEdits(
-  body: AgentJournalItemBody,
-  folder: string,
-  target: string,
-  hadFacts: boolean
-): MemoryFileEdit[] | 'truncated' {
-  const isDiffTool = body.kind === 'tool-call' && body.name === 'Diff'
-  const isDiff = body.kind === 'diff' || isDiffTool
+const isDiffTool = (body: AgentJournalItemBody) => body.kind === 'tool-call' && body.name === 'Diff'
+
+/** The files a completed edit touched; 'truncated' when its diff was cut off or can't be read. */
+function editedFiles(body: AgentJournalItemBody): EditedFile[] | 'truncated' {
   if (
-    isDiffTool &&
-    body.output?.truncated === true &&
-    stringField(body.input, 'patch') === null &&
-    stringField(body.input, 'diff') === null
+    (body.kind === 'diff' && body.patch.truncated) ||
+    (body.kind === 'tool-call' &&
+      body.name === 'Diff' &&
+      body.output?.truncated === true &&
+      stringField(body.input, 'patch') === null &&
+      stringField(body.input, 'diff') === null)
   ) {
     return 'truncated'
   }
-  // A cut-off diff lists no files either.
-  const files = landedEditFiles(body)
-  if (isDiff && files === null) {
-    return 'truncated'
+  return landedEditFiles(body) ?? (body.kind === 'diff' || isDiffTool(body) ? 'truncated' : [])
+}
+
+/** What an edited file tells about MEMORY.md; 'truncated' when it can't show which lines were added. */
+function memoryFileEdit(
+  body: AgentJournalItemBody,
+  file: EditedFile,
+  folder: string,
+  target: string,
+  hadFacts: boolean
+): 'elsewhere' | 'shown' | 'truncated' {
+  if (!matchesHomeTarget(folder, file.path, target)) {
+    const movedAway = file.oldPath !== null && matchesHomeTarget(folder, file.oldPath, target)
+    return movedAway ? 'truncated' : 'elsewhere'
   }
-  const edits: MemoryFileEdit[] = []
-  for (const file of files ?? []) {
-    if (matchesHomeTarget(folder, file.path, target)) {
-      const lacksBefore = isDiff
-        ? wholeFileDiffRewrite(file, hadFacts)
-        : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind, hadFacts)
-      if (
-        file.truncated ||
-        file.changeKind === 'deleted' ||
-        file.changeKind === 'renamed' ||
-        lacksBefore
-      ) {
-        return 'truncated'
-      }
-      edits.push(file)
-    } else if (file.oldPath !== null && matchesHomeTarget(folder, file.oldPath, target)) {
-      return 'truncated'
-    }
-  }
-  return edits
+  return file.truncated ||
+    file.changeKind === 'deleted' ||
+    file.changeKind === 'renamed' ||
+    (body.kind === 'tool-call' && !isDiffTool(body)
+      ? wholeFileRewrite(body.input, file.changeKind, hadFacts)
+      : wholeFileDiffRewrite(file, hadFacts))
+    ? 'truncated'
+    : 'shown'
 }
 
 /** Follows one edit's facts; a line it took out and put back counts as neither. */
-function noteAddedFacts(added: Set<string>, { lines }: MemoryFileEdit): void {
+function noteAddedFacts(added: Set<string>, { lines }: EditedFile): void {
   const keysOf = (kind: 'add' | 'del') =>
     new Set(lines.flatMap((line) => (line.kind === kind ? (factKey(line.text) ?? []) : [])))
   const [delKeys, addKeys] = [keysOf('del'), keysOf('add')]
@@ -375,11 +370,19 @@ export function memoryFactProof(
     if (owner !== null && uncompletedCalls.has(owner)) {
       continue
     }
-    const edits = memoryFileEdits(body, folder, target, hadFacts)
-    if (edits === 'truncated') {
+    const files = editedFiles(body)
+    if (files === 'truncated') {
       return 'truncated'
     }
-    edits.forEach((edit) => noteAddedFacts(added, edit))
+    for (const file of files) {
+      const edit = memoryFileEdit(body, file, folder, target, hadFacts)
+      if (edit === 'truncated') {
+        return 'truncated'
+      }
+      if (edit === 'shown') {
+        noteAddedFacts(added, file)
+      }
+    }
   }
   return change.added.every((line) => added.has(botMemoryLineKey(line) ?? '')) ? 'wrote' : 'none'
 }

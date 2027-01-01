@@ -252,8 +252,8 @@ function listedModelTarget(
 ): OptionTarget {
   const { catalogAgent, verifiedModels } = ctx
   const match = (id: string) => matchListedModel(catalogAgent, id, verifiedModels)
+  const defaultRow = verifiedModels.find((m) => m.isDefault)
   if (model === undefined) {
-    const defaultRow = verifiedModels.find((m) => m.isDefault)
     const matched =
       (defaultId ? match(defaultId) : null) ?? (defaultRow ? { row: defaultRow } : null)
     return { kind: 'live', ctx, matched, label: matched?.row.id ?? 'default' }
