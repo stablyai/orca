@@ -288,14 +288,18 @@ export function createPaneHookRow(agent: 'claude' | 'kimi') {
       getAgentStatusSnapshotForPane: store.getStatusSnapshotForPane,
       getPublicAgentStatusSnapshotForPane: store.getStatusSnapshotForPane
     },
-    hook: (eventName: string): void => {
+    hook: (eventName: string, fields: Record<string, unknown> = {}): void => {
       const normalized = normalizeHookPayload(
         createHookListenerState(),
         agent,
         {
           paneKey: PANE_KEY,
           env: `env-${agent}`,
-          payload: JSON.stringify({ hook_event_name: eventName, session_id: `${agent}-sess-1` })
+          payload: JSON.stringify({
+            hook_event_name: eventName,
+            session_id: `${agent}-sess-1`,
+            ...fields
+          })
         },
         `env-${agent}`
       )!

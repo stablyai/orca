@@ -102,6 +102,19 @@ async function untitledClaude(start: 'mid-turn' | 'no-hooks' | 'at-shell' = 'mid
       insertDirectRunMessage(db, run.id, 'Report')
       runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     },
+    bindNewerRun: () => createBoundRun(db, 'Newer Run'),
+    sendToRun: () => {
+      const mailbox = `run:${run.id}`
+      db.messages.insertMessage({
+        from: 'term_worker',
+        to: mailbox,
+        subject: 'Report',
+        type: 'status',
+        runId: run.id,
+        deliveryContract: 'current_delivery'
+      })
+      runtime.parts.mail.notifyMessageArrived(mailbox, 'status')
+    },
     close: () => {
       release()
       db.close()
@@ -122,6 +135,38 @@ it('types one notice into an untitled Claude once its turn ends, however long an
   await vi.advanceTimersByTimeAsync(10_000)
   expect(pointerCount(claude.write)).toBe(1)
   expect(enters(claude.write)).toBe(1)
+  claude.close()
+})
+
+it('types mail for the older of two Runs once each turn of an untitled Claude ends', async () => {
+  const claude = await untitledClaude()
+  await vi.advanceTimersByTimeAsync(2_000)
+  claude.bindNewerRun()
+  for (const notices of [1, 2]) {
+    claude.hook('UserPromptSubmit')
+    await claude.print(composer())
+    claude.sendToRun()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(pointerCount(claude.write)).toBe(notices - 1)
+
+    claude.hook('Stop')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(claude.write)).toBe(notices)
+  }
+  claude.close()
+})
+
+it('types mail once the turn of an untitled Claude ends, though its background command still runs', async () => {
+  const claude = await untitledClaude()
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(claude.write).not.toHaveBeenCalled()
+
+  claude.hook('Stop', {
+    background_tasks: [{ id: 'shell-1', type: 'shell', status: 'running', command: 'sleep 999' }]
+  })
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(1)
   claude.close()
 })
 

@@ -4,6 +4,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import { claudeTurnRunsOnScreen } from './claude-model-wait-screen'
 import { hasQuietOutput } from './tui-idle-evidence'
 import { outputClockOf, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
+import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
 
 type ClaudeRestSource = Pick<
   TuiIdleEvidenceSource,
@@ -19,10 +20,17 @@ export function runsClaude(agent: TerminalAgent | null): agent is 'claude' | 'cl
   return agent === 'claude' || agent === 'claude-agent-teams'
 }
 
+/** Claude's own turn by its last hook report, at any age: a long tool call reports nothing until it ends. */
+export function readClaudeHookTurn(
+  ptyId: string,
+  source: Pick<TuiIdleEvidenceSource, 'getHookTurn'>
+): TuiIdleHookTurn | null {
+  return source.getHookTurn?.(ptyId, 'claude', { ignoreStaleness: true }) ?? null
+}
+
 /** With CLAUDE_CODE_DISABLE_TERMINAL_TITLE Claude sends neither a title nor OSC 7501, so its hook says
- *  whether it rests, at any age: a long tool call reports nothing until it ends. Without a hook turn the
- *  output must be quiet and the screen show no turn: with reduced motion, a Claude that waits for its
- *  model prints nothing. */
+ *  whether it rests. Without a hook turn the output must be quiet and the screen show no turn: with
+ *  reduced motion, a Claude that waits for its model prints nothing. */
 export function isClaudeRestingAtEmptyComposer(
   pty: RuntimePtyWorktreeRecord,
   source: ClaudeRestSource
@@ -30,7 +38,7 @@ export function isClaudeRestingAtEmptyComposer(
   if (isShellInFront(pty)) {
     return false
   }
-  const turn = source.getHookTurn?.(pty.ptyId, 'claude', { ignoreStaleness: true })
+  const turn = readClaudeHookTurn(pty.ptyId, source)
   const rests = turn
     ? turn.state === 'done' && !turn.taskWakeupPending
     : hasQuietOutput({ lastOutputAt: outputClockOf(source, pty) }, source.quiescenceMs) &&

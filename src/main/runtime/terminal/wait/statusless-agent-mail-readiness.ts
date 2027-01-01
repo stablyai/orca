@@ -12,7 +12,11 @@ import {
   dismissAntigravityMailAnnouncement,
   type AntigravityMailAnnouncementDismissDeps
 } from './antigravity-mail-announcement-dismiss'
-import { isClaudeRestingAtEmptyComposer, runsClaude } from './claude-mail-composer'
+import {
+  isClaudeRestingAtEmptyComposer,
+  readClaudeHookTurn,
+  runsClaude
+} from './claude-mail-composer'
 import {
   isCommandCodeScreenSettled,
   isScreenIdleAgent,
@@ -268,7 +272,11 @@ function prepareUnverifiedStatuslessMail(
     return
   }
   // Mid-turn, its turn-end hook offers the mail again.
-  if (agent === 'kimi' && !hasKimiEndedTurn(pty, deps.tuiIdleEvidenceSource)) {
+  if (
+    (agent === 'kimi' && !hasKimiEndedTurn(pty, deps.tuiIdleEvidenceSource)) ||
+    (runsClaude(agent) &&
+      readClaudeHookTurn(ptyId, deps.tuiIdleEvidenceSource)?.state === 'working')
+  ) {
     return
   }
   // Read first: a screen that settles between the two reads must be read again.

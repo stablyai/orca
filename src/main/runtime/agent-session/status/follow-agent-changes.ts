@@ -6,7 +6,12 @@ import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
 import type { RuntimeParts } from '../../parts/runtime-part-list'
-import { isStatuslessClaude } from '../../terminal/wait/claude-mail-composer'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import {
+  isStatuslessClaude,
+  readClaudeHookTurn,
+  runsClaude
+} from '../../terminal/wait/claude-mail-composer'
 import { watchMovedWorkerResumeSessions } from '../../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
 
 /** Who hears that an agent started, stopped or changed its session. Subscription order is call order. */
@@ -64,25 +69,50 @@ export function followAgentChanges(parts: RuntimeParts): void {
 }
 
 /** A statusless Claude's or Kimi's turn end reaches no title or OSC 7501 edge, so its hook offers the mail. */
-function offerMailAtStatuslessTurnEnd({ agents, records, mail }: RuntimeParts): void {
+function offerMailAtStatuslessTurnEnd(parts: RuntimeParts): void {
+  const { agents, records, mail } = parts
   agents.agentTransitions.subscribe((change, row) => {
-    if (change.kind !== 'observed' || change.phase === 'working') {
+    if (change.kind !== 'observed') {
       return
     }
     const pty = records.getPtyRecordForPaneKey(change.paneKey)
     if (!pty) {
       return
     }
-    if (row?.agentType === 'claude') {
-      const handle = isStatuslessClaude(pty) && records.handleByPtyId.get(pty.ptyId)
-      if (handle) {
-        // As new mail does: the shell before this Claude may have used up the tries to find an agent in front.
-        mail.deliverPendingMessagesForHandle(handle)
-      }
-    } else if (agents.tuiIdleEvidenceSource.getHookTurn?.(pty.ptyId, 'kimi')?.state === 'done') {
+    // A dismissed row names no agent, and no later report may end the turn it held.
+    if (row ? row.agentType === 'claude' : runsClaude(agents.getPaneTerminalAgent(pty.ptyId))) {
+      offerMailToStatuslessClaude(parts, pty)
+    } else if (
+      change.phase !== 'working' &&
+      agents.tuiIdleEvidenceSource.getHookTurn?.(pty.ptyId, 'kimi')?.state === 'done'
+    ) {
       mail.deliverPendingMessagesForPty(pty.ptyId)
     }
   })
+}
+
+/** Goes by Claude's own turn: background work it left keeps the pane's phase working. */
+function offerMailToStatuslessClaude(
+  { agents, records, mail }: RuntimeParts,
+  pty: RuntimePtyWorktreeRecord
+): void {
+  if (!isStatuslessClaude(pty)) {
+    return
+  }
+  const { ptyId } = pty
+  const turn = readClaudeHookTurn(ptyId, agents.tuiIdleEvidenceSource)
+  if (turn?.state === 'working') {
+    // The last turn's ready screen must not vouch for this one.
+    agents.screenIdle.release(ptyId, null)
+    return
+  }
+  const handle = records.handleByPtyId.get(ptyId)
+  if (turn?.state === 'permission' || !handle) {
+    return
+  }
+  // The handle renews the tries a shell before this Claude used up; the PTY offers every mailbox it holds.
+  mail.deliverPendingMessagesForHandle(handle)
+  mail.deliverPendingMessagesForPty(ptyId)
 }
 
 function followAgentsForBots({ agents, bots }: RuntimeParts): void {
