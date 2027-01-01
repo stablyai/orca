@@ -40,7 +40,8 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     if ((pickerFrameDom.ownerDocument(el) || document).contentType !== 'image/svg+xml') {
       tag = tag.toLowerCase();
     }
-    var id = el.id;
+    // A form control named "id" shadows form.id with the control itself.
+    var id = el.getAttribute('id');
     if (id && !containsSecret(id)) {
       return tag + '#' + cssEscape(id);
     }
@@ -109,8 +110,9 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
       var aria = current.getAttribute('aria-label');
       var role = current.getAttribute('role');
       var stableClasses = getStableClasses(current, 1);
-      if (current.id && !containsSecret(current.id)) {
-        label = '#' + cssEscape(current.id);
+      var id = current.getAttribute('id');
+      if (id && !containsSecret(id)) {
+        label = '#' + cssEscape(id);
       } else if (aria && !containsSecret(aria)) {
         label = tag + '[aria-label="' + clampStr(aria, 40).replace(/"/g, '\\\\"') + '"]';
       } else if (role && !containsSecret(role)) {
