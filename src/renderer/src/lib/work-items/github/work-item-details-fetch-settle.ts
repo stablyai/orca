@@ -131,13 +131,7 @@ export async function settleWorkItemDetailsFetch(
     return { status: 'superseded' } as const
   }
   try {
-    if (
-      args.target &&
-      !error &&
-      (result !== null ||
-        !prev.details ||
-        !matchesGitHubWorkItemTarget(prev.details.item, args.target))
-    ) {
+    if (args.target && !error) {
       requireGitHubWorkItemTargetDetails(result, args.target)
     }
     if (args.accepts?.(result) === false) {

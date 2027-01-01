@@ -292,6 +292,28 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     expect(snap.current?.error).toContain('upstream/app#42')
   })
 
+  it('isolates settled and pending details when the project account changes', async () => {
+    const account = (user: string) => ({ ...REPO, ghAccount: { host: 'github.com', user } })
+    for (const pending of [false, true]) {
+      const pr = makePR(pending ? 99 : 42)
+      const snap: HookSnap = { current: null }
+      let body = 'read as alice'
+      const d = createDetailsDriver(() => makeDetails(pr, body))
+      const alice = pending
+        ? (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
+        : null
+      await mountPR(pr, snap, true, account('alice'))
+      expect([d.calls, snap.current?.details?.body]).toEqual([1, pending ? undefined : body])
+      body = 'read as bob'
+      await mountPR(pr, snap, true, account('bob'))
+      expect.soft([d.calls, snap.current?.details?.body]).toEqual([2, 'read as bob'])
+      if (alice) {
+        await settle(() => alice.resolve(makeDetails(pr, 'late read as alice')))
+        expect.soft(snap.current?.details?.body).toBe('read as bob')
+      }
+    }
+  })
+
   it('binds setBody to its originating PR so a late save after switching A -> B patches A and leaves B untouched', async () => {
     const d = createDetailsDriver((n) => makeDetails(makePR(n), `PR #${n} initial body`))
     const [prA, prB] = [makePR(42), makePR(99)]
@@ -364,7 +386,7 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     d.mode = 'reject'
     const movedPR = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
     await pumpUpdates(movedPR, snap, 4, 1_000)
-    expect(d.calls).toBe(5)
+    expect([d.calls, snap.current?.hasFailedRead]).toEqual([5, true])
 
     d.mode = 'ok'
     bodyVersion = 'fresh body after save'
@@ -374,6 +396,7 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     act(() => snap.current?.setBody('edited body saved locally'))
     expect(snap.current?.details?.body).toBe('edited body saved locally')
     await settle(() => staleInFlight.resolve(makeDetails(movedPR, 'stale body before save')))
+    expect(snap.current?.hasFailedRead).toBe(false)
     expect([d.calls, snap.current?.details?.body]).toEqual([
       beforeSave + 1,
       'fresh body after save'

@@ -135,7 +135,7 @@ export function getSidebarWorkItemDetailsCacheKey(
   return getWorkItemDetailsCacheKey({
     repoId: repo.id,
     repoPath: repo.path,
-    sourceCacheScope: getRepoExecutionHostId(repo),
+    sourceCacheScope: JSON.stringify([getRepoExecutionHostId(repo), repo.ghAccount]),
     issueSourcePreference: undefined,
     ownerRepo,
     type: 'pr',
@@ -372,5 +372,12 @@ export function usePullRequestSidebarDetails(
     [cacheKey, repo, pr]
   )
 
-  return { details, loading, error, reloadDetails, setBody }
+  return {
+    details,
+    loading,
+    error,
+    hasFailedRead: Boolean(cachedEntry?.failedReads),
+    reloadDetails,
+    setBody
+  }
 }
