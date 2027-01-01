@@ -124,12 +124,15 @@ export function useMobileTasksProjectLoadingActions(
   const [loadingViews, setLoadingViews] = useState(false)
   const projectSelectionRef = useRef<{ activeLookupKey?: string } | null>(null)
   const projectAddRef = useRef<symbol | null>(null)
+  // The picked project whose views could not be read, for Refresh and Retry.
+  const failedPickRef = useRef<GitHubProjectRef | null>(null)
   // Only the latest table load may write the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
   const shownBoardRef = useRef('')
   const clearActiveGitHubProject = useCallback(() => {
     projectTableLoadRef.current += 1
     projectSelectionRef.current = null
+    failedPickRef.current = null
     setGithubProjectTable(null)
     setLoadingTable(null)
     setLoadingViews(false)
@@ -147,6 +150,7 @@ export function useMobileTasksProjectLoadingActions(
       projectListLoadRef.current = { started: 0, landed: 0 }
       latest.current.client = null
       projectAddRef.current = null
+      failedPickRef.current = null
     }
   }, [client])
 
@@ -338,6 +342,7 @@ export function useMobileTasksProjectLoadingActions(
           : projectSelectionRef.current === selection)
       if (!paste) {
         projectSelectionRef.current = selection
+        failedPickRef.current = null
         setLoadingViews(true)
       }
       const setError = paste ? setGithubProjectPasteError : setGithubProjectError
@@ -369,6 +374,9 @@ export function useMobileTasksProjectLoadingActions(
         return true
       } catch (err) {
         if (isCurrent()) {
+          if (!paste) {
+            failedPickRef.current = project
+          }
           setError(
             (err instanceof Error && err.message) ||
               translate('tasks.projectBoard.selectProjectFailed', 'Failed to select project')
@@ -384,6 +392,12 @@ export function useMobileTasksProjectLoadingActions(
     },
     [client, commitGitHubProjectView, loadGitHubProjectViews, taskStateHydrated, tasksSupported]
   )
+
+  const retryGitHubProjectPick = useCallback(async (): Promise<void> => {
+    if (failedPickRef.current) {
+      await selectGitHubProject(failedPickRef.current)
+    }
+  }, [selectGitHubProject])
 
   const cancelGitHubProjectAdd = useCallback((closing = true) => {
     if (!closing) {
@@ -475,6 +489,7 @@ export function useMobileTasksProjectLoadingActions(
     loadGitHubProjectTable,
     commitGitHubProjectView,
     selectGitHubProject,
+    retryGitHubProjectPick,
     cancelGitHubProjectAdd,
     resolveGitHubProjectFromInput
   }

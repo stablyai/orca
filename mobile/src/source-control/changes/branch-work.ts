@@ -1,4 +1,5 @@
 import type { Translate } from '../../i18n/mobile-i18n'
+import type { MobileGitStatusHostPayload } from '../git/git-status-reply-schema'
 
 /** Starts the busy action of a switch; the branch's name follows. */
 export const CHECKOUT_ACTION = 'checkout:'
@@ -18,6 +19,21 @@ const REMOTE_WORK: Record<string, 'fetch' | 'pull' | 'push' | 'sync' | 'rebase'>
 
 export function isBranchWork(actionId: string): boolean {
   return actionId.startsWith(CHECKOUT_ACTION) || actionId in REMOTE_WORK
+}
+
+/** Whether the branch as it stands shows that a Push, Pull or Sync went through. */
+export function branchShowsDone(
+  actionId: string,
+  status: MobileGitStatusHostPayload | null
+): boolean {
+  const work = REMOTE_WORK[actionId]
+  const { hasUpstream = false, ahead, behind } = status?.upstreamStatus ?? {}
+  return (
+    hasUpstream &&
+    ((work === 'push' && ahead === 0) ||
+      (work === 'pull' && behind === 0) ||
+      (work === 'sync' && ahead === 0 && behind === 0))
+  )
 }
 
 /** What Git is doing to the branch now, for the branch line: a switch takes the branch's place, the rest its sync state's. */

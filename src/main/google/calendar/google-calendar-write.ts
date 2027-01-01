@@ -6,6 +6,7 @@ import type { CalendarWriteView } from '#shared/google/google-write-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from '../google-api-client'
 import { attendeeEmails } from './google-calendar-attendees'
 import { eventLength, targetEvent } from './google-calendar-event-target'
+import { timesOnFirstOccurrence } from './google-calendar-series-time'
 import {
   CALENDAR,
   EventSchema,
@@ -136,9 +137,10 @@ export async function updateCalendarEvent(
   if (args.allDay && !args.start) {
     throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
   }
-  const { calendar, event } = await targetEvent(api, args)
+  const { calendar, event, occurrence } = await targetEvent(api, args)
   const overrideZone = validTimeZone(args.tz)
-  const timeZone = overrideZone ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
+  const storedZone = event.start.timeZone ?? calendar.timeZone ?? 'UTC'
+  const timeZone = overrideZone ?? storedZone
   const endTimeZone = overrideZone ?? event.end.timeZone ?? timeZone
   const patch: Record<string, unknown> = {}
   if (args.title !== undefined) {
@@ -153,7 +155,7 @@ export async function updateCalendarEvent(
   if (args.start || args.end || args.duration || args.tz) {
     const length = eventLength(event)
     const wasAllDay = length.minutes === null
-    const start = parseEventTime(
+    let start = parseEventTime(
       args.start ?? event.start.dateTime ?? event.start.date ?? '',
       timeZone,
       '--start'
@@ -161,7 +163,18 @@ export async function updateCalendarEvent(
     // A day alone would drop a timed event's time, so making it all-day takes --all-day.
     checkAllDayStart(start, args.allDay, wasAllDay)
     const switched = (start.kind === 'day') !== wasAllDay
-    const end = args.end ? parseEventTime(args.end, timeZone, '--end') : null
+    let end = args.end ? parseEventTime(args.end, timeZone, '--end') : null
+    if (occurrence && (args.start || end)) {
+      const moved = timesOnFirstOccurrence({
+        series: event,
+        occurrence,
+        start: args.start ? start : null,
+        end,
+        zones: { series: storedZone, given: timeZone }
+      })
+      start = moved.start ?? start
+      end = moved.end
+    }
     const minutes = args.duration ? parseDuration(args.duration) : null
     // A moved start keeps the event's length; a switch to or from all-day takes the default one.
     const kept =

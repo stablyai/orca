@@ -9,6 +9,7 @@ import {
   BotAvatarUpload,
   BotChatReset,
   BotDelete,
+  BotDeletePlanRead,
   BotRoster,
   BotSessionStart,
   BotSkillProjectsScan,
@@ -40,8 +41,8 @@ import { newHomeChatOf } from './bots/chats/caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots/access/caller-bot'
 import { ownerOnly } from './bots/access/caller-gates'
-import { deleteBotHandler } from './bots/roster/delete-cleanup'
-import { defineMethod, InvalidArgumentError, type RpcContext, notShared } from '../core'
+import { deleteBotHandler, readBotDeletePlan } from './bots/roster/delete-cleanup'
+import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
@@ -51,6 +52,7 @@ import {
   botShareScopedView,
   changedBotAnswer
 } from '../../../bots/team-share/bot-share-scoped-view'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
@@ -249,11 +251,19 @@ export const BOT_METHODS = [
       ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
       // A paired computer lists this host's bots, but deleting one is the host owner's call.
       if (context.pairedDeviceId !== undefined && context.clientKind !== 'mobile') {
-        throw new InvalidArgumentError(
-          'Bots can only be deleted on the computer that runs them. Open Orca on that computer to delete this bot.'
-        )
+        throw new BotFailureError('deleteOnOwningComputer')
       }
       return deleteBotHandler(params, context.runtime)
+    }
+  }),
+  defineMethod({
+    name: 'bots.deletePlan',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotDeletePlanRead,
+    handler: ({ botId }, context) => {
+      ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
+      return readBotDeletePlan(context.runtime, botId)
     }
   }),
   ...BOT_KICKOFF_METHODS,

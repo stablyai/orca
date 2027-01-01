@@ -39,14 +39,25 @@ export function clearComposerPsr4Cache(): void {
 
 // Why: stopping at the next `use` keyword keeps unclosed groups from rescanning each other.
 const RUST_USE_GROUP = String.raw`\{((?:[^;u]|\Bu|\bu(?!se\b)){0,4096})\}`
+// Rust identifiers follow Unicode XID, so module and item names may be non-ASCII.
+const RUST_IDENTIFIER = String.raw`[_\p{XID_Start}]\p{XID_Continue}*`
 // Matches `use path::{...};`, `use path;`, and rustfmt's root-level `use {...};`.
 const RUST_USE_PATTERN = new RegExp(
-  String.raw`^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+(?:${RUST_USE_GROUP}|([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)(?:\s*::\s*${RUST_USE_GROUP}|\s+as\s+([A-Za-z_]\w*))?)\s*;`,
-  'gm'
+  String.raw`^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+(?:${RUST_USE_GROUP}|(${RUST_IDENTIFIER}(?:\s*::\s*${RUST_IDENTIFIER})*)(?:\s*::\s*${RUST_USE_GROUP}|\s+as\s+(${RUST_IDENTIFIER}))?)\s*;`,
+  'gmu'
 )
-const RUST_NESTED_USE_GROUP = /^((?:[A-Za-z_]\w*\s*::\s*)*)\{([\s\S]*)\}$/
-const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;/gm
-const RUST_ALIAS_PATTERN = /^([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/
+const RUST_NESTED_USE_GROUP = new RegExp(
+  String.raw`^((?:${RUST_IDENTIFIER}\s*::\s*)*)\{([\s\S]*)\}$`,
+  'u'
+)
+const RUST_MOD_PATTERN = new RegExp(
+  String.raw`^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+(${RUST_IDENTIFIER})\s*;`,
+  'gmu'
+)
+const RUST_ALIAS_PATTERN = new RegExp(
+  String.raw`^(${RUST_IDENTIFIER}(?:\s*::\s*${RUST_IDENTIFIER})*)\s+as\s+(${RUST_IDENTIFIER})$`,
+  'u'
+)
 const RUST_PATH_SEP = /\s*::\s*/
 const MAX_RUST_USE_NESTING_DEPTH = 16
 const RUST_CRATE_ROOT_DIR = /(?:^|\/)(?:tests|examples|benches|src\/bin)$/

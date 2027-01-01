@@ -29,7 +29,7 @@ it.each([
   expect(remove).toHaveBeenCalledTimes(allowed ? 1 : 0)
 })
 
-it('tells a paired desktop to delete the bot on the computer that runs it', async () => {
+it('refuses a paired desktop delete with the owning-computer failure code', async () => {
   const runtime = new OrcaRuntimeService(null)
   vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
   const remove = vi.spyOn(runtime.parts.bots.records, 'delete').mockResolvedValue({ deleted: true })
@@ -38,8 +38,8 @@ it('tells a paired desktop to delete the bot on the computer that runs it', asyn
     paired
   )
   expect(response.ok).toBe(false)
-  expect(response.ok ? '' : response.error.message).toContain(
-    'Bots can only be deleted on the computer that runs them.'
-  )
+  expect(response.ok ? undefined : response.error.data).toMatchObject({
+    botFailure: { code: 'deleteOnOwningComputer' }
+  })
   expect(remove).not.toHaveBeenCalled()
 })

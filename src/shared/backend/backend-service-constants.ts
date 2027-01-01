@@ -116,11 +116,14 @@ export type BackendBootstrap = {
   restartElevatedTerminals?: boolean
   sshHolds?: unknown
   backendRestarted?: boolean
+  /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
+  coreReadyAt?: number
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
     movedProjects: 'keep' | 'bring-back'
+    autoMove?: { atLaunch: number; confirmed: boolean; liveCap: number | null }
     bridgeOffline?: boolean
   }
   desktopOwner?: BackendDesktopOwner
@@ -148,6 +151,10 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
+    'runtime-browser-stream': 16,
+    // A viewer can hold a document watch and a pick at once.
+    'runtime-browser-grab': 32,
+    'runtime-browser-viewer': 128,
     [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
@@ -163,7 +170,12 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe']
+  neverWait: [
+    'runtime-subscribe',
+    'runtime-browser-stream',
+    'runtime-browser-grab',
+    'runtime-browser-viewer'
+  ]
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {

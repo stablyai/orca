@@ -1,3 +1,4 @@
+import { slackMirrorMayPost } from '#shared/connectors/slack-mirror-state'
 import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
@@ -305,7 +306,18 @@ export class ChatTurns {
       const end: ChatTurnEnd = {
         ended,
         slackNotice: this.deps.slackNotice,
-        news,
+        sameThread: (mirror) => {
+          const now = this.deps.linkedFor(paneKey)?.link
+          return (
+            now?.sessionId === news.sessionId &&
+            now.source === 'slack' &&
+            now.externalId === linked.link.externalId &&
+            now.account === linked.link.account &&
+            now.bot?.botId === linked.link.bot?.botId &&
+            (!mirror || slackMirrorMayPost({ ...now, mirrorBlocked: undefined }))
+          )
+        },
+        news: this.deps.turnNews?.({ news, ended }, linked.link) ?? news,
         agent: liveLinkAgent(this.deps.agentOf, linked.link),
         emit: this.deps.emit,
         turnFor: chatTurnFor(origin, this.deps.actsForOf?.(news.sessionId)),
