@@ -29133,6 +29133,18 @@
       "openBrowser": "ブラウザを開く",
       "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。"
     },
+    "googleSignIn": {
+      "title": "Antigravity にサインイン",
+      "openDetail": "Google でサインインし、表示されたコードを貼り付けてください。",
+      "continue": "Google で続行",
+      "opening": "Google を開いています…",
+      "pasteTitle": "コードを貼り付け",
+      "pasteDetail": "サインインすると、Google の画面に表示されます。",
+      "verifyDetail": "Antigravity がコードを確認しています。",
+      "openAgain": "Google をもう一度開く",
+      "failedTitle": "サインインが完了しませんでした",
+      "retry": "再試行"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "vibe CLI と同じサインイン情報で Vibe Code の月間予算を表示します。",

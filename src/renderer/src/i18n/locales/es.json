@@ -28658,6 +28658,18 @@
       "openBrowser": "Abrir navegador",
       "approveAccess": "Orca añade la cuenta cuando autorizas el acceso."
     },
+    "googleSignIn": {
+      "title": "Iniciar sesión en Antigravity",
+      "openDetail": "Inicia sesión con Google y luego pega el código que te dé.",
+      "continue": "Continuar con Google",
+      "opening": "Abriendo Google…",
+      "pasteTitle": "Pega tu código",
+      "pasteDetail": "Google lo muestra una vez que inicias sesión.",
+      "verifyDetail": "Antigravity está comprobando tu código.",
+      "openAgain": "Volver a abrir Google",
+      "failedTitle": "No se completó el inicio de sesión",
+      "retry": "Reintentar"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "Muestra tu presupuesto mensual de Vibe Code con la misma sesión que usas en la CLI de vibe.",

@@ -29692,6 +29692,18 @@
       "openBrowser": "Ouvrir le navigateur",
       "approveAccess": "Orca ajoute le compte une fois l’accès autorisé."
     },
+    "googleSignIn": {
+      "title": "Se connecter à Antigravity",
+      "openDetail": "Connectez-vous avec Google, puis collez le code qu’il vous donne.",
+      "continue": "Continuer avec Google",
+      "opening": "Ouverture de Google…",
+      "pasteTitle": "Collez votre code",
+      "pasteDetail": "Google l’affiche une fois que vous êtes connecté.",
+      "verifyDetail": "Antigravity vérifie votre code.",
+      "openAgain": "Rouvrir Google",
+      "failedTitle": "La connexion n’a pas abouti",
+      "retry": "Réessayer"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "Affiche votre budget mensuel Vibe Code avec la même session que la CLI de vibe.",

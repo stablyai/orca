@@ -29140,6 +29140,18 @@
       "openBrowser": "브라우저 열기",
       "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다."
     },
+    "googleSignIn": {
+      "title": "Antigravity에 로그인",
+      "openDetail": "Google로 로그인한 다음 Google에서 제공하는 코드를 붙여넣으세요.",
+      "continue": "Google로 계속하기",
+      "opening": "Google 여는 중…",
+      "pasteTitle": "코드 붙여넣기",
+      "pasteDetail": "로그인하면 Google에서 코드를 표시합니다.",
+      "verifyDetail": "Antigravity에서 코드를 확인하고 있습니다.",
+      "openAgain": "Google 다시 열기",
+      "failedTitle": "로그인을 완료하지 못했습니다",
+      "retry": "다시 시도"
+    },
     "mistralVibe": {
       "description": "vibe CLI와 같은 로그인 정보로 Vibe Code의 월간 예산을 표시합니다.",
       "docs": "Vibe CLI 문서",
