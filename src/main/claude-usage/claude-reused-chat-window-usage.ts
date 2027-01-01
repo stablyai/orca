@@ -86,7 +86,8 @@ async function readChildren(
     throw error
   })
   const children = completedChildIds(rows)
-  if (!children || files.some((file) => file.isDirectory())) {
+  // Claude's own `model-calls` bookkeeping is no agent, and the usage scan does not count it either.
+  if (!children || files.some((file) => file.isDirectory() && file.name !== 'model-calls')) {
     return null
   }
   const usage: ClaudeUsageParsedSourceTurn[] = []

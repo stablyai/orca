@@ -155,9 +155,15 @@ it('counts the queued Claude turn from its account transcript when the prior run
   )
   expect(await f.submit(13, 14)).toMatchObject({ status: 'known', totalTokens: 1400 })
 
-  const parent = join(f.project, f.sessionId)
-  await mkdir(parent)
-  await writeFile(join(parent, 'subagents'), 'This entry cannot be listed as a directory')
+  const agents = join(f.project, f.sessionId, 'subagents')
+  await mkdir(join(agents, 'model-calls'), { recursive: true })
+  await writeFile(join(agents, 'model-calls', 'calls.jsonl.record'), '{}\n')
+  expect(await f.submit(13, 14)).toMatchObject({ status: 'known', totalTokens: 1400 })
+  await mkdir(join(agents, 'workflows'))
+  expect(await f.submit(13, 14)).toMatchObject({ status: 'unavailable', totalTokens: null })
+
+  await rm(agents, { recursive: true })
+  await writeFile(agents, 'This entry cannot be listed as a directory')
   expect(await f.submit(13, 14)).toMatchObject({ status: 'unavailable', totalTokens: null })
 })
 
