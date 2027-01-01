@@ -107,7 +107,7 @@ export function useMobileGoogleSetupGrant(
   const { account } = grant
   const isReading = grant.kind === 'reading'
   // An older host turns every account on, so the card names one only when there is no other.
-  const grantsOne = keepsAccounts || (!isReading && (google?.accounts?.length ?? 0) <= 1)
+  const grantsOne = keepsAccounts || (google !== null && (google.accounts?.length ?? 0) <= 1)
   return {
     google,
     grantCard: {
