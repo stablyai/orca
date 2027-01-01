@@ -4,7 +4,8 @@ import { Text, View } from 'react-native'
 import type { BotGoogleAccess } from '#shared/google/google-bot-accounts'
 import type { GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
 import type { GoogleSetupCard, GoogleSetupRun } from '#shared/google/google-setup-run'
-import { errorMessage } from '#shared/errors/error-message'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { hostRpcErrorText } from '../../../../transport/rpc/rpc-refusal-message'
 import { MobileConnectorLogo } from '../../../../bots/connectors/MobileConnectorSourceIcon'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -34,6 +35,7 @@ export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
   answer: (card: GoogleSetupCard, values: string[]) => Promise<boolean>
   run: (work: () => Promise<void>) => Promise<boolean>
 } {
+  const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = async (work: () => Promise<void>): Promise<boolean> => {
@@ -43,7 +45,7 @@ export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
       await work()
       return true
     } catch (caught) {
-      setError(errorMessage(caught))
+      setError(hostRpcErrorText(caught, t))
       return false
     } finally {
       setBusy(false)

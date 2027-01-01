@@ -17,14 +17,13 @@ import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
 import { EveryoneLevelMenu, PersonLevelMenu } from './BotTeamShareLevels'
 import type { BotTeamEveryoneRow } from './use-bot-team-everyone'
+import { teamSharePersonWaiting, type TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   teamSharePersonLabel,
   teamSharePersonName,
-  teamSharePersonWaiting,
   teamShareResendable,
   teamShareWaitingStatus,
   type TeamShareOwner,
-  type TeamSharePerson,
   type TeamSharePersonActions,
   type TeamShareSuggestion
 } from './bot-team-share-people'

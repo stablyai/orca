@@ -9,7 +9,7 @@ import {
   type BotOfferAnswer
 } from '#shared/bots/requests/bot-offer-answers'
 import type { ConnectorOfferSource } from '#shared/bots/connectors/bot-connector-offer-sources'
-import { errorMessage } from '#shared/errors/error-message'
+import { hostRpcErrorText } from '../../../../transport/rpc/rpc-refusal-message'
 import { botUpdate } from '../../../../bots/core/bot-sheet-operations'
 import { publishHostBot, useHostBotById } from '../../../../bots/core/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -84,7 +84,7 @@ export function useMobileBotOfferAnswer(
           setError(t('chat.botCards.offer.notSent', "Couldn't send that to the bot. Try again."))
         }
       })
-      .catch((caught: unknown) => setError(errorMessage(caught)))
+      .catch((caught: unknown) => setError(hostRpcErrorText(caught, t)))
   }
   return {
     ready: bot !== null && host?.client != null,

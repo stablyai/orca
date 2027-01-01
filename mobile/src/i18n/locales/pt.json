@@ -10812,6 +10812,18 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+    },
+    "people": {
+      "title": "Pessoas",
+      "admin": "Administrador",
+      "member": "Membro",
+      "declined": "Recusado",
+      "emailNotSent": "E-mail não enviado",
+      "invited": "Convidado"
+    },
+    "member": {
+      "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
+      "adminOnly": "Só um administrador pode fazer isso."
     }
   },
   "hostMutation": {

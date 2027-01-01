@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import type { ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
-import { errorMessage } from '#shared/errors/error-message'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { hostRpcErrorText } from '../../../../transport/rpc/rpc-refusal-message'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -30,6 +31,7 @@ export function useComposioCall(): {
   setError: (error: string | null) => void
   run: (work: () => Promise<void>) => Promise<boolean>
 } {
+  const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = async (work: () => Promise<void>): Promise<boolean> => {
@@ -39,7 +41,7 @@ export function useComposioCall(): {
       await work()
       return true
     } catch (caught) {
-      setError(errorMessage(caught))
+      setError(hostRpcErrorText(caught, t))
       return false
     } finally {
       setBusy(false)

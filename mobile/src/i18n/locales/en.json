@@ -9779,6 +9779,18 @@
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
       "copiesLeft": "Some chats may still be in {{agents}}."
+    },
+    "people": {
+      "title": "People",
+      "admin": "Admin",
+      "member": "Member",
+      "declined": "Declined",
+      "emailNotSent": "Email not sent",
+      "invited": "Invited"
+    },
+    "member": {
+      "askAdmin": "Only an Admin can do this. Ask {{names}}.",
+      "adminOnly": "Only an Admin can do this."
     }
   },
   "mobileWebShell": {
