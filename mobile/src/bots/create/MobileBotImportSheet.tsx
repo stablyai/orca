@@ -287,7 +287,7 @@ export function MobileBotImportSheet(props: {
         <View style={styles.foot}>
           <SheetPrimaryButton
             label={t('bots.import.update', 'Update {{bot}}', { bot: again.name })}
-            disabled={!update}
+            disabled={!update || props.creating}
             onPress={() => update?.()}
           />
         </View>
