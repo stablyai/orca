@@ -82,8 +82,8 @@ export class ListedTabActivation {
     opts: MobileSessionTabActivationOptions
   ): Promise<RuntimeMobileSessionTabActivationResult> {
     const { catalog, tabs, ptyHost, restoredPanes, browser } = this.deps
-    // Capture before awaits so a delayed request never outranks a later explicit pick.
-    const requestedAt = Date.now()
+    // Prefer the admission timestamp so delayed preparation never outranks a later explicit pick.
+    const requestedAt = opts.requestedAt ?? Date.now()
     const askedWorktreeId =
       catalog.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
       (await catalog.resolveWorkspaceSelector(worktreeSelector)).id
@@ -306,7 +306,8 @@ export class ListedTabActivation {
     tabId: string,
     requestedAt: number
   ): RuntimeMobileSessionTabActivationResult {
-    const selectedAt = !automatic && opts.person === 'owner' ? requestedAt : undefined
+    const selectedAt =
+      !automatic && opts.person === 'owner' && !opts.watched ? requestedAt : undefined
     return this.clientNavigation.apply(
       list,
       tabId,

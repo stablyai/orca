@@ -30,6 +30,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotLinkActivateTab,
     handler: async (params, context): Promise<RpcResultByMethod['session.tabs.activate']> => {
+      const requestedAt = Date.now()
       const { runtime, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
@@ -89,7 +90,9 @@ export const SESSION_TAB_MUTATION_METHODS = [
             navigation: params.navigation,
             notifyClients: params.notifyClients,
             clientKind
-          })
+          }),
+          requestedAt,
+          ...(tabTarget.watched ? { watched: true } : {})
         }
       )
       const projected = projectSessionTabsForMutationClient(

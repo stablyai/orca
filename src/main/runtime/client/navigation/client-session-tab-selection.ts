@@ -51,6 +51,7 @@ export function sessionTabListName(owner: TabOwner): SessionTabListName {
 
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
+  private latestExplicitSelectedAtByClient = new Map<string, Map<string, number>>()
   private closedIndex = createClosedClientWorktreeIndex()
   private persistListener: ((state: PersistedMobileClientTabSelections) => void) | null = null
   // Whose list each client sees in a workspace (`tabOwnerOf`); a list's change touches only its clients.
@@ -92,11 +93,35 @@ export class ClientSessionTabSelectionStore {
       persisted,
       (clientId) => this.getStatesByWorktree(clientId),
       (clientId, worktreeId) => {
+        const selectedAt = this.statesByClient.get(clientId)?.get(worktreeId)?.selection.selectedAt
+        if (typeof selectedAt === 'number' && Number.isFinite(selectedAt) && selectedAt > 0) {
+          this.recordExplicitWatermark(clientId, worktreeId, selectedAt)
+        }
         if (this.closedIndex.identitiesByClient.has(clientId)) {
           this.syncClosedWorktree(clientId, worktreeId, false)
         }
       }
     )
+  }
+
+  private getExplicitWatermark(clientNavigationId: string, worktreeId: string): number | undefined {
+    return this.latestExplicitSelectedAtByClient.get(clientNavigationId)?.get(worktreeId)
+  }
+
+  private recordExplicitWatermark(
+    clientNavigationId: string,
+    worktreeId: string,
+    selectedAt: number
+  ): void {
+    let byWorktree = this.latestExplicitSelectedAtByClient.get(clientNavigationId)
+    if (!byWorktree) {
+      byWorktree = new Map()
+      this.latestExplicitSelectedAtByClient.set(clientNavigationId, byWorktree)
+    }
+    const previous = byWorktree.get(worktreeId)
+    if (previous === undefined || selectedAt > previous) {
+      byWorktree.set(worktreeId, selectedAt)
+    }
   }
 
   setPersistListener(listener: (state: PersistedMobileClientTabSelections) => void): void {
@@ -194,6 +219,15 @@ export class ClientSessionTabSelectionStore {
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
     const state = statesByWorktree.get(snapshot.worktree) ?? unpickedClientSessionTabState()
+    if (options?.selectedAt !== undefined) {
+      const latest =
+        this.getExplicitWatermark(clientNavigationId, snapshot.worktree) ??
+        state.selection.selectedAt
+      if (latest !== undefined && options.selectedAt < latest) {
+        return this.project(snapshot, clientNavigationId)
+      }
+      this.recordExplicitWatermark(clientNavigationId, snapshot.worktree, options.selectedAt)
+    }
     const nextSelection = activateClientSessionTabSelection(
       snapshot,
       state.selection,
@@ -414,6 +448,7 @@ export class ClientSessionTabSelectionStore {
   }
 
   forgetClient(clientNavigationId: string): void {
+    this.latestExplicitSelectedAtByClient.delete(clientNavigationId)
     clearClosedClientIndexForClient(this.closedIndex, clientNavigationId)
     if (forgetClientSessionTabClient(this.statesByClient, clientNavigationId)) {
       this.persistNow()
@@ -436,6 +471,11 @@ export class ClientSessionTabSelectionStore {
           oldWorktreeId,
           newWorktreeId,
           (clientId, state) => {
+            const oldMark = this.latestExplicitSelectedAtByClient.get(clientId)?.get(oldWorktreeId)
+            if (oldMark !== undefined) {
+              this.latestExplicitSelectedAtByClient.get(clientId)?.delete(oldWorktreeId)
+              this.recordExplicitWatermark(clientId, newWorktreeId, oldMark)
+            }
             this.syncClosedWorktree(clientId, oldWorktreeId, false)
             this.syncClosedWorktree(clientId, newWorktreeId, state.closedTabIds.size > 0)
           }
@@ -452,7 +492,10 @@ export class ClientSessionTabSelectionStore {
         this.statesByClient,
         worktreeId,
         this.seesList(worktreeId, list),
-        (clientId) => this.syncClosedWorktree(clientId, worktreeId, false)
+        (clientId) => {
+          this.latestExplicitSelectedAtByClient.get(clientId)?.delete(worktreeId)
+          this.syncClosedWorktree(clientId, worktreeId, false)
+        }
       )
     ) {
       this.persistNow()
