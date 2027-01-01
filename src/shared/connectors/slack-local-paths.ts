@@ -15,7 +15,7 @@ const URL_STOP = /[\s<>"'\x60]/
 const MARKDOWN_URL_STOP = /\s/
 const TRAILING_PUNCTUATION = /[.,;:!?]/
 const MAX_MARKDOWN_TARGET_CHARS = 4096
-const MAX_SPLIT_CHARS = 8192
+const MAX_SPLIT_CHARS = 1024
 const WORDS = /[\p{sc=Latin}\p{N}]+|[^\P{L}\p{sc=Latin}]+/gu
 const DELIMITER = /["'\x60]/
 

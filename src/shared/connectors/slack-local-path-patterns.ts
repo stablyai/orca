@@ -79,10 +79,8 @@ const pathBefore = (prose: string): RegExp => {
 export const CJK_TEXT = new RegExp(String.raw`${CJK_WORD}|${CLAUSE_MARK}`, 'u')
 /** The path at the start of a match that runs on into Chinese or Japanese prose. */
 export const PATH_BEFORE_PROSE = pathBefore(`(?:${AFTER_EXTENSION}|(?!${BRACKETED})${CJK_MARK})`)
-/** The same inside quotes or a code span, where a mark alone is more likely part of a name. */
-export const DELIMITED_PATH_BEFORE_PROSE = pathBefore(
-  `(?:${AFTER_EXTENSION}|${CJK_MARK}${NEXT_TARGET})`
-)
+/** The same inside quotes or a code span, where only another target shows that the path ended. */
+export const DELIMITED_PATH_BEFORE_PROSE = pathBefore(`${CJK_MARK}${NEXT_TARGET}`)
 /** What must not be left once a match is split: an account name, or a path still written out. */
 export const STILL_PRIVATE = new RegExp(
   String.raw`${ACCOUNT_PARENT}[\\/]|~[A-Za-z_]|${BARE_BOUNDARY}(?:${LOCAL_ROOT})(?=[\\/])`,
@@ -90,6 +88,6 @@ export const STILL_PRIVATE = new RegExp(
 )
 /** An account name before a space, comma or parenthesis, with the next word: it may belong to the name. */
 export const SPACED_ACCOUNT = new RegExp(
-  String.raw`(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+([^\s\\/()]+[\\/.,;:!?]*[ (),][^\s\\/()]*)`,
+  String.raw`(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+([^\s\\/()]+(?:[\\/][\\/.,;:!?]*)?[ (),]+[^\s\\/()]*)`,
   'gu'
 )
