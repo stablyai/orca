@@ -144,6 +144,7 @@ describe('Resume of a request its agent died in', () => {
       reason: 'killed'
     })
   const end = async (id: string, shape: string) => {
+    await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
     if (shape === 'open turn') {
       await openTurn(id)
     }
