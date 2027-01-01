@@ -55,7 +55,6 @@ function Requests({ open }: { open?: boolean }): React.JSX.Element {
           card={card}
           cardId={`${open ? 'open' : 'closed'}-${index}`}
           timestamp={FIXTURE_AT + index * 60_000}
-          fallback={card.subject}
         />
       ))}
     </div>
@@ -103,7 +102,6 @@ export const pairedComputerAsks = defineFixture({
           card={card}
           cardId={`paired-${index}`}
           timestamp={FIXTURE_AT + index * 60_000}
-          fallback={card.subject}
         />
       ))}
     </div>

@@ -18,10 +18,11 @@ import {
 } from '#shared/bots/requests/bot-request-card'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { foldBotRequestMail } from './bot-request-folded-mail'
-import { answeredBotFace, botRequestDetails, useAnswerLine } from './bot-request-answer-details'
+import { askedBotFace, botRequestDetails, useAnswerLine } from './bot-request-answer-details'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
+  sentRequestHeading,
   type BotRequestCardSay
 } from '#shared/bots/requests/bot-request-card-view'
 import type { BotCardCopyValues } from '#shared/native-chat/bot-cards/bot-card-copy'
@@ -30,7 +31,6 @@ import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard
 import { NATIVE_CHAT_INLINE_NAME } from './messages/events/native-chat-inline-chip'
 import {
   NativeChatRequestSubject,
-  REQUEST_ICON,
   sentRequestCopy
 } from './messages/events/NativeChatSentSessionRequest'
 
@@ -94,15 +94,12 @@ function useOutcome(
 export function NativeChatBotRequestCard({
   card,
   cardId,
-  timestamp,
-  fallback
+  timestamp
 }: {
   card: BotRequestCard
   /** The transcript item carrying the card, so its fold outlives the row. */
   cardId: string
   timestamp: number | null
-  /** The host's line, for a bot this window doesn't list. */
-  fallback: string
 }): React.JSX.Element {
   useUiLanguageRevision()
   const bot = useBots().find((entry) => entry.id === card.toBotId)
@@ -120,11 +117,17 @@ export function NativeChatBotRequestCard({
   if (!bot) {
     return (
       <NativeChatEventRow
-        icon={REQUEST_ICON}
+        icon={askedBotFace(undefined, card.toBotName)}
         badge={card.messageId ? null : 'failed'}
         timestamp={timestamp}
       >
-        {fallback}
+        <span className="shrink-0">
+          {say(card.messageId ? sentRequestHeading(card.purpose) : 'notSentTo')}
+        </span>
+        <span className={NATIVE_CHAT_INLINE_NAME} title={card.toBotName}>
+          {card.toBotName}
+        </span>
+        <NativeChatRequestSubject subject={card.subject} />
       </NativeChatEventRow>
     )
   }
@@ -162,7 +165,7 @@ function KnownBotRequestCard({
   const words = answered ? `${bot.name} ${answered}` : `${view.heading} ${bot.name}`
   return (
     <NativeChatEventRow
-      icon={answered ? answeredBotFace(bot) : REQUEST_ICON}
+      icon={askedBotFace(bot, bot.name)}
       badge={view.badge}
       label={[words, line, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}

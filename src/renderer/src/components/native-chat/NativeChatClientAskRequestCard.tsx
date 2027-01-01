@@ -15,11 +15,10 @@ import {
 } from '#shared/execution-host/execution-host'
 import { useHeldPairedServerAskState } from '@/components/bots/hosts/use-paired-server-asks'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
-import { answeredBotFace, botRequestDetails, useAnswerLine } from './bot-request-answer-details'
+import { askedBotFace, botRequestDetails, useAnswerLine } from './bot-request-answer-details'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { clientAskCardTarget } from './client-ask-card-target'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
-import { REQUEST_ICON } from './messages/events/NativeChatSentSessionRequest'
 import {
   NATIVE_CHAT_INLINE_NAME,
   NATIVE_CHAT_ROW_SHARE
@@ -92,18 +91,20 @@ export function NativeChatClientAskRequestCard({
   const t = useTranslate()
   const reading = useClientAskReading(card.messageId, timestamp)
   const chatTarget = useNativeChatVisualOwner()?.target ?? null
+  const bots = useBots()
   const { hostId, name, sameComputer } = clientAskCardTarget({
     card,
     client,
     reading,
     reads: usePairedServerHosts(true),
     chatHostId: chatTarget ? getRuntimeTargetHostId(chatTarget) : null,
-    bots: useBots()
+    bots
   })
   // A shared bot's card holds its name where others hold an id.
-  const bot = useHostBots(hostId ?? toRuntimeExecutionHostId(client.installationId)).find(
-    (entry) => entry.id === card.toBotId || entry.name === name
-  )
+  const bot =
+    useHostBots(hostId ?? toRuntimeExecutionHostId(client.installationId)).find(
+      (entry) => entry.id === card.toBotId || entry.name === name
+    ) ?? bots.find((entry) => entry.id === card.toBotId)
   const here = hostId !== null
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   // Relative to the computer the asking chat runs on, not to the window showing it.
@@ -151,7 +152,7 @@ export function NativeChatClientAskRequestCard({
   const words = answered ? `${name} ${answered}` : `${heading} ${name}`
   return (
     <NativeChatEventRow
-      icon={answered && bot ? answeredBotFace(bot) : REQUEST_ICON}
+      icon={askedBotFace(bot, name)}
       badge={badge}
       label={[words, line, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}

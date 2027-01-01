@@ -5,7 +5,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
 import { Send } from 'lucide-react-native'
-import { botRequestCardView, sentRequestHeading } from '#shared/bots/requests/bot-request-card-view'
+import {
+  botRequestCardView,
+  sentRequestHeading,
+  type BotRequestCardView
+} from '#shared/bots/requests/bot-request-card-view'
 import type { SentSessionRequest } from '#shared/native-chat/transcript/events/sent-session-request'
 import {
   botRequestCardRereads,
@@ -15,6 +19,9 @@ import {
 import type { PhoneBot } from '../../../../bots/core/host-bots-operations'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { useHostBotStatus } from '../../../../bots/core/host-bot-store'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
+import { useAskedBot } from '../../../../bots/hosts/use-asked-bot'
 import { useHostBotOnHost } from '../../../../bots/hosts/use-host-bot-on-host'
 import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -35,6 +42,7 @@ import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
 } from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatEventIcon } from '../messages/MobileNativeChatEventRow'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { botRequestOutcomeRead } from './mobile-bot-card-operations'
@@ -118,16 +126,32 @@ function SendGlyph(): React.JSX.Element {
   return <Send size={NOTIFICATION_MARK - 2} color={colors.textMuted} strokeWidth={2} />
 }
 
+/** The asked bot's picture; its letter when the phone doesn't list it. */
+function AskedBotFace({
+  bot,
+  name
+}: {
+  bot: PhoneBot | null | undefined
+  name: string
+}): React.JSX.Element {
+  return (
+    <MobileBotAvatar
+      avatar={mobileBotAvatarSource(bot ?? { name, avatar: null })}
+      size={NOTIFICATION_MARK}
+    />
+  )
+}
+
 type RequestFace = {
   leading: ReactNode
+  badge?: BotRequestCardView['badge']
   title: string
   preview: string | null
   /** How it stands, at the line's end, where a long name can't push it out. */
   state?: string | null
   /** Spoken alongside the row when it isn't already the preview (e.g. the question once answered). */
   subject?: string | null
-  dimmed?: boolean
-  /** Didn't go, and why: the line's mark turns red. */
+  /** Didn't go, and why. */
   failure?: string | null
   /** The recipient, for the failure's title. */
   recipient: string
@@ -142,11 +166,11 @@ type RequestFace = {
 /** A request on one line, with why when it didn't go; it opens its details. */
 function MobileBotRequestFace({
   leading,
+  badge,
   title,
   preview,
   state,
   subject,
-  dimmed,
   failure,
   recipient,
   timestamp,
@@ -156,7 +180,6 @@ function MobileBotRequestFace({
   fontScale,
   testID
 }: RequestFace): React.JSX.Element {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const failed = failure !== undefined && failure !== null
   const sheet = useMobileNativeChatDetailsSheet()
@@ -170,11 +193,9 @@ function MobileBotRequestFace({
     <>
       <MobileNativeChatNotificationRow
         leading={
-          failed ? (
-            <Send size={NOTIFICATION_MARK - 2} color={colors.statusRed} strokeWidth={2} />
-          ) : (
-            leading
-          )
+          <MobileNativeChatEventIcon badge={failed ? 'failed' : badge}>
+            {leading}
+          </MobileNativeChatEventIcon>
         }
         title={
           failed
@@ -185,7 +206,6 @@ function MobileBotRequestFace({
         }
         preview={failed ? failure : preview}
         trailing={failed ? null : state}
-        dimmed={dimmed && !failed}
         onPress={opens ? sheet.show : undefined}
         accessibilityLabel={failed ? undefined : accessibilityLabel}
         fontScale={fontScale}
@@ -259,12 +279,15 @@ function ClientAskRequestRow({
 }: RequestRowProps & { client: NonNullable<BotRequestCard['client']> }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const reading = useRequestReading(
-    useMobileBotCardHost()?.client ?? null,
-    card.messageId,
-    '',
-    true,
-    timestamp
+  const host = useMobileBotCardHost()
+  const reading = useRequestReading(host?.client ?? null, card.messageId, '', true, timestamp)
+  // Only the paired computer's own chats name its hosts as the phone does.
+  const relays = useRouteCapability(MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY) && !host?.executionHost
+  const bot = useAskedBot(
+    host?.pairedHostId ?? '',
+    relays ? (host?.client ?? null) : null,
+    client.installationId,
+    card
   )
   const computer = client.computer || t('chat.botCards.request.pairedComputer', 'Paired computer')
   const view = botRequestCardView(card, reading, '', mobileBotRequestSay(t))
@@ -287,7 +310,8 @@ function ClientAskRequestRow({
   return (
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
-      leading={SEND_GLYPH}
+      leading={<AskedBotFace bot={bot} name={card.toBotName} />}
+      badge={view.badge}
       title={
         answer
           ? `${card.toBotName} ${t('components.native-chat.botRequest.answered', 'answered')}`
@@ -296,7 +320,6 @@ function ClientAskRequestRow({
       preview={answerLine ?? (subject || null)}
       state={answer ? null : stands}
       subject={subject}
-      dimmed={waiting}
       failure={failure}
       recipient={card.toBotName}
       timestamp={timestamp}
@@ -395,13 +418,8 @@ function HostBotRequestRow({
   return (
     <MobileBotRequestFace
       testID={`bot-request-card:${cardId}`}
-      leading={
-        bot ? (
-          <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={NOTIFICATION_MARK} />
-        ) : (
-          SEND_GLYPH
-        )
-      }
+      leading={<AskedBotFace bot={bot} name={name} />}
+      badge={view.badge}
       title={
         view.answer
           ? `${name} ${t('components.native-chat.botRequest.answered', 'answered')}`
@@ -410,7 +428,6 @@ function HostBotRequestRow({
       preview={answerLine ?? (subject || null)}
       state={view.answer ? null : stands}
       subject={subject}
-      dimmed={waiting}
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
       recipient={name}
       timestamp={timestamp}

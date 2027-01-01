@@ -1,14 +1,20 @@
 import { useMemo } from 'react'
 import { answerPreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import type { Bot } from '#shared/bot-types'
-import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { BotAvatar, CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
 import { NativeChatMarkdown } from './markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from './markdown/code/NativeChatCodeBlock'
 
-export const answeredBotFace = (bot: Bot) => (
-  <BotAvatar bot={bot} className="size-3.5 rounded-sm border-0 text-3xs" />
-)
+const FACE = 'size-3.5 rounded-sm border-0 text-3xs'
+
+/** The asked bot's picture; its letter when this app doesn't list it. */
+export const askedBotFace = (bot: Bot | undefined, name: string) =>
+  bot ? (
+    <BotAvatar bot={bot} className={FACE} />
+  ) : (
+    <CarriedBotAvatar name={name} avatar={null} className={FACE} />
+  )
 
 /** Read once per answer, however often its card redraws. */
 export function useAnswerLine(answer: string | null): string | null {
