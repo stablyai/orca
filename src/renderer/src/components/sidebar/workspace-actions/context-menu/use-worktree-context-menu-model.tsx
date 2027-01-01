@@ -360,6 +360,7 @@ export function useWorktreeContextMenuModel({
     batchDeleteWorktrees,
     browserTabsByWorktree,
     children,
+    childrenByParentIdentity: menuData.childrenByParentIdentity,
     contentClassName,
     contextDeletePending,
     contextMenuOpenedAtRef,
