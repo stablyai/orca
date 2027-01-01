@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '../../store/types'
 import {
   observeTitleBarDialogs,
@@ -78,6 +79,8 @@ export function TitleBarOverlaySync({
   const tabStripKey = useAppStore((state) =>
     surface === 'tab-strip' ? selectTopRightTabStripKey(state) : null
   )
+  // Wrapped tabs put an empty title bar behind the controls instead of the strip.
+  const wrapTabs = useAppStoreKey('settings', (settings) => settings?.wrapWorkspaceTabs === true)
   const topRightGroupId = tabStripKey ? tabStripKey.slice(0, tabStripKey.lastIndexOf(':')) : null
   const leftSidebarTint = layout.leftSidebarStyle?.['--worktree-sidebar']
 
@@ -85,7 +88,7 @@ export function TitleBarOverlaySync({
 
   useEffect(() => {
     syncTitleBarOverlayColors({ surface, topRightGroupId })
-  }, [surface, topRightGroupId, tabStripKey, leftSidebarTint])
+  }, [surface, topRightGroupId, tabStripKey, leftSidebarTint, wrapTabs])
 
   useEffect(() => {
     // Re-sync when root theme, plugin palette, terminal pane surface, or window backdrop attributes change.
