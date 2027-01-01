@@ -29,12 +29,11 @@ function botComputerLabel(bot: Bot): string | null {
 
 /** The one computer the whole batch runs on, when it shares a non-local one. */
 export function batchComputerTitle(asked: readonly BotToDelete[]): string | null {
-  const computers = asked.map(({ bot }) => botComputerLabel(bot))
-  if (computers.some((computer) => computer === null)) {
+  const hostIds = new Set(asked.map(({ bot }) => bot.hostId))
+  if (hostIds.size !== 1) {
     return null
   }
-  const distinct = new Set(computers)
-  return distinct.size === 1 ? ([...distinct][0] ?? null) : null
+  return botComputerLabel(asked[0].bot)
 }
 
 /** Names every bot with its computer whenever the batch is not all on this computer. */
@@ -47,12 +46,25 @@ function botComputersText(
     return ''
   }
   const state = useAppStore.getState()
-  const names = asked.map(({ bot }, index) =>
-    t('bots.batchMenu.botOnComputer', '{{name}} on {{computer}}', {
-      name: bot.name,
-      computer: computers[index] ?? selectExecutionHostDisplayLabel(state, bot.hostId, { t })
-    })
+  const labels = asked.map(
+    ({ bot }, index) =>
+      computers[index] ?? selectExecutionHostDisplayLabel(state, bot.hostId, { t })
   )
+  // Two different computers can share a display label; name the host id then.
+  const hostsByLabel = new Map<string, Set<string>>()
+  asked.forEach(({ bot }, index) => {
+    const hosts = hostsByLabel.get(labels[index]) ?? new Set<string>()
+    hosts.add(bot.hostId)
+    hostsByLabel.set(labels[index], hosts)
+  })
+  const names = asked.map(({ bot }, index) => {
+    const label = labels[index]
+    const ambiguous = (hostsByLabel.get(label)?.size ?? 0) > 1
+    return t('bots.batchMenu.botOnComputer', '{{name}} on {{computer}}', {
+      name: bot.name,
+      computer: ambiguous ? `${label} (${bot.hostId})` : label
+    })
+  })
   return t('bots.batchMenu.botsOnComputers', 'Bots to delete: {{names}}.', {
     names: names.join(', ')
   })
