@@ -141,6 +141,7 @@ export type NewWorkspaceComposerCardProps = {
   onOpenJiraSettings?: () => void
   smartNameSelection: SmartWorkspaceNameSelection | null
   onClearSmartNameSelection: () => void
+  githubNumberChoice?: SmartWorkspaceNameFieldProps['githubNumberChoice']
   reuseEligibleBranch?: string | null
   canReuseSelectedBranch: boolean
   reuseSelectedBranch: boolean

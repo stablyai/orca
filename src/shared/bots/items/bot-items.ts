@@ -78,7 +78,7 @@ export const BOT_ITEM_LIMITS = {
   eventsPage: 50
 } as const
 
-export const BOT_ITEM_LINK_KINDS = ['dispatch', 'pr', 'url', 'file', 'automation'] as const
+export const BOT_ITEM_LINK_KINDS = ['dispatch', 'pr', 'url', 'file', 'automation', 'item'] as const
 export type BotItemLinkKind = (typeof BOT_ITEM_LINK_KINDS)[number]
 
 export type BotItemChatKind = 'home' | 'chat' | 'thread' | 'automation'
@@ -187,6 +187,9 @@ export type BotItemLinkView =
       /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
       wakesAt?: number
     }
+  /** Another item on this host, by number, that a Waiting item waits for. Without its title: whoever
+   *  sees this item may not see that one. */
+  | { kind: 'item'; ref: string }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
  *  chain's newest Dispatch, so all but the first are the same worker again. */

@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -29,6 +33,12 @@ import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { busy, room, setup } from '../groups/bot-group-recovery.test-fixture'
 import { botMailOwner } from '../groups/bot-group-runtime'
+import {
+  configureRemoteAiVaultSessionDelete,
+  removeAiVaultSessionPathPermanently
+} from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { botHomeFolder } from '../workspaces/bot-home'
+import { moveBotFolderToTrash } from '../workspaces/bot-home-removal'
 import { stopPausedBot } from './bot-pause-stop'
 import { chatPaused, releaseHeldBotMail } from './bot-paused-mail'
 
@@ -40,7 +50,7 @@ afterEach(async () => {
   dispose = undefined
 })
 
-async function pausableChat() {
+async function pausableChat(hasOpenDispatch = () => false) {
   const bot = makeTestBot({ folderWorkspaceId: 'pip-home', chatSessionId: CHAT })
   const db = new OrchestrationDb(':memory:')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pausing reads only the bots, the workers and the mail redrive.
@@ -60,7 +70,7 @@ async function pausableChat() {
       workspaceId: folderWorkspaceKey('pip-home'),
       workspaceKind: 'folder'
     },
-    hostDeps: { chatPaused: (id, founding) => chatPaused(runtime, id, founding) }
+    hostDeps: { chatPaused: (id, founding) => chatPaused(runtime, id, founding), hasOpenDispatch }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
@@ -113,6 +123,48 @@ it('stops the running turn on pause and starts nothing until the bot is resumed'
   releaseHeldBotMail(runtime, bot)
   const again = rig.send('and now this', undefined, { fence })
   expect(await again.result).toMatchObject({ ok: true })
+})
+
+it('ends the agent of a bot with a running worker before Windows gets its folder, and starts it again after a refusal', async () => {
+  const { bot, runtime, rig } = await pausableChat(() => true)
+  // At rest, its agent waits for the worker's report.
+  await rig.settleRejected(await rig.workingSend(), 'no credit')
+  bot.paused = true
+  await stopPausedBot(runtime, bot)
+
+  const userData = mkdtempSync(join(tmpdir(), 'orca-bot-worker-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', userData)
+  await mkdir(botHomeFolder(bot), { recursive: true })
+  const agentRuns = () => !!rig.host.collaboratorsForTests().sessions.get(CHAT)?.child
+  const tries: boolean[] = []
+  configureRemoteAiVaultSessionDelete({
+    removePath: async () => {
+      tries.push(agentRuns())
+      throw new Error('EBUSY')
+    }
+  })
+  Object.assign(runtime.parts, {
+    window: { headlessServer: false },
+    commands: { acquireFileWatcherRemoval: async () => ({ finish: async () => {} }) },
+    stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) }
+  })
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    await expect(moveBotFolderToTrash(runtime, bot)).rejects.toThrow()
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    configureRemoteAiVaultSessionDelete({ removePath: removeAiVaultSessionPathPermanently })
+    vi.unstubAllEnvs()
+    await rm(userData, { recursive: true, force: true })
+  }
+  expect(tries).toEqual([true, false])
+
+  bot.paused = false
+  releaseHeldBotMail(runtime, bot)
+  expect(await rig.queuePause()).toBeNull()
+  await rig.workingSend({ fence: rig.store.getRecord(CHAT)!.lease.runtimeFence })
+  expect(agentRuns()).toBe(true)
 })
 
 it('never ends a message sent right after Resume, however late the Stop is', async () => {

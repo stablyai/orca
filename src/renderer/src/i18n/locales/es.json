@@ -859,6 +859,9 @@
       "permissionOverrideMore_many": "y {{count}} más",
       "permissionOverridesUse": "Usar {{mode}}",
       "approveForMe": "aprobar por mí",
+      "agentStatusHooks": {
+        "wslDescription": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo detiene los hooks de estado de Orca en este host WSL; las entradas de hooks compartidas con el puente de Windows permanecen."
+      },
       "codexHistorySharing": {
         "title": "Compartir el historial de Codex entre cuentas",
         "description": "Reanuda chats entre cuentas de Codex, incluido ~/.codex. Desactivarlo conserva el historial compartido.",
@@ -1364,7 +1367,10 @@
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
         "undoAction": "Deshacer",
         "nothingToUndo": "No queda nada que deshacer: esas líneas han cambiado desde entonces.",
-        "empty": "Aún no hay cambios."
+        "empty": "Aún no hay cambios.",
+        "approved": "Aprobado por {{name}}, solicitado por {{asker}}",
+        "theOwner": "el propietario",
+        "somebody": "alguien"
       },
       "muteNotifications": "Silenciar notificaciones",
       "muteNotificationsDescription": "Deja de enviar notificaciones del sistema. Los indicadores de no leídos siguen apareciendo.",
@@ -1406,6 +1412,7 @@
       },
       "noLinearBots": "Aún no hay bots en Linear",
       "githubStatus": {
+        "ipAllowList": "Bloqueado por la lista de IP permitidas",
         "checking": "Comprobando",
         "unknown": "No se puede comprobar",
         "unlinked": "Sin vincular",
@@ -3038,7 +3045,7 @@
           "5366d13eec": "Espacio de trabajo eliminado, rama conservada",
           "2e17f825d4": "Worktree eliminado, rama conservada",
           "runtimeScopeForbiddenTitle": "Esta conexión tiene acceso limitado (móvil)",
-          "runtimeScopeForbiddenDescription": "Los espacios de trabajo no están disponibles con un emparejamiento de acceso móvil. Vuelve a conectarte con el enlace del navegador desde Ajustes → Servidores remotos de Orca → Comparte este servidor Orca.",
+          "runtimeScopeForbiddenDescription": "Los espacios de trabajo no están disponibles con acceso móvil. En el equipo donde se ejecuta Orca, ve a Ajustes → Hosts remotos → Este equipo y crea un enlace. Úsalo para volver a conectarte aquí.",
           "createdWithoutParentNesting": "Creado sin anidarlo bajo \"{{value0}}\"",
           "createdWithoutParentNestingUnnamed": "Creado sin anidarlo bajo el worktree padre seleccionado",
           "createdWithoutParentNestingDetail": "El espacio de trabajo padre ya no estaba disponible. Puedes establecerlo desde el menú del espacio de trabajo.",
@@ -23662,7 +23669,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automatizaciones",
-        "itemsSender": "Elementos",
         "backgroundTasksSender": "Tareas en segundo plano",
         "sideChatSender": "Chat lateral",
         "unnamedSender": "un agente",
@@ -25052,6 +25058,7 @@
         "messageTrust": "No volver a preguntar por esta aplicación en este chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} h {{minutes}} min",
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
@@ -25395,7 +25402,6 @@
       "noContext": "No hay contexto de sesión disponible para continuar en una sesión nueva.",
       "agentDisabled": "{{agent}} está deshabilitado en la configuración de agentes.",
       "agentUnavailable": "No se detectó {{agent}} en el host de este espacio de trabajo.",
-      "sent": "El contexto de la sesión se envió a {{agent}} en una sesión nueva.",
       "deliveryFailed": "La nueva sesión de {{agent}} se inició, pero no se pudo enviar su contexto.",
       "launchFailed": "No se pudo iniciar una sesión nueva de {{agent}}.",
       "deliveryUnconfirmed": "Orca no pudo confirmar que {{agent}} recibió el contexto de la sesión. Revisa la nueva sesión y pégalo tú mismo si su entrada está vacía.",
@@ -25406,7 +25412,10 @@
       "modeLatestStatus": "Último estado (recomendado)",
       "modeFullTranscript": "Transcripción completa",
       "modeFullCost": "Más lento y consume más de tu plan o créditos de API.",
-      "startSessionSentence": "Iniciar sesión nueva"
+      "startSessionSentence": "Iniciar sesión nueva",
+      "sentShort": "Contexto enviado a {{agent}}",
+      "openWorkspaceNamed": "Abrir {{workspace}}",
+      "openWorkspace": "Abrir"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -29812,6 +29821,11 @@
       "empty": "No hay cambios en el submódulo",
       "loadFailed": "No se pudieron cargar los cambios del submódulo"
     },
+    "detachedHead": {
+      "sidebarLabel": "HEAD desacoplado @ {{head}}",
+      "label": "HEAD desacoplado · {{head}}",
+      "tooltip": "HEAD desacoplado en {{head}}"
+    },
     "branchPicker": {
       "switch": "Cambiar de rama: {{branch}}",
       "search": "Buscar ramas",
@@ -30501,6 +30515,12 @@
     "attachments": {
       "updateRuntime": "Actualiza el entorno de ejecución remoto para cambiar los enlaces del espacio de trabajo",
       "updateRuntimeSafely": "Actualiza el entorno de ejecución remoto para cambiar de forma segura los enlaces del espacio de trabajo"
+    },
+    "githubNumberChoice": {
+      "unchecked": "No se pudo comprobar #{{number}} en {{repos}}.",
+      "more": "{{count}} más",
+      "pickOne": "#{{number}} existe en {{repos}}. Elige uno.",
+      "pickFound": "Elige el resultado encontrado para usarlo."
     },
     "activity": {
       "active": "Activo",
@@ -31601,7 +31621,7 @@
     "searchAllModelsAndAgents": "Buscar en todos los modelos y agentes",
     "moreModelsWithCount": "Más modelos ({{total}})",
     "select": "Seleccionar agente",
-    "launchPromptPlaceholder": "¿Qué debe hacer {{agent}}? / para skills, @ para archivos",
+    "launchPromptPlaceholder": "¿Qué debe hacer {{agent}}? / para habilidades, @ para archivos",
     "launchPromptPlaceholderFilesOnly": "¿Qué debe hacer {{agent}}? @ para archivos",
     "workspaceStartupFailed": "No se pudo iniciar {{agent}}. Comprueba los argumentos de esta configuración e inténtalo de nuevo.",
     "sameAsTextDefault": "Igual que el predeterminado · {{value0}}",
@@ -34580,7 +34600,6 @@
     "hover": {
       "asksQuestion": "Espera tu respuesta",
       "wantsApproval": "Solicita tu aprobación",
-      "signIn": "Necesita que inicies sesión",
       "access": "Ha solicitado acceso",
       "review": "Revisar",
       "openHome": "Abrir Home de {{name}}",
@@ -34667,15 +34686,12 @@
     "needs": {
       "access": "{{person}} pidió acceso",
       "chat": "Tu chat con {{name}}",
-      "connector": "{{name}} necesita que inicies sesión de nuevo o lo corrijas.",
       "fixConnector": "Abrir {{name}}",
       "open": "Abrir",
       "openRun": "Abrir ejecución",
       "permission": "Se necesita permiso",
       "runSignIn": "No se pudo ejecutar por falta de inicio de sesión.",
       "waiting": "Esperándote",
-      "signIn": "{{name}} necesita que inicies sesión.",
-      "signInAgain": "{{name}} necesita que inicies sesión de nuevo.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Permiso · {{tool}}",
@@ -36126,7 +36142,7 @@
       "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que no inició. Detenlo y luego elimina el bot.",
       "deleteSharedWorkspace": "Otro bot usa el espacio de trabajo de este bot, así que no se puede eliminar.",
       "deleteTrashFailed": "No se pudieron mover sus archivos a la Papelera, así que no se eliminó nada.",
-      "deleteRecycleBinFailed": "No se pudieron mover sus archivos a la Papelera de reciclaje, así que no se eliminó nada.",
+      "deleteRecycleBinFailed": "Puede que un programa aún tenga abierto uno de sus archivos, así que no se eliminó nada. Ciérralo e inténtalo de nuevo.",
       "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "templateSkills": {
@@ -37521,6 +37537,15 @@
     "loading": "Cargando…",
     "choose": "Elegir…",
     "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticDefaultHelp": "Actualiza Claude Code. Selecciona de nuevo para añadir más.",
+    "autoHelpLabel": "Acerca de las actualizaciones automáticas de las CLI de agentes",
+    "autoHelpTitle": "Qué abarca «Actualización automática»",
+    "autoHelpScope": "Se ejecuta entre sesiones en macOS y Linux, incluidos los servidores emparejados.",
+    "autoHelpDefaultLabel": "De forma predeterminada",
+    "autoHelpDefaultBody": "Instalaciones nativas de Claude Code.",
+    "autoHelpExplicitLabel": "Después de seleccionar «Actualización automática»",
+    "autoHelpExplicitBody": "También incluye instalaciones verificadas de OpenCode 2, paquetes de app de Claude Code en macOS, así como Codex instalado con npm en ~/.local en equipos Mac con chip de Apple.",
+    "autoHelpManualNote": "Las demás CLI, las demás instalaciones con gestores de paquetes y las instalaciones en Windows se actualizan manualmente.",
     "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",
