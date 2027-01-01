@@ -91,9 +91,11 @@ export function useBotWaitBulkArchive({
           )
         }
         if (summary.failedHosts.length > 0) {
-          toast.error(t('bots.waits.archiveEndedFailed', 'Couldn’t archive ended waits'), {
-            description: summary.failedHosts[0]?.error
-          })
+          const failureDetail = summary.failedHosts.find((entry) => entry.error.length > 0)?.error
+          toast.error(
+            t('bots.waits.archiveEndedFailed', 'Couldn’t archive ended waits'),
+            failureDetail ? { description: failureDetail } : undefined
+          )
         }
       })
       .catch((error: unknown) => {

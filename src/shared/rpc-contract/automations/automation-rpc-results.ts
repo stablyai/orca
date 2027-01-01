@@ -33,6 +33,12 @@ export type AutomationRpcResults = {
     archivedIds: string[]
     archivedCount: number
     preservedCount: number
+    /** Wait ids whose write failed; absent on older hosts or hosts omitting failure details. */
+    failedIds?: string[]
+    /** Number of failed writes; absent on older hosts. */
+    failedCount?: number
+    /** First error message when `failedCount` is positive; absent otherwise. */
+    error?: string
   }
   'automation.cancelRun': { run: ReadonlyAutomationRun }
   'automation.create': AutomationSaved

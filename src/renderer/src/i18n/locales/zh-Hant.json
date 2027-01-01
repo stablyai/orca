@@ -2791,7 +2791,7 @@
       "askAgentSwitch": "切換 bot 的代理程式前先詢問",
       "askAgentSwitchDescription": "在主聊天中切換代理程式，也會變更 bot 的預設代理程式。",
       "activityHistoryLimit": "活動側邊欄歷史顯示上限",
-      "activityHistoryLimitDescription": "在活動側邊欄中單次顯示的已封存一次性機器人等待最大數量。待處理的等待、執行中的工作和週期性排程始終會顯示。",
+      "activityHistoryLimitDescription": "在活動側邊欄中，已結束與已封存的一次性機器人等待清單各自初始顯示的數量。可使用「顯示更多」展開；待處理的等待、執行中的工作和週期性排程始終會顯示。",
       "activityHistoryLimitKeywordActivity": "活動",
       "activityHistoryLimitKeywordHistory": "歷史",
       "activityHistoryLimitKeywordArchive": "封存",

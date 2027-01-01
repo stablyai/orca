@@ -7,7 +7,7 @@ import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
 } from '../../agent-status/contracts/agent-status-types'
-import type { Automation } from '../../automations/automation-definition'
+import type { Automation, OnceWaitArchiveReason } from '../../automations/automation-definition'
 import type { AutomationRun, AutomationRunStatus } from '../../automations/history/automation-run'
 import type { Bot } from '../../bot-types'
 import type { OrchestrationSessionWorker } from '../../orchestration-session-workers'
@@ -229,13 +229,13 @@ function isLive(dot: AgentDotState): boolean {
 function partitionBotActivityAutomations(
   automations: readonly Automation[],
   runs: readonly AutomationRun[],
-  now: number,
-  botPaused: boolean
+  now: number
 ): Pick<BotActivity, 'automations' | 'waits' | 'endedWaits' | 'archivedWaits'> {
   const runsByAutomation = groupedBy(runs, (run) => run.automationId)
   const recurringAutomations: Automation[] = []
   const activeWaits: Automation[] = []
   const endedOnceWaits: Automation[] = []
+  const endedReasonById = new Map<string, OnceWaitArchiveReason>()
   const archivedOnceWaits: Automation[] = []
   for (const automation of automations) {
     if (!automation.once) {
@@ -243,7 +243,7 @@ function partitionBotActivityAutomations(
       continue
     }
     const state = classifyOnceWait(automation, runsByAutomation.get(automation.id) ?? [], now, {
-      preservePausedBotExpiry: botPaused
+      preservePausedBotExpiry: true
     })
     if (state === 'pending') {
       activeWaits.push(automation)
@@ -251,6 +251,7 @@ function partitionBotActivityAutomations(
       archivedOnceWaits.push(automation)
     } else if (isEndedOnceWaitState(state)) {
       endedOnceWaits.push(automation)
+      endedReasonById.set(automation.id, state)
     }
   }
   const byNewestWait = (a: BotAutomationRow, b: BotAutomationRow): number =>
@@ -263,7 +264,14 @@ function partitionBotActivityAutomations(
       (a, b) => waitDueAt(a.automation) - waitDueAt(b.automation)
     ),
     ...(endedOnceWaits.length > 0
-      ? { endedWaits: botAutomationRows(endedOnceWaits, runs).sort(byNewestWait) }
+      ? {
+          endedWaits: botAutomationRows(endedOnceWaits, runs)
+            .map((row) => ({
+              ...row,
+              archivedReason: row.archivedReason ?? endedReasonById.get(row.automation.id)
+            }))
+            .sort(byNewestWait)
+        }
       : {}),
     ...(archivedOnceWaits.length > 0
       ? { archivedWaits: botAutomationRows(archivedOnceWaits, runs).sort(byNewestWait) }
@@ -391,11 +399,6 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
     workers: workers.sort(byNewest),
     inProgress: inProgress.sort(byNewest),
     completed: completed.sort(byNewest).slice(0, BOT_ACTIVITY_COMPLETED_LIMIT),
-    ...partitionBotActivityAutomations(
-      input.automations,
-      input.runs,
-      input.now ?? Date.now(),
-      input.bot.paused
-    )
+    ...partitionBotActivityAutomations(input.automations, input.runs, input.now ?? Date.now())
   }
 }

@@ -3146,7 +3146,7 @@
       "askAgentSwitch": "Vor dem Wechseln des Agenten eines Bots nachfragen",
       "askAgentSwitchDescription": "Ein Agentenwechsel im Home-Chat ändert auch den Standardagenten des Bots.",
       "activityHistoryLimit": "Verlaufslimit der Aktivitäts-Seitenleiste",
-      "activityHistoryLimitDescription": "Maximale Anzahl archivierter einmaliger Bot-Warteaufträge, die gleichzeitig in der Aktivitäts-Seitenleiste angezeigt werden. Ausstehende Warteaufträge, laufende Aufgaben und wiederkehrende Zeitpläne werden immer angezeigt.",
+      "activityHistoryLimitDescription": "Anfängliche Anzahl der Einträge, die in der Aktivitäts-Seitenleiste jeweils in der Liste beendeter und archivierter einmaliger Bot-Warteaufträge angezeigt werden. Mit „Mehr anzeigen“ erweiterbar; ausstehende Warteaufträge, laufende Aufgaben und wiederkehrende Zeitpläne werden immer angezeigt.",
       "activityHistoryLimitKeywordActivity": "Aktivität",
       "activityHistoryLimitKeywordHistory": "Verlauf",
       "activityHistoryLimitKeywordArchive": "Archiv",

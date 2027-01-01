@@ -6,7 +6,9 @@ import { closeTestStores, createStore, testState } from '../persistence/persiste
 import { AutomationService } from './automation-service'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import { AUTOMATION_RUN_CANCELLED_ERROR } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import { pendingWaits } from '#shared/automation-once'
+import { waitEndEffects } from '../bots/automations/bot-waits'
 import { archiveEndedOnceWaits } from './once-wait-archive-host'
 import { AUTOMATION_METHODS } from '../runtime/rpc/methods/automations/automations'
 import {
@@ -282,10 +284,135 @@ describe('main-process one-time bot wait auto-archiving and bulk cleanup', () =>
     expect(accepted).toEqual({
       archivedIds: [ended.id],
       archivedCount: 1,
-      preservedCount: 1
+      preservedCount: 1,
+      failedIds: [],
+      failedCount: 0
     })
     const refreshed = new Map(store.listAutomations().map((entry) => [entry.id, entry]))
     expect(refreshed.get(ended.id)?.archivedReason).toBe('cancelled')
     expect(refreshed.get(pending.id)?.archivedAt).toBeUndefined()
+  })
+
+  it('preserves enabled overdue unclaimed bot waits and reports failed batch entries without discarding successes', async () => {
+    const now = Date.now()
+    const overdueUnclaimed = createOnceWait({ name: 'Overdue awaiting wake-up', by: now + 1_000 })
+    const disabledOk = createOnceWait({ name: 'Disabled ok', by: now + HOUR, enabled: false })
+    const disabledFenced = createOnceWait({
+      name: 'Disabled fenced',
+      by: now + HOUR,
+      enabled: false
+    })
+    const later = now + 60_000
+
+    const mixed = await archiveEndedOnceWaits({
+      automations: store.listAutomations(),
+      listRunsByAutomation: (ids) => store.listAutomationRunsByAutomation(ids),
+      updateMany: async (batch) =>
+        batch.map((entry) => {
+          if (entry.id === disabledFenced.id) {
+            return { id: entry.id, error: new Error('Automation is fenced to remote host.') }
+          }
+          const [written] = store.updateAutomations([entry])
+          return written ?? { id: entry.id, error: new Error('missing') }
+        }),
+      now: later,
+      botId: 'bot-1'
+    })
+
+    expect(mixed.archivedIds).toEqual([disabledOk.id])
+    expect(mixed.archivedCount).toBe(1)
+    expect(mixed.preservedCount).toBe(1)
+    expect(mixed.failedIds).toEqual([disabledFenced.id])
+    expect(mixed.failedCount).toBe(1)
+    expect(mixed.error).toContain('fenced')
+
+    const byId = new Map(store.listAutomations().map((entry) => [entry.id, entry]))
+    expect(byId.get(overdueUnclaimed.id)?.enabled).toBe(true)
+    expect(byId.get(overdueUnclaimed.id)?.archivedAt).toBeUndefined()
+    expect(byId.get(disabledOk.id)?.archivedReason).toBe('cancelled')
+    expect(byId.get(disabledFenced.id)?.archivedAt).toBeUndefined()
+  })
+
+  it('preserves the cancelled archive reason when settling a cancelled one-time wait via waitEndEffects', async () => {
+    const now = Date.now()
+    const cancelledWait = createOnceWait({ name: 'Cancelled wait', by: now + HOUR })
+    const run = store.parts.automations.createAutomationRun(cancelledWait, now - 1_000)
+    store.parts.automations.updateAutomationRun({
+      runId: run.id,
+      status: 'dispatch_failed',
+      ...automationRunFailure('runCancelled')
+    })
+
+    const settled: { id: string; reason: string }[] = []
+    const effects = waitEndEffects(
+      {
+        parts: {
+          commands: {
+            automations: {
+              show: (id) => {
+                const found = store.listAutomations().find((entry) => entry.id === id)
+                if (!found) {
+                  throw new Error('not found')
+                }
+                return found
+              },
+              listRuns: (id) => store.listAutomationRuns(id),
+              removeEndedWait: async (id) => ({ removed: true, id })
+            }
+          },
+          bots: {
+            botItems: { waitEnded: async () => undefined }
+          }
+        }
+      },
+      async () => undefined,
+      async (id, reason) => {
+        settled.push({ id, reason })
+        return { removed: true, id }
+      }
+    )
+
+    await effects.remove(cancelledWait.id)
+    expect(settled).toEqual([{ id: cancelledWait.id, reason: 'cancelled' }])
+  })
+
+  it('skips and preserves a wait that is concurrently re-enabled while authorization awaits', async () => {
+    const now = Date.now()
+    const toggledWait = createOnceWait({
+      name: 'Re-enabled during auth',
+      by: now + 2 * HOUR,
+      enabled: false
+    })
+    const updateMany = vi.fn(async (batch: Parameters<typeof store.updateAutomations>[0]) =>
+      store.updateAutomations(batch)
+    )
+
+    const result = await runArchiveEndedWaits({
+      params: { botId: 'bot-1' },
+      caller: undefined,
+      userDataPath: () => testState.dir,
+      deps: {
+        listForScope: () => ({ automations: store.listAutomations(), items: [] }),
+        listRunsByAutomation: (ids) => store.listAutomationRunsByAutomation(ids),
+        updateMany,
+        isLookAroundCaller: () => false,
+        assertCallerMayArchive: async () => {
+          // Concurrent update re-enables the wait before auth finishes.
+          store.updateAutomation(toggledWait.id, { enabled: true })
+        }
+      }
+    })
+
+    expect(updateMany).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      archivedIds: [],
+      archivedCount: 0,
+      preservedCount: 1,
+      failedIds: [],
+      failedCount: 0
+    })
+    const live = store.listAutomations().find((entry) => entry.id === toggledWait.id)
+    expect(live?.enabled).toBe(true)
+    expect(live?.archivedAt).toBeUndefined()
   })
 })

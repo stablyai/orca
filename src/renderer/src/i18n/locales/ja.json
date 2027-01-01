@@ -1843,7 +1843,7 @@
       "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
       "askAgentSwitchDescription": "ホームチャットで Agent を切り替えると、ボットのデフォルト Agent も変わります。",
       "activityHistoryLimit": "アクティビティサイドバーの履歴表示上限",
-      "activityHistoryLimitDescription": "アクティビティサイドバーに一度に表示するアーカイブ済み単発ボット待機の最大件数です。待機中、実行中のジョブ、定期スケジュールは常に表示されます。",
+      "activityHistoryLimitDescription": "アクティビティサイドバーで、終了済みおよびアーカイブ済みの単発ボット待機リストごとに最初に表示する件数です。「さらに表示」で展開できます。待機中、実行中のジョブ、定期スケジュールは常に表示されます。",
       "activityHistoryLimitKeywordActivity": "アクティビティ",
       "activityHistoryLimitKeywordHistory": "履歴",
       "activityHistoryLimitKeywordArchive": "アーカイブ",

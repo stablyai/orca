@@ -2,6 +2,7 @@
 // person's Home Chat when that is gone), and is deleted. One whose run started needs no card: its run row says so.
 // Either way, each item linking the wait records how it ended.
 import type { Automation, OnceWaitArchiveReason } from '#shared/automations/automation-definition'
+import { onceWaitArchiveReasonForFinishedRuns } from '#shared/automations/once-wait-archive'
 import { botAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
 import {
   itemWaitEndedByRun,
@@ -95,8 +96,8 @@ export function waitEndEffects(
     },
     remove: async (automationId) => {
       // Read first: legacy deletion drops the wait's runs with it.
-      const ended = waitEndedByRun(runtime, automationId)
-      const result = await settle(automationId, 'finished')
+      const { ended, reason } = readWaitEndFacts(runtime, automationId)
+      const result = await settle(automationId, reason)
       if (ended && result.removed) {
         await runtime.parts.bots.botItems.waitEnded(ended)
       }
@@ -105,14 +106,19 @@ export function waitEndEffects(
   }
 }
 
-/** How a wait whose run finished ended; null when it can't be read, so the delete still reports why. */
-function waitEndedByRun(runtime: WaitEndRuntime, automationId: string): ItemWaitEnded | null {
+/** How a wait whose run finished ended and which archive reason it carries; defaults safely on read failure. */
+function readWaitEndFacts(
+  runtime: WaitEndRuntime,
+  automationId: string
+): { ended: ItemWaitEnded | null; reason: OnceWaitArchiveReason } {
   try {
-    return itemWaitEndedByRun(
-      runtime.parts.commands.automations.show(automationId),
-      runtime.parts.commands.automations.listRuns(automationId)
-    )
+    const automation = runtime.parts.commands.automations.show(automationId)
+    const runs = runtime.parts.commands.automations.listRuns(automationId)
+    return {
+      ended: itemWaitEndedByRun(automation, runs),
+      reason: onceWaitArchiveReasonForFinishedRuns(automation, runs)
+    }
   } catch {
-    return null
+    return { ended: null, reason: 'finished' }
   }
 }

@@ -1594,7 +1594,7 @@
       "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
       "askAgentSwitchDescription": "홈 채팅에서 에이전트를 전환하면 봇의 기본 에이전트도 변경됩니다.",
       "activityHistoryLimit": "활동 사이드바 기록 표시 제한",
-      "activityHistoryLimitDescription": "활동 사이드바에 한 번에 표시할 보관된 일회성 봇 대기 항목의 최대 개수입니다. 대기 중인 확인, 실행 중인 작업, 반복 일정은 항상 표시됩니다.",
+      "activityHistoryLimitDescription": "활동 사이드바에서 종료된 일회성 봇 대기 목록과 보관된 일회성 봇 대기 목록에 각각 처음 표시할 항목 수입니다. 더 보기로 펼칠 수 있으며, 대기 중인 확인, 실행 중인 작업, 반복 일정은 항상 표시됩니다.",
       "activityHistoryLimitKeywordActivity": "활동",
       "activityHistoryLimitKeywordHistory": "기록",
       "activityHistoryLimitKeywordArchive": "보관",

@@ -3138,7 +3138,7 @@
       "askAgentSwitch": "Bir botun ajanını değiştirmeden önce sor",
       "askAgentSwitchDescription": "Ana sohbette ajanı değiştirmek, botun varsayılan ajanını da değiştirir.",
       "activityHistoryLimit": "Etkinlik kenar çubuğu geçmiş sınırı",
-      "activityHistoryLimitDescription": "Etkinlik kenar çubuğunda aynı anda gösterilen arşivlenmiş tek seferlik bot beklemelerinin üst sınırı. Bekleyen kontroller, çalışan görevler ve yinelenen zamanlamalar her zaman gösterilir.",
+      "activityHistoryLimitDescription": "Etkinlik kenar çubuğunda sonlanan ve arşivlenen tek seferlik bot beklemeleri listelerinin her birinde başlangıçta gösterilen öğe sayısı. Genişletmek için Daha fazla göster seçeneğini kullanın; bekleyen kontroller, çalışan görevler ve yinelenen zamanlamalar her zaman gösterilir.",
       "activityHistoryLimitKeywordActivity": "etkinlik",
       "activityHistoryLimitKeywordHistory": "geçmiş",
       "activityHistoryLimitKeywordArchive": "arşiv",

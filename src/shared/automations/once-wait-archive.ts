@@ -11,6 +11,9 @@ import {
 
 export type { OnceWaitArchiveReason } from './automation-definition'
 
+/** Maximum automation ids accepted in a single `automation.archiveEndedWaits` RPC request. */
+export const MAX_ARCHIVE_ENDED_WAITS_BATCH_SIZE = 1_000
+
 export type OnceWaitLifecycleState =
   | 'not-once'
   | 'archived'
@@ -41,6 +44,7 @@ type ClassifiedWaitRun = Pick<
   | 'scheduledFor'
   | 'event'
   | 'error'
+  | 'errorCode'
 >
 
 export function hasActiveAutomationRun(runs: readonly Pick<AutomationRun, 'status'>[]): boolean {
@@ -49,11 +53,27 @@ export function hasActiveAutomationRun(runs: readonly Pick<AutomationRun, 'statu
 
 function hasCancelledRun(
   automation: Pick<Automation, 'once'>,
-  runs: readonly Pick<AutomationRun, 'trigger' | 'createdAt' | 'scheduledFor' | 'error'>[]
+  runs: readonly Pick<
+    AutomationRun,
+    'trigger' | 'createdAt' | 'scheduledFor' | 'error' | 'errorCode'
+  >[]
 ): boolean {
   return waitRuns(automation, runs).some(
-    (run) => run.trigger !== 'manual' && run.error === AUTOMATION_RUN_CANCELLED_ERROR
+    (run) =>
+      run.trigger !== 'manual' &&
+      (run.errorCode === 'runCancelled' || run.error === AUTOMATION_RUN_CANCELLED_ERROR)
   )
+}
+
+/** Archive reason for a one-time wait whose run finished: `'cancelled'` if cancelled, else `'finished'`. */
+export function onceWaitArchiveReasonForFinishedRuns(
+  automation: Pick<Automation, 'once'>,
+  runs: readonly Pick<
+    AutomationRun,
+    'trigger' | 'createdAt' | 'scheduledFor' | 'error' | 'errorCode'
+  >[]
+): Extract<OnceWaitArchiveReason, 'finished' | 'cancelled'> {
+  return hasCancelledRun(automation, runs) ? 'cancelled' : 'finished'
 }
 
 function hasTerminalNonPausedSkip(

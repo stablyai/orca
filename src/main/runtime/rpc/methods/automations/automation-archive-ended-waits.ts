@@ -1,4 +1,5 @@
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { ReadonlyAutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -39,6 +40,30 @@ export type ArchiveEndedWaitsRpcDeps = {
   assertCallerMayArchive: (bot: AutomationBotTarget | undefined) => Promise<void>
 }
 
+function filterAuthorizedFreshCandidates(input: {
+  automations: readonly Automation[]
+  authorizedIds: ReadonlySet<string>
+  checkedTargets: ReadonlySet<string>
+  botId?: string
+}): { candidates: Automation[]; skippedUnchecked: number } {
+  const candidates: Automation[] = []
+  let skippedUnchecked = 0
+  for (const entry of input.automations) {
+    if (!input.authorizedIds.has(entry.id)) {
+      continue
+    }
+    if (input.botId !== undefined && entry.bot?.botId !== input.botId) {
+      continue
+    }
+    if (!input.checkedTargets.has(botTargetAuthKey(entry.bot))) {
+      skippedUnchecked += 1
+      continue
+    }
+    candidates.push(entry)
+  }
+  return { candidates, skippedUnchecked }
+}
+
 export async function runArchiveEndedWaits(input: {
   params: { botId?: string; automationIds?: string[]; callerSessionId?: string }
   caller: string | undefined
@@ -63,7 +88,7 @@ export async function runArchiveEndedWaits(input: {
         ? { botId: params.botId, runsIn: 'chat', resultsTo: 'none' }
         : undefined
     await deps.assertCallerMayArchive(fallbackTarget)
-    return { archivedIds: [], archivedCount: 0, preservedCount: 0 }
+    return { archivedIds: [], archivedCount: 0, preservedCount: 0, failedIds: [], failedCount: 0 }
   }
   const checkedTargets = new Set<string>()
   for (const candidate of candidates) {
@@ -74,13 +99,24 @@ export async function runArchiveEndedWaits(input: {
     checkedTargets.add(key)
     await deps.assertCallerMayArchive(candidate.bot)
   }
-  return archiveEndedOnceWaits({
-    automations: candidates,
+  // Reread live stored records after awaited authorization so concurrently re-enabled waits are skipped.
+  const freshAll = withoutWslMoveHostHeldAutomations(deps.listForScope(), userDataPath)
+  const { candidates: freshCandidates, skippedUnchecked } = filterAuthorizedFreshCandidates({
+    automations: freshAll.automations,
+    authorizedIds: new Set(candidates.map((entry) => entry.id)),
+    checkedTargets,
+    botId: params.botId
+  })
+  const result = await archiveEndedOnceWaits({
+    automations: freshCandidates,
     listRunsByAutomation: deps.listRunsByAutomation,
     updateMany: deps.updateMany,
     botId: params.botId,
     automationIds: params.automationIds
   })
+  return skippedUnchecked > 0
+    ? { ...result, preservedCount: result.preservedCount + skippedUnchecked }
+    : result
 }
 
 export function handleArchiveEndedWaits(input: {

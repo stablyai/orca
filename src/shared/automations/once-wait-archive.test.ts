@@ -270,6 +270,87 @@ describe('one-time bot wait archive classification', () => {
     const parsed = BotActivityViewSchema.parse(activity)
     expect(parsed.archivedWaits?.map((r) => r.archivedReason)).toEqual(['expired', 'finished'])
   })
+
+  it('preserves overdue unclaimed waits for unpaused bots and carries classified ending reasons into endedWaits', () => {
+    const overdueUnclaimed = makeAutomation({
+      id: 'w-overdue-unclaimed',
+      enabled: true,
+      once: { by: NOW - 5_000 }
+    })
+    const futurePending = makeAutomation({
+      id: 'w-future',
+      enabled: true,
+      once: { by: NOW + HOUR }
+    })
+    const disabledCancelled = makeAutomation({
+      id: 'w-disabled-future',
+      enabled: false,
+      once: { by: NOW + 2 * HOUR }
+    })
+    const expiredMissed = makeAutomation({
+      id: 'w-expired-missed',
+      enabled: true,
+      once: { by: NOW - HOUR }
+    })
+    const completedEnded = makeAutomation({
+      id: 'w-completed',
+      enabled: true,
+      once: { by: NOW - 2 * HOUR }
+    })
+
+    const unpausedActivity = buildBotActivity({
+      bot: makeBot({ paused: false }),
+      sessions: [],
+      links: [],
+      workers: [],
+      automations: [
+        overdueUnclaimed,
+        futurePending,
+        disabledCancelled,
+        expiredMissed,
+        completedEnded
+      ],
+      runs: [
+        makeRun({ id: 'r-missed', automationId: 'w-expired-missed', status: 'skipped_missed' }),
+        makeRun({ id: 'r-done', automationId: 'w-completed', status: 'completed' })
+      ],
+      sessionStatus: () => null,
+      now: NOW
+    })
+
+    expect(unpausedActivity.waits.map((r) => r.automation.id)).toEqual([
+      'w-overdue-unclaimed',
+      'w-future'
+    ])
+    const endedById = new Map(
+      (unpausedActivity.endedWaits ?? []).map((row) => [row.automation.id, row.archivedReason])
+    )
+    expect(endedById.get('w-overdue-unclaimed')).toBeUndefined()
+    expect(endedById.get('w-disabled-future')).toBe('cancelled')
+    expect(endedById.get('w-expired-missed')).toBe('expired')
+    expect(endedById.get('w-completed')).toBe('finished')
+
+    const parsed = BotActivityViewSchema.parse(unpausedActivity)
+    const parsedEndedById = new Map(
+      (parsed.endedWaits ?? []).map((row) => [row.automation.id, row.archivedReason])
+    )
+    expect(parsedEndedById.get('w-disabled-future')).toBe('cancelled')
+    expect(parsedEndedById.get('w-expired-missed')).toBe('expired')
+    expect(parsedEndedById.get('w-completed')).toBe('finished')
+
+    const pausedActivity = buildBotActivity({
+      bot: makeBot({ paused: true }),
+      sessions: [],
+      links: [],
+      workers: [],
+      automations: [overdueUnclaimed],
+      runs: [],
+      sessionStatus: () => null,
+      now: NOW
+    })
+    expect(pausedActivity.waits.map((r) => r.automation.id)).toEqual(['w-overdue-unclaimed'])
+    expect(pausedActivity.endedWaits).toBeUndefined()
+  })
 })
 
 describe('activity sidebar history limit setting and render cap', () => {

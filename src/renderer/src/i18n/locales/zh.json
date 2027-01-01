@@ -1854,7 +1854,7 @@
       "askAgentSwitch": "切换 bot 的智能体前询问",
       "askAgentSwitchDescription": "在主聊天中切换智能体也会更改 bot 的默认智能体。",
       "activityHistoryLimit": "活动侧边栏历史显示上限",
-      "activityHistoryLimitDescription": "在活动侧边栏中单次渲染的已归档一次性机器人等待的最大条数。待处理的等待、运行中的任务和定时计划始终会显示。",
+      "activityHistoryLimitDescription": "在活动侧边栏中，已结束和已归档的一次性机器人等待列表各自初始显示的条数。可通过“显示更多”展开；待处理的等待、运行中的任务和定时计划始终会显示。",
       "activityHistoryLimitKeywordActivity": "活动",
       "activityHistoryLimitKeywordHistory": "历史",
       "activityHistoryLimitKeywordArchive": "归档",

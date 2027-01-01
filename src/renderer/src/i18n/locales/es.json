@@ -1669,7 +1669,7 @@
       "askAgentSwitch": "Preguntar antes de cambiar el agente de un bot",
       "askAgentSwitchDescription": "Cambiar de agente en Home Chat también cambia el agente predeterminado del bot.",
       "activityHistoryLimit": "Límite del historial de la barra lateral de Actividad",
-      "activityHistoryLimitDescription": "Número máximo de esperas únicas archivadas de bots que se muestran a la vez en la barra lateral de Actividad. Las esperas pendientes, las tareas en ejecución y las programaciones recurrentes siempre se muestran.",
+      "activityHistoryLimitDescription": "Número inicial de elementos mostrados en cada lista de esperas únicas finalizadas y archivadas de bots en la barra lateral de Actividad. Usa Mostrar más para ampliar; las esperas pendientes, las tareas en ejecución y las programaciones recurrentes siempre se muestran.",
       "activityHistoryLimitKeywordActivity": "actividad",
       "activityHistoryLimitKeywordHistory": "historial",
       "activityHistoryLimitKeywordArchive": "archivo",
