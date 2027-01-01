@@ -42,6 +42,16 @@ export function botChatHostDeps(
     owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
       bots.botItems.owedCommentAttachmentUploads(stateDirectory, root),
     ...wired,
+    // A bot's GitHub account reaches its open chats as its tools do: with their next turn.
+    launchTools: {
+      ...wired.launchTools,
+      changed: async (sessionId: string) =>
+        botGitHubOf(bots).startedWithOtherAccount(sessionId) ||
+        (await wired.launchTools.changed(sessionId)),
+      outdated: (sessionId: string) =>
+        botGitHubOf(bots).startedWithOtherAccount(sessionId) ||
+        wired.launchTools.outdated(sessionId)
+    },
     suggestFromLook: (sessionId: string, input: SuggestInput) =>
       suggestFromLook(bots.lookAround, sessionId, input),
     resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
@@ -59,26 +69,31 @@ export function botChatHostDeps(
       const db = orchestration.getExistingOrchestrationDbForReceipts()
       const isWithout = db !== null && chatStartsWithoutGitHub(db, record.sessionId)
       noteChatStart(record.sessionId, isWithout)
+      const gitHub = botGitHubOf(bots)
+      gitHub.noteStart(record.sessionId, null)
       if (isWithout) {
         return noGitHubEnv(env)
       }
-      if (wired.readOnlySession(record.sessionId) || !(await botGitHubOf(bots).mayChangeChats())) {
+      if (wired.readOnlySession(record.sessionId)) {
+        return {}
+      }
+      const homeBot = botOfHomeWorkspace(bots.records.list(), record.location.workspaceId)
+      if (!(await gitHub.mayChangeChats())) {
+        gitHub.noteStart(record.sessionId, sharesToolProcess(record.provider) ? null : homeBot)
         return {}
       }
       const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
       const worker = botOfWorkerChat(bots, orchestration, record.sessionId)
-      const bot =
-        botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
-        (worker?.working ? worker.bot : null)
+      const bot = homeBot ?? (worker?.working ? worker.bot : null)
       if (
         bot &&
         !sharesToolProcess(record.provider) &&
         !gitHubIsHandledOutside(env) &&
-        (await botGitHubOf(bots).isNeverItsPerson(bot))
+        (await gitHub.isNeverItsPerson(bot))
       ) {
         noteChatStart(record.sessionId, true)
       }
-      return botGitHubOf(bots).launchEnv(record.sessionId, bot, record.provider, env)
+      return gitHub.launchEnv(record.sessionId, bot, record.provider, env)
     },
     assertQueuedMessageAllowed: (
       sessionId: string,

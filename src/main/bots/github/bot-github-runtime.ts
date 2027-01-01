@@ -77,6 +77,9 @@ class BotGitHub {
   private readonly signIns: BotGitHubSignIns
   private firstAnswer: Promise<unknown> | null = null
   private readonly standIns = new BoundedMap<string, boolean>({ maxEntries: 500 })
+  private readonly startedWith = new BoundedMap<string, { botId: string; account: string }>({
+    maxEntries: 2_000
+  })
   readonly accounts: GitHubAccounts
   readonly connects: GitHubAccountConnects
 
@@ -235,6 +238,30 @@ class BotGitHub {
     return this.standIns.get(sessionId) === true
   }
 
+  /** The account its bot had when the chat's agent started; no bot, or an agent that gets nothing of it:
+   *  none to compare. */
+  noteStart(
+    sessionId: string,
+    bot: Pick<Bot, 'id'> | null,
+    account?: ConnectedGitHubAccount | null
+  ): void {
+    if (bot) {
+      this.startedWith.set(sessionId, { botId: bot.id, account: accountKey(account) })
+    } else {
+      this.startedWith.delete(sessionId)
+    }
+  }
+
+  /** The bot's account was connected, changed or taken off since the chat's agent started. */
+  startedWithOtherAccount(sessionId: string): boolean {
+    const started = this.startedWith.get(sessionId)
+    if (!started || !this.mayUseConnected()) {
+      return false
+    }
+    const known = this.accounts.knownByBot()
+    return known !== undefined && accountKey(known.get(started.botId)) !== started.account
+  }
+
   /** What a chat's environment gains over `env`; nothing where the computer's own gh is used. */
   async launchEnv(
     sessionId: string,
@@ -247,7 +274,10 @@ class BotGitHub {
       return {}
     }
     // Accounts that can't be read count as one: never its person's sign-in by mistake.
-    const isConnected = bot !== null && (await this.connectedTo(bot)) !== undefined
+    const connected = bot ? await this.connectedTo(bot) : undefined
+    // Before the environment is made: a change in between makes this start look old, never current.
+    this.noteStart(sessionId, sharesToolProcess(agent) ? null : bot, connected)
+    const isConnected = connected !== undefined
     const isTeams = bot !== null && !sharesToolProcess(agent) && (await this.isTeams(bot))
     if (bot && this.hasNoGitHub(bot, agent, isConnected, isTeams)) {
       this.standIns.set(sessionId, true)
@@ -325,6 +355,9 @@ export function noGitHubEnv(
           `${env.GIT_CONFIG_PARAMETERS ?? ''} ${NO_GITHUB_GIT_PARAMETERS}`.trim()
       }
 }
+
+const accountKey = (account: ConnectedGitHubAccount | null | undefined): string =>
+  account === undefined ? 'none' : (account?.userId ?? 'unreadable')
 
 /** Before any name git is set to: a connected account's commits are its own, a team's bot's the app's. */
 function commitsAs(user: GitHubAppUser | null): Record<string, string> {
