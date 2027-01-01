@@ -7,14 +7,14 @@ import {
 } from '#shared/connector-bot-github-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { botsExpect } from './bot-catalog-snapshot'
-import { botGitHubCalls } from './bot-connector-host-calls'
-import { connectorReturnUrl } from './browser-return-watch'
+import { botsExpect } from '../../bot-catalog-snapshot'
+import { botGitHubCalls } from '../../bot-connector-host-calls'
+import { connectorReturnUrl } from '../../browser-return-watch'
 import {
   type AwaitConnectorOptions,
   type ConnectorWait,
   createConnectorHostState
-} from './connector-host-state'
+} from '../../connector-host-state'
 
 /** `off`: the cloud has no GitHub yet, so every GitHub surface reads "Coming soon". */
 export type BotGitHubView =

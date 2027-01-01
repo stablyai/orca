@@ -12,11 +12,11 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { botTeamsCalls } from './bot-connector-host-calls'
-import { botsExpect, subscribeToBotChanges } from './bot-catalog-snapshot'
-import type { BotRef } from './bot-hosts'
-import { createConnectorHostState } from './connector-host-state'
-import { hostConnectorAccount } from './signed-in-orca-account'
+import { botTeamsCalls } from '../../bot-connector-host-calls'
+import { botsExpect, subscribeToBotChanges } from '../../bot-catalog-snapshot'
+import type { BotRef } from '../../bot-hosts'
+import { createConnectorHostState } from '../../connector-host-state'
+import { hostConnectorAccount } from '../../signed-in-orca-account'
 
 export type BotTeamsView =
   | { status: 'loading' }
