@@ -92,7 +92,7 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
   if (!approval || approval.tool !== row.toolName) {
     return undefined
   }
-  if (approval.planTitle) {
+  if (approval.tool === 'ExitPlanMode' && approval.planTitle) {
     return { question: approval.planTitle }
   }
   return row.toolInput ? { approval: true } : undefined

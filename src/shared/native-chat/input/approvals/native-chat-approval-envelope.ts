@@ -4,7 +4,7 @@ import { nativeChatApprovalAcceptKey } from '../../native-chat-agent-support'
 type NativeChatApprovalEnvelope = {
   tool: string
   summary?: string
-  /** The heading of the plan to approve; absent without one and from older hosts. */
+  /** The plan's first heading; empty when it has none, absent from older hosts. */
   planTitle?: string
   /** Option 2 of the prompt is not "don't ask again"; absent from hosts that predate the marker. */
   noAlways?: true
@@ -50,11 +50,12 @@ export function parseNativeChatApprovalEnvelope(
     return null
   }
   const summary = 'summary' in approval ? approval.summary : undefined
-  const planTitle = 'planTitle' in approval ? approval.planTitle : undefined
   return {
     tool,
     ...(typeof summary === 'string' && summary.length > 0 ? { summary } : {}),
-    ...(typeof planTitle === 'string' && planTitle.length > 0 ? { planTitle } : {}),
+    ...('planTitle' in approval && typeof approval.planTitle === 'string'
+      ? { planTitle: approval.planTitle }
+      : {}),
     ...('noAlways' in approval && approval.noAlways === true ? { noAlways: true } : {}),
     allowSend: nativeChatApprovalAcceptKey(agent),
     denySend: ESCAPE
