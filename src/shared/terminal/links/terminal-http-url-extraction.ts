@@ -1,14 +1,21 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
 import {
+  findProseUrlEnd,
   HTTP_URL_EXCLUDED_CHARS,
   IPV6_HTTP_HOST_SOURCE,
   isArabicSentenceMark,
   isProseUrlTerminator,
-  PROSE_HTTP_URL_SOURCE
+  PROSE_HTTP_URL_SOURCE,
+  splitAtProseUrlTerminators
 } from '../../text/prose-url-boundary'
 
 const IPV6_HTTP_AUTHORITY = new RegExp(String.raw`^https?:\/\/${IPV6_HTTP_HOST_SOURCE}`, 'iu')
 const UNDERSCORE_EMPHASIS_OPENER = /(?:^|[^\p{L}\p{N}_])(_{1,3})$/u
+const QUOTE_OR_ANGLE_OPENER = /^["'`<>]$/
+/** The opener and the character after the url; a quoted url can also end at an escape (`\"`, `\n`). */
+const URL_DELIMITER_PAIR = /^(?:<>|><|(["'`])(?:\1|\\))$/
+/** The `)` of a markdown link target, or the title before it. */
+const MARKDOWN_TARGET_END = /^(?:\)|\s+["'(])/
 const HTTP_SCHEME = /https?:\/\//iy
 const HTTP_URL_EXCLUDED_CHAR_PATTERN = new RegExp(`[${HTTP_URL_EXCLUDED_CHARS}]`)
 // Why a table built from the shared exclusion set: the scan checks every url character.
@@ -20,6 +27,8 @@ type ParsedTerminalHttpLink = {
   url: string
   startIndex: number
   endIndex: number
+  /** The text reads as a url with glued prose, so the web-links addon's link for it is dropped. */
+  addonLinkDropped: boolean
 }
 
 export function extractTerminalHttpLinks(lineText: string): ParsedTerminalHttpLink[] {
@@ -34,18 +43,12 @@ export function extractTerminalHttpLinks(lineText: string): ParsedTerminalHttpLi
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       continue
     }
-    links.push({
-      url: parsed.toString(),
-      startIndex: candidate.startIndex,
-      endIndex: candidate.endIndex
-    })
+    links.push({ ...candidate, url: parsed.toString() })
   }
   return links
 }
 
-function* iterateTerminalHttpUrlCandidates(
-  lineText: string
-): Generator<{ url: string; startIndex: number; endIndex: number }> {
+function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTerminalHttpLink> {
   let searchStart = 0
   while (searchStart < lineText.length) {
     const startIndex = findNextHttpSchemeIndex(lineText, searchStart)
@@ -67,21 +70,43 @@ function* iterateTerminalHttpUrlCandidates(
     ) {
       continue
     }
-    const endIndex = trimUnderscoreEmphasisCloser(
-      lineText,
+    const addonEndIndex = trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
+    const text = lineText.slice(
       startIndex,
-      trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
+      trimUnderscoreEmphasisCloser(lineText, startIndex, addonEndIndex)
     )
-    if (endIndex <= startIndex || endIndex - startIndex > TERMINAL_HTTP_URL_MAX_LENGTH) {
-      continue
-    }
-
-    yield {
-      url: lineText.slice(startIndex, endIndex),
-      startIndex,
-      endIndex
+    // Why test first: only non-ASCII text can hold CJK prose, and splitting is the slower check.
+    const proseCut = /[^ -~]/.test(text) ? splitAtProseUrlTerminators(text) : [text]
+    const pieces = isDelimitedHttpUrl(lineText, startIndex, rawEndIndex) ? [text] : proseCut
+    // Why the second check: the addon's link keeps an emphasis closer, and the guard judges the link with it.
+    const addonLinkDropped =
+      proseCut.length > 1 ||
+      (startIndex + text.length < addonEndIndex &&
+        findProseUrlEnd(lineText.slice(startIndex, addonEndIndex)) !== -1)
+    let pieceEnd = startIndex
+    for (const piece of pieces) {
+      const pieceStart = pieceEnd
+      pieceEnd += piece.length
+      const endIndex = trimHttpUrlTrailingPunctuation(lineText, pieceStart, pieceEnd)
+      if (/^https?:/i.test(piece) && endIndex - pieceStart <= TERMINAL_HTTP_URL_MAX_LENGTH) {
+        yield {
+          url: lineText.slice(pieceStart, endIndex),
+          startIndex: pieceStart,
+          endIndex,
+          addonLinkDropped
+        }
+      }
     }
   }
+}
+
+/** Whether a markdown link, `<url>`, element text (`>url<`), quotes or backticks mark where the url ends, so CJK in it is never glued prose. */
+function isDelimitedHttpUrl(lineText: string, startIndex: number, endIndex: number): boolean {
+  const opener = readHttpUrlOpener(lineText, startIndex)
+  if (opener === '](') {
+    return MARKDOWN_TARGET_END.test(lineText.slice(endIndex, endIndex + 8))
+  }
+  return URL_DELIMITER_PAIR.test(opener + lineText.charAt(endIndex))
 }
 
 function findNextHttpSchemeIndex(lineText: string, searchStart: number): number {
@@ -110,6 +135,17 @@ export function readUnderscoreEmphasisOpener(lineText: string, startIndex: numbe
   // Five units: three underscores and the character before them, which may be a surrogate pair.
   const before = lineText.slice(Math.max(0, startIndex - 5), startIndex)
   return UNDERSCORE_EMPHASIS_OPENER.exec(before)?.[1] ?? ''
+}
+
+/** The `](`, `<`, `>`, quote, backtick or underscore emphasis right before a url, which helps decide where the url ends. */
+export function readHttpUrlOpener(lineText: string, startIndex: number): string {
+  const before = lineText.charAt(startIndex - 1)
+  if (QUOTE_OR_ANGLE_OPENER.test(before)) {
+    return before
+  }
+  return lineText.slice(Math.max(0, startIndex - 2), startIndex) === ']('
+    ? ']('
+    : readUnderscoreEmphasisOpener(lineText, startIndex)
 }
 
 function trimUnderscoreEmphasisCloser(

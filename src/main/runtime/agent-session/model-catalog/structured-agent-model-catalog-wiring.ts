@@ -44,7 +44,7 @@ export async function attachAgentModelCatalogPersistenceOnce(
 type CatalogRegistration = Pick<StructuredAgentRuntimeRegistration, 'definition' | 'modelCatalog'>
 
 /** What the catalog service learns from the registration list, the only agent roster. */
-export function registeredModelCatalogDiscovery(
+function registeredModelCatalogDiscovery(
   registrations: readonly CatalogRegistration[],
   context: StructuredAgentModelCatalogContext
 ): {
@@ -239,7 +239,7 @@ export async function stopStructuredAgentModelCatalogOwner(): Promise<void> {
 }
 
 /** Capture the constructing runtime's host lazily; global installation is a separate lifetime. */
-export function structuredAgentModelCatalogAccountReads(
+function structuredAgentModelCatalogAccountReads(
   readHost: () => {
     reads: Pick<StructuredAgentSessionHost['reads'], 'childAccountHome'>
   } | null

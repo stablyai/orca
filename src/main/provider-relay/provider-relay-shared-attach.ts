@@ -16,7 +16,7 @@ import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { ProviderRelayLaunch, RelayedProviderProcess } from './provider-relay-launch'
 import type { RelayedProviderChild } from './relayed-provider-child'
 
-export type CreateRelayedChild = (
+type CreateRelayedChild = (
   channel: ProviderRelayChannel,
   relayId: string,
   pid: number,

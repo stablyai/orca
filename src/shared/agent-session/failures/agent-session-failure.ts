@@ -3,7 +3,8 @@ import {
   readAttachmentProblem,
   readModelFailureFields,
   type AgentSessionAgentSwitchFailure,
-  type AgentSessionAttachmentProblem
+  type AgentSessionAttachmentProblem,
+  type AgentSessionCliTooOld
 } from './agent-session-failure-details'
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
@@ -18,6 +19,10 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import {
+  readAgentSessionStartProblem,
+  type AgentSessionStartProblem
+} from './agent-session-start-problem'
 import { wslOfflineField, type AgentSessionWslOfflineField } from './agent-session-wsl-offline'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
@@ -182,6 +187,8 @@ export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
 
 export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   kind: AgentSessionFailureKind
+  /** On `notSignedIn`: the agent that was not signed in. */
+  agent?: string
   account?: AgentSessionAccountKind
   /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
   detail?: ProviderDiagnostic
@@ -206,11 +213,15 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   requestTimeout?: AgentSessionRequestTimeout
   /** On `startFailed`: the configured MCP server the agent's own start rejection blamed. */
   failedMcpServer?: string
+  /** On `startFailed`: why Orca's background service started no agent; `detail` holds only an error code. */
+  startProblem?: AgentSessionStartProblem
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
   /** On `modelUnavailable`: the agent said it has no such model. Absent, the model may still work. */
   modelConfirmedGone?: true
+  /** On `modelUnavailable`: the agent refused the model because its CLI is too old. */
+  cliTooOld?: AgentSessionCliTooOld
   /** On `agentSwitchFailed`: the target agent and why the switch could not run. */
   agentSwitch?: AgentSessionAgentSwitchFailure
   /** On `providerRejected`: classified before truncation as Google's exact 403 prediction denial. */
@@ -241,6 +252,15 @@ export function providerDiagnostic(
   return bounded ? { text: bounded, audience } : undefined
 }
 
+const MAX_FAILURE_AGENT_CHARS = 128
+
+function readFailureAgent(value: unknown): string | undefined {
+  const agent = typeof value === 'string' ? value.trim() : ''
+  return agent && agent.length <= MAX_FAILURE_AGENT_CHARS && !/\p{Cc}/u.test(agent)
+    ? agent
+    : undefined
+}
+
 export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   kind: TKind,
   extra: Omit<AgentSessionFailureFact, 'kind' | 'usageLimit'> & { usageLimit?: unknown } = {}
@@ -250,8 +270,10 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ? providerDiagnostic(extra.detail.text, extra.detail.audience)
     : undefined
   const usageLimit = readAgentSessionUsageLimit(extra.usageLimit)
+  const agent = kind === 'notSignedIn' ? readFailureAgent(extra.agent) : undefined
   return {
     kind,
+    ...(agent ? { agent } : {}),
     ...(extra.account ? { account: extra.account } : {}),
     ...(detail ? { detail } : {}),
     ...(extra.refusal ? { refusal: extra.refusal } : {}),
@@ -267,6 +289,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(kind === 'startFailed' && extra.failedMcpServer
       ? { failedMcpServer: extra.failedMcpServer }
       : {}),
+    ...(kind === 'startFailed' && extra.startProblem ? { startProblem: extra.startProblem } : {}),
     ...(kind === 'modelUnavailable' ? readModelFailureFields(extra) : {}),
     ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
     ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
@@ -330,7 +353,9 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
   const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
+  const agent = readFailureAgent(value.agent)
   return agentSessionFailureFact(value.kind, {
+    ...(agent ? { agent } : {}),
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
       : {}),
@@ -348,6 +373,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
+    startProblem: readAgentSessionStartProblem(value.startProblem),
     ...readModelFailureFields(value),
     ...(agentSwitch ? { agentSwitch } : {}),
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
@@ -397,5 +423,3 @@ export function withProviderDiagnostic<TError extends Error>(
 ): TError {
   return diagnostic ? Object.assign(error, { providerDiagnostic: diagnostic }) : error
 }
-
-export { agentSessionFailureDetailText } from './agent-session-failure-quoted-detail'

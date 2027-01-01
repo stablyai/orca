@@ -1,13 +1,13 @@
 import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   suggestionSource,
   type BotUpNext,
   type Suggestion
-} from '../../../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 import { BotUpNextSection } from './BotUpNextSection'
 
 const now = Date.now()

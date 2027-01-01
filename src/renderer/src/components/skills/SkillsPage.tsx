@@ -3,16 +3,13 @@ import { Share2, Trash2 } from 'lucide-react'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useActiveSkillDiscoveryRuntimeTarget } from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { UNRESOLVED_OWNER_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type {
-  DiscoveredSkill,
-  SkillDiscoveryResult
-} from '../../../../shared/skills/discovery/skills'
-import { MAX_SKILL_DELETE_BATCH } from '../../../../shared/skills/deletion/skill-delete-contract'
+import { UNRESOLVED_OWNER_HOST_ID } from '#shared/execution-host/execution-host'
+import type { DiscoveredSkill, SkillDiscoveryResult } from '#shared/skills/discovery/skills'
+import { MAX_SKILL_DELETE_BATCH } from '#shared/skills/deletion/skill-delete-contract'
 import { SkillsList } from './catalog/SkillsList'
 import { SkillsPageHeader } from './catalog/SkillsPageHeader'
 import { SkillsFilterToolbar } from './catalog/SkillsFilterToolbar'
@@ -29,7 +26,12 @@ import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { scannedSkillSourceCount, summarizeSkillSources } from './catalog/skill-source-inventory'
 import { useSkillDiscoveryHostLabel } from './catalog/use-skill-discovery-host-label'
-import { countSkillsBySource, filterSkills, type SkillsFilterState } from './catalog/skills-filter'
+import {
+  activeSkillsFilters,
+  countSkillsBySource,
+  filterSkills,
+  type SkillsFilterState
+} from './catalog/skills-filter'
 import { skillAgentByRootPath, skillAgentOptions } from './catalog/skill-agent-filter'
 import { SkillSharedLinksView } from './sharing/SkillSharedLinksView'
 import { useOwnedSkillShares } from './sharing/use-owned-skill-shares'
@@ -94,6 +96,7 @@ export default function SkillsPage(): React.JSX.Element {
   const [managementOpen, setManagementOpen] = useState(false)
   const [filters, setFilters] = useState<SkillsFilterState>(NO_FILTERS)
   const [view, setView] = useState<SkillsPageView>('skills')
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const ownedShares = useOwnedSkillShares()
   const mountedRef = useMountedRef()
   const scanGenerationRef = useRef(0)
@@ -147,6 +150,9 @@ export default function SkillsPage(): React.JSX.Element {
     [mountedRef, runtimeTarget]
   )
 
+  // Skill ids come only from the path, so a tick could move to the same path on another machine.
+  useEffect(() => setSelectedSkillIds(new Set()), [runtimeTarget])
+
   useEffect(() => {
     void loadSkills()
   }, [loadSkills])
@@ -157,27 +163,28 @@ export default function SkillsPage(): React.JSX.Element {
     return () => window.removeEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
   }, [loadSkills])
 
+  const exitSelection = useCallback((): void => {
+    setSelectionMode(null)
+    setSelectedSkillIds(new Set())
+  }, [])
+
   useEffect(() => {
     if (pendingSkillsSharedView) {
+      exitSelection()
       setView('shared')
       setFilters(NO_FILTERS)
       clearPendingSkillsSharedView()
     }
-  }, [clearPendingSkillsSharedView, pendingSkillsSharedView])
+  }, [clearPendingSkillsSharedView, exitSelection, pendingSkillsSharedView])
 
   useEffect(() => {
-    if (!pendingSkillShareId) {
+    if (!pendingSkillShareId || installOpen) {
       return
     }
     setInstallLink(`https://app.orca.dev/skills/share/${pendingSkillShareId}`)
     setInstallOpen(true)
     clearPendingSkillShare()
-  }, [clearPendingSkillShare, pendingSkillShareId])
-
-  const exitSelection = useCallback((): void => {
-    setSelectionMode(null)
-    setSelectedSkillIds(new Set())
-  }, [])
+  }, [clearPendingSkillShare, installOpen, pendingSkillShareId])
 
   const deleteFlow = useSkillDeleteFlow(runtimeTarget, hostLabel, () => {
     exitSelection()
@@ -193,9 +200,10 @@ export default function SkillsPage(): React.JSX.Element {
   }, [])
 
   const openSharedLinks = useCallback((): void => {
+    exitSelection()
     setView('shared')
     setFilters((current) => ({ ...NO_FILTERS, sourceKind: current.sourceKind }))
-  }, [])
+  }, [exitSelection])
 
   useSkillsPageKeyboardNavigation({
     closeSkillsPage,
@@ -209,17 +217,21 @@ export default function SkillsPage(): React.JSX.Element {
   const local = runtimeTarget?.kind === 'local'
   const agentByRootPath = useMemo(() => skillAgentByRootPath(result), [result])
   const agentOptions = useMemo(() => skillAgentOptions(result), [result])
+  const activeFilters = useMemo(
+    () => activeSkillsFilters(filters, agentOptions),
+    [agentOptions, filters]
+  )
   const sourceLabels = useMemo(() => skillSourceLabelsByEnglish(result?.sources, t), [result, t])
   const visibleSkills = useMemo(
-    () => filterSkills(skills, filters, agentByRootPath, sourceLabels),
-    [agentByRootPath, filters, skills, sourceLabels]
+    () => filterSkills(skills, activeFilters, agentByRootPath, sourceLabels),
+    [activeFilters, agentByRootPath, skills, sourceLabels]
   )
   const sourceCounts = useMemo(() => countSkillsBySource(skills), [skills])
   const sourceEntries = useMemo(() => summarizeSkillSources(result), [result])
   const eligibleCount =
     selectionMode === 'delete'
       ? eligibleDeleteSkillCount(visibleSkills)
-      : eligibleShareSkillCount(visibleSkills, local)
+      : eligibleShareSkillCount(visibleSkills, skills, selectedSkillIds, local)
   const deleting = selectionMode === 'delete'
   const addSelected = (
     current: ReadonlySet<string>,
@@ -252,12 +264,14 @@ export default function SkillsPage(): React.JSX.Element {
       : null
   const refreshing = view === 'shared' ? ownedShares.loading : loading
   const refreshSkills = (): void => {
-    deleteFlow.reprobe()
     // After a failed scan, join the walk a slow host may still be running instead of starting another.
     void loadSkills(!scanError)
   }
   const refresh = view === 'shared' ? ownedShares.refresh : refreshSkills
   const startSelection = (mode: 'share' | 'delete'): void => {
+    if (view === 'shared') {
+      exitSharedLinks()
+    }
     setSelectionMode(mode)
     setSelectedSkillIds(new Set())
   }
@@ -330,7 +344,7 @@ export default function SkillsPage(): React.JSX.Element {
       )}
       <SkillsFilterToolbar
         view={view}
-        filters={filters}
+        filters={activeFilters}
         agentOptions={agentOptions}
         sourceCounts={sourceCounts}
         totalCount={totalCount}
@@ -342,7 +356,7 @@ export default function SkillsPage(): React.JSX.Element {
           if (view === 'shared') {
             exitSharedLinks()
           }
-          setFilters((current) => ({ ...current, sourceKind }))
+          setFilters((current) => ({ ...activeSkillsFilters(current, agentOptions), sourceKind }))
         }}
         onFiltersChange={setFilters}
       />
@@ -357,7 +371,11 @@ export default function SkillsPage(): React.JSX.Element {
         <SkillsRemoteShareNotice hostLabel={hostLabel} />
       ) : null}
 
-      <RailPageScroll as="section" className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
+      <RailPageScroll
+        ref={setScrollElement}
+        as="section"
+        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
+      >
         <div className="py-2" data-skills-page-list="true">
           {view === 'shared' ? (
             <div className="rail-page-row-gutter">
@@ -379,6 +397,7 @@ export default function SkillsPage(): React.JSX.Element {
                   sourceLabels={sourceLabels}
                   selectedIds={selectedSkillIds}
                   selectionMode={selectionMode}
+                  scrollElement={scrollElement}
                   deleteSupported={deleteFlow.supported}
                   deleteUnsupportedReason={deleteFlow.unsupportedReason}
                   onSelectedChange={(skillId, selected) =>

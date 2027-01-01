@@ -79,23 +79,10 @@ export type PendingHostedMerge = HostedMergeStart & {
   method: HostedReviewMergeMethod
 }
 
-export type ProjectMergeStart = MergeHead & { row: GitHubProjectRow }
-
-export type PendingProjectGitHubMerge = ProjectMergeStart & {
-  method: HostedReviewMergeMethod
+export type PendingHostedStateChange = {
+  item: HostedReviewItem
+  nextState: 'open' | 'opened' | 'closed'
 }
-
-export type PendingHostedStateChange =
-  | {
-      source: 'task'
-      item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>
-      nextState: 'open' | 'opened' | 'closed'
-    }
-  | {
-      source: 'project'
-      row: GitHubProjectRow
-      nextState: 'open' | 'closed'
-    }
 
 export type TaskWorkspaceCreateRequest = {
   item: ActionableTaskItem

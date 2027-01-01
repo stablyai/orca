@@ -1,5 +1,5 @@
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useAppStore } from '../../../store/index'
 import { firstOpenFileById } from '../../../store/slices/editor/tabs/workspace-editor-files'
 import { hasActiveDiffCommentDraft } from '../../diff-comments/active-diff-comment-drafts'

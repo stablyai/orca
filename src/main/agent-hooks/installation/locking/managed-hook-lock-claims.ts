@@ -16,7 +16,7 @@ import {
 import { readManagedHookProcessIdentity } from './managed-hook-owner-identity'
 import { isFileMissing } from '#shared/errors/errno-code'
 
-export type ManagedHookLockRemoval = 'removed' | 'active' | 'foreign' | 'unverifiable'
+type ManagedHookLockRemoval = 'removed' | 'active' | 'foreign' | 'unverifiable'
 
 type AcquiredClaim = {
   kind: 'claimed'

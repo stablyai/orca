@@ -4,7 +4,7 @@ const ARRIVE: KeyframeAnimationOptions = { duration: 200, easing: 'ease-out' }
 const REPLACE: KeyframeAnimationOptions = { duration: 120, easing: 'ease-out' }
 
 /** The items that changed place, not the ones they only shifted along. */
-export function movedItems<Item>(before: readonly Item[], after: readonly Item[]): Set<Item> {
+function movedItems<Item>(before: readonly Item[], after: readonly Item[]): Set<Item> {
   const kept = new Set(after)
   const old = before.filter((item) => kept.has(item))
   const from = new Map(old.map((item, at) => [item, at]))

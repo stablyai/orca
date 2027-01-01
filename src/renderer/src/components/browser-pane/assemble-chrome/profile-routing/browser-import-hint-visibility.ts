@@ -1,4 +1,4 @@
-export type BrowserImportHintVisibilityInput = {
+type BrowserImportHintVisibilityInput = {
   persistedUIReady: boolean
   browserImportHintHidden: boolean
 }

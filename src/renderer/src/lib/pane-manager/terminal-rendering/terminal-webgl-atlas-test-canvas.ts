@@ -1,5 +1,5 @@
 /** Alpha-only 2D context: enough of the canvas model for the reader's copy and control pixels. */
-export type ScratchState = {
+type ScratchState = {
   dropControl?: 'source' | 'destination' | 'both'
   lost?: boolean
   beforeSourceControl?: () => void

@@ -9,18 +9,18 @@ import {
   useSyncExternalStore
 } from 'react'
 import { toast } from 'sonner'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { getDefaultSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   HostChatNamingUpdateSchema,
   hostChatNamingUpdateFromSourceControlAiPatch,
   readHostChatNamingSettings,
   sourceControlAiSettingsFromHostChatNaming,
   type HostChatNamingSettings
-} from '../../../../../shared/settings/host-chat-naming-settings'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/settings/host-chat-naming-settings'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getRuntimeEnvironmentRevision,
@@ -29,7 +29,7 @@ import {
 import { HOST_SETTINGS_TIMEOUT_MS } from '../host-scope/host-settings-read'
 import { useServerSettingValue } from '../host-scope/use-host-setting'
 
-export type RemoteChatNamingSnapshot = {
+type RemoteChatNamingSnapshot = {
   chatNaming: HostChatNamingSettings
   defaultTuiAgent: TuiAgent | 'blank' | null
   disabledTuiAgents: TuiAgent[]

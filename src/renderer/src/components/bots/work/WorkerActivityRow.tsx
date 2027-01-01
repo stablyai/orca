@@ -32,7 +32,7 @@ import {
   workerActivityBadgeLabel
 } from '../../../../../shared/orchestration/workers/worker-activity-badge'
 
-export type WorkerActivityRowProps = {
+type WorkerActivityRowProps = {
   dispatchId: string
   title: string
   /** Drawn only without a host record; a recorded worker draws Crew's look from its record. */

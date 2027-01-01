@@ -74,6 +74,7 @@ async function personTurnToJoin(
     return undefined
   }
   const { snapshot } = await reads.operationWindow({
+    caller: 'bot-group-follow-up-delivery',
     itemIds: [running.id],
     throughAnchoredTurns: true,
     turnShape: true

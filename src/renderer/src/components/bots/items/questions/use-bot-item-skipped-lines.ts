@@ -4,10 +4,10 @@
 import { useCallback, useMemo } from 'react'
 import * as z from 'zod'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
-import type { BotItemQuestionShape } from '../../../../../../shared/bots/items/bot-item-ask'
-import type { BotItemPendingIntent } from '../../../../../../shared/bots/items/bot-item-pending-comments'
-import { botItemQuestionLineRecords } from '../../../../../../shared/bots/items/bot-item-question-line-records'
+import { BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import type { BotItemPendingIntent } from '#shared/bots/items/bot-item-pending-comments'
+import { botItemQuestionLineRecords } from '#shared/bots/items/bot-item-question-line-records'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
@@ -27,12 +27,12 @@ export function botItemSkippedLinesScope(bot: BotRef, uid: string, askId: string
 }
 
 /** An ask's skipped lines from the draft store: true where that question is marked skipped. */
-export function readBotItemSkippedLines(shape: BotItemQuestionShape, stored: string): boolean[] {
+function readBotItemSkippedLines(shape: BotItemQuestionShape, stored: string): boolean[] {
   return skippedLines.read(shape, stored).map((line) => line !== null)
 }
 
 /** What the draft store keeps for an ask's skipped lines: empty when none is skipped. */
-export function writeBotItemSkippedLines(
+function writeBotItemSkippedLines(
   shape: BotItemQuestionShape,
   skipped: readonly boolean[]
 ): string {

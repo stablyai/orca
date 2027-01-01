@@ -1,7 +1,7 @@
 import { levenshtein } from '../../text/edit-distance'
 import { isLoopbackBindHost } from '../orcad-lifecycle/orcad-bind-address'
 
-export type ServeOptionValidationInput = {
+type ServeOptionValidationInput = {
   /** Explicit --bind value; undefined/null means the host's default listener. */
   bind?: string | null
   noPairing: boolean

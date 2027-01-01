@@ -1,9 +1,6 @@
 import { CLAUDE_PROJECT_CWD_REVISION } from '../scanners/claude/claude-project-dir-encoding'
 import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
-import type {
-  AiVaultAgent,
-  AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { ResumableSessionParseState } from '../session-scanner-types'
 import { sidecarUnchanged, type SessionSidecarObservation } from './session-sidecar-stat'
 import type { TranscriptMessageChannel } from '../transcripts/session-transcript-channel'

@@ -1,4 +1,4 @@
-export type CommentReplyTargetComment = {
+type CommentReplyTargetComment = {
   id: number
 }
 

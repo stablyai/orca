@@ -16,6 +16,8 @@ import {
   revokeAgentSessionStatusLiveInPlace,
   type AgentSessionStatusSnapshot
 } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
+import { executionHostIdForStructuredTarget } from '../session-ownership/structured-agent-session-owner'
+import { publishMovedChats } from './moved-chats'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
@@ -139,10 +141,19 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }
     associations.observe(event)
     // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
+    const changed = applyAgentSessionConversationNames(names, event)
     const renamed: string[] = []
-    const onRenamed = (id: string) => places.get()?.byId.has(id) && renamed.push(id)
-    if (applyAgentSessionConversationNames(names, event, onRenamed)) {
+    if (changed.length > 0) {
       namingRevision += 1
+      publishMovedChats(executionHostIdForStructuredTarget(target), changed)
+      const visible = places.get()?.byId
+      if (visible) {
+        for (const note of changed) {
+          if (visible.has(note.sessionId)) {
+            renamed.push(note.sessionId)
+          }
+        }
+      }
     }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
       touched.add(sessionId)

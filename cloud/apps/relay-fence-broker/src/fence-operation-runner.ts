@@ -25,7 +25,7 @@ async function run(file: string, args: string[], environment?: NodeJS.ProcessEnv
   })
 }
 
-export function fenceChildEnvironment(
+function fenceChildEnvironment(
   config: RelayFenceBrokerConfig,
   readToken: string,
   mutationToken: string,
@@ -107,7 +107,7 @@ async function runRelayFenceCommand(
   }
 }
 
-export function sourceFenceArguments(
+function sourceFenceArguments(
   config: RelayFenceBrokerConfig,
   topologyFile: string,
   targetCellIds: string[]

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
 
-export const PLUGIN_INSTALL_STATS_ENTRY_LIMIT = 10_000
+const PLUGIN_INSTALL_STATS_ENTRY_LIMIT = 10_000
 
 const installCountSchema = lazyZodSchema(() => z.number().int().nonnegative().max(1e12))
 
@@ -11,7 +11,7 @@ const pluginInstallStatsEntrySchema = lazyZodSchema(() =>
   z.object({ installs: installCountSchema })
 )
 
-export const pluginInstallStatsSchema = lazyZodSchema(() =>
+const pluginInstallStatsSchema = lazyZodSchema(() =>
   z.object({
     schemaVersion: z.literal(1),
     // Why nullable: the site publishes `null` with no plugins before its first stats build.

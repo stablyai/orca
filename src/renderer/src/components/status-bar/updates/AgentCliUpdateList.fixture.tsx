@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AgentCliUpdateAgent } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import { AgentCliUpdateList, type AgentCliUpdateRow } from './AgentCliUpdateList'
 
 const row = (agent: AgentCliUpdateAgent, installed: string, latest: string): AgentCliUpdateRow => ({

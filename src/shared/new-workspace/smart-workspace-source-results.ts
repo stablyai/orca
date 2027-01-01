@@ -77,7 +77,7 @@ function toJiraSourceRow(issue: JiraIssue): SmartWorkspaceSourceRow {
   return { kind: 'jira', value: `jira-${issue.siteId ?? ''}-${issue.key}`, issue }
 }
 
-function toGitHubSourceRow(item: GitHubWorkItem): SmartWorkspaceSourceRow {
+export function toGitHubSourceRow(item: GitHubWorkItem): SmartWorkspaceSourceRow {
   return { kind: 'github', value: `github-${item.repoId}-${item.type}-${item.number}`, item }
 }
 
@@ -293,12 +293,11 @@ export function buildSmartWorkspaceSourceRows({
     if (trimmed && mode === 'branches' && !branchExactMatch) {
       nextRows.push({ kind: 'create-branch', value: 'create-branch', name: trimmed })
     }
-    const visibleBranches = excludedBranchNames?.size
-      ? branches.filter(
-          (b) =>
-            !(b.refName.startsWith('refs/heads/') && excludedBranchNames.has(b.localBranchName))
-        )
-      : branches
+    const visibleBranches = branches
+      .filter(
+        (b) => !(b.refName.startsWith('refs/heads/') && excludedBranchNames?.has(b.localBranchName))
+      )
+      .slice(0, resultLimit)
     const labels = branchRefLabels(visibleBranches.map((b) => b.refName))
     for (const b of visibleBranches) {
       const label = labels.get(b.refName)
@@ -324,5 +323,6 @@ export function buildSmartWorkspaceSourceRows({
   if (mode === 'jira') {
     nextRows.push(...jiraIssues.map(toJiraSourceRow))
   }
-  return nextRows.slice(0, resultLimit + 1)
+  // Each source is limited on its own: one shared limit let a full GitHub page hide every branch.
+  return nextRows
 }

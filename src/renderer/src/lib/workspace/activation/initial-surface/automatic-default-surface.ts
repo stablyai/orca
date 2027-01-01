@@ -1,12 +1,12 @@
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { localWorktreeIdentityKey } from '../../../../../../shared/worktree/id'
+import { localWorktreeIdentityKey } from '#shared/worktree/id'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { catalogHasFailedRemoval } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { onScreenHostId } from '@/store/slices/workspace-attention/workspace-unread-flag-reads'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** A default shell in a failed-delete leftover holds the folder open (Windows) and fails the retry. */
 export function awaitsWorktreeDeleteRetry(

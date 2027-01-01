@@ -1,10 +1,11 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
-import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+} from '#shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
@@ -87,7 +88,7 @@ export async function switchAntigravityAfterLimit(
     const envRev = hostShellEnvironmentRevision()
     const hostTarget = { runtime: 'host' as const, wslDistro: null }
     const stillValid = () =>
-      settings.automaticAccountSwitching === true &&
+      isAutomaticSwitchingOn(settings, 'antigravity') &&
       sameSettings() &&
       antigravityChatSignIn.get().revision === signIn &&
       hostShellEnvironmentRevision() === envRev
@@ -141,9 +142,14 @@ export async function switchAntigravityAfterLimit(
         settings = await recordAgySwitchOnlyStops(stops, selected, deadlineAt, service, deps)
       }
     }
+    const local = run.due.some(
+      ({ source, trigger }) =>
+        source === selected && sameAccountHome(trigger.home, hostHome) && input.isCurrent(trigger)
+    )
     for (const entry of run.due) {
       const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
-      const { trigger, cutId, source, handle, group } = entry
+      const { trigger, cutId, handle, group } = entry
+      const source = trigger.spentHost && !local ? selected : entry.source
       const { cut, home, onward } = trigger
       if (
         source !== snapshot.selectedAccountId ||
@@ -226,7 +232,7 @@ export async function switchAntigravityAfterLimit(
         source,
         group,
         cutId,
-        triggerResetAt,
+        trigger.spentHost ? entryDeadlineAt : triggerResetAt,
         now,
         {
           isCurrent: input.isCurrent,

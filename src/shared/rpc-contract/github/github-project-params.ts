@@ -15,7 +15,7 @@ export const SlugAssignableUsers = lazyZodSchema(() =>
   })
 )
 
-export const ProjectOwnerType = lazyZodSchema(() => z.enum(['organization', 'user']))
+const ProjectOwnerType = lazyZodSchema(() => z.enum(['organization', 'user']))
 
 export const ProjectViewTable = lazyZodSchema(() =>
   z.object({
@@ -34,7 +34,8 @@ export const ProjectViewTable = lazyZodSchema(() =>
 export const ProjectWorkItemDetailsBySlug = lazyZodSchema(() =>
   SlugRepo.extend({
     number: z.number().int().positive(),
-    type: z.enum(['issue', 'pr'])
+    type: z.enum(['issue', 'pr']),
+    withMergeMethods: z.boolean().optional()
   })
 )
 

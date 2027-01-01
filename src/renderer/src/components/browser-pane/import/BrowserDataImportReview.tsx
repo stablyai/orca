@@ -1,5 +1,5 @@
 // @protected-copy: data selection and extension permissions in the import dialog.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { KeyRound, Puzzle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -14,7 +14,6 @@ import {
 import type {
   BrowserDataImportSelection,
   BrowserImportFile,
-  BrowserImportFolderPreview,
   BrowserImportPreview
 } from '#shared/browser/import/browser-data-import-types'
 import {
@@ -27,7 +26,7 @@ import { folderMessage } from './BrowserDataImportFolder'
 import { BrowserDataImportResultsCard, importResultTitle } from './BrowserDataImportResultsCard'
 import { ImportBody, ImportHeader, ImportNote } from './BrowserImportLayout'
 import type { BrowserCookieImportSiteScopeState } from './browser-cookie-import-site-scope'
-import type { BrowserImportSources } from './use-browser-import-sources'
+import { useBrowserImportPreview, type BrowserImportSources } from './use-browser-import-sources'
 import type { DataImporter, ImportProgress } from './use-browser-data-import'
 
 type ReviewProps = {
@@ -117,47 +116,6 @@ function Approval({ importer, back }: Pick<ReviewProps, 'importer' | 'back'>) {
       </DialogFooter>
     </>
   )
-}
-
-function usePreview(source: BrowserImportSourceOption, api: BrowserImportSources['api']) {
-  const [preview, setPreview] = useState<
-    (BrowserImportPreview & Pick<BrowserImportFolderPreview, 'issue'>) | null
-  >(null)
-  const [version, setVersion] = useState(0)
-  const { browserFamily, profileDirectory } = source
-  const folder = browserFamily === 'folder'
-  const enabled = api && browserFamily !== 'file' && !source.machine
-  useEffect(() => {
-    if (!enabled || !api) {
-      return
-    }
-    let current = true
-    const request = folder
-      ? api.previewFolder(profileDirectory)
-      : api.previewBrowser(browserFamily, profileDirectory)
-    void request
-      .then((result) => {
-        if (current) {
-          setPreview(result)
-        }
-      })
-      .catch(() => {
-        if (current) {
-          setPreview(folder ? { issue: 'unreadable' } : {})
-        }
-      })
-    return () => {
-      current = false
-    }
-  }, [api, enabled, browserFamily, profileDirectory, folder, version])
-  return {
-    preview: preview ?? {},
-    pending: Boolean(enabled && !preview),
-    retry: () => {
-      setPreview(null)
-      setVersion((v) => v + 1)
-    }
-  }
 }
 
 function availableCategories(
@@ -252,7 +210,7 @@ function AddExport({
   const t = useTranslate()
   const { browserLabel, browserFamily } = source
   const fileKinds = files.kinds.filter((kind) => !source.available[kind] && !enabled[kind])
-  if (browserFamily === 'file' || files.files.passwords || !fileKinds.length) {
+  if (browserFamily === 'file' || files.files.passwords || (!fileKinds.length && !files.error)) {
     return null
   }
   return (
@@ -272,18 +230,20 @@ function AddExport({
           browser: browserLabel
         })
       )}{' '}
-      <Button
-        type="button"
-        size="inlineText"
-        variant="link-underlined"
-        disabled={disabled}
-        className="whitespace-normal"
-        onClick={() => void files.choose(fileKinds, onSelected)}
-      >
-        {files.error
-          ? t('browser.import.files.another', 'Choose another file')
-          : t('browser.import.files.add', 'Add an exported file')}
-      </Button>
+      {fileKinds.length > 0 && (
+        <Button
+          type="button"
+          size="inlineText"
+          variant="link-underlined"
+          disabled={disabled}
+          className="whitespace-normal"
+          onClick={() => void files.choose(fileKinds, onSelected)}
+        >
+          {files.error
+            ? t('browser.import.files.another', 'Choose another file')
+            : t('browser.import.files.add', 'Add an exported file')}
+        </Button>
+      )}
     </ImportNote>
   )
 }
@@ -305,7 +265,16 @@ export function BrowserDataImportReview(props: ReviewProps) {
   const t = useTranslate()
   const { progress, approval, preparing } = importer
   const { browserFamily, browserLabel } = source
-  const { preview, pending, retry } = usePreview(source, sources.previewApi)
+  const [selection, setSelection] = useState<BrowserDataImportSelection>(() => ({
+    ...DEFAULT_BROWSER_IMPORT_SELECTION,
+    ...initial,
+    ...(browserFamily === 'file' ? source.available : {})
+  }))
+  const { preview, pending, retry } = useBrowserImportPreview(
+    source,
+    sources.previewApi,
+    selection.extensions && sources.policy.extensions
+  )
   const submit = useRef<HTMLButtonElement>(null)
   const focusAfterSelection = useRef(false)
   useLayoutEffect(() => {
@@ -323,25 +292,8 @@ export function BrowserDataImportReview(props: ReviewProps) {
       button.focus({ preventScroll: true })
     }
   }, [pending, files.busy, files.files, preparing])
-  const [selection, setSelection] = useState<BrowserDataImportSelection>(() => ({
-    ...DEFAULT_BROWSER_IMPORT_SELECTION,
-    ...initial,
-    ...(browserFamily === 'file' ? source.available : {})
-  }))
   const [excluded, setExcluded] = useState<string[]>([])
   const [showError, setShowError] = useState(false)
-  const choices = preview.extensions ?? []
-  const ids = choices.map((ext) => ext.id).filter((id) => !excluded.includes(id))
-  const enabled = effectiveImportCategories(
-    availableCategories(source, preview, files.files),
-    sources.policy
-  )
-  const selected = effectiveImportCategories(
-    { ...selection, extensions: selection.extensions && ids.length > 0 },
-    enabled
-  )
-  const sites = siteScope.sites(selected.cookies && !files.files.cookies)
-  const hasSelection = hasAnyCategorySelected(selected) && (sites === undefined || sites.length > 0)
   if (approval) {
     return <Approval importer={importer} back={back} />
   }
@@ -358,6 +310,21 @@ export function BrowserDataImportReview(props: ReviewProps) {
       />
     )
   }
+  const enabled = effectiveImportCategories(
+    availableCategories(source, preview, files.files),
+    sources.policy
+  )
+  const excludedIds = new Set(selection.extensions ? excluded : [])
+  const ids =
+    selection.extensions && enabled.extensions
+      ? (preview.extensions ?? []).map((ext) => ext.id).filter((id) => !excludedIds.has(id))
+      : []
+  const selected = effectiveImportCategories(
+    { ...selection, extensions: selection.extensions && ids.length > 0 },
+    enabled
+  )
+  const sites = siteScope.sites(selected.cookies && !files.files.cookies)
+  const hasSelection = hasAnyCategorySelected(selected) && (sites === undefined || sites.length > 0)
   const issue = folderMessage(preview.issue, t)
   const disabled = pending || files.busy || preparing
   const any = hasAnyCategorySelected(enabled)
@@ -476,7 +443,9 @@ export function BrowserDataImportReview(props: ReviewProps) {
             })
           }}
         >
-          {preparing && <LoadingSpinner className="size-3.5" />}
+          {(preparing || preview.pendingHistory || (pending && selected.extensions)) && (
+            <LoadingSpinner className="size-3.5" />
+          )}
           {t('browser.import.submit', 'Import')}
         </Button>
       </DialogFooter>

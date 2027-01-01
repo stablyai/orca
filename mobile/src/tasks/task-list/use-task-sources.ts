@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 
 /** The sources the computer has connected, and those of them turned on in the filter sheet. */

@@ -41,9 +41,9 @@ async function historyView(
   listed: Promise<readonly BotMemoryHistoryRow[]>
 ): Promise<BotMemoryHistoryView[]> {
   const rows = await listed
-  const titles = new Map(
-    (await readBotChats(runtime, bot, null, true, 'sessions')).map((chat) => [chat.id, chat.title])
-  )
+  // Chats that can't be read cost the history only their titles.
+  const chats = await readBotChats(runtime, bot, null, true, 'sessions').catch(() => [])
+  const titles = new Map(chats.map((chat) => [chat.id, chat.title]))
   return rows.map((row) => ({
     ...row,
     chat: 'sessionId' in row.by ? (titles.get(row.by.sessionId) ?? null) : null

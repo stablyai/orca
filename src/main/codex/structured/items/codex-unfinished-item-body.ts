@@ -1,8 +1,8 @@
 import {
   endedRunningAgentJournalToolCall,
   type AgentJournalRunningCallEnd
-} from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   endedJournalReasoning,
   withJournalReasoningLifecycle,

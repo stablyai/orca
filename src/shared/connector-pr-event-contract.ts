@@ -3,7 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
-export const PR_EVENT_TYPES = [
+const PR_EVENT_TYPES = [
   'check_failed',
   'check_passed',
   'comment',

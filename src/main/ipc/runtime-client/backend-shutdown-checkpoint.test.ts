@@ -136,6 +136,7 @@ function createPairedCheckpointHarness(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const client = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method: string, params: unknown, signal?: AbortSignal) =>
       mainRpc.call(method, params, signal)
   }

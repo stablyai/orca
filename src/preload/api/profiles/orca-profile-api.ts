@@ -2,7 +2,7 @@ import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartArgs,
   DesktopAccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
+} from '#shared/orca-profiles/account-deletion'
 import type {
   OrcaCloudSignInProgress,
   ConnectCurrentOrcaProfileResult,
@@ -23,11 +23,11 @@ import type {
   SwitchOrcaProfileResult,
   TransferOrcaProfileProjectArgs,
   TransferOrcaProfileProjectResult
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import type {
   OrcaCloudConsoleOpenArgs,
   OrcaCloudConsoleOpenResult
-} from '../../../shared/orca-cloud-console'
+} from '#shared/orca-cloud-console'
 
 export type OrcaProfileApi = {
   /** True when main detected an OS managed policy at birth, before async authStatus resolves. */

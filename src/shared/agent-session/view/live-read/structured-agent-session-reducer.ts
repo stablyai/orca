@@ -105,6 +105,7 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   hostClock?: StructuredAgentHostClock
   /** Retain received roster entries by agent ID beyond the item window; absent until a page arrives. */
   subagentRoster?: StructuredAgentSubagentRoster
+  askers?: AgentSessionHistoryPage['askers']
   /** Whole-journal turn state; older hosts omit it and require loaded-item fallback. */
   latestTurn?: AgentSessionLatestTurn | null
   /** Host-actionable prompts; older hosts treat every pending item as waiting. */

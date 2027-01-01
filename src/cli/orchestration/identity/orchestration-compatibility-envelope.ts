@@ -35,13 +35,16 @@ export function createChatCallerEvidence(
 
 /** Methods whose calling agent session the host reads: a launch, which it records in the caller's
  *  chat (older hosts ignore the evidence), a send, which must not start a stopped WSL distro for an
- *  agent, and automation, item and connector post writes, which act for that session. */
+ *  agent, a bot's worker asking for its GitHub sign-in, and automation, item and connector post
+ *  writes, which act for that session. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launch',
   'agent.launchReplay',
   'agent.send',
   'automation.create',
   'automation.update',
+  'bots.github.signIn',
+  'bots.wishes.ask',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])
@@ -60,7 +63,14 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'settings.update'
 ])
 
-const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
+const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
+  'automation.cancelRun',
+  'automation.create',
+  'automation.delete',
+  'automation.rerun',
+  'automation.update',
+  ...BOT_ITEM_READ_METHOD_NAMES
+])
 
 function namesChatCaller(method: string): boolean {
   return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
@@ -118,8 +128,9 @@ export class OrchestrationRequestEvidence {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
     }
-    // An item read names its chat, or its worker's terminal, so it reaches only what that caller may.
-    if (BOT_ITEM_READS.has(method) && !request.remote) {
+    // An item read names its chat, or its worker's terminal, so it reaches only what that caller may;
+    // a saved automation, so it is kept for whom that caller works.
+    if (NAMES_CHAT_OR_TERMINAL.has(method) && !request.remote) {
       const evidence = { ...this.remoteRead.orchestrationCompatibilityEvidence, ...this.chatCaller }
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }

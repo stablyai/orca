@@ -39,7 +39,7 @@ export function classifyWorkerTerminalProcessIncarnation(
 }
 
 /** A host's listed sessions by id, so each incarnation looks up its few candidates instead of scanning. */
-export type WorkerTerminalProcessIndex = ReadonlyMap<string, readonly PtyProcessInfo[]>
+type WorkerTerminalProcessIndex = ReadonlyMap<string, readonly PtyProcessInfo[]>
 
 /** One host's listing; `inProcessOwner` marks this process's own provider while a daemon may still run
  *  other terminals, so it vouches only for exits it saw. */

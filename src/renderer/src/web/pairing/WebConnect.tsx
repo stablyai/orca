@@ -1,4 +1,5 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Cable, Loader2, Server, ShieldAlert, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,24 +12,38 @@ import {
   readStoredWebRuntimeEnvironment,
   saveStoredWebRuntimeEnvironment
 } from './web-runtime-environment'
-import { parseWebPairingInput } from './web-pairing'
+import type { HostAccessLinkErrorKind } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
+import { pairingInputProblem, parseWebPairingInput } from './web-pairing'
 import { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
 import { webSessionPairingGuidance } from './web-pairing-security-guidance'
 
 type WebConnectProps = {
   initialPairingInput: string | null
+  /** Set when the page was opened with a pairing link that can't be read. */
+  pairingLinkProblem: HostAccessLinkErrorKind | null
   /** The link points at a different server than the saved one; wait for the user to connect. */
   confirmReplacingSavedServer?: boolean
   canKeepSavedServer: boolean
   onConnected: () => void
 }
 
+function describePairingProblem(problem: HostAccessLinkErrorKind, t: Translate): string {
+  return problem === 'invalid-input'
+    ? t(
+        'auto.web.WebConnect.invalidPairingInput',
+        'Enter a valid Orca pairing URL or pairing code.'
+      )
+    : translateHostAccessLinkError(problem, t)
+}
+
 export default function WebConnect({
   initialPairingInput,
+  pairingLinkProblem,
   confirmReplacingSavedServer = false,
   canKeepSavedServer,
   onConnected
@@ -39,9 +54,12 @@ export default function WebConnect({
     (!confirmReplacingSavedServer && existingEnvironment?.name) || 'Orca Server'
   )
   const [pairingCode, setPairingCode] = useState(initialPairingInput ?? '')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState(
+    pairingLinkProblem && describePairingProblem(pairingLinkProblem, t)
+  )
   const [connecting, setConnecting] = useState(false)
-  const parsedOffer = useMemo(() => parseWebPairingInput(pairingCode), [pairingCode])
+  const cleanedPairingCode = cleanPastedPairingCode(pairingCode)
+  const parsedOffer = useMemo(() => parseWebPairingInput(cleanedPairingCode), [cleanedPairingCode])
   const autoConnectAttempted = useRef(false)
   const pendingClient = useRef<WebRuntimeClient | null>(null)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)
@@ -56,12 +74,7 @@ export default function WebConnect({
   const connect = async (): Promise<void> => {
     setError(null)
     if (!parsedOffer) {
-      setError(
-        t(
-          'auto.web.WebConnect.invalidPairingInput',
-          'Enter a valid Orca pairing URL or pairing code.'
-        )
-      )
+      setError(describePairingProblem(pairingInputProblem(cleanedPairingCode), t))
       return
     }
     if (parsedOffer.scope === 'mobile') {
@@ -193,7 +206,10 @@ export default function WebConnect({
           <Input
             id="web-runtime-pairing-code"
             value={pairingCode}
-            onChange={(event) => setPairingCode(event.target.value)}
+            onChange={(event) => {
+              setPairingCode(event.target.value)
+              setError(null)
+            }}
             placeholder={t('auto.web.WebConnect.27393856e4', 'orca://pair?code=...')}
             autoComplete="off"
             spellCheck={false}
@@ -249,7 +265,7 @@ export default function WebConnect({
           <Button
             type="button"
             onClick={() => void connect()}
-            disabled={connecting || !parsedOffer}
+            disabled={connecting || !pairingCode.trim()}
             className="gap-2"
           >
             {connecting ? (

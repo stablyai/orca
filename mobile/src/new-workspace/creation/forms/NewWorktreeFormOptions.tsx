@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
+import type { SetupDecision as WorkspaceCreateSetupDecision } from '#shared/worktree/create-types'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { TextField } from '../../../components/composer-input/TextField'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
