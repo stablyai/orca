@@ -25334,7 +25334,14 @@
         "bareGitHubReferencesCopy": "打开项目的议题和 PR。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",
         "bareGitHubReferencesSearchAutolink": "自动链接",
-        "bareGitHubReferencesSearchPreview": "预览"
+        "bareGitHubReferencesSearchPreview": "预览",
+        "promptSuggestionsAdditionalTitle": "允许额外预测",
+        "promptSuggestionsAdditionalRemoteCopy": "允许在 {{host}} 上向模型发送额外请求，可能产生费用。",
+        "promptSuggestionsAdditionalCopy": "额外请求可能消耗配额或产生费用。Claude 和 Codex 继续使用原生建议。",
+        "predictionFallbackAgent": "备用智能体",
+        "predictionFallbackCopy": "自动选择不再尝试其他智能体。仅当你愿意共享摘要时，才选择备用智能体。",
+        "predictionNoFallback": "不使用备用智能体",
+        "promptSuggestionsDraftCopy": "按 Tab 将建议填入草稿。预测可能会计作额外的模型请求。"
       },
       "voice": {
         "setupFailed": "无法设置听写",
@@ -25983,6 +25990,42 @@
       },
       "plugins": {
         "localOnlyNotice": "安装在此电脑上的插件。{{host}} 有自己的插件。"
+      },
+      "prediction": {
+        "useSession": "使用当前智能体",
+        "sessionHelp": "尝试发起不使用工具的临时请求。新聊天会在支持时加载扩展。",
+        "model": "准确的模型 ID",
+        "noRoute": "请确认智能体已启用，且模型 ID 有效。备用智能体的启动命令不能包含额外参数或覆盖环境变量。",
+        "required": "输入模型 ID 以启用备用智能体。",
+        "consent": "允许向 {{agent}} 发送摘要",
+        "consentHelp": "使用 {{host}} 上的当前账号。最近的消息、文件名、命令和错误信息可能发送给其他提供商。",
+        "native": "原生建议",
+        "session": "当前会话",
+        "isolated": "隔离任务",
+        "fallback": "备用智能体",
+        "suggestion": "已收到建议",
+        "empty": "无建议",
+        "cancelled": "已取消",
+        "failed": "请求失败",
+        "unsupported": "无兼容来源",
+        "coldCache": "无法确认能否复用缓存，已跳过",
+        "needsPermission": "等待授权",
+        "needsModel": "选择模型",
+        "modelMismatch": "返回的模型与预期不符",
+        "unknownCost": "费用未知",
+        "last": "上次预测",
+        "requested": "请求的模型为 {{model}}",
+        "unknownModel": "未上报模型",
+        "usage": "输入 {{input}} · 缓存读取 {{read}} · 缓存写入 {{write}} · 输出 {{output}}",
+        "hitRate": "缓存命中率 {{percent}}%",
+        "sinceStart": "主机启动以来",
+        "coverage": "共尝试预测 {{attempts}} 次，其中 {{metered}} 次有用量数据，{{priced}} 次有上报或估算的费用。同一条建议在多台设备上只计一次。",
+        "acceptance": "展示 {{displayed}} 条，采纳 {{accepted}} 条",
+        "knownCost": "已知费用 {{cost}}",
+        "perAccepted": "每次采纳 {{cost}}",
+        "estimated": "估算费用 {{cost}}",
+        "reported": "上报费用 {{cost}}",
+        "unavailable": "此主机无法使用 {{agent}} 作为备用智能体。请选择其他智能体或“不使用备用智能体”。"
       }
     },
     "agentChildRow": {

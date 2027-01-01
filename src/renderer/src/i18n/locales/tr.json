@@ -26664,7 +26664,14 @@
         "bareGitHubReferencesCopy": "Projenin sorunlarını ve pull request'lerini açar. owner/repo#123 ve tam URL'ler her zaman bağlantılı kalır.",
         "bareGitHubReferencesSearchNumber": "sorun numarası",
         "bareGitHubReferencesSearchAutolink": "otomatik bağlantı",
-        "bareGitHubReferencesSearchPreview": "önizleme"
+        "bareGitHubReferencesSearchPreview": "önizleme",
+        "promptSuggestionsAdditionalTitle": "Ek tahminlere izin ver",
+        "promptSuggestionsAdditionalRemoteCopy": "{{host}} üzerinde modele ek istek gönderilmesine izin verin. Kullanım ücretlendirilebilir.",
+        "promptSuggestionsAdditionalCopy": "Ek istekler kotanızı tüketebilir veya ücrete tabi olabilir. Claude ve Codex kendi önerilerini kullanmaya devam eder.",
+        "predictionFallbackAgent": "Yedek ajan",
+        "predictionFallbackCopy": "Otomatik seçim artık diğer ajanları denemiyor. Yalnızca bir özet paylaşmak istiyorsanız yedek ajan seçin.",
+        "predictionNoFallback": "Yedek ajan yok",
+        "promptSuggestionsDraftCopy": "Öneriyi taslağa eklemek için Tab tuşuna basın. Tahminler ek model istekleri olarak sayılabilir."
       },
       "voice": {
         "setupFailed": "Dikte ayarlanamadı.",
@@ -27313,6 +27320,42 @@
       },
       "plugins": {
         "localOnlyNotice": "Bu bilgisayarda yüklü eklentiler. {{host}} kendi eklentilerini kullanır."
+      },
+      "prediction": {
+        "useSession": "Geçerli ajanı kullan",
+        "sessionHelp": "Araç kullanmadan geçici bir istek göndermeyi deneyin. Destekleniyorsa yeni sohbetlerde uzantı yüklenir.",
+        "model": "Tam model kimliği",
+        "noRoute": "Ajanın etkin, model kimliğinin geçerli olduğundan emin olun. Yedek ajan komutunda ek bağımsız değişkenler veya ortam değişkenlerini geçersiz kılan ayarlar kullanılamaz.",
+        "required": "Yedek ajanı etkinleştirmek için bir model kimliği girin.",
+        "consent": "{{agent}} adlı ajana özet gönderilmesine izin ver",
+        "consentHelp": "{{host}} üzerindeki etkin hesap kullanılır. Son mesajlar, dosya adları, komutlar ve hatalar başka bir sağlayıcıya gönderilebilir.",
+        "native": "Yerleşik öneri",
+        "session": "Geçerli oturum",
+        "isolated": "Yalıtılmış görev",
+        "fallback": "Yedek ajan",
+        "suggestion": "Öneri alındı",
+        "empty": "Öneri yok",
+        "cancelled": "İptal edildi",
+        "failed": "İstek başarısız oldu",
+        "unsupported": "Uyumlu kaynak yok",
+        "coldCache": "Önbelleğin yeniden kullanılabileceği doğrulanamadığı için atlandı",
+        "needsPermission": "İzin bekleniyor",
+        "needsModel": "Model seç",
+        "modelMismatch": "Beklenmeyen model",
+        "unknownCost": "Maliyet bilinmiyor",
+        "last": "Son tahmin",
+        "requested": "İstenen model {{model}}",
+        "unknownModel": "Model bildirilmedi",
+        "usage": "Girdi {{input}} · Okuma {{read}} · Yazma {{write}} · Çıktı {{output}}",
+        "hitRate": "Önbellek isabet oranı %{{percent}}",
+        "sinceStart": "Ana makine başlatıldığından beri",
+        "coverage": "{{attempts}} tahmin denemesinin {{metered}} tanesi için kullanım verisi, {{priced}} tanesi için bildirilen veya tahmini maliyet var. Aynı öneri tüm cihazlarda yalnızca bir kez sayılır.",
+        "acceptance": "Gösterilen {{displayed}} öneriden {{accepted}} tanesi kabul edildi",
+        "knownCost": "Bilinen maliyet {{cost}}",
+        "perAccepted": "Kabul edilen öneri başına {{cost}}",
+        "estimated": "Tahmini maliyet {{cost}}",
+        "reported": "Bildirilen maliyet {{cost}}",
+        "unavailable": "Bu ana makinede {{agent}} yedek ajan olarak kullanılamaz. Başka bir ajanı veya “Yedek ajan yok” seçeneğini seçin."
       }
     },
     "agentChildRow": {

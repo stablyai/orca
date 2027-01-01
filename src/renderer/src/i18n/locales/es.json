@@ -25553,7 +25553,14 @@
         "bareGitHubReferencesCopy": "Abre los issues y pull requests del proyecto. owner/repo#123 y las URL completas siempre siguen enlazados.",
         "bareGitHubReferencesSearchNumber": "número de issue",
         "bareGitHubReferencesSearchAutolink": "enlace automático",
-        "bareGitHubReferencesSearchPreview": "vista previa"
+        "bareGitHubReferencesSearchPreview": "vista previa",
+        "promptSuggestionsAdditionalTitle": "Permitir predicciones adicionales",
+        "promptSuggestionsAdditionalRemoteCopy": "Permitir solicitudes adicionales al modelo en {{host}}. Pueden generar cargos.",
+        "promptSuggestionsAdditionalCopy": "Las solicitudes adicionales pueden consumir tu cuota o generar cargos. Claude y Codex mantienen sus propias sugerencias.",
+        "predictionFallbackAgent": "Agente alternativo",
+        "predictionFallbackCopy": "La selección automática ya no prueba otros agentes. Elige un agente alternativo solo si quieres compartir un resumen.",
+        "predictionNoFallback": "Sin agente alternativo",
+        "promptSuggestionsDraftCopy": "Pulsa Tab para insertar la sugerencia en el borrador. Las predicciones pueden contar como solicitudes adicionales al modelo."
       },
       "TerminalInteraction": {
         "animateSplits": "Animar las divisiones de terminal",
@@ -26283,6 +26290,42 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins instalados en este equipo. {{host}} conserva sus propios plugins."
+      },
+      "prediction": {
+        "useSession": "Usar el agente actual",
+        "sessionHelp": "Probar una solicitud temporal sin herramientas. Los chats nuevos cargan la extensión si es compatible.",
+        "model": "ID exacto del modelo",
+        "noRoute": "Comprueba que el agente esté habilitado y que el ID del modelo sea válido. El comando del agente alternativo no admite argumentos adicionales ni cambios en las variables de entorno.",
+        "required": "Introduce un ID de modelo para habilitar el agente alternativo.",
+        "consent": "Permitir enviar un resumen a {{agent}}",
+        "consentHelp": "Se usa la cuenta activa en {{host}}. Los mensajes recientes, nombres de archivos, comandos y errores pueden enviarse a otro proveedor.",
+        "native": "Nativa",
+        "session": "Sesión actual",
+        "isolated": "Tarea aislada",
+        "fallback": "Agente alternativo",
+        "suggestion": "Sugerencia recibida",
+        "empty": "Sin sugerencia",
+        "cancelled": "Cancelada",
+        "failed": "Error en la solicitud",
+        "unsupported": "No hay fuentes compatibles",
+        "coldCache": "Se omitió la predicción porque no se pudo confirmar la reutilización de la caché",
+        "needsPermission": "Esperando permiso",
+        "needsModel": "Elegir un modelo",
+        "modelMismatch": "Modelo inesperado",
+        "unknownCost": "Coste desconocido",
+        "last": "Última predicción",
+        "requested": "Modelo solicitado {{model}}",
+        "unknownModel": "Modelo no indicado",
+        "usage": "Entrada {{input}} · Lectura {{read}} · Escritura {{write}} · Salida {{output}}",
+        "hitRate": "{{percent}} % de aciertos de caché",
+        "sinceStart": "Desde que se inició el host",
+        "coverage": "De {{attempts}} intentos de predicción, {{metered}} tienen datos de uso y {{priced}} tienen costes declarados o estimados. Cada sugerencia cuenta una sola vez entre todos los dispositivos.",
+        "acceptance": "{{accepted}} sugerencias aceptadas de {{displayed}} mostradas",
+        "knownCost": "Coste conocido {{cost}}",
+        "perAccepted": "{{cost}} por sugerencia aceptada",
+        "estimated": "Estimación {{cost}}",
+        "reported": "Coste declarado {{cost}}",
+        "unavailable": "Este host no puede usar {{agent}} como agente alternativo. Elige otro agente o selecciona «Sin agente alternativo»."
       }
     },
     "onboarding": {

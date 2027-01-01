@@ -26661,7 +26661,14 @@
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "promptSuggestionsAdditionalTitle": "允許額外預測",
+        "promptSuggestionsAdditionalRemoteCopy": "允許在 {{host}} 上向模型傳送額外請求，可能會產生費用。",
+        "promptSuggestionsAdditionalCopy": "額外請求可能會消耗配額或產生費用。Claude 和 Codex 會繼續使用原生建議。",
+        "predictionFallbackAgent": "備用代理程式",
+        "predictionFallbackCopy": "自動選取時不再嘗試其他代理程式。只有在你願意分享摘要時，才選取備用代理程式。",
+        "predictionNoFallback": "不使用備用代理程式",
+        "promptSuggestionsDraftCopy": "按 Tab 將建議填入草稿。預測可能會計入額外的模型請求。"
       },
       "voice": {
         "setupFailed": "無法設定聽寫。",
@@ -27310,6 +27317,42 @@
       },
       "plugins": {
         "localOnlyNotice": "安裝在這台電腦上的外掛。{{host}} 有自己的外掛。"
+      },
+      "prediction": {
+        "useSession": "使用目前的代理程式",
+        "sessionHelp": "嘗試傳送不使用工具的暫時性請求。新聊天會在支援時載入擴充功能。",
+        "model": "確切的模型 ID",
+        "noRoute": "請確認代理程式已啟用且模型 ID 有效。備用代理程式的啟動命令不得包含額外引數或覆寫環境變數。",
+        "required": "輸入模型 ID 以啟用備用代理程式。",
+        "consent": "允許將摘要傳送給 {{agent}}",
+        "consentHelp": "使用 {{host}} 上目前的帳號。最近的訊息、檔名、命令和錯誤資訊可能會傳送給其他供應商。",
+        "native": "原生建議",
+        "session": "目前的工作階段",
+        "isolated": "隔離工作",
+        "fallback": "備用代理程式",
+        "suggestion": "已收到建議",
+        "empty": "沒有建議",
+        "cancelled": "已取消",
+        "failed": "請求失敗",
+        "unsupported": "沒有相容的來源",
+        "coldCache": "無法確認能否重複使用快取，已略過",
+        "needsPermission": "等待授權",
+        "needsModel": "選取模型",
+        "modelMismatch": "回傳的模型與預期不符",
+        "unknownCost": "費用不明",
+        "last": "上次預測",
+        "requested": "要求的模型為 {{model}}",
+        "unknownModel": "未回報模型",
+        "usage": "輸入 {{input}} · 快取讀取 {{read}} · 快取寫入 {{write}} · 輸出 {{output}}",
+        "hitRate": "快取命中率 {{percent}}%",
+        "sinceStart": "主機啟動以來",
+        "coverage": "共嘗試預測 {{attempts}} 次，其中 {{metered}} 次有用量資料，{{priced}} 次有回報或估算的費用。同一則建議在不同裝置上只計算一次。",
+        "acceptance": "已顯示 {{displayed}} 則建議，採用 {{accepted}} 則",
+        "knownCost": "已知費用 {{cost}}",
+        "perAccepted": "每次採用 {{cost}}",
+        "estimated": "預估費用 {{cost}}",
+        "reported": "回報費用 {{cost}}",
+        "unavailable": "這部主機無法使用 {{agent}} 作為備用代理程式。請選取其他代理程式或「不使用備用代理程式」。"
       }
     },
     "agentChildRow": {

@@ -25328,7 +25328,14 @@
         "mcpAppsSearchMcp": "MCP Apps",
         "mcpAppsTitle": "도구 앱",
         "showMcpApp": "표시",
-        "showMcpAppLabel": "{{server}} 앱 표시"
+        "showMcpAppLabel": "{{server}} 앱 표시",
+        "promptSuggestionsAdditionalTitle": "추가 예측 허용",
+        "promptSuggestionsAdditionalRemoteCopy": "{{host}}에서 모델에 추가 요청을 보낼 수 있습니다. 요금이 부과될 수 있습니다.",
+        "promptSuggestionsAdditionalCopy": "추가 요청은 할당량을 소모하거나 요금이 발생할 수 있습니다. Claude와 Codex는 자체 제안 기능을 계속 사용합니다.",
+        "predictionFallbackAgent": "대체 에이전트",
+        "predictionFallbackCopy": "자동 선택 시 더 이상 다른 에이전트를 시도하지 않습니다. 요약을 공유하려는 경우에만 대체 에이전트를 선택하세요.",
+        "predictionNoFallback": "대체 에이전트 없음",
+        "promptSuggestionsDraftCopy": "Tab 키를 눌러 초안에 제안을 삽입하세요. 예측은 추가 모델 요청으로 집계될 수 있습니다."
       },
       "voice": {
         "setupFailed": "받아쓰기를 설정하지 못했습니다.",
@@ -25977,6 +25984,42 @@
       },
       "plugins": {
         "localOnlyNotice": "이 컴퓨터에 설치된 플러그인입니다. {{host}}의 플러그인은 별도로 관리됩니다."
+      },
+      "prediction": {
+        "useSession": "현재 에이전트 사용",
+        "sessionHelp": "도구를 사용하지 않는 임시 요청을 시도합니다. 지원되는 경우 새 채팅에서 확장 프로그램을 불러옵니다.",
+        "model": "정확한 모델 ID",
+        "noRoute": "에이전트가 활성화되어 있고 모델 ID가 유효한지 확인하세요. 대체 에이전트 명령에는 추가 인수나 환경 변수 재정의를 사용할 수 없습니다.",
+        "required": "대체 에이전트를 활성화하려면 모델 ID를 입력하세요.",
+        "consent": "{{agent}}에 요약 전송 허용",
+        "consentHelp": "{{host}}에서 사용 중인 계정을 사용합니다. 최근 메시지, 파일 이름, 명령 및 오류가 다른 제공업체로 전송될 수 있습니다.",
+        "native": "기본 제안",
+        "session": "현재 세션",
+        "isolated": "격리된 작업",
+        "fallback": "대체 에이전트",
+        "suggestion": "제안 수신",
+        "empty": "제안 없음",
+        "cancelled": "취소됨",
+        "failed": "요청 실패",
+        "unsupported": "호환되는 소스 없음",
+        "coldCache": "캐시 재사용 여부가 불확실하여 건너뜀",
+        "needsPermission": "권한 대기 중",
+        "needsModel": "모델 선택",
+        "modelMismatch": "예상과 다른 모델",
+        "unknownCost": "비용 알 수 없음",
+        "last": "최근 예측",
+        "requested": "요청한 모델 {{model}}",
+        "unknownModel": "모델 정보 없음",
+        "usage": "입력 {{input}} · 읽기 {{read}} · 쓰기 {{write}} · 출력 {{output}}",
+        "hitRate": "캐시 적중률 {{percent}}%",
+        "sinceStart": "호스트 시작 이후",
+        "coverage": "예측 시도 {{attempts}}회 중 {{metered}}회에 사용량 정보가 있고 {{priced}}회에 보고되거나 추정된 비용이 있습니다. 여러 기기에 표시된 같은 제안은 한 번만 집계합니다.",
+        "acceptance": "표시된 제안 {{displayed}}개 중 {{accepted}}개 수락",
+        "knownCost": "확인된 비용 {{cost}}",
+        "perAccepted": "수락 건당 {{cost}}",
+        "estimated": "추정 비용 {{cost}}",
+        "reported": "보고된 비용 {{cost}}",
+        "unavailable": "이 호스트에서는 {{agent}}을(를) 대체 에이전트로 사용할 수 없습니다. 다른 에이전트를 선택하거나 ‘대체 에이전트 없음’을 선택하세요."
       }
     },
     "agentChildRow": {

@@ -25326,7 +25326,14 @@
         "mcpAppsSearchMcp": "MCP Apps",
         "mcpAppsTitle": "ツールのアプリ",
         "showMcpApp": "表示",
-        "showMcpAppLabel": "{{server}} のアプリを表示"
+        "showMcpAppLabel": "{{server}} のアプリを表示",
+        "promptSuggestionsAdditionalTitle": "追加の予測を許可",
+        "promptSuggestionsAdditionalRemoteCopy": "{{host}} でモデルへの追加リクエストを許可します。料金が発生する場合があります。",
+        "promptSuggestionsAdditionalCopy": "追加リクエストは利用枠を消費したり、料金が発生したりする場合があります。Claude と Codex は引き続き独自の提案機能を使います。",
+        "predictionFallbackAgent": "代替 Agent",
+        "predictionFallbackCopy": "自動選択では他の Agent を試さなくなりました。要約を共有してもよい場合のみ、代替 Agent を選択してください。",
+        "predictionNoFallback": "代替 Agent なし",
+        "promptSuggestionsDraftCopy": "Tab キーで提案を下書きに挿入します。予測はモデルへの追加リクエストとして数えられる場合があります。"
       },
       "voice": {
         "setupFailed": "音声入力を設定できませんでした。",
@@ -25975,6 +25982,42 @@
       },
       "plugins": {
         "localOnlyNotice": "このコンピュータにインストールされているプラグインです。{{host}} のプラグインは別に管理されます。"
+      },
+      "prediction": {
+        "useSession": "現在の Agent を使用",
+        "sessionHelp": "ツールを使わずに一時的なリクエストを試みます。対応している場合、新しいチャットは拡張機能を読み込みます。",
+        "model": "正確なモデル ID",
+        "noRoute": "Agent が有効で、モデル ID が正しいことを確認してください。代替 Agent の起動コマンドには引数の追加や環境変数の上書きはできません。",
+        "required": "代替 Agent を有効にするにはモデル ID を入力してください。",
+        "consent": "{{agent}} への要約の送信を許可",
+        "consentHelp": "{{host}} で使用中のアカウントを使います。最近のメッセージ、ファイル名、コマンド、エラーが別のプロバイダーに送信される場合があります。",
+        "native": "標準の提案",
+        "session": "現在のセッション",
+        "isolated": "分離したタスク",
+        "fallback": "代替 Agent",
+        "suggestion": "提案を受信",
+        "empty": "提案なし",
+        "cancelled": "キャンセル済み",
+        "failed": "リクエスト失敗",
+        "unsupported": "対応する予測元がありません",
+        "coldCache": "キャッシュを再利用できるか不明なためスキップしました",
+        "needsPermission": "許可待ち",
+        "needsModel": "モデルを選択",
+        "modelMismatch": "想定外のモデル",
+        "unknownCost": "料金不明",
+        "last": "前回の予測",
+        "requested": "リクエストしたモデル {{model}}",
+        "unknownModel": "モデルの報告なし",
+        "usage": "入力 {{input}} · 読み取り {{read}} · 書き込み {{write}} · 出力 {{output}}",
+        "hitRate": "キャッシュヒット率 {{percent}}%",
+        "sinceStart": "ホストの起動以降",
+        "coverage": "予測を試みた {{attempts}} 回のうち、{{metered}} 回に使用量の記録があり、{{priced}} 回に料金の報告または見積もりがあります。複数のデバイスで同じ提案を表示しても 1 回と数えます。",
+        "acceptance": "表示した {{displayed}} 件のうち {{accepted}} 件を採用",
+        "knownCost": "判明している料金 {{cost}}",
+        "perAccepted": "採用 1 件あたり {{cost}}",
+        "estimated": "推定料金 {{cost}}",
+        "reported": "報告された料金 {{cost}}",
+        "unavailable": "このホストでは {{agent}} を代替 Agent にできません。別の Agent または「代替 Agent なし」を選択してください。"
       }
     },
     "agentChildRow": {
