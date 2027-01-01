@@ -28,6 +28,14 @@ export function isElectronSyncEncryptionAvailable(store: SecretStore = getSecret
   return store.isEncryptionAvailable(ELECTRON_SYNC_FORMAT)
 }
 
+// A backend started while locked can still have a negative status after unlock.
+export async function canUnsealElectronSyncSecret(): Promise<boolean> {
+  return (
+    isElectronSyncEncryptionAvailable() ||
+    (await liveElectronSyncEncryptionAvailable().catch(() => false)) === true
+  )
+}
+
 export async function sealElectronSyncSecret(
   plainText: string,
   store: SecretStore = getSecretStore()

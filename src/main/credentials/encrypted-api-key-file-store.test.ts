@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -56,6 +56,36 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     _resetSecretStoreForTests()
     vi.restoreAllMocks()
     rmSync(homeState.dir, { recursive: true, force: true })
+  })
+
+  it('refuses a blank-key provider edit without erasing the saved key when the key store is locked', async () => {
+    const {
+      openAiCompatibleSpeechProviderEnvelopeFile,
+      readOpenAiCompatibleSpeechProvider,
+      saveOpenAiCompatibleSpeechProvider
+    } = await import('../speech/openai-compatible-speech-provider-store')
+    const { saveVerifiedOpenAiCompatibleSpeechProvider } =
+      await import('../speech/openai-api-key-verification')
+    const sessionFetch = await import('../network/main-session-fetch')
+    vi.spyOn(sessionFetch, 'cloudSessionFetch').mockResolvedValue(
+      new Response(null, { status: 400 })
+    )
+
+    const baseStore = getSecretStore()
+    const provider = { baseUrl: 'http://127.0.0.1:1/v1', model: 'one', apiKey: 'saved-secret-key' }
+    await saveOpenAiCompatibleSpeechProvider(provider)
+    const filePath = openAiCompatibleSpeechProviderEnvelopeFile().path
+    const sealedBefore = readFileSync(filePath, 'utf8')
+
+    const edit = { ...provider, model: 'two', apiKey: '' }
+    const available = vi.spyOn(baseStore, 'isEncryptionAvailable').mockReturnValue(false)
+    await expect(saveVerifiedOpenAiCompatibleSpeechProvider(edit)).rejects.toThrow(
+      'key store is unavailable'
+    )
+    expect(readFileSync(filePath, 'utf8')).toBe(sealedBefore)
+
+    available.mockReturnValue(true)
+    expect(await readOpenAiCompatibleSpeechProvider()).toEqual(provider)
   })
 
   it('keeps a provider key on a blank edit when the keychain unlocks after startup', async () => {
