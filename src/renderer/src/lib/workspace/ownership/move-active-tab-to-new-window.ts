@@ -1,11 +1,10 @@
 import { toast } from 'sonner'
-import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getResolvedExecutionHostIdForWorktree } from './resolved-worktree-execution-host'
 import { currentWindowKind, workspaceRefForRenderer } from './window-ownership-client'
-import { moveTabToNewWindow } from './tab-window-moves'
+import { moveTabToNewWindow, staysInItsWindow } from './tab-window-moves'
 
 /** Window menu > Move Tab to New Window: pops out the focused group's active tab. */
 export function moveActiveTabToNewWindow(): void {
@@ -29,7 +28,7 @@ export function moveActiveTabToNewWindow(): void {
   // The only tab of a tab window already has a window of its own; a locked bot Home tab never pops out alone.
   const isLastInTabWindow =
     currentWindowKind() === 'tab' && (state.unifiedTabsByWorktree[worktreeId]?.length ?? 0) <= 1
-  if (!tabId || !hostId || isLastInTabWindow || (activeTab && isBotChatTab(activeTab, state))) {
+  if (!tabId || !hostId || isLastInTabWindow || (activeTab && staysInItsWindow(activeTab, state))) {
     return
   }
   void moveTabToNewWindow(workspaceRefForRenderer(worktreeId, hostId), tabId)

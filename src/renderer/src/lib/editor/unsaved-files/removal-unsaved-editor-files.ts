@@ -2,7 +2,8 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   editorBufferIdOfView,
-  editorBufferSiblingViewIds
+  editorBufferSiblingViewIds,
+  textKeepingSiblingViewIds
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { worktreePurgeClosedFileIds } from '@/store/slices/worktrees/teardown/purge/worktree-purge-closed-files'
@@ -22,7 +23,7 @@ export function lastViewUnsavedFiles(state: AppState, closedIds: ReadonlySet<str
       continue
     }
     const recordId = editorBufferIdOfView(state, file.id)
-    const viewIds = editorBufferSiblingViewIds(state, file.id)
+    const viewIds = textKeepingSiblingViewIds(state, file.id)
     if (viewIds.every((id) => closedIds.has(id)) && !seenRecords.has(recordId)) {
       seenRecords.add(recordId)
       result.push(file)

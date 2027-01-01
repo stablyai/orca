@@ -30,7 +30,9 @@ export function getHostBrowseSource(
 ): HostBrowseSource | null {
   if (owner.kind === 'runtime') {
     // A server lists its own disk, not that of an SSH target it reaches for this workspace.
-    return owner.executionHostId === toRuntimeExecutionHostId(owner.environmentId)
+    // To a shared bot's Member it refuses even the listing.
+    return !owner.readOnly &&
+      owner.executionHostId === toRuntimeExecutionHostId(owner.environmentId)
       ? { kind: 'runtime', environmentId: owner.environmentId }
       : null
   }

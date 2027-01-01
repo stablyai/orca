@@ -34,6 +34,7 @@ export type FileExplorerHostBrowser = {
   /** `loading` without flicker, for visible spinners. */
   showLoading: boolean
   error: string | null
+  hasParent: boolean
   canNavigateUp: boolean
   navigate: (dirPath: string) => void
   navigateUp: () => void
@@ -266,8 +267,8 @@ export function useFileExplorerHostBrowser({
   const parent = currentPath
     ? parentHostBrowsePath(currentPath, listing?.pathFlavor ?? 'posix')
     : null
-  // Loading more of this folder keeps its Parent row; only leaving the folder hides it.
-  const canNavigateUp = currentPath !== null && !leaving && parent !== currentPath
+  const hasParent = currentPath !== null && parent !== currentPath
+  const canNavigateUp = !leaving && hasParent
 
   const navigateUp = useCallback(() => {
     if (canNavigateUp && parent) {
@@ -371,6 +372,7 @@ export function useFileExplorerHostBrowser({
       loading,
       showLoading,
       error,
+      hasParent,
       canNavigateUp,
       navigate,
       navigateUp,
@@ -384,6 +386,7 @@ export function useFileExplorerHostBrowser({
       loading,
       showLoading,
       error,
+      hasParent,
       canNavigateUp,
       navigate,
       navigateUp,

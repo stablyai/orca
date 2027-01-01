@@ -139,7 +139,11 @@ function translateEditorRenames(
 ): EditorFileRename[] {
   return renames.map((rename) => ({
     fileId: existingServerEditorEntityId(rename.fileId, worktreeId, route),
-    newFileId: serverEditorIdForWorktree(rename.newFileId, worktreeId, route.environmentId),
+    // No record or view would lead the server's own id back to this tab (an Explorer Host file).
+    newFileId:
+      rename.record || rename.view
+        ? serverEditorIdForWorktree(rename.newFileId, worktreeId, route.environmentId)
+        : rename.newFileId,
     ...(rename.record
       ? {
           record: {
@@ -262,11 +266,11 @@ export function translateRemoteClientLayoutCommand(
       if (!tabId) {
         return null
       }
-      const newEntityId = serverEditorIdForWorktree(
-        entry.newEntityId,
-        command.toWorkspace,
-        route.environmentId
-      )
+      // As for a rename: without a record or view the tab keeps the id this window gave it.
+      const newEntityId =
+        command.file || entry.view
+          ? serverEditorIdForWorktree(entry.newEntityId, command.toWorkspace, route.environmentId)
+          : entry.newEntityId
       const newTabId =
         entry.newTabId === entry.newEntityId
           ? newEntityId

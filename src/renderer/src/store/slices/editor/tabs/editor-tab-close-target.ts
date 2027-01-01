@@ -1,7 +1,7 @@
 import type { OpenFile } from '../types/open-file'
 import type { AppState } from '../../../types'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
-import { editorBufferIdOfView, editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
+import { editorBufferIdOfView, textKeepingSiblingViewIds } from '../buffers/editor-buffer-views'
 import { needsSavePromptOnClose } from '../buffers/editor-buffer-close-rule'
 import {
   editorContentIsReferenced,
@@ -33,7 +33,7 @@ export function editorTabsNeedingSavePrompt(state: AppState, tabs: readonly Tab[
   const prompts = new Set<string>()
   const files = openFileIndex(state.openFiles)
   for (const tab of lastByBuffer.values()) {
-    const siblings = editorBufferSiblingViewIds(state, tab.entityId)
+    const siblings = textKeepingSiblingViewIds(state, tab.entityId)
     if (
       siblings.some((id) => files.get(id)?.isDirty) &&
       siblings.every(

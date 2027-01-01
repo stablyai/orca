@@ -16,9 +16,23 @@ import type {
   WindowMoveTabsRequest
 } from '#shared/window-ownership/window-ownership-contracts'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import type { AppState } from '@/store/types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { noteWebSessionTerminalUserMove } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
 import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
+
+/** Whether no other window can show the tab: a bot's Home, or an Explorer Host file, which main has no record of. */
+export function staysInItsWindow(
+  tab: Tab,
+  state: Parameters<typeof isBotChatTab>[1] & Pick<AppState, 'openFiles'>
+): boolean {
+  return (
+    isBotChatTab(tab, state) ||
+    state.openFiles.some((file) => file.id === tab.entityId && file.hostBrowse === true)
+  )
+}
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []

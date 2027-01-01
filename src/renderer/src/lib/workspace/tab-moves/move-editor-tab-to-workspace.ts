@@ -115,6 +115,10 @@ export async function moveEditorTabToWorkspace(
   if (inOtherWindow && source.isDirty) {
     return { failed: 'unsaved_elsewhere' }
   }
+  // Main holds no record of it for the other window to open.
+  if (inOtherWindow && source.hostBrowse) {
+    return { failed: 'other_partition' }
+  }
   if (!before.setRestoredEditorOwnerMigrationPending(fileId, true)) {
     return { failed: 'tab_busy' }
   }
