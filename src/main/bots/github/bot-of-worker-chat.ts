@@ -8,13 +8,18 @@ import { dispatchCreator } from '../../runtime/rpc/methods/orchestration/messagi
 import { botOfSession } from '../chats/bot-session-tabs'
 
 /** The bot whose chat started this worker's chat, also through other workers; null for any other chat.
- *  `working`: its newest task is still open. After that the chat is its person's to go on in. */
+ *  `working`: its newest task is still open, which also keeps it from moving to another workspace.
+ *  After that the chat is its person's to go on in. */
 export function botOfWorkerChat(
   bots: Pick<RuntimeBotsPart, 'records'>,
-  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>,
+  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'>,
   sessionId: string
 ): { bot: Bot; working: boolean } | null {
-  const db = bots.records.enabled() ? orchestration.getExistingOrchestrationDb() : null
+  // A chat in a bot's home is that bot's, whoever started it.
+  if (!bots.records.enabled() || botOfSession(bots.records, sessionId)) {
+    return null
+  }
+  const db = orchestration.getExistingOrchestrationDbForReceipts()
   if (!db || !isOrcaSessionId(sessionId)) {
     return null
   }

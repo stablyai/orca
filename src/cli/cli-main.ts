@@ -4,7 +4,10 @@ import {
   BOT_GH_COMMAND,
   BOT_GIT_CREDENTIAL_COMMAND
 } from '#shared/bots/connectors/bot-github-stand-in-env'
-import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  readInjectedAgentSessionId,
+  readInjectedBotToken
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { AskSignIn } from './bot-github/bot-gh'
 import {
   findCommandSpec,
@@ -324,9 +327,11 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
 async function runBotGitHub(argv: string[]): Promise<void> {
   try {
     const client = await loadLocalRuntimeClient()
+    const botToken = readInjectedBotToken()
     const ask: AskSignIn = async (repository) =>
-      (await client.call('bots.github.signIn', { botToken: readInjectedBotToken(), repository }))
-        .result
+      botToken || readInjectedAgentSessionId()
+        ? (await client.call('bots.github.signIn', { botToken, repository })).result
+        : { as: 'computer' }
     if (argv[0] === BOT_GH_COMMAND) {
       const { runBotGh } = await import('./bot-github/bot-gh.js')
       process.exitCode = await runBotGh(argv.slice(1), ask)
