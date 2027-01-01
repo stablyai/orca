@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
@@ -299,5 +299,164 @@ describe('scanOpenCodeUsageDatabases', () => {
     } finally {
       writer.close()
     }
+  })
+
+  it('keeps scanning when a discovered database disappears mid-scan', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const dataDir = join(root, 'data', 'opencode')
+    const livePath = join(dataDir, 'opencode.db')
+    const backupPath = join(dataDir, 'opencode-backup.db')
+    const day = new Date(2026, 2, 10, 12).getTime()
+    writeOpenCodeUsageDatabase(livePath, {
+      generation: 'v2-only',
+      v2Sessions: [
+        { id: 'ses_live', directory: worktreePath, timeCreated: day, cost: 1.5, tokensInput: 40 }
+      ]
+    })
+    writeOpenCodeUsageDatabase(backupPath, {
+      generation: 'v2-only',
+      v2Sessions: [
+        {
+          id: 'ses_backup',
+          directory: worktreePath,
+          timeCreated: day,
+          cost: 2.5,
+          tokensInput: 60
+        }
+      ]
+    })
+
+    let removed = false
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      [],
+      () => {
+        if (!removed) {
+          removed = true
+          rmSync(backupPath)
+        }
+      }
+    )
+
+    expect(result.processedDatabases.map((database) => database.path)).toEqual([livePath])
+    expect(
+      result.sessions.map((session) => [
+        session.sessionId,
+        session.totalInputTokens,
+        session.estimatedCostUsd
+      ])
+    ).toEqual([['ses_live', 40, 1.5]])
+    expect(
+      result.dailyAggregates.map((row) => [row.day, row.inputTokens, row.estimatedCostUsd])
+    ).toEqual([['2026-03-10', 40, 1.5]])
+  })
+
+  it('re-lists so a cached backup reclaims deferred sessions when the live owner disappears mid-scan', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const accountDir = join(root, 'account-a')
+    const dataDir = join(root, 'data', 'opencode')
+    const livePath = join(dataDir, 'opencode.db')
+    const backupPath = join(dataDir, 'opencode-backup.db')
+    const day = new Date(2026, 2, 11, 12).getTime()
+    const worktrees = [
+      { repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }
+    ]
+    const sharedSession = {
+      id: 'ses_shared',
+      directory: worktreePath,
+      timeCreated: day,
+      cost: 3,
+      tokensInput: 100
+    }
+    writeOpenCodeUsageDatabase(livePath, {
+      generation: 'v2-only',
+      v2Sessions: [sharedSession]
+    })
+    writeOpenCodeUsageDatabase(backupPath, {
+      generation: 'v2-only',
+      v2Sessions: [sharedSession]
+    })
+
+    const first = await scanOpenCodeUsageDatabases(worktrees, [], undefined, [accountDir])
+    expect(
+      first.processedDatabases.map((database) => [
+        database.path,
+        database.ownedSessionIds,
+        database.hasDeferredClaims
+      ])
+    ).toEqual([
+      [backupPath, [], true],
+      [livePath, ['ses_shared'], false]
+    ])
+
+    // `account-a/opencode.db` sorts ahead of `data/opencode/opencode.db`; enlarge `livePath` so
+    // both parse while `backupPath` stays cached with `hasDeferredClaims: true`.
+    writeOpenCodeUsageDatabase(join(accountDir, 'opencode.db'), {
+      generation: 'v2-only',
+      v2Sessions: [
+        {
+          id: 'ses_account',
+          directory: worktreePath,
+          timeCreated: day + 60_000,
+          cost: 1,
+          tokensInput: 25
+        }
+      ]
+    })
+    rmSync(livePath)
+    writeOpenCodeUsageDatabase(livePath, {
+      generation: 'v2-only',
+      v2Sessions: [{ ...sharedSession, title: 'x'.repeat(8192) }]
+    })
+
+    let removed = false
+    const second = await scanOpenCodeUsageDatabases(
+      worktrees,
+      first.processedDatabases,
+      () => {
+        if (!removed) {
+          removed = true
+          rmSync(livePath)
+        }
+      },
+      [accountDir]
+    )
+
+    expect(
+      second.sessions.map((session) => [
+        session.sessionId,
+        session.totalInputTokens,
+        session.estimatedCostUsd
+      ])
+    ).toEqual([
+      ['ses_account', 25, 1],
+      ['ses_shared', 100, 3]
+    ])
+    expect(
+      second.dailyAggregates.map((row) => [row.day, row.inputTokens, row.estimatedCostUsd])
+    ).toEqual([['2026-03-11', 125, 4]])
+  })
+
+  it('rejects a corrupt database instead of treating it as absent', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const dataDir = join(root, 'data', 'opencode')
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(join(dataDir, 'opencode.db'), 'not a sqlite database')
+
+    await expect(
+      scanOpenCodeUsageDatabases(
+        [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+        []
+      )
+    ).rejects.toThrow(/not a database/i)
   })
 })
