@@ -216,7 +216,11 @@ export function renderAutomationsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('automations')}
     >
       {view.isSectionMounted('automations') ? (
-        <AutomationsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+        <AutomationsSettingsPane
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+        />
       ) : null}
     </SettingsSection>
   )

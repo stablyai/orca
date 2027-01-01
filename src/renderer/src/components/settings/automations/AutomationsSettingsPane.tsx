@@ -5,11 +5,15 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { MissedRunLimitSetting } from './MissedRunLimitSetting'
 
 export function AutomationsSettingsPane({
+  hostScope,
   settings,
   updateSettings
 }: {
+  hostScope: SettingsHostScope
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
@@ -31,6 +35,11 @@ export function AutomationsSettingsPane({
               showAutomationsButton: settings.showAutomationsButton === false
             })
           }
+        />
+        <MissedRunLimitSetting
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
         />
       </SettingsGroup>
       <SettingsGroup

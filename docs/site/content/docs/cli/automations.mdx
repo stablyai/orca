@@ -90,6 +90,8 @@ When you create an automation in the desktop UI, the **Host** field chooses its 
 orca automations edit <automationId> --missed-run-grace-minutes 30 --json
 ```
 
+After sleep or a restart, every missed run still inside its grace starts at once. To work through them a few at a time, set **Missed runs at once** in **Settings → Automations** on the computer that runs them. The others wait their turn, oldest first, and each keeps its own grace.
+
 ## Reuse an existing automation session
 
 For automations that target an existing worktree, add `--reuse-session` when later runs should continue in the previous live automation terminal instead of starting from a blank terminal each time:

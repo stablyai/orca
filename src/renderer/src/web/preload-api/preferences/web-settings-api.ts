@@ -115,6 +115,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           delete localUpdates.worktreeVisibilityDefaults
           delete localUpdates.workspaceDir
           delete localUpdates.nestWorkspaces
+          delete localUpdates.missedAutomationRunLimit
         }
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates

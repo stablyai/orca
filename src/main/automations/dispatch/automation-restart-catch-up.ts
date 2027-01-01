@@ -85,11 +85,13 @@ export function restartCatchUpDecision(input: {
   return input.latestOccurrence === run.scheduledFor ? 'launch' : 'changed'
 }
 
-/** What a restart left for the first admitted scheduler pass to settle. */
+/** What a restart, or the missed-run limit in the pass before, left for the next admitted scheduler pass to settle. */
 export type RestartCatchUp = {
   held: Map<string, AutomationRun>
   /** Automations whose unclaimed rows the restart stranded. */
   stranded: Set<string>
+  /** The held rows only waited their turn; Orca did not stop. */
+  waited?: boolean
 }
 
 /** Splits retained runs into the rows startup strands and the rows held for catch-up. */
@@ -152,6 +154,8 @@ export async function settleRestartCatchUp(
           status: 'skipped_unavailable',
           ...automationRunFailure('automationChanged')
         })
+      } else if (decision === 'strand' && run && catchUp?.waited) {
+        await ctx.runs.updateRun({ runId: run.id, ...waitedRunOutcome(listed, pass.now) })
       } else if (decision === 'strand' && run) {
         await ctx.runs.updateRun({
           runId: run.id,
@@ -170,6 +174,18 @@ export async function settleRestartCatchUp(
       pass.alert(automation)
     }
   }
+}
+
+/** Why a run that only waited its turn never starts. */
+function waitedRunOutcome(automation: Automation | undefined, now: number) {
+  return automation?.enabled
+    ? {
+        status: 'skipped_missed' as const,
+        ...automationRunFailure(
+          automation.nextRunAt <= now ? 'nextRunCameWhileWaiting' : 'missedGraceWindow'
+        )
+      }
+    : { status: 'skipped_unavailable' as const, ...automationRunFailure('automationChanged') }
 }
 
 /** A schedule this build cannot evaluate strands its own row and never stops the others' recovery. */
