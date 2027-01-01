@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { structuredAgentSessionAwaitedPrompt } from '#shared/agent-session/view/structured-agent-session-awaited-prompt'
+import {
+  agentSessionPendingQuestionFields,
+  agentTurnNotificationFields
+} from '#shared/notifications/agent-turn-notification-fields'
 import { RelayAgentHookServer } from '../../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
+import { buildNotificationOptions } from '../../../../../notifications/notification-options'
 import { TerminalAgentPhonePush } from '../../../../../runtime/push/notifications/terminal-agent-phone-push'
 import { AgentTransitionDetector } from '../../../../observations/agent-transition-detector'
 import { AgentHookServer } from '../../../agent-hook-server'
@@ -86,6 +92,60 @@ it('clears a permission wait when the person approves it', async () => {
   })
   await hook({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
   expect(row()?.state).toBe('done')
+})
+
+// The row keeps only the start of a plan's JSON, and a code comment is not its title.
+it('names a waiting plan by its title', async () => {
+  const plan = `${'Words first. '.repeat(20)}\n\n- \`\`\`sh\n  # install\n  \`\`\`\n\n# Rename "old" to C:\\new\n\n## Context\n\n${'Step. '.repeat(400)}`
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'plan it' })
+  await hook({
+    hook_event_name: 'PermissionRequest',
+    tool_name: 'ExitPlanMode',
+    tool_input: { plan }
+  })
+  expect(agentTurnNotificationFields(row(), 'waiting', null).agentPendingPrompt).toEqual({
+    question: 'Rename "old" to C:\\new'
+  })
+})
+
+it('names a plan a chat waits on by its title', () => {
+  const resolution = {
+    state: 'pending',
+    selectedOptionId: null,
+    resolvedBy: null,
+    resolvedAt: null
+  } as const
+  const subject = {
+    kind: 'plan',
+    text: '```sh\n# install\n```\n\n# Add a toggle\n\n## Context\n\nStep.'
+  } as const
+  const body = { kind: 'approval', title: 'Plan', subject, detail: null, resolution } as const
+  const summary = structuredAgentSessionAwaitedPrompt([
+    { itemId: 'i', revision: 1, sequence: 1, observedAt: 1, body: { ...body, options: [] } }
+  ])
+  const { body: text } = buildNotificationOptions({
+    source: 'agent-task-complete',
+    agentState: 'blocked',
+    ...agentSessionPendingQuestionFields(
+      { ...summary, pendingPromptIds: ['i'] },
+      { type: 'prompt', prompt: { promptId: 'i' } }
+    )
+  })
+  expect(text).toBe('Add a toggle')
+})
+
+it('does not name the first plan in the alert for a later request', () => {
+  const awaitsApproval = {
+    tool: 'Review proposed plan',
+    input: 'Add a toggle',
+    inputIsPlanTitle: true
+  } as const
+  expect(
+    agentSessionPendingQuestionFields(
+      { awaitsApproval, pendingPromptIds: ['plan', 'command'] },
+      { type: 'prompt', prompt: { promptId: 'command' } }
+    )
+  ).toEqual({})
 })
 
 // Claude queues dialogs; a Yes answers only the first, so the row must keep asking for the second.

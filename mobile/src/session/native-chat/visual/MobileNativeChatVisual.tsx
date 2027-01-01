@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useContext, useMemo, useState, type ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Maximize2 } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
@@ -11,7 +11,10 @@ import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-r
 import { MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
-import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
+import {
+  MobileNativeChatVisualBesideSheetContext,
+  type MobileNativeChatVisualRender
+} from './mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
@@ -37,6 +40,62 @@ export function useMobileNativeChatVisualRenderer(
   )
 }
 
+type VisualPage = Pick<
+  ComponentProps<typeof MobileNativeChatVisualFrame>,
+  'html' | 'hasLocalImages' | 'title' | 'onFailed'
+>
+
+function MobileNativeChatVisualDrawer({
+  page,
+  visible,
+  onClose,
+  onAfterClose
+}: {
+  page: VisualPage
+  visible: boolean
+  onClose: () => void
+  onAfterClose?: () => void
+}) {
+  return (
+    <BottomDrawer
+      visible={visible}
+      onClose={onClose}
+      onAfterClose={onAfterClose}
+      fillAvailable
+      fullWidth
+      contentScrollable={false}
+    >
+      <SheetHeader title={page.title} onClose={onClose} />
+      <MobileNativeChatVisualFrame {...page} mode="fullscreen" />
+    </BottomDrawer>
+  )
+}
+
+/** Opens as it mounts, for a sheet's host that draws it only while it is wanted. */
+function OpenedMobileNativeChatVisualDrawer({
+  page,
+  done
+}: {
+  page: VisualPage
+  done: () => void
+}) {
+  const [visible, setVisible] = useState(true)
+  const close = useCallback(() => setVisible(false), [])
+  const { onFailed } = page
+  const failed = useCallback(() => {
+    onFailed()
+    setVisible(false)
+  }, [onFailed])
+  return (
+    <MobileNativeChatVisualDrawer
+      page={{ ...page, onFailed: failed }}
+      visible={visible}
+      onClose={close}
+      onAfterClose={done}
+    />
+  )
+}
+
 export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   directive,
   source
@@ -59,6 +118,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
     setFrameFailed(false)
     retry()
   }, [retry])
+  const drawBesideSheet = useContext(MobileNativeChatVisualBesideSheetContext)
   const closeFullscreen = useCallback(() => setFullscreen(false), [])
 
   if (state.kind === 'loading') {
@@ -79,17 +139,23 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
       </Pressable>
     )
   }
+  const page: VisualPage = {
+    html: state.html,
+    hasLocalImages: state.hasLocalImages,
+    title,
+    onFailed: onFrameFailed
+  }
   return (
     <View style={styles.frame}>
-      <MobileNativeChatVisualFrame
-        html={state.html}
-        hasLocalImages={state.hasLocalImages}
-        title={title}
-        mode="inline"
-        onFailed={onFrameFailed}
-      />
+      <MobileNativeChatVisualFrame {...page} mode="inline" />
       <Pressable
-        onPress={() => setFullscreen(true)}
+        onPress={() =>
+          drawBesideSheet
+            ? drawBesideSheet((done) => (
+                <OpenedMobileNativeChatVisualDrawer page={page} done={done} />
+              ))
+            : setFullscreen(true)
+        }
         accessibilityRole="button"
         accessibilityLabel={t(
           'chat.nativeChatVisual.openFullscreen',
@@ -103,22 +169,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
       >
         <Maximize2 size={16} color={colors.textPrimary} strokeWidth={2.2} />
       </Pressable>
-      <BottomDrawer
-        visible={fullscreen}
-        onClose={closeFullscreen}
-        fillAvailable
-        fullWidth
-        contentScrollable={false}
-      >
-        <SheetHeader title={title} onClose={closeFullscreen} />
-        <MobileNativeChatVisualFrame
-          html={state.html}
-          hasLocalImages={state.hasLocalImages}
-          title={title}
-          mode="fullscreen"
-          onFailed={onFrameFailed}
-        />
-      </BottomDrawer>
+      <MobileNativeChatVisualDrawer page={page} visible={fullscreen} onClose={closeFullscreen} />
     </View>
   )
 })

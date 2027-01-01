@@ -105,6 +105,7 @@ export function ConfirmationDialogSurface({
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
   const firstInputRef = useRef<HTMLInputElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({})
   const [lastDisplayedRequest, setLastDisplayedRequest] =
@@ -134,7 +135,9 @@ export function ConfirmationDialogSurface({
         ? confirmButtonRef.current
         : initialFocus === 'cancel'
           ? (cancelButtonRef.current ?? confirmButtonRef.current)
-          : firstInputRef.current
+          : initialFocus === 'dialog'
+            ? contentRef.current
+            : firstInputRef.current
     target?.focus()
     // Why: queued confirms reuse the scrolled dialog; re-focusing a focused button doesn't scroll.
     target?.scrollIntoView({ block: 'nearest' })
@@ -161,12 +164,13 @@ export function ConfirmationDialogSurface({
   return (
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && settle(false)}>
       <DialogContent
+        ref={contentRef}
         size="confirm"
         scrollable
         surface={options?.surface}
         className={options?.aboveMenus ? 'z-[80]' : undefined}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
-        initialFocus={initialFocus === 'cancel' ? 'cancel' : undefined}
+        initialFocus={initialFocus === 'confirm' ? undefined : initialFocus}
         onClickCapture={ignoreRepeatedClick}
         onInteractOutside={(event) => {
           if (openingGesture === true) {

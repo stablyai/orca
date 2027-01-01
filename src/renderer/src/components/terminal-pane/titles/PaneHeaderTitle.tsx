@@ -7,7 +7,10 @@ import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { usePaneHeaderTitle, type PaneHeaderTabSources } from './use-pane-header-title'
+import {
+  usePaneHeaderTitle,
+  type PaneHeaderTabSources
+} from '@/components/tab-bar/terminal-tabs/use-pane-header-title'
 
 type PaneHeaderTitleProps = {
   tabId: string

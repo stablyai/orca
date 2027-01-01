@@ -4,7 +4,10 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-s
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { updateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
-import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
   StructuredAgentSessionHostDeps,
@@ -32,7 +35,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 type QueuedMessageDrainDeps = {
-  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
   chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -44,6 +47,8 @@ type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
+  /** A check ended: mail left out of the published queue while it ran is due. */
+  publishLeftOut?: (sessionId: string) => void
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
@@ -61,6 +66,8 @@ type QueuedMessageDrainDeps = {
 /** Re-derive gates per serialized step; consume at most one draft, whose submission gates the next. */
 export class StructuredAgentSessionQueuedMessageDrain {
   private readonly scheduled = new Set<string>()
+  /** Chats whose queue is being checked now. Every check's end clears its chat, failed ones too. */
+  readonly checking = new Set<string>()
   private readonly retries = new WeakMap<
     StructuredAgentSessionHostSession,
     { delay: number; timer: NodeJS.Timeout }
@@ -82,6 +89,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
+    this.checking.add(sessionId)
     if (this.scheduled.has(sessionId)) {
       return
     }
@@ -91,6 +99,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
         this.scheduled.delete(sessionId)
         return this.step(sessionId)
       })
+      // After a claim the check already scheduled goes on to the next card.
+      .then((claimed) => claimed && this.scheduled.has(sessionId))
       .catch((error: unknown) => {
         this.scheduled.delete(sessionId)
         this.deps.logger.warn('draining queued messages failed', {
@@ -98,6 +108,12 @@ export class StructuredAgentSessionQueuedMessageDrain {
           sessionId,
           error
         })
+      })
+      .then((checksNext) => {
+        if (!checksNext) {
+          this.checking.delete(sessionId)
+          this.deps.publishLeftOut?.(sessionId)
+        }
       })
   }
 
@@ -126,7 +142,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
   }
 
-  private async step(sessionId: string): Promise<void> {
+  /** True when it claimed a card. */
+  private async step(sessionId: string): Promise<boolean | undefined> {
     const session = this.deps.sessions.get(sessionId)
     if (this.disposed || !session || moving.has(session.journal) || this.knownPaused(sessionId)) {
       return
@@ -219,6 +236,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
       await (refused?.command
         ? journal.queuedMessages.withdraw([result.messageId])
         : settleRefusedQueuedCard(journal.queuedMessages, result.messageId, refused?.error))
+      if (refused?.error instanceof QueuedMessageNotOwedError) {
+        this.schedule(sessionId)
+        return
+      }
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
@@ -230,5 +251,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
     } else if (result.kind === 'failed') {
       throw restoreJournalSqlFailure(result.failure)
     }
+    return result.kind === 'claimed'
   }
 }

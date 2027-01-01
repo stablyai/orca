@@ -1,5 +1,6 @@
 /** IPC for texts an older move left behind. Reads this computer's files only: no host is asked or woken. */
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
+import type { WslMoveRegistrar } from './wsl-move-windows'
 import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
 import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../../persistence/loading-store/store'
@@ -11,13 +12,14 @@ import { wslHostsServing } from '../../wsl/host-lifecycle/wsl-host-gate'
 const WSL_MOVE_KEPT_EDITS_CHANNEL = 'wslMove:listKeptEdits'
 
 export function registerWslMoveKeptEditsHandler(
+  registrar: WslMoveRegistrar,
   store: Store,
   runtime: OrcaRuntimeService,
-  getUserDataPath: () => string,
+  userDataPath: string,
   isMainWindowRenderer: (senderId: number) => boolean
 ): void {
-  ipcMain.removeHandler(WSL_MOVE_KEPT_EDITS_CHANNEL)
-  ipcMain.handle(
+  registrar.removeHandler(WSL_MOVE_KEPT_EDITS_CHANNEL)
+  registrar.handle(
     WSL_MOVE_KEPT_EDITS_CHANNEL,
     async (event: { sender?: Pick<WebContents, 'id'> }): Promise<WslMoveKeptEdit[]> => {
       if (!wslHostsServing() || !event.sender || !isMainWindowRenderer(event.sender.id)) {
@@ -28,7 +30,7 @@ export function registerWslMoveKeptEditsHandler(
       try {
         return listWslMoveKeptEdits(
           store,
-          getUserDataPath(),
+          userDataPath,
           (environmentId, migrationId) =>
             partitions.overlay.isMoveHandedOver(environmentId, migrationId),
           (cutover, owner) =>

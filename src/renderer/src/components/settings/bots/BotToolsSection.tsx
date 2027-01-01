@@ -84,11 +84,12 @@ function OwnToolRow(props: {
       <ConnectorPageBrowserPicker
         bot={bot}
         service={botToolTitle(tool.name)}
-        label={signIn.action.label}
+        label={<span className="py-0.5">{signIn.action.label}</span>}
         choices={signIn.action.choices}
         onChoose={signIn.action.run}
         size="xs"
-        className="relative w-auto"
+        // In the narrowest panel the label wraps, so the button grows with it.
+        className="relative h-auto min-h-6 w-auto shrink whitespace-normal [&>button]:h-auto [&>button]:min-h-6"
         disabled={busy || signIn.action.busy}
       />
     ) : null
@@ -247,7 +248,7 @@ function InheritedToolsRow(props: {
           {props.tools.map((tool) => (
             <li
               key={`${tool.plugin ? 'plugin' : 'server'}:${tool.name}`}
-              className="flex min-h-7 items-center gap-2 text-sm"
+              className="flex min-h-7 items-center gap-2 py-0.5 text-sm"
             >
               {tool.plugin ? (
                 <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted">
@@ -256,10 +257,15 @@ function InheritedToolsRow(props: {
               ) : (
                 <BotToolLogo name={tool.name} size="sm" />
               )}
-              <span className="min-w-0 flex-1 wrap-anywhere">{botToolTitle(tool.name)}</span>
-              {tool.plugin ? (
-                <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
-              ) : null}
+              {/* The badge drops below only when the name would get under 88px and less than its own width. */}
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="min-w-0 grow basis-[calc-size(max-content,min(size,5.5rem))] wrap-anywhere">
+                  {botToolTitle(tool.name)}
+                </span>
+                {tool.plugin ? (
+                  <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>

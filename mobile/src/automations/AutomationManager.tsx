@@ -17,7 +17,7 @@ import { scrollListToTop } from '../components/list/scroll-to-top'
 import { useTabPlaces } from '../components/list/use-tab-places'
 import {
   AutomationCatalogNotes,
-  AutomationNewButton,
+  automationListBar,
   automationRootedListBar,
   AutomationTabs,
   type AutomationHeaderBar
@@ -154,7 +154,7 @@ export function AutomationManager(props: {
       }
     },
     catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.executionHost)
+    () => dropAutomationEditorDraft(props.hostId, props.executionHost)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -237,7 +237,7 @@ export function AutomationManager(props: {
           runFilters.selectAutomation('')
         }
         setTab('automations')
-        stack.leaveDetail()
+        stack.leaveRemoved()
       }
     )
   }
@@ -298,7 +298,7 @@ export function AutomationManager(props: {
           return
         }
         const id = saved.automation.id
-        dropAutomationEditorDraft(props.executionHost, id)
+        dropAutomationEditorDraft(props.hostId, props.executionHost, id)
         catalog.setRows((rows) => [...rows.filter((row) => row.automation.id !== id), saved])
         closeOn(saved)
       }
@@ -310,7 +310,10 @@ export function AutomationManager(props: {
       onSelect={(next) =>
         next === tab
           ? scrollListToTop(list.current)
-          : leaveThrough(props.leaveGuard, () => setTab(next))
+          : leaveThrough(props.leaveGuard, () => {
+              stack.clearBeside()
+              setTab(next)
+            })
       }
       disabled={catalog.busy}
     />
@@ -351,7 +354,7 @@ export function AutomationManager(props: {
   // Opened on one automation, only its All runs shows here.
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
-    : { trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+    : automationListBar(stack, disabled || !catalog.loaded, create)
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )
@@ -407,7 +410,10 @@ export function AutomationManager(props: {
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}
       {onLeave ? null : <AutomationListBar search={listSearch} covered={stack.listCovered} />}
-      <TransientToast message={toast.message} bottomInset={covered ?? 0} />
+      <TransientToast
+        message={stack.pageBeside ? null : toast.message}
+        bottomInset={covered ?? 0}
+      />
     </View>
   )
   const runPage = openedRun ? (
@@ -481,7 +487,14 @@ export function AutomationManager(props: {
   ) : null
   return (
     <>
-      <AutomationPages stack={stack} list={listPage} detail={detailPage} run={runPage} />
+      <AutomationPages
+        stack={stack}
+        onNew={disabled || !catalog.loaded ? null : create}
+        inView={{ tab, catalog, listSearch, runFilters, history }}
+        list={listPage}
+        detail={detailPage}
+        run={runPage}
+      />
       <AutomationEditorSheet
         request={editor}
         open={editorOpen}
