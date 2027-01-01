@@ -3,6 +3,7 @@ import { OnboardingInlineCommandTerminal } from '../../../onboarding/OnboardingI
 import { readAgentInstallerProgress } from '@/components/native-chat/host-access/native-chat-host-command-terminal'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-account-sign-in-types'
 import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -28,6 +29,8 @@ export default function InstallerTerminal({
 }): React.JSX.Element | null {
   // Mounting runs the command, so a terminal first shown after its run stays away.
   const [ran] = useState(running)
+  const t = useTranslate()
+  const name = t('accounts.directory.installerTerminal', '{{agent}} CLI', { agent: label })
   const command = agentSessionInstallCommand(agent, isWindowsUserAgent() ? 'win32' : 'linux')
   const worktreeId = brandEphemeralSetupTerminalWorktreeId(`account-${agent}-${attempt}`, null)
   // Some shells don't report a finished command, so look at the terminal as well.
@@ -56,8 +59,8 @@ export default function InstallerTerminal({
       command={command}
       runAtOnce={RUN_AT_ONCE}
       forceHostRuntime
-      title={`${label} CLI`}
-      ariaLabel={`${label} CLI`}
+      title={name}
+      ariaLabel={name}
       terminalHeightPx={128}
       terminalTopMarginPx={0}
       autoScrollIntoView={false}

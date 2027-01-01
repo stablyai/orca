@@ -29439,6 +29439,7 @@
       "downloadNetwork": "請檢查網路連線或 Proxy，然後再試一次。",
       "installFailed": "無法安裝 {{agent}} CLI",
       "installing": "正在安裝 {{agent}} CLI",
+      "installerTerminal": "{{agent}} CLI",
       "installToContinue": "安裝 {{agent}} CLI 以繼續",
       "googleCode": "輸入 Google 提供的代碼"
     },

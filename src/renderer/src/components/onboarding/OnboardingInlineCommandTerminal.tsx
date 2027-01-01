@@ -140,6 +140,10 @@ export function OnboardingInlineCommandTerminal({
     setActiveTabForWorktree(worktreeId, tab.id)
     setTabCustomTitle(tab.id, title, { recordInteraction: false })
     setCreatedTab({ id: tab.id, shellOverride: tab.shellOverride })
+    if (startup.current) {
+      // It brought its command along, so nothing is left to type in.
+      autoInsertedRef.current = { tabId: tab.id, command: startup.current.command }
+    }
     return () => {
       // Close the backing tab when setup disappears so installer shells cannot keep running invisibly.
       closeTab(tab.id, { recordInteraction: false, reason: 'cleanup' })
@@ -239,7 +243,7 @@ export function OnboardingInlineCommandTerminal({
   }, [autoScrollIntoView, command, createdTab, prepareCommandForShell])
 
   useEffect(() => {
-    if (!tabId || !cwd || startup.current) {
+    if (!tabId || !cwd) {
       return
     }
     let canceled = false

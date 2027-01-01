@@ -29418,6 +29418,7 @@
       "downloadNetwork": "Prüfe deine Netzwerkverbindung oder deinen Proxy und versuche es dann erneut.",
       "installFailed": "{{agent}} CLI konnte nicht installiert werden",
       "installing": "{{agent}} CLI wird installiert",
+      "installerTerminal": "{{agent}} CLI",
       "installToContinue": "Installiere {{agent}} CLI, um fortzufahren",
       "googleCode": "Code von Google eingeben"
     },

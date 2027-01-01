@@ -18,7 +18,7 @@ type DownloadFailure = { cause?: ManagedRuntimeInstallFailure }
 
 /** What Add does about a program this computer lacks. `download`: Orca's own copy, for an agent
  *  opened as a chat. `install`: the maker's installer, for one opened in a terminal. */
-export type MissingProgramStep =
+type MissingProgramStep =
   | { kind: 'download'; failure?: DownloadFailure }
   /** `attempt` tells one run of the installer from the next. */
   | { kind: 'install'; phase: 'offered' | 'running' | 'failed'; attempt: number }

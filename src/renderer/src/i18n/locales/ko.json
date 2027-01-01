@@ -29137,6 +29137,7 @@
       "downloadNetwork": "네트워크 연결이나 프록시를 확인한 후 다시 시도하세요.",
       "installFailed": "{{agent}} CLI를 설치하지 못했습니다",
       "installing": "{{agent}} CLI 설치 중",
+      "installerTerminal": "{{agent}} CLI",
       "installToContinue": "계속하려면 {{agent}} CLI를 설치하세요",
       "googleCode": "Google에서 받은 코드 입력"
     },

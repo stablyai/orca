@@ -81,9 +81,8 @@ function DownloadLine({ agent, label }: { agent: HostAccountSignInProvider; labe
 }
 
 function ActionButton({ onClick, children }: { onClick?: () => void; children: ReactNode }) {
-  // As wide as the sign-in's button, so nothing jumps from step to step.
   return (
-    <Button size="sm" className="w-full min-w-43" disabled={!onClick} onClick={onClick}>
+    <Button size="sm" className="w-full" disabled={!onClick} onClick={onClick}>
       {children}
     </Button>
   )

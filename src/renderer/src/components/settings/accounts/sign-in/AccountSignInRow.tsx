@@ -90,7 +90,7 @@ export function AccountSignInRow({
             </div>
           )}
         </div>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-43 items-center gap-2">
           {program?.button ?? (
             <ConnectorPageBrowserPicker
               bot={null}

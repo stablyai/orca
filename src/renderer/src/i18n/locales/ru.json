@@ -30512,6 +30512,7 @@
       "downloadNetwork": "Проверьте подключение к сети или прокси и повторите попытку.",
       "installFailed": "Не удалось установить {{agent}} CLI",
       "installing": "Установка {{agent}} CLI",
+      "installerTerminal": "{{agent}} CLI",
       "installToContinue": "Установите {{agent}} CLI, чтобы продолжить",
       "googleCode": "Введите код от Google"
     },

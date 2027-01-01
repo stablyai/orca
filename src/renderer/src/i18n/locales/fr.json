@@ -29689,6 +29689,7 @@
       "downloadNetwork": "Vérifiez votre connexion réseau ou votre proxy, puis réessayez.",
       "installFailed": "Impossible d’installer {{agent}} CLI",
       "installing": "Installation de {{agent}} CLI",
+      "installerTerminal": "{{agent}} CLI",
       "installToContinue": "Installez {{agent}} CLI pour continuer",
       "googleCode": "Saisissez le code fourni par Google"
     },

@@ -1,5 +1,8 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
-import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import {
+  ephemeralSetupTerminalHost,
+  isEphemeralSetupTerminalWorktreeId
+} from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
@@ -11,7 +14,7 @@ import {
   resolveWorktreeOperationRouteResult,
   type WorktreeOperationRouteResolution
 } from './worktree-operation-route'
-import { setupTerminalEnvironmentId } from './single-runtime-legacy-owner'
+import { getSingleFocusedRuntimeEnvironmentId } from './single-runtime-legacy-owner'
 import {
   hasIndexedDetectedWorktree,
   resolveIndexedWorktreeOwner
@@ -76,11 +79,12 @@ export function resolveTerminalHostOwnership(
   }
   // Setup/onboarding surfaces lack worktree rows; use the host they name or the focused runtime, else local, rather than strict unresolved-worktree refusal.
   if (isEphemeralSetupTerminalWorktreeId(worktreeId)) {
+    const named = ephemeralSetupTerminalHost(worktreeId)
     return resolveFloatingScopeOwnership(
       state,
       worktreeId,
       purpose,
-      setupTerminalEnvironmentId(state, worktreeId)
+      named === undefined ? getSingleFocusedRuntimeEnvironmentId(state) : named
     )
   }
   const resolution = resolveGitWorktreeRoute(state, worktreeId)
