@@ -4,7 +4,6 @@ import { NativeChatDividerRow } from '../../NativeChatDividerRow'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { NativeChatNoticeCard } from './NativeChatNoticeCard'
-import { nativeChatOrcaStopWords } from './native-chat-orca-stop-words-text'
 
 /** The rule after the history a moved chat brought along, and Continue when its reply waits. */
 export function NativeChatMovedFromRow({ computer }: { computer: string }): React.JSX.Element {
@@ -23,11 +22,13 @@ export function NativeChatMovedFromRow({ computer }: { computer: string }): Reac
       {divider}
       <NativeChatNoticeCard
         tone="notice"
-        words={nativeChatOrcaStopWords(
-          { cause: 'move', continued: false },
-          { machine: null, remoteHost: false, continueAvailable: true },
-          t
-        )}
+        words={{
+          title: t('components.native-chat.notices.stopTitleInterrupted', 'Response interrupted'),
+          detail: t(
+            'components.native-chat.notices.stopDetailMoved',
+            'The chat moved during this response.'
+          )
+        }}
         action={<NativeChatInterruptedContinueButton size="toolbar" onContinue={continueNow} />}
       />
     </div>
