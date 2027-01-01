@@ -67,10 +67,8 @@ it('drops stale task, user message, and reply on an OMP session boundary', () =>
     receivedAt: startedAt + 1,
     stateStartedAt: startedAt + 1
   }
-  const next = patchDashboardSnapshotFromAgentStatus(
-    { generatedAt: 0, cards: [populated] },
-    event
-  ).snapshot.cards[0]
+  const next = patchDashboardSnapshotFromAgentStatus({ generatedAt: 0, cards: [populated] }, event)
+    .snapshot.cards[0]
 
   expect(next.task).toBe('')
   expect(next.lastUserMessage).toBeUndefined()
@@ -95,10 +93,8 @@ it('preserves task, user message, and reply on a non-OMP session boundary', () =
     receivedAt: startedAt + 1,
     stateStartedAt: startedAt + 1
   }
-  const next = patchDashboardSnapshotFromAgentStatus(
-    { generatedAt: 0, cards: [populated] },
-    event
-  ).snapshot.cards[0]
+  const next = patchDashboardSnapshotFromAgentStatus({ generatedAt: 0, cards: [populated] }, event)
+    .snapshot.cards[0]
 
   expect(next.task).toBe('Refactor parser')
   expect(next.lastUserMessage).toBe('Refactor parser')
