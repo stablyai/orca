@@ -37,7 +37,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
 import { botDepartures } from '../move/bot-departure'
-import type { stepBotMove } from '../move/bot-move-server'
+import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -92,7 +92,7 @@ export type BotControllerDependencies = {
   ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
-  connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
+  connectorCloud?: () => Pick<ConnectorCloud, 'call' | 'signedInAccount' | 'withConnection'> | null
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** What changed in it since the copy the other computer has; null where that isn't known any more. */
