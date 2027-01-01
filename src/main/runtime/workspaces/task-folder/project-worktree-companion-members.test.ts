@@ -397,7 +397,8 @@ describe('cleanupCompanionMembersForWorktree', () => {
     const { webPath, createWorkspace } = await createWorkspaces()
     const { checkClean, checkout, remove } = await createWorkspace('holds-worktree')
     await fs.writeFile(path.join(webPath, '.git', 'info', 'exclude'), '.worktrees/\n')
-    const nested = path.join(checkout, '.worktrees', 'helper')
+    const worktreesDir = path.join(checkout, '.worktrees')
+    const nested = path.join(worktreesDir, 'agents', 'helper')
     git(checkout, 'worktree', 'add', '-b', 'helper', nested)
     const unsaved = path.join(nested, 'unsaved.txt')
     await fs.writeFile(unsaved, 'only copy')
@@ -409,15 +410,15 @@ describe('cleanupCompanionMembersForWorktree', () => {
 
     // Registered through a link, and unreadable at the moment.
     const alias = `${checkout}-alias`
-    await fs.symlink(path.dirname(nested), alias)
+    await fs.symlink(worktreesDir, alias)
     const registration = path.join(webPath, '.git', 'worktrees', 'helper', 'gitdir')
     const registered = await fs.readFile(registration, 'utf8')
-    await fs.writeFile(registration, `${alias}/helper/.git\n`)
-    await fs.chmod(path.dirname(nested), 0)
+    await fs.writeFile(registration, `${alias}/agents/helper/.git\n`)
+    await fs.chmod(worktreesDir, 0)
     try {
       await expect(remove({ force: true })).rejects.toThrow('web contains another worktree at')
     } finally {
-      await fs.chmod(path.dirname(nested), 0o755)
+      await fs.chmod(worktreesDir, 0o755)
       await fs.writeFile(registration, registered)
     }
     expect(await fs.readFile(unsaved, 'utf8')).toBe('only copy')

@@ -7,7 +7,6 @@ import {
   SUBMODULE_REMOVAL_REFUSAL
 } from '#shared/worktree/removal/removal'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
-import { canonicalizeLocalPath } from '../../../git/worktrees/catalog/created-worktree-disk-probe'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { isWorktreePathDescendant } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
@@ -76,6 +75,15 @@ export async function assertCompanionSubmodulesSafe(
   }
 }
 
+async function resolveThroughNearestReadableFolder(target: string): Promise<string> {
+  const parent = path.dirname(target)
+  if (parent === target) {
+    return target
+  }
+  const realParent = await realpath(parent).catch(() => resolveThroughNearestReadableFolder(parent))
+  return path.join(realParent, path.basename(target))
+}
+
 /** Git deletes a worktree inside an ignored folder of this checkout without a word, forced or not. */
 export async function assertNoWorktreeInsideCompanion({
   checkoutPath,
@@ -96,8 +104,7 @@ export async function assertNoWorktreeInsideCompanion({
         return undefined
       }
       // One that cannot be read still counts by the folder it is in.
-      const parent = await canonicalizeLocalPath(path.dirname(nested))
-      return path.join(parent, path.basename(nested))
+      return resolveThroughNearestReadableFolder(nested)
     })
     if (location && isWorktreePathDescendant(location, root)) {
       throw new CheckoutIdentityRefusal(
