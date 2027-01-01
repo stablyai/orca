@@ -310,7 +310,7 @@ describe('ACP orchestration mail steering', () => {
     ).toEqual([])
   })
 
-  it.each(['image', 'refusal'] as const)(
+  it.each(['image', 'text refusal', 'in-flight refusal'] as const)(
     'delivers deferred Hermes mail once without blocking Send Now (%s)',
     async (reason) => {
       const chat = await openHermes('1.0.1')
@@ -321,8 +321,8 @@ describe('ACP orchestration mail steering', () => {
         await writeFile(imagePath, Buffer.from(png, 'base64'))
       }
       const draft = await chat.mail(imagePath)
-      if (reason === 'refusal') {
-        const steer = await chat.request(PROMPT, 1)
+      const mailCommand = imagePath ? undefined : await chat.request(PROMPT, 1)
+      if (mailCommand && reason === 'text refusal') {
         chat.agent.notify('session/update', {
           sessionId: SESSION,
           update: {
@@ -330,7 +330,7 @@ describe('ACP orchestration mail steering', () => {
             content: { type: 'text', text: '⚠️ Steer failed: not admitted' }
           }
         })
-        chat.agent.reply(steer, { stopReason: 'end_turn' })
+        chat.agent.reply(mailCommand, { stopReason: 'end_turn' })
       }
       await eventually(async () => {
         expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'pending' }])
@@ -343,7 +343,13 @@ describe('ACP orchestration mail steering', () => {
       }
       const correctionId = correction.value.queued.messageId
       expect(await chat.rig.sendNow(correctionId)).toMatchObject({ ok: true })
-      const index = reason === 'image' ? 1 : 2
+      if (mailCommand && reason === 'in-flight refusal') {
+        await eventually(async () => {
+          expect((await chat.rig.handoff(correctionId))?.handedOverAt).toBeDefined()
+        })
+        chat.agent.fail(mailCommand, -32602, 'not admitted')
+      }
+      const index = mailCommand ? 2 : 1
       const command = await chat.request(PROMPT, index)
       expect(command.params).toMatchObject({
         prompt: [{ type: 'text', text: '/steer Check the other file.' }]
