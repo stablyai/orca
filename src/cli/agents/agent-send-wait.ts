@@ -1,6 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
+import { environmentFlag as formatJoinedEnvironment } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
 import { isReplyLost, isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -152,18 +153,22 @@ function formatAgentSend(
   ].join('\n')
 }
 
+function formatEnvironmentFlag(value: string): string {
+  return value === '-h' || value.startsWith('--')
+    ? formatJoinedEnvironment(value)
+    : `--environment ${JSON.stringify(value)}`
+}
+
 /** The same `--environment` the command ran with, for the next command it suggests (never prints a pairing secret). */
 function environmentFlag(flags: Map<string, string | boolean>, client: RuntimeClient): string {
   const env = flags.get('environment')
   if (typeof env === 'string' && env.length > 0) {
-    return ` --environment ${JSON.stringify(env)}`
+    return ` ${formatEnvironmentFlag(env)}`
   }
   if (typeof flags.get('pairing-code') === 'string') {
     return ''
   }
-  return client.environmentSelector
-    ? ` --environment ${JSON.stringify(client.environmentSelector)}`
-    : ''
+  return client.environmentSelector ? ` ${formatEnvironmentFlag(client.environmentSelector)}` : ''
 }
 
 function pairingCodeNote(flags: Map<string, string | boolean>): string {
