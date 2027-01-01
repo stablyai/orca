@@ -18,8 +18,15 @@ import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-ou
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
-import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
+import {
+  forgetChatLayer,
+  registerRemovedChatTabsReleaser,
+  reportChatLayerTabs
+} from './native-chat-closed-tab-release'
 import { appStoreActions } from '@/store/actions'
+
+// Registers the removed-tab releaser before this layer can hold chat view memory.
+registerRemovedChatTabsReleaser()
 
 const BotGroupChat = lazy(() =>
   import('../../../bots/groups/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))

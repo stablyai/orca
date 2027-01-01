@@ -199,4 +199,7 @@ function releaseGone(
   }
 }
 
-setRemovedChatTabsReleaser(releaseRemovedChatTabs)
+/** Registers the tab-removal releaser once; every layer or terminal chat that can hold view memory loads this. */
+export function registerRemovedChatTabsReleaser(): void {
+  setRemovedChatTabsReleaser(releaseRemovedChatTabs)
+}

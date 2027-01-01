@@ -3,14 +3,16 @@ import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
 import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
-// Registers the removed-tab releaser before a terminal chat can store view memory.
-import '@/components/native-chat/pane/routing/native-chat-closed-tab-release'
+import { registerRemovedChatTabsReleaser } from '@/components/native-chat/pane/routing/native-chat-closed-tab-release'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { canContinueAgentSessionInNewSession } from '../session-continuation/terminal-agent-session-continuation'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
 import { resolvePaneAgentSessionId } from '../../../lib/agent-session/identity/pane-agent-session-id'
 import { NativeChatPaneCover } from './NativeChatPaneCover'
+
+// Registers the removed-tab releaser before a terminal chat can store view memory.
+registerRemovedChatTabsReleaser()
 
 export function TerminalPaneNativeChatPortal({
   paneEndActions,
