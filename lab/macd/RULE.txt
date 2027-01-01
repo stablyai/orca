@@ -587,3 +587,14 @@ ENDS 2  Added before its run, because of that control. Same signed app, its own 
           Controls: the same program is refused (EPERM) the com.apple.TCC folder in both states, and the Desktop once denied. A control that isn't refused = nothing proven.
           Recorded: what launchd and the crash report say when macOS kills a program over its signature, as against a force quit; the second user's domain once more.
           On macOS 15 also the TERM and KILL rows once more, only to see the terminal count file (/tmp/.orca-daemon-<uid>/terminals) after the end.
+
+ENDS BUILD  Added before its run, asked for by the coordinator. PR #101747 at a105ce3d4ab3, its signed adhoc build (run 53155291219), arm64, one CI Mac, each case on Bun and on Node.
+          Read from the app's log line "The last macOS terminal service ended". Each case has a new profile. Judged, all of them, nothing loosened:
+          1  SIGKILL, app closed: the next start says exactly once found=next_start job=stopped signal=SIGKILL. The start after that says nothing.
+          2  SIGKILL, app open: exactly once found=live job=stopped signal=SIGKILL. The next start says nothing.
+          3  SIGTERM, app closed: nothing.   4  launchctl bootout, app closed: nothing (Bun: no run file is left).
+          5  A first start, Restart terminals, and quit and reopen with the service alive: nothing.
+          NONCE  In 1 and 3 the stopped job still prints --launch-nonce with the nonce of the pid record.
+          TIME  Recorded, no pass rule: from launching the app, its old service stopped by SIGTERM, to a line that ran in a new terminal. 12 starts per runtime and version, the PR build
+          against the nearest hourly, in the order base, PR, PR, base.
+          The log line is written before the telemetry sink is asked, so it doesn't show that a row is accepted. That was checked apart, with the real schema.

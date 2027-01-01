@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           A=$(node -p process.arch); S=$([ $A = arm64 ] && echo -arm64 || true); L=$RUNNER_TEMP/lab; echo "LAB=$L" >> $GITHUB_ENV
           gh release download v1.4.326 -R stablyai/orca -D "$L/dl/1.4.326" -p "Orca-1.4.326$S-mac.zip" -p "orca-daemon-runtime-darwin-$A.zst*"
-          if [ -n "$OLD" ] && [ "$OLD" != 1.4.326 ]; then gh release download "v$OLD" -R stablyai/orca -D "$L/dl/$OLD" -p "Orca-$OLD$S-mac.zip" -p "orca-daemon-runtime-darwin-$A.zst*"; fi
+          if [ -n "$OLD" ] && [ "$OLD" != 1.4.326 ]; then gh release download "v$OLD" -R stablyai/orca$(case $OLD in (*hourly*) echo -hourly ;; esac) -D "$L/dl/$OLD" -p "Orca-$OLD$S-mac.zip" -p "orca-daemon-runtime-darwin-$A.zst*"; fi
           if [ "$PART" = leftover ]; then for v in 1.4.324; do gh release download v$v -R stablyai/orca -D "$L/dl/$v" -p "Orca-$v$S-mac.zip"; done; fi
           if [ "$PART" = older ]; then gh release download v1.4.313 -R stablyai/orca -D "$L/dl/1.4.313" -p "Orca-1.4.313$S-mac.zip"; fi
           case "$PART" in hourly-*) gh release download v1.4.327 -R stablyai/orca -D "$L/dl/1.4.327" -p "Orca-1.4.327$S-mac.zip" ;; esac
@@ -66,6 +66,7 @@ jobs:
           identity | registered | proof | cold | privacy | performance | slowctl | hang | silent | whodeadline) node lab/macd/run.mjs $p || red=1 ;;
           real-update) node lab/macd/real-update.mjs updater || red=1 ;;
           ends) node lab/macd/ends.mjs || red=1 ;;
+          ends-build) node lab/macd/ends-build.mjs || red=1 ;;
           ends-more) node lab/macd/ends-more.mjs || red=1 ;;
           hourly-*) node lab/macd/hourly.mjs ${p#hourly-} || red=1 ;;
           *) node lab/macd/bun-app.mjs $p || red=1 ;; esac; done; exit $red
