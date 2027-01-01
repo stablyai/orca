@@ -641,3 +641,12 @@ update slow down when no terminal passed 2 MiB?
 - Loss as there: in the fix every terminal has at least 4,900 unbroken lines and no gap, no shell is dead.
 
 `node pairs-judge.mjs --rounds=24 --fit <dirs>`. A session that stops for a reason outside Orca is repeated once, its pair with it. No added rounds.
+
+Added before the run started, by the lead. The ordinary case is one result for the user. It passes if
+
+- no time is past its limit: every row above is PASS, and loss is PASS;
+- the takeover itself, the visible terminal drawn and all 20 filled are not measurably slower: their interval includes 0 or lies below it;
+- the window block is reported with its interval. Up to about 30 ms more (the median) is accepted if the visible terminal is drawn sooner in the same run, which means its whole interval is below 0. Above that the lead
+  judges again.
+
+Run now with up to 8 machines beside run 53094458146. No further jobs are started while PR checks wait for machines.

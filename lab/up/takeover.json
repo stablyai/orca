@@ -1,18 +1,53 @@
 {
-  "note": "kept output on one Mac, rule in RULE.md",
-  "atOnce": 1,
+  "note": "counted: ordinary updates without overflow, rule in RULE.md",
+  "atOnce": 8,
   "main": "87963dc8e9d1987bdc4ebcf602d8f0e3661f42fa",
   "fix": "10e541b052d2cd7a1fcf09eeb936d6404b5bf5f2",
-  "release": "v1.4.329",
-  "os": ["macos-15"],
-  "packages": null,
+  "release": "",
+  "os": ["ubuntu-24.04", "windows-2025"],
+  "packages": "53084754037",
   "rows": null,
-  "try": 17,
+  "try": 18,
   "trial": [
     {
-      "os": "macos-15",
+      "os": "windows-2025",
       "expect": 0,
-      "sessions": "95001 main:20:nolook fix:20:nolook v329+fix:20:nolook; 95002 fix:20:nolook v329+fix:20:nolook main:20:nolook; 95003 v329+fix:20:nolook main:20:nolook fix:20:nolook"
+      "sessions": "98001 main:20:nolook:fit fix:20:nolook:fit; 98006 fix:20:nolook:fit main:20:nolook:fit; 98011 main:20:nolook:fit fix:20:nolook:fit; 98016 fix:20:nolook:fit main:20:nolook:fit; 98021 main:20:nolook:fit fix:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 0,
+      "sessions": "98002 fix:20:nolook:fit main:20:nolook:fit; 98007 main:20:nolook:fit fix:20:nolook:fit; 98012 fix:20:nolook:fit main:20:nolook:fit; 98017 main:20:nolook:fit fix:20:nolook:fit; 98022 fix:20:nolook:fit main:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 0,
+      "sessions": "98003 main:20:nolook:fit fix:20:nolook:fit; 98008 fix:20:nolook:fit main:20:nolook:fit; 98013 main:20:nolook:fit fix:20:nolook:fit; 98018 fix:20:nolook:fit main:20:nolook:fit; 98023 main:20:nolook:fit fix:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 0,
+      "sessions": "98004 fix:20:nolook:fit main:20:nolook:fit; 98009 main:20:nolook:fit fix:20:nolook:fit; 98014 fix:20:nolook:fit main:20:nolook:fit; 98019 main:20:nolook:fit fix:20:nolook:fit; 98024 fix:20:nolook:fit main:20:nolook:fit"
+    },
+    {
+      "os": "windows-2025",
+      "expect": 0,
+      "sessions": "98005 main:20:nolook:fit fix:20:nolook:fit; 98010 fix:20:nolook:fit main:20:nolook:fit; 98015 main:20:nolook:fit fix:20:nolook:fit; 98020 fix:20:nolook:fit main:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 0,
+      "sessions": "97001 main:20:nolook:fit fix:20:nolook:fit; 97004 fix:20:nolook:fit main:20:nolook:fit; 97007 main:20:nolook:fit fix:20:nolook:fit; 97010 fix:20:nolook:fit main:20:nolook:fit; 97013 main:20:nolook:fit fix:20:nolook:fit; 97016 fix:20:nolook:fit main:20:nolook:fit; 97019 main:20:nolook:fit fix:20:nolook:fit; 97022 fix:20:nolook:fit main:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 0,
+      "sessions": "97002 fix:20:nolook:fit main:20:nolook:fit; 97005 main:20:nolook:fit fix:20:nolook:fit; 97008 fix:20:nolook:fit main:20:nolook:fit; 97011 main:20:nolook:fit fix:20:nolook:fit; 97014 fix:20:nolook:fit main:20:nolook:fit; 97017 main:20:nolook:fit fix:20:nolook:fit; 97020 fix:20:nolook:fit main:20:nolook:fit; 97023 main:20:nolook:fit fix:20:nolook:fit"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "expect": 0,
+      "sessions": "97003 main:20:nolook:fit fix:20:nolook:fit; 97006 fix:20:nolook:fit main:20:nolook:fit; 97009 main:20:nolook:fit fix:20:nolook:fit; 97012 fix:20:nolook:fit main:20:nolook:fit; 97015 main:20:nolook:fit fix:20:nolook:fit; 97018 fix:20:nolook:fit main:20:nolook:fit; 97021 main:20:nolook:fit fix:20:nolook:fit; 97024 fix:20:nolook:fit main:20:nolook:fit"
     }
   ]
 }
