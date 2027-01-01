@@ -89,12 +89,12 @@ export function useChangesInlineDiffs(
     const row = (count: number): string =>
       t('pullRequestSidebar.hiddenLines', '{{lines}} hidden lines', {
         count,
-        lines: '#',
+        replace: { count: '#', lines: '#' },
         defaultValue_one: '{{lines}} hidden line'
-      })
+      }).replace(/[{}]/g, '') // A stray brace makes the library throw.
     const rules = new Intl.PluralRules(locale) // Only fractions, hence halves, reach Russian's `other`.
-    const forms = Array.from({ length: 201 }, (_, i) => `${rules.select(i / 2)} {${row(i / 2)}}`)
-    const unmodifiedLines = `{count, plural, ${[...new Set(forms)].join(' ')}}`
+    const forms = new Map(Array.from({ length: 201 }, (_, i) => [rules.select(i / 2), row(i / 2)]))
+    const unmodifiedLines = `{count, plural, ${[...forms].map(([form, text]) => `${form} {${text}}`).join(' ')}}`
     diffMessages.set({ locale, messages: { unmodifiedLines } })
   }, [t])
 
