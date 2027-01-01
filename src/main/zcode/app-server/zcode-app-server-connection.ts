@@ -1,5 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { abortSignalReason, isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
@@ -377,7 +378,16 @@ export function createZcodeAppServerConnection(
     }
     closesInFlight += 1
     try {
-      const result = await managed.close(undefined, closeOptions)
+      const tree = closeOptions?.forMove
+        ? createClaudeChildTreeReaper(child, {
+            site: 'zcode-app-server-child-close',
+            exited: () => managed.rootVerdict === 'exited',
+            windowsRootExit: managed.exitPromise,
+            captureBeforeEof: true,
+            supervised: managed.supervised
+          })
+        : undefined
+      const result = await managed.close(tree, closeOptions)
       if (result.killDelivered) {
         lastKillDelivered = true
       }
@@ -397,6 +407,9 @@ export function createZcodeAppServerConnection(
   return {
     get pid() {
       return child.pid
+    },
+    get closeResult() {
+      return managed.lastCloseResult
     },
     get closed() {
       return terminalError !== null || closing

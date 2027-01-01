@@ -1,3 +1,4 @@
+import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { randomUUID } from 'node:crypto'
 import {
   agentSessionFailureFact,
@@ -313,7 +314,7 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
 
   closeSession = async (
     sessionId: string,
-    _observeClose?: unknown,
+    observeClose?: AgentSessionCloseObserver,
     options?: ProviderProcessCloseOptions
   ): Promise<boolean> => {
     const session = this.sessions.get(sessionId)
@@ -321,6 +322,10 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
       return true
     }
     const closed = await session.close(options).catch(() => false)
+    const result = options?.forMove && session.connection.closeResult
+    if (result) {
+      observeClose?.({ root: result.root, workload: result.tree ?? 'unverifiable' })
+    }
     if (closed && this.sessions.get(sessionId) === session) {
       this.sessions.delete(sessionId)
     }
@@ -341,7 +346,7 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
 
   disposeSession = (
     sessionId: string,
-    observeClose?: unknown,
+    observeClose?: AgentSessionCloseObserver,
     options?: ProviderProcessCloseOptions
   ): Promise<boolean> => this.closeSession(sessionId, observeClose, options)
 
