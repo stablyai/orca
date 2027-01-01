@@ -58,6 +58,8 @@ const combineRelayedGroups = (results: QueryObserverResult<HomeRelayedBotGroups>
 /** Home's bots: one read per paired computer, each computer's last answers kept, and the rows. */
 export function useHomeBots(args: {
   homeHosts: readonly { hostId: string; client: RpcClient | null }[]
+  /** The phone is still connecting to its first computer, so an empty list says nothing. */
+  connecting: boolean
   /** Paired computers in Home's order. */
   hosts: readonly { id: string; name: string }[]
   hostStates: Readonly<Record<string, ConnectionState>>
@@ -164,24 +166,28 @@ export function useHomeBots(args: {
     return { kept: byHost, hydrated: done }
   }, [hostIds, records])
   // Every computer's first listing is in: a kept copy, a fresh answer, or one that can't come.
-  const firstListed = homeHosts.every(
-    ({ hostId }, at) =>
-      hydrated.has(hostId) &&
-      (kept[hostId] !== undefined ||
-        fresh.has(hostId) ||
-        unreachableHosts.has(hostId) ||
-        failed[at] === true)
-  )
-  // Every computer has said all it will for now: its bots with their agents, a failure, or out of reach.
-  const settled = homeHosts.every(
-    ({ hostId }, at) =>
-      unreachableHosts.has(hostId) ||
-      failed[at] === true ||
-      (fresh.has(hostId) &&
+  const firstListed =
+    !args.connecting &&
+    homeHosts.every(
+      ({ hostId }, at) =>
         hydrated.has(hostId) &&
-        (worktreeInfo[hostId]?.agents !== undefined ||
-          worktreeInfo[hostId]?.catalogUnavailable === true))
-  )
+        (kept[hostId] !== undefined ||
+          fresh.has(hostId) ||
+          unreachableHosts.has(hostId) ||
+          failed[at] === true)
+    )
+  // Every computer has said all it will for now: its bots with their agents, a failure, or out of reach.
+  const settled =
+    !args.connecting &&
+    homeHosts.every(
+      ({ hostId }, at) =>
+        unreachableHosts.has(hostId) ||
+        failed[at] === true ||
+        (fresh.has(hostId) &&
+          hydrated.has(hostId) &&
+          (worktreeInfo[hostId]?.agents !== undefined ||
+            worktreeInfo[hostId]?.catalogUnavailable === true))
+    )
   const computedRelayedTargets = useMemo(
     () =>
       selectHomeRelayedGroupTargets({

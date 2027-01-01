@@ -5,10 +5,11 @@ import { dropSharedHostListLoad } from '../../host-catalog/host-list-load-sharin
 import { forgetHostInstallation } from '../../host-descriptors/direct-pairing-installations'
 import { isLeftover, loadStoredHostProfiles } from '../../host-catalog/host-metadata-store'
 import { loadHostCatalog } from '../../host-catalog/host-store'
+import { loadRemovedComputers } from '../../host-catalog/removed-computers'
 import { startPreProfilePairing } from '../../pairing/pre-profile-pairing-coordinator'
 import { isScanRunning, subscribeRunningScans } from '../../pairing/running-scans'
 import { phoneAccount, type PhoneAccount } from '../phone-account'
-import { isReadable, readAccountList, type AccountList } from './account-computers'
+import { isReadable, nextToConnect, readAccountList, type AccountList } from './account-computers'
 import { computersServiceUrl } from '../sign-in-service-url'
 import { isConfirmed, type ComputerKeys } from './computer-keys'
 import { askForCode, listComputers, type OpenRefusal } from './computers-service'
@@ -17,6 +18,8 @@ const PAIRING_TIMEOUT_MS = 25_000
 const ASK_KEYS_MS = 5 * 60_000
 // While a computer is held back; just under Home's minute.
 const ASK_KEYS_SOON_MS = 50_000
+// One that is listed as on answers in seconds; the next ones wait for it, later ones for the next refresh.
+const CONNECT_MS = 30_000
 
 export type PhoneComputersState = {
   /** The last list this sign-in read, whatever failed since; null until there is one. */
@@ -25,6 +28,8 @@ export type PhoneComputersState = {
   known: ComputerKeys | null
   /** `off`: this build lists none. `unreachable`: the newest try got no readable answer. */
   problem: 'off' | 'unreachable' | null
+  /** From the sign-in or the app's start until the phone has tried to connect by itself. */
+  connecting: boolean
 }
 
 export type OpenResult = { status: 'opened'; hostId: string } | { status: OpenRefusal }
@@ -41,18 +46,24 @@ export type PhoneComputers = {
    * also when it is one already, as it no longer lets the phone in.
    */
   open: (computer: ListedComputer, signal: AbortSignal, renew?: boolean) => Promise<OpenResult>
+  /**
+   * Opens the account's computers that are on, as a tap would and each once per sign-in, as far as Home
+   * keeps computers connected. Returns its stop.
+   */
+  connectByItself: (onOpened: (hostId: string) => void) => () => void
   /** Runs while the app does. Returns its stop. */
   start: (removeHost: RemoveHost) => () => void
 }
 
-const UNKNOWN: PhoneComputersState = { list: null, known: null, problem: null }
-const SWITCHED_OFF: PhoneComputersState = { list: null, known: null, problem: 'off' }
+const UNKNOWN: PhoneComputersState = { list: null, known: null, problem: null, connecting: false }
+const SWITCHED_OFF: PhoneComputersState = { ...UNKNOWN, problem: 'off' }
 
 const OFF: PhoneComputers = {
   getState: () => SWITCHED_OFF,
   subscribe: () => () => {},
   refresh: async () => {},
   open: async () => ({ status: 'failed' }),
+  connectByItself: () => () => {},
   start: () => () => {}
 }
 
@@ -65,6 +76,10 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   let keysAskedAt = -Infinity
   let keysAskedFor = new Set<string>()
   let removeHost: RemoveHost = async () => {}
+  let onConnected: ((hostId: string) => void) | null = null
+  let connecting: AbortController | null = null
+  let tried = new Set<string>()
+  let hasLooked = false
 
   function show(next: Partial<PhoneComputersState>): void {
     state = replaceEqualDeep<PhoneComputersState>(state, { ...state, ...next })
@@ -97,8 +112,14 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     dropSharedHostListLoad()
     keysAskedAt = -Infinity
     keysAskedFor = new Set()
-    show({ ...UNKNOWN, known: account.heldSession()?.computerKeys ?? null })
+    tried = new Set()
+    hasLooked = false
+    const known = account.heldSession()?.computerKeys ?? null
+    show({ ...UNKNOWN, known, connecting: isToConnect() })
     void removeLeftovers().catch(() => {})
+    if (onConnected) {
+      void refresh()
+    }
   }
 
   /** A scan goes first. It may also have made what the sign-in had opened a leftover. */
@@ -153,6 +174,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
         if (refreshing === asked) {
           refreshing = null
           show({ list, problem: failed ? 'unreachable' : problem })
+          void connectAll()
         }
       })
     refreshing = asked
@@ -239,10 +261,80 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     const end = await pair(computer, by, stop.signal, renew).catch((): OpenResult => ({
       status: 'failed'
     }))
+    if (opening === stop) {
+      opening = null
+    }
     if (account.signInKey() !== by) {
       return { status: 'signed-out' }
     }
     return stop.signal.aborted ? { status: 'cancelled' } : end
+  }
+
+  const isWanted = () => onConnected !== null
+  const isToConnect = () => isWanted() && !!signIn && !hasLooked
+
+  /** One after the other, as the service holds one wait per phone. */
+  async function connectAll(): Promise<void> {
+    if (!isWanted() || connecting) {
+      return
+    }
+    const stop = new AbortController()
+    connecting = stop
+    const startedAt = performance.now()
+    try {
+      while ((await connectNext(stop.signal)) && performance.now() - startedAt < CONNECT_MS) {
+        // The next one.
+      }
+    } catch {
+      // The host list could not be read; the next refresh tries again.
+    }
+    connecting = null
+    hasLooked = state.list !== null
+    show({ connecting: false })
+    // The app came back meanwhile.
+    if (stop.signal.aborted && isWanted()) {
+      void refresh()
+    }
+  }
+
+  /** Whether to go on. A tap or a scan goes first, and the next refresh takes it from there. */
+  async function connectNext(stopped: AbortSignal): Promise<boolean> {
+    const isFree = () => !stopped.aborted && !opening && !isScanRunning()
+    const [stored, removed] = await Promise.all([loadHostCatalog(), loadRemovedComputers()])
+    const next = nextToConnect(stored, state, signIn, new Set([...tried, ...removed]))
+    if (!next || !isFree()) {
+      return false
+    }
+    const triedBefore = tried
+    triedBefore.add(next.publicKey)
+    const stop = new AbortController()
+    const end = () => stop.abort()
+    stopped.addEventListener('abort', end)
+    let isLate = false
+    const timer = setTimeout(() => {
+      isLate = true
+      end()
+    }, CONNECT_MS)
+    const result = await open(next, stop.signal)
+    clearTimeout(timer)
+    stopped.removeEventListener('abort', end)
+    if (result.status === 'opened') {
+      onConnected?.(result.hostId)
+    } else if (result.status === 'cancelled' && !isLate) {
+      triedBefore.delete(next.publicKey)
+      return false
+    }
+    return isFree() && result.status !== 'unreachable'
+  }
+
+  function connectByItself(onOpened: (hostId: string) => void): () => void {
+    onConnected = onOpened
+    show({ connecting: isToConnect() })
+    void refresh()
+    return () => {
+      onConnected = null
+      connecting?.abort()
+    }
   }
 
   return {
@@ -250,6 +342,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     subscribe: listeners.subscribe,
     refresh,
     open,
+    connectByItself,
     start: (remove) => {
       removeHost = remove
       follow()

@@ -30,7 +30,7 @@ type App = {
 const fresh = vi.hoisted(() => (): App => ({
   signInKey: 'me',
   account: { account: { email: 'alex@example.com' } },
-  computers: { list: null, known: null, problem: null },
+  computers: { list: null, known: null, problem: null, connecting: false },
   path: 'lan',
   rejected: false,
   refusedByRelay: false,

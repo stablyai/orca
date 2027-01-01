@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { replaceEqualDeep } from '@tanstack/react-query'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useAppScreenFocus } from '../../navigation/use-app-screen-focus'
-import { phoneAccount } from '../phone-account'
-import { loadHosts, peekHosts } from '../../host-catalog/host-store'
+import { phoneAccount, startsWithSignIn, usePhoneAccountState } from '../phone-account'
+import { computersServiceUrl } from '../sign-in-service-url'
+import { subscribeHostListLoadRevision } from '../../host-catalog/host-list-load-sharing'
+import { loadHostCatalog, loadHosts, peekHosts } from '../../host-catalog/host-store'
 import { canRemove, shownHosts, withAccountComputers, type HomeComputer } from './account-computers'
 import { phoneComputers, type PhoneComputersState } from './phone-computers'
 
@@ -86,6 +97,65 @@ export function useReadOnFocus(read: (signInKey: string | null | undefined) => (
   const signInKey = useSignInKey()
   useAppScreenFocus(useCallback(() => read(signInKey), [read, signInKey]))
 }
+
+/** Whether the phone is connecting to the account's computers by itself; meanwhile reads the stored ones again as they come. */
+export function useConnectedByItself(
+  shown: boolean,
+  setStored: Dispatch<SetStateAction<HostCatalogEntry[] | null>>
+): boolean {
+  const { connecting } = usePhoneComputersState()
+  const reads = shown && connecting
+  useEffect(() => {
+    if (!reads) {
+      return undefined
+    }
+    return subscribeHostListLoadRevision(
+      () =>
+        void loadHostCatalog().then(
+          (stored) => setStored((before) => replaceEqualDeep(before, stored)),
+          () => {}
+        )
+    )
+  }, [reads, setStored])
+  return connecting
+}
+
+function useAreComputersIn(): boolean {
+  const signedOut = startsWithSignIn(usePhoneAccountState())
+  const { connecting, list, problem } = usePhoneComputersState()
+  const [stored, setStored] = useState<number | null>(null)
+  const [hadSome, setHadSome] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    const found = (count: number) => {
+      if (live) {
+        setStored(count)
+        setHadSome((before) => before ?? count > 0)
+      }
+    }
+    const read = () =>
+      void loadHostCatalog().then(
+        (hosts) => found(hosts.length),
+        () => live && setStored((before) => before ?? 0)
+      )
+    read()
+    const stop = subscribeHostListLoadRevision(read)
+    return () => {
+      live = false
+      stop()
+    }
+  }, [])
+  if (hadSome) {
+    return true
+  }
+  if (stored === null || connecting) {
+    return false
+  }
+  return stored > 0 || (!signedOut && (list !== null || problem !== null))
+}
+
+/** False while the phone has no computer because nobody signed in yet, or connects to the account's. */
+export const useComputersIn: () => boolean = computersServiceUrl ? useAreComputersIn : () => true
 
 /** Keeps the account's list fresh while `shown`; asks nothing while signed out. */
 export function useAccountComputersRefresh(shown: boolean, none: boolean): void {

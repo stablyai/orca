@@ -27,11 +27,13 @@ vi.mock('expo-router', () => ({
 vi.mock('../sign-in-service-url', () => ({ computersServiceUrl: 'https://computers.example.com' }))
 vi.mock('./phone-computers', () => ({
   phoneComputers: {
-    start: (remove: typeof phone.remove) => ((phone.remove = remove), () => {})
+    start: (remove: typeof phone.remove) => ((phone.remove = remove), () => {}),
+    connectByItself: () => () => {}
   }
 }))
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }))
 vi.mock('../../transport/connection/host-client-hooks', () => ({
+  useRefreshHostClient: () => () => {},
   useForgetHostClient: () => () => {
     phone.detach()
     phone.heard.push('closed')
