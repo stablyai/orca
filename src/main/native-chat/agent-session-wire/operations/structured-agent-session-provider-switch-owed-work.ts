@@ -50,6 +50,8 @@ export async function holdRefusedModels(
   return queue?.heldModels
 }
 
+const replayDrains = new WeakSet<Promise<void>>()
+
 async function readHeldModels(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
@@ -100,11 +102,21 @@ async function readHeldModels(
   }
   const refused = child.refusedModels ?? []
   const work = retainedStructuredAgentSessionWork(context, sessionId)
-  const waits =
-    refused.length > 0 &&
-    (starting || (await structuredAgentSessionChildOwesWork(work))) &&
-    (await newer(child.refusedCliVersion))
-  return waits ? refused : []
+  if (!refused.length) {
+    return []
+  }
+  const replay = context.deps.adapter.pendingReplay?.(sessionId)
+  if (
+    !(starting || replay || (await structuredAgentSessionChildOwesWork(work))) ||
+    !(await newer(child.refusedCliVersion))
+  ) {
+    return []
+  }
+  if (replay && !replayDrains.has(replay)) {
+    replayDrains.add(replay)
+    void replay.then(() => context.wakeQueuedDrain?.(sessionId))
+  }
+  return refused
 }
 
 /** A live child that hit a usage limit or signed out cannot finish in-process subagents or run wake-ups. */

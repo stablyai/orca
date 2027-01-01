@@ -86,6 +86,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   private parkedEnd: { exit: ProviderRelayExit; lost: boolean } | null = null
   private exitStatus: ProviderRelayExit | null = null
   private unbind: (() => void) | null = null
+  private replayWait?: PromiseWithResolvers<void>
   private readonly output: RelayedProviderOutput
   /** Settles once a dropped stream is attached again (or given up), so input waits for it. */
   private reattached: Promise<void> = Promise.resolve()
@@ -103,6 +104,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.exitCleanup = new RelayedProviderExitCleanup(options.channel, options.relayId)
     this.output = this.attachSnapshot.output({
       stdout: this.stdout,
+      onAck: () => this.checkReplay(),
       ack: (seq, keepFrom, flags, signal) =>
         this.exitCleanup.ack(options.channel.ack(options.relayId, seq, keepFrom, flags, signal)),
       scheduleAck: (run) => options.channel.scheduleAck(run),
@@ -217,6 +219,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** Lets held output through, in order, once the consumer can route it; settles once all is. */
   releaseOutput = (): Promise<void> =>
     this.output.release().then(() => {
+      this.checkReplay()
       const parked = this.parkedEnd
       this.parkedEnd = null
       void (parked && this.end(parked.exit, parked.lost))
@@ -263,6 +266,25 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
    *  before any attach). */
   replayAcked = (): boolean =>
     this.output.ackedThrough(this.attachResult?.replayThroughSeq ?? Infinity)
+
+  pendingReplay = (): Promise<void> | undefined => {
+    if (this.replayAcked()) {
+      return undefined
+    }
+    if (!this.replayWait) {
+      this.replayWait = Promise.withResolvers<void>()
+      // A quiet relay may still need its streamed text saved before it can ack.
+      void this.settle(true).catch(() => this.scheduleReplayAck())
+    }
+    return this.replayWait.promise
+  }
+
+  private checkReplay(): void {
+    if (this.replayWait && this.replayAcked()) {
+      this.replayWait.resolve()
+      this.replayWait = undefined
+    }
+  }
 
   scheduleReplayAck(): void {
     if (this.state === 'attached' && this.stdin.writableLength === 0 && !this.replayAcked()) {

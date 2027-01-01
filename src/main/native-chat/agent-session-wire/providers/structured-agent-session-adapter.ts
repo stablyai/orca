@@ -296,6 +296,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     chat: Pick<AgentSessionRecord, 'sessionId' | 'provider'>,
     saved: { version?: string; cwd?: string | null }
   ): Promise<boolean | 'unknown'>
+  /** Stable until the kept agent's replay is durable and acknowledged. */
+  pendingReplay?(sessionId: string): Promise<void> | undefined
   /** An update of this chat's CLI was verified, so `newerCliInstalled` must read again. */
   noteCliUpdated?(sessionId: string): void
   /** Captures only this input's pending answer/output in the supplied live acquisition. */

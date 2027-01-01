@@ -270,7 +270,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   noteRefusedModels(child, facts)
   const refusedCli = running ? await deps.refusedCliRefresh?.() : 'not-due'
   if (refusedCli === 'pending') {
-    return (await structuredAgentSessionChildOwesWork(deps.work)) ? 'hold-cli' : 'deferred'
+    return 'hold-cli'
   }
   const reason =
     refusedCli === 'due'

@@ -197,3 +197,65 @@ it('keeps a send queued through a manual Send until the outdated Claude finishes
   await eventually(async () => expect((await current.handoff(id))?.handedOverAt).toBeDefined())
   expect(session.child!.fence).toBeGreaterThan(child.fence)
 })
+
+it.each(['before admission', 'at delivery'])(
+  'waits for kept Claude replay when an upgrade appears %s',
+  async (when) => {
+    const replay = Promise.withResolvers<void>()
+    let pending = true
+    let newer = when === 'before admission'
+    const current = (rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      newerCliInstalled: async () => newer,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        pendingReplay: () => (pending ? replay.promise : undefined),
+        keptLaunchOutgrown: async () => (pending ? false : undefined)
+      })
+    }))
+    await current.settleAccepted(await current.workingSend(), 'opening')
+    const { sessions, conversationDelivery } = current.host.collaboratorsForTests()
+    const session = sessions.get(SESSION)!
+    const child = session.child!
+    child.refusedModels = ['Opus 5.5']
+    const reads = session.journal.reads
+    const read = reads.outgrownChild.bind(reads)
+    const checks = vi.spyOn(reads, 'outgrownChild').mockImplementation((input) => {
+      newer = true
+      return read(input)
+    })
+    const retry = current.send('retry', 'queue-if-active', {
+      carried: { model: 'claude-opus-5-5' }
+    })
+    expect(await retry.result).toMatchObject({ ok: true })
+    if (when === 'at delivery') {
+      await eventually(() => expect(checks).toHaveBeenCalled())
+      await eventually(() => expect(conversationDelivery.loop.isRunning(SESSION)).toBe(false))
+      expect(checks).toHaveBeenCalledTimes(1)
+    } else {
+      const other = current.send('other', 'queue-if-active', {
+        carried: { model: 'claude-sonnet-5-6' }
+      })
+      await other.result
+      await eventually(() =>
+        expect(current.dispatch.mock.calls[1]?.[0].clientMessageId).toBe(other.id)
+      )
+      await current.settleAccepted(other.id, 'other')
+    }
+    expect(session.child).toBe(child)
+    expect(current.dispatch.mock.calls.map(([call]) => call.clientMessageId)).not.toContain(
+      retry.id
+    )
+    expect(await current.handoff(retry.id)).toBeUndefined()
+    pending = false
+    replay.resolve()
+    await eventually(() => expect(session.child?.fence).toBeGreaterThan(child.fence))
+    await eventually(() =>
+      expect(current.dispatch.mock.calls.at(-1)?.[0]).toMatchObject({
+        body: { blocks: [{ text: 'retry' }] },
+        executionOptions: { model: 'claude-opus-5-5' }
+      })
+    )
+  }
+)

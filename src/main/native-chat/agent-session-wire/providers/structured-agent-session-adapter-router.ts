@@ -174,6 +174,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   relayOpenWork = (id: string, run: boolean) => this.live(id)?.relayOpenWork?.(id, run) ?? null
   liveTurnId = (id: string) => this.live(id)?.liveTurnId?.(id)
   promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
+  pendingReplay = (id: string) => this.live(id)?.pendingReplay?.(id)
   keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>

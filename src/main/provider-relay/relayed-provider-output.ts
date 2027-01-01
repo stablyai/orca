@@ -22,6 +22,7 @@ export type { ProviderRelayAckFloor } from './relayed-provider-ack-cursor'
 
 type OutputOptions = RelayedProviderAckOptions & {
   stdout: Readable
+  onAck?: () => void
   /** Holds output until `release()`, except the lines this lets through (answers to new requests). */
   passWhileHeld?: (line: string) => boolean
   /** Held output past its cap was let go through `through`: what follows may continue cut items. */
@@ -348,6 +349,7 @@ export class RelayedProviderOutput {
         return
       }
       this.cursor.applied(ack, reply, durable, ackFloor)
+      this.options.onAck?.()
       if (this.cursor.pendingCut) {
         this.scheduleAck()
       }

@@ -237,6 +237,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       : 'unknown'
   }
   noteCliUpdated = (): void => this.deps.newerCli?.noteUpdated()
+  pendingReplay = keptPermission.pendingReplay(this.sessions)
   keptLaunchOutgrown = keptPermission.launchOutgrown(this.sessions)
   applyPermissionMode = keptPermission.applyLive(this.sessions, () => this.deps.requestTimeoutMs)
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
