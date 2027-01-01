@@ -78,6 +78,7 @@ type Chat = {
   snapshot: AgentJournalSnapshot
   working: boolean
   provider?: string
+  providerSwitchedAtFence?: number
   workReads?: number
   operationRow?: unknown
   turnEnded?: () => void
@@ -102,8 +103,9 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
         chat.reads = (chat.reads ?? 0) + 1
         const { snapshot } = chat
         chat.afterSnapshot?.()
-        const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
-          [messageId, ...inputIds].includes(id)
+        const asked = snapshot.submissions.some(
+          ({ clientMessageId: id, queuedMessageId }) =>
+            [messageId, ...inputIds].includes(id) || queuedMessageId === messageId
         )
         return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
       },
@@ -174,6 +176,9 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
           getOperationRow: () => chat.operationRow,
           getConversation: () => ({
             provider: chat.provider ?? 'claude',
+            ...(chat.providerSwitchedAtFence !== undefined
+              ? { providerSwitchedAtFence: chat.providerSwitchedAtFence }
+              : {}),
             location: { workspaceId: 'ws-1' }
           })
         }),
@@ -276,14 +281,16 @@ const queued = (state: 'returned' | 'withdrawn') => ({
   clientMessageId: derivedId,
   queued: { messageId: derivedId, position: 0, state }
 })
-const card = (state: string, rejection: unknown) => ({
+const card = (state: string, rejection: unknown, consumedAs: string | null = null) => ({
   messageId: derivedId,
   state,
-  returnedRejection: rejection
+  returnedRejection: rejection,
+  consumedAs
 })
 const rejected = (
   dispatchState: 'rejected' | 'unknown',
-  rejection: ReturnType<typeof fact>
+  rejection: ReturnType<typeof fact>,
+  extra: Partial<AgentJournalSnapshot['submissions'][number]> = {}
 ): AgentJournalSnapshot => ({
   ...emptyChat(),
   submissions: [
@@ -296,7 +303,8 @@ const rejected = (
       reason: null,
       rejection,
       submittedAt: 1,
-      resolvedAt: 2
+      resolvedAt: 2,
+      ...extra
     }
   ]
 })
@@ -309,6 +317,10 @@ const row = (body: Record<string, unknown>, extra: Record<string, unknown> = {})
 
 it('codes typed sign-in failures on returned cards, rejected sends and failed turns, and leaves rows without known params to their stored text', async () => {
   const fromCard = await runWith({
+    snapshot: rejected('rejected', fact('notSignedIn'), {
+      clientMessageId: 'handoff-1',
+      queuedMessageId: derivedId
+    }),
     queued: queued('returned'),
     queueCard: () =>
       card(
@@ -316,7 +328,8 @@ it('codes typed sign-in failures on returned cards, rejected sends and failed tu
         fact('notSignedIn', {
           account: 'managed',
           detail: { text: 'secret-token', audience: 'person' }
-        })
+        }),
+        'handoff-1'
       )
   })
   expect(fromCard).toMatchObject({
@@ -363,20 +376,59 @@ it('codes typed sign-in failures on returned cards, rejected sends and failed tu
   }
 })
 
-it('keeps the generic failure when the chat changed agents after the run started waiting', async () => {
+it('keeps the generic failure when the chat switched agents after the failure, including across a restart or round-trip', async () => {
   const authRow = row({ failure: fact('notSignedIn', { account: 'system' }) })
   const cases: [Partial<Chat>, string][] = [
     [{ snapshot: chatWith(derivedId, 'failure'), failureItems: [authRow] }, 'agentDidNotComplete'],
     [
-      { queued: queued('returned'), queueCard: () => card('returned', fact('notSignedIn')) },
+      {
+        snapshot: rejected('rejected', fact('notSignedIn')),
+        queued: queued('returned'),
+        queueCard: () => card('returned', fact('notSignedIn'))
+      },
       'agentDidNotReceiveQueuedPrompt'
+    ],
+    [
+      { snapshot: rejected('rejected', fact('notSignedIn')) },
+      'agentCouldNotConfirmPromptOpenChatRunningItAgain'
     ]
   ]
   for (const [patch, code] of cases) {
-    const chat: Chat = { snapshot: emptyChat(), working: false, provider: 'claude', ...patch }
-    chat.afterSnapshot = () => (chat.provider = 'codex')
-    expect((await observeAfterRestart(chat, true)).errorCode).toBe(code)
+    const liveSwitch: Chat = { snapshot: emptyChat(), working: false, provider: 'claude', ...patch }
+    liveSwitch.afterSnapshot = () => {
+      liveSwitch.provider = 'codex'
+      liveSwitch.providerSwitchedAtFence = 2
+    }
+    expect((await observeAfterRestart(liveSwitch, true)).errorCode).toBe(code)
+    // Restarted after the failure and a switch, or switched away and back to the original agent.
+    expect(
+      (await runWith({ ...patch, provider: 'codex', providerSwitchedAtFence: 2 })).errorCode
+    ).toBe(code)
+    expect(
+      (await runWith({ ...patch, provider: 'claude', providerSwitchedAtFence: 3 })).errorCode
+    ).toBe(code)
   }
+  // A returned card with no matching rejected send cannot prove which agent failed.
+  expect(
+    (
+      await runWith({
+        queued: queued('returned'),
+        queueCard: () => card('returned', fact('notSignedIn'))
+      })
+    ).errorCode
+  ).toBe('agentDidNotReceiveQueuedPrompt')
+  // A failure recorded at or after the latest switch still names the switched-to agent.
+  expect(
+    await runWith({
+      provider: 'codex',
+      providerSwitchedAtFence: 2,
+      snapshot: rejected('rejected', fact('notSignedIn'), { fence: 2 })
+    })
+  ).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentAuthFailed',
+    errorParams: { agent: 'Codex' }
+  })
 })
 
 it('never reports sign-in on non-auth failures, withdrawn or changed cards, stale turns, child items or aborts', async () => {

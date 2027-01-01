@@ -10,10 +10,7 @@ import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  structuredSendEvidenceChanged,
-  type StructuredSendObservationHost
-} from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import { structuredSendEvidenceChanged } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
@@ -41,27 +38,6 @@ export function resolveAutomationChatRunMessageId(
     : null
 }
 
-/** Why a returned card came back; an unreadable or changed card gives no cause. */
-async function readReturnedRejection(
-  host: Pick<StructuredSendObservationHost, 'journalReads'>,
-  sessionId: string,
-  messageId: string,
-  signal: AbortSignal
-): Promise<unknown> {
-  try {
-    const reads = await host.journalReads(sessionId)
-    const read = await reads.queue(
-      { kind: 'get', messageId, facts: { reopenFloor: null } },
-      { signal }
-    )
-    return read.kind === 'get' && read.card?.state === 'returned'
-      ? read.card.returnedRejection
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
  *  message id, rather than through a launch that leaves a receipt. */
 export async function observeAutomationChatRun(
@@ -77,17 +53,31 @@ export async function observeAutomationChatRun(
     throw new Error('Chat session unavailable')
   }
   const store = await runtime.parts.host.openAgentSessionRecordStore()
-  const sessionId = run.chatSessionId
-  const agentName = (): string =>
-    tuiAgentDisplayName(store.getConversation(sessionId)?.provider ?? 'Agent') ?? 'Agent'
-  const agent = agentName()
-  // A chat can change agents while the run waits; sign-in steps for the wrong one would mislead.
-  const signInAgent = (): string | null => (agentName() === agent ? agent : null)
+  const agent =
+    tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
   const messageId = resolveAutomationChatRunMessageId(store, run, sentByRun)
   if (!messageId) {
     return {
       status: 'dispatch_failed',
       ...automationRunFailure('agentCouldNotConfirmPromptOpenChat', { agent })
+    }
+  }
+  const sessionId = run.chatSessionId
+  // Only a failure at or after the latest agent switch belongs to the chat's current agent.
+  const signInAgent = (fence?: number): string | null => {
+    const chat = store.getConversation(sessionId)
+    return chat && fence !== undefined && fence >= (chat.providerSwitchedAtFence ?? 1)
+      ? (tuiAgentDisplayName(chat.provider) ?? null)
+      : null
+  }
+  const readReturnedCard = async () => {
+    try {
+      const read = await (
+        await host.journalReads(sessionId)
+      ).queue({ kind: 'get', messageId, facts: { reopenFloor: null } }, { signal })
+      return read.kind === 'get' && read.card?.state === 'returned' ? read.card : undefined
+    } catch {
+      return undefined
     }
   }
   const automation =
@@ -161,9 +151,9 @@ export async function observeAutomationChatRun(
           if (!current()) {
             continue
           }
-          const returnedRejection =
+          const returnedCard =
             queued && 'queued' in queued && queued.queued.state === 'returned'
-              ? await readReturnedRejection(host, sessionId, messageId, signal)
+              ? await readReturnedCard()
               : undefined
           if (!current()) {
             continue
@@ -201,16 +191,27 @@ export async function observeAutomationChatRun(
             }
           }
           if (observation) {
-            const rejection =
-              returnedRejection ??
-              (submission?.dispatchState === 'rejected' && !turnItem
-                ? submission.rejection
-                : undefined)
-            const signIn = chatRunSignInFailure(rejection, signInAgent())
+            const rejected = returnedCard
+              ? snapshot.submissions.find(
+                  (entry) =>
+                    entry.clientMessageId === (returnedCard.consumedAs ?? messageId) &&
+                    entry.dispatchState === 'rejected'
+                )
+              : !(queued && 'queued' in queued) &&
+                  submission?.dispatchState === 'rejected' &&
+                  !turnItem
+                ? submission
+                : undefined
+            const signIn = chatRunSignInFailure(
+              returnedCard ? returnedCard.returnedRejection : rejected?.rejection,
+              signInAgent(rejected?.fence)
+            )
             finish(
               signIn
                 ? { ...observation, ...signIn }
-                : await withProviderDetail(observation, turnItem, host, sessionId, signInAgent)
+                : await withProviderDetail(observation, turnItem, host, sessionId, () =>
+                    signInAgent(submission?.fence)
+                  )
             )
             return
           }
