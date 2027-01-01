@@ -24,6 +24,9 @@ import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
+import { whoAsked, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { memberTurnRefuses } from './member-turn'
 import { AUTOMATION_METHODS } from '../../automations/automations'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -200,7 +203,7 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-const REFUSED = expect.stringMatching(/^forbidden: Only an Admin can do this\.$/)
+const REFUSED = expect.stringMatching(/^forbidden: Only an Admin can do this\./)
 
 it('refuses what changes the bot in a Member’s turn, a method nobody decided on too, and nothing else', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
@@ -271,6 +274,103 @@ it('reads nothing for a bot without a team', () => {
   vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
   const caller = { caller: LOCAL_CLI_RPC_CALLER }
   expect(memberTurnRefuses(runtime, 'bots.update', {}, RANGER_THREAD, caller)).toBe(false)
+})
+
+async function askForChange() {
+  const change = { file: 'soul', old: '', next: 'x', title: 'x', why: 'x' } as const
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the verified session is read.
+  const orchestrationCaller = { sessionId: RANGER_THREAD } as OrchestrationSessionCaller
+  return askForBotChange(change, { runtime, orchestrationCaller })
+}
+
+const FROM_A_BOT = { from: { agent: 'claude', orchestration: { message: 'other' } } }
+
+it.each<[string, Record<string, unknown>[], asked: string[] | null]>([
+  ['the owner', [typed()], null],
+  ['an Admin', [typed('ben')], null],
+  ['someone it was shared with by hand', [typed('ana')], null],
+  ['the owner with an Admin who joined', [typed(), typed('ben')], null],
+  ['a Member', [typed('lea')], ['Lea']],
+  ['the owner with a Member who joined', [typed(), typed('lea')], ['Lea']],
+  ['an Admin with a Member who joined', [typed('ben'), typed('lea')], ['Lea']],
+  ['a Member in Slack, by their linked login', [slack('U_LEA', 'lea')], []],
+  ['someone without Orca who may ask in Slack', [slack('U_DANA')], []],
+  ['a report or another bot’s mail', [FROM_A_BOT], []],
+  ['a report with the owner who joined', [FROM_A_BOT, typed()], []],
+  ['a report with a Member who joined', [FROM_A_BOT, typed('lea')], ['Lea']],
+  ['the owner with a run of their automation', [typed(), { automationRun: {} }], []]
+])(
+  'needs a yes for a change unless everybody who wrote may make it: %s',
+  async (_who, bodies, asked) => {
+    journals[RANGER_THREAD] = [
+      ...bodies.map((body, index) => message(`u${index}`, body)),
+      {
+        ...message('t1'),
+        body: { kind: 'turn' as const, turnId: 'p1', state: 'running' as const, userItemId: 'u0' }
+      }
+    ].map((item) =>
+      item.itemId === 'u1'
+        ? { ...item, turnScope: { kind: 'turn' as const, turnItemId: 't1' } }
+        : item
+    )
+    const wishes: { askedBy: string | null; people: BotRequestAsker[] }[] = []
+    const make = async (wish: (typeof wishes)[number]) => {
+      wishes.push(wish)
+      return { id: 'w1', again: false }
+    }
+    Object.assign(runtime.parts.bots, { botWishes: { make } })
+    expect(await askForChange()).toMatchObject({ kind: asked ? 'asked' : 'allowed' })
+    if (asked) {
+      const wish = wishes[0]!
+      expect(wish.askedBy).toBe(asked[0] ?? null)
+      // Whoever is told the answer: without their mark, nobody who asked would count as asking.
+      expect(whoAsked(wish.people).flatMap((one) => ('name' in one ? [one.name] : []))).toEqual(
+        expect.arrayContaining(asked)
+      )
+    }
+  }
+)
+
+it.each(['before', 'while it is read', 'while it is read, and the next one runs'])(
+  'takes nobody’s word for a command whose turn ends %s',
+  async (ends) => {
+    const turn = (turnId: string, state: 'running' | 'completed') => ({
+      ...message(turnId),
+      body: { kind: 'turn' as const, turnId, state, userItemId: `of-${turnId}` }
+    })
+    const ended = [message('of-t1', typed()), turn('t1', 'completed')]
+    const next = [message('of-t2', typed()), turn('t2', 'running')]
+    journals[RANGER_THREAD] = ends === 'before' ? ended : [ended[0]!, turn('t1', 'running')]
+    const wishes: { askedBy: string | null; people: BotRequestAsker[] }[] = []
+    const make = async (wish: (typeof wishes)[number]) => {
+      wishes.push(wish)
+      return { id: 'w1', again: false }
+    }
+    Object.assign(runtime.parts.bots, { botWishes: { make } })
+    const asked = askForChange()
+    queueMicrotask(() =>
+      queueMicrotask(() => {
+        journals[RANGER_THREAD] = ends.endsWith('runs') ? [...ended, ...next] : ended
+      })
+    )
+    expect(await asked).toMatchObject({ kind: 'asked' })
+    expect(wishes[0]).toMatchObject({ askedBy: null, people: [{ kind: 'unknown' }] })
+  }
+)
+
+it.each<[string, Record<string, unknown>]>([
+  ['the owner', typed()],
+  ['somebody it was shared with by hand', typed('ana')],
+  ['somebody in Slack without an account', slack('U_DANA')],
+  ['another bot', { from: { agent: 'claude', orchestration: { message: 'other' } } }],
+  ['an automation', { automationRun: {}, memorySource: 'x' }]
+])('changes nothing for a bot without a team: %s', async (_who, body) => {
+  vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
+  const item = message('m1', body)
+  expect(await lines.line(RANGER_THREAD, asMessage(item.body), false)).toBeNull()
+  journals[RANGER_THREAD] = [item]
+  expect(await askForChange()).toEqual({ kind: 'allowed' })
+  expect(await run('bots.memory.forget')).toBe('ran')
 })
 
 it('reads the role as it is when the command runs', async () => {
