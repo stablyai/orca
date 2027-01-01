@@ -18,6 +18,7 @@ import { linearWorkspaceDescription, linearHowToAsk, linearWorkspaceLabel } from
 import { BotLinearSetupDialog } from './BotLinearSetupDialog'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
+import { LinearWorksAsLine } from './LinearWorksAsLine'
 import { linearCardFace, type LinearCardFace } from './bot-linear-card-face'
 
 /** One Linear row's state and its people, for the row and for Who can ask. */
@@ -50,6 +51,12 @@ export function BotLinearCard({
   const { view, face, people } = useLinearCard(bot, linear)
   const mayRemove = useMaySetBotConnection(bot)
   const [setupOpen, setSetupOpen] = useState(false)
+  const worksAs =
+    view.status === 'ready' && face.linked
+      ? view.linear.worksAs?.find(
+          (entry) => entry.botId === bot.id && entry.workspaceId === linear.workspaceId
+        )?.as
+      : undefined
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
 
@@ -98,6 +105,7 @@ export function BotLinearCard({
           : face.description
       }
       status={face.status}
+      lead={worksAs ? <LinearWorksAsLine bot={bot} worksAs={worksAs} /> : null}
       checking={view.status === 'loading'}
       fix={
         face.status?.tone === 'attention' && !bot.shareViewer

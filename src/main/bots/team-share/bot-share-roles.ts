@@ -115,6 +115,11 @@ export class BotShareRoles {
     return this.teams().get(botId)
   }
 
+  /** Whether the bot is a team's. Not known counts as one. */
+  onTeam(botId: string): boolean {
+    return !this.readable() || this.teamOf(botId) !== undefined
+  }
+
   /** False while the file can't be read: whether a share still has its team is not known. */
   readable(): boolean {
     this.teams()

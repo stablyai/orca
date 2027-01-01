@@ -7,11 +7,35 @@ import {
   BotLinearMembers,
   BotLinearWorkspace
 } from '#shared/rpc-contract/bots-connector-setup-params'
+import { botLinearWorkspaces } from '#shared/bot-types'
+import type { ConnectorLinearState } from '#shared/connector-bot-linear-contract'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
+import { linearWorksAs } from '../../../../../bots/connectors/bot-linear-works-as'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { clearWorkspaceLogin } from '../../../../../linear/accounts/linear-login-store'
 import { defineMethod } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
+
+async function worksAsOf(
+  runtime: OrcaRuntimeService
+): Promise<Pick<ConnectorLinearState, 'worksAs'>> {
+  const { records, getConnectorCloud } = runtime.parts.bots
+  if (!getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE)) {
+    return {}
+  }
+  const status = await runtime.linearStatus()
+  return {
+    worksAs: records.list().flatMap((bot) =>
+      botLinearWorkspaces(bot).map(({ workspaceId }) => ({
+        botId: bot.id,
+        workspaceId,
+        as: linearWorksAs(status, workspaceId, records.shareRoles.onTeam(bot.id))
+      }))
+    )
+  }
+}
 
 export const BOT_LINEAR_METHODS = [
   defineMethod({
@@ -22,7 +46,12 @@ export const BOT_LINEAR_METHODS = [
     params: null,
     handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> =>
       viewedAnswer(
-        await withHostCloudClient(context, (client) => client.linearState()),
+        await withHostCloudClient(context, async (client) => {
+          const state = await client.linearState()
+          return state.ok
+            ? { ...state, value: { ...state.value, ...(await worksAsOf(context.runtime)) } }
+            : state
+        }),
         botShareScopedView(context)?.['bots.linear.state']
       )
   }),
