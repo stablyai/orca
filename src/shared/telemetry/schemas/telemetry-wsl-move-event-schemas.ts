@@ -17,6 +17,7 @@ import {
   WSL_MOVE_DROP_STEP_VALUES,
   WSL_MOVE_HOST_DROP_VALUES
 } from '../../wsl-move/wsl-move-host-drop'
+import { WSL_MOVE_LIVE_TERMINAL_VALUES } from '../../wsl-move/wsl-move-live-terminal'
 import { WSL_MOVE_WINDOW_CASE_VALUES } from '../../wsl-move/wsl-move-window-case'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import {
@@ -180,6 +181,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Only with a `pause_failed` refusal.
       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
+      // Only with the `terminals_live` pause reason.
+      live_terminal: z.enum(WSL_MOVE_LIVE_TERMINAL_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
       // Both only with the `host_call_dropped` reset reason.
