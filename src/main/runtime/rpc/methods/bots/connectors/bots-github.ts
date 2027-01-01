@@ -6,6 +6,7 @@ import {
   BotGitHubAccountBot,
   BotGitHubConnecting,
   BotGitHubDefaultBot,
+  BotGitHubDisconnectAccount,
   BotGitHubSignInParams,
   BotGitHubUnlink,
   BotGitHubUsers
@@ -164,12 +165,12 @@ export const BOT_GITHUB_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
-    params: BotGitHubAccountBot,
+    params: BotGitHubDisconnectAccount,
     handler: async (
-      { botId },
+      { botId, login },
       { runtime }
     ): Promise<RpcResultByMethod['bots.github.disconnectAccount']> => {
-      await botGitHubOf(runtime.parts.bots).disconnect(botId)
+      await botGitHubOf(runtime.parts.bots).disconnect(botId, login)
       return null
     }
   }),

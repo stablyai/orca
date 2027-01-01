@@ -280,6 +280,7 @@ export function BotWhoCanAskList({
           others={others}
           brief
           outsiders={service.outsiders}
+          gitHubAs={service.gitHubAs}
           ownNameIn={service.ownNameIn}
           className="mt-2 text-xs leading-5 text-muted-foreground"
         />
