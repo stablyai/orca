@@ -488,7 +488,15 @@ it('redacts a password after a Chinese, Japanese or Korean label or a fullwidth 
     ['入力トークン：1200、出力トークン：3,400。', '入力トークン：1200、出力トークン：3,400。'],
     ['密码：“demo not real\nnext line', '密码=[redacted]\nnext line'],
     ['密码：「demo’s not real」 x', '密码=[redacted] x'],
-    ['open /tmp/a，密码：「demo’s not real」 x', 'open [redacted-path]password=[redacted] x']
+    ['open /tmp/a，密码：「demo’s not real」 x', 'open [redacted-path]password=[redacted] x'],
+    ['密码：‘demo’s not real’，点击后卡死', '密码=[redacted]，点击后卡死'],
+    ['密码：‘demo’s not real\nnext line', '密码=[redacted]\nnext line'],
+    ['open /tmp/a，密码：‘demo’s not real’ x', 'open [redacted-path]password=[redacted] x'],
+    ['密码：‘demo’x, 口令:\n‘not real’', '密码=[redacted]口令=[redacted]'],
+    [
+      'open /tmp/a，密码：‘demo’x, 口令:\nreal',
+      'open [redacted-path]password=[redacted]口令=[redacted]'
+    ]
   ]) {
     expect(sanitizeCrashReportString(input)).toBe(expected)
   }

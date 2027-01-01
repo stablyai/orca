@@ -50,12 +50,19 @@ const CJK_SECRET_LABEL = new RegExp(
   String.raw`(${CJK_SECRET_KEY})${CJK_KEY_END}(?!${NEXT_DIAGNOSTIC})\s*`,
   'gi'
 )
+// The closing quote \u2019 is also the apostrophe: before a letter or digit the value goes on, but not
+// into the next label, whose value may reach further.
+const AFTER_APOSTROPHE = String.raw`(?:\u2019(?=[\w\u00c0-\u024f])(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END})[^\r\n\u2019])*)*`
 const CJK_SECRET_VALUE = new RegExp(
-  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;])+`,
+  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*${AFTER_APOSTROPHE}\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;])+`,
   'iy'
 )
 const CJK_LABEL_AT_PATH_END = new RegExp(
   String.raw`${CJK_SECRET_KEY}${CJK_KEY_END}(?:([\u201c\u2018\u300c\u300e])(?:(?<=\u201c)[^\u201c\u201d]*|(?<=\u2018)[^\u2018\u2019]*|(?<=\u300c)[^\u300c\u300d]*|(?<=\u300e)[^\u300e\u300f]*))?$`,
+  'i'
+)
+const CJK_APOSTROPHE_AT_PATH_END = new RegExp(
+  String.raw`${CJK_SECRET_KEY}${CJK_KEY_END}\u2018[^\u2018\u2019]*${AFTER_APOSTROPHE}$`,
   'i'
 )
 
@@ -107,6 +114,10 @@ function redactPath(path: string, ...args: (string | number)[]): string {
   const colon = /^(?:\s*[:=\uff1a\uff1d])?/.exec(rest)?.[0] ?? ''
   // Before a backslash the path goes on, and a later rule needs the marker next to it.
   const label = rest.startsWith('\\') ? null : CJK_LABEL_AT_PATH_END.exec(path + colon)
+  if (!label && !rest.startsWith('\\') && CJK_APOSTROPHE_AT_PATH_END.test(path)) {
+    // Ends past an apostrophe too, in a letter that is no \w, so a label right after it is still found.
+    return '[redacted-path]password\uff1a\u2018\u2019\u00e9'
+  }
   return label ? `[redacted-path]password\uff1a${label[1] ?? ''}` : '[redacted-path]'
 }
 
