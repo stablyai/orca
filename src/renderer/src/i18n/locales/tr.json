@@ -35179,7 +35179,10 @@
         "connected": "@{{name}} olarak çalışır.",
         "stoppedStatus": "Oturum artık çalışmıyor",
         "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
-        "stoppedConnect": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz. <action>Yeniden bağlanın</action>"
+        "stoppedConnect": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz. <action>Yeniden bağlanın</action>",
+        "appTeam": "orca-bots olarak çalışır.",
+        "appConnect": "orca-bots olarak çalışır. <action>Hesap bağlayın</action>",
+        "none": "{{bot}} henüz GitHub’da çalışamıyor ({{host}})."
       },
       "connectAccount": {
         "title": "GitHub hesabı bağlayın",

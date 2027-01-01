@@ -80,7 +80,7 @@ export function BotAccessControlLine({
   outsiders?: string | null
   /** The service the bot works in under its own name; see BotWhoCanAskService. */
   ownNameIn?: string
-  gitHubAs?: string
+  gitHubAs?: string | null
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -96,7 +96,8 @@ export function BotAccessControlLine({
           account: gitHubAs
         })
       : null
-    if (ownName || place.local) {
+    // Without GitHub there, "here" on its page would promise it.
+    if (ownName || (place.local && gitHubAs !== null)) {
       return (
         <p className={className}>
           {joinSentences([
@@ -175,7 +176,7 @@ function reachWords(
   line: BotReachLine,
   place: { computer: string },
   ownNameIn?: string,
-  gitHubAs?: string
+  gitHubAs?: string | null
 ): { title: string; detail?: string; Icon: React.ElementType } {
   switch (line.kind) {
     case 'computer':
@@ -214,13 +215,19 @@ function BotAccessReachList({
   connector: BotAccessConnector | null
   approvers?: BotAccessApprovers
   ownNameIn?: string
-  gitHubAs?: string
+  gitHubAs?: string | null
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const place = useBotAccessPlace(bot.hostId)
   const { permission, google } = useBotAccessSignals(bot)
-  const lines = botAccessReach({ agent: bot.agent, permission, connector, google, approvers })
+  const lines = botAccessReach({
+    agent: bot.agent,
+    permission,
+    connector: gitHubAs === null ? null : connector,
+    google,
+    approvers
+  })
   return (
     <ul className={className ?? 'space-y-2.5 text-sm'}>
       {lines.map((line) => {
@@ -258,7 +265,7 @@ export function BotAccessDetails({
   connector: BotAccessConnector
   approvers?: BotAccessApprovers
   ownNameIn?: string
-  gitHubAs?: string
+  gitHubAs?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [reachOpen, setReachOpen] = useState(false)
