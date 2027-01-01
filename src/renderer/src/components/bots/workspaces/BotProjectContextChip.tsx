@@ -47,7 +47,6 @@ export function BotProjectContextChip({
     if (
       listed &&
       !stored.isStandalone &&
-      stored.sourceRepoIds.length > 0 &&
       !getProjectHostIds(stored, projectHostSetups, repos).has(pairedHost)
     ) {
       return null
@@ -71,7 +70,7 @@ export function BotProjectContextChip({
       }
     }
     const matchedRepos = repos.filter(
-      (repo) => repoIds.has(repo.id) && (!pairedHost || getRepoExecutionHostId(repo) === pairedHost)
+      (repo) => repoIds.has(repo.id) && (!listed || getRepoExecutionHostId(repo) === bot.hostId)
     )
     // One repo checked out on several machines is still one repo.
     const repoNames = new Map<string, string>()
@@ -99,7 +98,7 @@ export function BotProjectContextChip({
       grantedCount,
       instructionsPath
     }
-  }, [bot.projectSecretGrants, pairedHost, project, projectHostSetups, repos])
+  }, [bot.hostId, bot.projectSecretGrants, listed, project, projectHostSetups, repos])
 
   if (!project || !contextSummary) {
     return null

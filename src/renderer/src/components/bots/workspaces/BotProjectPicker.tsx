@@ -1,8 +1,11 @@
 import { Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Check, Plus, Settings, X } from 'lucide-react'
-import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
-import { getHostRepo, getReposById } from '#shared/project/catalog/project-compatibility-merge'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../../shared/project/project-types'
@@ -73,18 +76,19 @@ export function BotHostedAddProjectDialog({
   )
 }
 
-const repoIndexes = new WeakMap<readonly Repo[], ReturnType<typeof getReposById>>()
-
 function botHostRepo(project: Project, repos: readonly Repo[], hostId?: ExecutionHostId) {
   if (!hostId || parseExecutionHostId(hostId)?.kind !== 'runtime') {
     return null
   }
-  let index = repoIndexes.get(repos)
-  if (!index) {
-    index = getReposById(repos)
-    repoIndexes.set(repos, index)
+  for (const repoId of project.sourceRepoIds) {
+    const repo = repos.find(
+      (entry) => entry.id === repoId && getRepoExecutionHostId(entry) === hostId
+    )
+    if (repo) {
+      return repo
+    }
   }
-  return getHostRepo(project, index, hostId)
+  return null
 }
 
 export function botHostProject(
