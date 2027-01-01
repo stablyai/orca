@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
 import { conversationReplyFill } from '../external-conversations/external-conversation-reply-fill'
@@ -26,15 +26,18 @@ import { TelegramStateStore } from './telegram-state-store'
 
 const BOT_ID = '100001002'
 const TOKEN = `${BOT_ID}:TEST_ONLY_silence_${'a'.repeat(20)}`
-// Turns end after the replies in them, which the outbox stamps with the real clock.
-const NOW = Date.now() + 3_600_000
+const NOW = 1_700_000_100_000
 const KEY = { source: 'telegram', externalId: `telegram:${BOT_ID}:500001:dm` }
+
+// The outbox posts in the order things were said, so replies need the turn ends' clock.
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }))
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup()
   }
+  vi.useRealTimers()
 })
 
 const REQUEST = `tg:${BOT_ID}:500001:7`
