@@ -156,7 +156,7 @@ export class RepoLifecycleOperations {
       if (notice) {
         this.saveSettingsChange(notice, ['settings'])
       }
-      retireLocalWorktreeScanGeneration(id)
+      retireLocalWorktreeScanGeneration(id, hostId === 'local' ? removedRepo?.path : undefined)
       releaseWslStoppedWorktreeRescan(id)
       this.dropRestoreHints(id)
       delete state.sparsePresetsByRepo[id]

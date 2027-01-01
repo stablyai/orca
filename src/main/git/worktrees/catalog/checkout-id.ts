@@ -12,7 +12,8 @@ import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-pay
 import {
   doesLinkedWorktreeAdminMatchPath,
   hostPathKey,
-  readWorktreeAdminDirectories
+  listWorktreeAdminDirs,
+  readLinkedWorktreeAdmin
 } from '#shared/git/worktrees/git-worktree-admin'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
@@ -27,6 +28,7 @@ import {
   isWslDistroRefusal,
   wslStopTripwireForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { onLocalWorktreeScanGenerationForgotten } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { buildWorktreeAdminOptions } from './worktree-admin-options'
@@ -41,6 +43,7 @@ type Entry = {
   record?: Registration
   createdAt?: number
   retry?: boolean
+  retries?: number
 }
 type Catalog = {
   entries: Map<string, Entry>
@@ -64,6 +67,30 @@ function newEntry(sinceStart = false): Entry {
   return { mark: prefix + ++counter, sinceStart }
 }
 
+onLocalWorktreeScanGenerationForgotten((_repoId, repoPath) => {
+  if (!repoPath) {
+    return
+  }
+  const catalog = catalogs.get(hostPathKey(repoPath))
+  if (!catalog) {
+    return
+  }
+  catalog.entries.clear()
+  for (const [key, value] of catalogs) {
+    if (value === catalog) {
+      catalogs.delete(key)
+    }
+  }
+})
+
+function inBackgroundSlot<T>(scopeKey: string, task: () => Promise<T>): Promise<T> {
+  return withBackgroundWorktreeFsSlot(task, {
+    priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+    scopeKey,
+    boundStallReleases: true
+  })
+}
+
 // Async readers hold the entry itself. Replacing it detaches all reads for the old mark.
 async function remember(entry: Entry, gitDir: string): Promise<void> {
   throwIfWslStopTripped()
@@ -75,22 +102,47 @@ async function remember(entry: Entry, gitDir: string): Promise<void> {
 
 async function scan(
   repoPath: string,
+  catalog: Catalog,
   snapshot: Map<string, Entry>,
   options: GitAdminReadOptions
 ): Promise<void> {
-  const records = await readWorktreeAdminDirectories(repoPath, options, false, 1)
+  const { linkedDirs } = await inBackgroundSlot(repoPath, () =>
+    listWorktreeAdminDirs(repoPath, options)
+  )
   const unique = new Map<string, string | null>()
-  for (const { worktreePath, gitDir } of records) {
-    if (worktreePath) {
-      const key = hostPathKey(worktreePath)
+  for (const gitDir of linkedDirs) {
+    if (!catalog.entries.size) {
+      return
+    }
+    const record = await inBackgroundSlot(repoPath, () =>
+      readLinkedWorktreeAdmin(gitDir, options)
+    ).catch((error: unknown) => {
+      if (isWslDistroRefusal(error)) {
+        throw error
+      }
+      return null
+    })
+    if (record?.worktreePath) {
+      const key = hostPathKey(record.worktreePath)
       unique.set(key, unique.has(key) ? null : gitDir)
     }
   }
-  for (const [key, gitDir] of unique) {
-    const entry = snapshot.get(key)
-    if (gitDir && entry && !entry.record) {
-      await remember(entry, gitDir)
+  for (const [key, entry] of snapshot) {
+    const gitDir = unique.get(key)
+    // A pointer alone cannot disambiguate two registrations for the same path.
+    if (gitDir === null) {
+      snapshot.delete(key)
     }
+    if (gitDir && catalog.entries.get(key) === entry && !entry.record) {
+      await inBackgroundSlot(repoPath, () => remember(entry, gitDir))
+    }
+  }
+}
+
+function retryUnknown(entry: Entry): void {
+  if (!entry.record && (entry.retries ?? 0) < 2) {
+    entry.retry = true
+    entry.retries = (entry.retries ?? 0) + 1
   }
 }
 
@@ -110,23 +162,18 @@ function learn(
     repoGuard()
     pathGuard?.()
   }
-  const retry = () => {
-    if (single) {
-      single.entry.retry = true
-    } else {
-      catalog.scanned = false
-    }
-  }
   const run = async () => {
     throwIfWslStopTripped()
     if ((await distroKeptStopped(repoPath)) || (single && (await distroKeptStopped(single.path)))) {
-      retry()
       return
     }
     const { signal: _, ...background } = options
     const { adminOptions } = buildWorktreeAdminOptions(repoPath, background)
     if (snapshot) {
-      return scan(repoPath, snapshot, { ...adminOptions, beforeTouch: throwIfWslStopTripped })
+      return scan(repoPath, catalog, snapshot, {
+        ...adminOptions,
+        beforeTouch: throwIfWslStopTripped
+      })
     }
     if (!single || catalog.entries.get(hostPathKey(single.path)) !== single.entry) {
       return
@@ -136,9 +183,6 @@ function learn(
     const pointer = text && parseGitdirMarkerPayload(text)
     const gitDir = pointer && resolveGitMetadataPath(single.path, pointer, adminOptions)
     if (!gitDir || (await distroKeptStopped(gitDir))) {
-      if (gitDir) {
-        retry()
-      }
       return
     }
     throwIfWslStopTripped()
@@ -146,19 +190,18 @@ function learn(
       await remember(single.entry, gitDir)
     }
   }
-  catalog.work = catalog.work
-    .then(() =>
-      withBackgroundWorktreeFsSlot(() => withWslStopTripwire(guard, run), {
-        priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-        scopeKey: repoPath,
-        boundStallReleases: true
-      })
-    )
-    .catch((error: unknown) => {
-      if (isWslDistroRefusal(error)) {
-        retry()
+  catalog.work = catalog.work.then(async () => {
+    try {
+      await withWslStopTripwire(guard, () => (single ? inBackgroundSlot(repoPath, run) : run()))
+    } catch {
+      // A failed read leaves its entry unknown until a later list.
+    } finally {
+      if (single) {
+        retryUnknown(single.entry)
       }
-    })
+      snapshot?.forEach(retryUnknown)
+    }
+  })
 }
 
 export function withCheckoutIds(
@@ -217,8 +260,19 @@ export function recordCreatedWorktree(
   gitDir: string,
   mtimeNs: bigint
 ): string {
-  const entry = { ...newEntry(), record: { gitDir, mtimeNs }, createdAt: performance.now() }
-  catalogFor(repoPath).entries.set(hostPathKey(worktreePath), entry)
+  const catalog = catalogFor(repoPath)
+  const key = hostPathKey(worktreePath)
+  const previous = catalog.entries.get(key)
+  const same =
+    previous?.record &&
+    hostPathKey(previous.record.gitDir) === hostPathKey(gitDir) &&
+    previous.record.mtimeNs === mtimeNs
+  const entry = {
+    ...(same ? { mark: previous.mark, sinceStart: false } : newEntry()),
+    record: { gitDir, mtimeNs },
+    createdAt: performance.now()
+  }
+  catalog.entries.set(key, entry)
   return entry.mark
 }
 
@@ -253,22 +307,22 @@ export async function verifyShownCheckout(
   const key = hostPathKey(path)
   const entry = catalog.entries.get(key)
   const local = shown.startsWith(prefix)
-  if (local && entry?.mark !== shown) {
+  if (!entry || (local && entry.mark !== shown)) {
     return false
   }
-  if (!entry?.record) {
-    return true
-  }
-  const { adminOptions } = buildWorktreeAdminOptions(repoPath, options)
-  const changed =
-    (!local && !entry.sinceStart) ||
-    (await withTimeout(replaced(entry.record, path, adminOptions), 3_000, false))
-  throwIfWslStopTripped()
-  if (catalog.entries.get(key) !== entry) {
-    return false
-  }
-  if (!changed) {
-    return true
+  if (local || entry.sinceStart) {
+    if (!entry.record) {
+      return true
+    }
+    const { adminOptions } = buildWorktreeAdminOptions(repoPath, options)
+    const changed = await withTimeout(replaced(entry.record, path, adminOptions), 3_000, false)
+    throwIfWslStopTripped()
+    if (catalog.entries.get(key) !== entry) {
+      return false
+    }
+    if (!changed) {
+      return true
+    }
   }
   const renewed = newEntry()
   catalog.entries.set(key, renewed)

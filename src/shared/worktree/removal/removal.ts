@@ -15,6 +15,9 @@ export function unregisteredFolderRefusal(worktreePath: string): Error {
 /** The folder at the path is not provably the accepted checkout; refuses further deletion. */
 export class CheckoutIdentityRefusal extends Error {}
 
+export const SHOWN_CHECKOUT_REFUSAL_SUFFIX =
+  'is still the workspace you chose; it may have been replaced. Orca left it in place. Check it, then delete it again.'
+
 export function differentCheckoutAtPathError(worktreePath: string): Error {
   return new CheckoutIdentityRefusal(
     `A different checkout is now at ${worktreePath}; Orca left it in place. Delete it again to remove it.`

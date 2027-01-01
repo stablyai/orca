@@ -27,7 +27,7 @@ export function getLocalWorktreeScanGeneration(repoId: string): number {
 
 const routeInputListeners = new Set<() => void>()
 const bumpedRepoListeners = new Set<(repoId: string) => void>()
-const forgottenRepoListeners = new Set<(repoId: string) => void>()
+const forgottenRepoListeners = new Set<(repoId: string, repoPath?: string) => void>()
 let routeInputsRevision = 0
 let routeInputNotificationQueued = false
 
@@ -40,7 +40,9 @@ export function onLocalWorktreeScanGenerationBumped(listener: (repoId: string) =
   bumpedRepoListeners.add(listener)
 }
 
-export function onLocalWorktreeScanGenerationForgotten(listener: (repoId: string) => void): void {
+export function onLocalWorktreeScanGenerationForgotten(
+  listener: (repoId: string, repoPath?: string) => void
+): void {
   forgottenRepoListeners.add(listener)
 }
 
@@ -71,16 +73,16 @@ export function bumpLocalWorktreeScanGeneration(repoId: string): void {
   }
 }
 
-function forgetLocalWorktreeScanGeneration(repoId: string): void {
+function forgetLocalWorktreeScanGeneration(repoId: string, repoPath?: string): void {
   generationByRepoId.delete(repoId)
   for (const listener of forgottenRepoListeners) {
-    listener(repoId)
+    listener(repoId, repoPath)
   }
 }
 
-export function retireLocalWorktreeScanGeneration(repoId: string): void {
+export function retireLocalWorktreeScanGeneration(repoId: string, repoPath?: string): void {
   bumpLocalWorktreeScanGeneration(repoId)
-  forgetLocalWorktreeScanGeneration(repoId)
+  forgetLocalWorktreeScanGeneration(repoId, repoPath)
 }
 
 /** Same-process mutation counter; unlike generationSequence, reads cannot advance it. */

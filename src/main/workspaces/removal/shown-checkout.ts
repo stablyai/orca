@@ -1,4 +1,7 @@
-import { CheckoutIdentityRefusal } from '#shared/worktree/removal/removal'
+import {
+  CheckoutIdentityRefusal,
+  SHOWN_CHECKOUT_REFUSAL_SUFFIX
+} from '#shared/worktree/removal/removal'
 import { verifyShownCheckout } from '../../git/worktrees/catalog/checkout-id'
 import { bumpWorktreeScanGeneration } from '../../git/worktrees/catalog/worktree-scan-cache'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
@@ -18,6 +21,6 @@ export async function assertShownCheckout(
   bumpWorktreeScanGeneration(repoPath)
   refreshList()
   throw new CheckoutIdentityRefusal(
-    `Orca could not confirm that ${worktreePath} is still the workspace you chose; it may have been replaced. Orca left it in place. Check it, then delete it again.`
+    `Orca could not confirm that ${worktreePath} ${SHOWN_CHECKOUT_REFUSAL_SUFFIX}`
   )
 }

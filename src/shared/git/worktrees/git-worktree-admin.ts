@@ -48,12 +48,11 @@ export function hostPathKey(value: string, platform: NodeJS.Platform = process.p
   )
 }
 
-export async function readWorktreeAdminDirectories(
+export async function listWorktreeAdminDirs(
   repoPath: string,
   options: GitAdminReadOptions,
-  requireDirectDirectories = false,
-  concurrency = ADMIN_READ_CONCURRENCY
-): Promise<WorktreeAdminDirectory[]> {
+  requireDirectDirectories = false
+): Promise<{ commonDir: string; linkedDirs: string[] }> {
   const rawCommonDir = await resolveGitCommonDirectory(repoPath, options)
   if (!rawCommonDir) {
     throw new Error('Cannot read Git worktree administrative directory.')
@@ -72,42 +71,63 @@ export async function readWorktreeAdminDirectories(
     )
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
-      return [{ gitDir: commonDir, isMain: true }]
+      return { commonDir, linkedDirs: [] }
     }
     throw error
   }
   if (requireDirectDirectories && entries.some((entry) => entry.isSymbolicLink())) {
     throw new Error('Cannot verify linked worktree administration.')
   }
+  return {
+    commonDir,
+    linkedDirs: entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join(adminDir, entry.name))
+  }
+}
+
+export async function readLinkedWorktreeAdmin(
+  gitDir: string,
+  options: GitAdminReadOptions
+): Promise<WorktreeAdminDirectory> {
+  options.beforeTouch?.()
+  const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal).catch(
+    (error: unknown) => {
+      // Git skips a registration whose backlink is a directory.
+      if (error instanceof Error && 'code' in error && error.code === 'EISDIR') {
+        return null
+      }
+      throw error
+    }
+  )
+  const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
+  return {
+    gitDir,
+    ...(target
+      ? {
+          backlink: gitdir.trimEnd(),
+          gitFilePath: target,
+          worktreePath: hostPathLib(options.platform).dirname(target)
+        }
+      : {})
+  }
+}
+
+export async function readWorktreeAdminDirectories(
+  repoPath: string,
+  options: GitAdminReadOptions,
+  requireDirectDirectories = false,
+  concurrency = ADMIN_READ_CONCURRENCY
+): Promise<WorktreeAdminDirectory[]> {
+  const { commonDir, linkedDirs } = await listWorktreeAdminDirs(
+    repoPath,
+    options,
+    requireDirectDirectories
+  )
   // Until-failure: once `beforeTouch` refuses, no other worker starts a touch, and the read settles
   // only after the in-flight ones do, so its caller's checks still cover them.
-  const linked = await mapWithConcurrencyUntilFailure(
-    entries.filter((entry) => entry.isDirectory()),
-    concurrency,
-    async (entry): Promise<WorktreeAdminDirectory> => {
-      const gitDir = path.join(adminDir, entry.name)
-      options.beforeTouch?.()
-      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal).catch(
-        (error: unknown) => {
-          // Git skips a registration whose backlink is a directory.
-          if (error instanceof Error && 'code' in error && error.code === 'EISDIR') {
-            return null
-          }
-          throw error
-        }
-      )
-      const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
-      return {
-        gitDir,
-        ...(target
-          ? {
-              backlink: gitdir.trimEnd(),
-              gitFilePath: target,
-              worktreePath: hostPathLib(options.platform).dirname(target)
-            }
-          : {})
-      }
-    }
+  const linked = await mapWithConcurrencyUntilFailure(linkedDirs, concurrency, (gitDir) =>
+    readLinkedWorktreeAdmin(gitDir, options)
   )
   return [{ gitDir: commonDir, isMain: true }, ...linked]
 }

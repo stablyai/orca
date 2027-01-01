@@ -58,16 +58,6 @@ export function isConfirmedWorktree(
   )
 }
 
-/** A slow disk can leave the id out of a refreshed row; the host then still compares the one shown. */
-export function withShownCheckout(
-  current: Worktree,
-  shown: WorktreeDeleteSource | undefined
-): Worktree {
-  return current.checkoutId || !shown?.checkoutId
-    ? current
-    : { ...current, checkoutId: shown.checkoutId }
-}
-
 /** For retries, where the row may be gone: false only on proof that another copy took its place. */
 export function isSameWorktreeCopy(
   current: WorktreeCopy | undefined,
@@ -130,7 +120,7 @@ export function resolveWorktreeBatchDeleteTargets(
       return null
     }
     if (target && (options.includeMainWorktrees || !target.isMainWorktree)) {
-      targets.push(typeof request === 'string' ? target : withShownCheckout(target, request))
+      targets.push(target)
     }
   }
   return targets

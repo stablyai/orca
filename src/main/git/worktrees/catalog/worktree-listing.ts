@@ -36,7 +36,8 @@ import { detectSparseCheckoutCached } from '../sparse-checkout/worktree-sparse-c
 import { isRepoSparseCheckoutDisabled } from '../sparse-checkout/worktree-sparse-state'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
 
-const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
+// Keep one interactive request queued when both file slots are busy.
+const SPARSE_CHECKOUT_DETECTION_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY + 1
 
 export async function listWorktreeGraph(
   repoPath: string,

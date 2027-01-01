@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFile, readdir, stat } from 'node:fs/promises'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -8,8 +7,6 @@ import { _waitForCheckoutIdLearningForTests } from '../../git/worktrees/catalog/
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { assertNestedWorktreeRemovalApproval } from './nested-worktree-removal-plan'
 import { assertShownCheckout } from './shown-checkout'
-
-vi.mock('node:fs/promises', { spy: true })
 
 let root: string
 let repo: string
@@ -74,9 +71,16 @@ it('refuses a worktree re-added at the same path and branch, then accepts it onc
   await expect(check(renewed)).resolves.toBeUndefined()
 })
 
-it('checks nothing when the list had no id or an older client sends none', async () => {
-  await expect(check(null)).resolves.toBeUndefined()
-  await expect(check(undefined)).resolves.toBeUndefined()
+it('protects a replacement after a later list recovers an unreadable registration', async () => {
+  const file = join(repo, '.git', 'worktrees', 'wt', 'commondir')
+  renameSync(file, `${file}.away`)
+  const shown = (await listed()).checkoutId
+  await _waitForCheckoutIdLearningForTests(repo)
+  renameSync(`${file}.away`, file)
+  await listed()
+  await _waitForCheckoutIdLearningForTests(repo)
+  readd()
+  await expect(check(shown)).rejects.toThrow('Orca left it in place')
 })
 
 it('refuses a reviewed nested plan whose worktree was re-added at the same commit', async () => {
@@ -109,23 +113,4 @@ it('keeps an existing worktree moved into the freed path', async () => {
   await listed()
   await _waitForCheckoutIdLearningForTests(repo)
   await expect(check('previous-process:1')).rejects.toThrow('Orca left it in place')
-})
-
-it('makes no file read per worktree while listing', async () => {
-  for (let i = 0; i < 6; i += 1) {
-    git(repo, 'worktree', 'add', '-q', '-b', `wt-${i}`, join(root, `wt-${i}`))
-  }
-  const first = await listWorktreesStrict(repo)
-  await _waitForCheckoutIdLearningForTests(repo)
-  vi.clearAllMocks()
-  const second = await listWorktreesStrict(repo)
-  await _waitForCheckoutIdLearningForTests(repo)
-  // Windows checks the repository's own .git to choose how to run Git.
-  const reads = [readFile, readdir, stat].flatMap((read) =>
-    vi.mocked(read).mock.calls.map(([file]) => String(file))
-  )
-  expect(reads.filter((file) => file !== join(repo, '.git'))).toHaveLength(0)
-  expect(second.filter((row) => !row.isMainWorktree).map((row) => row.checkoutId)).toEqual(
-    first.filter((row) => !row.isMainWorktree).map((row) => row.checkoutId)
-  )
 })

@@ -11,6 +11,7 @@ import {
   getWorkspaceCleanupHostIdentity
 } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
+import { SHOWN_CHECKOUT_REFUSAL_SUFFIX } from '#shared/worktree/removal/removal'
 import { keptCheckoutCertainty } from '#shared/worktree/create-types'
 import {
   preflightWorkspaceCleanupCandidates,
@@ -173,6 +174,15 @@ export async function removeWorkspaceCleanupCandidates(
     ) {
       // Keeping a folder reused by a replacement checkout is a safeguard, not a failure.
       keptReplacementFolders.push(describeRow(target, candidate))
+    } else if (!result.ok && result.error.includes(SHOWN_CHECKOUT_REFUSAL_SUFFIX)) {
+      failures.push({
+        ...describeRow(target, candidate),
+        reasonCode: 'changed-since-confirmation',
+        message: translate(
+          'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
+          'Workspace changed after confirmation. Refresh to review it before removing.'
+        )
+      })
     } else {
       failures.push({
         ...describeRow(target, candidate),
