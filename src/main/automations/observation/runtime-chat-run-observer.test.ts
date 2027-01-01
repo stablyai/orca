@@ -90,18 +90,16 @@ type Chat = {
   refusedContinue?: boolean
   disposition?: 'pending' | 'ended'
   continuation?: AgentJournalSnapshot['submissions'][number] | null
+  wake?: () => void
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
-  let limitChanged: ((id?: string) => void) | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
     usageLimitContinue: {
       onDispositionChange: (listener: (id?: string) => void) => {
-        limitChanged = listener
-        return () => {
-          limitChanged = undefined
-        }
+        chat.wake = () => listener('chat-1')
+        return () => (chat.wake = undefined)
       },
       awaitLimitSwitch: async () => null,
       disposition: async () => chat.disposition ?? 'ended'
@@ -125,11 +123,7 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
 
     journalReads: async () => ({
       turnContinuation: async () =>
-        chat.continuation !== undefined
-          ? chat.continuation
-          : chat.refusedContinue
-            ? chat.snapshot.submissions[1]
-            : null,
+        chat.continuation ?? (chat.refusedContinue ? chat.snapshot.submissions[1] : null),
       usageLimitSweepCut: async () => null,
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {
@@ -169,13 +163,8 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       _sessionId: string,
       observer: { next: (hint: unknown) => void }
     ) => {
-      chat.publish = (hint) => {
-        if (hint === 'disposition') {
-          limitChanged?.('chat-1')
-          return
-        }
+      chat.publish = (hint) =>
         observer.next({ journal: chat.journal ?? null, source: 'local', ...Object(hint) })
-      }
       queueMicrotask(() => chat.publish?.({ kind: 'snapshot' }))
       return () => {}
     }
@@ -355,23 +344,23 @@ it('still times out a chat that is still running when Orca restarts past the 6-h
 })
 
 it('suspends the 6-hour limit while waiting for a usage reset and arms a fresh one on continue', async () => {
-  vi.useFakeTimers({
-    now: NOW + 60_000,
-    toFake: ['Date', 'setTimeout', 'clearTimeout']
-  })
-  const H = 60 * 60 * 1000
+  vi.useFakeTimers({ now: NOW + 60_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   const limited = chatWith(derivedId, 'failure')
   const chat: Chat = { snapshot: limited, working: false, disposition: 'pending' }
   const seen = watch(chat)
-  await observerIdle()
-  await vi.advanceTimersByTimeAsync(7 * H)
-  await observerIdle()
+  const step = async (hours: number) => {
+    await observerIdle()
+    await vi.advanceTimersByTimeAsync(hours * 3_600_000)
+    await observerIdle()
+  }
+  await step(7)
   expect(seen.settled).toBeUndefined()
 
-  const resumedAt = Date.now()
   const continued = chatWith('continue-1', 'success')
-  continued.submissions[0]!.continuesTurnItemId = 'turn-1'
-  continued.submissions[0]!.handedOverAt = resumedAt
+  Object.assign(continued.submissions[0]!, {
+    continuesTurnItemId: 'turn-1',
+    handedOverAt: Date.now()
+  })
   continued.items[0]!.itemId = 'turn-2'
   continued.items[1]!.turnScope = { kind: 'turn', turnItemId: 'turn-2' }
   const merge = (next: AgentJournalSnapshot): AgentJournalSnapshot => ({
@@ -379,15 +368,14 @@ it('suspends the 6-hour limit while waiting for a usage reset and arms a fresh o
     submissions: [...limited.submissions, ...next.submissions],
     items: [...limited.items, ...next.items]
   })
-  chat.snapshot = merge(stillRunning(continued))
-  chat.continuation = continued.submissions[0]
-  chat.disposition = 'ended'
-  chat.publish?.('disposition')
-  await observerIdle()
-  await vi.advanceTimersByTimeAsync(5 * H)
-  await observerIdle()
+  Object.assign(chat, {
+    snapshot: merge(stillRunning(continued)),
+    continuation: continued.submissions[0],
+    disposition: 'ended'
+  })
+  chat.wake?.()
+  await step(5)
   expect(seen.settled).toBeUndefined()
-
   chat.snapshot = merge(continued)
   chat.publish?.(commitOf([continued.items[0]]))
   await observerIdle()
