@@ -9615,12 +9615,12 @@
       "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
       "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
       "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。",
-      "deleteChatsUnavailable": "Orca 目前无法打开这个机器人的聊天，因此没有删除任何内容",
-      "deleteWorkerRunning": "它的文件夹中仍有一个不是由它启动的 worker 在运行。请先停止它，再删除机器人",
-      "deleteSharedWorkspace": "另一个机器人正在使用这个机器人的工作区，因此无法删除",
+      "deleteChatsUnavailable": "Orca 目前无法打开这个 bot 的聊天，因此没有删除任何内容",
+      "deleteWorkerRunning": "它的文件夹中仍有一个不是由它启动的工作者在运行。请先停止它，再删除 bot",
+      "deleteSharedWorkspace": "另一个 bot 正在使用这个 bot 的工作区，因此无法删除",
       "deleteTrashFailed": "无法将它的文件移到废纸篓，因此未删除任何内容",
       "deleteRecycleBinFailed": "无法将它的文件移到回收站，因此未删除任何内容",
-      "deleteUnfinished": "这个机器人的一个聊天无法删除。请再次删除机器人以完成操作"
+      "deleteUnfinished": "这个 bot 的一个聊天无法删除。请再次删除 bot 以完成操作"
     },
     "setup": {
       "for": "用于 {{name}}",
