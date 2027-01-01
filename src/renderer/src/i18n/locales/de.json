@@ -195,9 +195,14 @@
         "runningListUnavailable": "Windows hat nicht gemeldet, ob die Distribution läuft.",
         "guestUnanswered": "Die Distribution läuft, hat aber nicht auf Orcas Prüfanfrage geantwortet.",
         "orcadUnanswered": "Der Orca-Server in der Distribution hat nicht geantwortet.",
+        "restartChatsRunning_one": "Es wurde nichts beendet: Dieser Host hat noch {{count}} laufenden Chat. Schließe ihn zuerst und versuche es dann erneut. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
+        "restartChatsRunning_other": "Es wurde nichts beendet: Dieser Host hat noch {{count}} laufende Chats. Schließe sie zuerst und versuche es dann erneut. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
+        "restartCountUnanswered": "Es wurde nichts beendet: Der Orca-Server hat nicht mitgeteilt, was auf diesem Host läuft. Versuche es gleich erneut.",
         "restartGaveUp_one": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuch nicht neu gestartet werden",
         "restartGaveUp_other": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuchen nicht neu gestartet werden",
         "distroStoppedMeanwhile": "{{distro}} wurde gestoppt, bevor Orca fertig war. Orca startet es erst wieder, wenn du es verlangst.",
+        "removeChatsRunning_one": "Orca hat den Host nicht entfernt und nichts beendet: Er hat noch {{count}} laufenden Chat. Schließe den Chat und entferne den Host dann erneut. Wenn der Host nicht verbunden ist, verbinde ihn zuerst. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
+        "removeChatsRunning_other": "Orca hat den Host nicht entfernt und nichts beendet: Er hat noch {{count}} laufende Chats. Schließe die Chats und entferne den Host dann erneut. Wenn der Host nicht verbunden ist, verbinde ihn zuerst. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
         "removeCommandFailed": "Orca konnte nicht bestätigen, dass sein Server in {{distro}} beendet wurde.",
         "removeCommandUnanswered": "{{distro}} hat nicht rechtzeitig geantwortet, während Orca seinen Server beendet hat.",
         "serviceUnconfirmed": "Der WSL-Dienst hat nicht bestätigt, ob die Distribution läuft.",
@@ -2804,6 +2809,9 @@
       "defaultSaveFailed": "Diese Einstellung konnte für deine Bots nicht gespeichert werden.",
       "trackTasksDescription": "Bots listen sie unter „Braucht dich“ und „In Bearbeitung“. Wenn deaktiviert, erscheinen sie nur im Chat.",
       "onlyForBot": "Nur für {{name}}",
+      "moreBots": "{{count}} weitere",
+      "keepOwnSetting_one": "{{names}} behält die eigene Einstellung.",
+      "keepOwnSetting_other": "{{names}} behalten ihre eigene Einstellung.",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "soulEditKept": "Deine Änderung bleibt erhalten. Öffne die Seele erneut, um sie zu speichern.",
@@ -3721,6 +3729,7 @@
         "importedOne": "1 Variable hinzugefügt",
         "importedMany": "{{count}} Variablen hinzugefügt",
         "invalidNameShort": "Verwende A–Z, 0–9 und _",
+        "invalidNameMixedCase": "Verwende A–Z, a–z, 0–9 und _",
         "duplicateName": "{{key}} existiert bereits",
         "removedToast": "{{key}} entfernt",
         "title": "Umgebungsvariablen",
@@ -8263,7 +8272,11 @@
                 "label": "Anmeldung abgelaufen",
                 "message": "cursor-agent login in einem Terminal auf dem Computer ausführen, auf dem Orca läuft, und anschließend den Abruf der Nutzung erneut versuchen."
               },
-              "plan": "Tarif"
+              "plan": "Tarif",
+              "permission": {
+                "label": "Noch nicht gelesen",
+                "message": "Aktualisiere die Cursor-Nutzung in Orca auf dem Mac, um sie zu lesen. macOS fragt eventuell nach dem Schlüsselbundeintrag von Cursor. Mit „Immer erlauben“ wirst du nur einmal gefragt."
+              }
             },
             "claude": {
               "waiting": {
@@ -8346,7 +8359,8 @@
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
             "apiKeyEstimate": "API-Schlüssel · geschätzt",
-            "apiSpendToday": "heute {{value}}"
+            "apiSpendToday": "heute {{value}}",
+            "clickToRead": "Klicken, um die Nutzung zu lesen"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Wird aktualisiert {{value0}}/{{value1}}",
@@ -10451,6 +10465,7 @@
           "workspacesFailed": "Anzahl der Arbeitsbereiche dieses Hosts, die nicht entfernt werden konnten: {{count}}. Der Host wurde für einen erneuten Versuch beibehalten.",
           "advanced": "Erweitert",
           "alsoForgetLocalHint": "Entfernt sie nur aus Orca. Dateien, Worktrees und Branches auf dem Host bleiben unberührt.",
+          "wslHostEndsRunningChats": "Laufende Chats werden mit dem Server beendet. Wenn ein Chat zuerst geschlossen werden muss, beendet Orca nichts und sagt dir Bescheid. Der Chatverlauf bleibt in der Distribution; füge sie erneut hinzu, um ihre Chats zu sehen.",
           "wslHostEndsTerminalsUnlessShared": "Entfernt {{value0}} aus Orca. Sofern kein anderes auf diesem Computer geöffnetes Orca es verwendet, werden außerdem die offenen Terminals beendet und der Orca-Server in dieser Distribution gestoppt. Dateien in der Distribution bleiben unverändert.",
           "hostKeepsWorkspaces_one": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. {{count}} zugehöriger Arbeitsbereich bleibt in Orca — die Dateien auf dem Host bleiben unberührt.",
           "hostKeepsWorkspaces_other": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Die zugehörigen {{count}} Arbeitsbereiche bleiben in Orca — die Dateien auf dem Host bleiben unberührt.",
@@ -11935,8 +11950,7 @@
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
           "d4f2b65f30": "Die Orca-Mobile-Verknüpfung in der Seitenleiste anzeigen.",
           "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
-          "signInOutro": ", dann melde dich unten an oder kopple es.",
-          "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
+          "signInAsOutro": ", dann melde dich als {{email}} an oder kopple es unten."
         },
         "NotificationsPane": {
           "2772d2f257": "Benachrichtigungen überspringen, wenn der auslösende Worktree bereits sichtbar ist.",
@@ -16193,7 +16207,9 @@
           "resets": "Zurücksetzung: {{when}}",
           "usageLabel": "Nutzung",
           "noAllowance": "Cursor hat für dieses Konto kein Nutzungskontingent gemeldet.",
-          "staleUsage": "Letzte bekannte Nutzung – die letzte Aktualisierung ist fehlgeschlagen: {{reason}}"
+          "staleUsage": "Letzte bekannte Nutzung – die letzte Aktualisierung ist fehlgeschlagen: {{reason}}",
+          "permissionNeeded": "Klicke auf „Nutzung aktualisieren“, um deine Cursor-Nutzung zu lesen",
+          "permissionNeededHelp": "macOS fragt eventuell nach dem Schlüsselbundeintrag von Cursor. Mit „Immer erlauben“ wirst du nur einmal gefragt."
         },
         "UnsealedCredentialNotice": {
           "body": "Unverschlüsselt gespeichert: {{credential}} – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
@@ -16503,7 +16519,7 @@
           "restartAsWslHost": {
             "button": "Als WSL-Host neu starten",
             "title": "Als WSL-Host neu starten?",
-            "description": "Beendet alle Terminals und Agenten auf {{host}}, auch die von einem SSH-Host geöffneten, und startet Orcas Server dann als WSL-Host neu.",
+            "closeChatsFirst": "Beendet jedes Terminal auf {{host}}, auch solche, die ein SSH-Host geöffnet hat, und startet dann den Orca-Server als WSL-Host neu. Schließe zuerst laufende Chats: Ein laufender Chat wird ebenfalls beendet oder verhindert den Neustart des Servers.",
             "cancel": "Abbrechen",
             "action": "Terminals beenden und neu starten"
           },
@@ -17354,7 +17370,8 @@
           "cursorSignedOut": "Keine Cursor-Anmeldung auf {{server}} gefunden",
           "cursorSignedOutHelp": "Melde dich in der Cursor IDE an oder führe cursor-agent login auf {{server}} aus und klicke hier auf „Nutzung aktualisieren“.",
           "copilotSignedOut": "Keine GitHub-Copilot-CLI-Anmeldung auf {{server}} gefunden",
-          "copilotSignedOutHelp": "Führe copilot login auf {{server}} aus und klicke hier auf „Nutzung aktualisieren“."
+          "copilotSignedOutHelp": "Führe copilot login auf {{server}} aus und klicke hier auf „Nutzung aktualisieren“.",
+          "permissionNeededHelp": "macOS fragt eventuell auf {{server}} nach dem Schlüsselbundeintrag von Cursor. Antworte dort und wähle „Immer erlauben“, damit du nur einmal gefragt wirst."
         },
         "TerminalConfigImport": {
           "applyFailed": "Einstellungen konnten nicht angewendet werden"
@@ -19401,6 +19418,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
+          "openAppAndSignIn": "Orca Mobile öffnen und als <strong>{{email}}</strong> anmelden oder diesen Code scannen.",
           "scanWithApp": "Orca Mobile öffnen und diesen Code scannen."
         },
         "MobilePage": {
@@ -26147,7 +26165,10 @@
           "switchToChatView": "Im Chat fortsetzen",
           "allowAutoClose": "Automatisches Schließen erlauben",
           "scrollColorsLeft": "Farben nach links scrollen",
-          "scrollColorsRight": "Farben nach rechts scrollen"
+          "scrollColorsRight": "Farben nach rechts scrollen",
+          "regenerateTitle": "Titel neu generieren",
+          "regeneratingTitle": "Titel wird neu generiert…",
+          "regenerateTitleFailed": "Tab-Titel konnte nicht neu generiert werden"
         },
         "BrowserTab": {
           "closeOthers": "Andere schließen",
@@ -29851,7 +29872,7 @@
       "regenerating": "Wird neu generiert…",
       "regenerate": "Namen neu generieren",
       "title": "Dieser Chat konnte nicht benannt werden",
-      "description": "Der Agent zur Chat-Benennung wurde wegen eines Fehlers gestoppt. Daher behält der Chat seine erste Nachricht als Namen.",
+      "description": "Der Chatnamen-Agent wurde mit einem Fehler beendet, daher behält der Chat seinen aktuellen Namen.",
       "viewError": "Fehler anzeigen",
       "settings": "Einstellungen",
       "dialogTitle": "Automatische Chat-Benennung fehlgeschlagen",
@@ -31643,6 +31664,7 @@
     "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Konnektor {{connectors}}",
     "webhooksOff": "Wird nicht ausgeführt: Orca Cloud unterstützt noch keine Webhooks",
     "webhooksOffScheduled": "Läuft nur nach Zeitplan: Orca Cloud unterstützt noch keine Webhooks",
+    "omittedRules": "Wird bei diesen Ereignissen nicht ausgeführt: Der zugehörige Host hat mehr Ereignisregeln, als Orca Cloud zulässt. Pausiere oder entferne nicht verwendete Regeln, um Platz zu schaffen.",
     "openConnectors": "Konnektoren öffnen",
     "hostUnreachable": "{{host}} konnte nicht erreicht werden. Erneut versuchen, sobald der Host wieder verfügbar ist.",
     "once": "Einmalig",
@@ -36448,7 +36470,8 @@
       "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
-      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
+      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
     }
   },
   "plugins": {
@@ -37650,6 +37673,7 @@
     "limited": "Begrenzt",
     "unconfirmed": "Unbestätigt",
     "newChat": "Neuer Chat",
+    "newChatIn": "Neuer Chat in {{project}}",
     "options": "Thread-Optionen",
     "optionsActiveFilters_one": "Thread-Optionen ({{count}} Filter aktiv)",
     "optionsActiveFilters_other": "Thread-Optionen ({{count}} Filter aktiv)",
