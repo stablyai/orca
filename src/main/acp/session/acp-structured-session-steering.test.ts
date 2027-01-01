@@ -44,7 +44,7 @@ const CHATS = {
       command: 'example',
       args: []
     }),
-    home: 'HOME'
+    home: process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
   },
   omp: { spec: acpLaunchSpecFor('omp')!, home: 'PI_CODING_AGENT_DIR' },
   cursor: { spec: CURSOR_LAUNCH_SPEC, home: 'CURSOR_CONFIG_DIR' },
