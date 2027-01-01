@@ -2,6 +2,7 @@ import { settleSessionPreferenceRead } from './session-preference-read'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import {
+  flushPendingSessionViewOverrides,
   loadDefaultSessionView,
   readSessionViewOverridesPreference,
   updateSessionViewOverride,
@@ -21,7 +22,6 @@ type ViewOverridesRuntime = {
   worktreeId: string
   loadPromise: Promise<SessionViewOverridesPreference>
   currentOverrides: Map<string, MobileSessionView>
-  mutationRevisions: Map<string, number>
 }
 
 function isOverrideScope(state: ViewOverridesState, hostId: string, worktreeId: string): boolean {
@@ -65,13 +65,6 @@ export function useMobileSessionViewMode(args: {
   const viewOverridesStateRef = useRef(viewOverridesState)
   viewOverridesStateRef.current = viewOverridesState
   const viewOverridesRuntimeRef = useRef<ViewOverridesRuntime | null>(null)
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
   const ensureViewOverridesRuntime = useCallback((scopeHostId: string, scopeWorktreeId: string) => {
     const current = viewOverridesRuntimeRef.current
     if (current?.hostId === scopeHostId && current.worktreeId === scopeWorktreeId) {
@@ -83,8 +76,7 @@ export function useMobileSessionViewMode(args: {
       loadPromise: settleSessionPreferenceRead(
         readSessionViewOverridesPreference(scopeHostId, scopeWorktreeId)
       ).then((preference) => preference ?? { overrides: new Map(), loaded: false }),
-      currentOverrides: new Map(),
-      mutationRevisions: new Map()
+      currentOverrides: new Map()
     }
     viewOverridesRuntimeRef.current = next
     return next
@@ -118,6 +110,7 @@ export function useMobileSessionViewMode(args: {
   useFocusEffect(
     useCallback(() => {
       let active = true
+      void flushPendingSessionViewOverrides(hostId, worktreeId)
       void settleSessionPreferenceRead(loadDefaultSessionView()).then((view) => {
         if (active) {
           if (view) {
@@ -129,7 +122,7 @@ export function useMobileSessionViewMode(args: {
       return () => {
         active = false
       }
-    }, [])
+    }, [hostId, worktreeId])
   )
 
   const isTabChatView = useCallback(
@@ -166,41 +159,8 @@ export function useMobileSessionViewMode(args: {
 
       const runtime = ensureViewOverridesRuntime(hostId, worktreeId)
       runtime.currentOverrides = overrides
-      const revision = (runtime.mutationRevisions.get(tabId) ?? 0) + 1
-      runtime.mutationRevisions.set(tabId, revision)
-      // Enqueue individual writes immediately so remounts cannot reorder them or overwrite unrelated overrides.
-      void updateSessionViewOverride(hostId, worktreeId, tabId, nextView).catch(async () => {
-        if (!mountedRef.current || viewOverridesRuntimeRef.current !== runtime) {
-          return
-        }
-        const preference = await readSessionViewOverridesPreference(hostId, worktreeId)
-        // Older failed persistence cannot roll back a newer pick.
-        if (
-          !mountedRef.current ||
-          viewOverridesRuntimeRef.current !== runtime ||
-          runtime.mutationRevisions.get(tabId) !== revision
-        ) {
-          return
-        }
-        // Unreadable recovery also fails closed; do not invent empty storage or revive old optimism.
-        const reconciled = preference.loaded
-          ? mergeOverrides(preference.overrides, runtime.currentOverrides)
-          : new Map(runtime.currentOverrides)
-        const recoveredOverride = preference.loaded ? preference.overrides.get(tabId) : 'terminal'
-        if (recoveredOverride) {
-          reconciled.set(tabId, recoveredOverride)
-        } else {
-          reconciled.delete(tabId)
-        }
-        runtime.currentOverrides = reconciled
-        const latest = viewOverridesStateRef.current
-        if (!isOverrideScope(latest, hostId, worktreeId)) {
-          return
-        }
-        const reconciledState = { ...latest, overrides: reconciled, loaded: preference.loaded }
-        viewOverridesStateRef.current = reconciledState
-        setViewOverridesState(reconciledState)
-      })
+      // Keep the user's chosen view in memory while storage retries any transient read or write hiccup.
+      void updateSessionViewOverride(hostId, worktreeId, tabId, nextView).catch(() => undefined)
     },
     [ensureViewOverridesRuntime, hostId, onSelectTerminalView, worktreeId]
   )
