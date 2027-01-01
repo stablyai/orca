@@ -359,7 +359,7 @@ export async function beginSubmissionHandover(
         outcome = checkDelivery(outcome)
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {
-          await resolveHandover(ctx, clientMessageId, outcome)
+          await resolveHandover(ctx, clientMessageId, outcome, !!claimed)
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {
@@ -367,12 +367,13 @@ export async function beginSubmissionHandover(
             await resolveHandover(
               { ...ctx, fence: ctx.record()?.lease.runtimeFence ?? ctx.fence },
               clientMessageId,
-              outcome
+              outcome,
+              !!claimed
             )
           }
           if (unwritten && closing) {
             await (ctx.holdClosedInput?.(clientMessageId, preparedFence, closing) ??
-              resolveHandover(ctx, clientMessageId, outcome))
+              resolveHandover(ctx, clientMessageId, outcome, !!claimed))
           }
           if (!outcome || outcome.state === 'admitted') {
             await ctx.settleEndedInput?.(released)
