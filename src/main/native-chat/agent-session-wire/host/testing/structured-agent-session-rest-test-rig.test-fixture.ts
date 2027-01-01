@@ -44,7 +44,7 @@ type RestTestAdapter = {
   open: StructuredAgentSessionAdapter['open']
   acquire: Mock<StructuredAgentSessionAdapter['acquire']>
   closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>>
-  dispatch: Mock<StructuredAgentSessionAdapter['dispatch']>
+  dispatch: Mock<Parameters<typeof standInDispatch>[0]>
   acknowledgeSessionRelease: Mock<
     NonNullable<StructuredAgentSessionAdapter['acknowledgeSessionRelease']>
   >
@@ -143,7 +143,7 @@ export async function createRestTestRig(
       }
     })),
     closeSession: vi.fn(async () => true),
-    dispatch: vi.fn(standInDispatch(async () => acceptedDispatch())),
+    dispatch: vi.fn(async () => acceptedDispatch()),
     acknowledgeSessionRelease: vi.fn(),
     holdsDispatch: vi.fn(() => false),
     confirmIdle: vi.fn(() => undefined),
@@ -158,6 +158,7 @@ export async function createRestTestRig(
       store,
       adapter: starts.wrap({
         ...adapter,
+        dispatch: standInDispatch(adapter.dispatch),
         releaseAcquisition: vi.fn(async () => true),
         cancelTurn: async () => ({ cancelled: true }),
         answerPrompt: async ({ commit }) => commit(),

@@ -10,7 +10,6 @@ import {
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
@@ -66,19 +65,6 @@ describe('orca bot chats close', () => {
     void (tmpDir && rmSync(tmpDir, { recursive: true, force: true }))
     rig = db = itemsStore = tmpDir = undefined
   })
-
-  // Dispatch starts before admission. Only the provider write can be followed by a receipt.
-  async function sendToAgent(r: QueuedMessageTestRig) {
-    const written = Promise.withResolvers<string>()
-    r.dispatch.mockImplementationOnce(async ({ admitFreshInput, clientMessageId }) => {
-      await admitStructuredAgentSessionInput(admitFreshInput, () =>
-        written.resolve(clientMessageId)
-      )
-      return { state: 'admitted' }
-    })
-    await r.send('work on this').result
-    return written.promise
-  }
 
   async function setup() {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-close-chat-'))
@@ -223,7 +209,7 @@ describe('orca bot chats close', () => {
     expect(await close([TASK_CHAT])).toEqual(['Someone is looking at it.'])
     leave()
 
-    const turn = await sendToAgent(r)
+    const turn = await r.workingSend()
     expect(await close([TASK_CHAT])).toEqual([
       'It is working, has a message waiting, or waits for an answer.'
     ])
@@ -288,7 +274,7 @@ describe('orca bot chats close', () => {
   it('only closes the tab of a chat that answers another app, which still takes mail', async () => {
     const { r, linked, pinned, close, place } = await setup()
     linked.add(TASK_CHAT)
-    const turn = await sendToAgent(r)
+    const turn = await r.workingSend()
     expect(await close([TASK_CHAT])).toEqual([
       'It is working, has a message waiting, or waits for an answer.'
     ])
@@ -303,9 +289,9 @@ describe('orca bot chats close', () => {
       'Orca cannot tell yet whether it is working. Try again.',
       'It is a Home Chat.'
     ])
-    let late: string | undefined
+    let late: Awaited<ReturnType<typeof r.workingSend>> | undefined
     holds.mockImplementationOnce(async () => {
-      late = await sendToAgent(r)
+      late = await r.workingSend()
       return false
     })
     expect(await close([TASK_CHAT])).toEqual([

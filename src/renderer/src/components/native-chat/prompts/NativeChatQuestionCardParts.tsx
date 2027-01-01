@@ -6,7 +6,7 @@ import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
+import { focusPromptCardStep } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import type { NativeChatQuestionAnswerDraftKey } from './native-chat-question-answer-draft'
@@ -145,7 +145,7 @@ export function useReclaimQuestionStepFocus(
       card &&
       (!card.contains(active) || (active instanceof HTMLElement && active.matches(':disabled')))
     ) {
-      focusPromptCard(card)
+      focusPromptCardStep(card)
     }
   }, [cardRef, step])
   return () => {

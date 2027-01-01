@@ -1,4 +1,4 @@
-import { isConnectorAvatarUrl } from './connector-message-asker'
+import { isConnectorAvatarUrl } from '../connector-message-asker'
 
 /** A connector asker's picture, fetched once by the desktop and served from its cache. */
 export const CONNECTOR_AVATAR_SCHEME = 'orca-connector-avatar'

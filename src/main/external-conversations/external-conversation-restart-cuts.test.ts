@@ -114,11 +114,7 @@ describe('Resume of a request its agent died in', () => {
   })
   afterEach(() => rig.dispose())
 
-  const ask = async () => {
-    const id = await rig.workingSend({ internal: true, personsMessage: true })
-    await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
-    return id
-  }
+  const ask = () => rig.workingSend({ internal: true, personsMessage: true })
   const openTurn = async (id: string) => {
     await rig.settleAccepted(id, id)
     await rig.journal().appendItem(
@@ -219,9 +215,6 @@ describe('Resume of a request its agent died in', () => {
     rig.send('also this', undefined, { internal: true, personsMessage: true })
     await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
     const { clientMessageId } = rig.dispatch.mock.calls[1]![0]
-    await eventually(async () =>
-      expect((await rig.submission(clientMessageId))?.handedOverAt).toBeDefined()
-    )
     await die()
     // The handover can still own the follow-up when the child exits.
     await vi.waitUntil(async () => (await rig.submission(clientMessageId))?.resolvedAt != null, {

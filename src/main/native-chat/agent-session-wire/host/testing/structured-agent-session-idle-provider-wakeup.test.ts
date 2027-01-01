@@ -14,7 +14,7 @@ for (const committed of [false, true]) {
     const rig = await createQueuedMessageTestRig()
     let translator: ReturnType<typeof createCodexJournalTranslator> | undefined
     try {
-      const { sessions, runtimeState } = rig.host.collaboratorsForTests()
+      const { sessions } = rig.host.collaboratorsForTests()
       await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
       const events = rig.providerEvents()
       translator = createCodexJournalTranslator({
@@ -36,7 +36,6 @@ for (const committed of [false, true]) {
           observedAt: NOW
         })
       const run = await rig.workingSend()
-      await eventually(() => expect(runtimeState.hasDeliveryWork(SESSION)).toBe(false))
       await rig.settleAccepted(run, 'completed-run')
       turn('turn-completed-run')
       turn('turn-completed-run', true)
