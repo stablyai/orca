@@ -148,7 +148,10 @@ function NativeChatMarkdownImagePreview({
   // Opened by Annotate (context menu or the chat's image set): the viewer starts placing notes.
   const [annotatingOnOpen, setAnnotatingOnOpen] = useState(false)
   const [failedSrc, setFailedSrc] = useState<string>()
-  const handingOff = useRef(false)
+  // Keeps the actions menu from returning focus while it hands off to a File/Link action.
+  const menuHandingOff = useRef(false)
+  // Suppresses the viewer's close focus handling only while a deferred action actually runs.
+  const runningAfterClose = useRef(false)
   const runtimeContext = nativeChatTranscriptFilesContext(owner)
   const fileLinkContext = nativeChatTranscriptFileLinkContext(owner)
   const route = routeNativeChatHref(src)
@@ -266,7 +269,8 @@ function NativeChatMarkdownImagePreview({
   const annotatable = Boolean(target && localSrc && !external && !attachment)
   const handleOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
-      handingOff.current = false
+      menuHandingOff.current = false
+      runningAfterClose.current = false
       setRetryKey((key) => key + 1)
     } else {
       setMenuOpen(false)
@@ -325,13 +329,18 @@ function NativeChatMarkdownImagePreview({
     )
   })
   const runAction = (action: LinkAction): void => {
-    handingOff.current = true
+    menuHandingOff.current = true
     flushSync(() => setMenuOpen(false))
     const closeWith = closeThen.current
     if (closeWith) {
-      closeWith(() => void action.run())
+      // If the guarded close fails the viewer stays and the action never runs, so focus still returns normally.
+      closeWith(() => {
+        runningAfterClose.current = true
+        void action.run()
+      })
       return
     }
+    runningAfterClose.current = true
     setOpen(false)
     void action.run()
   }
@@ -468,7 +477,7 @@ function NativeChatMarkdownImagePreview({
         startAnnotating={annotatingOnOpen}
         closeThenRef={closeThen}
         onCloseAutoFocus={(event) => {
-          if (handingOff.current) {
+          if (runningAfterClose.current) {
             event.preventDefault()
           }
         }}
@@ -487,9 +496,14 @@ function NativeChatMarkdownImagePreview({
                 fileLinkContext={fileLinkContext}
                 isFile={Boolean(target)}
                 open={menuOpen}
-                onOpenChange={setMenuOpen}
+                onOpenChange={(nextOpen) => {
+                  if (nextOpen) {
+                    menuHandingOff.current = false
+                  }
+                  setMenuOpen(nextOpen)
+                }}
                 onRun={runAction}
-                restoresFocus={() => !handingOff.current && open}
+                restoresFocus={() => !menuHandingOff.current && open}
               />
             ) : null}
           </>
