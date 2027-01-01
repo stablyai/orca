@@ -82,5 +82,6 @@ export function formatAttached(attached: NonNullable<BotReplyResult['attached']>
     : attached.unconfirmed
       ? `${queued} Orca couldn't confirm ${one ? 'it' : 'they'} posted; read the thread before sending ${one ? 'it' : 'them'} again.`
       : queued
-  return [status, ...(attached.notices ?? [])].join('\n')
+  const said = attached.note && !attached.unconfirmed ? [attached.note] : [status, attached.note]
+  return [...said.filter(Boolean), ...(attached.notices ?? [])].join('\n')
 }

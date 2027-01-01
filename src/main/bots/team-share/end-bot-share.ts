@@ -15,12 +15,12 @@ export async function endBotShare(
   const { shareRoles } = records
   const saved = records.list().find((bot) => bot.id === botId)
   const ending = saved && botInvitedShares(saved).find((share) => share.shareId === shareId)
+  const viewOnly = saved !== undefined && botShareListOf(saved, shareId) === 'viewOnlyShares'
+  // View only refused their automations by any linked login, team or not: each pauses, or it would run again.
+  const onTeam = viewOnly || isTeamShareId(shareId) || shareRoles.teamOf(botId) !== undefined
   // By hand, or limited by a View only invite, until now: the team offers them the bot afresh, whatever
   // they answered before.
-  const offersAfresh =
-    ending?.kind === 'account'
-      ? !isTeamShareId(shareId)
-      : saved && botShareListOf(saved, shareId) === 'viewOnlyShares'
+  const offersAfresh = ending?.kind === 'account' ? !isTeamShareId(shareId) : viewOnly
   if (ending && offersAfresh && shareRoles.teamOf(botId)) {
     await shareRoles.saveTeams(() => {
       const team = shareRoles.teamOf(botId)
@@ -36,6 +36,7 @@ export async function endBotShare(
     {
       update: (id, edit) => runtime.parts.bots.records.update(id, edit),
       devices: runtime.parts.host.botShareDevices,
+      onTeam,
       automations: {
         list: () => runtime.parts.commands.automations.listForScope().automations,
         pause: async (ids) => {

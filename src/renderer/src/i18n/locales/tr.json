@@ -478,7 +478,8 @@
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
         "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} içinde"
   },
   "app": {
     "saving": {
@@ -36428,6 +36429,43 @@
         "done": "Bitti"
       },
       "pluginApp": "Başka bir sohbet uygulaması"
+    },
+    "wish": {
+      "you": "siz",
+      "about": "{{what}}, isteyen: {{name}}",
+      "working": "{{name}} bunun üzerinde çalışıyor",
+      "saving": "Orca bunun kaydedilip kaydedilmediğini henüz bilmiyor",
+      "approvedBy": "Onaylayan: {{name}}",
+      "declinedBy": "Reddeden: {{name}}",
+      "both": "İkisi de, {{bot}} bunları birleştirir",
+      "unchangedLines": "Değişmeyen {{count}} satırı göster",
+      "soul": "Kişilik",
+      "memory": "Hafıza",
+      "listConflict": "{{file}} çakışması: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Bu değişiklik yapılsın mı?",
+      "askChange": "Bu satır değiştirilsin mi?",
+      "askRemember": "Bu hatırlansın mı?",
+      "askForget": "Bu unutulsun mu?",
+      "askAdd": "Bu satır eklensin mi?",
+      "askRemove": "Bu satır kaldırılsın mı?",
+      "somebody": "Biri",
+      "approve": "Onayla",
+      "decline": "Reddet",
+      "wantedBy": "İsteyen: {{name}}",
+      "there": "Bu zaten kaydedilmiş.",
+      "close": "Kapat",
+      "unread": "{{file}} şu anda okunamıyor.",
+      "lineGone": "Bu satır o zamandan beri değiştirilmiş veya kaldırılmış.",
+      "askGone": "Ne yapılsın?",
+      "todayFor": "{{file}} dosyasının bugünkü hâli, {{name}} için onaylandı",
+      "conflict": "{{name}} tarafından yapılan öneri, {{other}} tarafından yapılan daha yeni değişiklikle çakışıyor.",
+      "original": "Orijinal satır",
+      "askConflict": "Hangisi kalsın?",
+      "theirs": "{{name}} tarafından önerilen sürüm",
+      "wordsGo": "{{name}} tarafından eklenen “{{words}}” kaldırılır.",
+      "today": "Bugünkü satır",
+      "declines": "{{name}} tarafından iletilen istek reddedilir."
     }
   },
   "plugins": {

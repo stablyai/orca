@@ -250,13 +250,17 @@ export function automationPersonRefusal(
   bot: Pick<Bot, 'id' | 'shares'>,
   target: Pick<AutomationBotTarget, 'home' | 'isFor'> | undefined
 ): string | null {
-  // A helper's names its person without their Home.
-  const accountId = target?.home ?? (target?.isFor && teammateOf(target.isFor)?.accountId)
+  // A helper's names its person without their Home, by any login linked to their account.
+  const isFor = target?.isFor && teammateOf(target.isFor, true)?.accountId
+  const accountId = target?.home ?? isFor
   if (!accountId) {
     return null
   }
-  const access = runtime.parts.bots.records.shareRoles.accessOf({ botId: bot.id, accountId })
-  if (access === 'view') {
+  const { shareRoles } = runtime.parts.bots.records
+  const accessOf = (person: string) => shareRoles.accessOf({ botId: bot.id, accountId: person })
+  const access = accessOf(accountId)
+  // Made in another's chat it has both, and its runs work for the one it names.
+  if (access === 'view' || (isFor && isFor !== accountId && accessOf(isFor) === 'view')) {
     return 'The person this automation is for has this bot as View only.'
   }
   const throughTeam = bot.shares?.some(

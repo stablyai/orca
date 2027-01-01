@@ -632,6 +632,17 @@ it('does no work in the name of somebody who is View only now, a check command n
   const mates = madeFor(TEAMMATE.accountId)
   expect(() => sessions.homeOf(bot, mates)).toThrow('has this bot as View only')
   expect(botPrecheckRefusal(bot, mates)).toContain('has this bot as View only')
+  // Known by a login linked to their account, in any app, also in a chat of somebody with full access.
+  const { accountId: mate } = TEAMMATE
+  for (const login of [{ viaAccount: mate }, { sharedAccount: mate }]) {
+    const person = { kind: 'person', source: 'github', userId: '77', workspaceId: null } as const
+    const isFor = { ...person, role: 'member', ...login } as const
+    const { home: _home, ...inNoHome } = { ...mates, isFor }
+    for (const target of [inNoHome, { ...inNoHome, home: OTHER.accountId }]) {
+      expect(() => sessions.homeOf(bot, target)).toThrow('has this bot as View only')
+      expect(botPrecheckRefusal(bot, target)).toContain('has this bot as View only')
+    }
+  }
   // Shared by hand, and on neither list, as after the owner resumed a removed person's.
   for (const accountId of [OTHER.accountId, 'usr_removed']) {
     expect(sessions.homeOf(bot, madeFor(accountId))).toEqual({ accountId })
