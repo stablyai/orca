@@ -1888,7 +1888,7 @@
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
-      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteRecycleBinFailed": "A program may still have one of its files open, so nothing was deleted. Close it, then try again.",
       "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
       "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
       "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish.",
@@ -2180,6 +2180,35 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+    },
+    "wish": {
+      "approve": "Approve",
+      "askAdd": "Add this line?",
+      "askChange": "Change this line?",
+      "askConflict": "Which one should stay?",
+      "askForget": "Forget this?",
+      "askGone": "What should happen?",
+      "askRemember": "Remember this?",
+      "askRemove": "Remove this line?",
+      "askSeveral": "Make this change?",
+      "close": "Close",
+      "conflict": "{{name}}’s suggestion conflicts with {{other}}’s newer change.",
+      "decline": "Decline",
+      "declines": "{{name}}’s wish is declined.",
+      "lineGone": "This line has changed or was removed since then.",
+      "list": "{{file}}: {{title}}",
+      "listConflict": "{{file}} conflict: {{title}}",
+      "memory": "Memory",
+      "original": "Original line",
+      "somebody": "Somebody",
+      "soul": "Soul",
+      "theirs": "{{name}}’s version",
+      "there": "This is already saved.",
+      "today": "Today’s line",
+      "todayFor": "{{file}} today, approved for {{name}}",
+      "unread": "{{file}} can’t be read now.",
+      "wantedBy": "Wanted by {{name}}",
+      "wordsGo": "{{name}}’s “{{words}}” goes away."
     }
   },
   "browser": {
@@ -3408,6 +3437,8 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} unsent chat message will be deleted.",
           "chatDrafts_other": "{{count}} unsent chat messages will be deleted.",
+          "commitMessages_one": "{{count}} unsent commit message will be deleted.",
+          "commitMessages_other": "{{count}} unsent commit messages will be deleted.",
           "keptFiles_one": "Unsaved edits in {{count}} file, kept from a missing workspace, will be deleted: {{files}}",
           "keptFiles_other": "Unsaved edits in {{count}} files, kept from a missing workspace, will be deleted: {{files}}",
           "savedTerminals_one": "The saved text of {{count}} terminal will be deleted.",
@@ -3836,6 +3867,8 @@
       "connectorRequests": "{{count}} requests",
       "connectorRequests_one": "{{count}} request",
       "connectorRequests_other": "{{count}} requests",
+      "keepOwnSetting_one": "{{names}} keeps its own setting.",
+      "keepOwnSetting_other": "{{names}} keep their own setting.",
       "lookAround": {
         "suggestions_one": "{{count}} suggestion",
         "suggestions_other": "{{count}} suggestions"
@@ -3844,6 +3877,7 @@
         "aChat": "A chat",
         "added": "Added: {{fact}}",
         "addedMany": "Added {{count}} lines",
+        "approved": "Approved by {{name}}, asked for by {{asker}}",
         "bot": "Forget, from {{chat}}",
         "changedMany": "Changed {{count}} lines",
         "chat": "Chat “{{title}}”",
@@ -3857,6 +3891,7 @@
         "keptOne": "Kept a line another chat wrote over",
         "owner": "You, in Settings",
         "secret": "{{author}} · Can’t be undone: it held a secret",
+        "somebody": "somebody",
         "tidied_one": "Tidied {{count}} line",
         "tidied_other": "Tidied {{count}} lines",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",

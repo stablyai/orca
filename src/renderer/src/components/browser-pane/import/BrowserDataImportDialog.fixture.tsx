@@ -13,7 +13,7 @@ function Example({ browsers = SEEDED_BROWSERS }: { browsers?: DetectedImportBrow
       profileId="default"
       detectedBrowsers={browsers}
       detectedBrowsersLoaded
-      onFetchDetectedBrowsers={() => {}}
+      onFetchDetectedBrowsers={async () => true}
     />
   )
 }
