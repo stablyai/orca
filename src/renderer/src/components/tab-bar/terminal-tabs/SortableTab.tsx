@@ -382,6 +382,7 @@ export default function SortableTab({
             sessionSwitchOpening={openingId}
             onSessionSwitchComplete={onComplete}
             tab={tab}
+            executionHostId={executionHostId}
             unifiedTabId={unifiedTabId}
             groupId={groupId}
             isActive={isActive}

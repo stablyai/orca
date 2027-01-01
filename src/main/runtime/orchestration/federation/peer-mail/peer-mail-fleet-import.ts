@@ -9,7 +9,6 @@ import {
   importRemoteOwnedItem,
   type PulledRemoteOwnedItem
 } from '../../db/remote-owned/remote-owned-import'
-import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
 import type { MessageRow } from '../../db/orchestration-records'
 
 /** After a pulled Run item: fetch a moved worker's turn, settle the account of a worker it reports on, run a transfer it asks for, deliver its mail to a teammate. */
@@ -37,7 +36,10 @@ export async function importRemoteRunItem(
   environmentId: string,
   item: PulledRemoteOwnedItem & Parameters<typeof afterRemoteItemImported>[2]
 ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
-  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
+  const [server, { deletedCoordinatorChat }] = await Promise.all([
+    runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId),
+    import('../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat')
+  ])
   const imported = importRemoteOwnedItem(db, remoteServerPin(server), item, {
     name: server.name,
     notify: (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type),

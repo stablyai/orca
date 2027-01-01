@@ -380,6 +380,7 @@ import {
 } from './bots-share-params'
 import {
   BotTeamSharesAdd,
+  BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend
 } from './bots-team-shares-params'
@@ -1874,6 +1875,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
+  'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teams.cancel': BotTeamsBot,

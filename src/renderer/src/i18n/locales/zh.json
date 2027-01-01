@@ -1518,6 +1518,9 @@
       "defaultSaveFailed": "无法为你的 bots 保存此设置",
       "trackTasksDescription": "Bots 会将任务和问题列在“需要你”和“进行中”下。关闭后，它们只会出现在聊天中。",
       "onlyForBot": "仅适用于 {{name}}",
+      "moreBots": "另外 {{count}} 个",
+      "keepOwnSetting_one": "{{names}} 保留自己的设置。",
+      "keepOwnSetting_other": "{{names}} 保留自己的设置。",
       "permissionDefaultTooltipTeamDisabled": "你的团队已关闭“{{configured}}”，因此 bot 会以“{{mode}}”模式启动",
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",
@@ -6920,7 +6923,11 @@
                 "label": "登录已过期",
                 "message": "请在运行 Orca 的电脑上的终端中运行 cursor-agent login，然后重新刷新用量"
               },
-              "plan": "套餐"
+              "plan": "套餐",
+              "permission": {
+                "label": "尚未读取",
+                "message": "请在 Mac 上的 Orca 中刷新 Cursor 用量以读取。macOS 可能会询问是否允许访问 Cursor 的钥匙串条目。选择“始终允许”后只会询问一次。"
+              }
             },
             "zcode": {
               "mcp": "MCP"
@@ -7016,7 +7023,8 @@
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API 密钥 · 估算",
-            "apiSpendToday": "今日 {{value}}"
+            "apiSpendToday": "今日 {{value}}",
+            "clickToRead": "点击读取用量"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -9170,6 +9178,7 @@
           "workspacesFailed": "无法移除此主机的 {{count}} 个工作区，主机已保留，你可以重试",
           "advanced": "高级",
           "alsoForgetLocalHint": "仅从 Orca 中清除，远程文件、工作树和分支不受影响",
+          "wslHostEndsRunningChats": "正在运行的聊天会随服务器一起结束。如果需要先关闭某个聊天，Orca 不会结束任何内容，并会告知你。聊天历史记录会保留在发行版中；重新添加该发行版即可查看其中的聊天。",
           "wslHostEndsTerminalsUnlessShared": "从 Orca 中移除 {{value0}}。除非此计算机上打开的另一个 Orca 正在使用它，否则还会结束其打开的终端，并停止该发行版中的 Orca 服务器。发行版中的文件不受影响",
           "hostKeepsWorkspaces_other": "从此电脑移除 {{host}} 及其凭据。其 {{count}} 个工作区会保留在 Orca 中，远程文件不会受到影响",
           "alsoRemoveWorkspaces_other": "同时从 Orca 移除这 {{count}} 个工作区",
@@ -10553,8 +10562,7 @@
           "installOutro": " 安装 Orca Mobile，然后在下方配对",
           "androidApkLabel": "Android APK",
           "49089c92b3": "显示 Orca Mobile 按钮",
-          "signInOutro": " 安装 Orca Mobile，然后在下方登录或配对",
-          "accountAccessNote": "已登录你账户的手机可以打开此电脑"
+          "signInAsOutro": " 安装 Orca Mobile，然后以 {{email}} 登录，或在下方配对"
         },
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
@@ -14887,6 +14895,8 @@
             "keyring": "Linux 密钥环（cursor-agent）"
           },
           "staleUsage": "上次已知用量 — 最近一次刷新失败：{{reason}}",
+          "permissionNeeded": "点击“刷新用量”以读取 Cursor 用量",
+          "permissionNeededHelp": "macOS 可能会询问是否允许访问 Cursor 的钥匙串条目。选择“始终允许”后只会询问一次。",
           "subtitle": "Orca 从本地 Cursor 登录读取套餐用量，不会更改登录信息。",
           "title": "Cursor",
           "usageDescription": "Cursor 按两个随账单周期重置的额度池计费，用完后按需计费",
@@ -15201,7 +15211,7 @@
           "restartAsWslHost": {
             "button": "作为 WSL 主机重启",
             "title": "要作为 WSL 主机重启吗？",
-            "description": "结束 {{host}} 上的所有终端和智能体（包括 SSH 主机打开的），然后将 Orca 的服务器作为 WSL 主机重启",
+            "closeChatsFirst": "结束 {{host}} 上的所有终端（包括 SSH 主机打开的终端），然后将 Orca 的服务器作为 WSL 主机重启。请先关闭正在运行的聊天：正在运行的聊天也会被结束，或者会导致服务器无法重启。",
             "cancel": "取消",
             "action": "结束终端并重启"
           },
@@ -16026,7 +16036,8 @@
           "cursorSignedOut": "在 {{server}} 上未找到 Cursor 登录信息",
           "cursorSignedOutHelp": "在 {{server}} 上使用 Cursor IDE 登录或运行 cursor-agent login，然后点击此处的“刷新用量”。",
           "copilotSignedOut": "在 {{server}} 上未找到 GitHub Copilot CLI 登录信息",
-          "copilotSignedOutHelp": "在 {{server}} 上运行 copilot login，然后点击此处的“刷新用量”。"
+          "copilotSignedOutHelp": "在 {{server}} 上运行 copilot login，然后点击此处的“刷新用量”。",
+          "permissionNeededHelp": "{{server}} 上的 macOS 可能会询问是否允许访问 Cursor 的钥匙串条目。请在那台电脑上回答，选择“始终允许”后只会询问一次。"
         },
         "TerminalConfigImport": {
           "applyFailed": "应用设置失败"
@@ -18073,6 +18084,7 @@
           "androidHelp": {
             "guide": "安装指南"
           },
+          "openAppAndSignIn": "打开 Orca Mobile，以 <strong>{{email}}</strong> 登录，或扫描此二维码",
           "scanWithApp": "打开 Orca Mobile，然后扫描此二维码"
         },
         "MobilePage": {
@@ -24710,7 +24722,10 @@
           "switchToChatView": "在聊天中继续",
           "allowAutoClose": "允许自动关闭",
           "scrollColorsLeft": "向左滚动颜色",
-          "scrollColorsRight": "向右滚动颜色"
+          "scrollColorsRight": "向右滚动颜色",
+          "regenerateTitle": "重新生成标题",
+          "regeneratingTitle": "正在重新生成标题…",
+          "regenerateTitleFailed": "无法重新生成标签页标题"
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
@@ -27474,8 +27489,11 @@
         "runningListUnavailable": "Windows 未报告该发行版是否正在运行",
         "guestUnanswered": "发行版正在运行，但未响应 Orca 的检查",
         "orcadUnanswered": "发行版中的 Orca 服务器未响应",
+        "restartChatsRunning_other": "未结束任何内容：此主机仍有 {{count}} 个正在运行的聊天。请先关闭这些聊天，然后重试。已关闭的聊天会保留在历史记录中。关闭标签页后，bot 的聊天仍会继续运行；它会按照“空闲多久后停止智能体”的设置在空闲时停止。如果该设置为“从不”，请先更改。",
+        "restartCountUnanswered": "未结束任何内容：Orca 的服务器未告知该主机上正在运行什么。请稍后重试。",
         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求时，Orca 才会再次启动它。",
+        "removeChatsRunning_other": "Orca 未移除该主机，也未结束任何内容：该主机仍有 {{count}} 个正在运行的聊天。请关闭这些聊天，然后再次移除该主机。如果主机已断开连接，请先连接。已关闭的聊天会保留在历史记录中。关闭标签页后，bot 的聊天仍会继续运行；它会按照“空闲多久后停止智能体”的设置在空闲时停止。如果该设置为“从不”，请先更改。",
         "removeCommandFailed": "Orca 无法确认其在 {{distro}} 中的服务器已停止。",
         "removeCommandUnanswered": "{{distro}} 在 Orca 停止其服务器期间未及时响应。",
         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
@@ -29864,7 +29882,7 @@
       "regenerating": "正在重新生成…",
       "regenerate": "重新生成名称",
       "title": "无法为此聊天命名",
-      "description": "聊天命名智能体因错误而停止，因此聊天将保留其第一条消息作为名称",
+      "description": "聊天命名智能体因错误而停止，因此聊天将保留当前名称。",
       "viewError": "查看错误",
       "settings": "设置",
       "dialogTitle": "聊天自动命名失败",
@@ -31608,6 +31626,7 @@
     "eventsWontFire": "仅按计划运行：需要 {{connectors}} 连接器",
     "webhooksOff": "无法运行：Orca Cloud 尚不支持 Webhook",
     "webhooksOffScheduled": "仅按计划运行：Orca Cloud 尚不支持 Webhook",
+    "omittedRules": "发生这些事件时不会运行：其主机的事件规则数量超过了 Orca Cloud 允许的上限。请暂停或移除未使用的规则，以腾出名额。",
     "openConnectors": "打开连接器",
     "hostUnreachable": "无法连接到 {{host}}，待其恢复后请重试",
     "once": "一次",
@@ -33127,7 +33146,8 @@
       "delete": "删除 bot",
       "settings": "Bot 设置…",
       "share": "共享…",
-      "permissionNeeded": "需要权限"
+      "permissionNeeded": "需要权限",
+      "deleteDescriptionNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆"
     },
     "panel": {
       "needYou_other": "{{count}} 个需要你",
@@ -36144,12 +36164,31 @@
       "deleteCount_other": "删除 {{count}} 个 bot…",
       "deleteTitle_one": "删除 {{count}} 个 bot？",
       "deleteTitle_other": "删除 {{count}} 个 bot？",
-      "deleteDescription": "它们的文件夹会保留在磁盘上，其中包含灵魂与记忆：{{names}}。",
       "deleteConfirm_one": "删除 {{count}} 个 bot",
       "deleteConfirm_other": "删除 {{count}} 个 bot",
       "andMore": "{{names}} 及另外 {{count}} 个",
       "muteCount": "将 {{count}} 个 bot 的通知静音",
-      "unmuteCount": "恢复 {{count}} 个 bot 的通知"
+      "unmuteCount": "恢复 {{count}} 个 bot 的通知",
+      "trash": "它们的文件将移到废纸篓",
+      "recycleBin": "它们的文件将移到回收站",
+      "noTrash": "它们的文件会留在那台电脑上",
+      "deleted": "已删除：{{names}}",
+      "notDeleted": "未删除：{{names}}",
+      "unclear_other": "无法确认 {{names}} 已被删除",
+      "unclear_one": "无法确认 {{names}} 已被删除",
+      "chats_one": "这将永久删除这个机器人及其所有聊天",
+      "chats_other": "这将永久删除这 {{count}} 个机器人及其所有聊天",
+      "chatsShared_one": "这将永久删除这个机器人以及所有人与它的聊天",
+      "chatsShared_other": "这将永久删除这 {{count}} 个机器人以及所有人与它们的聊天",
+      "botsOnly_one": "这将永久删除这个机器人",
+      "botsOnly_other": "这将永久删除这 {{count}} 个机器人",
+      "bothBins": "它们的文件将移到废纸篓或回收站",
+      "filesStay": "它们的文件会留在原处",
+      "someFilesStay": "它们的部分文件会留在原处",
+      "olderStay": "它们的聊天和文件会保留",
+      "olderExcept": "它们的聊天也会删除，但 Orca 版本较旧的电脑除外",
+      "changed": "情况有变，因此这些机器人尚未删除",
+      "olderExceptShared": "所有人与它们的聊天也会删除，但 Orca 版本较旧的电脑除外"
     },
     "sideChats": "支线聊天",
     "imessage": {
@@ -36459,6 +36498,19 @@
       "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
       "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。"
+    },
+    "delete": {
+      "chats": "这将永久删除 {{name}} 及其所有聊天",
+      "chatsShared": "这将永久删除 {{name}} 以及所有人与它的聊天",
+      "trash": "它的文件将移到废纸篓",
+      "recycleBin": "它的文件将移到回收站",
+      "noTrash": "它的文件会留在那台电脑上",
+      "inUse": "它的文件夹会保留，因为其中有项目或工作区",
+      "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
+      "changed": "情况有变，因此 {{name}} 尚未删除",
+      "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
     }
   },
   "speechModelUpdate": {
@@ -37994,6 +38046,7 @@
     "limited": "受限",
     "unconfirmed": "未确认",
     "newChat": "新对话",
+    "newChatIn": "在 {{project}} 中新建对话",
     "options": "对话选项",
     "optionsActiveFilters_one": "对话选项（已启用 {{count}} 个筛选条件）",
     "optionsActiveFilters_other": "对话选项（已启用 {{count}} 个筛选条件）",

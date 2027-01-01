@@ -3799,6 +3799,7 @@
       "workspaceKept": "Se conservó \"{{name}}\""
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Checks: cancelados",
       "checksFailing": "Checks: fallidos",
       "checksPassing": "Checks: superados",
       "checksPending": "Checks: pendientes",
@@ -4277,6 +4278,10 @@
       "reopenMr": "Reabrir merge request"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Un solo commit",
+      "rebaseDetailNoBase": "Reaplica cada commit",
+      "subtitleNoBase": "En la rama de destino del pull request",
+      "subtitleMrNoBase": "En la rama de destino de la merge request",
       "squashDetail": "Un solo commit en {{base}}",
       "mergeDetail": "Conserva todos los commits",
       "rebaseDetail": "Reaplica cada commit sobre {{base}}",
@@ -5562,6 +5567,7 @@
       "selectAll": "Seleccionar todo"
     },
     "terminalInput": {
+      "notSentAsking": "No se envió, el agente tiene una pregunta",
       "notSentReconnecting": "No se envió, reconectando"
     }
   },
@@ -7456,7 +7462,29 @@
       "nextRun": "Se ejecuta con eventos"
     },
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector de {{connectors}}",
-    "wontFire": "No se ejecutará: necesita el conector de {{connectors}}"
+    "wontFire": "No se ejecutará: necesita el conector de {{connectors}}",
+    "results": {
+      "ownerDm": "Tus mensajes directos",
+      "linearIssueAsk": "Issue de Linear…",
+      "useTyped": "Usar «{{place}}»",
+      "connectChatApp": "Conecta {{name}} a una app de chat para enviar resultados a un canal.",
+      "loading": "Cargando canales…",
+      "searching": "Buscando…",
+      "typeChannel": "Escribe un canal o pega un enlace.",
+      "more": "No se muestran todos los canales. Escribe un nombre o pega un enlace para los demás.",
+      "noMatch": "Ningún canal coincide con tu búsqueda.",
+      "noChannels": "{{name}} aún no está en ningún canal ni grupo. Añádelo a uno en la app de chat y vuelve a abrir esta lista.",
+      "issueHelp": "Escribe una clave como ENG-123 o pega un enlace.",
+      "channels": "Canales",
+      "joins": "{{name}} se une al publicar",
+      "gone": "{{name}} ya no puede publicar en este canal. Elige otro.",
+      "noLinear": "{{name}} ya no está conectado a Linear.",
+      "threadNeeds": "Esto solo funciona cuando lo inicia un evento, con una conversación nueva cada vez.",
+      "threadNeedsCloud": "Orca Cloud aún no admite esto.",
+      "issueSearch": "Clave del issue o enlace",
+      "search": "Busca o pega un enlace",
+      "failed": "No se pudieron cargar los canales de {{app}}"
+    }
   },
   "auto": {
     "components": {
@@ -7572,6 +7600,10 @@
               "expired": {
                 "label": "Inicio de sesión caducado",
                 "message": "Ejecuta cursor-agent login en una terminal del equipo donde se ejecuta Orca y vuelve a intentar consultar el uso."
+              },
+              "permission": {
+                "label": "Aún sin leer",
+                "message": "Actualiza el uso de Cursor en Orca en el Mac para leerlo. Es posible que macOS pregunte por la entrada de Cursor en el llavero. Elige Permitir siempre para que solo pregunte una vez."
               }
             },
             "copilot": {
@@ -10692,6 +10724,20 @@
         "notYet": "Termina primero la configuración para elegir quién puede preguntar a {{name}} en Teams.",
         "noMatchDetail": "Solo se puede añadir a personas de un equipo que compartes con {{name}}. Los demás reciben una nota privada para que te pregunten."
       }
+    },
+    "delete": {
+      "chats": "Esto elimina para siempre a {{name}} y todos sus chats.",
+      "chatsShared": "Esto elimina para siempre a {{name}} y los chats de todos con él.",
+      "trash": "Sus archivos se mueven a la Papelera.",
+      "recycleBin": "Sus archivos se mueven a la Papelera de reciclaje.",
+      "noTrash": "Sus archivos se quedan en ese ordenador.",
+      "inUse": "Su carpeta se queda, porque contiene un proyecto o espacio de trabajo.",
+      "notItsOwn": "Su carpeta se queda, porque puede que algo más la use.",
+      "changed": "Algo ha cambiado, así que {{name}} aún no se ha eliminado.",
+      "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
+      "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
+      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
+      "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
     }
   },
   "hostMutation": {

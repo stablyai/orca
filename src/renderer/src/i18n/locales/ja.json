@@ -1507,6 +1507,9 @@
       "defaultSaveFailed": "ボットの設定を保存できませんでした。",
       "trackTasksDescription": "ボットがタスクや質問を「対応が必要」と「進行中」に一覧表示します。オフにすると、チャットにのみ表示されます。",
       "onlyForBot": "{{name}} のみ",
+      "moreBots": "ほか {{count}} 件",
+      "keepOwnSetting_one": "{{names}} は独自の設定を維持します。",
+      "keepOwnSetting_other": "{{names}} は独自の設定を維持します。",
       "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "soulEditKept": "編集内容は保持されています。保存するには、もう一度ソウルを開いてください。",
@@ -6927,7 +6930,11 @@
                 "label": "サインインの有効期限切れ",
                 "message": "Orca を実行しているコンピュータのターミナルで cursor-agent login を実行し、使用状況の取得を再試行してください。"
               },
-              "plan": "プラン"
+              "plan": "プラン",
+              "permission": {
+                "label": "未取得",
+                "message": "Mac の Orca で Cursor の使用状況を更新すると読み取れます。macOS が Cursor のキーチェーン項目について確認することがあります。「常に許可」を選ぶと、確認は一度だけになります。"
+              }
             },
             "zcode": {
               "mcp": "MCP"
@@ -7014,7 +7021,8 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}"
+            "apiSpendToday": "本日 {{value}}",
+            "clickToRead": "クリックして使用状況を読み取る"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "更新中 ({{value0}}/{{value1}})",
@@ -9173,6 +9181,7 @@
           "workspacesFailed": "このホストの {{count}} 個のワークスペースを削除できませんでした。ホストは保持されたので、再試行できます。",
           "advanced": "詳細設定",
           "alsoForgetLocalHint": "Orca からのみ削除します。リモートのファイル、ワークツリー、ブランチはそのまま残ります。",
+          "wslHostEndsRunningChats": "実行中のチャットはサーバーとともに終了します。先に閉じる必要があるチャットがある場合、Orca は何も終了せずにお知らせします。チャット履歴はディストリビューションに残ります。チャットを表示するには、ディストリビューションをもう一度追加してください。",
           "wslHostEndsTerminalsUnlessShared": "Orca から {{value0}} を削除します。このコンピュータで開いている別の Orca が使用していない場合は、開いているターミナルも終了し、そのディストリビューション内の Orca サーバーを停止します。ディストリビューション内のファイルは変更されません。",
           "hostKeepsWorkspaces_other": "このコンピュータから {{host}} とその認証情報を削除します。ホストの {{count}} 件のワークスペースは Orca に残ります。リモートファイルは変更されません。",
           "alsoRemoveWorkspaces_other": "この {{count}} 件のワークスペースも Orca から削除",
@@ -10590,8 +10599,7 @@
           "installOutro": "からインストールし、以下でペアリングしてください。",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Orca Mobile ボタンを表示",
-          "signInOutro": "からインストールし、以下でサインインまたはペアリングしてください。",
-          "accountAccessNote": "アカウントにサインインしているスマートフォンから、このコンピュータにアクセスできます。"
+          "signInAsOutro": "からインストールし、{{email}} としてサインインするか、以下でペアリングしてください。"
         },
         "NotificationsPane": {
           "2772d2f257": "トリガー元のワークツリーがすでに表示されている場合は、通知をスキップします。",
@@ -14912,6 +14920,8 @@
             "keyring": "Linux キーリング（cursor-agent）"
           },
           "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）。",
+          "permissionNeeded": "「使用状況を更新」をクリックすると、Cursor の使用状況を読み取ります",
+          "permissionNeededHelp": "macOS が Cursor のキーチェーン項目について確認することがあります。「常に許可」を選ぶと、確認は一度だけになります。",
           "subtitle": "Orca はローカルの Cursor ログインを変更せず、プラン使用量を読み取ります。",
           "title": "Cursor",
           "usageDescription": "Cursor は請求サイクルとともにリセットされる 2 つのプールの利用に課金し、使い切るとオンデマンドの追加料金が発生します。",
@@ -15226,7 +15236,7 @@
           "restartAsWslHost": {
             "button": "WSL ホストとして再起動",
             "title": "WSL ホストとして再起動しますか？",
-            "description": "{{host}} 上のすべてのターミナルと Agent（SSH ホストが開いたものを含む）を終了し、Orca のサーバーを WSL ホストとして再起動します。",
+            "closeChatsFirst": "SSH ホストが開いたものも含めて {{host}} のすべてのターミナルを終了し、その後 Orca のサーバーを WSL ホストとして再起動します。先に実行中のチャットを閉じてください。実行中のチャットは、同じように終了するか、サーバーの再起動を妨げます。",
             "cancel": "キャンセル",
             "action": "ターミナルを終了して再起動"
           },
@@ -16024,7 +16034,8 @@
           "cursorSignedOut": "{{server}} で Cursor のサインインが見つかりません",
           "cursorSignedOutHelp": "{{server}} で Cursor IDE にサインインするか cursor-agent login を実行してから、ここで「使用状況を更新」をクリックしてください。",
           "copilotSignedOut": "{{server}} で GitHub Copilot CLI のサインインが見つかりません",
-          "copilotSignedOutHelp": "{{server}} で copilot login を実行してから、ここで「使用状況を更新」をクリックしてください。"
+          "copilotSignedOutHelp": "{{server}} で copilot login を実行してから、ここで「使用状況を更新」をクリックしてください。",
+          "permissionNeededHelp": "{{server}} の macOS が Cursor のキーチェーン項目について確認することがあります。そのコンピュータで応答し、「常に許可」を選ぶと、確認は一度だけになります。"
         },
         "TerminalConfigImport": {
           "applyFailed": "設定の適用に失敗しました"
@@ -18071,6 +18082,7 @@
           "androidHelp": {
             "guide": "インストールガイド"
           },
+          "openAppAndSignIn": "Orca Mobile を開いて <strong>{{email}}</strong> としてサインインするか、このコードをスキャンしてください。",
           "scanWithApp": "Orca Mobile を開き、このコードをスキャンしてください。"
         },
         "MobilePage": {
@@ -24827,7 +24839,10 @@
           "switchToChatView": "チャットで続行",
           "allowAutoClose": "自動で閉じるのを許可",
           "scrollColorsLeft": "色を左にスクロール",
-          "scrollColorsRight": "色を右にスクロール"
+          "scrollColorsRight": "色を右にスクロール",
+          "regenerateTitle": "タイトルを再生成",
+          "regeneratingTitle": "タイトルを再生成中…",
+          "regenerateTitleFailed": "タブのタイトルを再生成できませんでした"
         },
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
@@ -27458,8 +27473,11 @@
         "runningListUnavailable": "Windows からディストリビューションの実行状態が報告されませんでした。",
         "guestUnanswered": "ディストリビューションは実行中ですが、Orca の確認に応答しませんでした。",
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
+        "restartChatsRunning_other": "何も終了していません: このホストには実行中のチャットがまだ {{count}} 件あります。先にチャットを閉じてから、もう一度お試しください。閉じたチャットは履歴に残ります。ボットのチャットは、タブを閉じても実行を続けます。「アイドル状態の Agent を停止するまでの時間」の設定に従い、アイドル状態になると停止します。この設定が「停止しない」の場合は、先に変更してください。",
+        "restartCountUnanswered": "何も終了していません。このホストで何が実行されているかについて、Orca のサーバーから応答がありませんでした。少し待ってから、もう一度お試しください。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
         "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
+        "removeChatsRunning_other": "Orca はホストを削除せず、何も終了していません: このホストには実行中のチャットがまだ {{count}} 件あります。チャットを閉じてから、もう一度ホストを削除してください。ホストが切断されている場合は、先に接続してください。閉じたチャットは履歴に残ります。ボットのチャットは、タブを閉じても実行を続けます。「アイドル状態の Agent を停止するまでの時間」の設定に従い、アイドル状態になると停止します。この設定が「停止しない」の場合は、先に変更してください。",
         "removeCommandFailed": "{{distro}} 内の Orca サーバーが停止したことを確認できませんでした。",
         "removeCommandUnanswered": "Orca がサーバーを停止している間に {{distro}} から時間内に応答がありませんでした。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
@@ -29844,7 +29862,7 @@
       "regenerating": "再生成中…",
       "regenerate": "名前を再生成",
       "title": "このチャットに名前を付けられませんでした",
-      "description": "チャット名 Agent がエラーで停止したため、チャットは最初のメッセージを名前として使います。",
+      "description": "チャット名 Agent がエラーで停止したため、チャットは現在の名前を維持します。",
       "viewError": "エラーを表示",
       "dialogTitle": "チャットの自動命名に失敗しました",
       "dialogDescriptionStart": "Orca は",
@@ -31691,6 +31709,7 @@
     "eventsWontFire": "スケジュールでのみ実行されます: {{connectors}} コネクターが必要です",
     "webhooksOff": "実行されません: Orca Cloud はまだ Webhook に対応していません",
     "webhooksOffScheduled": "スケジュールでのみ実行されます: Orca Cloud はまだ Webhook に対応していません",
+    "omittedRules": "これらのイベントでは実行されません: ホストのイベントルールの数が Orca Cloud の上限を超えています。未使用のルールを一時停止または削除して、空きを作ってください。",
     "openConnectors": "コネクターを開く",
     "hostUnreachable": "{{host}} に接続できませんでした。復旧したらもう一度お試しください。",
     "once": "1 回のみ",
@@ -33639,7 +33658,8 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "承認が必要"
+      "permissionNeeded": "承認が必要",
+      "deleteDescriptionNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。"
     },
     "items": {
       "view": {
@@ -36281,12 +36301,31 @@
       "deleteCount_other": "{{count}} 件のボットを削除…",
       "deleteTitle_one": "{{count}} 件のボットを削除しますか？",
       "deleteTitle_other": "{{count}} 件のボットを削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともにディスクに残ります：{{names}}。",
       "deleteConfirm_one": "{{count}} 件のボットを削除",
       "deleteConfirm_other": "{{count}} 件のボットを削除",
       "andMore": "{{names}} 他 {{count}} 件",
       "muteCount": "通知をミュート（{{count}} 件）",
-      "unmuteCount": "通知のミュートを解除（{{count}} 件）"
+      "unmuteCount": "通知のミュートを解除（{{count}} 件）",
+      "trash": "ファイルはゴミ箱に移動します。",
+      "recycleBin": "ファイルはごみ箱に移動します。",
+      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "deleted": "削除済み: {{names}}。",
+      "notDeleted": "未削除: {{names}}。",
+      "unclear_other": "{{names}} が削除されたことを確認できませんでした。",
+      "unclear_one": "{{names}} が削除されたことを確認できませんでした。",
+      "chats_one": "このボットとすべてのチャットが完全に削除されます。",
+      "chats_other": "これら {{count}} 件のボットとすべてのチャットが完全に削除されます。",
+      "chatsShared_one": "このボットと、全員のこのボットとのチャットが完全に削除されます。",
+      "chatsShared_other": "これら {{count}} 件のボットと、全員のボットとのチャットが完全に削除されます。",
+      "botsOnly_one": "このボットが完全に削除されます。",
+      "botsOnly_other": "これら {{count}} 件のボットが完全に削除されます。",
+      "bothBins": "ファイルはゴミ箱に移動します。",
+      "filesStay": "ファイルは今の場所に残ります。",
+      "someFilesStay": "一部のファイルは今の場所に残ります。",
+      "olderStay": "チャットとファイルは残ります。",
+      "olderExcept": "Orca が古いコンピューターを除き、チャットも削除されます。",
+      "changed": "変更があったため、これらのボットはまだ削除されていません。",
+      "olderExceptShared": "Orca が古いコンピューターを除き、全員のボットとのチャットも削除されます。"
     },
     "sideChats": "サイドチャット",
     "imessage": {
@@ -36601,6 +36640,19 @@
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
       "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
+    },
+    "delete": {
+      "chats": "{{name}} とそのすべてのチャットが完全に削除されます。",
+      "chatsShared": "{{name}} と、全員とのチャットが完全に削除されます。",
+      "trash": "ファイルはゴミ箱に移動します。",
+      "recycleBin": "ファイルはごみ箱に移動します。",
+      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "inUse": "中にプロジェクトまたはワークスペースがあるため、フォルダーは残ります。",
+      "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
+      "changed": "変更があったため、{{name}} はまだ削除されていません。",
+      "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
     }
   },
   "speechModelUpdate": {
@@ -37988,6 +38040,7 @@
       "quarterHour": "15 分"
     },
     "newChat": "新規チャット",
+    "newChatIn": "{{project}} で新規チャット",
     "options": "スレッドのオプション",
     "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
     "optionsActiveFilters_other": "スレッドのオプション（{{count}} 件のフィルターが有効）",
