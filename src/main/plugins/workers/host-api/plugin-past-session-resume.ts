@@ -39,7 +39,7 @@ export function resumableTranscript(path: string | undefined): string | undefine
  * the recorded transcript: for `useRealCodexHome` the launch moves a legacy session into the
  * system home itself, wherever that home is configured.
  */
-export function preparedResumeTranscript(
+function preparedResumeTranscript(
   session: Pick<PluginHistorySession, 'filePath' | 'codexHome'>,
   result: AiVaultPrepareSessionResumeResult
 ): string {

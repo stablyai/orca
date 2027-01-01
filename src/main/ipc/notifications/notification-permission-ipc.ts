@@ -3,7 +3,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type {
   NotificationDeliveryProbeResult,
   NotificationPermissionStatusResult
-} from '../../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
 import { readNotificationAuthorizationStatus } from './notification-authorization-status'
 import { openNotificationSystemSettings } from './notification-system-settings-link'
 import {
@@ -17,7 +17,7 @@ import {
 type NotificationPermissionIpc = Pick<typeof ipcMain, 'handle'>
 
 export function registerNotificationPermissionHandlers(
-  store: Store,
+  store: Pick<Store, 'getUI' | 'updateUI'>,
   ipc: NotificationPermissionIpc = ipcMain
 ): void {
   resetNotificationPermissionEvidence()

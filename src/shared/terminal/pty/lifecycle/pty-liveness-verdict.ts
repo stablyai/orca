@@ -17,7 +17,7 @@ function endSentence(detail: string): string {
 }
 
 /** The one sentence every surface uses to admit a stop was not confirmed. */
-export function describeUnconfirmedStop(reason: string): string {
+function describeUnconfirmedStop(reason: string): string {
   return `The PTY was not confirmed stopped: ${endSentence(reason)}`
 }
 

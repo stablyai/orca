@@ -1,14 +1,14 @@
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import type { AgentStartupShell } from '../../../../src/shared/agent-launch/startup/tui-agent-startup-shell'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   flattenTerminalQuickCommandForReportedShell,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
-import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
-import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '#shared/terminal/quick-commands/terminal-quick-command-capabilities'
+import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translate } from '../../i18n/mobile-i18n'
 
 // Reuse the pure desktop command logic; renderer-only labels and native truncation stay here.

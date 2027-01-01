@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   CredentialChangeWatcher,
   CredentialWatchedProvider
@@ -27,7 +27,10 @@ export function shouldSkipAutomatedFetch(
   limits: ProviderRateLimits | null
 ): boolean {
   return (
-    (provider === 'claude' || provider === 'antigravity' || provider === 'mistral-vibe') &&
+    (provider === 'claude' ||
+      provider === 'antigravity' ||
+      provider === 'cursor' ||
+      provider === 'mistral-vibe') &&
     isRetryAfterActive(limits)
   )
 }

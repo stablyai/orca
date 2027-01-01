@@ -13,7 +13,7 @@ export type SharedHostRelayCredential =
  * A shared host: another person's Orca, reached over Orca Relay with a device key it granted this
  * device. Unlike a paired host there is no device token; the authenticated socket is the principal.
  */
-export type SharedHostConnection = {
+type SharedHostConnection = {
   kind: 'shared-host'
   relay: { cellUrl: string; relayHostId: string }
   hostPublicKeyB64: string

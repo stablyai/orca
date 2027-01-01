@@ -3,20 +3,14 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SkillDiscoveryTargetSchema } from '../discovery/skills'
 
 /** Reason codes let clients localize remote results and group skips. */
-export const SKILL_DELETE_BLOCK_REASONS = [
-  'bundled',
-  'plugin',
-  'unowned',
-  'missing',
-  'stale'
-] as const
+const SKILL_DELETE_BLOCK_REASONS = ['bundled', 'plugin', 'unowned', 'missing', 'stale'] as const
 export type SkillDeleteBlockReason = (typeof SKILL_DELETE_BLOCK_REASONS)[number]
 
 export const SKILL_DELETE_PLACEMENT_KINDS = ['canonical', 'alias-dir', 'alias-file'] as const
 export type SkillDeletePlacementKind = (typeof SKILL_DELETE_PLACEMENT_KINDS)[number]
 
-export const SKILL_DELETE_STATUSES = ['deleted', 'skipped', 'partial', 'failed', 'busy'] as const
-export type SkillDeleteStatus = (typeof SKILL_DELETE_STATUSES)[number]
+const SKILL_DELETE_STATUSES = ['deleted', 'skipped', 'partial', 'failed', 'busy'] as const
+type SkillDeleteStatus = (typeof SKILL_DELETE_STATUSES)[number]
 
 /** One UI page is the largest offered selection. */
 export const MAX_SKILL_DELETE_BATCH = 512

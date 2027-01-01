@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Automation } from '../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../shared/automations/external/external-automation'
-import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/automations/external/external-automation'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { useAppStore } from '@/store/index'
 import type { AutomationDraft } from './authoring/AutomationEditorDialog'
@@ -12,6 +12,7 @@ import { AUTOMATION_DEFAULT_TIME } from './authoring/automation-draft-model'
 import type { AutomationActionNotice } from './hosts/automation-row-action-dispatch'
 import type { AutomationHostCatalogEntry } from './hosts/automation-host-catalog-types'
 import type { AutomationCreateDestination } from './authoring/automation-create-destination'
+import type { AutomationMoveAttempt } from './authoring/automation-move-attempt'
 import type { AutomationListRow } from './listing/automation-list-row-identity'
 import {
   botListFilter,
@@ -26,6 +27,7 @@ import type {
   AutomationsPageView
 } from './automation-page-state'
 import type { ExternalAutomationScope } from './external/external-automation-scope-client'
+import { DEFAULT_AUTOMATION_RUNS_FILTER } from './runs/automation-runs-dashboard-model'
 import type { SelectedAutomationRunHistoryOutcome } from './runs/use-selected-automation-run-history'
 import type { AutomationsPageStoreState } from './use-automations-page-store-state'
 
@@ -71,6 +73,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   const [listFilter, setListFilter] = useState<AutomationListFilter>(() =>
     botListFilter(useAppStore.getState().automationsPageBotFilterRequest)
   )
+  const [runsFilter, setRunsFilter] = useState(DEFAULT_AUTOMATION_RUNS_FILTER)
   const [listSort, setListSort] = useState<AutomationListSort | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [editingAutomationId, setEditingAutomationId] = useState<string | null>(null)
@@ -80,7 +83,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     destination: AutomationCreateDestination
   } | null>(null)
   const [editingHostStableKey, setEditingHostStableKey] = useState<string | null>(null)
-  const moveCreationKeysRef = useRef(new Map<string, string>())
+  const moveAttemptsRef = useRef(new Map<string, AutomationMoveAttempt>())
   const [relativeNow, setRelativeNow] = useState(() => Date.now())
   const [pageView, setPageView] = useState<AutomationsPageView>('automations')
   const [runPageOrigin, setRunPageOrigin] = useState<AutomationRunPageOrigin>('runs')
@@ -93,6 +96,10 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
   const [selectedExternalKey, setSelectedExternalKey] = useState<string | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const selectedRowKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    selectedRowKeyRef.current = selectedRowKey
+  }, [selectedRowKey])
   const selectedExternalKeyRef = useRef<string | null>(null)
   useEffect(() => {
     selectedExternalKeyRef.current = selectedExternalKey
@@ -201,6 +208,8 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setListSearchQuery,
     listFilter,
     setListFilter,
+    runsFilter,
+    setRunsFilter,
     listSort,
     setListSort,
     createOpen,
@@ -213,7 +222,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setEditingDestination,
     editingHostStableKey,
     setEditingHostStableKey,
-    moveCreationKeysRef,
+    moveAttemptsRef,
     relativeNow,
     setRelativeNow,
     pageView,
@@ -234,6 +243,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setSelectedExternalKey,
     isDetailOpen,
     setIsDetailOpen,
+    selectedRowKeyRef,
     selectedExternalKeyRef,
     selectAutomationId,
     selectExternalKey,

@@ -6,12 +6,12 @@ import {
   setTerminalViewAttributes,
   setTerminalViewerColorsListener
 } from '../../../runtime/terminal/view/terminal-view-attribute-store'
-import { validateTerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import { validateTerminalViewAttributes } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   resolveConfiguredTerminalColors,
   touchesTerminalPalette,
   type TerminalPaletteSettings
-} from '../../../../shared/terminal-themes/terminal-theme-selection'
+} from '#shared/terminal-themes/terminal-theme-selection'
 import { publishColorQueryReplyColors, publishDeviceTheme } from '../../../providers/pty/registry'
 import type { PtyIpcSession } from '../session'
 
@@ -29,6 +29,7 @@ export function installTerminalViewAttributesIpc(
     }
   }
   syncSavedColors(session.getSettings?.())
+  session.options?.onSystemThemeChanged?.(() => syncSavedColors(session.getSettings?.()))
   session.store?.onSettingsChanged?.((updates, settings) => {
     if (touchesTerminalPalette(updates)) {
       syncSavedColors(settings)

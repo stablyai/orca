@@ -1,4 +1,4 @@
-import type { NativeChatSessionOptionSay } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+import type { NativeChatSessionOptionSay } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate, type Translate } from '../../../../i18n/mobile-i18n'
 
 export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessionOptionSay {

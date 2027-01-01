@@ -1,9 +1,9 @@
-export type RendererPublicationThrottleTarget = {
+type RendererPublicationThrottleTarget = {
   isDestroyed?: () => boolean
   setBackgroundThrottling: (allowed: boolean) => void
 }
 
-export class RendererPublicationThrottle {
+class RendererPublicationThrottle {
   private readonly leasesByTarget = new Map<RendererPublicationThrottleTarget, number>()
   private readonly pendingRestores = new Map<
     RendererPublicationThrottleTarget,

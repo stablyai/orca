@@ -1,15 +1,15 @@
-import type { AppMenuSelectionAction } from '../../../../../shared/ui-chrome/app-menu-selection-action'
+import type { AppMenuSelectionAction } from '#shared/ui-chrome/app-menu-selection-action'
 import { beginWebClipboardWrite, noteClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { generatedNoteImageRowsDecode } from '../../../../../shared/native-chat/media-notes/generated-note-image-rows'
+import { generatedNoteImageRowsDecode } from '#shared/native-chat/media-notes/generated-note-image-rows'
 import { decodeBase64Bytes, encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   agentSessionPastedImageName,
   type AgentSessionAttachmentClipboardTarget
-} from '../../../../../shared/agent-session/agent-session-attachments'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/agent-session/agent-session-attachments'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { saveClipboardImageAsWebAgentSessionAttachment } from '../agents/web-agent-session-attachment-upload'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import {
@@ -20,17 +20,17 @@ import {
   clipboardFormatsIncludeImage,
   clipboardImageThumbnailSize,
   type ClipboardImageThumbnail
-} from '../../../../../shared/clipboard/clipboard-image'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-image'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { blobToBase64, convertImageBlobToPng } from '@/lib/clipboard/images/image-blob-png'
 import { copyClipboardTextViaExecCommand } from './web-clipboard-copy-fallback'
 import { callRuntimeEnvelope, callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
-export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
+const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 
-export const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
+const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
-export function assertClipboardImageBlobWithinLimit(blob: Blob): void {
+function assertClipboardImageBlobWithinLimit(blob: Blob): void {
   assertClipboardImageByteLengthWithinLimit(blob.size)
 }
 

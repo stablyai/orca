@@ -68,6 +68,12 @@ export class ListedTabClose {
     }
     const ask = refusals.read(worktreeId, tabId, options, observedPtyIds)
     if (!isListed(ask)) {
+      const reader = options.clientNavigationId
+      if (tabs.readRuns.close(reader, tabId)) {
+        tabs.clientSessionTabSelections.forgetTabs(worktreeId, [tabId], 'host', reader)
+        tabs.republishMobileSessionTabsSnapshot(worktreeId)
+        return delegatedMobileSessionTabClose()
+      }
       return this.mayBeSavedPage(ask) &&
         (await browser.savedBrowserTabClose.close(worktreeId, tabId, options.force))
         ? this.committed(worktreeId, [tabId])

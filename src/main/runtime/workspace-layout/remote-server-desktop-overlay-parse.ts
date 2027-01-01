@@ -167,7 +167,10 @@ function withoutWindowOwners(byWindow: PersistedServerOverlay['byWindow']): type
   return out
 }
 
-export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedServerOverlay> {
+export function parsePersistedOverlayFile(
+  raw: unknown,
+  runId?: string
+): Map<string, PersistedServerOverlay> {
   const out = new Map<string, PersistedServerOverlay>()
   if (!isPlainRecord(raw) || raw.version !== OVERLAY_VERSION || !isPlainRecord(raw.servers)) {
     return out
@@ -192,7 +195,7 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
       : []
     const entry: PersistedServerOverlay = {
       draftsInitialized,
-      byWindow: withoutWindowOwners(byWindow),
+      byWindow: runId && raw.run === runId ? byWindow : withoutWindowOwners(byWindow),
       ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {}),
       ...(serverRaw.isSessionNewer === true ? { isSessionNewer: true } : {})
     }

@@ -3,12 +3,12 @@
  * the chats that stayed here. Each chat's own `executionHostId` tells them apart.
  */
 import type { AppState } from '../types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
 import { DESKTOP_CREATED_SERVER_TAB_HOLDS } from '../workspace-layout/frames/desktop-created-server-tabs'
 import {
   eitherHeld,

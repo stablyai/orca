@@ -11,7 +11,7 @@ import {
 } from './workspace-cleanup-candidate-fields'
 
 /** What a client still knows about a workspace whose host it cannot reach. */
-export type UnreachableHostCleanupWorkspace = {
+type UnreachableHostCleanupWorkspace = {
   worktreeId: string
   path: string
   displayName: string

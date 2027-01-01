@@ -3,7 +3,7 @@ import { isSimulatorClipboardSyncOn } from '../../emulator/simulator-host-clipbo
 import { publishClipboardText } from './clipboard-text-publisher'
 
 // A copied secret (a webhook key) leaves the clipboard after a minute, unless something else replaced it.
-export const SECRET_CLIPBOARD_CLEAR_MS = 60_000
+const SECRET_CLIPBOARD_CLEAR_MS = 60_000
 
 type SecretClipboardDeps<Timer> = {
   readText: () => Promise<string>

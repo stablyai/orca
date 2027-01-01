@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
-import type { ChatMoveCut } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import type { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
 import {
   ChatMoveStepReply,
@@ -30,7 +30,7 @@ type Local = (
 ) => Promise<ChatMoveStepReply>
 type Checked = Extract<Awaited<ReturnType<typeof checkBothHosts>>, { source: unknown }>
 const queue = new Map<string, Promise<void>>()
-const moving = new Set<string>()
+const moving = new Map<string, Promise<ChatMoveResult>>()
 const failed = (reason: ChatMoveResult['reason']): ChatMoveResult => ({ state: 'failed', reason })
 
 export async function startMove(
@@ -44,10 +44,13 @@ export async function startMove(
     return failed('unsupported')
   }
   const key = JSON.stringify([from, sessionId])
-  if (moving.has(key)) {
-    return failed('busy')
+  const running = moving.get(key)
+  if (running) {
+    // Two windows asking where one chat is get one answer.
+    return params.action === 'start' ? failed('busy') : running
   }
-  moving.add(key)
+  const { promise, resolve } = Promise.withResolvers<ChatMoveResult>()
+  moving.set(key, promise)
   const attempt = { id: randomUUID(), working: false }
   try {
     const result = await runKeyedSerializedOperation(
@@ -84,9 +87,11 @@ export async function startMove(
         working: attempt.working
       })
     }
+    resolve(result)
     return result
   } finally {
     moving.delete(key)
+    resolve(failed('invalid'))
   }
 }
 

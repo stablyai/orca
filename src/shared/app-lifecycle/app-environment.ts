@@ -14,7 +14,8 @@ export type AppEnvironment = {
   /** Shutdown hook: electron `will-quit`, or SIGTERM/SIGINT on a Node host. */
   onWillQuit(handler: () => void): void
   exit(code?: number): void
-  /** Return no Chromium metrics on Node. Keep this on the port because its sole consumer, memory/collector.ts, reads at module scope. */
+  /** Desktop backend only. Electron owns the Chromium process list. */
+  readDesktopMetrics?(signal?: AbortSignal): Promise<DesktopMetrics>
   getAppMetrics(): AppProcessMetric[]
   /** OS PIDs of Chromium renderers hosting embedded browser pages, so memory/collector.ts stays Electron-free. */
   getBrowserRendererPids?(): ReadonlySet<number>
@@ -22,6 +23,12 @@ export type AppEnvironment = {
   getPreferredSystemLanguages?(): readonly string[]
   /** Mirrors electron `app.isReady()` so pre-ready startup dialogs avoid caching an early locale read. */
   isAppReady?(): boolean
+}
+
+export type DesktopMetrics = {
+  mainPid: number
+  metrics: AppProcessMetric[]
+  browserPids: number[]
 }
 
 /** Loose structural mirror of electron's ProcessMetric, so shared code stays Electron-free. */

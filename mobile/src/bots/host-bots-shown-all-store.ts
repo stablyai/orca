@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // The hosts whose Bots list shows every bot past "Show more"; kept while the app runs.
 let shownAll: ReadonlySet<string> = new Set()

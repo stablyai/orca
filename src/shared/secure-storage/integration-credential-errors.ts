@@ -7,6 +7,7 @@ export type IntegrationCredentialService =
   | 'Google'
   | 'Telegram'
   | 'Lark'
+  | 'chat app'
 
 export function credentialDecryptionMessage(service: IntegrationCredentialService): string {
   return `Could not decrypt saved ${service} credential. Approve Keychain access or reconnect ${service}.`
@@ -21,14 +22,9 @@ export function isIntegrationCredentialDecryptionError(error: unknown): boolean 
     message.includes(credentialDecryptionMessage('Bitbucket')) ||
     message.includes(credentialDecryptionMessage('Google')) ||
     message.includes(credentialDecryptionMessage('Telegram')) ||
-    message.includes(credentialDecryptionMessage('Lark'))
+    message.includes(credentialDecryptionMessage('Lark')) ||
+    message.includes(credentialDecryptionMessage('chat app'))
   )
 }
 
 export const LINEAR_AUTHENTICATION_ERROR = 'Linear authentication expired for this workspace.'
-
-export function linearIssueReadFailureMessage(error: unknown): string {
-  return isIntegrationCredentialDecryptionError(error)
-    ? credentialDecryptionMessage('Linear')
-    : 'Unable to load Linear issues. Try again.'
-}

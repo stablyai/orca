@@ -1,21 +1,22 @@
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../shared/concurrency/abort-signal-reason'
-import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+} from '#shared/concurrency/abort-signal-reason'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { Repo } from '../../shared/repository/repo-types'
-import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
@@ -32,7 +33,7 @@ import { listWslMovedProjectWorktreePaths } from '../workspaces/catalog/wsl-move
 import { isWslMoveRepoHostOwned } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type HydrationStore = Store
 
@@ -314,4 +315,16 @@ async function collectSessionInfos(
       results.every((result) => result.complete),
     sessions
   }
+}
+
+export function hydrateDesktopPtyRegistry(
+  store: Store,
+  runtime: OrcaRuntimeService
+): Promise<void> {
+  return hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
+    runtime.parts.window.windowOwnership.bindPty(
+      ptyId,
+      runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    )
+  )
 }

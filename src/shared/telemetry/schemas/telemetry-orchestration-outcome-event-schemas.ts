@@ -13,7 +13,7 @@ const shapeOf = <K extends string>(keys: readonly K[]) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: entries come directly from keys.
   Object.fromEntries(keys.map((k) => [k, count])) as Record<K, typeof count>
 
-export const orchestrationOutcomesDailySchema = lazyZodSchema(() =>
+const orchestrationOutcomesDailySchema = lazyZodSchema(() =>
   z.strictObject({
     usage_day: utcDay,
     sample_rate: z.literal(0.1),
@@ -36,7 +36,7 @@ const failureCodeShape = () => {
       .map((k) => [`failed_code_${k}`, opt])
   ) as Record<AutomationFailureCodeField, z.ZodOptional<z.ZodNumber>>
 }
-export const automationRunsDailySchema = lazyZodSchema(() =>
+const automationRunsDailySchema = lazyZodSchema(() =>
   z.strictObject({
     usage_day: utcDay,
     sample_rate: z.literal(0.1),

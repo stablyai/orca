@@ -1,21 +1,17 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
-import type {
-  BaseRefDefaultResult,
-  BaseRefSearchResult,
-  Repo
-} from '../../../shared/repository/repo-types'
+import type { BaseRefDefaultResult, BaseRefSearchResult, Repo } from '#shared/repository/repo-types'
 import {
   clampRepoSearchRefsLimit,
   REPO_SEARCH_REFS_DEFAULT_LIMIT,
   isRepoSearchRefsRequestLimit
-} from '../../../shared/git/refs/repo-search-limits'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+} from '#shared/git/refs/repo-search-limits'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/resolution/repo-default-base-ref'
 import { getRemoteCount } from '../../git/remotes/repo-remote-queries'
 import { searchBaseRefDetails } from '../../git/refs/resolution/repo-base-ref-search'
@@ -89,7 +85,7 @@ export function registerBaseRefQueryHandlers(
       _event,
       args: { repoId: string; query: string; limit?: number; hostId?: ExecutionHostId }
     ) => {
-      return searchBaseRefDetailsForRepo(store, args, { rejectOnFailure: true })
+      return searchBaseRefDetailsForRepo(store, args)
     }
   )
 }
@@ -105,8 +101,7 @@ type SearchBaseRefsArgs = {
 
 async function searchBaseRefDetailsForRepo(
   store: Store,
-  args: SearchBaseRefsArgs,
-  options: { rejectOnFailure?: boolean } = {}
+  args: SearchBaseRefsArgs
 ): Promise<BaseRefSearchResult[]> {
   const repo = getRepoForExecutionHost(store, args.repoId, args.hostId)
   if (!repo || isFolderRepo(repo)) {
@@ -125,7 +120,7 @@ async function searchBaseRefDetailsForRepo(
   // Opening the picker is no user act: a stopped distro refuses until Retry wakes it.
   return guardWslUncPathAccess(
     repo.path,
-    () => searchBaseRefDetails(repo.path, args.query, limit, true, git, options),
+    () => searchBaseRefDetails(repo.path, args.query, limit, true, git, { rejectOnFailure: true }),
     { wake: args.wakeWslDistro === true, wslDistro: git.wslDistro }
   )
 }

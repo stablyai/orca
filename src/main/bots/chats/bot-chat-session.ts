@@ -92,7 +92,7 @@ const sessionLockKey = (botId: string, root: string) => `${botId}:session:${root
 export function botChatSessions(deps: BotChatDependencies) {
   const requireBot = (botId: string): Bot => {
     const bot = deps.bots.list().find((entry) => entry.id === botId)
-    if (!bot) {
+    if (!bot || bot.deleting) {
       throw new Error('bot_not_found')
     }
     return bot
@@ -277,12 +277,13 @@ export async function startBotSession(
   }
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
-  const create =
-    input.background ||
-    input.actsFor?.listHolder !== undefined ||
-    !opensHostTab(input.actsFor?.actsFor)
-      ? createBackgroundStructuredAgentSession
-      : createStructuredAgentSessionForWorktreeLazily
+  const opensTab =
+    !input.background &&
+    input.actsFor.listHolder === undefined &&
+    opensHostTab(input.actsFor.actsFor)
+  const create = opensTab
+    ? createStructuredAgentSessionForWorktreeLazily
+    : createBackgroundStructuredAgentSession
   const created = await create({
     runtime,
     ensureHost: host,
@@ -295,6 +296,7 @@ export async function startBotSession(
     },
     worktree: botWorkspaceSelector(bot),
     agent: bot.agent,
+    ...(opensTab && input.tabGroupId ? { tabPlacement: { groupId: input.tabGroupId } } : {}),
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.

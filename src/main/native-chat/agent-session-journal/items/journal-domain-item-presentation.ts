@@ -6,7 +6,7 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   boundedFrameItem,
   compactRecoveredDshPlan
@@ -129,7 +129,7 @@ function legacyDshPresentation(
   return fixed
 }
 
-export function journalDomainClientFormColumns(alias = 'item'): string {
+function journalDomainClientFormColumns(alias = 'item'): string {
   const current = `${alias}.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION}`
   const compressed = `${alias}.wire_version=${JOURNAL_COMPRESSED_WIRE_VERSION}`
   const hasCompressed = `(${compressed} AND ${alias}.wire_blob IS NOT NULL)`
@@ -184,7 +184,7 @@ export function readJournalDomainClientForms(
   return forms
 }
 
-export function readJournalDomainClientForm(
+function readJournalDomainClientForm(
   db: Database.Database,
   target: PresentationTarget,
   row: SqliteRow,

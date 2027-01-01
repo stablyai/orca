@@ -1,11 +1,12 @@
 import { useAppStore } from '@/store/index'
-import { seedNativeChatAppliedSessionOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-cache'
+import { seedNativeChatAppliedSessionOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-cache'
 import { seedNativeChatLaunchDraftForAgentTab } from '@/lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
 import { queueHookCommandsForFirstWorktreeTab } from '@/lib/workspace/creation/setup/hook-command-delayed-delivery'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 type AppStoreSnapshot = ReturnType<typeof useAppStore.getState>
 
@@ -68,7 +69,7 @@ function applyAgentTabSeeds(args: {
  */
 export function seedAgentTabStateAfterWorktreeCreate(args: {
   request: SeedRequest
-  startupAgent?: TuiAgent
+  startupAgent?: string
   worktreeId: string
   primaryTabId: string | null
   startupTerminalTabId: string | null | undefined
@@ -76,7 +77,7 @@ export function seedAgentTabStateAfterWorktreeCreate(args: {
 }): void {
   const { request, worktreeId, backendSpawned } = args
   const agent = args.startupAgent ?? request.agent
-  if (!agent) {
+  if (!agent || !isTuiAgent(agent)) {
     return
   }
   const state = useAppStore.getState()

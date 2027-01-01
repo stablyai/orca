@@ -1,8 +1,10 @@
+import { glassSurface } from '../../components/glass/glass-surface'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { View, Pressable, StyleSheet, Platform, Keyboard } from 'react-native'
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, { useSharedValue, useAnimatedStyle } from 'react-native-reanimated'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -16,6 +18,7 @@ import {
 } from '../bottom-drawer/bottom-drawer-drag-motion'
 import { hideDrawer, showDrawer, useDrawerDrag } from '../bottom-drawer/use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { OutsideNavRail } from '../../layout/nav-rail-scope'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 
 type Props = {
@@ -66,6 +69,7 @@ function MountedRightDrawer({
   widthPx
 }: MountedRightDrawerProps) {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
   const reducedMotion = useReduceMotion()
@@ -136,7 +140,12 @@ function MountedRightDrawer({
     >
       <GestureHandlerRootView style={styles.root}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close', 'Close')}
+          />
         </Animated.View>
 
         <View style={styles.anchor} pointerEvents="box-none">
@@ -159,7 +168,7 @@ function MountedRightDrawer({
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
                 >
-                  {children}
+                  <OutsideNavRail>{children}</OutsideNavRail>
                 </Animated.ScrollView>
               </GestureDetector>
             </Animated.View>
@@ -170,7 +179,7 @@ function MountedRightDrawer({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   overlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000
@@ -190,8 +199,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   drawer: {
     height: '100%',
     backgroundColor: colors.bgBase,
-    borderTopLeftRadius: radii.surface,
-    borderBottomLeftRadius: radii.surface,
+    ...glassSurface('sheet', scheme, {}),
+    borderTopLeftRadius: radii.sheet,
+    borderBottomLeftRadius: radii.sheet,
     paddingHorizontal: spacing.md,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.borderSubtle,

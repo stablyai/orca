@@ -11,8 +11,8 @@ import {
   type AgentChildWorkWorkflowAgentState,
   type AgentChildWorkWorkflowCounts,
   type AgentChildWorkWorkflowPhase
-} from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
-import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+} from '#shared/agent-status/child-work/agent-status-child-work-workflow'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { isClaudeUsageLimitError } from '../structured/journal/claude-limit-line'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 

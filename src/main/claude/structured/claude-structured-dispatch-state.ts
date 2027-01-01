@@ -1,6 +1,6 @@
-import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalAnsweredTurnIdentity } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalAnsweredTurnIdentity } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type ClaudeStartedSend = { clientMessageId: string; requestedAt?: number }
 
@@ -27,7 +27,7 @@ export type ClaudeDispatchWaiter = {
   dispatchSequence: number
   /** Host submission instant owned by this exact dispatch. */
   requestedAt: number | null
-  /** Set when the provider replay settled this waiter before send returned. */
+  /** Set when a provider replay settled this waiter, even one that arrived after it was retired. */
   settledUuid?: string
   /** Sent as a steer: the open turn carries on with this send. */
   steers?: true

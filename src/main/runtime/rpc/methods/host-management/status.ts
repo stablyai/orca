@@ -1,13 +1,15 @@
 import { isConsentDesktop } from './agent-cli-consent-desktop'
-import { SHARE_SCOPED } from '../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, type RpcContext } from '../../core'
 import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
-import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
+import { StatusGetParams } from '#shared/rpc-contract/host-management/status-params'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { HostStatusReply } from '#shared/rpc-contract/host-management/status-rpc-results'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '#shared/app-lifecycle/presence/desktop-client-presence'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
@@ -28,6 +30,22 @@ export function receiptStatus(context: RpcContext) {
         'agentCliReceiptToken'
       >)
     : {}
+}
+
+/** The host's status without what a share can't use: a teammate being at a desk says nothing about the owner. */
+function hostStatusFor({
+  runtime,
+  callerScope
+}: Pick<RpcContext, 'runtime' | 'callerScope'>): RuntimeStatus {
+  const status = runtime.parts.host.getStatus()
+  return callerScope?.kind === 'bot-share'
+    ? {
+        ...status,
+        capabilities: status.capabilities?.filter(
+          (capability) => capability !== NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
+        )
+      }
+    : status
 }
 
 export const STATUS_METHODS = [
@@ -57,7 +75,7 @@ export const STATUS_METHODS = [
           runtime.parts.host.getRuntimeId()
         )
         await ensureBundledMobileWebBundleCheckedAsync()
-        return share({ ...runtime.parts.host.getStatus(), appVersion } satisfies AddedReplyField<
+        return share({ ...hostStatusFor(context), appVersion } satisfies AddedReplyField<
           HostStatusReply,
           'appVersion'
         >)
@@ -74,7 +92,7 @@ export const STATUS_METHODS = [
       await ensureBundledMobileWebBundleCheckedAsync()
       const hostDescriptor = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())
       return {
-        ...runtime.parts.host.getStatus(),
+        ...hostStatusFor(context),
         ...receiptStatus(context),
         ...(hostDescriptor
           ? ({ hostDescriptor } satisfies AddedReplyField<HostStatusReply, 'hostDescriptor'>)

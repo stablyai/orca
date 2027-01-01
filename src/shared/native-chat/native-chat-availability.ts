@@ -7,7 +7,7 @@ import {
 } from './native-chat-agent-support'
 
 /** Resolve launched/detected identity from the tab and status before applying this pure toggle policy. */
-export type NativeChatAvailabilityInput = {
+type NativeChatAvailabilityInput = {
   contentType: Tab['contentType']
   /** The coding-agent Orca launched in this terminal, if any (from TerminalTab). */
   launchAgent?: TuiAgent | null

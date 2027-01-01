@@ -12,8 +12,8 @@ import {
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
-} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+} from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { isRemoteServerCurrentButOlderThanClient } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import { Badge } from '@/components/ui/badge'
 import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'
 import { translate } from '@/i18n/i18n'
@@ -134,9 +134,6 @@ export function getRemoteServerManualUpdateHelp(
       'This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.'
     )
   }
-  if (entry.serverTooOld) {
-    return describeServerTooOld(entry.name, t)
-  }
   const support = entry.support
   const headless = support?.installMode === 'unsupported-headless-serve'
   if (support?.reason === 'updater-unavailable') {
@@ -190,6 +187,9 @@ export function getRemoteServerManualUpdateHelp(
       'auto.components.settings.RemoteServerUpdateStatus.devBuildHelp',
       'This server runs a development build. Update it from its source checkout.'
     )
+  }
+  if (entry.serverTooOld) {
+    return describeServerTooOld(entry.name, t)
   }
   return t(
     'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',

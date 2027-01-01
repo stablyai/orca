@@ -1,12 +1,13 @@
 import React from 'react'
 import { Search, X } from 'lucide-react'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
 import {
   buildKeybindingSearchMatcher,
-  isModifierSearchName
-} from '../../../../../shared/keybindings/search-query'
-import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
+  isModifierSearchName,
+  isWholeChordSearch
+} from '#shared/keybindings/search-query'
+import type { KeybindingDefinition } from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
@@ -109,13 +110,15 @@ export function buildShortcutLocalSearchMatcher(
     !isModifierSearchName(query, platform) ||
     !rows.some((row) => foldDottedI(row.item.title.toLowerCase()).includes(query))
   const matchesKeys = searchesKeys ? buildKeybindingSearchMatcher(query, platform) : () => false
+  // Why: `Ctrl+A` is a substring of the label `Ctrl+Alt+C`; a whole chord matches by key identity only.
+  const searchesLabels = !isWholeChordSearch(query, platform)
   return (row) => {
     const searchableText = [
       row.item.title,
       row.item.id,
       row.groupTitle,
       ...row.item.searchKeywords,
-      formatKeybindingList(row.effective, platform)
+      ...(searchesLabels ? [formatKeybindingList(row.effective, platform)] : [])
     ]
     return (
       searchableText.some((value) => foldDottedI(value.toLowerCase()).includes(query)) ||
@@ -135,7 +138,7 @@ export function ShortcutFilterRail({
   visibleCount,
   totalCount
 }: {
-  searchInputRef: React.Ref<HTMLInputElement>
+  searchInputRef: React.RefObject<HTMLInputElement | null>
   query: string
   onQueryChange: (value: string) => void
   filter: ShortcutFilter
@@ -184,7 +187,11 @@ export function ShortcutFilterRail({
                 'auto.components.settings.ShortcutFilterRail.df8466f3fc',
                 'Clear shortcut search'
               )}
-              onClick={() => onQueryChange('')}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onQueryChange('')
+                searchInputRef.current?.focus({ preventScroll: true })
+              }}
               className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
             >
               <X className="size-3" />

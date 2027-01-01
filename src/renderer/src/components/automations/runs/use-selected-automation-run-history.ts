@@ -9,8 +9,8 @@
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import {
   capturedAutomationOwner,
   capturedAutomationOwnerKey,
@@ -31,10 +31,10 @@ import {
 import { useAppStore } from '@/store/index'
 import { automationRuntimePairingRevision } from '../hosts/automation-authority-identity'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
-import { isSameStableAutomationHost } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { isSameStableAutomationHost } from '#shared/automations/ownership/automation-owner-key'
 import { subscribeAutomationHostInvalidation } from '../hosts/automation-host-invalidation-window-events'
 
-export type SelectedAutomationRunNavigation = {
+type SelectedAutomationRunNavigation = {
   automationId: string
   runId?: string | null
   hostId?: string | null
@@ -58,7 +58,7 @@ export type SelectedAutomationRunHistoryOutcome = {
   notice: AutomationActionNotice | null
 }
 
-export type SelectedAutomationRunHistoryInput = {
+type SelectedAutomationRunHistoryInput = {
   selected: AutomationListRow | null
   selection?: { automationId: string | null; rowKey: string | null }
   retained?: SelectedAutomationRunHistoryOutcome

@@ -1,3 +1,4 @@
+import type { UpdateBlockers } from '#shared/backend/backend-desktop-core-contract'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { hasAutomaticInstallBlockingWork } from '../lifecycle/automatic-install-blocking-work'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
@@ -16,8 +17,15 @@ import { prepareRendererForUpdate } from '../../window/renderer-relays/native-un
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
 
+export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'chatMove' | 'wslMove'>
+export type BackendInstallCheck = {
+  read(): Promise<InstallBlockers>
+  assertConnected(): void
+}
+
 /** What must hold, and be saved, before a restart may reach the native installer. */
 export class InstallPreparation {
+  createBackendCheck?: () => BackendInstallCheck
   private beforeQuit: (() => void | Promise<void>) | null = null
   private beforeQuitFailure: PreQuitCleanupFailureMode = 'continue'
   private lastDeferredVersion = {
@@ -47,9 +55,11 @@ export class InstallPreparation {
   }
 
   connect(options: {
+    createBackendCheck?: () => BackendInstallCheck
     onBeforeQuit?: () => void | Promise<void>
     onBeforeQuitFailure?: PreQuitCleanupFailureMode
   }): void {
+    this.createBackendCheck = options.createBackendCheck
     this.beforeQuit = options.onBeforeQuit ?? null
     this.beforeQuitFailure = options.onBeforeQuitFailure ?? 'continue'
     this.lastDeferredVersion = { download: null, install: null }
@@ -76,7 +86,7 @@ export class InstallPreparation {
     return true
   }
 
-  canProceed(version: string, trigger: UpdateInstallTrigger): boolean {
+  canProceed(version: string, trigger: UpdateInstallTrigger, backend?: InstallBlockers): boolean {
     const { settings, status, teamRules, handoff, requiredRestart } = this.updater
     if (teamRules.hold(version) || (trigger === 'team-policy' && !teamRules.requires(version))) {
       handoff.reset()
@@ -89,8 +99,14 @@ export class InstallPreparation {
       return false
     }
 
-    const wslHold = wslMoveInstallHold()
-    if (!wslHold && !chatMoveInstallHeld() && !(automatic && hasAutomaticInstallBlockingWork())) {
+    const afterDownload = trigger === 'after-download'
+    const wslHold = wslMoveInstallHold(backend?.wslMove)
+    if (
+      !wslHold &&
+      !chatMoveInstallHeld() &&
+      !backend?.chatMove &&
+      !((automatic || afterDownload) && (backend?.runningWork || hasAutomaticInstallBlockingWork()))
+    ) {
       return true
     }
 
@@ -107,8 +123,11 @@ export class InstallPreparation {
       return false
     }
     if (!wslHold) {
-      // Live sessions deliberately hold the restart; the update stays ready and a later check retries.
-      status.send({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })
+      // Live sessions deliberately hold the restart; a clicked update then waits for Restart to Update.
+      status.send(
+        { state: 'downloaded', version, ...(afterDownload ? {} : { automaticInstallHeld: true }) },
+        { force: true }
+      )
       return false
     }
     recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
@@ -146,6 +165,21 @@ export class InstallPreparation {
       }
     }
     return true
+  }
+
+  /** Saves what was typed while the restart waited. The restart goes ahead even if this fails. */
+  async renewRenderer(): Promise<void> {
+    const { status, handoff } = this.updater
+    const window = status.getMainWindow()
+    if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+      return
+    }
+    const release = await prepareRendererForUpdate(window.webContents, 'renewal')
+    if (handoff.isInProgress) {
+      handoff.holdRendererPreparation(release)
+    } else {
+      release?.()
+    }
   }
 
   async runBeforeQuitCleanup(): Promise<void> {
