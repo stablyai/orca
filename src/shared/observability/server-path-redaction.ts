@@ -42,8 +42,56 @@ const UNQUOTED_PATH_AT_LEAST_ONE_SOURCE = `${/(?=(?:\\ |[^\s"'`<>)]))/.source}${
 const SPACED_PROFILE_FOLDER_SOURCE = `${/(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))([\\/])[Uu]sers\1[^\s\\/:,;!?"'`<>)]+/.source}(?: ${SPACED_PATH_WORD_SOURCE}){1,3}\\1`
 export const SPACED_PROFILE_PATH_SOURCE = `${SPACED_PROFILE_FOLDER_SOURCE}${/[^\s"'`<>)]*/.source}`
 
+// Lowercase words that follow a bare profile folder in messages, such as `/Users/bob and src/main.ts`:
+// the first list ends a name anywhere, the others only at a separator. A name that ends in one of these
+// words stays readable, so leave out surnames and account words such as `read`, `dev` or `user`.
+const PROSE_WORDS =
+  'about|above|across|after|against|all|along|already|also|among|and|another|are|around|as|at|be|bearer|because|been|before|behind|being|belongs|below|between|beyond|both|but|by|cannot|changed|checkout|clone|cloned|commit|contains|could|did|diff|differs|does|down|during|each|every|exceeds|except|exists|exited|expected|failed|fetch|for|from|had|has|have|if|in|inside|into|is|it|its|keeps|kept|like|loads|merge|missing|must|near|needs|not|of|off|on|only|onto|opening|or|our|outside|over|past|plus|points|pull|push|rebase|redirects|requires|returned|running|seems|should|since|skipped|skipping|than|that|the|their|then|these|this|those|though|through|to|try|type|under|unless|until|up|uses|using|versus|via|vs|was|were|when|where|whether|which|while|with|within|without|would|yet|your'
+const PROSE_FOLDERS =
+  'application|apps|build|config|dist|docs|feat|feature|file|files|fix|git|image|lib|logs|native|node|origin|out|packages|references|refs|routes|runtime|scripts|session|src|start|stdin|tests|text|upstream'
+const PROSE_PAIRS = String.raw`a[\\/]b|i[\\/]o|n[\\/]a|read[\\/]write|w[\\/]o`
+const LOWERCASE_NAME_WORD_SOURCE = String.raw`(?!(?:${PROSE_WORDS}|${PROSE_PAIRS})(?![\p{L}\p{N}])|(?:${PROSE_FOLDERS})[-\\/])\p{Ll}[\p{L}\p{M}\p{N}-]*`
+/** `/Users/john van smith` up to the separator after it, when an extra word is lowercase. Group 2 is the extra words. */
+export const LOWERCASE_PROFILE_NAME_SOURCE = `${/(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))(\\\\?|\/)[Uu]sers\1[^\s\\/:,;!?"'`<>)]+/.source}(?=(?: ${SPACED_PATH_WORD_SOURCE}){0,2} \\p{Ll})((?: (?:${SPACED_PATH_WORD_SOURCE}|${LOWERCASE_NAME_WORD_SOURCE})){1,3})(?=\\1)`
+
 function unquotedPathPattern(source: string): RegExp {
   return new RegExp(`${source}${UNQUOTED_PATH_BODY_SOURCE}`, 'gu')
+}
+
+const LOWERCASE_PROFILE_PATH = unquotedPathPattern(LOWERCASE_PROFILE_NAME_SOURCE)
+
+const SECRET_WORD = '(?:key|token|secret|pass\\w*|pwd|bearer|authorization)'
+const LAST_WORD = /(?<![\w-])[\w-]+\\?[:=]?$/
+const LABEL_WITHOUT_VALUE = new RegExp(
+  String.raw`^(?:--[a-z][\w-]*[ \t]|[\w-]*${SECRET_WORD}(?:\\?["'])?\s*[:=](?!\s*\[redacted[\w-]*\](?:[\s&,;]|$)))`,
+  'i'
+)
+const LAST_FIELD = /(?<![^\s&,;])[^\s&,;]*$/
+const LABEL_IN_FIELD = new RegExp(String.raw`${SECRET_WORD}[:=]|=\[redacted\]`, 'i')
+const URL_USER_AT_END = /:\/\/[^\s\\/@]*$/
+// The Korean label for a passphrase may hold a space, where a path ends.
+const SPLIT_PASSPHRASE_LABEL = /^\uc554\ud638\s\ubb38\uad6c=/
+
+/** Whether a path ends in a secret's label, or inside its value, and the rest of it in `rest` is still to
+ *  be redacted by a later rule or a second pass. Taking the label with the path would leave that readable. */
+export function endsInPendingLabel(path: string, rest: string): boolean {
+  const next = rest.slice(0, 80)
+  return (
+    LABEL_WITHOUT_VALUE.test((LAST_WORD.exec(path)?.[0] ?? '') + next) ||
+    SPLIT_PASSPHRASE_LABEL.test(path.slice(-2) + next) ||
+    (URL_USER_AT_END.test(path) && /^[^\s@]+@/.test(next)) ||
+    (/^[^\s&,;]/.test(next) && LABEL_IN_FIELD.test(LAST_FIELD.exec(path)?.[0] ?? ''))
+  )
+}
+
+// A path glued to a folder with spaces is the separator that keeps that folder whole.
+const SPACED_FOLDER_BEFORE = new RegExp(`[\\\\/]${SPACED_PATH_SEGMENT_SOURCE}$`, 'u')
+
+function leavesTextToLaterRules(path: string, at: number, text: string): boolean {
+  return (
+    endsInPendingLabel(path, text.slice(at + path.length)) ||
+    SPACED_FOLDER_BEFORE.test(text.slice(Math.max(0, at - 200), at))
+  )
 }
 
 const SERVER_PATH_PATTERNS = [
@@ -58,6 +106,7 @@ const SERVER_PATH_PATTERNS = [
   ),
   new RegExp(`(?<![A-Za-z0-9._/-])~[\\\\/]${UNQUOTED_PATH_AT_LEAST_ONE_SOURCE}`, 'gu'),
   unquotedPathPattern(SPACED_PROFILE_FOLDER_SOURCE),
+  LOWERCASE_PROFILE_PATH,
   // Windows first: `C:/...` would otherwise match the POSIX rule from its first slash.
   unquotedPathPattern(/(?<![A-Za-z0-9])[A-Za-z]:[\\/]/.source),
   unquotedPathPattern(/(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\//.source),
@@ -96,7 +145,12 @@ export function redactServerPaths(input: string): string {
   }
   let out = redactStackFramePaths(input, '[redacted:path]')
   for (const pattern of SERVER_PATH_PATTERNS) {
-    out = out.replace(pattern, '[redacted:path]')
+    out = out.replace(pattern, (path, ...args) =>
+      pattern === LOWERCASE_PROFILE_PATH &&
+      leavesTextToLaterRules(path, Number(args.at(-2)), String(args.at(-1)))
+        ? path
+        : '[redacted:path]'
+    )
   }
   return out
 }

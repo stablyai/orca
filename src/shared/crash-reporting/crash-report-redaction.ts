@@ -1,5 +1,7 @@
 import type { CrashReportDetailValue } from './crash-reporting'
 import {
+  endsInPendingLabel,
+  LOWERCASE_PROFILE_NAME_SOURCE,
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   redactStackFramePaths,
   SPACED_PROFILE_PATH_SOURCE,
@@ -72,6 +74,17 @@ function secretValueEnd(input: string, start: number, bareValue: RegExp): number
 const SPACED_PROFILE_PATH = new RegExp(String.raw`(?<!["'\x60])${SPACED_PROFILE_PATH_SOURCE}`, 'gu')
 // A path that took a secret's key is left to the generic rules, which keep the key for redactSecretLike.
 const SECRET_KEY_IN_PATH = new RegExp(String.raw`\b(?:${SECRET_KEY}(?:[:=]|\\?$)|Bearer$)`, 'i')
+// A profile name with a lowercase word is only marked at first. The name and the rest of its path go
+// after all other rules, so those find the same labels and values as without this rule.
+const LOWERCASE_PROFILE_NAME = new RegExp(
+  String.raw`(?<!["'\x60])${LOWERCASE_PROFILE_NAME_SOURCE}`,
+  'gu'
+)
+// Such a path glued to another profile path is the separator that keeps the other name whole.
+const SPACED_PROFILE_BEFORE = new RegExp(`${SPACED_PROFILE_PATH_SOURCE}$`, 'u')
+const PROFILE_MARKER = '[redacted-path-name]'
+const MARKED_PROFILE_PATH =
+  /\[redacted-path-name\](?:(?: [^\s\\/]+?){1,3}(?=[\\/[])(?:\\ |[^\s"'`<>)])*)?/g
 
 // Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
@@ -176,6 +189,11 @@ export function sanitizeCrashReportString(
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
+  sanitized = sanitized.replace(LOWERCASE_PROFILE_NAME, (name, _separator, words, at, text) =>
+    SPACED_PROFILE_BEFORE.test(text.slice(Math.max(0, at - 200), at + 1))
+      ? name
+      : `${PROFILE_MARKER}${words}`
+  )
   for (const pattern of PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, (path, ...args) =>
       pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path)
@@ -189,6 +207,12 @@ export function sanitizeCrashReportString(
   }
   // Last, so it can only hide more than the rules above, and only in crash reports.
   sanitized = redactSecretAssignments(sanitized, CJK_SECRET_LABEL, CJK_SECRET_VALUE)
+  // After the secret rules, so a path can't take a label from them.
+  sanitized = sanitized.replace(MARKED_PROFILE_PATH, (path, at, text) =>
+    endsInPendingLabel(path, text.slice(at + path.length))
+      ? path.replaceAll(PROFILE_MARKER, '[redacted-path]')
+      : '[redacted-path]'
+  )
   return sanitized.length > maxLength
     ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
     : sanitized
