@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,8 +9,10 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_WORK_METHODS } from '../../runtime/rpc/methods/bots/work/bots-work'
+import SyncDatabase from '../../sqlite/sync-database'
 import { BotWorkRecord, type BotWorkWorker } from './bot-work-record'
 import { botWorkStoreFile } from './bot-work-ops'
+import { workspaceReader, type BotWorkRuntime } from './bot-work-runtime'
 import { prepareBotWorkerStart } from './bot-work-start'
 import { makeRepo } from '../../persistence/persistence-test-harness'
 import {
@@ -176,6 +178,205 @@ describe('the work record through the bots DB worker', () => {
       'd-side',
       'd-slack-2'
     ])
+  })
+
+  it('closes superseded non-PR settled rows and keeps current, active, git rows', async () => {
+    const path = storePath()
+    const work = workerBotWork(path)
+    opened.push(work)
+    const entry = (id: string, overrides: Partial<BotWorkWorker>): [string, BotWorkWorker] => [
+      id,
+      { ...worker(id), ...overrides }
+    ]
+    const workerById = new Map<string, BotWorkWorker>([
+      entry('d-sup-folder-done', { state: 'completed', worktreeId: BOT_HOME }),
+      entry('d-sup-inst-fail', {
+        state: 'failed',
+        worktreeId: 'repo-1::/work/folder::workspace:11111111-1111-1111-1111-111111111111'
+      }),
+      entry('d-sup-null-done', { state: 'completed', worktreeId: null }),
+      entry('d-sup-remote-done', { state: 'completed', host: 'env-1', worktreeId: null }),
+      entry('d-sup-remote-fail', { state: 'failed', host: 'env-1', worktreeId: null }),
+      entry('d-sup-folder-working', { state: 'working', worktreeId: BOT_HOME }),
+      entry('d-sup-remote-working', { state: 'working', host: 'env-1', worktreeId: null }),
+      entry('d-sup-remote-unknown', { state: 'unverifiable', host: 'env-1', worktreeId: null }),
+      entry('d-sup-git-done', { state: 'completed' }),
+      entry('d-sup-git-fail', { state: 'failed' }),
+      entry('d-cur-folder-done', { state: 'completed', worktreeId: BOT_HOME }),
+      entry('d-cur-remote-done', { state: 'completed', host: 'env-1', worktreeId: null })
+    ])
+    const record = new BotWorkRecord({
+      store: () => work.store,
+      workers: async (ids) => new Map(ids.map((id) => [id, workerById.get(id) ?? null])),
+      workspaces: () => async () => null,
+      conversationTitle: () => null,
+      turnAddress: async () => null
+    })
+    const threadA = { botId: BOT.id, address: THREAD }
+    const threadB = {
+      botId: BOT.id,
+      address: { source: 'slack', externalId: 'T1:C1:2.0' } as const
+    }
+    for (const id of [
+      'd-sup-folder-done',
+      'd-sup-inst-fail',
+      'd-sup-null-done',
+      'd-sup-remote-done',
+      'd-sup-remote-fail',
+      'd-sup-folder-working',
+      'd-sup-remote-working',
+      'd-sup-remote-unknown',
+      'd-sup-git-done',
+      'd-sup-git-fail',
+      'd-cur-folder-done'
+    ]) {
+      await record.started(threadA, {
+        taskId: `task-${id}`,
+        dispatchId: id,
+        host: workerById.get(id)!.host
+      })
+    }
+    await record.started(threadB, {
+      taskId: 'task-d-cur-remote-done',
+      dispatchId: 'd-cur-remote-done',
+      host: 'env-1'
+    })
+
+    const active = await record.listActive(BOT.id)
+    expect(active.map((item) => item.dispatchId).sort()).toEqual([
+      'd-sup-folder-working',
+      'd-sup-remote-unknown',
+      'd-sup-remote-working'
+    ])
+    const liveIds = (await work.store.liveRows(BOT.id)).map((row) => row.dispatchId).sort()
+    expect(liveIds).toEqual([
+      'd-cur-folder-done',
+      'd-cur-remote-done',
+      'd-sup-folder-working',
+      'd-sup-git-done',
+      'd-sup-git-fail',
+      'd-sup-remote-unknown',
+      'd-sup-remote-working'
+    ])
+    const raw = new SyncDatabase(path)
+    try {
+      const sql =
+        'SELECT dispatch_id, close_reason FROM bot_work WHERE closed_at IS NOT NULL ORDER BY dispatch_id'
+      expect(raw.prepare(sql).all()).toEqual([
+        { dispatch_id: 'd-sup-folder-done', close_reason: 'superseded' },
+        { dispatch_id: 'd-sup-inst-fail', close_reason: 'superseded' },
+        { dispatch_id: 'd-sup-null-done', close_reason: 'superseded' },
+        { dispatch_id: 'd-sup-remote-done', close_reason: 'superseded' },
+        { dispatch_id: 'd-sup-remote-fail', close_reason: 'superseded' }
+      ])
+    } finally {
+      raw.close()
+    }
+  })
+
+  it('reads local PRs from git HEAD in listActive and closes deleted worktrees', async () => {
+    const path = storePath()
+    const work = workerBotWork(path)
+    opened.push(work)
+    const root = mkdtempSync(join(tmpdir(), 'bot-work-pr-only-'))
+    dirs.push(root)
+    const repoDir = join(root, 'repo')
+    mkdirSync(join(repoDir, '.git', 'refs', 'heads', 'feat'), { recursive: true })
+    writeFileSync(join(repoDir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+    const addWorktree = (name: string, branch: string, sha: string): string => {
+      const wtDir = join(root, name)
+      const adminDir = join(repoDir, '.git', 'worktrees', name)
+      mkdirSync(wtDir, { recursive: true })
+      mkdirSync(adminDir, { recursive: true })
+      writeFileSync(join(repoDir, '.git', 'refs', 'heads', ...branch.split('/')), `${sha}\n`)
+      writeFileSync(join(adminDir, 'HEAD'), `ref: refs/heads/${branch}\n`)
+      writeFileSync(join(adminDir, 'commondir'), '../..\n')
+      writeFileSync(join(wtDir, '.git'), `gitdir: ${adminDir}\n`)
+      return wtDir
+    }
+    const wtDoneDir = addWorktree('wt-done', 'feat/done', '1'.repeat(40))
+    const wtRunDir = addWorktree('wt-run', 'feat/run', '2'.repeat(40))
+    const wtGoneDir = join(root, 'wt-gone')
+
+    const repo = makeRepo({ id: 'repo-1', path: repoDir })
+    const showWorkspace = vi.fn(async () => ({
+      displayName: 'full-meta',
+      branch: 'feat/done',
+      head: '1'.repeat(40),
+      linkedPR: null,
+      suppressedGitHubPR: null
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspaceReader reads only repo, PR cache, and meta lookups.
+    const linkStore = {
+      getRepos: () => [repo],
+      getGitHubCache: () => ({
+        pr: {
+          'repo-1::feat/done': {
+            data: {
+              number: 42,
+              url: 'https://github.com/example/repo/pull/42',
+              state: 'open',
+              checksStatus: 'success',
+              reviewDecision: null,
+              headSha: '1'.repeat(40)
+            },
+            fetchedAt: 1
+          },
+          'repo-1::feat/run': {
+            data: {
+              number: 43,
+              url: 'https://github.com/example/repo/pull/43',
+              state: 'draft',
+              checksStatus: 'pending',
+              reviewDecision: null,
+              headSha: '2'.repeat(40)
+            },
+            fetchedAt: 1
+          }
+        },
+        issue: {}
+      }),
+      peekWorktreeMetaForHost: () => undefined,
+      getAllWorktreeMetaForHost: () => ({})
+    } as unknown as BotWorkLinkStore
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local workspaceReader reads only showManagedTerminalWorkspace and linkStore.
+    const runtime = {
+      showManagedTerminalWorkspace: showWorkspace,
+      linkStore: () => linkStore
+    } as unknown as BotWorkRuntime
+    const workerById = new Map<string, BotWorkWorker>([
+      ['d-done', { ...worker('d-done'), state: 'completed', worktreeId: `repo-1::${wtDoneDir}` }],
+      ['d-run', { ...worker('d-run'), state: 'working', worktreeId: `repo-1::${wtRunDir}` }],
+      ['d-gone', { ...worker('d-gone'), state: 'completed', worktreeId: `repo-1::${wtGoneDir}` }]
+    ])
+    const record = new BotWorkRecord({
+      store: () => work.store,
+      workers: async (ids) => new Map(ids.map((id) => [id, workerById.get(id) ?? null])),
+      workspaces: () => workspaceReader(runtime),
+      conversationTitle: () => null,
+      turnAddress: async () => null
+    })
+    for (const id of ['d-done', 'd-run', 'd-gone']) {
+      await record.started({ botId: BOT.id, address: THREAD }, start(id))
+    }
+
+    const active = await record.listActive(BOT.id)
+    expect(showWorkspace).not.toHaveBeenCalled()
+    expect(
+      active
+        .map((item) => ({ dispatchId: item.dispatchId, prNumber: item.pr?.number ?? null }))
+        .sort((a, b) => a.dispatchId.localeCompare(b.dispatchId))
+    ).toEqual([
+      { dispatchId: 'd-done', prNumber: 42 },
+      { dispatchId: 'd-run', prNumber: 43 }
+    ])
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId).sort()).toEqual([
+      'd-done',
+      'd-run'
+    ])
+
+    await record.list(BOT.id)
+    expect(showWorkspace).toHaveBeenCalled()
   })
 })
 

@@ -1,3 +1,4 @@
+import { isFolderWorkspaceInstanceId, splitWorktreeId } from '#shared/worktree/id'
 import type { BotWorkCloseReason, BotWorkHost, BotWorkRef, BotWorkRow } from './bot-work-store'
 import { ownPullRequest } from './bot-work-pr-match'
 import type { BotWorkCheck, BotWorkRecordDeps, BotWorkWorker } from './bot-work-types'
@@ -21,6 +22,23 @@ type CandidateOutcome =
 
 const WORKSPACE_READ_CONCURRENCY = 8
 
+/** Settled non-PR work (remote, folder, or worktreeless) needs no superseded row. */
+function isSettledWithoutPr(worker: BotWorkWorker): boolean {
+  if (worker.state !== 'completed' && worker.state !== 'failed') {
+    return false
+  }
+  if (worker.host !== 'local' || !worker.worktreeId) {
+    return true
+  }
+  const parsed = splitWorktreeId(worker.worktreeId)
+  return (
+    !parsed ||
+    !parsed.repoId ||
+    !parsed.worktreePath ||
+    isFolderWorkspaceInstanceId(worker.worktreeId)
+  )
+}
+
 /** The proof a row's work is over from its worker as read, or the worker to read on with. */
 function judge(
   row: BotWorkRow,
@@ -37,7 +55,12 @@ function judge(
   if (worker.stopped) {
     return { row, closeReason: 'stopped' }
   }
-  return worker.startFailed ? { row, closeReason: 'start_failed' } : { row, worker }
+  if (worker.startFailed) {
+    return { row, closeReason: 'start_failed' }
+  }
+  return !row.current && isSettledWithoutPr(worker)
+    ? { row, closeReason: 'superseded' }
+    : { row, worker }
 }
 
 /** Groups rows by host in first-seen host order, preserving each host's row order. */
@@ -195,7 +218,7 @@ async function resolveCandidate(
       if (!worker.worktreeId) {
         return { kind: 'skip' }
       }
-      const found = await workspace(worker, { openPrOnly: true }).catch(() => null)
+      const found = await workspace(worker, { openPrOnly: true, prOnly: true }).catch(() => null)
       if (found === 'gone') {
         return { kind: 'close', entry: { ref: row, reason: 'workspace_gone' } }
       }
@@ -205,7 +228,9 @@ async function resolveCandidate(
         : { kind: 'skip' }
     }
   }
-  const found = await workspace(worker).catch(() => null)
+  const read =
+    mode === 'active' ? workspace(worker, { openPrOnly: true, prOnly: true }) : workspace(worker)
+  const found = await read.catch(() => null)
   return found === 'gone'
     ? { kind: 'close', entry: { ref: row, reason: 'workspace_gone' } }
     : { kind: 'live', check: { row, worker, workspace: found } }

@@ -4,7 +4,9 @@
 // race-free per-dispatch write tracking across deferred caching and concurrent follow-ups.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import * as botWorkWorkersRead from './bot-work-workers-read'
+import { BotItemLinkJoin } from '../items/bot-items-link-join'
 import { LinkedWorkerStates } from '../items/bot-items-linked-worker-states'
 import type { BotWorkRuntime } from './bot-work-runtime'
 
@@ -97,5 +99,43 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
 
     const second = await cache.readStates([settled])
     expect(second.states.get(settled)?.report?.subject).toBe('new report')
+  })
+
+  it('reuses cached workers in BotItemLinkJoin.readWorkers and invalidates on write', async () => {
+    const refs = Array.from({ length: 10 }, () => createWorkerChain(1)[0])
+    const join = new BotItemLinkJoin(createRuntime(), () => ({ pr: {}, issue: {} }))
+
+    const cold = await join.readWorkers([...refs, refs[0]])
+    expect(cold.size).toBe(10)
+    for (let turn = 0; turn < 3; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+
+    const reads = vi.spyOn(orchestrationReader(), 'read')
+    const warm = await join.readWorkers(refs)
+    expect(warm.size).toBe(10)
+    expect(warm.get(refs[0])?.state).toBe('failed')
+    expect(reads).not.toHaveBeenCalled()
+
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Follow-up' })
+    const { dispatch: followUp } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 50,
+      taskId: task.id,
+      followUpOf: refs[0],
+      startOptions: { agent: 'codex' }
+    })
+    db.dispatchCompletion.failDispatch(followUp.id, 'exit follow-up', { workerProcessExited: true })
+    join.workersWritten([refs[0]])
+
+    const refreshed = await join.readWorkers(refs)
+    expect(refreshed.get(refs[0])?.dispatchId).toBe(followUp.id)
+    const lineageCalls = reads.mock.calls.filter(([, name]) => name === 'workerLineageRows')
+    expect(lineageCalls).toHaveLength(1)
+    expect(lineageCalls[0]?.[2]).toEqual({ dispatchIds: [refs[0]] })
+    const reportCalls = reads.mock.calls.filter(
+      ([, name]) => name === 'linkedWorkerReportsAndReasons'
+    )
+    expect(reportCalls).toHaveLength(0)
   })
 })
