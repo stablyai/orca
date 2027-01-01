@@ -1,8 +1,6 @@
-import { CONNECTOR_LONG_ANSWER_BYTES } from '#shared/connectors/connector-turn-activity-contract'
 import type { ConnectorEvent } from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { connectorReplyWords } from '#shared/agent-session/journal/journal-connector-reply-turn'
-import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ChatTurnEnd } from './external-conversation-turn-ends'
 import { conversationId } from './external-conversation-types'
 
@@ -31,8 +29,7 @@ export function expectCard(
     const rest = turn.withoutAsyncQuestions?.(new Set([promptId]))
     if (rest) {
       const words = (link.bot ? rest.turnBotProse : rest.turnProse) ?? ''
-      const said = connectorReplyWords(words, { bot: Boolean(link.bot) })
-      card.rest = said ? capAnswer(said, CONNECTOR_LONG_ANSWER_BYTES) : undefined
+      card.rest = connectorReplyWords(words, { bot: Boolean(link.bot) }) || undefined
       card.answers = [ended.turnId, ...(turn.stamps ?? []).map((stamp) => stamp.deliveryId)]
     }
     return turn
