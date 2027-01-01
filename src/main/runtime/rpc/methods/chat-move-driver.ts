@@ -426,11 +426,16 @@ export async function moveBotChats(
     return packed.sent
   }
 
-  const copy = async (sessionId: string): Promise<Chat> => {
+  const check = async (sessionId: string): Promise<Checked> => {
     const checked = await checkBothHosts(ctx, { from, to, sessionId, botMove }, ids, signal)
     if (!('source' in checked)) {
       throw new Stopped('reason' in checked ? checked.reason : 'invalid', sessionId)
     }
+    return checked
+  }
+
+  const copy = async (sessionId: string): Promise<Chat> => {
+    const checked = await check(sessionId)
     const identity = {
       sessionId,
       botMove,
@@ -452,10 +457,17 @@ export async function moveBotChats(
       throw new Stopped('reason' in stop ? stop.reason : 'changed', identity.sessionId)
     }
     held.push(chat)
+    const earlier = chat.checked
+    // Its name or what its agent may do can be another by now, which its rows don't say.
+    chat.checked = await check(identity.sessionId)
     let packed = chat.packed ?? (await send(chat))
+    if (!isDeepStrictEqual(earlier, chat.checked)) {
+      await keepThere(chat, packed)
+    }
     let result = await lockSource(call, move, chat.identity, packed)
     if ('refused' in result && 'reason' in result.refused && result.refused.reason === 'changed') {
       // It worked on since its copy; at rest it is copied again.
+      chat.checked = await check(identity.sessionId)
       packed = await send(chat)
       result = await lockSource(call, move, chat.identity, packed)
     }

@@ -3,11 +3,20 @@ import type { ChatMoveStep } from '#shared/rpc-contract/chat-move/chat-move-star
 import type { RpcContext } from '../core'
 import { moveBotChats } from './chat-move-driver'
 
-const mocks = vi.hoisted(() => ({ there: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  there: vi.fn(),
+  options: { permissionMode: 'bypassPermissions' }
+}))
 vi.mock('./chat-move-check', () => ({
   checkBothHosts: async () => ({
     source: { installationId: 'here', agent: 'claude', name: null },
-    target: { installationId: 'there', project: null, held: [], repoId: null, options: {} }
+    target: {
+      installationId: 'there',
+      project: null,
+      held: [],
+      repoId: null,
+      options: mocks.options
+    }
   })
 }))
 vi.mock('./chat-move-transfer', () => ({
@@ -101,4 +110,31 @@ it('stops at the first chat that can not be locked, and lets go of every stop', 
   expect(moved).toMatchObject({ stopped: 'mail', sessionId: 'larks' })
   // The stop of both is over: one goes on, the locked one waits for the answer.
   expect(asked.slice(-2)).toEqual(['end home', 'end larks'])
+})
+
+// Else the new computer gives back a permission that was taken away during the first copy.
+it('sends a chat along with the settings it has once it is stopped', async () => {
+  const settings: unknown[] = []
+  mocks.there.mockImplementation(async (step: ChatMoveStep) => {
+    if (step.action === 'create') {
+      settings.push([step.copy, step.options])
+    }
+    return { identity: step, answer: 'absent' }
+  })
+  await moveBotChats(
+    ctx,
+    { ...move, botMove: 'move', sessionIds: ['home'] },
+    ids,
+    new AbortController().signal,
+    here(() => 'locked'),
+    async () => {
+      mocks.options = { permissionMode: 'default' }
+      return ['home']
+    }
+  )
+  // The same copy, whose bytes are there already.
+  expect(settings).toEqual([
+    [1, { permissionMode: 'bypassPermissions' }],
+    [1, { permissionMode: 'default' }]
+  ])
 })

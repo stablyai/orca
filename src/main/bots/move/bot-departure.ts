@@ -178,6 +178,16 @@ export function botDepartures(
         }
         await save(move.botId, { move, state: 'locked' })
       }),
+    /** Runs `save`, which locks a chat, while the move still holds its bot: calling it off waits for that, and
+     *  then finds the lock. Null once the move holds it no more. */
+    lockChat: async <T>(moveId: string, save: () => Promise<T>): Promise<T | null> => {
+      const held = () =>
+        store()
+          .parts.bots.getBotDepartures()
+          .find(([, { move, state }]) => move.moveId === moveId && state === 'locked')?.[0]
+      const botId = held()
+      return botId === undefined ? null : inLane(botId, async () => (held() ? save() : null))
+    },
     /** Says that the other computer may take it, and later how that stands. */
     open: (botId: string) => ask(botId, 'open'),
     hear: (botId: string) => ask(botId),
