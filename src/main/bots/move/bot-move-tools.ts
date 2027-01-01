@@ -1,16 +1,33 @@
 // What a bot's own tools need on a new computer. Their list comes along in the bot's home; their sign-ins and
 // saved keys are sealed to this computer, and a program is only where it was installed.
+import { readFile } from 'node:fs/promises'
+import { z } from 'zod'
+import { BotToolServerSchema } from '#shared/bot-tools'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { COMPOSIO_HEADER_SOURCE } from '#shared/composio/composio-apps'
 import type { BotMoveTools } from '#shared/rpc-contract/bot-move-step'
 import { discoverBotToolAuth } from '../tool-oauth/bot-tool-oauth-discovery'
 import { readBotToolCredentialsReader } from '../tools/bot-tool-credentials-async'
-import { readBotToolServers } from '../tools/bot-tools-file'
+import { botToolsPath } from '../tools/bot-tools-path'
+
+const ToolsFile = lazyZodSchema(() => z.object({ servers: z.array(BotToolServerSchema) }))
+async function readServers(folder: string) {
+  try {
+    return ToolsFile.parse(JSON.parse(await readFile(botToolsPath(folder), 'utf8'))).servers
+  } catch (error) {
+    if (isFileMissing(error)) {
+      return []
+    }
+    throw error
+  }
+}
 
 /** The question waits for it. */
 const ASKS_MS = 3_000
 
 export async function botMoveTools(folder: string, signal: AbortSignal): Promise<BotMoveTools> {
-  const servers = await readBotToolServers(folder)
+  const servers = await readServers(folder)
   const saved = await readBotToolCredentialsReader(folder, servers)
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(ASKS_MS)])
   let composio = false
