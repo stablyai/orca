@@ -6,7 +6,7 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import { deconflictCopyName } from '#shared/file-import/import-copy-name'
 import { EmulatorError } from './emulator-errors'
 
-export type DroppedFileType = 'apk' | 'simulator-app' | 'image' | 'video' | 'other'
+type DroppedFileType = 'apk' | 'simulator-app' | 'image' | 'video' | 'other'
 
 // The formats both photo libraries import; `simctl addmedia` rejects webp, avif, webm and mkv.
 const IMAGE_EXTENSIONS = new Set([

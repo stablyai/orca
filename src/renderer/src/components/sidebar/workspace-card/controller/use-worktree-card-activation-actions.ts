@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
-import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceChangeNotSavedText } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import {
   noteWorktreeRowHoverEnd,
@@ -159,13 +159,16 @@ export function useWorktreeCardActivationActions({
   useEffect(() => () => noteWorktreeRowHoverEnd(worktree.id), [worktree.id])
 
   const handleRenameTitle = useCallback(
-    // Store logging/refetch reverts failed optimistic renames; inline rename has no separate error surface.
+    // A failed rename is undone on the card; throwing lets the field show the error.
     async (displayName: string): Promise<void> => {
-      await updateWorktreeMeta(
+      const { ok } = await updateWorktreeMeta(
         worktree.id,
         { displayName },
         { executionHostId: worktree.hostId ?? 'local' }
       )
+      if (!ok) {
+        throw new Error(workspaceChangeNotSavedText())
+      }
     },
     [updateWorktreeMeta, worktree.hostId, worktree.id]
   )

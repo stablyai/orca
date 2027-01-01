@@ -18,7 +18,7 @@ import {
 import { isIdentifierAtPosition } from './navigation-worker-client'
 import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
-export type SymbolHoverPreview = {
+type SymbolHoverPreview = {
   /** Declaration signature snippet (without body). */
   signature: string
   /** Optional preceding doc comment / JSDoc / docstring lines. */
@@ -63,22 +63,86 @@ const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'php'
 ])
 
+/** Offset where the 1-based `line` starts, or null past the end of the text. */
+function lineStartOffset(sourceText: string, line: number): number | null {
+  if (line < 1) {
+    return null
+  }
+  let start = 0
+  for (let i = 1; i < line; i++) {
+    const lf = sourceText.indexOf('\n', start)
+    if (lf === -1) {
+      return null
+    }
+    start = lf + 1
+  }
+  return start
+}
+
+/** Cuts `line` after the `=>` that directly follows its parameters, so an arrow's body stays out. */
+function cutAfterArrow(line: string, parametersEnd: number): string {
+  const arrow = line.slice(parametersEnd).match(/^\s*=>/)
+  return arrow ? line.slice(0, parametersEnd + arrow[0].length) : line
+}
+
+type SignatureLine = {
+  text: string
+  isFirst: boolean
+  hasOpenGeneric: boolean
+  closedGeneric: boolean
+  /** Where the next line starts in the source. */
+  nextLineStart: number
+}
+
+function continuesOnNextLine(
+  line: SignatureLine,
+  sourceText: string,
+  family: LanguageFamilyId
+): boolean {
+  const { text, isFirst, closedGeneric, nextLineStart } = line
+  return (
+    text.endsWith('(') ||
+    text.endsWith(',') ||
+    text.endsWith('=') ||
+    text.endsWith('|') ||
+    (closedGeneric && text.endsWith('&')) ||
+    ((closedGeneric || isFirst) &&
+      hasFollowingHeaderClause(text, !closedGeneric, sourceText, nextLineStart, family))
+  )
+}
+
+/** Whether the declaration's header ends with `line`, the last of `signatureLines`. */
+function endsDeclarationHeader(
+  line: SignatureLine,
+  signatureLines: readonly string[],
+  sourceText: string,
+  family: LanguageFamilyId
+): boolean {
+  const { text, isFirst, hasOpenGeneric, closedGeneric } = line
+  const continues = continuesOnNextLine(line, sourceText, family)
+  if (hasOpenGeneric || countOpenParens(signatureLines.join('\n'), family) !== 0) {
+    return false
+  }
+  return (
+    stripNonCode(text, family).trimEnd().endsWith('{') ||
+    text.endsWith(';') ||
+    text.endsWith(':') ||
+    text.endsWith('=>') ||
+    (!!HEADER_CLAUSE[family]?.test(text) &&
+      HEADER_END.test(stripNonCode(text, family).trimEnd())) ||
+    ((isFirst || closedGeneric) && !continues)
+  )
+}
+
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
 export function extractDeclarationSnippet(
   sourceText: string,
   line: number,
   family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
-  if (line < 1) {
+  const declarationStart = lineStartOffset(sourceText, line)
+  if (declarationStart === null) {
     return null
-  }
-  let declarationStart = 0
-  for (let i = 1; i < line; i++) {
-    const lf = sourceText.indexOf('\n', declarationStart)
-    if (lf === -1) {
-      return null
-    }
-    declarationStart = lf + 1
   }
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
@@ -108,11 +172,7 @@ export function extractDeclarationSnippet(
       genericListEnd < end &&
       genericListEnd === parameterListEnd
     ) {
-      const offset = genericListEnd - pos
-      const arrow = trimmed.slice(offset).match(/^\s*=>/)
-      if (arrow) {
-        trimmed = trimmed.slice(0, offset + arrow[0].length)
-      }
+      trimmed = cutAfterArrow(trimmed, genericListEnd - pos)
     }
     pos = end + 1
     if (i > 0 && lineStart >= genericListEnd && trimmed.trim() === '') {
@@ -128,26 +188,18 @@ export function extractDeclarationSnippet(
     totalChars += bounded.length
 
     const hasOpenGeneric = end < genericListEnd
-    const closedGenericOnLine = genericListEnd > 0 && lineStart < genericListEnd && !hasOpenGeneric
-    const continuesNextLine =
-      bounded.endsWith('(') ||
-      bounded.endsWith(',') ||
-      bounded.endsWith('=') ||
-      bounded.endsWith('|') ||
-      (closedGenericOnLine && bounded.endsWith('&')) ||
-      ((closedGenericOnLine || i === 0) &&
-        hasFollowingHeaderClause(bounded, !closedGenericOnLine, sourceText, pos, family))
-    const closesHeader =
-      !hasOpenGeneric &&
-      countOpenParens(sigLines.join('\n'), family) === 0 &&
-      (stripNonCode(bounded, family).trimEnd().endsWith('{') ||
-        bounded.endsWith(';') ||
-        bounded.endsWith(':') ||
-        bounded.endsWith('=>') ||
-        (HEADER_CLAUSE[family]?.test(bounded) &&
-          HEADER_END.test(stripNonCode(bounded, family).trimEnd())) ||
-        ((i === 0 || closedGenericOnLine) && !continuesNextLine))
-
+    const closesHeader = endsDeclarationHeader(
+      {
+        text: bounded,
+        isFirst: i === 0,
+        hasOpenGeneric,
+        closedGeneric: genericListEnd > 0 && lineStart < genericListEnd && !hasOpenGeneric,
+        nextLineStart: pos
+      },
+      sigLines,
+      sourceText,
+      family
+    )
     if (closesHeader || totalChars >= maxChars) {
       break
     }
@@ -337,7 +389,9 @@ export async function resolveSymbolHoverPreview(
   }
 
   return {
-    signature: snippet.signature,
+    signature: primary.javaEnumOwner
+      ? ellipsizeCodeUnits(`${primary.javaEnumOwner}.${request.symbolName}`, MAX_SIGNATURE_CHARS)
+      : snippet.signature,
     docComment: snippet.docComment,
     locationLabel: `${primary.relativePath}:${primary.line}`,
     fenceLanguage: detectFenceLanguage(primary.relativePath)

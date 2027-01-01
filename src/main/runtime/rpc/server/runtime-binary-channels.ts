@@ -40,7 +40,7 @@ export class RuntimeBinaryChannels {
 
   /**
    * The channel's connection, opened by its first request and released when a reply ends that
-   * request's stream (see `dispatchForDevice`), the client closes it, or the socket closes. Later requests
+   * request's stream (see `sendReply` in device-requests.ts), the client closes it, or the socket closes. Later requests
    * naming an open channel (a stream's own calls) run under the same connection, as they did on
    * that stream's own socket.
    */

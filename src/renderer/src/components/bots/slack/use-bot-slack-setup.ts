@@ -5,9 +5,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
-import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import { readBotSlack, refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
+import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
+import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
+import {
+  readBotSlack,
+  refreshBotSlack,
+  slackReturnUrl
+} from '@/lib/bots/connectors/bot-slack-state'
 import type { Bot } from '#shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
@@ -129,7 +133,7 @@ export function useBotSlackSetup(
 
   const setUp = useCallback(
     // `mount` is the one the action began in.
-    // `only`: this bot's own approval, today's way. `unasked`: nobody pressed, so no page opens.
+    // `only`: this bot's own approval in Slack, not one through Orca. `unasked`: nobody pressed, so no page opens.
     async (
       teamId: string,
       mount: SetupMount | null,

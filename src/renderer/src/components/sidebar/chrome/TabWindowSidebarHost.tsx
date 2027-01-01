@@ -35,10 +35,10 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/work/workspace-agent-resolution'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import { createHostScopedRepoOf } from '../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+} from '#shared/bots/work/workspace-agent-resolution'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { createHostScopedRepoOf } from '#shared/sidebar-list/feed/sidebar-feed-index'
 import { SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { ScopedWindowSidebarList } from './ScopedWindowSidebarList'
 import { readWorktreeListShortcut } from '../worktree-list/navigation/use-keyboard'
@@ -244,8 +244,8 @@ export function TabWindowSidebarHost({
       cancel()
       return
     }
-    return watchSidebarInput(cancel, (event) => {
-      if (readWorktreeListShortcut(event, true) === 'focus') {
+    return watchSidebarInput(cancel, (event, input) => {
+      if (readWorktreeListShortcut(event, input, true) === 'focus') {
         event.preventDefault()
         setFocusSource(tabIdentity)
       } else {

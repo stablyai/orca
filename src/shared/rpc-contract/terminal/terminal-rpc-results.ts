@@ -22,6 +22,7 @@ import type {
   RuntimeWorktreeTerminalCloseResult
 } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-terminal-send-contract'
+import type { CustomCliLaunchPublicTerminal } from '../../agent-launch/custom-cli-agents'
 import type { RuntimeTerminalReveal } from '../../workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type { WindowTabCreateReply } from './window-tab-start-params'
 
@@ -33,6 +34,23 @@ export type ExactTerminalStopResult = {
 }
 
 export type TerminalRpcResults = {
+  'customAcpAgent.launch': {
+    sessionId: string
+    handle: string
+    tabId: string
+    worktreeId: string
+    customAgentId: string
+    customAgentName: string
+    promptDelivered?: boolean
+  }
+  'customCliAgent.launch': {
+    terminal: CustomCliLaunchPublicTerminal
+    frameSeq?: number
+    customAgentId: string
+    customAgentName: string
+    promptDelivered?: boolean
+    warning?: string
+  }
   'terminal.agentId': { orcaSessionId: OrcaSessionAddress | null }
   'terminal.agentStatus': { agentStatus: RuntimeTerminalAgentStatus }
   'terminal.close': { close: RuntimeTerminalClose }
@@ -67,4 +85,5 @@ export type TerminalRpcResults = {
   'terminal.submitInput': { input: string }
   'terminal.viewClaudeAgent': { view: ClaudeAgentViewResult }
   'terminal.wait': { wait: RuntimeTerminalWait }
+  'terminal.waitForSetup': { settled: true }
 }

@@ -116,7 +116,7 @@ export function collectHeadlessParentTabOrder(
 }
 
 // Preserve cross-type insertion order; split terminal leaves share parentTabId while browsers use their own id.
-export function collectHeadlessTopLevelTabOrder(
+function collectHeadlessTopLevelTabOrder(
   tabs: readonly RuntimeMobileSessionSnapshotTab[]
 ): string[] {
   const order: string[] = []
@@ -198,7 +198,7 @@ export function buildHeadlessMobileSessionTabGroups(
 }
 
 // Preserve groups across rebuilds, send new tabs to the active group, and drop emptied groups.
-export function distributeHeadlessTabsAcrossGroups(
+function distributeHeadlessTabsAcrossGroups(
   existingGroups: readonly RuntimeMobileSessionTabGroup[],
   tabOrder: readonly string[],
   activeTopLevelId: string | null,

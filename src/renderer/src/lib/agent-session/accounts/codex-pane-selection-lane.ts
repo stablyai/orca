@@ -71,7 +71,7 @@ export function getCodexAccountSwitchLaneMatcher(args: {
   return (laneKey) => comparableCodexLane(laneKey) === comparableCodexLane(switchLaneKey)
 }
 
-export type CodexPaneSelectionLane = {
+type CodexPaneSelectionLane = {
   laneKey: string
   /** Which answer won: main's spawn-time record, or the renderer's re-derivation. */
   source: 'recorded' | 'derived'

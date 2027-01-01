@@ -1,10 +1,11 @@
 import type { AppMenuSelectionAction } from '#shared/ui-chrome/app-menu-selection-action'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { beginWebClipboardWrite, noteClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { generatedNoteImageRowsDecode } from '#shared/native-chat/media-notes/generated-note-image-rows'
-import { decodeBase64Bytes, encodeBase64Bytes } from '@/lib/base64-bytes'
+import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   agentSessionPastedImageName,
   type AgentSessionAttachmentClipboardTarget
@@ -26,11 +27,11 @@ import { blobToBase64, convertImageBlobToPng } from '@/lib/clipboard/images/imag
 import { copyClipboardTextViaExecCommand } from './web-clipboard-copy-fallback'
 import { callRuntimeEnvelope, callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
-export const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
+const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 
-export const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
+const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
-export function assertClipboardImageBlobWithinLimit(blob: Blob): void {
+function assertClipboardImageBlobWithinLimit(blob: Blob): void {
   assertClipboardImageByteLengthWithinLimit(blob.size)
 }
 

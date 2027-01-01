@@ -19,7 +19,7 @@ import {
   type FencedWindowViewUpdate
 } from './window-view-save-fence'
 
-export type WindowSessionOwnershipAdapter = {
+type WindowSessionOwnershipAdapter = {
   readonly ownerOf: WorkspaceOwnerLookup
   /** A split workspace's view is written per group. */
   readonly shareOf?: WorkspaceShareLookup

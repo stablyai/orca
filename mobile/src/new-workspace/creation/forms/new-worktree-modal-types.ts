@@ -61,6 +61,8 @@ export type NewWorktreeModalProps = {
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
   /** The computer's workspaces: paths and branches in use, and places a thread can start. */
   existingWorktrees?: readonly Worktree[]
+  /** Not all of them are in yet. */
+  existingWorktreesLoading?: boolean
   openExternalUrl: (url: string) => void
   /** `executionHost` names the server the workspace was created on; absent for the desktop's own. */
   onCreated: (

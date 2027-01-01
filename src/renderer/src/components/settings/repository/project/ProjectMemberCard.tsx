@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
 import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
-import type { ProjectMember } from '../../../../../../shared/project/project-types'
+import type { ProjectMember } from '#shared/project/project-types'
 import { getProjectRemoteDisplay } from '@/components/repo/project-peek/project-remote-display'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -12,6 +12,8 @@ import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 
+type MemberDefaults = Pick<ProjectMember, 'defaultRemote' | 'defaultBaseBranch'>
+
 type ProjectMemberCardProps = {
   member: ProjectMember
   displayPath?: string
@@ -20,10 +22,7 @@ type ProjectMemberCardProps = {
   cannotRemove: boolean
   saving: boolean
   onRemove: () => void
-  onUpdateDefaults?: (updates: {
-    defaultRemote?: string
-    defaultBaseBranch?: string
-  }) => Promise<boolean>
+  onUpdateDefaults?: (updates: MemberDefaults) => Promise<boolean>
 }
 
 type RecognizedRemote = {
@@ -107,27 +106,47 @@ export function ProjectMemberCard({
   onUpdateDefaults
 }: ProjectMemberCardProps): React.JSX.Element {
   const t = useTranslate()
-  // What is typed and not stored yet; null shows what is stored.
-  const [remoteDraft, setRemoteDraft] = useState<string | null>(null)
-  const [baseBranchDraft, setBaseBranchDraft] = useState<string | null>(null)
-  const remoteText = remoteDraft ?? member.defaultRemote ?? ''
-  const baseBranchText = baseBranchDraft ?? member.defaultBaseBranch ?? ''
+  const [draft, setDraft] = useState<MemberDefaults>({})
+  const stoppedDraft = useRef<MemberDefaults | null>(null)
+  const edit = (change: MemberDefaults): void => setDraft((current) => ({ ...current, ...change }))
+  const remoteText = draft.defaultRemote ?? member.defaultRemote ?? ''
+  const baseBranchText = draft.defaultBaseBranch ?? member.defaultBaseBranch ?? ''
   const remote = recognizeGitRemote(remoteIdentity)
-  const commitDefaults = async (): Promise<void> => {
-    if (!onUpdateDefaults || (remoteDraft === null && baseBranchDraft === null)) {
-      return
+  const commitDefaults = async (
+    automatic?: boolean,
+    closeWaits?: () => boolean
+  ): Promise<boolean> => {
+    const { defaultRemote, defaultBaseBranch } = draft
+    if (!onUpdateDefaults || (defaultRemote === undefined && defaultBaseBranch === undefined)) {
+      return true
     }
     const saved = await onUpdateDefaults({
       defaultRemote: remoteText.trim() || undefined,
       defaultBaseBranch: baseBranchText.trim() || undefined
     })
     if (saved) {
+      stoppedDraft.current = null
       // The fields stay usable meanwhile, so what was typed since is kept.
-      setRemoteDraft((draft) => (draft === remoteDraft ? null : draft))
-      setBaseBranchDraft((draft) => (draft === baseBranchDraft ? null : draft))
+      setDraft((current) => {
+        const next = {
+          defaultRemote:
+            current.defaultRemote === defaultRemote ? undefined : current.defaultRemote,
+          defaultBaseBranch:
+            current.defaultBaseBranch === defaultBaseBranch ? undefined : current.defaultBaseBranch
+        }
+        // The same object, or a window close already stopped for this draft stops again.
+        return next.defaultRemote === current.defaultRemote &&
+          next.defaultBaseBranch === current.defaultBaseBranch
+          ? current
+          : next
+      })
+    } else if (automatic === false && closeWaits?.() && stoppedDraft.current !== draft) {
+      stoppedDraft.current = draft
+      return false
     }
+    return true
   }
-  useSaveBeforeWindowClose(`${remoteDraft}\0${baseBranchDraft}`, commitDefaults)
+  useSaveBeforeWindowClose(draft, commitDefaults)
   useSaveOnClose(() => void commitDefaults())
   const removeDisabledReason = isAnchor
     ? t(
@@ -216,7 +235,7 @@ export function ProjectMemberCard({
                 <input
                   type="text"
                   value={remoteText}
-                  onChange={(event) => setRemoteDraft(event.target.value)}
+                  onChange={(event) => edit({ defaultRemote: event.target.value })}
                   onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
@@ -233,7 +252,7 @@ export function ProjectMemberCard({
                 <input
                   type="text"
                   value={baseBranchText}
-                  onChange={(event) => setBaseBranchDraft(event.target.value)}
+                  onChange={(event) => edit({ defaultBaseBranch: event.target.value })}
                   onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {

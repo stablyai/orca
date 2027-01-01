@@ -8,7 +8,7 @@ import {
   type RefObject
 } from 'react'
 import type { HostInstance, StyleProp, TextInputInstance, ViewStyle } from 'react-native'
-import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileDictationDraftWriter } from '../../../../dictation/mobile-dictation-away-insert'

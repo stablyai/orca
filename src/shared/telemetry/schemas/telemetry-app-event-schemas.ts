@@ -191,6 +191,13 @@ export const appEventSchemas = {
       enabled: z.boolean()
     })
   ),
+  account_page_action: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      action: z.enum(['switch', 'pause', 'resume', 'sign_in_again', 'add_cli_login']),
+      from: z.enum(['account_row', 'provider_row', 'menu'])
+    })
+  ),
   app_update_outcome: appUpdateOutcomeSchema,
   opencode_account_removed_continued: lazyZodSchema(() =>
     z
@@ -346,6 +353,15 @@ export const agentErrorSchema = lazyZodSchema(() =>
       error_class: errorClassSchema,
       agent_kind: agentKindSchema,
       nth_repo_added: nthRepoAddedSchema
+    })
+    .strict()
+)
+
+export const terminalAccountRefusedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(['opencode', 'opencode2', 'devin', 'muse']),
+      reason: z.enum(['removed', 'unreadable'])
     })
     .strict()
 )

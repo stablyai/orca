@@ -9,7 +9,7 @@ export const ORCAD_MIGRATION_SHELL_HISTORY_SHELLS = ['zsh', 'bash'] as const
 
 export type OrcadMigrationShellHistoryShell = (typeof ORCAD_MIGRATION_SHELL_HISTORY_SHELLS)[number]
 
-export const ORCAD_MIGRATION_SHELL_HISTORY_VERSION = 1
+const ORCAD_MIGRATION_SHELL_HISTORY_VERSION = 1
 /** Bound header scanning; worktree IDs contain a repo ID and path. */
 export const ORCAD_MIGRATION_SHELL_HISTORY_HEADER_SCAN_BYTES = 16 * 1024
 const NEWLINE = 0x0a
@@ -25,12 +25,12 @@ const HeaderSchema = lazyZodSchema(() =>
 export const MAX_ORCAD_MIGRATION_SHELL_HISTORY_BYTES =
   ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['shell-history'].maxBytes
 
-export type OrcadMigrationShellHistoryKey = {
+type OrcadMigrationShellHistoryKey = {
   worktreeHash: string
   shell: OrcadMigrationShellHistoryShell
 }
 
-export type OrcadMigrationShellHistoryHeader = {
+type OrcadMigrationShellHistoryHeader = {
   worktreeId: string
   /** WSL bridge history uses bash_history for the distro login shell when no zsh sibling exists. */
   loginShell: boolean

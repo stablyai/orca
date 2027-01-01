@@ -2,7 +2,7 @@
 
 export type AutomationHostRequestTransport = 'scoped' | 'legacy'
 
-export type AutomationHostKeyCounters = {
+type AutomationHostKeyCounters = {
   /** Pooled authority calls sent. Legacy calls land on the authority only. */
   requests: number
   scopedRequests: number
@@ -28,7 +28,7 @@ export type AutomationHostKeyCounters = {
   durationMsMax: number
 }
 
-export type AutomationHostDiagnosticsSnapshot = {
+type AutomationHostDiagnosticsSnapshot = {
   totals: AutomationHostKeyCounters
   /** Evicted buckets can trail cumulative totals; their sum is only a lower bound. */
   byAuthority: Record<string, AutomationHostKeyCounters>
@@ -37,14 +37,14 @@ export type AutomationHostDiagnosticsSnapshot = {
   serializedCharsMeasured: boolean
 }
 
-export type AutomationHostRequestRecord = {
+type AutomationHostRequestRecord = {
   authorityKey: string
   /** Null for a legacy authority call: it answers for every key at once. */
   stableKey: string | null
   transport: AutomationHostRequestTransport
 }
 
-export type AutomationHostResponseRecord = {
+type AutomationHostResponseRecord = {
   authorityKey: string
   /** Null for a legacy authority answer, which belongs to no single key. */
   stableKey: string | null
@@ -54,13 +54,13 @@ export type AutomationHostResponseRecord = {
   approxSerializedChars?: number
 }
 
-export type AutomationHostFailureRecord = {
+type AutomationHostFailureRecord = {
   authorityKey: string
   stableKey: string | null
   durationMs: number
 }
 
-export type AutomationHostDiscardRecord = {
+type AutomationHostDiscardRecord = {
   authorityKey: string
   stableKey: string | null
   outcome: 'commit' | 'failure'
@@ -106,7 +106,7 @@ function emptyCounters(): AutomationHostKeyCounters {
   }
 }
 
-export function createAutomationHostDiagnostics(
+function createAutomationHostDiagnostics(
   maxTrackedKeys = MAX_TRACKED_KEYS
 ): AutomationHostDiagnostics {
   const totals = emptyCounters()
@@ -234,7 +234,7 @@ export function measureAutomationHostResponseChars(payload: unknown): number | u
   }
 }
 
-export type AutomationHostDiagnosticsBridge = {
+type AutomationHostDiagnosticsBridge = {
   report: () => AutomationHostDiagnosticsSnapshot
   measureSerializedChars: (enabled?: boolean) => string
   reset: () => string

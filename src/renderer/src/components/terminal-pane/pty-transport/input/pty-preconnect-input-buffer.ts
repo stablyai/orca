@@ -5,13 +5,23 @@ export const PTY_PRECONNECT_INPUT_MAX_ENTRIES = 1024
 // Budget retained paste across transport/handoff copies and up to 64 deferred splits, independently of the single-write ceiling.
 export const PTY_PRECONNECT_INPUT_MAX_CODE_UNITS = 4 * CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS
 
-export type PtyPreconnectInputKind = 'ordinary' | 'immediate' | 'accepted'
+type PtyPreconnectInputKind = 'ordinary' | 'immediate' | 'accepted'
 
 /** Input retained while a pane waits for its first PTY connection. */
 export type PtyPreconnectInputEntry = {
   data: string
   kind: PtyPreconnectInputKind
   inputKind: TerminalInputKind
+  /** Set on a paste that still waits for its shell, see `withEarlyPasteQueue`. */
+  paste?: { forceMarkers: boolean; needsShell: boolean }
+}
+
+/** A waiting paste and all after it stay with the early paste queue; the transport holds the rest. */
+export function splitAtWaitingPaste(
+  entries: readonly PtyPreconnectInputEntry[]
+): [typed: PtyPreconnectInputEntry[], fromPaste: PtyPreconnectInputEntry[]] {
+  const pasteAt = entries.findIndex(({ paste }) => paste)
+  return pasteAt === -1 ? [[...entries], []] : [entries.slice(0, pasteAt), entries.slice(pasteAt)]
 }
 
 /** Lets the caller of an acknowledged write give it up; a held or journaled copy is then never sent. */
@@ -61,10 +71,11 @@ export type PtyPreconnectInputBuffer = {
   flush: (writer: PreconnectInputWriter) => Promise<void>
   /** The rest now goes to another terminal, or the user is typing behind it. */
   withdrawSameTerminalOnly: () => void
+  discardPending: () => void
   clear: () => void
 }
 
-export type PtyPreconnectInputBufferOptions = {
+type PtyPreconnectInputBufferOptions = {
   /** Retain outage input by coalescing keystrokes; renewed outage pauses release with remaining entries preserved. */
   recoveryHold?: boolean
 }
@@ -148,17 +159,19 @@ export function createPtyPreconnectInputBuffer(
   for (const entry of initialEntries) {
     retain(createInput(entry.data, entry.kind, entry.inputKind))
   }
-  const clear = (): void => {
+  const discardPending = (): void => {
     const dropped = pending
     pending = []
     pendingCodeUnits = 0
-    buffering = false
-    const inFlight = activeAcceptedInput
-    activeAcceptedInput = null
-    inFlight?.resolve?.(false)
     for (const input of dropped) {
       input.resolve?.(false)
     }
+  }
+  const clear = (): void => {
+    buffering = false
+    activeAcceptedInput?.resolve?.(false)
+    activeAcceptedInput = null
+    discardPending()
     stopFlush()
   }
 
@@ -292,6 +305,7 @@ export function createPtyPreconnectInputBuffer(
     flush,
     withdrawSameTerminalOnly: () =>
       pending.filter((input) => input.sameTerminalOnly).forEach(withdraw),
+    discardPending,
     clear
   }
 }

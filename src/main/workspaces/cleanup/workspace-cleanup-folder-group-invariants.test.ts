@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
@@ -12,6 +12,10 @@ import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence
 vi.mock('../../runtime/hosts/platform-probe/host-descriptor', () => ({
   readCallerStoreInstallationId: vi.fn(async () => 'install-local')
 }))
+
+// Fixed names in the shared temp folder can already exist on a machine and hide the missing orca.yaml.
+const checkouts = mkdtempSync(join(tmpdir(), 'orca-cleanup-checkouts-'))
+afterAll(() => rmSync(checkouts, { recursive: true, force: true }))
 
 function createStubStore(): RuntimeStore {
   const raw = {
@@ -42,7 +46,7 @@ function summary(worktreeId: string, folderId: string): RuntimeWorktreePsSummary
   const raw = {
     worktreeId,
     repoId: 'repo-1',
-    path: `/tmp/${worktreeId}`,
+    path: join(checkouts, worktreeId),
     displayName: worktreeId,
     branch: 'feat',
     isMainWorktree: false,
@@ -69,8 +73,8 @@ function makeWorkspace(
   overrides: Partial<WorkspaceCleanupWorkspace> & { clean?: boolean; pinned?: boolean } = {}
 ): WorkspaceCleanupWorkspace {
   const { clean = true, pinned = false, ...rest } = overrides
-  const rawRepo = { id: 'repo-1', path: '/tmp/repo-1', displayName: 'repo' }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal repo fixture with the fields read by getEffectiveHooksAsync and ref construction.
+  const rawRepo = { id: 'repo-1', path: join(checkouts, 'repo-1'), displayName: 'repo' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal repo fixture with the fields read by getEffectiveHooksFromConfig and ref construction.
   const repo = rawRepo as WorkspaceCleanupWorkspace['repo']
   return {
     ref: {
@@ -159,6 +163,80 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
 
       expect(verdicts[0]).toEqual({ action: 'keep', cause: 'archive-script', reason: 'merged' })
       expect(verdicts[1].action).not.toBe('keep')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    ['broken', 'scripts:\n  archive: "./teardown.sh\n'],
+    ['empty', ''],
+    ['not a script', 'scripts:\n  archive:\n    - ./teardown.sh\n'],
+    ['after a # on one line', '{"scripts":{"setup":"ci # x","archive":["./teardown.sh"]}}'],
+    ['in a second document', 'scripts:\n  setup: a\n---\nscripts:\n  archive: ./teardown.sh\n'],
+    ['too long', `scripts:\n  archive: "./teardown.sh ${'x'.repeat(70_000)}"\n`],
+    ['UTF-16', Buffer.from('\uFEFFscripts:\n  archive: ./teardown.sh\n', 'utf16le')]
+  ])('keeps a checkout whose archive script may be hidden: %s', async (_name, content) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-cleanup-broken-yaml-'))
+    try {
+      writeFileSync(join(dir, 'orca.yaml'), content)
+      const row = summary('wt-1', 'f-1')
+      const workspace = makeWorkspace(row, buildFolderMembership(createStubStore(), [row]))
+      const inCheckout = { ...workspace, ref: { ...workspace.ref, path: dir } }
+      const inRoot = { ...workspace, repo: { ...workspace.repo, path: dir } }
+      const localOnly = {
+        ...inRoot,
+        repo: {
+          ...inRoot.repo,
+          hookSettings: {
+            mode: 'auto' as const,
+            commandSourcePolicy: 'local-only' as const,
+            scripts: { setup: '', archive: '' }
+          }
+        }
+      }
+
+      const verdicts = await decideWorkspaceCleanups(
+        createStubRuntime(),
+        [inCheckout, inRoot, localOnly],
+        10_000_000
+      )
+
+      const kept = { action: 'keep', cause: 'archive-script', reason: 'merged' }
+      expect(verdicts.slice(0, 2)).toEqual([kept, kept])
+      expect(verdicts[2].action).toBe('delete')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    ['no orca.yaml', null],
+    [
+      'an orca.yaml without an archive script',
+      'scripts:\n  setup: pnpm run archive:fetch\n  # archive: ./old.sh\n'
+    ],
+    ['an orca.yaml with a blank archive script', 'scripts:\n  archive: ""\n']
+  ])('still cleans a checkout with %s', async (_name, content) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-cleanup-no-archive-'))
+    try {
+      if (content !== null) {
+        writeFileSync(join(dir, 'orca.yaml'), content)
+      }
+      const row = summary('wt-1', 'f-1')
+      const workspace = makeWorkspace(row, buildFolderMembership(createStubStore(), [row]))
+      const verdicts = await decideWorkspaceCleanups(
+        createStubRuntime(),
+        [
+          {
+            ...workspace,
+            repo: { ...workspace.repo, path: dir },
+            ref: { ...workspace.ref, path: dir }
+          }
+        ],
+        10_000_000
+      )
+      expect(verdicts[0].action).toBe('delete')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

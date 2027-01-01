@@ -1,10 +1,11 @@
 import { RelayOriginRetirement } from './relay-origin-retirement'
 import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
 import { RelayControlOrigin } from './relay-control-origin'
+import { RelayHostProofTeamChangedError } from '../control-channel/relay-host-proof'
 import type { RelayControlClient } from '../control-channel/relay-control-client'
 import type { RelayDrainMessage } from '../control-channel/relay-control-protocol'
-import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   RelayHttpError,
   requestRelayAssignment,
@@ -283,6 +284,10 @@ export class RelayOriginPool {
         // Silent retries hid minutes of Director-503 recovery delays in the 2026-08 incident.
         console.warn('[relay] control recovery attempt failed:', errorMessage(error))
         this.recovery.failed(error, this.authorization.noteFailure(error))
+        if (error instanceof RelayHostProofTeamChangedError && this.options.onTeamChanged) {
+          this.options.onTeamChanged()
+          return
+        }
         const retryAfterMs = error instanceof RelayHttpError ? (error.retryAfterMs ?? 0) : 0
         this.pacing.scheduleRetry(
           retryAfterMs,

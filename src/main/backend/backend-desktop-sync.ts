@@ -1,3 +1,8 @@
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import { backendSpeechSpawner } from './backend-speech-worker'
+import { setSpeechServiceFactoriesLoader } from '../speech/speech-runtime-service'
+import { stopSpeechBeforeExit } from '../startup/quit/speech-quit-shutdown'
+import type { RelayNetwork } from '../orcad/orcad-relay'
 import { createSavedProxyApplication } from '../network/bounded-proxy-application'
 import { API_RESPONSE_MAX_BYTES } from '#shared/network/fetch-response-body'
 import {
@@ -62,18 +67,73 @@ export function installBackendHttpClient(
   store: Store,
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
   request: ElectronRequestFactory | undefined,
-  lifetime: AbortSignal
-): () => void {
+  lifetime: AbortSignal,
+  control: BackendPortRpc
+): { dispose: () => Promise<void>; relayNetwork?: RelayNetwork } {
   const proxy = createSavedProxyApplication(
     async ({ httpProxyUrl, httpProxyBypassRules }) =>
       (await callHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })) === true
   )
-  void proxy.apply(store.getSettings())
+  const whenNetworkReady = proxy.apply(store.getSettings())
   const unsubscribe = store.onSettingsChanged((updates, next) => {
     if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
       void proxy.apply(next)
     }
   })
+  setSpeechServiceFactoriesLoader(async () => {
+    const [
+      { SttService },
+      { createSttGpuPolicy },
+      { spawnSttWorkerWithCpuFallback },
+      { ModelManager },
+      { electronSpeechDownloadRequest },
+      locale
+    ] = await Promise.all([
+      import('../speech/stt-service'),
+      import('../speech/stt-gpu-failure-marker'),
+      import('../speech/stt-worker-cpu-fallback'),
+      import('../speech/model-manager'),
+      import('../host/electron-speech-download-request'),
+      callHost({ op: 'speechLocale' })
+    ])
+    if (!request) {
+      return (await import('../orcad/host-runtime/orcad-speech-services'))
+        .orcadSpeechServiceFactories
+    }
+    const spawn = backendSpeechSpawner(control)
+    return {
+      createSttService(models, gpuEnabled) {
+        const gpu = createSttGpuPolicy(models.getModelsDir(), gpuEnabled)
+        return new SttService(
+          models,
+          () => spawnSttWorkerWithCpuFallback(spawn, gpu),
+          () => spawn({ cpuOnly: false })
+        )
+      },
+      getSystemLocale: () => String(locale),
+      createModelManager: (dir) =>
+        new ModelManager(
+          dir,
+          (url) =>
+            electronSpeechDownloadRequest(request({ method: 'GET', url }), () =>
+              proxy.wait(lifetime, 10000)
+            ),
+          undefined,
+          (modelId) => {
+            void callHost({
+              op: 'send',
+              senderId: null,
+              channel: 'speech:downloadProgress',
+              args: [{ modelId, progress: -1 }]
+            }).catch(() => {})
+          }
+        )
+    }
+  })
+  const dispose = async (): Promise<void> => {
+    unsubscribe()
+    await stopSpeechBeforeExit()
+  }
   if (request) {
     const send = async (
       url: string,
@@ -108,6 +168,22 @@ export function installBackendHttpClient(
       fetch: (url, init) =>
         send(url, init, { maxBytes: API_RESPONSE_MAX_BYTES, proxyTimeoutMs: 9_500 })
     })
+    return {
+      dispose,
+      relayNetwork: {
+        whenNetworkReady,
+        proxySession: {
+          async resolveProxy(url) {
+            await proxy.wait(lifetime)
+            const rule = await callHost({ op: 'resolveProxy', url })
+            if (typeof rule !== 'string') {
+              throw new Error('Proxy resolution failed')
+            }
+            return rule
+          }
+        }
+      }
+    }
   }
-  return unsubscribe
+  return { dispose }
 }

@@ -1,4 +1,4 @@
-import { isRecognizedAgentType } from '../../../../../shared/agent-status/process/agent-process-recognition'
+import { isRecognizedAgentType } from '#shared/agent-status/process/agent-process-recognition'
 import type {
   AgentCompletionCoordinatorOptions,
   AgentCompletionStatusSnapshot
@@ -18,6 +18,7 @@ type HookObserverState = {
   lastCompletionSource: 'hook' | 'title' | 'process-exit' | null
   lastCompletedTurn: number | null
   lastCompletionAt: number
+  pendingHookDonePayload: AgentCompletionStatusSnapshot | null
   pendingHookDoneTimer: ReturnType<typeof setTimeout> | null
 }
 
@@ -93,6 +94,11 @@ export function createAgentCompletionHookObserver({
           !alreadyHandled &&
           state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== turnCompletedAt
         ) {
+          if (payload.mainAgent?.limitSwitchRegistered) {
+            scheduleHookDoneCompletion(hookCompletionTitle(options, payload), payload)
+            options.dispatchHookLifecycle?.(payload)
+            return
+          }
           const completionSnapshot = {
             ...payload,
             state: 'done' as const,
@@ -216,6 +222,13 @@ export function createAgentCompletionHookObserver({
     seedHookStatus: (payload: AgentCompletionStatusSnapshot) => {
       const { turnCompletedAt, ...unstampedPayload } = payload
       if (isFiniteNumber(turnCompletedAt)) {
+        const pending = state.pendingHookDonePayload
+        if (
+          pending?.mainAgent?.limitSwitchRegistered &&
+          pending.turnCompletedAt === turnCompletedAt
+        ) {
+          return
+        }
         rememberHandledTurnCompletedAt(turnCompletedAt)
       }
       observeHookStatus(unstampedPayload)

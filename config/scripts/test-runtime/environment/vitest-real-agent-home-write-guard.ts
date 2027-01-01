@@ -10,22 +10,112 @@ import { afterAll, afterEach } from 'vitest'
 type GuardState = { roots: string[]; violations: string[] }
 
 const AGENT_HOME_ENTRIES = [
-  '.codex',
+  '.agents',
+  '.augment',
   '.claude',
-  '.orca',
-  '.cursor',
+  '.cline',
+  '.codebuddy',
+  '.codex',
+  '.commandcode',
+  '.continue',
   '.copilot',
+  '.cursor',
+  '.dsh',
+  '.factory',
   '.gemini',
-  '.qoder'
+  '.grok',
+  '.hermes',
+  '.jcode',
+  '.kimi-code',
+  '.kiro',
+  '.mimocode',
+  '.omp',
+  '.openclaude',
+  '.openclaw',
+  '.opencode',
+  '.orca',
+  '.pi',
+  '.prime',
+  '.qoder',
+  '.qoder-cn',
+  '.qwen',
+  '.trae-cn',
+  '.zcode',
+  '.config/amp',
+  '.config/devin',
+  '.config/muse',
+  '.config/opencode',
+  '.config/orca',
+  '.local/share/devin',
+  '.local/share/mimocode',
+  '.local/share/opencode',
+  'Library/Application Support/orca',
+  'AppData/Roaming/devin',
+  'AppData/Roaming/orca',
+  'AppData/Local/hermes',
+  'AppData/Local/Kiro-Cli'
 ]
 // Guard Claude file/temp prefixes beside .claude directory, not only inside it.
 const AGENT_HOME_FILE_PREFIXES = ['.claude.json']
 // Capture live Orca/agent roots from terminal env before clearing inherited values.
-const INHERITED_STATE_ENV = [
+const CAPTURED_STATE_ENV = [
   'ORCA_USER_DATA_PATH',
   'CODEX_HOME',
   'ORCA_CODEX_HOME',
   'CLAUDE_CONFIG_DIR'
+]
+export const INHERITED_STATE_ENV = [
+  ...CAPTURED_STATE_ENV,
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'ANTIGRAVITY_APP_DATA_DIR',
+  'CLINE_DATA_DIR',
+  'CLINE_DIR',
+  'CLINE_SESSION_DATA_DIR',
+  'CODEBUDDY_CONFIG_DIR',
+  'COPILOT_HOME',
+  'CURSOR_CONFIG_DIR',
+  'DEVIN_HOME',
+  'DSH_HOME',
+  'FACTORY_HOME_OVERRIDE',
+  'GROK_HOME',
+  'HERMES_HOME',
+  'JCODE_HOME',
+  'KIMI_CODE_HOME',
+  'KIRO_HOME',
+  'MIMOCODE_CONFIG_DIR',
+  'MIMOCODE_HOME',
+  'OMP_CODING_AGENT_DIR',
+  'OPENCLAUDE_CONFIG_DIR',
+  'OPENCLAW_STATE_DIR',
+  'OPENCODE_CONFIG',
+  'OPENCODE_CONFIG_DIR',
+  'ORCA_CLAUDE_CONFIG_DIR',
+  'ORCA_E2E_USER_DATA_DIR',
+  'ORCA_MIMOCODE_CONFIG_DIR',
+  'ORCA_OMP_CODING_AGENT_DIR',
+  'ORCA_OMP_SOURCE_AGENT_DIR',
+  'ORCA_OPENCODE_CONFIG_DIR',
+  'ORCA_OPENCODE_SOURCE_CONFIG_DIR',
+  'ORCA_PI_CODING_AGENT_DIR',
+  'ORCA_PI_SOURCE_AGENT_DIR',
+  'ORCA_PRIME_AGENT_SOURCE_AGENT_DIR',
+  'ORCA_USER_DATA',
+  'ORCA_USER_DATA_DIR',
+  'PI_CODING_AGENT_DIR',
+  'PI_CONFIG_DIR',
+  'PRIME_AGENT_CODING_AGENT_DIR',
+  'QODERCN_CLI_HOME',
+  'QODERCN_CONFIG_DIR',
+  'QODER_CLI_HOME',
+  'QODER_CONFIG_DIR',
+  'QWEN_CLI_HOME',
+  'QWEN_CONFIG_DIR',
+  'QWEN_HOME',
+  'ZCODE_CLI_SETTINGS_FILE',
+  'ZCODE_DATA_BASE_DIR',
+  'ZCODE_PERSONAL_PROVIDER_CONFIG_FILE',
+  'ZCODE_STORAGE_DIR'
 ]
 // Why: an Orca terminal points this at the live app's CLI, which a test's child shell would run.
 const INHERITED_LIVE_CLI_ENV = ['ORCA_CODEX_LAUNCH_PREFLIGHT']
@@ -56,31 +146,42 @@ function readCheckoutRoot(): string {
 const checkoutRoot = readCheckoutRoot()
 
 function realHomes(): string[] {
-  const homes = [process.env.HOME, process.env.USERPROFILE]
+  const candidates = [process.env.HOME, process.env.USERPROFILE]
   try {
     // Why: HOME does not move this one, so a test that swaps HOME cannot hide the real home.
-    homes.unshift(userInfo().homedir)
+    candidates.unshift(userInfo().homedir)
   } catch {
     // No passwd entry (some containers): HOME is all there is.
   }
-  return homes.filter((home): home is string => Boolean(home))
+  const homes: string[] = []
+  for (const home of candidates) {
+    if (!home) {
+      continue
+    }
+    homes.push(home)
+    try {
+      const canonical = fs.realpathSync(home)
+      if (canonical !== home) {
+        homes.push(canonical)
+      }
+    } catch {
+      // Missing home (e.g. container): guard the raw path anyway.
+    }
+  }
+  return homes
 }
 
 /** Folder roots end in a separator so `~/.orca` never covers `~/.orca-relay`; file prefixes do not. */
 function protectedRoots(): string[] {
-  const folders = realHomes().flatMap((home) => [
-    ...AGENT_HOME_ENTRIES.map((entry) => join(home, entry)),
-    join(home, 'Library', 'Application Support', 'orca'),
-    join(home, '.config', 'orca'),
-    join(home, 'AppData', 'Roaming', 'orca')
-  ])
-  for (const name of INHERITED_STATE_ENV) {
+  const homes = realHomes()
+  const folders = homes.flatMap((home) => AGENT_HOME_ENTRIES.map((entry) => join(home, entry)))
+  for (const name of CAPTURED_STATE_ENV) {
     const value = process.env[name]
     if (value && isAbsolute(value)) {
       folders.push(value)
     }
   }
-  const filePrefixes = realHomes().flatMap((home) =>
+  const filePrefixes = homes.flatMap((home) =>
     AGENT_HOME_FILE_PREFIXES.map((entry) => normalize(join(home, entry)))
   )
   return [...new Set([...folders.map((folder) => normalize(folder) + sep), ...filePrefixes])]

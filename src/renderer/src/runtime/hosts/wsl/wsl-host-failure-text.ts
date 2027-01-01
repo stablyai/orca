@@ -33,6 +33,40 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
   },
   serviceUnconfirmed: () =>
     translate('sidebar.wslHosts.statusDetails.serviceUnconfirmed', DETAIL.serviceUnconfirmed),
+  distroStoppedMeanwhile: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.distroStoppedMeanwhile',
+          DETAIL.distroStoppedMeanwhile,
+          { distro }
+        )
+  },
+  removeCommandFailed: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.removeCommandFailed',
+          DETAIL.removeCommandFailed,
+          {
+            distro
+          }
+        )
+  },
+  removeCommandUnanswered: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.removeCommandUnanswered',
+          DETAIL.removeCommandUnanswered,
+          {
+            distro
+          }
+        )
+  },
   peerCheckFailed: ({ text }) => {
     const detail = text('detail')
     return detail === null
@@ -60,6 +94,37 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
       : translate('sidebar.wslHosts.statusDetails.removalUnrecorded', DETAIL.removalUnrecorded, {
           detail
         })
+  },
+  restartChatsRunning: ({ count: readCount }) => {
+    const count = readCount('count')
+    return count === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.restartChatsRunning',
+          DETAIL.restartChatsRunning.other,
+          {
+            count,
+            defaultValue_one: DETAIL.restartChatsRunning.one
+          }
+        )
+  },
+  restartCountUnanswered: () =>
+    translate(
+      'sidebar.wslHosts.statusDetails.restartCountUnanswered',
+      DETAIL.restartCountUnanswered
+    ),
+  removeChatsRunning: ({ count: readCount }) => {
+    const count = readCount('count')
+    return count === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.removeChatsRunning',
+          DETAIL.removeChatsRunning.other,
+          {
+            count,
+            defaultValue_one: DETAIL.removeChatsRunning.one
+          }
+        )
   },
   installLockWait: ({ count: readCount }) => {
     const count = readCount('count')

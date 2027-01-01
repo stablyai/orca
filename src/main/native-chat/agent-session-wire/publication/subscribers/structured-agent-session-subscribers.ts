@@ -1,4 +1,4 @@
-import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
 import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
@@ -9,7 +9,7 @@ import type {
   AgentSessionSubscribersHooks
 } from './agent-session-subscribe-input'
 
-import type { AgentSessionTurnActivity } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import {
   publishSubscriberSnapshot,
   type SubscriberDeliveryPort
@@ -163,8 +163,11 @@ export class AgentSessionSubscribers {
     }
   }
 
+  activity = (sessionId: string): AgentSessionTurnActivity | null =>
+    this.activityBySession.get(sessionId) ?? null
+
   compacting = (sessionId: string): boolean =>
-    this.activityBySession.get(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
+    this.activity(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
 
   publish(
     sessionId: string,
@@ -275,7 +278,7 @@ export class AgentSessionSubscribers {
         hooks: this.hooks,
         emit: (target, event, options, hooks) => this.frames.emit(target, event, options, hooks),
         isActive: this.isActive,
-        activity: (id) => this.activityBySession.get(id) ?? null
+        activity: this.activity
       },
       sessionId,
       journal,

@@ -48,11 +48,13 @@ export function MiddleClippedText({
   children: string
 }) {
   const chars = textUnits(children)
-  const split = middleClipSplit(chars)
+  const cut = middleClipSplit(chars)
+  const split = chars[cut] === ' ' ? cut + 1 : cut
   return (
     <View style={styles.frame} accessible accessibilityLabel={children}>
+      {/* A plain space at the edge of a piece is not drawn. At the start of the end, a strike would show it. */}
       <Text style={[style, styles.head]} numberOfLines={1}>
-        {chars.slice(0, split).join('')}
+        {chars.slice(0, split).join('').replace(/ $/, '\u00a0')}
       </Text>
       <Text style={[style, styles.tail]} numberOfLines={1}>
         {chars.slice(split).join('')}

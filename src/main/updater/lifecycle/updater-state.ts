@@ -24,14 +24,25 @@ export const UPDATE_CHECK_STALL_TIMEOUT_MS = 45_000
 export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
 
 export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
-export type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
+type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
 export type UpdateInstallMode =
   | 'interactive'
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 export type PreQuitCleanupFailureMode = 'continue' | 'abort'
-/** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
-export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
+export type UpdateInstallTrigger =
+  | 'manual'
+  | 'after-download'
+  /** A window's restart that first had to wait for Squirrel. */
+  | 'after-staging'
+  | 'remote'
+  | 'automatic'
+  | 'team-policy'
+
+/** The local window's preload checkpoints the renderer before invoking; every other trigger needs main to. */
+export function isLocalWindowInstall(trigger: UpdateInstallTrigger): boolean {
+  return trigger === 'manual' || trigger === 'after-download' || trigger === 'after-staging'
+}
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
   return (

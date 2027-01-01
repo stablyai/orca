@@ -11,7 +11,7 @@ const aliasesByPhysicalPaneKey = new Map<string, AgentPaneAuthorityAlias>()
 const MAX_AGENT_PANE_AUTHORITY_ALIASES = 512
 
 function evictOldestAgentPaneAuthorityAliases(): void {
-  // Why: mirrors the main-process alias bound (boundPaneKeyAliases) — insertion-order eviction.
+  // The oldest alias goes first, as in main's pane-key-aliases.ts.
   while (aliasesByPhysicalPaneKey.size > MAX_AGENT_PANE_AUTHORITY_ALIASES) {
     const oldestPaneKey = aliasesByPhysicalPaneKey.keys().next().value
     if (!oldestPaneKey) {
@@ -21,7 +21,7 @@ function evictOldestAgentPaneAuthorityAliases(): void {
   }
 }
 
-export type AgentPaneAuthorityTransfer = {
+type AgentPaneAuthorityTransfer = {
   physicalPaneKey: string
   previousOwnerPaneKey: string
   ownerPaneKey: string

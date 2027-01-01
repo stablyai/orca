@@ -1,10 +1,13 @@
 // The answer card's picks and typed words per question, seeded from a saved draft when its owner keeps
 // one (an item's card, so closing the item doesn't lose them), and reported back as they change.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 
-/** One question's unsent picks (Other… is -1) and typed words. */
+/** The pick of the free-text "Other…" row, never a real option's index. */
+export const ASK_OTHER_PICK = -1
+
+/** One question's unsent picks and typed words. */
 export type MobileNativeChatAskDraft = { picks: readonly number[]; other: string }
 
 export type AskAnswerEditor = (key: string, value: (current: string) => string) => boolean

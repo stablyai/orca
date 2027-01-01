@@ -44,7 +44,26 @@ export function removeTabGroupLayoutLeaf(
   return { ...root, first, second }
 }
 
-export type HeadlessTabGroupMoveResult = {
+/** The layout less the groups not in `validGroupIds`; a split left with one side becomes that side. */
+export function pruneTabGroupLayout(
+  layout: TabGroupLayoutNode | null | undefined,
+  validGroupIds: ReadonlySet<string>
+): TabGroupLayoutNode | null {
+  if (!layout) {
+    return null
+  }
+  if (layout.type === 'leaf') {
+    return validGroupIds.has(layout.groupId) ? layout : null
+  }
+  const first = pruneTabGroupLayout(layout.first, validGroupIds)
+  const second = pruneTabGroupLayout(layout.second, validGroupIds)
+  if (first && second) {
+    return { ...layout, first, second }
+  }
+  return first ?? second
+}
+
+type HeadlessTabGroupMoveResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode | null
 }
@@ -91,7 +110,7 @@ export function buildHeadlessTabGroupMove(args: {
   return { groups, layout }
 }
 
-export type HeadlessTabGroupSplitResult = {
+type HeadlessTabGroupSplitResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode
   newGroupId: string

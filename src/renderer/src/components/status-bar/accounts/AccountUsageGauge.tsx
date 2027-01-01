@@ -1,17 +1,17 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getUsageHealthTone,
   normalizeUsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+} from '#shared/agent-usage/display/usage-percentage-display'
+import { normalizeStatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
 import {
   getProviderDisplayName,
   isSpendWithoutLimit
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/usage-provider-windows'
 import {
   formatHeadlineWindowLabel,
   getAccountUsageWindow,
@@ -22,7 +22,7 @@ import {
 import { formatResetsInCaption, validResetAt } from '../usage/usage-reset-caption'
 import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
-import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { isClaudeUsageWaitingForClaude } from '#shared/agent-usage/status-copy/usage-error-copy'
 import {
   formatBareUsagePercentage,
   formatUsagePercentageLabel,
@@ -34,7 +34,7 @@ import { STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
-import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import { claudeInactiveUsageId } from '#shared/agent-accounts/claude/claude-system-default-usage'
 import { accountDistroKey as claudeAccountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
@@ -64,7 +64,7 @@ export function AccountUsageUnavailable({ reason }: { reason?: string }): React.
     </span>
   )
   return (
-    <UsageReadingTooltip account read={() => why} title={why}>
+    <UsageReadingTooltip read={() => why} title={why}>
       {line}
     </UsageReadingTooltip>
   )
@@ -93,7 +93,7 @@ export function AccountUsageNotChecked({
     </span>
   )
   return (
-    <UsageReadingTooltip account read={() => description} title={description}>
+    <UsageReadingTooltip read={() => description} title={description}>
       {line}
     </UsageReadingTooltip>
   )
@@ -246,7 +246,6 @@ export function AccountUsageGauge({
   )
   return (
     <UsageReadingTooltip
-      account
       read={() =>
         formatUsageRowReading(limits, display, now, t, fullUsageSection(limits, headline, t))
       }

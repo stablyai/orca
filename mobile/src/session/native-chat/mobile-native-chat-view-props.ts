@@ -23,6 +23,7 @@ import type { MobileNativeChatSendProps } from './composer/MobileNativeChatCompo
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
+import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 
 // unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
@@ -44,6 +45,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     error?: string
     // Permanent read failure replaces the pane because further chat actions cannot succeed.
     readFailedFinally?: boolean
+    onRetryRead?: () => void
     /** A sent /clear hid the old rows: show a blank list until its divider lands, not the new-chat copy. */
     clearing?: boolean
     agent?: string | null
@@ -79,6 +81,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]
+    onWithdrawPending?: (id: string) => void
     // Retain local preview URIs after authoritative image messages replace optimistic rows.
     imagePreviewsByMessageId?: Record<string, string[]>
     composerScopeKey?: string | null
@@ -109,6 +112,10 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     structuredComposer?: MobileNativeChatStructuredComposer | null
     askRequiresTerminal?: boolean
     promptKey?: string | null
+    /** Setup while the agent is missing from the chat's computer; sending waits for it. */
+    agentInstall?: MobileAgentInstall | null
+    /** The failed start the composer says until the agent runs again. */
+    startFailure?: NativeChatMessage | null
     onOpenFile?: (relativePath: string) => void
     keyboardInset?: number
   }

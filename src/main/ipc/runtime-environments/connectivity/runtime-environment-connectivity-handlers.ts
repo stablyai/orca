@@ -8,18 +8,18 @@ import {
   connectRelayedWslHost,
   relayedWslHostCall
 } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
-import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-list'
 import { onRelayedWslHostListStale } from '../../../runtime/environments/relayed-wsl/relayed-wsl-host-connection'
-import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
-import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '#shared/remote-runtime/relay/relayed-wsl-host-list-channel'
+import { withTestRelayReach } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../../../runtime/environments/connections/runtime-environment-relay-link'
 import type { IpcHandleRegistrar, IpcHandleListener } from '../../lazy-ipc-group'
 import { broadcastToAllWindows } from '../../../host/full-window-broadcast-port'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
-} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
 import { onTeamSharingSwitched, teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import {
   callFromWindow,
@@ -32,15 +32,15 @@ import {
   addEnvironmentFromPairingCode,
   listEnvironments,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { connectThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
 import { connectRuntimeEnvironmentStatus } from '../../../runtime/environments/connectivity/runtime-environment-connect-status'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../../../runtime/environments/catalog/runtime-environment-preference'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../../../runtime/environments/pairing/runtime-environment-pairing-verification'
 import { publishVerifiedPairing } from '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish'
@@ -88,13 +88,15 @@ import type { RemoteServerPolicySettingsReader } from '../../../updater/releases
 type WindowHost = {
   ipc: IpcHandleRegistrar
   isHostWindowDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
+  isFullTrustDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
+  isAppWindowDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
 }
 
 let stopPairedTeammateViewSwitch: (() => void) | null = null
 
 export function registerRuntimeEnvironmentConnectivityHandlers(
   { store, getUserDataPath, invalidateTransport }: ConnectivityHandlerOptions,
-  { ipc, isHostWindowDocument }: WindowHost
+  { ipc, isHostWindowDocument, isFullTrustDocument }: WindowHost
 ): void {
   stopPairedTeammateViewSwitch?.()
   stopPairedTeammateViewSwitch = onTeamSharingSwitched((on) => {
@@ -122,9 +124,12 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
   ipc.handle(
     'runtimeEnvironments:addFromPairingCode',
     async (
-      _event,
+      event,
       args: { name: string; pairingCode: string }
     ): Promise<{ environment: PublicKnownRuntimeEnvironment }> => {
+      if (!isFullTrustDocument(event)) {
+        throw new Error('Adding a paired server requires a full Orca window.')
+      }
       // An unverified code must not replace a working pairing.
       const environment = await addEnvironmentFromPairingCode(getUserDataPath(), {
         ...args,
@@ -136,7 +141,10 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
   )
   ipc.handle(
     'runtimeEnvironments:verifyAndAddFromPairingCode',
-    async (_event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
+    async (event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
+      if (!isFullTrustDocument(event)) {
+        throw new Error('Adding a paired server requires a full Orca window.')
+      }
       const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
       if (result.ok) {
         await publishVerifiedPairing(
@@ -150,8 +158,8 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
   )
   ipc.handle(
     'runtimeEnvironments:bindTeammateView',
-    (_event, args: { view: unknown; environmentId: unknown }) => {
-      if (teamSharingOn()) {
+    (event, args: { view: unknown; environmentId: unknown }) => {
+      if (isFullTrustDocument(event) && teamSharingOn()) {
         bindPairedTeammateView(args.view, args.environmentId)
       }
     }
@@ -163,9 +171,12 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
   ipc.handle(
     'runtimeEnvironments:disconnect',
     async (
-      _event,
+      event,
       args: { selector: string }
     ): Promise<{ disconnected: PublicKnownRuntimeEnvironment }> => {
+      if (!isFullTrustDocument(event)) {
+        throw new Error('Disconnecting a paired server requires a full Orca window.')
+      }
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       const runtimeLayer = { userDataPath: getUserDataPath(), invalidateTransport }
       await disconnectRuntimeEnvironmentForUser(environment.id, runtimeLayer)
@@ -270,7 +281,7 @@ function registerPassiveStatusHandler(
 }
 
 function registerPassiveCallHandler(
-  { ipc, isHostWindowDocument }: WindowHost,
+  { ipc, isHostWindowDocument, isAppWindowDocument }: WindowHost,
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
@@ -281,6 +292,9 @@ function registerPassiveCallHandler(
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewCall(args, isHostWindowDocument(event))
+      }
+      if (!isAppWindowDocument(event)) {
+        throw new Error('Calling a paired server requires an Orca window.')
       }
       const relayed = relayedWslHostCall(getUserDataPath(), args)
       if (relayed) {

@@ -1,3 +1,10 @@
+import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
+import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
+import type { AntigravityAccountUsage } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import * as client from '../../../telemetry/client'
+import { validate } from '../../../telemetry/validator'
+import { AutomaticSwitchContinuationTracker } from '../../../telemetry/automatic-account-switch-telemetry'
 import { describe, expect, it, vi } from 'vitest'
 import { holdWslDistroStopped } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
@@ -14,7 +21,7 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 const RESET_AT = 1_800_000_000_000
 
@@ -26,6 +33,114 @@ function makeRecord(sessionId: string): AgentSessionRecord {
     location: { kind: 'local', workspaceId: 'w1', executionHostId: 'local' }
   } as unknown as AgentSessionRecord
 }
+
+it.each([
+  ['slow', 'turn_started', undefined, 31_000],
+  ['goal error', 'turn_started', undefined, 0],
+  ['reset', 'turn_started', undefined, 0],
+  ['stop', 'not_continued', 'person_or_newer_work', 0],
+  ['quit', 'start_unconfirmed', 'start_unconfirmed', 0],
+  ['late refusal', 'failed_other', 'continue_failed', 600_001],
+  ['timeout', 'start_unconfirmed', 'start_unconfirmed', 630_000]
+] as const)(
+  'reports one continuation after %s during startup',
+  async (scenario, result, reason, elapsed) => {
+    vi.useFakeTimers()
+    try {
+      let now = 1000
+      const tracker = new AutomaticSwitchContinuationTracker(() => now)
+      const record = makeRecord('session')
+      const track = vi.spyOn(client, 'track').mockReturnValue(true)
+      tracker.noteMoved(
+        'move',
+        {
+          id: 'session',
+          record,
+          home: { variable: 'CLAUDE_CONFIG_DIR', path: '/test' },
+          cut: { turnItemId: 'turn', chain: 0, resetsAt: RESET_AT, turnEndedAt: 1000 }
+        },
+        undefined
+      )
+      let publish: ((hint: { kind: string; commit?: object }) => void) | undefined
+      let send: { dispatchState: string; rejection?: { kind: string } } = {
+        dispatchState: 'pending'
+      }
+      let opener = 'other'
+      if (scenario === 'goal error') {
+        send = { dispatchState: 'accepted' }
+      }
+      const reads = {
+        runningTurn: async () => ({}),
+        threadGoalSource: async () => ({ goal: { status: 'usageLimited' } }),
+        submission: async () => send,
+        newestTurn: async () => ({ userItemId: agentJournalSubmissionKey(opener) })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only publication and journal reads are needed before the goal deadline.
+      const host = {
+        deps: {
+          store: { getRecord: () => ({ ...record, lease: { runtimeFence: 1 } }) },
+          logger: { warn: () => {} },
+          adapter: { changeThreadGoal: () => {} },
+          agents: {
+            capabilities: () => ({ threadGoal: scenario === 'slow' || scenario === 'goal error' })
+          }
+        },
+        mutations: {
+          changeThreadGoal: async () => {
+            throw new Error('Cannot resume goal')
+          }
+        },
+        conversation: async () => ({ journal: { reads } }),
+        observeConversationPublications: (
+          _id: string,
+          observer: { next: NonNullable<typeof publish> }
+        ) => {
+          publish = observer.next
+          publish({ kind: 'reset' })
+          return () => {
+            publish = undefined
+          }
+        }
+      } as unknown as Parameters<typeof usageLimitContinueHostCalls>[0]
+      const calls = usageLimitContinueHostCalls(host, () => 1000, host.deps)
+      const done = calls.resumeStoppedGoal!(
+        'session',
+        'continue',
+        tracker.takeStartReport('move', false)
+      )
+      await vi.advanceTimersByTimeAsync(elapsed)
+      opener = 'continue'
+      if (scenario === 'reset') {
+        now = RESET_AT + 1
+      }
+      const state = scenario === 'stop' || scenario === 'late refusal' ? 'rejected' : 'accepted'
+      send = {
+        dispatchState: state,
+        rejection:
+          state === 'rejected'
+            ? { kind: scenario === 'stop' ? 'cancelled' : 'startFailed' }
+            : undefined
+      }
+      const publication = { items: [], promptDispatches: [{ clientMessageId: 'continue', state }] }
+      publish?.(scenario === 'quit' ? { kind: 'end' } : { kind: 'commit', commit: { publication } })
+      await done
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(publish).toBeUndefined()
+      const events = track.mock.calls.filter(
+        ([name]) => name === 'automatic_account_switch_continued'
+      )
+      expect(events).toHaveLength(1)
+      const props = events[0][1]
+      expect(props).toMatchObject({ result })
+      expect(props && 'reason' in props ? props.reason : undefined).toBe(reason)
+      expect(validate('automatic_account_switch_continued', props).ok).toBe(true)
+    } finally {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  }
+)
 
 function makeTestHarness(opts: {
   records: Map<string, AgentSessionRecord>
@@ -272,3 +387,173 @@ it('does not auto-send for a limit copied from another computer', () => {
   expect(usageLimitCutContinuable(deps.host, 'moved', { ...cut, fence: 0 })).toBe(false)
   expect(usageLimitCutContinuable(deps.host, 'moved', { ...cut, fence: 1 })).toBe(true)
 })
+
+it.each([
+  ['gemini-2.5-pro', 'claude-sonnet-4'],
+  ['claude-sonnet-4', 'gemini-2.5-pro']
+])(
+  'continues a current Antigravity %s stop once on recovery of the same saved account',
+  async (model, other) => {
+    const track = vi.spyOn(client, 'track').mockReturnValue(true)
+    const ended = RESET_AT - 120_000
+    const resetsAt = ended + 4 * 86_400_000
+    const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
+    const records = new Map<string, AgentSessionRecord>()
+    const cuts = new Map<string, HostUsageLimitCut>()
+    function stop(sessionId: string, stoppedModel = model, chain = 0) {
+      records.set(
+        sessionId,
+        agentSessionRecordFixture({
+          sessionId,
+          provider: 'antigravity',
+          location: { executionHostId: 'local' },
+          accountHome: home,
+          launchedAccount: { accountId: 'a', accountHome: home, route: 'managed', fence: 1 },
+          providerHandleChain: [
+            {
+              linkId: sessionId,
+              origin: 'created',
+              mintedAtFence: 1,
+              observedAt: ended,
+              handle: {
+                agent: 'antigravity',
+                transport: 'acp',
+                nativeId: sessionId,
+                resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: stoppedModel })
+              }
+            }
+          ]
+        })
+      )
+      cuts.set(sessionId, { turnItemId: sessionId, turnEndedAt: ended, resetsAt, chain, fence: 1 })
+    }
+    stop('chat')
+    stop('second')
+    stop('cancelled')
+    stop('new-message')
+    stop('refused', model, 1)
+    const { deps } = makeTestHarness({ records, cuts, superseded: new Set() })
+    let now = RESET_AT
+    let accounts: AntigravityAccountUsage[] = []
+    function read(accountId: string, updatedAt: number, usedPercent = 45, live = false) {
+      const bucket = { windowMinutes: 10080, resetsAt, resetDescription: null }
+      accounts = [
+        {
+          accountId,
+          active: true,
+          email: null,
+          rateLimits: {
+            provider: 'antigravity',
+            updatedAt,
+            ...(live && { usageMetadata: { source: 'live-session' as const } }),
+            status: 'ok',
+            error: null,
+            session: null,
+            weekly: null,
+            buckets: [
+              {
+                ...bucket,
+                id: 'gemini-weekly',
+                name: 'Gemini',
+                usedPercent: model.startsWith('gemini') ? usedPercent : 100
+              },
+              {
+                ...bucket,
+                id: '3p-weekly',
+                name: 'Third-party',
+                usedPercent: model.startsWith('gemini') ? 100 : usedPercent
+              }
+            ]
+          }
+        }
+      ]
+    }
+    deps.host.usageLimitAutoContinue = {
+      ...deps.host.usageLimitAutoContinue!,
+      launchAccountId: () => 'a',
+      savedAntigravityUsage: (id) => accounts.find((a) => a.accountId === id)?.rateLimits
+    }
+    deps.sessions = records
+    deps.now = () => now
+    const sent: string[] = []
+    deps.send = async ({ envelope }) => {
+      sent.push(envelope.sessionId)
+      cuts.delete(envelope.sessionId)
+      controller.invalidateSavedCut(envelope.sessionId)
+      const clientMessageId = envelope.clientOperationId
+      return {
+        ok: true,
+        replayed: false,
+        fence: 1,
+        cursor: { epoch: 'fixture', sequence: 1 },
+        value: {
+          clientMessageId,
+          queued: { messageId: clientMessageId, position: 1, state: 'waiting' }
+        }
+      }
+    }
+    let controller = new StructuredAgentSessionUsageLimitContinue(deps)
+    const pass = async () => {
+      await controller.tick()
+      now += 30_000
+      await controller.tick()
+    }
+    try {
+      await pass()
+      await controller.cancel({ sessionId: 'cancelled', turnItemId: 'cancelled', resetsAt })
+      cuts.delete('new-message')
+      read('b', now)
+      await pass()
+      read('a', ended - 1)
+      await pass()
+      read('a', ended)
+      await pass()
+      read('a', now, 50, true)
+      await pass()
+      for (const used of [100, 99, 51]) {
+        read('a', now, used)
+        await pass()
+        expect.soft(sent).toEqual([])
+      }
+      read('a', now)
+      await controller.tick()
+      read('a', now, 100)
+      await pass()
+      expect(sent).toEqual([])
+      controller.dispose()
+      const loaded = new Map<string, AgentSessionRecord>()
+      deps.sessions = loaded
+      controller = new StructuredAgentSessionUsageLimitContinue(deps)
+      now += 86_400_000
+      read('a', ended + 1, 50)
+      await pass()
+      expect(sent).toEqual([])
+      read('a', now, 50)
+      stop('undated')
+      now += 1_000
+      cuts.set('undated', { turnItemId: 'undated', turnEndedAt: now, chain: 0, fence: 1 })
+      await pass()
+      await pass()
+      expect(sent.sort()).toEqual(['chat', 'second'])
+      cuts.set('chat', { turnItemId: 'again', turnEndedAt: now, resetsAt, chain: 1, fence: 1 })
+      read('a', now + 1, 50)
+      stop('other-group', other)
+      stop('unknown', 'other')
+      records.forEach((record, id) => loaded.set(id, record))
+      await pass()
+      expect(sent).toHaveLength(2)
+      expect(
+        track.mock.calls
+          .filter(([event]) => event === 'native_chat_early_continue')
+          .map(([, props]) => props)
+      ).toEqual([
+        { provider: 'antigravity', named: false, result: 'sent' },
+        { provider: 'antigravity', named: false, result: 'sent' },
+        { provider: 'antigravity', named: false, result: 'refused' }
+      ])
+    } finally {
+      track.mockRestore()
+      controller.dispose()
+    }
+  }
+)

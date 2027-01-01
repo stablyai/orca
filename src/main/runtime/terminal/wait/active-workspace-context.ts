@@ -8,7 +8,7 @@ import {
   type PairedWorkspaceContextSource
 } from './active-worktree-context-fallback'
 
-export type ActiveWorkspaceContextResolverHost = {
+type ActiveWorkspaceContextResolverHost = {
   getStore(): RuntimeStore | null
   resolveWorkspaceSelector(
     selector: string,

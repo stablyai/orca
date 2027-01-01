@@ -19,13 +19,13 @@ export type CreatePrIntentNotice = {
   action?: 'settings'
 }
 
-export type CommitReadiness = {
+type CommitReadiness = {
   stagedCount: number
   hasPartiallyStagedChanges: boolean
   hasUnresolvedConflicts: boolean
 }
 
-export type CommitAreaProgress = {
+type CommitAreaProgress = {
   isStaging: boolean
   isCommitting: boolean
   isCreatingPr: boolean
@@ -34,7 +34,7 @@ export type CommitAreaProgress = {
   inFlightRemoteOpKind: RemoteOpKind | null
 }
 
-export type CommitMessageGenerator = {
+type CommitMessageGenerator = {
   enabled: boolean
   agentConfigured: boolean
   isGenerating: boolean
@@ -66,6 +66,7 @@ export type RecoveryAgent = {
 
 export type CommitNoticesProps = {
   commitError: string | null
+  commitMayBeDone?: boolean
   commitFailureFix: FailureFix
   pushRecovery: SourceControlPushRecovery | null
   pushFailureFix: FailureFix

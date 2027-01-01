@@ -28,7 +28,7 @@ type ProcessRow = {
 }
 
 /** Field 6 (`session`) of `/proc/<pid>/stat`, read past the parenthesised comm. */
-export function parseLinuxProcStatSessionId(stat: string): number | null {
+function parseLinuxProcStatSessionId(stat: string): number | null {
   const closingParen = stat.lastIndexOf(')')
   if (closingParen === -1) {
     return null

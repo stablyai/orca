@@ -24,6 +24,7 @@ import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
@@ -36,6 +37,7 @@ import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-e
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 import { appStoreActions } from '@/store/actions'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 
 export default function EditorFileTab({
   file,
@@ -103,39 +105,56 @@ export default function EditorFileTab({
   const [isRenaming, setIsRenaming] = useState(false)
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameFocusFrameRef = useRef<number | null>(null)
+  const restoreFocusFrameRef = useRef(0)
   const skipMenuFocusRestoreRef = useRef(false)
   // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
   const renameCancelledRef = useRef(false)
   // Rename only concrete editable files; virtual/diff/conflict views and agent-owned read-only artifacts cannot safely move.
   const canRename = file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
+  const restoreEditorFocus = async (rename?: Promise<void> | null): Promise<void> => {
+    const { activeWorktreeId } = useAppStore.getState()
+    cancelAnimationFrame(restoreFocusFrameRef.current)
+    // Typing into the old editor during a rename can be lost when it remounts.
+    await rename
+    // The focused rename input must unmount before focus counts as unclaimed.
+    restoreFocusFrameRef.current = requestAnimationFrame(() => {
+      if (useAppStore.getState().activeWorktreeId === activeWorktreeId) {
+        // A renamed file loads again under its new path.
+        focusFrontPane(dragData.worktreeId, null, { waitForContent: Boolean(rename) })
+      }
+    })
+  }
+  useEffect(() => () => cancelAnimationFrame(restoreFocusFrameRef.current), [])
 
   const openRenameInput = (): void => {
     if (!canRename) {
       return
     }
+    cancelAnimationFrame(restoreFocusFrameRef.current)
     renameCancelledRef.current = false
     setIsRenaming(true)
   }
 
-  const commitRename = (): void => {
+  /** Returns the rename it started, if any. */
+  const commitRename = (): Promise<void> | null => {
     if (renameCancelledRef.current) {
       setIsRenaming(false)
-      return
+      return null
     }
     const input = renameInputRef.current
     if (!input) {
       setIsRenaming(false)
-      return
+      return null
     }
     const newName = renamedFileName(input.value, basename(file.filePath))
     // Consume Enter’s trailing blur so one action cannot rename twice against the old path.
     renameCancelledRef.current = true
     setIsRenaming(false)
     if (!newName) {
-      return
+      return null
     }
     const worktreePath = getUntitledFileRoot(file, worktree?.path ?? null)
-    void renameFileOnDisk({
+    return renameFileOnDisk({
       oldPath: file.filePath,
       newName,
       worktreeId: file.worktreeId,
@@ -280,12 +299,13 @@ export default function EditorFileTab({
               if (e.key === 'Enter') {
                 e.preventDefault()
                 e.stopPropagation()
-                commitRename()
+                void restoreEditorFocus(commitRename())
               } else if (e.key === 'Escape') {
                 e.preventDefault()
                 e.stopPropagation()
                 renameCancelledRef.current = true
                 setIsRenaming(false)
+                void restoreEditorFocus()
               }
             }}
             onBlur={commitRename}
@@ -372,8 +392,13 @@ export default function EditorFileTab({
       </ContextMenuTrigger>
 
       {hasOpenedMenu ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab.editor-context-menu"
+          openKey={menuOpen}
+          onFail={() => setMenuOpen(false)}
+        >
           <LazyEditorFileTabContextMenu
+            fallback={null}
             file={file}
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}
@@ -398,7 +423,7 @@ export default function EditorFileTab({
             onCloseSplitPane={onCloseSplitPane}
             onOpenMarkdownPreview={openMarkdownPreview}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
     </ContextMenu>
   )

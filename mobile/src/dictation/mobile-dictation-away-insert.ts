@@ -76,7 +76,9 @@ export async function insertMobileDictationAway(
         text,
         enter: false,
         // No phone identity: a phone may only claim a terminal it is watching, and this one is off screen; the words go in as plain typed input.
-        deviceToken: null
+        deviceToken: null,
+        // Nobody sees what it asks by now. No question reads like this, so any holds the words back.
+        requireInteractivePrompt: 'none'
       }),
       TERMINAL_INPUT_SEND_OPTIONS
     )

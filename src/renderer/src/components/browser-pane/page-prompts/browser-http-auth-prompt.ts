@@ -36,6 +36,8 @@ export const httpAuthPrompt: BrowserPagePromptHandler<'http-auth'> = {
       descriptionClassName: 'break-words',
       confirmLabel: translate('auto.components.browserPane.httpAuth.confirm', 'Sign in'),
       cancelLabel: translate('auto.components.browserPane.httpAuth.cancel', 'Cancel'),
+      // A held Enter on the page's own button must not also answer the dialog it opened.
+      ignoresOpeningGesture: true,
       fields: {
         inputs: [
           {

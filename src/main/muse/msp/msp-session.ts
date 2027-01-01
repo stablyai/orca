@@ -59,8 +59,9 @@ import {
 import type { MuseMspPrompts } from './msp-prompts'
 import type { MuseMspSubagents } from './msp-subagents'
 import type { MuseMspTimeline } from './msp-timeline'
+import { MUSE_MSP_HANDLE_TRANSPORT } from './msp-constants'
 
-export const MUSE_MSP_HANDLE_TRANSPORT = 'muse-msp' as const
+export { MUSE_MSP_HANDLE_TRANSPORT } from './msp-constants'
 
 export type MuseMspSessionDeps = {
   openConnection?: (launch: ProviderProcessLaunch, handlers: MspConnectionHandlers) => MspConnection

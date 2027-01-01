@@ -6,6 +6,7 @@ import { HorizontalCollapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { animateListFold } from '@/components/ui/list-fold-transition'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   getCombinedDiffFileTreeEntriesMatchingStaticFilters,
   getEntryExtension,
@@ -193,18 +194,25 @@ function CombinedDiffFileTreePanel({
           <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             {t('auto.components.editor.CombinedDiffFileTree.481e63ca52', 'Files')}
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t(
-              'auto.components.editor.CombinedDiffFileTree.21783df79f',
-              'Collapse file tree'
-            )}
-            onClick={() => onCollapsedChange(true)}
-          >
-            <PanelLeftClose className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t(
+                  'auto.components.editor.CombinedDiffFileTree.21783df79f',
+                  'Collapse file tree'
+                )}
+                onClick={() => onCollapsedChange(true)}
+              >
+                <PanelLeftClose className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {t('auto.components.editor.CombinedDiffFileTree.21783df79f', 'Collapse file tree')}
+            </TooltipContent>
+          </Tooltip>
         </div>
         <div className="flex items-center gap-2 border-b border-border px-2 py-2">
           <div className="relative min-w-0 flex-1">

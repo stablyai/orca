@@ -211,8 +211,9 @@ export class ProviderRelayChannel {
       .catch(() => {})
   }
 
+  /** No limit: giving up breaks the agent's input for good, and a stalled daemon still takes the line. */
   write(relayId: string, data: string): Promise<unknown> {
-    return this.client.request('relayWrite', { relayId, data }, RELAY_REQUEST_TIMEOUT_MS)
+    return this.client.request('relayWrite', { relayId, data }, null)
   }
 
   /** Batched with this connection's other acks due at the same time. */

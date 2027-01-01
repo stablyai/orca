@@ -1,3 +1,4 @@
+import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -139,6 +140,21 @@ export function detectTerminalUsageLimit(
   return limit ? { provider, limit } : null
 }
 
+export function limitedUnderCommands(row: AgentStatusIpcPayload | null, now: number): boolean {
+  const eligible =
+    !!row &&
+    !row.connectionId &&
+    !row.restoredUnconfirmed &&
+    !row.isReplay &&
+    !row.interactivePrompt &&
+    isLeadDoneUnderMonitoring(row) &&
+    row.mainAgent?.outcome === 'failure' &&
+    row.agentType === 'claude' &&
+    row.claudeCommandsOnly === true
+  const detected = eligible ? detectTerminalUsageLimit(row, now) : null
+  return !!detected && detected.limit.cause !== 'prediction-denied'
+}
+
 export function terminalLimitKey(row: AgentStatusIpcPayload, end: number): string {
   const { agentType, paneKey, providerSession } = row
   const session =
@@ -263,14 +279,14 @@ export function noteDisabledOrRemoteTerminalLimit(
 
 export function terminalSwitchReasonOutcome(
   result: AutomaticAccountSwitchResult | undefined,
-  adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
+  label: string,
   suppressReasonText = false
 ): TerminalLimitSwitchOutcome | undefined {
   if (!result || !('reasons' in result)) {
     return undefined
   }
   const reason = suppressReasonText ? undefined : result.reasons[0]?.reason
-  const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter)
+  const reasonText = reason && automaticAccountSwitchReasonText(reason, label)
   return reasonText ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
 }
 

@@ -8,7 +8,7 @@ export type PluginNameCandidate = {
 }
 
 function nameKey(name: string): string {
-  return name.trim().toLocaleLowerCase()
+  return name.trim().toLowerCase()
 }
 
 /**

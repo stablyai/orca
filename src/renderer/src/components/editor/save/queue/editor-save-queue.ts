@@ -27,14 +27,14 @@ import {
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
 } from '@/lib/editor/external-changes/editor-self-write-registry'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   markEditorSaveRefusal,
   settleEditorRecordAfterWrite,
   setModelExternalMutation,
   waitForModelBaselineRestamps
 } from './editor-save-rebaseline'
-import type { FileWriteResult } from '../../../../../../shared/file-write/file-write-disk-precondition'
+import type { FileWriteResult } from '#shared/file-write/file-write-disk-precondition'
 import {
   editorSavePrecondition,
   editorSaveGrant,
@@ -46,6 +46,7 @@ import {
   type EditorSaveResult,
   type EditorSaveTrigger
 } from './editor-save-disk-precondition'
+import { reloadOtherViewsAfterSave } from '@/components/editor/external-changes/reload-from-disk/editor-reload-tab-state'
 import { editorSaveTransform } from '../transforms/editor-save-transform-pipeline'
 import { withEditorFileWriteLock } from './editor-file-write-lock'
 import {
@@ -368,6 +369,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       contentToSave,
       discarded()
     )
+    reloadOtherViewsAfterSave(liveFile, settledViewIds)
     if (settledViewIds.length === 0) {
       return 'written'
     }

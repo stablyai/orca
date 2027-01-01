@@ -21,7 +21,7 @@ import {
   probeGhAuthentication
 } from './hosted-cli-auth-probe'
 
-import { refreshAgentCommandSearchPath } from '../command-path/agent-detection-shell-path'
+import { refreshAgentCommandSearchPath } from './agent-detection-shell-path'
 import { isCliSelectionStale } from '../command-path/command-path-resolver'
 import { findRunnableLocalCommand, isCommandAvailable } from './preflight-command-exec'
 import {

@@ -10,13 +10,9 @@ import {
 
 export const ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS = 15000
 
-export type TerminalAgentSendReadiness =
-  | 'sendable'
-  | 'no-active-terminal'
-  | 'no-agent'
-  | 'permission'
+type TerminalAgentSendReadiness = 'sendable' | 'no-active-terminal' | 'no-agent' | 'permission'
 
-export type TerminalAgentSendReadinessResult = {
+type TerminalAgentSendReadinessResult = {
   status: TerminalAgentSendReadiness
   code?: ActiveAgentNotesSendFailureCode
 }

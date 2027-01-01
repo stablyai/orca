@@ -23,7 +23,11 @@ import {
   readJournalDomainSubmissionBody,
   type JournalDomainSubmissionTarget
 } from '../submissions/journal-domain-submission-records'
-import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
+import {
+  cameBackQueuePosition,
+  insertJournalDomainQueueRow,
+  journalDomainQueueRow
+} from '../journal-domain-queue-rows'
 import {
   journalDomainInputCommit,
   appendJournalDomainInputCommit,
@@ -41,7 +45,7 @@ export type JournalDomainInputRecoveryOperation = Extract<
   { kind: 'pending-unknown' | 'pending-reject' | 'queued-reject' | 'hold-unsent' }
 >
 
-export type JournalDomainInputRecoveryFacts = {
+type JournalDomainInputRecoveryFacts = {
   /** Physical admission boundary captured once before this opening's recovery writes. */
   openedThrough?: AgentJournalCursor
 }
@@ -180,12 +184,6 @@ function holdUnsent(
   if (batch.length === 0) {
     return result
   }
-  const first = db
-    .prepare(
-      'SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?'
-    )
-    .get(target.sessionId, target.epoch)
-  let position = Math.min(0, Number(first?.position ?? 0)) - batch.length
   const returned = hold.cause === 'chatClosed' ? hold.returned : undefined
   const held =
     returned ??
@@ -247,17 +245,18 @@ function holdUnsent(
         const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
         const h = attempt.admission.providerHandle
         const optsAgent = h ? (h.kind === 'opaque' ? h.agent : h.kind) : undefined
+        const queuedSequence = submission.submittedSequence ?? 0
         const card = {
           messageId: submission.clientMessageId,
           body,
-          position: position++,
+          position: cameBackQueuePosition(db, target, queuedSequence),
           fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
           state: returned ? ('returned' as const) : ('waiting' as const),
           holdReason: null,
           returnedReason: returned ? returned.reason : null,
           returnedRejection: returned ? returned.rejection : null,
           consumedAs: null,
-          queuedAt: { epoch: target.epoch, sequence: submission.submittedSequence ?? 0 },
+          queuedAt: { epoch: target.epoch, sequence: queuedSequence },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
           ...(!hasTargetOpts && attempt.admission.options

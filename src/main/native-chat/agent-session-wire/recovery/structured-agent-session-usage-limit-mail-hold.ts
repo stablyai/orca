@@ -6,10 +6,12 @@ import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '#shared/native-chat/tran
 import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
 import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import {
+  cutPredatesModelSwitch,
   usageLimitCutDisposition,
   isUsageLimitChatOpen,
   usageLimitAsleep,
-  waitingForManualContinue
+  waitingForManualContinue,
+  wholeAccountStillSpent
 } from './structured-agent-session-usage-limit-disposition'
 import {
   attemptIdentity,
@@ -35,12 +37,31 @@ export function createUsageLimitMailHold(
       const live = attempts.get(id)
       const attempt = live?.identity === key ? live : undefined
       // An unconfirmed final send may already have started the continuation.
-      const guardsClear = () =>
+      const sessionClear = () =>
         !attempt?.unconfirmed &&
         record?.location.executionHostId === store.hostId &&
         isUsageLimitChatOpen(store, id) &&
-        !usageLimitAsleep(auto, record) &&
-        usageLimitAttributionBindingHolds(id, context.deps, binding)
+        !usageLimitAsleep(auto, record)
+      const guardsClear = () =>
+        sessionClear() && usageLimitAttributionBindingHolds(id, context.deps, binding)
+      const continueEnded =
+        usageLimitCutDisposition({
+          cut,
+          turnItemId: cut.turnItemId,
+          continuable: auto?.isEnabled(record?.provider) !== false,
+          cancel: record?.usageLimitContinueCancel,
+          attempt
+        }) === 'ended'
+      // A continue still to come tries the new model first, so earlier cards keep their place.
+      if (
+        continueEnded &&
+        cutPredatesModelSwitch(record, cut) &&
+        !wholeAccountStillSpent(cut, now) &&
+        !holds.readsSpent(id, now) &&
+        sessionClear()
+      ) {
+        return true
+      }
       const { turnEndedAt, resetsAt = 0 } = cut
       // No continue comes for a limit that names no reset or ended over a day ago: its mail gets one
       // try a while after the turn.
@@ -74,13 +95,7 @@ export function createUsageLimitMailHold(
         return true
       }
       const eligible =
-        (usageLimitCutDisposition({
-          cut,
-          turnItemId: cut.turnItemId,
-          continuable: auto?.isEnabled(record?.provider) !== false,
-          cancel: record?.usageLimitContinueCancel,
-          attempt
-        }) === 'ended' ||
+        (continueEnded ||
           (auto?.isAutomaticAccountSwitchingOn?.(record?.provider) !== true &&
             waitingForManualContinue(manualDeps, holds, id, cut))) &&
         guardsClear()
