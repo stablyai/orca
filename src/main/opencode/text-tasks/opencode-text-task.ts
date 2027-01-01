@@ -96,6 +96,7 @@ export async function runOpenCodeTextTask(input: {
             mergeCommandEnvironment(input.target.env, input.plan.env, process.platform) ??
             processEnvWithoutAgentSession(),
           spawn: spawnAgent,
+          holdDeadline: deadline.hold,
           stop: killSourceControlAgentProcess,
           shouldExecute: input.shouldExecute
         })

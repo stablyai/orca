@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
+import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { AtRestCommandCatalog } from '../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { PiAtRestCommandCatalog } from '../pi/rpc/options/rpc-at-rest-commands'
@@ -350,5 +351,49 @@ describe('agent start deadlines wait for ready', () => {
     await vi.advanceTimersByTimeAsync(1_500)
     await expect(blockingRun).resolves.toMatchObject({ success: false, errorCode: 'timedOut' })
     expect(blockingChildren[1].killed).toBe(true)
+
+    // 4. A retry joining a cached version check that is still starting pauses its task limit until spawn, then counts time after spawn.
+    const sharedPlan = { ...plan, binary: '/fake/opencode-shared-probe-start-test' }
+    const sharedChildren: DeferredChild[] = []
+    const spawnShared = () => {
+      const child = createDeferredChild()
+      child.supervised = true
+      sharedChildren.push(child)
+      return child
+    }
+    const canceledRun = runOpenCodeTextTask({
+      plan: sharedPlan,
+      target: { kind: 'local', cwd: process.cwd(), env: {} },
+      operation: 'commit-message',
+      timeoutMs: 30_000,
+      spawnAgent: spawnShared
+    })
+    expect(sharedChildren).toHaveLength(1)
+    cancelLocalGeneration('commit-message', process.cwd())
+    await expect(canceledRun).resolves.toMatchObject({ success: false, canceled: true })
+
+    const joinedRun = runOpenCodeTextTask({
+      plan: sharedPlan,
+      target: { kind: 'local', cwd: process.cwd(), env: {} },
+      operation: 'commit-message',
+      timeoutMs: 30_000,
+      spawnAgent: spawnShared
+    })
+    expect(sharedChildren).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(47_000)
+    expect(sharedChildren[0].killed).toBe(false)
+    sharedChildren[0].spawnNow(4301)
+    await vi.advanceTimersByTimeAsync(2_000)
+    sharedChildren[0].stdout.write('1.2.3\n')
+    sharedChildren[0].finish(0)
+    await vi.waitFor(() => expect(sharedChildren).toHaveLength(2))
+
+    sharedChildren[1].spawnNow(4302)
+    await vi.advanceTimersByTimeAsync(27_999)
+    expect(sharedChildren[1].killed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await expect(joinedRun).resolves.toMatchObject({ success: false, errorCode: 'timedOut' })
+    expect(sharedChildren[1].killed).toBe(true)
   })
 })

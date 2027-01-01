@@ -10,7 +10,10 @@ import { runOpenCodeTextTaskSession } from './opencode-text-task-session'
 import { readOpenCodeTextTaskServer } from './opencode-text-task-endpoint'
 import { prepareOpenCodeTextTaskInput, openCodeTextTaskEndpoint } from './opencode-text-task-input'
 import { waitForProcessExitUntil } from '../../provider-process/provider-process-exit-deadline'
-import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
+import {
+  armDeadlineAfterSpawn,
+  type SpawnTrackedTarget
+} from '../../provider-process/provider-child'
 import type {
   TextGenerationOperation,
   SpawnedSourceControlAgentProcess,
@@ -38,6 +41,7 @@ export type OwnedOpenCodeTextTask = {
     input: SourceControlAgentSpawnInput,
     context?: OpenCodeTextTaskSpawnContext
   ) => SpawnedSourceControlAgentProcess
+  holdDeadline?: (target: SpawnTrackedTarget) => void
   readVersionStdout?: (stdout: string) => string | null
   /** Force-stops a child that did not exit after its stdin closed. */
   stop: (child: SpawnedSourceControlAgentProcess) => Promise<void>
@@ -115,7 +119,8 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
     hostIdentity: JSON.stringify([process.platform, input.prefixArgs]),
     cwd: input.cwd,
     env: input.env,
-    execute: async () => {
+    onSharedStart: input.holdDeadline,
+    execute: async (onStart) => {
       const { child, exited } = spawnOwned(
         input,
         [...input.prefixArgs, '--version'],
@@ -123,6 +128,7 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
         input.cwd,
         { captureVersion: true }
       )
+      onStart?.(child)
       const ready = Promise.withResolvers<number | null>()
       let stdout = ''
       let bytes = 0
