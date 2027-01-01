@@ -50,7 +50,7 @@ describe('plan-mode classification and live tool labels', () => {
       )
     ).toEqual({
       label: 'Read IntentLanding.module.css',
-      command: null
+      command: '/workspace/app/apps/web/components/landing/IntentLanding.module.css'
     })
   })
 

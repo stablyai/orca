@@ -363,8 +363,13 @@ export function formatNativeChatLiveToolLabel(
     }
   }
   const verbText = line.verb !== null ? translateVerb(line.verb) : call.name
+  const label = line.target ? `${verbText} ${line.target}` : verbText
+  const searchable =
+    line.commandDetail ??
+    line.filePath ??
+    (line.title && line.title !== line.target ? line.title : null)
   return {
-    label: line.target ? `${verbText} ${line.target}` : verbText,
-    command: null
+    label,
+    command: searchable
   }
 }
