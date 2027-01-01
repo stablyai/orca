@@ -6,7 +6,7 @@ import { MobileNativeChatBotOfflineSkillsRow } from './MobileNativeChatBotOfflin
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Text, View } from 'react-native'
-import { AlertCircle, AlertTriangle, CircleCheck, GitFork, Info, Play } from 'lucide-react-native'
+import { AlertCircle, AlertTriangle, CircleCheck, GitFork, Info } from 'lucide-react-native'
 import {
   nativeChatNoticeBlock,
   nativeChatNoticeLook,
@@ -47,6 +47,10 @@ import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failure
 import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
+import {
+  mobileNativeChatContinueAction,
+  MobileNativeChatMovedFromRow
+} from './MobileNativeChatMovedFromRow'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -226,10 +230,7 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'moved-from':
       return (
-        <MobileNativeChatDivider
-          label={`${copy.movedFrom} ${look.computer}`}
-          fontScale={fontScale}
-        />
+        <MobileNativeChatMovedFromRow computer={look.computer} {...{ fontScale, onLongPress }} />
       )
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
@@ -385,23 +386,18 @@ export function MobileNativeChatNoticeRow({
         continuation !== undefined &&
         notice.orcaStop?.turnItemId !== undefined &&
         notice.orcaStop.turnItemId === continuation.offeredTurnItemId
-      // A move says elsewhere why the reply stopped; only its Continue needs the row.
-      if (notice.orcaStop?.cause === 'move' && !continueOffered) {
+      // "Moved from" says why the reply stopped and holds its Continue; only an offer without it needs the row.
+      if (
+        notice.orcaStop?.cause === 'move' &&
+        (!continueOffered || continuation.offeredAfterMove)
+      ) {
         return null
       }
       const verify = muted
         ? null
         : antigravityVerificationAction(notice, look.tone, names.agentName, t)
       const action = continueOffered
-        ? {
-            label: t('common.continue', 'Continue'),
-            icon: Play,
-            onPress: continuation.continueNow,
-            accessibilityHint: t(
-              'chat.interruptedContinue.explanation',
-              'Continue, and the agent first checks whether its last step finished.'
-            )
-          }
+        ? mobileNativeChatContinueAction(continuation.continueNow, t)
         : signIn
           ? {
               label: t('chat.notice.signIn', 'Sign in'),
