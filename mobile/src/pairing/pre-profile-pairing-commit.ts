@@ -1,3 +1,4 @@
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
 import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   DeviceCredentialInstalled,
@@ -65,8 +66,11 @@ function recordWinnerDescriptor(
 }
 
 /** With the name the computer gives itself, so a list read before its descriptor is stored never says "Host 1". */
-function named(host: HostProfile, status: HostStatusReply | null): HostProfile {
-  const machineName = status?.machineName?.trim()
+export function named<T extends Pick<HostProfile, 'name'>>(
+  host: T,
+  status: HostStatusReply | null
+): T & Pick<HostProfile, 'lastKnownMachineName'> {
+  const machineName = normalizeMachineName(status?.machineName)
   return machineName ? { ...host, name: machineName, lastKnownMachineName: machineName } : host
 }
 
@@ -155,7 +159,7 @@ export async function commitRelayPairingResult(args: {
     promotePairingJournalCredential({ journal: updatedJournal, installed: args.installed })
   )
   await commitPairedHostWithDeviceKey({
-    host: named(relayHost(updatedJournal, args.relay), args.status),
+    host: relayHost(updatedJournal, args.relay),
     registeredKey,
     activateDeviceKey: args.dependencies.activateDeviceKey,
     savePairedHost: args.dependencies.savePairedHost
