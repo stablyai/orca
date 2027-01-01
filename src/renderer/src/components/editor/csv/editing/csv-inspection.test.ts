@@ -64,6 +64,10 @@ it('sorts amounts with a fullwidth minus sign by value', () => {
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([
     3, 1, 2, 4, 5
   ])
+  const currency = [['amount'], ['－$1.500'], ['－$2.500'], ['$3.000']]
+  expect(csvInspectionRows(currency, '', { column: 0, direction: 'ascending' })).toEqual([
+    2, 1, 3
+  ])
 })
 
 function filteredRows(
