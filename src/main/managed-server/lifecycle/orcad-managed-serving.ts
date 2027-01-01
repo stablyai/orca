@@ -60,7 +60,8 @@ type ServingCheck = ServingTransport & {
   missing: MissingProgram
 }
 /** Failed starts in a row, on one transport, of a server whose files will not be installed again. */
-type MissingProgram = { failures: number; detail: string }
+type MissingProgram = { failures: number; detail: string; note?: NotServingNote }
+type NotServingNote = { programMissing: true } | { notStarted: true }
 // More than one, because a Bun host may still move to its Node server on the next try.
 const MISSING_PROGRAM_STARTS = 3
 const checks = new Map<string, ServingCheck>()
@@ -162,11 +163,11 @@ async function checkAndStart(
     return { state: 'serving' }
   }
   if (missing.failures >= MISSING_PROGRAM_STARTS) {
-    // Only a new connection installs the files again, so no more starts are sent to this host.
+    // Only a new connection tries again, so no more starts are sent to this host.
     const stopped = {
       state: 'unverifiable',
       detail: missing.detail,
-      programMissing: true,
+      ...missing.note,
       ...hostWritesNote(stoppedRepairBlock(input.connection))
     } as const
     getManagedOrcadStartListener()?.settled(input.target, input.environment.id, stopped)
@@ -244,17 +245,19 @@ async function wakeIfStopped(
   } catch (error) {
     console.warn(`[ssh] Could not start the managed Orca server on ${label}:`, error)
     const detail = errorMessage(error)
-    const gone = error instanceof OrcadProgramMissingError && error.repairSpent
-    missing.failures = gone ? missing.failures + 1 : 0
+    const gone = error instanceof OrcadProgramMissingError ? error : null
+    missing.failures = gone?.repairSpent ? missing.failures + 1 : 0
     missing.detail = detail
+    missing.note = gone?.nodeProgram === 'kept' ? { notStarted: true } : { programMissing: true }
+    const noNode =
+      Boolean(gone?.nodeProgram) ||
+      (isSshCommandExitError(error) && error.exitCode === ORCAD_RUNTIME_UNUSABLE_EXIT_CODE)
     return {
       state: 'unverifiable',
       detail,
       ...hostWritesNote(hostWriteBlockOf(error)),
-      ...(isSshCommandExitError(error) && error.exitCode === ORCAD_RUNTIME_UNUSABLE_EXIT_CODE
-        ? { notStarted: true as const }
-        : {}),
-      ...(missing.failures >= MISSING_PROGRAM_STARTS ? { programMissing: true as const } : {})
+      ...(noNode ? { notStarted: true as const } : {}),
+      ...(missing.failures >= MISSING_PROGRAM_STARTS ? missing.note : {})
     }
   }
 }

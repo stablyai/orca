@@ -4121,6 +4121,9 @@
     "waitForSettings": "Ayarlar için tekrar bekle",
     "waitAgain": "Tekrar bekle",
     "taskSearchLoading": "Görevler aranıyor…",
+    "taskAndChatSearchLoading": "Görevler ve sohbetler aranıyor…",
+    "chatSearchLoading": "Sohbetler aranıyor…",
+    "messageSearchSlow": "Mesajlar aranıyor…",
     "taskSearchFailed": "Bazı görev kaynaklarında arama yapılamadı",
     "taskSearchRetry": "Yeniden dene",
     "noMatches": "Eşleşme yok",
@@ -36510,6 +36513,13 @@
       "wordsGo": "{{name}} tarafından eklenen “{{words}}” kaldırılır.",
       "today": "Bugünkü satır",
       "declines": "{{name}} tarafından iletilen istek reddedilir."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}} kullanan herkesle paylaşıldı",
+      "everyone": "{{name}} kullanan herkes",
+      "note": "Tamamını okuyabilir ve yazabilirler.",
+      "share": "Sohbeti paylaş",
+      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi"
     }
   },
   "plugins": {

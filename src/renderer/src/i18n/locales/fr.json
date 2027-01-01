@@ -3631,6 +3631,9 @@
     "waitForSettings": "Patienter encore pour les paramètres",
     "waitAgain": "Patienter encore",
     "taskSearchLoading": "Recherche des tâches…",
+    "taskAndChatSearchLoading": "Recherche des tâches et des chats…",
+    "chatSearchLoading": "Recherche des chats…",
+    "messageSearchSlow": "Recherche dans les messages…",
     "taskSearchFailed": "Certaines sources de tâches n'ont pas pu être recherchées",
     "taskSearchRetry": "Réessayer",
     "goToWebsite": "Accéder à {{value0}}",
@@ -37434,6 +37437,13 @@
       "wordsGo": "« {{words}} » de {{name}} disparaît.",
       "today": "Ligne actuelle",
       "declines": "Le souhait de {{name}} est refusé."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Partagé avec tous ceux qui ont {{name}}",
+      "everyone": "Tous ceux qui ont {{name}}",
+      "note": "Ils peuvent tout lire et y écrire.",
+      "share": "Partager le chat",
+      "failed": "Impossible de modifier le partage de ce chat"
     }
   },
   "plugins": {
