@@ -17,7 +17,7 @@ export type MobileStructuredAskSession = Pick<
   asyncQuestionSkip?: ReturnType<typeof useMobileStructuredAgentSession>['asyncQuestionSkip']
   /** Cards waiting in the chat's queue; one quoting a question holds it as answered. */
   submissions?: ReturnType<typeof useMobileStructuredAgentSession>['submissions']
-  queued?: { cards: readonly Pick<QueuedMessageCard, 'text'>[] }
+  queued?: { cards: readonly Pick<QueuedMessageCard, 'messageId' | 'text' | 'hold'>[] }
 }
 
 // Keep nonblocking structured questions pending until the next user message; answer by ordinary send without touching the draft.

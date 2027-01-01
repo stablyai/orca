@@ -109,6 +109,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   accept: MobileStructuredSends['accept']
   acknowledge: MobileStructuredSends['acknowledge']
   reject: MobileStructuredSends['reject']
+  acknowledgeQueued: MobileStructuredSends['acknowledgeQueued']
   holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
   commandPending: { current: boolean }
   onClearSent: () => () => void
@@ -348,7 +349,9 @@ export function useMobileStructuredSendWithOutcome(args: {
         onError: onSendError,
         hostUpdate
       })
-      if (outcome === 'rejected' || outcome === 'queued') {
+      if (outcome === 'queued' && !sendControl.delivery) {
+        a.acknowledgeQueued(send.clientMessageId)
+      } else if (outcome === 'rejected' || outcome === 'queued') {
         reject(send.clientMessageId)
       } else if (outcome === 'unknown') {
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))

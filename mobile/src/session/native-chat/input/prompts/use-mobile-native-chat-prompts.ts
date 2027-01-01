@@ -3,6 +3,10 @@ import {
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '#shared/native-chat/input/native-chat-ask'
+import {
+  heldSteerQueuedCards,
+  type NativeChatAnswerSource
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { useMemo } from 'react'
 import { shownStructuredAgentSessionAsyncQuestions } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
@@ -28,6 +32,8 @@ type MobileNativeChatPrompts = {
   waitStartedAt: number | null
   /** Set in a structured chat, whose ask is answered by a send rather than a terminal write. */
   structuredAnswer: ReturnType<typeof useMobileStructuredAsyncQuestion>['answer']
+  /** A structured chat's queue cards and the steers its transcript draws instead. */
+  queuedCards?: NativeChatAnswerSource['queuedCards']
   /** A structured chat's newest shown question row, which its host saves Skip through. */
   newestAsyncQuestionRow?: string
 }
@@ -48,7 +54,12 @@ export function useMobileNativeChatPrompts(args: {
     () => (!transcriptLoading ? scanPendingAsks(messages) : null),
     [messages, transcriptLoading]
   )
-  const queuedCards = structured?.queued?.cards
+  const cards = structured?.queued?.cards
+  // A steer drawn in the chat still stands for its queue card: it holds the questions it quotes.
+  const queuedCards = useMemo(() => {
+    const held = heldSteerQueuedCards(messages)
+    return held.length > 0 ? [...(cards ?? []), ...held] : cards
+  }, [cards, messages])
   const queuedTexts = useMemo(() => queuedCards?.map((card) => card.text), [queuedCards])
   const skippedThrough = structured?.asyncQuestionSkip?.skippedThrough
   const awaiting = structured?.asyncQuestionSkip?.awaiting
@@ -109,6 +120,7 @@ export function useMobileNativeChatPrompts(args: {
       answerPending: scan?.pendingAnswerId !== undefined,
       waitStartedAt: null,
       structuredAnswer: structuredAsk.answer,
+      queuedCards,
       newestAsyncQuestionRow: newestShownAsyncQuestionRow(
         contributors,
         args.asyncSourceScope,

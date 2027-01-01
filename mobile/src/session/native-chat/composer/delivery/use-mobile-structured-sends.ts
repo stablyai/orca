@@ -32,7 +32,10 @@ import {
 import { prepareMobileStructuredSendBody } from './mobile-structured-send-body'
 // Ordinary in-memory input outlives its request; exact host IDs retire it, and a lost reply hands it back at the deadline.
 
-type MobileStructuredSend = StructuredAgentSessionOptimisticMessage
+type MobileStructuredSend = StructuredAgentSessionOptimisticMessage & {
+  /** The queue shown when the host's reply said it holds this send; a newer one decides. */
+  recordedQueue?: readonly AgentSessionQueuedMessage[] | null
+}
 
 const NO_SENDS: readonly MobileStructuredSend[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
@@ -51,6 +54,8 @@ export type MobileStructuredSends = {
   accept: (send: StructuredAgentSessionOptimisticMessage, images?: string[]) => void
   acknowledge: (clientMessageId: string, cursor?: AgentJournalCursor) => void
   reject: (clientMessageId: string) => void
+  /** The host holds it for the running turn: still drawn until the chat's queue has it. */
+  acknowledgeQueued: (clientMessageId: string) => void
   holdUnconfirmed: (clientMessageId: string, onUnconfirmed: () => void) => void
   /** A send of this chat's whose outcome is unknown: lost reply or saved from before a reopen. */
   unconfirmed: boolean
@@ -79,9 +84,11 @@ export function useMobileStructuredSends(args: {
   >({})
   const mountedRef = useRef(false)
   const sendsBySessionRef = useRef(sendsBySession)
+  const queuedMessagesRef = useRef(queuedMessages)
   useLayoutEffect(() => {
     sendsBySessionRef.current = sendsBySession
-  }, [sendsBySession])
+    queuedMessagesRef.current = queuedMessages
+  }, [queuedMessages, sendsBySession])
   // Held sends by journal id; their deadlines pause while the host is out.
   const [holds] = useState(createUnconfirmedSendDeadlines<string>)
   // Expired holds whose host lookup is out: a row arriving meanwhile still settles them.
@@ -141,8 +148,8 @@ export function useMobileStructuredSends(args: {
     },
     [keep, sessionKey]
   )
-  const acknowledge = useCallback(
-    (clientMessageId: string, recordedCursor?: AgentJournalCursor) => {
+  const record = useCallback(
+    (clientMessageId: string, recorded: Partial<MobileStructuredSend>) => {
       // Its reply came after all: no lost reply will ask about it.
       replied(clientMessageId)
       if (mountedRef.current) {
@@ -155,7 +162,7 @@ export function useMobileStructuredSends(args: {
             ...previous,
             [sessionKey]: sends.map((send) =>
               send.clientMessageId === clientMessageId
-                ? { ...send, phase: 'recorded', ...(recordedCursor ? { recordedCursor } : {}) }
+                ? { ...send, phase: 'recorded', ...recorded }
                 : send
             )
           }
@@ -163,6 +170,16 @@ export function useMobileStructuredSends(args: {
       }
     },
     [replied, sessionKey]
+  )
+  const acknowledge = useCallback(
+    (clientMessageId: string, recordedCursor?: AgentJournalCursor) =>
+      record(clientMessageId, recordedCursor ? { recordedCursor } : {}),
+    [record]
+  )
+  const acknowledgeQueued = useCallback(
+    (clientMessageId: string) =>
+      record(clientMessageId, { recordedQueue: queuedMessagesRef.current }),
+    [record]
   )
   const reject = useCallback(
     (clientMessageId: string) => {
@@ -331,7 +348,9 @@ export function useMobileStructuredSends(args: {
     }
     const settled = recorded([...sends.map((send) => send.clientMessageId), ...held])
     for (const send of sends) {
-      if (structuredAgentSessionReadCoversSend(cursor, send.recordedCursor)) {
+      const queueCoversSend =
+        send.recordedQueue !== undefined && queuedMessages && queuedMessages !== send.recordedQueue
+      if (queueCoversSend || structuredAgentSessionReadCoversSend(cursor, send.recordedCursor)) {
         settled.add(send.clientMessageId)
       }
     }
@@ -345,7 +364,7 @@ export function useMobileStructuredSends(args: {
       settleRecordedSend(id)
     }
     forget(settled)
-  }, [asking, cursor, forget, holds, noteEchoes, recorded, sends, settle])
+  }, [asking, cursor, forget, holds, noteEchoes, queuedMessages, recorded, sends, settle])
 
   // A saved send, which has no date, shows with its chat: alone it would hide that the chat is loading or failed to.
   const loaded = cursor != null
@@ -360,6 +379,7 @@ export function useMobileStructuredSends(args: {
     accept,
     acknowledge,
     reject,
+    acknowledgeQueued,
     holdUnconfirmed,
     unconfirmed,
     hasUnconfirmed: hasChat

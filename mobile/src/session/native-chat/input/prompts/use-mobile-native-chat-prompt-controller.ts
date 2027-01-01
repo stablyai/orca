@@ -75,6 +75,7 @@ export function useMobileNativeChatPromptController({
     ask: nativeChatAskPrompt,
     structuredAnswer,
     answerPending,
+    queuedCards,
     newestAsyncQuestionRow
   } = useMobileNativeChatPrompts({
     enabled,
@@ -162,7 +163,7 @@ export function useMobileNativeChatPromptController({
     nativeChatAskSendSource: structured
       ? {
           submissions: structured.submissions,
-          queuedCards: structured.queued.cards,
+          queuedCards,
           working: structured.isWorking
         }
       : undefined,

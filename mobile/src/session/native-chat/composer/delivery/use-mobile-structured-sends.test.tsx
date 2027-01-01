@@ -130,3 +130,27 @@ it('settles a lost reply at once when the host already holds the send', () => {
   expect(sends!.unconfirmed).toBe(false)
   expect(show(snapshot).unconfirmed).toBe(false)
 })
+
+it('keeps a send the host queued for the running turn until the queue that holds it arrives', () => {
+  const ids = () => sends!.optimistic.map((entry) => entry.clientMessageId)
+  show({ ...base, queuedMessages: [] })
+  act(() => {
+    sends!.accept(send('steer'))
+    sends!.acknowledgeQueued('steer')
+  })
+  expect(ids()).toEqual(['steer'])
+  show({ ...base, queuedMessages: echo('steer') })
+  expect(ids()).toEqual([])
+  // The queue came first: the later reply brings nothing back.
+  act(() => sends!.acknowledgeQueued('steer'))
+  expect(ids()).toEqual([])
+
+  // It left the queue again before this phone saw it there.
+  show({ ...base, queuedMessages: [] })
+  act(() => {
+    sends!.accept(send('withdrawn'))
+    sends!.acknowledgeQueued('withdrawn')
+  })
+  show({ ...base, queuedMessages: echo('other') })
+  expect(ids()).toEqual([])
+})
