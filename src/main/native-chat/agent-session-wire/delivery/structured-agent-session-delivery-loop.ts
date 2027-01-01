@@ -22,7 +22,6 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
-  oldestQueuedSubmission,
   recordStructuredAgentSessionDeliveryFailure,
   startThatFailedWhileQueued
 } from '../startup/structured-agent-session-start-failure-row'
@@ -36,7 +35,10 @@ import { structuredAgentSessionEndedChildFailure } from '../termination/structur
 import { waitsForCodexTurnOptions } from '../options/structured-agent-session-message-options'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { DeliveryProgress } from './structured-agent-session-delivery-progress'
-import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
+import {
+  selectableStructuredSubmission,
+  selectedStructuredSubmission
+} from './structured-agent-session-input-selection'
 
 type Prepared =
   | 'retry-cli'
@@ -118,6 +120,7 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     try {
       for (;;) {
+        progress.selectedMessageId = null
         const prepared = await this.deps.trackStart(owned(() => this.prepare(sessionId, progress)))
         if (prepared === 'stop') {
           return
@@ -179,8 +182,10 @@ export class StructuredAgentSessionDeliveryLoop {
       await owned(async () => {
         try {
           const session = this.deps.sessions.get(sessionId)
-          const selected = session && (await oldestQueuedSubmission(session))
-          await this.fail(sessionId, { startKey: null, cause }, selected?.clientMessageId ?? null)
+          const selected =
+            progress.selectedMessageId ??
+            (session && (await selectedStructuredSubmission(session.journal))?.clientMessageId)
+          await this.fail(sessionId, { startKey: null, cause }, selected ?? null)
         } finally {
           this.stop(sessionId)
         }
@@ -218,6 +223,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
+    progress.selectedMessageId = oldest.clientMessageId
     followRestartSelection(session, oldest)
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest) }
@@ -315,6 +321,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
+    progress.selectedMessageId = next.clientMessageId
     followRestartSelection(session, next)
     const liveBatch = hasLiveBatchTurn(session.journal, next.clientMessageId)
     if (

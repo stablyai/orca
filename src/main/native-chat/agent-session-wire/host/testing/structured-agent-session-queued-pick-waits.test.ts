@@ -1,9 +1,13 @@
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
-import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage
+} from './structured-agent-session-host-test-data.test-fixture'
 import { queuedImageReaderEvent } from '../../publication/history/agent-session-queued-image-reader'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -261,3 +265,35 @@ it.each(['before admission', 'at delivery'])(
     )
   }
 )
+
+it('rejects the failed delivery and preserves the earlier held submission', async () => {
+  rig = await createQueuedMessageTestRig()
+  const { sessions, runtimeState, conversationDelivery } = rig.host.collaboratorsForTests()
+  const { journal } = sessions.get(SESSION)!
+  await rig.host.serialize(SESSION, async () => {
+    journal.queuedMessages.heldSubmissions = ['held']
+    for (const clientMessageId of ['held', 'next']) {
+      const body = hostTestMessage(clientMessageId)
+      await journal.write({
+        kind: 'submission',
+        input: {
+          clientMessageId,
+          body,
+          fence: 1,
+          origin: 'client',
+          handoverRecorded: true,
+          payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
+        }
+      })
+    }
+    vi.spyOn(runtimeState.deliveryOrder, 'beforeSend').mockImplementationOnce(() => {
+      throw new Error('delivery failed')
+    })
+  })
+  await conversationDelivery.loop.wake(SESSION)
+
+  expect([
+    (await journal.reads.submission('held'))?.dispatchState,
+    (await journal.reads.submission('next'))?.dispatchState
+  ]).toEqual(['pending', 'rejected'])
+})
