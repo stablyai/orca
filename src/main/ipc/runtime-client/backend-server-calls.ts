@@ -28,18 +28,21 @@ export function installBackendServerCalls(
   installDesktopServerCalls({
     async call(...args) {
       const [, selector, method, params, timeoutMs, revision, , options] = args
-      const { signal, background, wake, wakeBudget, personAsked, pairing } = options ?? {}
+      const { signal, background, wake, wakeBudget, personAsked, pairing, fromWindow } =
+        options ?? {}
+      const expectedEnvironmentRuntimeId = options?.expectedEnvironmentRuntimeId
       const call = { selector, method, params, timeoutMs, revision: revision ?? pairing?.revision }
       const request: ServerRequest = {
         op: 'call',
         ...call,
         incarnation: pairing?.incarnation,
-        options: { background, wake, wakeBudget, personAsked }
+        fromWindow,
+        options: { background, wake, wakeBudget, personAsked, expectedEnvironmentRuntimeId }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the private core port answers this request.
       const reply = (await invoke(request, signal)) as {
         response: RuntimeRpcResponse<unknown>
-        revision: number
+        revision?: number
         incarnation: string
       }
       const { response } = reply
