@@ -232,7 +232,7 @@ describe('createBackendShutdownCheckpointService', () => {
     }
   })
 
-  it('skips degraded emergency captures without RPC while backend was never ready, but still refuses unsaved editor text, prior failures, or a once-ready backend', async () => {
+  it('skips never-ready captures with no sessions without RPC, but still calls the backend for session captures, prior failures, or a once-ready backend', async () => {
     const callRuntimeControl = vi.fn(async () => ({ ok: false }))
     const deadClient = {
       callRuntimeControl,
@@ -243,9 +243,20 @@ describe('createBackendShutdownCheckpointService', () => {
       canSkipNeverReadyCheckpoint: () => neverReady
     })
 
-    // Emergency degraded capture (default activeView + default layout, no unsaved editor text):
+    // Emergency degraded capture (no sessions, default activeView):
     // answered ok without calling the backend so emergency defaults never overwrite saved state.
     const degradedCapture: RendererShutdownCapture = {
+      sessions: [],
+      ui: { activeView: 'terminal' }
+    }
+    const skipped = service.stage(degradedCapture, MAIN_WINDOW_KEY)
+    expect(skipped.staged).toEqual({ ok: true })
+    await expect(skipped.durable).resolves.toEqual({ ok: true })
+    await expect(service.awaitPending()).resolves.toEqual({ ok: true })
+    expect(callRuntimeControl).not.toHaveBeenCalled()
+
+    // Any capture carrying a session entry must still go to the backend and fail when unavailable.
+    const sessionCapture: RendererShutdownCapture = {
       sessions: [
         {
           state: {
@@ -259,43 +270,11 @@ describe('createBackendShutdownCheckpointService', () => {
       ],
       ui: { activeView: 'terminal' }
     }
-    const skipped = service.stage(degradedCapture, MAIN_WINDOW_KEY)
-    expect(skipped.staged).toEqual({ ok: true })
-    await expect(skipped.durable).resolves.toEqual({ ok: true })
-    await expect(service.awaitPending()).resolves.toEqual({ ok: true })
-    expect(callRuntimeControl).not.toHaveBeenCalled()
-
-    // Unsaved editor text must still go to the backend and fail when the backend is unavailable.
-    const dirtyCapture: RendererShutdownCapture = {
-      sessions: [
-        {
-          state: {
-            activeRepoId: null,
-            activeWorktreeId: null,
-            activeTabId: null,
-            tabsByWorktree: {},
-            terminalLayoutsByTabId: {},
-            openFilesByWorktree: {
-              ws1: [
-                {
-                  filePath: '/repo/a.ts',
-                  relativePath: 'a.ts',
-                  worktreeId: 'ws1',
-                  language: 'typescript',
-                  dirtyDraftContent: 'unsaved'
-                }
-              ]
-            }
-          }
-        }
-      ],
-      ui: { activeView: 'terminal' }
-    }
-    const dirtyResult = service.stage(dirtyCapture, MAIN_WINDOW_KEY)
-    await expect(dirtyResult.durable).resolves.toEqual({ ok: false })
+    const sessionResult = service.stage(sessionCapture, MAIN_WINDOW_KEY)
+    await expect(sessionResult.durable).resolves.toEqual({ ok: false })
     expect(callRuntimeControl).toHaveBeenCalledTimes(1)
 
-    // After a prior failed save, even a degraded capture is refused.
+    // After a prior failed save, even a session-less degraded capture is refused.
     const afterFailure = service.stage(degradedCapture, MAIN_WINDOW_KEY)
     await expect(afterFailure.durable).resolves.toEqual({ ok: false })
     await expect(service.awaitPending()).resolves.toEqual({ ok: false })

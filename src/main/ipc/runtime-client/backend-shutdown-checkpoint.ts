@@ -3,8 +3,6 @@ import {
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 } from '#shared/backend/backend-control-lane'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
-import { parseWindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
-import { holdsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
 import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from '../../core-desktop/renderer-shutdown-checkpoint-constants'
 import type {
   RendererShutdownCapture,
@@ -35,20 +33,6 @@ function isShutdownCheckpointResult(value: unknown): value is ShutdownCheckpoint
   )
 }
 
-function captureHasUnsavedEditorText(capture: RendererShutdownCapture): boolean {
-  return capture.sessions.some((entry) => {
-    for (const files of Object.values(entry.state.openFilesByWorktree ?? {})) {
-      if (files.some(holdsUnsavedText)) {
-        return true
-      }
-    }
-    const view = parseWindowViewRecord(entry.view)
-    return Object.values(view?.editorDrafts ?? {}).some((drafts) =>
-      Object.values(drafts).some(holdsUnsavedText)
-    )
-  })
-}
-
 /** Answers beforeunload sync staging immediately and forwards durability to the backend control lane. */
 export function createBackendShutdownCheckpointService(
   backend: BackendRuntimeControlClient,
@@ -68,7 +52,7 @@ export function createBackendShutdownCheckpointService(
     ) {
       if (
         options?.canSkipNeverReadyCheckpoint?.() &&
-        !captureHasUnsavedEditorText(capture) &&
+        capture.sessions.length === 0 &&
         inFlight.size === 0 &&
         latestByWindow.size === 0 &&
         !closedWindowFailed
