@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
+import { RowRecheckStatus } from '@/components/bots/connectors/bot-connector-row-parts'
 import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
 import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
@@ -12,8 +13,7 @@ import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotTo
 import { botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
-import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
-import { retryToolsFor } from '@/components/bots/tools/bot-tool-reads'
+import { useBotToolRecheck, useBotTools } from '@/components/bots/tools/bot-tool-checks'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
@@ -39,11 +39,15 @@ function OwnToolRow(props: {
   bot: Bot
   tool: BotOwnTool
   problem: BotToolProblem | undefined
+  /** The bot's check is under way. */
+  checkPending: boolean
   onEdit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { bot, tool, problem } = props
   const [busy, setBusy] = useState(false)
+  const title = botToolTitle(tool.name)
+  const subtitle = botToolSubtitle(tool)
   const signIn = useBotToolSignInAction(bot, tool, problem)
   const keyFix = useBotToolKeyFix(bot, tool, busy)
   const run = (action: () => Promise<void>) => {
@@ -52,14 +56,16 @@ function OwnToolRow(props: {
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
-  const checking = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
+  const recheck = useBotToolRecheck(bot, problem, props.checkPending)
+  const unchecked = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
+  const checking = recheck.busy || unchecked
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
   const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const detailRef = useRef<HTMLParagraphElement>(null)
   const restoreFocus = useRef(false)
-  const hasCheckAgain = Boolean(other)
+  const hasCheckAgain = Boolean(other) || recheck.busy
   // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
   const checkAgainRef = useCallback((node: HTMLButtonElement | null) => {
     if (!node) {
@@ -79,11 +85,22 @@ function OwnToolRow(props: {
       }
     }
   }, [hasCheckAgain])
+  const otherLabel = !other
+    ? null
+    : other.kind === 'unconfirmed'
+      ? t('settings.bots.tools.details.unconfirmed', 'Not confirmed')
+      : t('settings.bots.tools.wontStart', 'Won’t start')
+  const recheckStatus = recheck.status(
+    t,
+    title,
+    keyFix?.line ?? otherLabel ?? signIn.line,
+    subtitle
+  )
   const signInPicker =
     !keyFix && signIn.action?.choices ? (
       <ConnectorPageBrowserPicker
         bot={bot}
-        service={botToolTitle(tool.name)}
+        service={title}
         label={signIn.action.label}
         choices={signIn.action.choices}
         onChoose={signIn.action.run}
@@ -96,19 +113,9 @@ function OwnToolRow(props: {
     <BotConnectorRowFrame
       icon={null}
       logo={<BotToolLogo name={tool.name} detail={tool.detail} />}
-      name={botToolTitle(tool.name)}
-      description={botToolSubtitle(tool)}
-      status={
-        other
-          ? {
-              label:
-                other.kind === 'unconfirmed'
-                  ? t('settings.bots.tools.details.unconfirmed', 'Not confirmed')
-                  : t('settings.bots.tools.wontStart', 'Won’t start'),
-              tone: 'attention'
-            }
-          : null
-      }
+      name={title}
+      description={subtitle}
+      status={otherLabel ? { label: otherLabel, tone: 'attention' } : null}
       checking={checking}
       notice={
         keyFix ? (
@@ -129,7 +136,12 @@ function OwnToolRow(props: {
               }
             : null
       }
-      trailing={signInPicker}
+      trailing={
+        <>
+          {signInPicker}
+          <RowRecheckStatus offered={hasCheckAgain} text={recheckStatus} />
+        </>
+      }
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
@@ -140,13 +152,18 @@ function OwnToolRow(props: {
         >
           {tool.detail}
         </p>
-        {other ? (
+        {hasCheckAgain ? (
           <Button
             ref={checkAgainRef}
             variant="ghost"
             size="xs"
-            disabled={busy}
-            onClick={() => retryToolsFor(bot)}
+            disabled={busy && !recheck.busy}
+            aria-disabled={recheck.busy || undefined}
+            onClick={() => {
+              if (!recheck.busy) {
+                recheck.run()
+              }
+            }}
           >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>
@@ -353,6 +370,7 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
               bot={bot}
               tool={tool}
               problem={view.status === 'ready' ? view.problems[tool.name] : undefined}
+              checkPending={view.status === 'ready' && view.checking === true}
               onEdit={() => setEditor({ name: tool.name, open: true })}
             />
           ))}
