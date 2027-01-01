@@ -133,7 +133,7 @@ async function setFolderWorkspace(
     throw folderGone(folderId, serverFlag)
   }
   // Before the mute, so a connection lost during it still prints the saved result.
-  let shown: RuntimeRpcSuccess<RuntimeWorktreeSetResult>
+  let shown: Awaited<ReturnType<typeof showFolderWorkspace>>
   try {
     shown = await showFolderWorkspace(client, folderId)
   } catch (error) {
