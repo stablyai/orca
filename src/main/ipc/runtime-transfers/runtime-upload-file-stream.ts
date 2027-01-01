@@ -151,11 +151,12 @@ export async function streamExternalFileSlices(
             offset + start,
             offset + start === 0 ? createMode : undefined
           )
+          const sent = offset + Math.min(read, start + sliceBytes)
+          if (sent < totalBytes) {
+            args.onProgress?.(sent)
+          }
         }
         offset += read
-        if (offset < totalBytes) {
-          args.onProgress?.(offset)
-        }
       }
     }
 

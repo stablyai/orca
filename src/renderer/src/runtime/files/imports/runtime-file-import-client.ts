@@ -148,13 +148,15 @@ export async function importExternalPathsToRuntime(
 
   // Nothing to upload: creating the destination would leave an empty folder on the host.
   if (uploads.length > 0) {
-    await ensureRuntimeDirectory(context, destinationDir, importSession).catch((error: unknown) => {
+    try {
+      await ensureRuntimeDirectory(context, destinationDir, importSession)
+      await ensureRuntimeDropStagingIgnored(context, destinationDir, importSession)
+    } catch (error) {
       // All cancelled: the loop below skips every source.
       if (!isAbortSignalReason(uploadSignals[0], error)) {
         throw error
       }
-    })
-    await ensureRuntimeDropStagingIgnored(context, destinationDir, importSession)
+    }
     // The ignore step swallows a stale session; re-check before results that never reach the host.
     importSession.assertCurrent()
   }

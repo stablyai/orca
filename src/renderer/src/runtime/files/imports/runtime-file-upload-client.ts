@@ -191,7 +191,8 @@ export async function ensureRuntimeDirectory(
         worktree: destinationArgs.worktreeSelector,
         relativePath: current
       }),
-      15_000
+      15_000,
+      { beforeSend: session.throwIfCancelled }
     )
   }
 }
@@ -240,7 +241,8 @@ export async function ensureRuntimeDropStagingIgnored(
         relativePath: ignoreRelativePath,
         content: DROP_STAGING_GITIGNORE_CONTENT
       }),
-      15_000
+      15_000,
+      { beforeSend: session.throwIfCancelled }
     )
   } catch {
     // The caller re-checks the session right after, so a stale host still fails there.

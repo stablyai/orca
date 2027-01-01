@@ -143,8 +143,14 @@ export function showUploadProgressToast(fileCount: number): UploadProgressToast 
     },
     onDone: (index, outcome) => {
       // Also corrects a cancelled row: its file landed before the cancel, or failed for its own reason.
+      const corrected = rows[index]?.status === 'cancelled'
       updateRow(index, { status: outcome })
-      renderSoon()
+      // The toast may close right after, before a later redraw.
+      if (corrected) {
+        render()
+      } else {
+        renderSoon()
+      }
     },
     close
   }
