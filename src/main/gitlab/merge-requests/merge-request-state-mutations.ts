@@ -117,46 +117,61 @@ type MRMergeState = {
   squash?: boolean
   /** Counts the project's and the target branch's rules too. Older GitLab omits it. */
   squash_on_merge?: boolean
+  merge_when_pipeline_succeeds?: boolean
 }
 
-const willSquash = (mr: MRMergeState): boolean => mr.squash_on_merge ?? mr.squash ?? false
+type CallMR = (...args: string[]) => Promise<MRMergeState>
 
-/** Turns off the merge request's own squash option if it is on. Returns why the merge must not start, or null. */
-async function refuseUnlessCommitsAreKept(
-  callMR: (...args: string[]) => Promise<MRMergeState>,
-  expectedHeadSha: string | null | undefined
-): Promise<GitLabMergeMRResult | null> {
-  const headMoved = (mr: MRMergeState): boolean => !!expectedHeadSha && mr.sha !== expectedHeadSha
-  const current = await callMR().catch((err: unknown) => {
-    throw new Error(`${MR_HEAD_UNCHECKED_MERGE_ERROR} (${errorMessage(err)})`)
+const setSquash = (callMR: CallMR, squash: boolean): Promise<MRMergeState> =>
+  callMR('-X', 'PUT', '-f', `squash=${squash}`)
+
+/** GitLab's merge call can only turn squash on, so the merge request's own option goes off first, and back on if nothing merged. */
+async function mergeKeepingCommits(
+  callMR: CallMR,
+  rebaseHeadSha: string | null | undefined,
+  merge: () => Promise<GitLabMergeMRResult>
+): Promise<GitLabMergeMRResult> {
+  const refuseMovedHead = (mr: MRMergeState): void => {
+    if (rebaseHeadSha && mr.sha !== rebaseHeadSha) {
+      throw new Error(MR_HEAD_MOVED_MERGE_ERROR)
+    }
+  }
+  const before = await callMR().catch((err: unknown) => {
+    throw rebaseHeadSha ? new Error(`${MR_HEAD_UNCHECKED_MERGE_ERROR} (${errorMessage(err)})`) : err
   })
   // glab itself says "already merged".
-  if (current.state === 'merged') {
-    return null
+  if (before.state === 'merged') {
+    return merge()
   }
-  if (headMoved(current)) {
-    return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
+  refuseMovedHead(before)
+  if (!before.squash || !before.squash_on_merge) {
+    return merge()
   }
-  if (!willSquash(current)) {
-    return null
-  }
-  if (current.squash === false) {
-    return codeHostFailure('gitlab.squashRequired')
-  }
-  let updated: MRMergeState
   try {
-    updated = await callMR('-X', 'PUT', '-f', 'squash=false')
+    let current = await setSquash(callMR, false)
+    if (current.squash_on_merge) {
+      // Squashing is required; with the option off GitLab would refuse the merge.
+      current = await setSquash(callMR, true)
+    }
+    refuseMovedHead(current)
+    return await merge()
   } catch (err) {
-    return codeHostFailure('gitlab.squashOffFailed', errorMessage(err))
+    await restoreSquash(callMR, before).catch((restoreErr: unknown) => {
+      throw new Error(`${errorMessage(err)}\n${errorMessage(restoreErr)}`)
+    })
+    throw err
   }
-  if (willSquash(updated)) {
-    // Where squashing is required, GitLab stores the change anyway and then refuses every plain merge.
-    return callMR('-X', 'PUT', '-f', 'squash=true').then(
-      () => codeHostFailure('gitlab.squashRequired'),
-      () => codeHostFailure('gitlab.squashRequiredOptionLeftOff')
-    )
+}
+
+async function restoreSquash(callMR: CallMR, before: MRMergeState): Promise<void> {
+  const now = await callMR()
+  // A failed answer can hide a merge that landed or was scheduled; that one needs squash off.
+  const untouched =
+    now.state === before.state &&
+    now.merge_when_pipeline_succeeds === before.merge_when_pipeline_succeeds
+  if (untouched && !now.squash) {
+    await setSquash(callMR, true)
   }
-  return headMoved(updated) ? { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR } : null
 }
 
 /**
@@ -186,39 +201,44 @@ export async function mergeMR(
           method === 'squash' ? ['--squash'] : method === 'rebase' ? ['--rebase'] : []
         // --rebase replaces the head before merging, so --sha would refuse it.
         const headFlag = expectedHeadSha && method !== 'rebase' ? ['--sha', expectedHeadSha] : []
-        if (method === 'merge' || method === 'rebase') {
-          const refusal = await refuseUnlessCommitsAreKept(async (...args) => {
-            const { stdout } = await glabExecFileAsync(
-              [
-                'api',
-                ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
-                ...args,
-                `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
-              ],
-              glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
-            )
-            return JSON.parse(stdout)
-          }, expectedHeadSha)
-          if (refusal) {
-            return refusal
+        const merge = async (): Promise<GitLabMergeMRResult> => {
+          if (Date.now() - startedAt > GITLAB_MERGE_LATEST_START_MS) {
+            throw new Error(MR_MERGE_TOO_LATE_ERROR)
           }
+          const { stdout } = await glabExecFileAsync(
+            ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...headFlag],
+            {
+              ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+              ...glabHostEnvOptions(projectRef)
+            }
+          ).catch((err: unknown) => {
+            // Only a command that had started ends this way.
+            throw errorMessage(err).endsWith(' timed out.')
+              ? new Error(MR_MERGE_UNANSWERED_ERROR)
+              : err
+          })
+          return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
         }
-        if (Date.now() - startedAt > GITLAB_MERGE_LATEST_START_MS) {
-          return { ok: false, error: MR_MERGE_TOO_LATE_ERROR }
+        if (method !== 'merge' && method !== 'rebase') {
+          return await merge()
         }
-        const { stdout } = await glabExecFileAsync(
-          ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...headFlag],
-          {
-            ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-            ...glabHostEnvOptions(projectRef)
-          }
-        ).catch((err: unknown) => {
-          // Only a command that had started ends this way.
-          throw errorMessage(err).endsWith(' timed out.')
-            ? new Error(MR_MERGE_UNANSWERED_ERROR)
-            : err
-        })
-        return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
+        const callMR: CallMR = async (...args) => {
+          const { stdout } = await glabExecFileAsync(
+            [
+              'api',
+              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
+              ...args,
+              `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
+            ],
+            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+          )
+          return JSON.parse(stdout)
+        }
+        return await mergeKeepingCommits(
+          callMR,
+          method === 'rebase' ? expectedHeadSha : null,
+          merge
+        )
       } catch (err) {
         return { ok: false, error: errorMessage(err) }
       } finally {

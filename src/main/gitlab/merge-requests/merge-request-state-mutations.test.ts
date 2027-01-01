@@ -14,8 +14,16 @@ const server: {
   merged: string | null
   squash: boolean
   squashRequired: boolean
+  refuseMerge: boolean
   landed: 'every commit' | 'one squashed commit' | null
-} = { head: REVIEWED, merged: null, squash: false, squashRequired: false, landed: null }
+} = {
+  head: REVIEWED,
+  merged: null,
+  squash: false,
+  squashRequired: false,
+  refuseMerge: false,
+  landed: null
+}
 
 beforeEach(() => {
   _resetKnownHostsCache()
@@ -24,10 +32,14 @@ beforeEach(() => {
     merged: null,
     squash: false,
     squashRequired: false,
+    refuseMerge: false,
     landed: null
   })
   vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
     if (args[0] === 'mr' && args[1] === 'merge') {
+      if (server.refuseMerge || (server.squashRequired && !server.squash)) {
+        throw new Error('405 Method Not Allowed')
+      }
       server.merged = server.head
       server.landed =
         server.squash || server.squashRequired ? 'one squashed commit' : 'every commit'
@@ -42,6 +54,7 @@ beforeEach(() => {
       args.at(-1) === 'projects/team%2Fapp/merge_requests/7'
         ? {
             sha: server.head,
+            state: server.merged ? 'merged' : 'opened',
             squash: server.squash,
             squash_on_merge: server.squash || server.squashRequired
           }
@@ -80,10 +93,15 @@ it('keeps every commit when the user chose merge or rebase and the merge request
   expect(server.landed).toBe('one squashed commit')
 })
 
-it('merges nothing and leaves squash on where GitLab requires squashing', async () => {
+it('follows a project that requires squashing and leaves the option on', async () => {
   Object.assign(server, { squash: true, squashRequired: true })
-  expect(await mergeWith('merge')).toMatchObject({ ok: false, errorCode: 'gitlab.squashRequired' })
-  expect(server.merged).toBeNull()
-  // GitLab refuses every later plain merge while squash is off.
+  expect(await mergeWith('merge')).toEqual({ ok: true })
+  expect(server.landed).toBe('one squashed commit')
+  expect(server.squash).toBe(true)
+})
+
+it('puts the squash option back when GitLab refuses the merge', async () => {
+  Object.assign(server, { squash: true, refuseMerge: true })
+  expect(await mergeWith('merge')).toEqual({ ok: false, error: '405 Method Not Allowed' })
   expect(server.squash).toBe(true)
 })

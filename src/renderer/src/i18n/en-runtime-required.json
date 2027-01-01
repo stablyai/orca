@@ -2391,9 +2391,6 @@
         "projectUnresolved": "Could not resolve GitLab project for this repository",
         "rateLimited": "GitLab rate limit hit. Try again in a few minutes.",
         "readyTitleConflict": "Cannot update the title while marking a merge request ready",
-        "squashOffFailed": "Nothing was merged, because Orca couldn't turn off squashing for this merge request: {{detail}}",
-        "squashRequired": "Nothing was merged, because this merge request must be squashed. Choose \"Squash and merge\" instead.",
-        "squashRequiredOptionLeftOff": "Nothing was merged, because this merge request must be squashed. Its \"Squash commits\" option may now be off. Choose \"Squash and merge\" instead.",
         "unexpectedResponse": "Unexpected response from GitLab"
       },
       "invalidRequest": "Invalid request — {{detail}}",

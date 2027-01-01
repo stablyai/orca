@@ -137,19 +137,6 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
       'codeHost.errors.gitlab.mergeRequestTitleUnreadable',
       EN['gitlab.mergeRequestTitleUnreadable']
     ),
-  'gitlab.squashRequired': () =>
-    translate('codeHost.errors.gitlab.squashRequired', EN['gitlab.squashRequired']),
-  'gitlab.squashRequiredOptionLeftOff': () =>
-    translate(
-      'codeHost.errors.gitlab.squashRequiredOptionLeftOff',
-      EN['gitlab.squashRequiredOptionLeftOff']
-    ),
-  'gitlab.squashOffFailed': (detail) =>
-    detail === null
-      ? null
-      : translate('codeHost.errors.gitlab.squashOffFailed', EN['gitlab.squashOffFailed'], {
-          detail
-        }),
   'gitlab.rateLimited': () =>
     translate('codeHost.errors.gitlab.rateLimited', EN['gitlab.rateLimited']),
   'gitlab.issuePermissionDenied': () =>
