@@ -68,7 +68,7 @@ export function uniqueNormalizedCmdJPaletteKeywords(
 // Keep whole Unicode words, vowel signs included (किताब), so localized queries cannot bypass coverage.
 const CMD_J_PALETTE_WORD_RE = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu
 
-export function tokenizeCmdJPaletteQuery(value: string): string[] {
+function tokenizeCmdJPaletteQuery(value: string): string[] {
   return normalizePaletteText(value).normalized.match(CMD_J_PALETTE_WORD_RE) ?? []
 }
 

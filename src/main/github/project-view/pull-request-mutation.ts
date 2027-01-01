@@ -1,6 +1,6 @@
 import type { GitHubDescriptionSaved } from '#shared/work-items/issue-mutation-types'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
-import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
+import { validateSlugItemArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runRest } from './project-rest'
 import { resolveDescriptionUpdate } from './description-update'
@@ -10,13 +10,9 @@ import type { UpdatePullRequestBySlugArgs } from '#shared/github/projects/projec
 export async function updatePullRequestBySlug(
   args: UpdatePullRequestBySlugArgs
 ): Promise<GitHubProjectMutationResult> {
-  const slug = validateSlugArgs(args.owner, args.repo)
-  if (!slug.ok) {
-    return slug
-  }
-  const number = assertPositiveInt(args.number, 'number')
-  if (!number.ok) {
-    return { ok: false, error: number.error }
+  const valid = validateSlugItemArgs(args.owner, args.repo, args.number, 'number')
+  if (!valid.ok) {
+    return valid
   }
   if (!args.updates || typeof args.updates !== 'object') {
     return {
