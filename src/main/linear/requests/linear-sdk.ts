@@ -92,14 +92,23 @@ export function createLinearClient({
   client.client.rawRequest = <Data, Variables extends Record<string, unknown>>(
     query: string,
     variables?: Variables,
-    headers?: RequestInit['headers']
-  ) =>
-    withAuthResult(() =>
+    headers?: RequestInit['headers'],
+    signal?: AbortSignal
+  ) => {
+    const combinedSignal =
+      requestOptions.signal && signal
+        ? AbortSignal.any([requestOptions.signal, signal])
+        : (signal ?? requestOptions.signal ?? undefined)
+    const recoveryOptions = combinedSignal
+      ? { ...requestOptions, signal: combinedSignal }
+      : requestOptions
+    return withAuthResult(() =>
       recoverLinearQuery(
         query,
-        withLogin(() => rawRequest<Data, Variables>(query, variables, headers)),
-        requestOptions
+        withLogin(() => rawRequest<Data, Variables>(query, variables, headers, combinedSignal)),
+        recoveryOptions
       )
     )
+  }
   return client
 }

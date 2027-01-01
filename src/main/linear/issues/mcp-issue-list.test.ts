@@ -41,7 +41,10 @@ function mockIssuePages(): void {
   })
 }
 
-afterEach(() => setMainHttpClient(null))
+afterEach(() => {
+  vi.useRealTimers()
+  setMainHttpClient(null)
+})
 
 it('pages below the complexity limit and resumes from the cursor without losing or repeating issues', async () => {
   mockIssuePages()
@@ -55,4 +58,93 @@ it('pages below the complexity limit and resumes from the cursor without losing 
   expect([...bounded.issues, ...rest.issues].map((issue) => Number(issue.id))).toEqual(
     Array.from({ length: 303 }, (_, index) => index + 1)
   )
+})
+
+it('aborts a slow second page at the deadline and returns already-loaded issues with a resume cursor', async () => {
+  vi.useFakeTimers()
+  let aborted = false
+  let calls = 0
+  setMainHttpClient({
+    fetch: async (_url, init) => {
+      calls += 1
+      const { after } = JSON.parse(String(init?.body)).variables
+      if (!after) {
+        return Response.json({
+          data: {
+            issues: {
+              nodes: [
+                {
+                  id: '1',
+                  identifier: 'ENG-1',
+                  title: 'First issue',
+                  url: 'https://linear.app/orca/issue/ENG-1'
+                }
+              ],
+              pageInfo: { hasNextPage: true, endCursor: 'cursor-page-2' }
+            }
+          }
+        })
+      }
+      return await new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal
+        if (signal?.aborted) {
+          aborted = true
+          reject(signal.reason)
+          return
+        }
+        signal?.addEventListener(
+          'abort',
+          () => {
+            aborted = true
+            reject(signal.reason)
+          },
+          { once: true }
+        )
+      })
+    },
+    proxySession: () => null
+  })
+
+  const pending = listMcpIssues({})
+  await vi.advanceTimersByTimeAsync(20_000)
+  const result = await pending
+
+  expect(calls).toBe(2)
+  expect(aborted).toBe(true)
+  expect(result.issues.map((issue) => issue.identifier)).toEqual(['ENG-1'])
+  expect(result.truncated).toBe(true)
+  expect(result.meta.hasMore).toBe(true)
+  expect(result.meta.nextCursor).toBeDefined()
+})
+
+it('fails with linear_timeout when the first page hangs past the deadline', async () => {
+  vi.useFakeTimers()
+  let aborted = false
+  setMainHttpClient({
+    fetch: async (_url, init) =>
+      await new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal
+        if (signal?.aborted) {
+          aborted = true
+          reject(signal.reason)
+          return
+        }
+        signal?.addEventListener(
+          'abort',
+          () => {
+            aborted = true
+            reject(signal.reason)
+          },
+          { once: true }
+        )
+      }),
+    proxySession: () => null
+  })
+
+  const pending = listMcpIssues({}).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(20_000)
+  const error = await pending
+
+  expect(aborted).toBe(true)
+  expect(error).toMatchObject({ code: 'linear_timeout' })
 })
