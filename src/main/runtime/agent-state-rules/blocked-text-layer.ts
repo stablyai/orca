@@ -12,7 +12,12 @@ import {
 // Any pane can contain another agent's dialog; the latest live blocker wins.
 
 const BUILT_IN_SENTINEL_RE =
-  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|你信任此文件夹|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
+  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trusted workspace|\u4f60\u4fe1\u4efb\u6b64\u6587\u4ef6\u5939|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
+
+const CHINESE_TRUST_PROMPT = '\u4f60\u4fe1\u4efb\u6b64\u6587\u4ef6\u5939'
+const CHINESE_TRUST_DIALOG_RE =
+  /1\.\s*[^\n]*\u4fe1\u4efb\u6b64?\u6587\u4ef6\u5939[\s\S]*?2\.\s*[^\n]*\u4e0d\u4fe1\u4efb\u5e76\u9000\u51fa/
+const COMPOSER_RULE_AFTER_DIALOG_RE = /^\s*[-\u2500]{20,}/m
 
 /** Cheap negative test; identity remains stable until rules change for caller caches. */
 export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(
@@ -61,8 +66,7 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
   const trustIndex = Math.max(
     normalized.lastIndexOf('do you trust'),
     normalized.lastIndexOf('trust this'),
-    normalized.lastIndexOf('trusted workspace'),
-    normalized.lastIndexOf('你信任此文件夹')
+    normalized.lastIndexOf('trusted workspace')
   )
   const trustSegment = trustIndex === -1 ? '' : normalized.slice(trustIndex)
   if (
@@ -70,11 +74,23 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
     (trustSegment.includes('workspace') ||
       trustSegment.includes('folder') ||
       trustSegment.includes('directory') ||
-      trustSegment.includes('repo') ||
-      trustSegment.includes('文件夹'))
+      trustSegment.includes('repo'))
   ) {
     // Workspace-trust wording identifies no particular agent.
     candidates.push({ reason: 'agent-trust-workspace', index: trustIndex })
+  }
+  const chineseTrustIndex = normalized.lastIndexOf(CHINESE_TRUST_PROMPT)
+  if (chineseTrustIndex !== -1) {
+    const chineseTrustSegment = normalized.slice(chineseTrustIndex)
+    const dialogMatch = CHINESE_TRUST_DIALOG_RE.exec(chineseTrustSegment)
+    if (
+      dialogMatch &&
+      !COMPOSER_RULE_AFTER_DIALOG_RE.test(
+        chineseTrustSegment.slice(dialogMatch.index + dialogMatch[0].length)
+      )
+    ) {
+      candidates.push({ reason: 'agent-trust-workspace', index: chineseTrustIndex })
+    }
   }
   const interactivePromptIndex = Math.max(
     normalized.lastIndexOf('press enter to confirm'),
