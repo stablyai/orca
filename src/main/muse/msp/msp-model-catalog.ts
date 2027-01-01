@@ -34,9 +34,10 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import { StdioMspConnection, type MspConnection } from './msp-connection'
 import { checkMuseMspVersion, resolveMuseMspInvocation } from './msp-launch'
 import { parseMuseModelCatalog } from './msp-options'
-import { isMspAuthError } from './msp-protocol'
+import { isMspAuthError, mspSessionStartResultSchema } from './msp-protocol'
 
 const PROBE_TIMEOUT_MS = 15_000
+const LEAVE_TIMEOUT_MS = 2_000
 const SCAN_TIMEOUT_MS = 20_000
 
 const skillCatalogEntrySchema = lazyZodSchema(() =>
@@ -276,6 +277,7 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
               resolveWorkingDirectory: () => cwd
             })
             let connection: MspConnection | null = null
+            let sessionId: string | null = null
             try {
               connection = await openEphemeralMuseServe(
                 deps,
@@ -283,23 +285,33 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
                 signal,
                 (target) => demand.holdTimeout(target)
               )
+              const { result } = await connection.command(
+                'session/start',
+                { workspaceRoot: cwd },
+                { timeoutMs: PROBE_TIMEOUT_MS, signal }
+              )
+              sessionId = mspSessionStartResultSchema.parse(result).session.sessionId
               const raw = await connection.request(
                 'skill/list',
-                { workspaceRoot: cwd },
+                { sessionId, workspaceRoot: cwd },
                 { timeoutMs: PROBE_TIMEOUT_MS, signal }
               )
               return { commands: mapMuseSkillsToCommands(raw), fromAgent: true }
             } finally {
+              if (sessionId && connection && !connection.closed) {
+                await connection
+                  .command('session/leave', { sessionId }, { timeoutMs: LEAVE_TIMEOUT_MS })
+                  .catch(() => undefined)
+              }
               await connection?.close(true).catch(() => undefined)
             }
           } finally {
             release()
           }
         }
-        const task = run()
-        completions.add(task)
-        void task.finally(() => completions.delete(task))
-        return task
+        const completion = run().finally(() => completions.delete(completion))
+        completions.add(completion)
+        return completion
       }
     })
     const disposeCatalog = this.dispose
