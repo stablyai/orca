@@ -4,6 +4,8 @@ type LinkedItem = {
   chatTitle: string | null
   /** Set only when the item isn't the caller's own; absent from older hosts. */
   otherBotOwner?: { botId: string; name: string | null }
+  /** Set only when the caller's own item stays Needs you because a question is still open; absent from older hosts. */
+  openQuestion?: string
 }
 
 type LaunchChoice = {
