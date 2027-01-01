@@ -1,27 +1,15 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
-import {
-  setActivityTerminalPortals,
-  type ActivityTerminalPortalTarget
-} from './terminal-portal/activity-terminal-portal'
-import {
-  reconcileActivityPortalThreads,
-  resolveActivityPortalSwap
-} from './terminal-portal/activity-portal-thread-reconciliation'
+import { setActivityTerminalPortals } from './terminal-portal/activity-terminal-portal'
+import { useActivityPortalSlots } from './terminal-portal/use-activity-portal-slots'
 import { useAgentPaneThreads } from './threads/use-agent-pane-threads'
 import { handleActivityFilterFocusShortcut } from './thread-list/activity-filter-focus-shortcut'
 import { hasActivityThreadWorkspace } from './thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from './thread-list/use-activity-thread-action-bindings'
 import { ActivityThreadListPane } from './thread-list/activity-thread-list-pane'
 import { ActivityThreadDetailPane } from './terminal-portal/activity-thread-detail-pane'
-import {
-  otherActivityTerminalSlot,
-  useActivityTerminalLoadingLabel,
-  useActivityTerminalPortalStatus
-} from './terminal-portal/activity-terminal-portal-status'
-import type { ActivityTerminalPortalSlotId } from './threads/activity-thread-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import {
@@ -46,11 +34,6 @@ export default function ActivityPrototypePage(): React.JSX.Element {
   const showChildAgents = useAppStoreKey('agentsShowChildAgents')
   const setShowChildAgents = appStoreActions.setAgentsShowChildAgents
   const [selectedPaneKey, setSelectedPaneKey] = useState<string | null>(null)
-  const [displayedPaneKey, setDisplayedPaneKey] = useState<string | null>(null)
-  const [activePortalSlotId, setActivePortalSlotId] =
-    useState<ActivityTerminalPortalSlotId>('primary')
-  const [primaryPortalTargetEl, setPrimaryPortalTargetEl] = useState<HTMLElement | null>(null)
-  const [secondaryPortalTargetEl, setSecondaryPortalTargetEl] = useState<HTMLElement | null>(null)
   // 480px keeps thread prompts/actions readable as the primary surface.
   const [threadListWidth, setThreadListWidth] = useState(480)
   const {
@@ -81,148 +64,21 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     setSelectedPaneKey(null)
   }
 
-  const selectedThread = effectiveSelectedPaneKey
-    ? (allThreads.find((thread) => thread.paneKey === effectiveSelectedPaneKey) ?? null)
-    : null
-  const selectedTabId = selectedThread?.tab.id ?? null
-  const selectedWorktreeAvailable = selectedThread
-    ? hasActivityThreadWorkspace(selectedThread, storeData)
-    : false
-  // Repo-less terminal buckets can have activity rows but no workspace Terminal portal.
-  const selectedHasLiveTab =
-    selectedThread && selectedTabId && selectedWorktreeAvailable
-      ? (storeData.tabsByWorktree[selectedThread.worktree.id] ?? []).some(
-          (tab) => tab.id === selectedTabId
-        )
-      : false
-  const displayedThread = displayedPaneKey
-    ? (allThreads.find((thread) => thread.paneKey === displayedPaneKey) ?? null)
-    : null
-  const displayedTabId = displayedThread?.tab.id ?? null
-  const displayedWorktreeAvailable = displayedThread
-    ? hasActivityThreadWorkspace(displayedThread, storeData)
-    : false
-  const displayedHasLiveTab =
-    displayedThread && displayedTabId && displayedWorktreeAvailable
-      ? (storeData.tabsByWorktree[displayedThread.worktree.id] ?? []).some(
-          (tab) => tab.id === displayedTabId
-        )
-      : false
-  const { visibleThread, stagedThread } = reconcileActivityPortalThreads({
-    selectedThread,
-    displayedThread,
-    selectedHasLiveTab: Boolean(selectedHasLiveTab),
-    displayedHasLiveTab: Boolean(displayedHasLiveTab)
+  const portal = useActivityPortalSlots({
+    allThreads,
+    selectedPaneKey: effectiveSelectedPaneKey,
+    storeData
   })
-  const inactivePortalSlotId = otherActivityTerminalSlot(activePortalSlotId)
-  const portalTargetBySlot = {
-    primary: primaryPortalTargetEl,
-    secondary: secondaryPortalTargetEl
-  } satisfies Record<ActivityTerminalPortalSlotId, HTMLElement | null>
-  const activePortalTargetEl = portalTargetBySlot[activePortalSlotId]
-  const inactivePortalTargetEl = portalTargetBySlot[inactivePortalSlotId]
-  const visiblePortalStatus = useActivityTerminalPortalStatus(
-    activePortalTargetEl,
-    visibleThread?.paneKey ?? null,
-    visibleThread?.migrationUnsupportedPtyId !== undefined
-  )
-  const stagedPortalStatus = useActivityTerminalPortalStatus(
-    inactivePortalTargetEl,
-    stagedThread?.paneKey ?? null,
-    stagedThread?.migrationUnsupportedPtyId !== undefined
-  )
-  const visiblePortalReady = visiblePortalStatus === 'ready'
-  const visiblePortalUnavailable = visiblePortalStatus === 'unavailable'
-  const stagedPortalReady = stagedPortalStatus === 'ready'
-  const stagedPortalUnavailable = stagedPortalStatus === 'unavailable'
-  const showTerminalLoadingLabel = useActivityTerminalLoadingLabel(
-    Boolean(visibleThread && !stagedThread && !visiblePortalReady)
-  )
-
-  const setPrimaryPortalTarget = useCallback((target: HTMLElement | null): void => {
-    setPrimaryPortalTargetEl(target)
-  }, [])
-
-  const setSecondaryPortalTarget = useCallback((target: HTMLElement | null): void => {
-    setSecondaryPortalTargetEl(target)
-  }, [])
-
-  // Anchor portals to selected thread IDs to avoid stale-last-tab flashes. Memoize descriptors for subscriber bailouts and stage the next terminal at the same size.
-  const portalDescriptors = useMemo(() => {
-    const descriptors: ActivityTerminalPortalTarget[] = []
-    if (visibleThread && activePortalTargetEl) {
-      descriptors.push({
-        slotId: activePortalSlotId,
-        requestToken: `${activePortalSlotId}:${visibleThread.paneKey}`,
-        target: activePortalTargetEl,
-        worktreeId: visibleThread.worktree.id,
-        tabId: visibleThread.tab.id,
-        paneKey: visibleThread.paneKey,
-        forceUnavailable: visibleThread.migrationUnsupportedPtyId !== undefined,
-        active: true
-      })
-    }
-    if (stagedThread && inactivePortalTargetEl) {
-      descriptors.push({
-        slotId: inactivePortalSlotId,
-        requestToken: `${inactivePortalSlotId}:${stagedThread.paneKey}`,
-        target: inactivePortalTargetEl,
-        worktreeId: stagedThread.worktree.id,
-        tabId: stagedThread.tab.id,
-        paneKey: stagedThread.paneKey,
-        forceUnavailable: stagedThread.migrationUnsupportedPtyId !== undefined,
-        active: false
-      })
-    }
-    return descriptors
-  }, [
-    activePortalSlotId,
-    activePortalTargetEl,
-    inactivePortalSlotId,
-    inactivePortalTargetEl,
-    stagedThread,
-    visibleThread
-  ])
-
-  // A staged swap selects its displayed thread, preventing self-repetition.
-  useLayoutEffect(() => {
-    const swap = resolveActivityPortalSwap({
-      selectedThread,
-      selectedHasLiveTab: Boolean(selectedHasLiveTab),
-      visibleThread,
-      stagedThread,
-      visiblePortalReady,
-      stagedPortalReady,
-      stagedPortalUnavailable
-    })
-    if (swap?.kind === 'clear') {
-      setDisplayedPaneKey(null)
-      return
-    }
-    if (swap?.kind === 'swap-staged') {
-      // Swap stale selections to unavailable state rather than showing the previous pane under a new row.
-      setActivePortalSlotId(inactivePortalSlotId)
-      setDisplayedPaneKey(swap.paneKey)
-      return
-    }
-    if (swap?.kind === 'settle-visible') {
-      setDisplayedPaneKey(swap.paneKey)
-    }
-  }, [
-    inactivePortalSlotId,
-    selectedHasLiveTab,
+  const {
     selectedThread,
-    stagedPortalUnavailable,
-    stagedPortalReady,
+    selectedWorktreeAvailable,
+    selectedHasLiveTab,
+    visibleThread,
     stagedThread,
-    visiblePortalReady,
-    visibleThread
-  ])
-
-  // Publish before paint to prevent stale-target flashes. Clear only on unmount; per-change null transitions flash the workspace pane.
-  useLayoutEffect(() => {
-    setActivityTerminalPortals(portalDescriptors)
-  }, [portalDescriptors])
+    activeTargetEl,
+    stagedTargetEl,
+    visiblePortalReady
+  } = portal
 
   const setActivityPageRef = useCallback((node: HTMLDivElement | null): void => {
     if (!node) {
@@ -239,13 +95,13 @@ export default function ActivityPrototypePage(): React.JSX.Element {
         input: activityFilterInputRef.current,
         keybindings: useAppStore.getState().keybindings,
         platform: getShortcutPlatform(),
-        terminalPortalTargets: [activePortalTargetEl, inactivePortalTargetEl]
+        terminalPortalTargets: [activeTargetEl, stagedTargetEl]
       })
     }
 
     addAppKeyListener('keydown', focusActivityFilter)
     return () => removeAppKeyListener('keydown', focusActivityFilter)
-  }, [activePortalTargetEl, inactivePortalTargetEl])
+  }, [activeTargetEl, stagedTargetEl])
 
   const {
     markThreadRead,
@@ -362,16 +218,16 @@ export default function ActivityPrototypePage(): React.JSX.Element {
         />
         <ActivityThreadDetailPane
           selectedThread={selectedThread}
-          selectedHasLiveTab={Boolean(selectedHasLiveTab)}
+          selectedHasLiveTab={selectedHasLiveTab}
           selectedWorktreeAvailable={selectedWorktreeAvailable}
           visibleThread={visibleThread}
           stagedThread={stagedThread}
-          activePortalSlotId={activePortalSlotId}
-          setPrimaryPortalTarget={setPrimaryPortalTarget}
-          setSecondaryPortalTarget={setSecondaryPortalTarget}
+          activePortalSlotId={portal.activeSlotId}
+          setPrimaryPortalTarget={portal.setPrimaryPortalTarget}
+          setSecondaryPortalTarget={portal.setSecondaryPortalTarget}
           visiblePortalReady={visiblePortalReady}
-          visiblePortalUnavailable={visiblePortalUnavailable}
-          showTerminalLoadingLabel={showTerminalLoadingLabel}
+          visiblePortalUnavailable={portal.visiblePortalUnavailable}
+          showTerminalLoadingLabel={portal.showTerminalLoadingLabel}
           visibleThreadCount={visibleThreads.length}
         />
       </main>
