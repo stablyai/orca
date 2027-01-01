@@ -28,11 +28,12 @@ import {
   type OrcadFailedStart,
   type OrcadIncumbentRecoveryOptions
 } from './orcad-incumbent-recovery'
-import type { OrcadManagedRefusal } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedRefusal } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-resume'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { noteOrcadFailedStart } from './orcad-failed-starts'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
+import { asQuotedError } from './orcad-quoted-error'
 import { noteOrcadBunFailure } from './orcad-runtime-fallback-store'
 import {
   clearOrcadActivationFailure,
@@ -59,6 +60,8 @@ export type OrcadActivationRecoveryResult =
   /** A launch failure behind an unverifiable refusal still ended a run. */
   | (OrcadManagedRefusal & {
       launchFailure?: Error
+      /** `reason` quotes this error. */
+      quotedError?: Error
       /** The slot guard's refusal, so callers' retry ladders read its verdict instead of retrying it. */
       launchBlocked?: OrcadLaunchBlockedError
     })
@@ -68,7 +71,7 @@ type OrcadActivationRecoveryOptions = OrcadIncumbentRecoveryOptions
 export const ORCAD_RECOVERY_UNVERIFIABLE_CODE = 'orcad_recovery_unverifiable'
 
 /** Both pre-fence answers, read moments ago on this connect; they only skip the same two reads. */
-export type OrcadActivationIdlePreRead = { transactionAbsent: boolean; fenceOpen: boolean }
+type OrcadActivationIdlePreRead = { transactionAbsent: boolean; fenceOpen: boolean }
 
 export async function recoverInterruptedOrcadActivation(
   options: OrcadActivationRecoveryOptions,
@@ -162,6 +165,7 @@ async function recoverOnce(
       reason:
         `The interrupted activation could not be reconciled safely: ${errorMessage(error)} ` +
         'The host remains fenced.',
+      ...asQuotedError(error),
       ...(isOrcadLaunchFailure(error) ? { launchFailure: error } : {})
     }
   }

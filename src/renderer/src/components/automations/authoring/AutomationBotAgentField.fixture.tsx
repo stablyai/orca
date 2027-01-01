@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
 import { AutomationBotTargetFields } from './AutomationBotTargetFields'
 import { AutomationBotAgentField } from './AutomationBotAgentField'
 

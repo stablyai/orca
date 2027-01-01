@@ -1,6 +1,6 @@
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isTerminalForegroundObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isTerminalForegroundObservation } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
 
 /** Only a fresh foreground-group read showing nothing but a shell proves the agent exited; anything else submits. */
 export async function shellReplacedAgentInPty(ptyId: string): Promise<boolean> {

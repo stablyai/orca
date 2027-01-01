@@ -68,6 +68,7 @@ export type OrcaVmRecipeTimeoutSeconds = Partial<Record<OrcaVmRecipeLifecycleMod
 
 export type OrcaVmRecipeDiagnostic = {
   index: number
+  recipeId?: string
   field?: string
   message: string
 }
@@ -84,6 +85,19 @@ export type RepoHookSettings = {
     archive: string
   }
 }
+
+/** A setup found in the repo's files, to save as its own; `archive` only when one was found. */
+export type ImportedSetup = {
+  setup: string
+  archive?: string
+  devcontainerCommands?: string[]
+  hasSharedHooks: boolean
+}
+
+/** The hook settings to change; the host keeps every other one as saved. */
+export type HookSettingsChange = Partial<
+  Pick<RepoHookSettings, 'setupRunPolicy' | 'setupAgentStartupPolicy' | 'commandSourcePolicy'>
+> & { setupScript?: string; archiveScript?: string; importedSetup?: ImportedSetup }
 
 export type PersistedTrustedOrcaHookEntry = {
   contentHash: string

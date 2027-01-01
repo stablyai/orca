@@ -3,7 +3,7 @@ import {
   scaleReviewRefreshInterval,
   subscribePRAutoRefreshCadence,
   type PRAutoRefreshCadence
-} from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { VisibleHostedReviewRefreshTarget } from './visible-hosted-review-refresh-scheduler'
 
 /** Which host's cadence governs a visible target, and what that cadence is. */
@@ -36,15 +36,19 @@ export function followOwningHostCadence(
       return
     }
     const cadence = getPRAutoRefreshCadenceForHost(hostKey)
-    targets = targets.map((target) =>
-      (target.cadenceHost ?? null) !== hostKey || target.foregroundIntervalMs === undefined
+    targets = targets.map((target) => {
+      const baseInterval =
+        target.defaultPollingIntervalMs !== undefined
+          ? target.defaultPollingIntervalMs
+          : target.foregroundIntervalMs
+      return (target.cadenceHost ?? null) !== hostKey || baseInterval === undefined
         ? target
         : {
             ...target,
             cadence,
-            intervalMs: scaleReviewRefreshInterval(target.foregroundIntervalMs, cadence)
+            intervalMs: scaleReviewRefreshInterval(baseInterval, cadence)
           }
-    )
+    })
     apply(targets)
   })
   return { update, dispose }

@@ -5,6 +5,7 @@ import type {
   ComputerSnapshotResult,
   ComputerWindowListWindow
 } from '#shared/computer/computer-use-runtime-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { parseComputerTreeText } from '#shared/computer/computer-use-tree-text'
 import {
   computerTreeElementsMatching,
@@ -25,11 +26,11 @@ export type ComputerWaitCondition =
 
 type ComputerTreeWaitCondition = Exclude<ComputerWaitCondition, { kind: 'window-title' }>
 
-export type ComputerWaitSummary = ComputerWaitCondition & { elapsedMs: number }
+type ComputerWaitSummary = ComputerWaitCondition & { elapsedMs: number }
 
-export type ComputerWaitSnapshotResult = ComputerSnapshotResult & { wait: ComputerWaitSummary }
+type ComputerWaitSnapshotResult = ComputerSnapshotResult & { wait: ComputerWaitSummary }
 
-export type ComputerWaitWindowsResult = ComputerListWindowsResult & { wait: ComputerWaitSummary }
+type ComputerWaitWindowsResult = ComputerListWindowsResult & { wait: ComputerWaitSummary }
 
 const POLL_INTERVAL_MS = 250
 // Why: a read started near the deadline still gets long enough to answer for a large window.
@@ -153,8 +154,8 @@ function matchingWindows(
   windows: ComputerWindowListWindow[],
   title: string
 ): ComputerWindowListWindow[] {
-  const needle = title.toLowerCase()
-  return windows.filter((window) => window.title.toLowerCase().includes(needle))
+  const needle = foldSearchText(title)
+  return windows.filter((window) => foldSearchText(window.title).includes(needle))
 }
 
 async function assertDisabledStateSupported(

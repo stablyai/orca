@@ -10,7 +10,7 @@ import {
 } from '../../terminal/quick-commands/terminal-quick-commands'
 import type { TerminalQuickCommand } from '../../terminal/quick-commands/terminal-quick-command-types'
 
-export const TerminalQuickCommandScopeUpdate = lazyZodSchema(() =>
+const TerminalQuickCommandScopeUpdate = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
     z.object({ type: z.literal('global') }).strict(),
     z
@@ -22,7 +22,7 @@ export const TerminalQuickCommandScopeUpdate = lazyZodSchema(() =>
   ])
 )
 
-export const TerminalQuickCommandUpdateItem = lazyZodSchema(() =>
+const TerminalQuickCommandUpdateItem = lazyZodSchema(() =>
   z.union([
     z
       .object({

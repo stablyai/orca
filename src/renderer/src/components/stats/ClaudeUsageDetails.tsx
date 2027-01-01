@@ -7,7 +7,7 @@ import type {
 import { ClaudeUsageDailyChart } from './ClaudeUsageDailyChart'
 import { UsageBreakdownSection } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
-import { getTotalTokens } from './share-card-utils'
+import { getTotalTokens } from './usage-token-total'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ClaudeUsageDetailsProps = {

@@ -69,7 +69,7 @@ export const DeleteWorktreeDialog = lazy(
 )
 export const PreservedBranchBatchReviewModal = lazy(
   () =>
-    import('../../components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal')
+    import('../../components/sidebar/workspace-actions/deletion/preserved-branches/PreservedBranchBatchReviewModal')
 )
 export const DictationController = lazy(() =>
   import('../../components/dictation/DictationController').then((module) => ({

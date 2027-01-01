@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 export function mobileNativeChatRowId(key: string): string {
   return `chat-row:${key}`
@@ -13,9 +13,10 @@ export type CommittedChatRows = {
 }
 
 // All rows, not just the drawn window: a reader parked far up must not mistake an older row for the sent one.
+// A refused message stays last in the chat, so it is never the newest one sent.
 export function newestUserRow(cur: CommittedChatRows): string | null {
   for (let at = cur.rows.length - 1; at >= 0; at -= 1) {
-    if (cur.rows[at]?.role === 'user') {
+    if (cur.rows[at]?.role === 'user' && !cur.rows[at].unsent) {
       return cur.keys[at] ?? null
     }
   }

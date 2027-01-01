@@ -6,7 +6,7 @@ export type BotWorkReadMode = 'all' | 'active'
 
 export type BotWorkCloseEntry = { ref: BotWorkRef; reason: BotWorkCloseReason }
 
-export type BotWorkHostReadDeps = Pick<BotWorkRecordDeps, 'workers'> & {
+type BotWorkHostReadDeps = Pick<BotWorkRecordDeps, 'workers'> & {
   closeBatch: (entries: readonly BotWorkCloseEntry[]) => Promise<void>
 }
 

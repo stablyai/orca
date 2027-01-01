@@ -9,7 +9,7 @@ import {
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WslOrcadHostCapabilityVerdict } from '../orcad/wsl-orcad-host-environments'
 
-export type WslHostPermissionSeed = {
+type WslHostPermissionSeed = {
   local: AgentPermissionGlobalSettings
   hostSupports: (capability: string) => Promise<WslOrcadHostCapabilityVerdict>
   call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>

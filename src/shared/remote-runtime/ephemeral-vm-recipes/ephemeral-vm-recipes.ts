@@ -29,7 +29,7 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue }
 
-export const EPHEMERAL_VM_RECIPE_JSON_STRUCTURE_LIMITS = {
+const EPHEMERAL_VM_RECIPE_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 256 * 1024,
   nestingDepth: 64
 } as const
@@ -45,7 +45,7 @@ const SavedPortForwardSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const EphemeralVmRecipeSshTargetSchema = lazyZodSchema(() =>
+const EphemeralVmRecipeSshTargetSchema = lazyZodSchema(() =>
   z
     .object({
       label: z.string().min(1),
@@ -94,7 +94,7 @@ const EphemeralVmRecipeSshConnectionSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const EphemeralVmRecipeConnectionSchema = lazyZodSchema(() =>
+const EphemeralVmRecipeConnectionSchema = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
     EphemeralVmRecipeOrcaServerConnectionSchema,
     EphemeralVmRecipeSshConnectionSchema
@@ -124,7 +124,7 @@ export const EphemeralVmRecipeConnectionResultSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const EphemeralVmRecipeProvisionedRootLegacyResultSchema = lazyZodSchema(() =>
+const EphemeralVmRecipeProvisionedRootLegacyResultSchema = lazyZodSchema(() =>
   z
     .object({
       schemaVersion: z.literal(2),
@@ -136,7 +136,7 @@ export const EphemeralVmRecipeProvisionedRootLegacyResultSchema = lazyZodSchema(
     .strict()
 )
 
-export const EphemeralVmRecipeProvisionedRootConnectionResultSchema = lazyZodSchema(() =>
+const EphemeralVmRecipeProvisionedRootConnectionResultSchema = lazyZodSchema(() =>
   z
     .object({
       schemaVersion: z.literal(2),
@@ -158,7 +158,7 @@ export const EphemeralVmRecipeResultSchema = lazyZodSchema(() =>
 
 export type EphemeralVmRecipeResult = z.infer<typeof EphemeralVmRecipeResultSchema>
 
-export type EphemeralVmRecipeResultParseResult =
+type EphemeralVmRecipeResultParseResult =
   | { ok: true; result: EphemeralVmRecipeResult }
   | ({ ok: false } & EphemeralVmFailure)
 
@@ -234,7 +234,7 @@ export function getEphemeralVmRecipeResultPairingCode(
   return connection.type === 'orca-server' ? connection.pairingCode : null
 }
 
-export function isAbsoluteRuntimePath(path: string): boolean {
+function isAbsoluteRuntimePath(path: string): boolean {
   return (
     path.startsWith('/') ||
     /^[A-Za-z]:[\\/]/.test(path) ||

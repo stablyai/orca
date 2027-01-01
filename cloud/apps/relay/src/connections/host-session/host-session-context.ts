@@ -2,7 +2,7 @@ import { RELAY_DEFAULT_REGION, type RelayRegion } from '@orca-cloud/relay-contra
 import type { RelayAssignmentStore } from '../../assignment/assignment-store.js'
 import type { RelayConfig } from '../../config.js'
 import type { RelayCredentialStore } from '../../credentials/credential-store.js'
-import type { RelayRuntimeObserver } from '../../observability/relay-observability.js'
+import type { RelayRuntimeObserver } from '../../observability/relay-runtime-observer.js'
 import type { CellReserveAdmission } from './cell-reserve-admission.js'
 
 // What every host-session owner runs against.

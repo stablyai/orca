@@ -1,4 +1,4 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import {
   isAgentLaunchHoldingPane,
@@ -8,8 +8,8 @@ import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-cont
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/execution-host/execution-host'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   trackSplitRatios,
   type SplitRollback
@@ -18,23 +18,23 @@ import type {
   TerminalPaneAdmission,
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import type { LayoutRefusalCode } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutRefusalCode } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneResumeOutcome } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   paneStartFailure,
   type PaneResumeOutcomes,
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
-import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { TERMINAL_PANE_CLOSED } from '#shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
 type PaneStartStatusSink = Pick<PaneStartStatuses, 'set' | 'clear'>
 /** Main-owned/keepOnFailure panes retain failed start status. Each start clears prior resume outcome; only resumesSleepingRecord publishes a new one. */
-export type PaneStartArgs = {
+type PaneStartArgs = {
   startStatus?: {
     sink: PaneStartStatusSink
     keepOnFailure: boolean
@@ -121,7 +121,7 @@ export async function withdrawRuntimePane(
 }
 
 /** Withdrawal is not user close and stops no launch; stillStarting preserves already-bound or starting panes. */
-export async function withdrawAdmittedPane(
+async function withdrawAdmittedPane(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
   hostId: string | undefined,
@@ -141,7 +141,7 @@ export async function withdrawAdmittedPane(
 }
 
 /** Writes a pane the runtime asks for into main's copy; what fills it is the caller's. */
-export async function admitRuntimePane(
+async function admitRuntimePane(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
   hostId: string | undefined
@@ -150,7 +150,7 @@ export async function admitRuntimePane(
 }
 
 /** Admit before starting; withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
-export async function startInAdmittedPane<T>(
+async function startInAdmittedPane<T>(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
   hostId: string | undefined,

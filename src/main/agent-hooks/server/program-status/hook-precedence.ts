@@ -2,7 +2,10 @@ import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener
 import { isPiCompatibleAgentType } from '#shared/agent-launch/catalog/pi-agent-kind'
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
-import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import {
+  statusHarnessOf,
+  type ParsedAgentStatusPayload
+} from '#shared/agent-status/contracts/agent-status-types'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
 import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
@@ -94,12 +97,12 @@ function isPiHookRowHeldByChildren({ payload }: EnrichedAgentHookEventPayload): 
 }
 
 /** Claude only: elsewhere a block here is a sign-in the user started (Pi) or a token refresh (agy). */
-function isClaudeIdleBoundary({
-  agentType,
-  state,
-  sessionBoundary
-}: ParsedAgentStatusPayload): boolean {
-  return agentType === 'claude' && state === 'done' && sessionBoundary === true
+function isClaudeIdleBoundary(payload: ParsedAgentStatusPayload): boolean {
+  return (
+    statusHarnessOf(payload) === 'claude' &&
+    payload.state === 'done' &&
+    payload.sessionBoundary === true
+  )
 }
 
 function withoutFinishedTool(
@@ -142,9 +145,11 @@ export function isClaudeWaitOverWorkingHook(
   return (
     isClaudeApprovalHookRetired() &&
     previous?.observation?.origin === 'hook' &&
-    previous.payload.agentType === 'claude' &&
+    statusHarnessOf(previous.payload) === 'claude' &&
     previous.payload.state === 'working' &&
-    (payload.agentType === undefined || payload.agentType === 'claude') &&
+    (payload.agentType === undefined ||
+      (statusHarnessOf(payload) === 'claude' &&
+        payload.agentType === previous.payload.agentType)) &&
     payload.state === 'waiting'
   )
 }
@@ -169,7 +174,7 @@ function isCopilotSubagentStopDuringTurn(
 
 /** Claude's dialog report can land before its SessionStart hook, and nothing repeats it for 10 minutes.
  *  A late process answer restates the row with its own payload, which says nothing about the block. */
-export function programBlockKeptByHook(
+function programBlockKeptByHook(
   previous: EnrichedAgentHookEventPayload,
   event: AgentHookEventPayload,
   facet: ProgramStatusFacet | undefined,
@@ -331,7 +336,7 @@ export function keepProgramBlock(
     return { effectivePayload: event, rowOrigin: origin }
   }
   const effectivePayload = { ...event, hookEventName: undefined, payload }
-  if (payload.agentType === 'claude' && payload.state === 'waiting') {
+  if (statusHarnessOf(payload) === 'claude' && payload.state === 'waiting') {
     // The hook's tool call and helper are not the ones waiting.
     delete effectivePayload.toolUseId
     delete effectivePayload.toolAgentId

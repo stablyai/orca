@@ -6,11 +6,10 @@ import type { DirectWorkItemSetupRequest } from '@/lib/workspace/creation/work-i
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
-import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '#shared/workspace/creation/workspace-source'
+import type { WorkspaceStatus } from '#shared/worktree/types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import type { ComposerChoices } from '@/hooks/composer-state/composer-choices'
@@ -20,7 +19,7 @@ import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-
 
 /** A picked agent as a draft keeps it: what its launch needs, without the menu it was picked from. */
 export type ComposerAgentPick = {
-  agent: TuiAgent | null
+  agent: string | null
   surface?: AgentLaunchSurface
   /** The owner of the launch inputs, even while the form is waiting for its project. */
   target?: {
@@ -35,11 +34,7 @@ export type ComposerAgentPick = {
 
 export type ComposerModalData = {
   restoreBrowserFocus?: boolean
-  recovery?: ComposerAgentPick & { note: string }
   directSetup?: DirectWorkItemSetupRequest
-  initialNote?: string
-  /** The opening note was generated from the linked review, not typed. */
-  initialNoteIsAuto?: boolean
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
@@ -49,9 +44,9 @@ export type ComposerModalData = {
   startInChat?: boolean
   /** Unified sidebar only: generic New / Cmd+N may reopen any unsent draft while defaulting fresh pages to a workspace. */
   reopenAnyDraft?: boolean
-  /** Unified sidebar only: a create failed after its form had closed, so this one brings it back. */
+  /** A create failed after its form had closed, so this one brings it back. */
   reopened?: boolean
-  /** Unified sidebar only: a draft's own choices, for when it is opened again. */
+  /** A draft's own choices, for when it is opened again. */
   resumed?: {
     places: Readonly<Record<string, string | null>>
     command: string
@@ -64,6 +59,8 @@ export type ComposerModalData = {
     choices?: ComposerChoices
     /** Absent while the default agent was good enough. */
     agent?: ComposerAgentPick
+    /** Reopen only, never in a draft: the form was using this agent moments ago. */
+    agentWasInUse?: boolean
     members?: SavedMemberBranches
     /** The name the page opened with, which nobody typed. */
     openedName?: string
@@ -93,7 +90,7 @@ export type ComposerModalData = {
 
 /** The user already filled this form once: a create failed and Reopen brought it back. */
 export function isReopenedCreate(modalData: ComposerModalData): boolean {
-  return Boolean(modalData.reopened || (modalData.recovery && !modalData.resumed))
+  return modalData.reopened === true
 }
 
 /** The opener asked for a new workspace: an issue, a lane, a parent. */
@@ -131,7 +128,7 @@ export function hasComposerModalUnsavedDraft(
 ): boolean {
   return (
     cardProps.name.trim() !== (modalData.prefilledName ?? '').trim() ||
-    cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
+    cardProps.note.trim() !== '' ||
     // A Linear issue brings its own branch name.
     ![undefined, '', getLinearLinkedWorkItemBranchName(modalData.linkedWorkItem)].includes(
       cardProps.branchNameOverride?.trim()

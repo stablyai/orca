@@ -3,12 +3,12 @@ import { getVisibleWorkspaceHostIdSet } from '@/components/sidebar/worktree-list
 import {
   indexHiddenProjects,
   projectsHiddenHostsRevision
-} from '../../../../shared/project/catalog/hidden-projects'
+} from '#shared/project/catalog/hidden-projects'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import type { RelayedWslCopies } from '../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
+import type { RelayedWslCopies } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { AppState } from '@/store/types'
-import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { getSettingsFocusedExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   countUnreadFolderRows,
   countUnreadThreadHomes,

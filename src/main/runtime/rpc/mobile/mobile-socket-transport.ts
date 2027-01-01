@@ -38,6 +38,7 @@ export type MobileSocketTransport = {
   onConnectionClose(
     handler: (clientId: string | null, ws: WebSocket, hasOtherConnections: boolean) => void
   ): void
+  setPreAuthProgressCheck?(acceptedHello: (ws: WebSocket) => boolean): void
   setClientId(ws: WebSocket, clientId: string): void
   terminateClientConnections(clientId: string): number
 }

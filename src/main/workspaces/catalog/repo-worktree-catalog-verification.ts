@@ -8,7 +8,7 @@ import type {
 } from './repo-worktree-catalog-observation'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { hasInFlightWorktreeScanForRepo } from '../../git/worktrees/catalog/worktree-scan-cache'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   computeUnavailableRootBackoffMs,
   isUnavailableWorktreeCatalogRoot,

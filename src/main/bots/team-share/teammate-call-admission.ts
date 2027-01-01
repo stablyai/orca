@@ -36,8 +36,11 @@ import {
 import { SHARE_BY_BOT_FOLDER } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isAutomationWrite } from '#shared/bots/sharing/member-refused-commands'
+import { savesWhatMembersMayNot, type SavedAutomationFields } from './teammate-automations'
 import { namesHome } from './bot-share-folder'
 import { actingShareScopeOf } from './teammate-view-caller'
+import { onlyOwnerConnects } from './bot-share-scoped-view'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
@@ -108,7 +111,8 @@ const CONNECTOR_LINKS: Record<
   },
   lark: { param: 'appId', idsOf: (bot) => botLarkApps(bot).map((app) => app.appId) },
   github: null,
-  imessage: null
+  imessage: null,
+  plugin: null
 }
 
 /** These may name a link the agent doesn't have yet, and act on the `botId` they name alone. */
@@ -179,6 +183,10 @@ async function writesHostTabsInOwnHome(
   )
 }
 
+/** Every step of setting up one of these apps. */
+const CONNECTS_CHAT_APP =
+  /^bots\.(telegram\.(startPairing|pollPairing|clearWebhookAndConnect|connectToken|claimState)|lark\.(startQr|pollQr|connectManual|completePairing)|plugin\.(connect|signIn|claimState))$/
+
 /** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
  *  and a shared-agent-only one that names another agent. */
 export function teammateAgentRefusal(
@@ -187,6 +195,12 @@ export function teammateAgentRefusal(
   methodName: string,
   params: unknown
 ): BotShareRefusal | null {
+  if (
+    CONNECTS_CHAT_APP.test(methodName) &&
+    onlyOwnerConnects(context.runtime.parts.bots.records.shareRoles, scope)
+  ) {
+    return 'owner_connects'
+  }
   return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'
@@ -266,6 +280,10 @@ function onlyAnAdminMay(
 ): boolean {
   const named = MemberParams.safeParse(params ?? {}).data
   if (!named) {
+    return true
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed with the method's own schema, whose rule fields these are.
+  if (isAutomationWrite(name) && savesWhatMembersMayNot(params as SavedAutomationFields)) {
     return true
   }
   const elsewhere =
@@ -354,8 +372,12 @@ export async function admitTeammateCall<A extends Admitted>(
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
     return 'refusal' in answer ? answer : { ...admitted, params: answer.params }
   }
-  // The shared agent itself, its views, and the caller's own connection: as for any teammate.
-  if (method.share !== 'not-shared' && ['bot', 'scoped', 'self'].includes(method.share.kind)) {
+  // The shared agent itself, its views, their automations and the caller's own connection: as for any
+  // teammate.
+  if (
+    method.share !== 'not-shared' &&
+    ['bot', 'scoped', 'self', 'automation'].includes(method.share.kind)
+  ) {
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
     return 'refusal' in answer
       ? answer

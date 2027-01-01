@@ -3,7 +3,7 @@ import { notify } from '../host-bridge/host-notify'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentCell, TerminalDocumentLine } from '../document-terminal-shape'
 
-export type TerminalKeyboardAvoidanceMetrics = {
+type TerminalKeyboardAvoidanceMetrics = {
   cursorY: number
   contentBottomRow: number
   rows: number
@@ -11,7 +11,7 @@ export type TerminalKeyboardAvoidanceMetrics = {
   rowPitch: number
 }
 
-export function lineHasVisibleContent(
+function lineHasVisibleContent(
   scope: TerminalDocumentScope,
   line: TerminalDocumentLine,
   cell: TerminalDocumentCell | null
@@ -44,7 +44,7 @@ export function lineHasVisibleContent(
   return false
 }
 
-export function computeContentBottomRow(scope: TerminalDocumentScope) {
+function computeContentBottomRow(scope: TerminalDocumentScope) {
   if (!scope.term || !scope.term.buffer || !scope.term.buffer.active) {
     return 0
   }
@@ -99,11 +99,14 @@ export function emitKeyboardAvoidanceMetrics(scope: TerminalDocumentScope) {
     alt =
       scope.term.buffer && scope.term.buffer.active && scope.term.buffer.active.type === 'alternate'
   } catch {}
-  const cursorY =
-    scope.term.buffer && scope.term.buffer.active ? scope.term.buffer.active.cursorY : 0
-  const contentBottomRow = alt ? 0 : computeContentBottomRow(scope)
-  const rows = scope.term.rows || 0
   const rowPitch = getMeasuredCellHeight(scope) * getTotalScale(scope)
+  // Rows panned off the top of the screen: the app places the keyboard by what is drawn.
+  const above = rowPitch > 0 ? -scope.panY / rowPitch : 0
+  const cursorRow =
+    scope.term.buffer && scope.term.buffer.active ? scope.term.buffer.active.cursorY : 0
+  const cursorY = cursorRow - above
+  const contentBottomRow = alt ? 0 : computeContentBottomRow(scope) - above
+  const rows = (scope.term.rows || 0) - above
   const tracker = trackerOf(scope)
   const prev = tracker.last
   if (

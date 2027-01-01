@@ -3,18 +3,18 @@ import type {
   PtyRendererDeliveryStateReport
 } from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
-import { mainDeliveryBreadcrumbs } from './debug'
+import { mainDeliveryBreadcrumbs } from '../../../pty/delivery/debug'
 import {
   PTY_DELIVERY_RESYNC_TIMEOUT_MS,
   PTY_RENDERER_ACTIVE_PTY_IN_FLIGHT_RESERVE_CHARS,
   PTY_RENDERER_INTERACTIVE_RESERVE_CHARS,
   PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS,
   PTY_RENDERER_TOTAL_IN_FLIGHT_HIGH_WATER_CHARS
-} from './constants'
+} from '../../../pty/delivery/constants'
 import type { PtyIpcSession } from '../session'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
 import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
-import { pendingPtyDataLength } from './pending-pty-chunks'
+import { pendingPtyDataLength } from '../../../pty/delivery/pending-pty-chunks'
 
 export function getRendererInFlightCharsForPty(
   session: PtyIpcSession,

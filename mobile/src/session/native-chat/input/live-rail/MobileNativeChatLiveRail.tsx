@@ -1,27 +1,27 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
-import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
 import {
   backgroundTaskRowStopId,
   buildBackgroundTaskGroups,
   buildBackgroundTaskGroupsFromViews
-} from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
+} from '#shared/agent-status/presentation/background-tasks/background-task-roster'
 import {
   finishedWorkCounts,
   workflowRunFailureCount,
   workflowRunReason,
   workflowRunView
-} from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
-import type { StructuredSessionBackgroundTasksView } from '../../../../../../src/shared/agent-session/view/structured-session-background-tasks-view'
-import type { AgentChildWorkView } from '../../../../../../src/shared/agent-status/child-work/agent-status-child-work-view'
+} from '#shared/agent-status/presentation/workflow-run-view'
+import type { StructuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import {
   compareWorkerDockEntries,
   type WorkerDockEntry
-} from '../../../../../../src/shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 import {
   nativeChatTaskLabel,
   type NativeChatTaskList
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import { Presence } from '../../../../components/motion/AutoHeight'
 import { useNow } from '../../../../hooks/use-now'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -339,7 +339,7 @@ function stillRunning(row: AgentChildRowModel): AgentChildRowModel[] {
 function currentStep(list: NativeChatTaskList): string | null {
   const task =
     list.tasks.find((each) => each.status === 'in_progress') ??
-    list.tasks.find((each) => each.status !== 'completed')
+    list.tasks.find((each) => each.status === 'pending')
   return task ? nativeChatTaskLabel(task) : null
 }
 
@@ -376,6 +376,7 @@ function loneStop(t: Translate, pill: LiveRailPill, stops: TaskStops | null): Li
   if (target && stops && target.task.stopId) {
     const id = target.task.stopId
     return {
+      taskId: id,
       accessibilityLabel: mobileBackgroundTaskSay(t)('stopTask', {
         value0: liveRailTaskName(t, target.task)
       }),

@@ -8,7 +8,7 @@ import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces
 import type { PtyPane } from '../surface/pty-pane-query'
 import { stopUnownedPtyOnce, type OrphanPtyStopHost } from '../recovery/layout-command-pane-starts'
 
-export type OwnedMobileTerminalPaneIdentity = {
+type OwnedMobileTerminalPaneIdentity = {
   parentTabId: string
   leafId: string
 }

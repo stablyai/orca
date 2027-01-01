@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** Restore keeps pendingActivationSpawn as sort metadata after a reattach; a live PTY on every pane proves no spawn is pending. */
 export function isTerminalActivationSpawnSettled(

@@ -2,7 +2,7 @@ import { useNavigation } from 'expo-router'
 import { replaceBotRequest } from '../session-pane-intent'
 import { useContext } from 'react'
 import { WorkspacePeerContext } from '../../navigation/workspace-peer-route'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { HOST_SESSION_ROUTE } from '../../navigation/host-stack-navigation'
 import { stringifyRouteHref } from '../../navigation/route-href'
 import { useShellSessionHandoff } from '../../navigation/route-handoff'
@@ -25,7 +25,7 @@ type SessionIdentity = Readonly<{
   expectedPeerFingerprint?: string
 }>
 
-export type LaunchedAgentOpenPlan =
+type LaunchedAgentOpenPlan =
   | { kind: 'set-params'; params: Readonly<Record<string, string>> }
   | { kind: 'dismiss-to'; href: string }
   | { kind: 'shell'; href: string }
@@ -53,7 +53,7 @@ export function showsSession(entry: StackEntry, session: SessionIdentity): boole
 }
 
 // A session is (host, workspace, execution host); the pane is a request delivered to the entry that already shows it, never a second entry.
-export function planLaunchedAgentOpen(args: {
+function planLaunchedAgentOpen(args: {
   /** This document's stack, bottom first. */
   stack: readonly StackEntry[]
   /** Index of the screen offering the link. */

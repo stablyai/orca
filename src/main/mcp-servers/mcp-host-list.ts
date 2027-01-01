@@ -14,7 +14,7 @@ import {
   type McpFileAgent,
   type McpServer,
   type McpServerWorkspaces
-} from '../../shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
 import { botToolCredentialsFingerprint } from '../bots/tools/bot-tool-credentials'
 import {
   botToolEntries,
@@ -28,7 +28,7 @@ import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
 import { assertNotFromPlugin, pluginViewOf } from './mcp-plugin-server-mark'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const AgentFilesSchema = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/

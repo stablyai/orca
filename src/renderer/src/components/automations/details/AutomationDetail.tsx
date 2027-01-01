@@ -1,5 +1,5 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
-import { AutomationWontFireNote } from './AutomationWontFireNote'
+import { AutomationBotNotes } from './AutomationBotNotes'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -78,7 +78,7 @@ function DetailPropertySection({
   return (
     <section className="min-w-0 rounded-lg border border-border/60">
       <h3
-        className={`border-b border-border/60 px-4 py-2.5 text-muted-foreground ${AUTOMATION_EDITOR_SECTION_LABEL_CLASS}`}
+        className={`border-b border-border/60 px-4 py-2.5 ${AUTOMATION_EDITOR_SECTION_LABEL_CLASS}`}
       >
         {title}
       </h3>
@@ -342,7 +342,7 @@ export function AutomationDetail({
         </header>
 
         {automation.bot ? (
-          <AutomationWontFireNote automation={automation} className="pt-5" />
+          <AutomationBotNotes automation={automation} host={hostEntry} className="pt-5" />
         ) : null}
 
         <Collapse open={needsMigration || automation.executionTargetType === 'ssh'}>

@@ -40,7 +40,11 @@ export function useAutomationsPageEscape({
     // Preserve Forward when returning to the previous history entry.
     useAppStore.getState().setAutomationsPageNextVisitMode('return')
     if (pageView === 'run') {
-      if (!runNotFound || (runNotFound.kind === 'run' && isDetailOpen)) {
+      if (
+        !runNotFound ||
+        runNotFound.origin === 'runs' ||
+        (runNotFound.kind === 'run' && isDetailOpen)
+      ) {
         navigation.returnFromRun(runPageOrigin)
       } else {
         navigation.showList()

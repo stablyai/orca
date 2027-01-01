@@ -9,6 +9,7 @@ export type SnoozeFields = Pick<
   | 'snoozedPromptIds'
   | 'snoozedWorkers'
   | 'snoozedFault'
+  | 'snoozeFromHost'
   | 'wokeAt'
 >
 
@@ -20,6 +21,7 @@ export function snoozeOf(row?: SnoozeFields): SnoozeFields {
     snoozedPromptIds: row?.snoozedPromptIds,
     snoozedWorkers: row?.snoozedWorkers,
     snoozedFault: row?.snoozedFault,
+    snoozeFromHost: row?.snoozeFromHost,
     wokeAt: row?.wokeAt
   }
 }

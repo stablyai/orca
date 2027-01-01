@@ -1,4 +1,8 @@
-import { defaultProxySession, type ProxySession } from './electron-default-proxy-session'
+import {
+  defaultProxySession,
+  type ProxySession,
+  type ProxyLookupSession
+} from './electron-default-proxy-session'
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { getProxySessionApplicationReadiness } from './proxy-settings'
 
@@ -16,14 +20,17 @@ type InFlightSystemProxyLookup = {
 
 // Coalesce concurrent native lookups and session-readiness waits per session so stalled calls cannot pile up reactions.
 const inFlightSystemProxyLookups = new WeakMap<
-  ProxySession,
+  ProxyLookupSession,
   Map<string, InFlightSystemProxyLookup>
 >()
-const inFlightProxySessionReadiness = new WeakMap<ProxySession, Promise<boolean>>()
-const settledSystemProxyLookups = new WeakMap<ProxySession, Map<string, CachedSystemProxyLookup>>()
-const lookupCacheGenerations = new WeakMap<ProxySession, number>()
+const inFlightProxySessionReadiness = new WeakMap<ProxyLookupSession, Promise<boolean>>()
+const settledSystemProxyLookups = new WeakMap<
+  ProxyLookupSession,
+  Map<string, CachedSystemProxyLookup>
+>()
+const lookupCacheGenerations = new WeakMap<ProxyLookupSession, number>()
 
-function bumpLookupCacheGeneration(proxySession: ProxySession): void {
+function bumpLookupCacheGeneration(proxySession: ProxyLookupSession): void {
   lookupCacheGenerations.set(proxySession, (lookupCacheGenerations.get(proxySession) ?? 0) + 1)
 }
 
@@ -53,7 +60,7 @@ onProxySessionReadinessChanged((proxySession) => {
 })
 
 export function readCachedSystemProxyLookup(
-  proxySession: ProxySession,
+  proxySession: ProxyLookupSession,
   targetUrl: string,
   now: number
 ): string | undefined {
@@ -70,7 +77,7 @@ export function readCachedSystemProxyLookup(
 }
 
 function writeCachedSystemProxyLookup(
-  proxySession: ProxySession,
+  proxySession: ProxyLookupSession,
   targetUrl: string,
   value: string,
   ttlMs: number
@@ -99,7 +106,7 @@ function writeCachedSystemProxyLookup(
 }
 
 export function coalescedResolveProxy(
-  proxySession: ProxySession,
+  proxySession: ProxyLookupSession,
   targetUrl: string,
   cacheTtlMs = 0
 ): Promise<string> {
@@ -165,7 +172,7 @@ export function coalescedResolveProxy(
 }
 
 export function coalescedProxySessionReadiness(
-  proxySession: ProxySession
+  proxySession: ProxyLookupSession
 ): boolean | Promise<boolean> {
   const existing = inFlightProxySessionReadiness.get(proxySession)
   if (existing) {

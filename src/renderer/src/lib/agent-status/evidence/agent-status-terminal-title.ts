@@ -1,9 +1,9 @@
-import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
-import type { ParsedAgentStatusPayload } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import {
   getSyntheticAgentTerminalTitle,
   getSyntheticAgentTitleProfile
-} from '../../../../../shared/agent-status/title/synthetic-agent-title'
+} from '#shared/agent-status/title/synthetic-agent-title'
 
 export function resolveAgentStatusTerminalTitle(
   payload: Pick<ParsedAgentStatusPayload, 'agentType' | 'state'>,

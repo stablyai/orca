@@ -2,15 +2,16 @@ import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotAgent } from '../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotAgent } from '#shared/bot-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { BotItemsStore } from '../items/bot-items-store'
+import { readStoppedItem } from '../items/bot-stopped-item'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
@@ -80,10 +81,14 @@ const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
     parts: {
+      orchestration: { getOrchestrationDb: () => db },
       bots: {
         botItems: {
           store: () => ({
-            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query),
+            chatsWithWork: async (...args: Parameters<BotItemsStore['chatsWithWork']>) =>
+              items.chatsWithWork(...args),
+            stopped: async (query: Parameters<BotItemsStore['stopped']>[0]) => items.stopped(query)
           }),
           views: async (records: BotItemRecord[]) =>
             records.map((record) => ({
@@ -98,6 +103,10 @@ const runtime = () =>
       }
     }
   }) as never
+
+// Each fixture chat is its own session.
+const stoppedItemOf = (turn: Parameters<typeof readStoppedItem>[1]) =>
+  readStoppedItem(runtime(), turn, () => (chatId) => chatId)
 
 async function turnText(
   sessionId: string,
@@ -142,8 +151,7 @@ async function turnText(
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
     choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
-    // Each fixture chat is its own session.
-    routeIdleItems: () => (chatId) => chatId
+    stoppedItem: (turn) => stoppedItemOf(turn)
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,
@@ -180,40 +188,96 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
+it('says each stop once, the oldest first, through comments, a restart and a turn taken back', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
-  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
   const [item] = items.list({
     botId: BOT,
     statuses: ['working'],
     chatIds: [OWNER_CHAT],
     limit: 1
   }).items
-  const reminded = async (saved: string) => {
-    const { idle } = await readBotActiveWork(runtime(), BOT, scope)
-    return (
-      botIdleItemsNote(
-        new Map(),
-        OWNER_CHAT,
-        idle ?? [],
-        (chat) => chat,
-        saved,
-        'set Needs you'
-      ) !== null
+  // As after a restart: only what the chat's record saved is known.
+  const read = stoppedItemOf({
+    botId: BOT,
+    sessionId: OWNER_CHAT,
+    access: { kind: 'people', accounts: null },
+    agent: undefined,
+    from: undefined
+  })
+  const noteAfter = (saved: string | undefined) =>
+    botIdleItemsNote(new Map(), OWNER_CHAT, saved, read)
+  // What the chat's record holds from the build before reads as nothing said.
+  const first = await noteAfter('[[7,"e10"]]')
+  expect(first?.text).toBe(
+    '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked.]'
+  )
+  items.comment(item.uid, 'Still on it', actor)
+  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
+  expect(await noteAfter(first?.idleKey)).toBeNull()
+  items.set(item.uid, { status: 'working' }, actor)
+  items.link(item.uid, [{ kind: 'url', ref: 'https://example.com' }], actor)
+  expect(await noteAfter(first?.idleKey)).toBeNull()
+
+  items.link(item.uid, [{ kind: 'dispatch', ref: 'ctx_ended' }], actor)
+  const second = await noteAfter(first?.idleKey)
+  expect(second?.text).toContain('Item 1')
+  expect(await noteAfter(second?.idleKey)).toBeNull()
+
+  for (const title of ['Part 1', 'Part 2', 'Part 3']) {
+    items.add(
+      {
+        ownerBotId: BOT,
+        chatId: OWNER_CHAT,
+        source: { kind: 'home', title: null },
+        actsForAccounts: null,
+        title,
+        status: 'working',
+        links: []
+      },
+      actor
     )
   }
-  // As saved by hosts that remembered only the item's newest event.
-  const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
-  const added = savedNow()
-  items.comment(item.uid, 'Still on it', actor)
-  expect(await reminded(added)).toBe(false)
+  const part1 = await noteAfter(second?.idleKey)
+  expect(part1?.text).toContain('Part 1')
+  expect((await noteAfter(part1?.unsay?.()))?.text).toContain('Part 1')
+  const [part2] = items.list({ botId: BOT, statuses: ['working'], limit: 2 }).items.slice(-1)
+  items.set(part2.uid, { status: 'planned' }, actor)
+  const part3 = await noteAfter(part1?.idleKey)
+  expect(part3?.text).toContain('Part 3')
+  expect(await noteAfter(part3?.idleKey)).toBeNull()
+})
 
-  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
-  items.set(item.uid, { status: 'working' }, actor)
-  expect(await reminded(added)).toBe(true)
-  const again = savedNow()
-  items.comment(item.uid, 'Deployed', actor)
-  expect(await reminded(again)).toBe(false)
+it('never says nothing is live when an item changes status between the reads', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  items.add(
+    {
+      ownerBotId: BOT,
+      chatId: OWNER_CHAT,
+      source: { kind: 'home', title: null },
+      actsForAccounts: null,
+      title: 'Tidy the help texts',
+      status: 'planned',
+      links: []
+    },
+    actor
+  )
+  const list = items.list.bind(items)
+  vi.spyOn(items, 'list').mockImplementationOnce((query) => {
+    const needsYou = list(query)
+    items.set(item.uid, { status: 'needs_you', comment: 'Which invite?' }, actor)
+    return needsYou
+  })
+  expect(await turnText(OWNER_CHAT)).not.toContain('no live work now')
+  expect(await turnText(OWNER_CHAT)).toContain('needs you: "Owner invite delay"')
+
+  items.set(item.uid, { status: 'done' }, actor)
+  expect(await turnText(OWNER_CHAT)).toContain('no live work now. Open items: 1 planned')
 })
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {
