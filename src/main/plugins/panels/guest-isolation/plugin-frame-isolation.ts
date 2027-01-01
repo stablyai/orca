@@ -1,6 +1,6 @@
 /**
  * Switch for isolated (`<webview>`) plugin frames. Main-process only: plugins can neither read nor
- * write it. Off keeps today's srcdoc iframe (declarative panels show they are unavailable, and no
+ * write it. Off uses a srcdoc iframe (declarative panels show they are unavailable, and no
  * user-gesture methods are offered); on, a guest that cannot be set up fails closed.
  */
 

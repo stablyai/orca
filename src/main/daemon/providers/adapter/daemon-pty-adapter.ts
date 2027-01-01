@@ -86,6 +86,9 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.audit.getLastAuditObservation()
   onAuditEligibilityObservation: Parts['audit']['onAuditEligibilityObservation'] = (listener) =>
     this.parts.audit.onAuditEligibilityObservation(listener)
+  followSocket = (socketPath: string): void => {
+    this.client.socketPath = socketPath
+  }
   isRetainedForChats = (): boolean => this.client.getDaemonIdentity()?.retainedForChats === true
   onLegacyReleased = (listener: (retained: boolean) => void): (() => void) => (
     this.client.legacyReleaseListeners.add(listener),
@@ -116,6 +119,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   prepareInput = (id: string): Promise<void> | undefined => this.parts.input.prepareInput(id)
   getPtyAvailability = (id: string): boolean | null => this.parts.input.getPtyAvailability(id)
   write = (id: string, data: string): boolean => this.parts.input.write(id, data)
+  writeNumbered: NonNullable<IPtyProvider['writeNumbered']> = (id, data, frame, reply) =>
+    this.parts.input.writeNumbered(id, data, frame, reply)
   writeWithSettlement = (id: string, data: string, policy?: 'typing') =>
     this.parts.input.writeWithSettlement(id, data, policy)
   resize = (id: string, cols: number, rows: number, cell?: PtyCellSize): void =>

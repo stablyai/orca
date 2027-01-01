@@ -80,7 +80,8 @@ export type InternalTextGenerationResult =
     } & TextGenerationFailureFields)
 
 export type GenerateBranchNameResult =
-  | { success: true; slug: string; rawOutput: string; agentLabel?: string }
+  /** `name` is a branch slug, or a display title when the context is `titleOnly`. */
+  | { success: true; name: string; rawOutput: string; agentLabel?: string }
   | ({
       success: false
       canceled?: boolean

@@ -1,4 +1,5 @@
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pickNextActiveTab,
@@ -55,24 +56,6 @@ function collectClientLayoutGroupIds(layout: TabGroupLayoutNode | null | undefin
   }
   visit(layout)
   return result
-}
-
-function pruneClientTabGroupLayout(
-  layout: TabGroupLayoutNode | null | undefined,
-  validGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout) {
-    return null
-  }
-  if (layout.type === 'leaf') {
-    return validGroupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneClientTabGroupLayout(layout.first, validGroupIds)
-  const second = pruneClientTabGroupLayout(layout.second, validGroupIds)
-  if (first && second) {
-    return { ...layout, first, second }
-  }
-  return first ?? second
 }
 
 /** The same group after its tabs took new ids, keeping order, active tab and history. */
@@ -265,7 +248,7 @@ export function reconcileClientOwnedTabPlacement(
     (input.currentActiveGroupId && survivingGroupIds.has(input.currentActiveGroupId)
       ? input.currentActiveGroupId
       : (groups.find((group) => layoutGroupIds.has(group.id))?.id ?? groups[0]?.id ?? null))
-  let layout = pruneClientTabGroupLayout(input.currentLayout, survivingGroupIds)
+  let layout = pruneTabGroupLayout(input.currentLayout, survivingGroupIds)
   const renderedGroupIds = collectClientLayoutGroupIds(layout)
   // Why: a surviving group must stay reachable — repair hydration races by appending a leaf.
   for (const group of groups) {

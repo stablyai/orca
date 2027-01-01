@@ -73,7 +73,7 @@ function StartPageContent({
   showsSetupIssues,
   reserveCollapsedSidebarHeaderSpace
 }: StartPageProps): React.JSX.Element {
-  const { id, shown, opened, handingOver = false } = page
+  const { id, shown, opened, projectStart, handingOver = false } = page
   const threadListOnly = useAppStoreKey(
     'settings',
     (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
@@ -118,18 +118,17 @@ function StartPageContent({
     (draft: StartPageDraft) => appStoreActions.reportStartPageDraft(id, draft),
     [id]
   )
-  const reopened = opened > 1
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
-      reopened,
+      projectStart,
       submitted,
       threadListOnly,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />
       )
     }),
-    [draftScopeKey, reopened, threadListOnly]
+    [draftScopeKey, projectStart, threadListOnly]
   )
   const isGone = useCallback(
     () =>

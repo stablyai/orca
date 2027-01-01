@@ -83,6 +83,19 @@ it(
   }
 )
 
+// Only Windows repeats a pass.
+it.runIf(process.platform === 'win32')(
+  'deletes a clean checkout in one call when a file was held only for the first pass',
+  { timeout: 60_000 },
+  async () => {
+    held.onFailure = () => {
+      held.file = ''
+    }
+    await removeWindowsCheckout(repo, checkout, false, {})
+    expect(existsSync(checkout)).toBe(false)
+  }
+)
+
 // Each step starts Git several times, which is slow on Windows runners.
 it(
   'keeps what the user saved while the deletion was failing and refuses the next one',

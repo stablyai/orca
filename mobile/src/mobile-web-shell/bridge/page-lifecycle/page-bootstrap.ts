@@ -4,6 +4,7 @@ import type { BridgeRpcClientDiagnostic } from '../client-state/bridge-client-di
 import type { BridgeShellSession } from '../client-state/bridge-client-session'
 import { splitComputerChannels, type ComputerChannels } from '../app-page/page-computers'
 import type { BridgeInitRoute } from '../protocol/bridge-init-route'
+import { createFlingStop } from './page-fling'
 import {
   createOrcaBridgePageTransport,
   readOrcaBridgePageChannel
@@ -47,6 +48,7 @@ export function createShellPageClient(onParked?: (pathname: string) => void): {
   const client = createBridgeRpcClient({
     ...createOrcaBridgePageTransport(channels.own),
     onDiagnostic: createPageDiagnosticReporter(),
+    onBack: createFlingStop(),
     ...(onParked === undefined ? {} : { onParked })
   })
   return { client, channels }

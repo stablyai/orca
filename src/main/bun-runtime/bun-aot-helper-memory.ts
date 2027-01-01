@@ -4,7 +4,7 @@ import { readDarwinProcessFootprints } from '../memory/darwin-process-footprint'
 
 const RSS_SAMPLE_TIMEOUT_MS = 2_000
 
-export type HelperMemory = { memory_mb: number; memory_metric: 'pss' | 'footprint' | 'rss' }
+type HelperMemory = { memory_mb: number; memory_metric: 'pss' | 'footprint' | 'rss' }
 
 /** PSS on Linux and footprint on macOS, else RSS. Windows has no read that is cheap enough. */
 export async function readHelperMemory(pid: number): Promise<HelperMemory | undefined> {

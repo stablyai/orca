@@ -2,11 +2,10 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { BotItemRecord } from './bot-items-schema'
 import {
+  BOT_ITEM_USAGE_LIMIT_WAIT,
   BOT_ITEM_WAITING_CHECK_BACK_MS,
   BOT_ITEM_WAITING_CHECK_BACK_WHY
 } from './bot-item-waiting-check-back'
-
-const USAGE_LIMIT_WHY = 'usage-limit'
 
 type Candidate = { uid: string; ownerBotId: string; waitNote: string | null }
 
@@ -25,7 +24,7 @@ function eligibleWaitingWhere(
       AND items.owner_bot_id IN (SELECT value FROM json_each(?))${skipClause}
       AND NOT (
         json_extract(ev.actor, '$.kind') = 'orca'
-        AND json_extract(ev.actor, '$.why') = '${USAGE_LIMIT_WHY}'
+        AND json_extract(ev.actor, '$.why') = '${BOT_ITEM_USAGE_LIMIT_WAIT}'
       )
       AND NOT EXISTS (
         SELECT 1 FROM item_events cb

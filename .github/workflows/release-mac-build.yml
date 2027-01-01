@@ -320,6 +320,9 @@ jobs:
         uses: ./.github/actions/build-bun-aot-runtime-asset
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
+          # The release run records it, like the JavaScript above.
+          order-run-id: ${{ inputs.javascript_source_sha != '' && inputs.release_run_id || '' }}
+          order-token: ${{ inputs.javascript_source_sha != '' && github.token || '' }}
 
       - name: Gate runtime file-watcher process isolation
         env:

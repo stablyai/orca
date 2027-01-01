@@ -276,6 +276,26 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     expect(remoteBranchTip('origin', 'feature')).toBe(existingOriginFeature)
   })
 
+  it('Force Push keeps a commit that a fetch brought in after the user last looked', async () => {
+    const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
+    git('switch', '--quiet', '-c', 'feature', 'origin/feature')
+    const seenTip = commit('my feature')
+    await gitPush(repoPath)
+    git('commit', '--quiet', '--amend', '--allow-empty', '-m', 'my rebased feature')
+    const teammateTip = pushDetachedCommit('origin', 'feature', 'origin/feature', 'teammate fix')
+    const forcePush = (upstreamOid: string) =>
+      gitPush(repoPath, false, undefined, {
+        forceWithLease: true,
+        pushLease: { upstreamName: 'origin/feature', upstreamOid }
+      })
+
+    await expect(forcePush(seenTip)).rejects.toThrow(/stale info/)
+    expect(remoteBranchTip('origin', 'feature')).toBe(teammateTip)
+
+    await forcePush(teammateTip)
+    expect(remoteBranchTip('origin', 'feature')).toBe(git('rev-parse', 'HEAD').trim())
+  })
+
   it('Force Push first-publish fallback fails if origin/<branch> appears and is fetched before git push', async () => {
     const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
     git('switch', '--quiet', '-c', 'feat', 'upstream/main')

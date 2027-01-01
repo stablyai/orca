@@ -69,7 +69,7 @@ export const uploadArgs = (file: LocalFile): Pick<ConnectorActionArgs, 'upload' 
 const UPLOAD_FAILED = (name: string) =>
   new RuntimeClientError(
     'upload_failed',
-    `Slack didn't take ${name}; nothing was posted. Try again in a moment.`
+    `${name} couldn't be sent; nothing was posted. Try again in a moment.`
   )
 
 // Unlike an image's, a page's bytes don't say what they are, so the upload names its type.

@@ -94,6 +94,8 @@ export function serveOrchestration(
       const row = findWorktree(state, params.worktree)
       return { worktree: { ...row, id: row.worktreeId } }
     }
+    case 'git.atRiskLocalFiles':
+      return { count: 0, samplePaths: [], paths: [], complete: true }
     case 'worktree.rm':
       return write(() => {
         const target = findWorktree(state, params.worktree)

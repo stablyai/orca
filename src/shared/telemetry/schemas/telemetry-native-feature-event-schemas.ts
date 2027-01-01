@@ -101,7 +101,7 @@ const managedAgentUpdateSchema = lazyZodSchema(() =>
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
-  // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
+  // Main-owned provider-accepted prompts; native_chat_message_sent also counts commands and queued writes.
   native_chat_prompt_submitted: nativeChatMessageSentSchema,
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
@@ -114,9 +114,11 @@ export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
       panel: z.enum(['bot', 'group']),
-      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed'])
+      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed']),
+      sample_rate: z.literal(0.05).optional()
     })
     .strict()
+    .refine((v) => v.sample_rate === undefined || v.result === 'shown')
 )
 
 export const telemetryOptedInSchema = lazyZodSchema(() =>

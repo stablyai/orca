@@ -283,7 +283,8 @@ export function usageLimitRowWords(
   input: UsageLimitRowWordsInput,
   t: Translate
 ): UsageLimitRowWords {
-  const status = accessibleStatus(input, t)
+  // A time ending in an abbreviation ("2:30 p. m.") already closes its sentence.
+  const status = accessibleStatus(input, t).replace(/(?<!\.)\.\.(?=\s|$)/g, '.')
   const shownSubline = subline(input, t)
   return {
     title:

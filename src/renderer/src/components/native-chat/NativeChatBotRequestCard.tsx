@@ -15,7 +15,9 @@ import {
   type BotRequestCard,
   type BotRequestCardReading
 } from '#shared/bots/requests/bot-request-card'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { foldBotRequestMail } from './bot-request-folded-mail'
+import { botRequestAnswerDetails } from './bot-request-answer-details'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
@@ -42,6 +44,15 @@ const PIECES: Record<keyof typeof COPY, (values?: BotCardCopyValues) => string> 
 }
 const say: BotRequestCardSay = (id, values) => PIECES[id](values)
 
+const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: [] }
+
+/** Last readings by host and message, so a card scrolled back into view starts as it was left. */
+const lastReadings = new BoundedMap<string, BotRequestCardReading>({
+  maxEntries: 256,
+  maxBytes: 4_000_000,
+  sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
+})
+
 /** Nothing to read for a request Orca refused to send. */
 function useOutcome(
   bot: Bot,
@@ -49,14 +60,13 @@ function useOutcome(
   status: string,
   sentAt: number | null
 ): BotRequestCardReading {
-  const [reading, setReading] = useState<BotRequestCardReading>({
-    outcome: null,
-    answer: null,
-    mailIds: []
-  })
   const { hostId } = bot
+  const readingKey = `${hostId}:${messageId}`
+  const [kept] = useState(() => lastReadings.peek(readingKey) ?? NOT_READ)
+  const [reading, setReading] = useState<BotRequestCardReading | null>(null)
   // An answer or a dropped request lands as that bot's chat changes, so each change rereads it.
-  const settled = reading.outcome !== null
+  // Only this mount's own reading settles it: a kept one may be missing a later reply.
+  const settled = reading !== null && reading.outcome !== null
   useEffect(() => {
     if (!messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
@@ -68,6 +78,7 @@ function useOutcome(
       .then((result) => {
         foldBotRequestMail(result.mailIds ?? [])
         if (live) {
+          lastReadings.set(readingKey, result)
           setReading(result)
         }
       })
@@ -75,8 +86,8 @@ function useOutcome(
     return () => {
       live = false
     }
-  }, [hostId, messageId, settled, sentAt, status, bot.paused, bot.chatSessionId])
-  return reading
+  }, [hostId, messageId, readingKey, settled, sentAt, status, bot.paused, bot.chatSessionId])
+  return reading ?? kept
 }
 
 export function NativeChatBotRequestCard({
@@ -138,6 +149,9 @@ function KnownBotRequestCard({
     chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
   const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
+  // Bot chats fold reply mail into this card; project chats already show the reply separately.
+  const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
+  const answer = view.sent && view.answer ? botRequestAnswerDetails(view.answer, cardId) : null
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
@@ -145,11 +159,11 @@ function KnownBotRequestCard({
       label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      defaultOpen={showAnswer}
+      detailsPreview={answer?.detailsPreview}
       details={
         view.sent ? (
-          view.answer ? (
-            <p className="whitespace-pre-wrap">{view.answer}</p>
-          ) : null
+          (answer?.details ?? null)
         ) : (
           <>
             <p>{view.line}</p>

@@ -29,21 +29,13 @@ export function ManageSessionsRow({
   const dotClass = session.isAlive ? 'bg-emerald-500' : 'bg-muted-foreground/40'
   // Hosts report no per-terminal start time; the host's own start bounds its terminals' age.
   const hostUptimeMs = olderHost?.uptimeMs ?? null
+  const workspace = formatWorkspace(session)
   return (
     <tr
       className={`border-t border-border/50 first:border-t-0 ${
         tabId !== null ? 'cursor-pointer hover:bg-accent/60' : ''
       }`}
       onClick={tabId !== null ? () => onNavigate(tabId) : undefined}
-      aria-label={
-        tabId !== null
-          ? t(
-              'auto.components.settings.ManageSessionsSection.2896a50f50',
-              'Go to terminal {{value0}}',
-              { value0: formatWorkspace(session) }
-            )
-          : undefined
-      }
     >
       <td className="w-8 px-3 py-1.5">
         <span
@@ -53,9 +45,25 @@ export function ManageSessionsRow({
         />
       </td>
       <td className="px-3 py-1.5">
-        <span className="block truncate font-mono font-medium" title={formatWorkspace(session)}>
-          {formatWorkspace(session)}
-        </span>
+        {tabId !== null ? (
+          // Its click reaches the row, which opens the terminal.
+          <button
+            type="button"
+            className="block max-w-full rounded-sm text-left font-mono font-medium outline-offset-1"
+            title={workspace}
+            aria-label={t(
+              'auto.components.settings.ManageSessionsSection.2896a50f50',
+              'Go to terminal {{value0}}',
+              { value0: workspace }
+            )}
+          >
+            <span className="block truncate">{workspace}</span>
+          </button>
+        ) : (
+          <span className="block truncate font-mono font-medium" title={workspace}>
+            {workspace}
+          </span>
+        )}
         {hostUptimeMs !== null ? (
           <span className="block truncate text-[11px] text-muted-foreground">
             {t('settings.terminal.manageSessions.hostStarted', 'Host started {{when}}', {

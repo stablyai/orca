@@ -76,7 +76,11 @@ function SharedLinksDrawer(props: SheetProps) {
               <SheetHeader
                 title={t('settings.sharedLinks.title', 'Shared links')}
                 subtitle={state.hostName}
-                trailing={{ label: t('common.done', 'Done'), onPress: props.onClose }}
+                trailing={{
+                  label: t('common.done', 'Done'),
+                  symbol: 'check',
+                  onPress: props.onClose
+                }}
               />
             }
           />

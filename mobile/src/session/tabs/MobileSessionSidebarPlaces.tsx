@@ -1,9 +1,10 @@
 import type { MobileSessionGroups } from '../mobile-session-groups'
-import { useMemo, type ComponentType } from 'react'
+import { useContext, useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
 import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { useFilesReadAhead } from '../../files/explorer/use-files-read-ahead'
+import { MakeRoomContext } from '../../layout/list-fold'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useSourceControlPrefetch } from '../../source-control/changes/use-source-control-prefetch'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
@@ -59,9 +60,10 @@ export function MobileSessionSidebarPlaces({
   )
   const pr = workspace?.linkedPR ?? null
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
+  const makesRoom = useContext(MakeRoomContext) !== null
   // An overlay sidebar closes for a place that docks beside the session; a pushed page slides over it.
   const go = (canDock: boolean, open: () => void) => () => {
-    if (!sidebar.docked && canDock) {
+    if (!sidebar.docked && (canDock || makesRoom)) {
       sidebar.close()
     }
     open()

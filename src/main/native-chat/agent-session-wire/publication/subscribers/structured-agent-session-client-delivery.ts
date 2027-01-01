@@ -66,6 +66,7 @@ export class StructuredAgentSessionClientDelivery {
     /** Wake queue on every publish; only journal activity renews idle time, not generation end. */
     private readonly queue: {
       onJournalActivity: (sessionId: string, activity?: boolean, inputChanged?: boolean) => void
+      drain?: { checking: ReadonlySet<string> }
     },
     onAgentStarted: (sessionId: string) => void,
     private readonly onChildWorkChanged: (sessionId: string) => void,
@@ -98,6 +99,7 @@ export class StructuredAgentSessionClientDelivery {
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
       now,
+      reobserve: (id) => void this.reobserveTurnEnd(id),
       readStatusState: async (id, j) => (await this.journalProjection(id, j))?.state ?? null,
       readChildWork: (id) => this.statusFeed.readChildWork(id),
       readAsyncQuestionsSkippedThrough: (id) =>
@@ -123,7 +125,8 @@ export class StructuredAgentSessionClientDelivery {
         return tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
           structuredQueueSendGate(host, sessionId, now, work),
-          inLane
+          inLane,
+          () => this.queue.drain?.checking.has(sessionId) === true
         )
       },
       readBackgroundTasks,

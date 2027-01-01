@@ -53,7 +53,7 @@ export function withShownTerminalEffort(
   if (row?.kind.type !== 'select' || !row.settable) {
     return draft
   }
-  const effort = row.kind.currentValue ?? listed.defaultEffort
+  const effort = row.kind.currentValue
   return effort && row.kind.choices.some(({ value }) => value === effort)
     ? applyAgentPickerEdit(entry, draft, { kind: 'choice', patch: { options: { effort } } })
     : draft

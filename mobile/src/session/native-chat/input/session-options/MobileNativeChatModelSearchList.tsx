@@ -26,6 +26,7 @@ import {
 } from './MobileNativeChatSessionOptionRows'
 import { dragDismissesKeyboard } from '../../../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../../../components/list/SearchScroll'
+import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 
 // More than fits one sheet gets a search field; more than two sheets opens on it.
 const SEARCH_FROM = 11
@@ -141,6 +142,7 @@ export function MobileNativeChatModelSearchList({
         }
       />
       <SearchScroll query={query} list={list} />
+      <SheetTopFade list={list} />
       {update}
     </>
   )
@@ -159,14 +161,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   group: {
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
   noMatch: { flexGrow: 1, backgroundColor: 'transparent' },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_ROW_PADDING
+    backgroundColor: colors.separator,
+    marginLeft: LIST_ROW_PADDING,
+    marginRight: spacing.lg
   }
 }))

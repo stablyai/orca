@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
 import { copyTextInputStyles } from './text-input-content-height.web'
 
@@ -89,4 +89,19 @@ export function useTextInputCaretInSight(input: RefObject<TextInputInstance | nu
     observer.observe(field)
     return () => observer.disconnect()
   }, [input])
+}
+
+/** A browser opens a text area with the caret before the words already in it; new words belong after them. */
+export function useCaretAfterOpeningText(
+  input: RefObject<TextInputInstance | null>,
+  autoFocus: boolean | undefined
+): void {
+  const place = useEffectEvent(() => {
+    const field: unknown = input.current
+    if (autoFocus && field instanceof HTMLTextAreaElement) {
+      field.setSelectionRange(field.value.length, field.value.length)
+      field.scrollTop = field.scrollHeight
+    }
+  })
+  useLayoutEffect(() => place(), [])
 }

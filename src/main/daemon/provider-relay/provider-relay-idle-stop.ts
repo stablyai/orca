@@ -26,11 +26,11 @@ type IdleStopHost = {
   live: () => boolean
   pendingCount: () => number
   /** Of those, the agent's own requests waiting on the user (approvals). */
-  askingCount?: () => number
+  askingCount: () => number
   /** True while a waiting request asks to start this item: it hasn't started running. */
-  awaitingStart?: (itemId: string) => boolean
-  startApprovals?: (methods: readonly string[]) => void
-  workRequests?: (methods: readonly string[]) => void
+  awaitingStart: (itemId: string) => boolean
+  startApprovals: (methods: readonly string[]) => void
+  workRequests: (methods: readonly string[]) => void
   /**
    * Lines after the last ack: the app may not have counted them in its open set yet. Null when some
    * are no longer in memory, so what they opened can't be known.
@@ -40,10 +40,10 @@ type IdleStopHost = {
   /** Jobs the agent's tools left running on their own, which the stop would end. */
   detachedJobs?: () => Promise<ProviderDetachedJobs>
   /** Output no app has taken yet: the next launch shows it, so the agent isn't idle-stopped. */
-  unread?: () => boolean
+  unread: () => boolean
   /** Idle but for output no app took, or with work it lost count of: the detached cap counts it. */
-  idleUnread?: () => void
-  log?: (event: string, details?: Record<string, unknown>) => void
+  idleUnread: () => void
+  log: (event: string, details?: Record<string, unknown>) => void
 }
 
 /**
@@ -128,7 +128,7 @@ export class ProviderRelayIdleStop {
   }
 
   private workingPendingCount(): number {
-    return Math.max(0, this.host.pendingCount() - (this.host.askingCount?.() ?? 0))
+    return Math.max(0, this.host.pendingCount() - this.host.askingCount())
   }
 
   /**
@@ -152,22 +152,19 @@ export class ProviderRelayIdleStop {
    * detached cap bounds it.
    */
   get onlyWaiting(): boolean {
-    const asking = this.host.askingCount?.() ?? 0
+    const asking = this.host.askingCount()
     return (
       asking > 0 &&
       this.armed &&
       this.work !== null &&
       !this.work.unaccounted &&
       this.host.pendingCount() === asking &&
-      !this.work.openOutside(
-        PROVIDER_RELAY_TURN_GROUP,
-        (itemId) => this.host.awaitingStart?.(itemId) === true
-      )
+      !this.work.openOutside(PROVIDER_RELAY_TURN_GROUP, (itemId) => this.host.awaitingStart(itemId))
     )
   }
 
   get unread(): boolean {
-    return this.host.unread?.() === true
+    return this.host.unread()
   }
 
   /** Tracked, with no work open and no approval waiting: only unread output could have held it. */
@@ -210,7 +207,7 @@ export class ProviderRelayIdleStop {
     }
     this.armed = this.work !== null
     this.lastPending = this.workingPendingCount()
-    this.host.log?.('relay-detached', { armed: this.armed, busy: this.work?.busy ?? null })
+    this.host.log('relay-detached', { armed: this.armed, busy: this.work?.busy ?? null })
     this.waitingForLine = false
     this.lastActivityAt = Date.now()
     this.schedule(this.armed ? (this.policy?.idleStopMs ?? null) : null)
@@ -270,9 +267,9 @@ export class ProviderRelayIdleStop {
       const pendingDropped = this.lastPending > 0 && pending === 0
       this.lastPending = pending
       // Lost count of, left with only unendable work, or only waiting on an approval: cap counts it.
-      const waiting = (this.host.askingCount?.() ?? 0) > 0 && this.onlyWaiting
+      const waiting = this.host.askingCount() > 0 && this.onlyWaiting
       if (((changed || pendingDropped) && this.unaccounted) || waiting) {
-        this.host.idleUnread?.()
+        this.host.idleUnread()
       }
     } else if (this.handed && this.reader) {
       // Only ends matter: the app's own view (replayed from its cursor) holds what started since.
@@ -297,13 +294,13 @@ export class ProviderRelayIdleStop {
     this.policy = policy
     this.quietNames = new Set(policy.quiet ?? [])
     this.forgettable = policy.forgettable ? new Set(policy.forgettable) : null
-    this.host.workRequests?.(policy.workRequests ?? [])
-    this.host.startApprovals?.(policy.startApprovals ?? [])
+    this.host.workRequests(policy.workRequests ?? [])
+    this.host.startApprovals(policy.startApprovals ?? [])
   }
 
   /** Unread output an app may need back: lines named forgettable (or replies) don't count. */
   private unreadKept(): boolean {
-    return this.forgettable ? this.keptUnread : this.host.unread?.() === true
+    return this.forgettable ? this.keptUnread : this.host.unread()
   }
 
   private openWorkAtDetach(open: Record<string, string[][]>): ProviderRelayOpenWork {
@@ -353,14 +350,14 @@ export class ProviderRelayIdleStop {
       this.waitingForLine = true
       if (this.unaccounted || this.onlyWaiting) {
         // Counted by the detached cap, as unknown work is; only running work isn't.
-        this.host.idleUnread?.()
+        this.host.idleUnread()
       }
       return
     }
     // Only an attach takes it; the detached cap bounds how long it waits.
     if (this.unreadKept()) {
-      this.host.log?.('relay-idle-unread', { quietMs: quietFor })
-      this.host.idleUnread?.()
+      this.host.log('relay-idle-unread', { quietMs: quietFor })
+      this.host.idleUnread()
       return
     }
     void this.stopUnlessJobRuns(policy.idleStopMs)
@@ -380,7 +377,7 @@ export class ProviderRelayIdleStop {
       return
     }
     this.armed = false
-    this.host.log?.('relay-idle-stop', { quietMs: Date.now() - lastActivityAt })
+    this.host.log('relay-idle-stop', { quietMs: Date.now() - lastActivityAt })
     this.host.stop()
   }
 }

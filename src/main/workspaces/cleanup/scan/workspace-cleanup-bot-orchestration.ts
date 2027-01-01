@@ -26,7 +26,10 @@ import {
 import { releasedChatPanesOf } from './workspace-cleanup-bot-open-agents'
 import {
   queryBotOrchestrationRows,
-  type BotOrchestrationRawRows
+  type BotOrchestrationRawRows,
+  type DispatchMetaRow,
+  type LocalDispatchRow,
+  type RemoteAttachmentRow
 } from './workspace-cleanup-bot-orchestration-queries'
 
 export type BotOrchestrationWorktreeEvidence = {
@@ -150,175 +153,219 @@ function botOrchestrationSnapshotOf(
   }
 }
 
-function aggregateBotOrchestrationRows(
-  raw: BotOrchestrationRawRows,
-  bots: BotOrchestrationSnapshotArgs['bots'],
-  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
-): Map<string, BotOrchestrationWorktreeEvidence> {
-  const terminalOrigins = new Set<string>()
-  const startedAtByOrigin = new Map<string, number>()
-  const terminalOwners = new Set<string>()
-  const handedOffDispatches = new Set<string>()
-  const releasedWorktrees = new Set<string>()
-  const heldWorktrees = new Set<string>()
-  const heldDispatches = new Set<string>()
+type WorkerTerminalFacts = {
+  /** Dispatches that opened a terminal; `startedAtByOrigin` only has local ones with a readable time. */
+  origins: Set<string>
+  startedAtByOrigin: Map<string, number>
+  owners: Set<string>
+  /** Dispatches that passed their terminal on to a later one. */
+  handedOffDispatches: Set<string>
+  heldDispatches: Set<string>
+  heldWorktrees: Set<string>
+  releasedWorktrees: Set<string>
+}
 
+function readWorkerTerminalFacts(raw: BotOrchestrationRawRows): WorkerTerminalFacts {
+  const facts: WorkerTerminalFacts = {
+    origins: new Set(),
+    startedAtByOrigin: new Map(),
+    owners: new Set(),
+    handedOffDispatches: new Set(),
+    heldDispatches: new Set(),
+    heldWorktrees: new Set(),
+    releasedWorktrees: new Set()
+  }
   for (const row of [...raw.worktreeTerminals, ...raw.dispatchTerminals]) {
-    terminalOrigins.add(row.origin_dispatch_id)
+    facts.origins.add(row.origin_dispatch_id)
+    facts.owners.add(row.owner_dispatch_id)
     const startedAt = dispatchCompletionEpoch(row.created_at)
     const hostScope = readWorkerTerminalHostScope(row.host_scope).kind
     if (startedAt !== null && (hostScope === 'absent' || hostScope === 'local')) {
-      startedAtByOrigin.set(
+      facts.startedAtByOrigin.set(
         row.origin_dispatch_id,
-        Math.max(startedAtByOrigin.get(row.origin_dispatch_id) ?? 0, startedAt)
+        Math.max(facts.startedAtByOrigin.get(row.origin_dispatch_id) ?? 0, startedAt)
       )
     }
-    terminalOwners.add(row.owner_dispatch_id)
     for (const prior of parseWorkerTerminalPriorOwnerIds(row.prior_owner_dispatch_ids) ?? []) {
-      handedOffDispatches.add(prior)
+      facts.handedOffDispatches.add(prior)
     }
-    if (row.release_state !== 'released') {
-      if (!raw.unheldExternalTerminalIds.has(row.id)) {
-        heldDispatches.add(row.owner_dispatch_id)
-        if (row.worktree_id !== null) {
-          heldWorktrees.add(row.worktree_id)
-        }
+    if (row.release_state === 'released') {
+      if (row.worktree_id !== null) {
+        facts.releasedWorktrees.add(row.worktree_id)
       }
-    } else if (row.worktree_id !== null) {
-      releasedWorktrees.add(row.worktree_id)
+    } else if (!raw.unheldExternalTerminalIds.has(row.id)) {
+      facts.heldDispatches.add(row.owner_dispatch_id)
+      if (row.worktree_id !== null) {
+        facts.heldWorktrees.add(row.worktree_id)
+      }
     }
   }
+  return facts
+}
 
+type DispatchFacts = {
+  worktreeId: string
+  isRemote: boolean
+  isFromBot: boolean
+  /** Start time of its worker, if that worker created the worktree on this machine. */
+  creatorStartedAt: number | undefined
+  /** Its work is unfinished, or its terminal still needs a release. */
+  isHeld: boolean
+  /** Names its reports can be sent from. */
+  senderHandles: string[]
+}
+
+function readDispatchFacts(
+  row: LocalDispatchRow | RemoteAttachmentRow,
+  isRemote: boolean,
+  meta: DispatchMetaRow | undefined,
+  terminals: WorkerTerminalFacts,
+  isBotSession: (sessionId: string | null) => boolean
+): DispatchFacts {
+  const ownsTerminal = terminals.owners.has(row.dispatch_id)
+  // A remote dispatch only needs its effects for the hold below.
+  const createdEffect =
+    !isRemote || (!ownsTerminal && row.stage !== 'released')
+      ? readCreatedWorktreeEffect(row.effects, row.worktree_id)
+      : null
+  const creatorStartedAt =
+    !isRemote && createdEffect
+      ? resolveCreatedWorkerStartedAt(
+          {
+            dispatch_id: row.dispatch_id,
+            state: row.state,
+            created_at: row.created_at,
+            completed_at: meta?.completed_at ?? null,
+            host_scope: meta?.host_scope ?? null,
+            fallback_created_at: meta?.created_at ?? null
+          },
+          createdEffect,
+          terminals
+        )
+      : undefined
+  const hasUnrecordedTerminal =
+    !ownsTerminal &&
+    !terminals.handedOffDispatches.has(row.dispatch_id) &&
+    (row.terminal_handle !== null || (createdEffect !== null && row.stage !== 'released'))
+  const senderHandles = [`dispatch:${row.dispatch_id}`]
+  if (row.terminal_handle) {
+    senderHandles.push(row.terminal_handle)
+  }
+  if (meta?.assignee_handle) {
+    senderHandles.push(meta.assignee_handle)
+  }
+  if (meta?.assignee_orca_session_id && isOrcaSessionId(meta.assignee_orca_session_id)) {
+    senderHandles.push(formatOrcaSessionAddress(meta.assignee_orca_session_id))
+  }
+  return {
+    worktreeId: row.worktree_id,
+    isRemote,
+    isFromBot:
+      meta !== undefined &&
+      (meta.origin_ref?.startsWith('bot-item:') ||
+        isBotSession(meta.creator_orca_session_id) ||
+        isBotSession(meta.coordinator_orca_session_id)),
+    creatorStartedAt,
+    isHeld:
+      terminals.heldDispatches.has(row.dispatch_id) ||
+      !WORKER_SETTLED_STATE_SET.has(row.state) ||
+      hasUnrecordedTerminal ||
+      (meta !== undefined && !SETTLED_DISPATCH_CONTEXT_STATUSES.has(meta.status)),
+    senderHandles
+  }
+}
+
+/** The newest worker that created the worktree decides whose it is. */
+function newestWorktreeCreator(
+  dispatches: readonly DispatchFacts[]
+): Pick<BotOrchestrationWorktreeEvidence, 'createdWorkerStartedAt' | 'botOwnedDispatch'> {
+  let newestAt: number | null = null
+  for (const { creatorStartedAt } of dispatches) {
+    if (creatorStartedAt !== undefined && (newestAt === null || creatorStartedAt > newestAt)) {
+      newestAt = creatorStartedAt
+    }
+  }
+  return {
+    createdWorkerStartedAt: newestAt,
+    // Timestamps can tie within a second: fail closed if any of the newest is not a bot's.
+    botOwnedDispatch:
+      newestAt !== null &&
+      dispatches.every((dispatch) => dispatch.creatorStartedAt !== newestAt || dispatch.isFromBot)
+  }
+}
+
+function worktreeEvidence(
+  worktreeId: string,
+  dispatches: readonly DispatchFacts[],
+  terminals: WorkerTerminalFacts,
+  raw: BotOrchestrationRawRows
+): BotOrchestrationWorktreeEvidence {
+  const dispatchIds = [...(raw.dispatchIdsByWorktree.get(worktreeId) ?? [])]
+  const creator = newestWorktreeCreator(dispatches)
+  const hasActiveOrRetainedWorker =
+    dispatches.some((dispatch) => dispatch.isHeld) || terminals.heldWorktrees.has(worktreeId)
+  return {
+    ...creator,
+    hasBotDispatch: dispatches.some((dispatch) => dispatch.isFromBot),
+    settled:
+      !hasActiveOrRetainedWorker &&
+      (terminals.releasedWorktrees.has(worktreeId) || creator.createdWorkerStartedAt !== null),
+    hasActiveOrRetainedWorker,
+    hasPendingQuestion: dispatchIds.some((id) => raw.pendingQuestionDispatches.has(id)),
+    hasUnreadReport:
+      dispatchIds.some((id) => raw.unreadReportDispatches.has(id)) ||
+      dispatches.some((dispatch) =>
+        dispatch.senderHandles.some((handle) => raw.unreadReportHandles.has(handle))
+      ),
+    dispatchIds,
+    hasRemoteCoordinatorDispatch: dispatches.some((dispatch) => dispatch.isRemote)
+  }
+}
+
+function botSessionCheck(
+  bots: BotOrchestrationSnapshotArgs['bots'],
+  records: AgentSessionRecordReader | null
+): (sessionId: string | null) => boolean {
   const botHomeKeys =
     'has' in bots
       ? bots
       : new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
-  const isBotSession = (sessionId: string | null | undefined): boolean => {
+  return (sessionId) => {
     if (!sessionId || botHomeKeys.size === 0 || !records) {
       return false
     }
     const workspaceId = records.getRecord(sessionId)?.location.workspaceId
     return workspaceId !== undefined && botHomeKeys.has(workspaceId)
   }
+}
 
-  const worktreeState = new Map<
-    string,
-    {
-      createdWorkerStartedAt: number | null
-      botOwnedDispatch: boolean
-      hasBotDispatch: boolean
-      unsettledDispatch: boolean
-      hasRemoteCoordinatorDispatch: boolean
-      handles: Set<string>
-    }
-  >()
-  const ensure = (worktreeId: string) => {
-    let entry = worktreeState.get(worktreeId)
-    if (!entry) {
-      entry = {
-        createdWorkerStartedAt: null,
-        botOwnedDispatch: false,
-        hasBotDispatch: false,
-        unsettledDispatch: false,
-        hasRemoteCoordinatorDispatch: false,
-        handles: new Set<string>()
-      }
-      worktreeState.set(worktreeId, entry)
-    }
-    return entry
-  }
-
+function aggregateBotOrchestrationRows(
+  raw: BotOrchestrationRawRows,
+  bots: BotOrchestrationSnapshotArgs['bots'],
+  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
+): Map<string, BotOrchestrationWorktreeEvidence> {
+  const terminals = readWorkerTerminalFacts(raw)
+  const isBotSession = botSessionCheck(bots, records)
   const remoteDispatchIds = new Set(raw.remoteAttachments.map((row) => row.dispatch_id))
-  for (const row of [...raw.localDispatches, ...raw.remoteAttachments]) {
-    const entry = ensure(row.worktree_id)
-    const isRemote = remoteDispatchIds.has(row.dispatch_id)
-    if (isRemote) {
-      entry.hasRemoteCoordinatorDispatch = true
-    }
-    const needsCreatedEffect =
-      !isRemote || (!terminalOwners.has(row.dispatch_id) && row.stage !== 'released')
-    const createdEffect = needsCreatedEffect
-      ? readCreatedWorktreeEffect(row.effects, row.worktree_id)
-      : null
-    const meta = raw.dispatchMetaById.get(row.dispatch_id)
-    const startedAt =
-      !isRemote && createdEffect
-        ? resolveCreatedWorkerStartedAt(
-            {
-              dispatch_id: row.dispatch_id,
-              state: row.state,
-              created_at: row.created_at,
-              completed_at: meta?.completed_at ?? null,
-              host_scope: meta?.host_scope ?? null,
-              fallback_created_at: meta?.created_at ?? null
-            },
-            createdEffect,
-            { origins: terminalOrigins, startedAtByOrigin }
-          )
-        : undefined
-    const isBotCreator =
-      meta !== undefined &&
-      (meta.origin_ref?.startsWith('bot-item:') ||
-        isBotSession(meta.creator_orca_session_id) ||
-        isBotSession(meta.coordinator_orca_session_id))
-    entry.hasBotDispatch ||= isBotCreator
-    if (startedAt !== undefined) {
-      if (entry.createdWorkerStartedAt === null || startedAt > entry.createdWorkerStartedAt) {
-        entry.createdWorkerStartedAt = startedAt
-        entry.botOwnedDispatch = isBotCreator
-      } else if (startedAt === entry.createdWorkerStartedAt) {
-        // Tie within the same second: fail closed if any newest creating dispatch is non-bot.
-        entry.botOwnedDispatch &&= isBotCreator
-      }
-    }
-    const handedOff = handedOffDispatches.has(row.dispatch_id)
-    const dispatchHeld =
-      heldDispatches.has(row.dispatch_id) ||
-      !WORKER_SETTLED_STATE_SET.has(row.state) ||
-      (!terminalOwners.has(row.dispatch_id) &&
-        !handedOff &&
-        (row.terminal_handle !== null || (createdEffect !== null && row.stage !== 'released'))) ||
-      (meta !== undefined && !SETTLED_DISPATCH_CONTEXT_STATUSES.has(meta.status))
-    entry.unsettledDispatch ||= dispatchHeld
-    entry.handles.add(`dispatch:${row.dispatch_id}`)
-    if (row.terminal_handle) {
-      entry.handles.add(row.terminal_handle)
-    }
-    if (meta?.assignee_handle) {
-      entry.handles.add(meta.assignee_handle)
-    }
-    if (meta?.assignee_orca_session_id && isOrcaSessionId(meta.assignee_orca_session_id)) {
-      entry.handles.add(formatOrcaSessionAddress(meta.assignee_orca_session_id))
+  const dispatches = [...raw.localDispatches, ...raw.remoteAttachments].map((row) =>
+    readDispatchFacts(
+      row,
+      remoteDispatchIds.has(row.dispatch_id),
+      raw.dispatchMetaById.get(row.dispatch_id),
+      terminals,
+      isBotSession
+    )
+  )
+  const dispatchesByWorktree = Map.groupBy(dispatches, (dispatch) => dispatch.worktreeId)
+  for (const { worktree_id: worktreeId } of raw.worktreeTerminals) {
+    if (worktreeId && !dispatchesByWorktree.has(worktreeId)) {
+      dispatchesByWorktree.set(worktreeId, [])
     }
   }
-  for (const row of raw.worktreeTerminals) {
-    if (row.worktree_id) {
-      ensure(row.worktree_id)
-    }
-  }
-
-  const result = new Map<string, BotOrchestrationWorktreeEvidence>()
-  for (const [worktreeId, entry] of worktreeState) {
-    const dispatchIds = [...(raw.dispatchIdsByWorktree.get(worktreeId) ?? [])]
-    const hasActiveOrRetainedWorker = entry.unsettledDispatch || heldWorktrees.has(worktreeId)
-    const settled =
-      !hasActiveOrRetainedWorker &&
-      (releasedWorktrees.has(worktreeId) || entry.createdWorkerStartedAt !== null)
-    const hasPendingQuestion = dispatchIds.some((id) => raw.pendingQuestionDispatches.has(id))
-    const hasUnreadReport =
-      dispatchIds.some((id) => raw.unreadReportDispatches.has(id)) ||
-      [...entry.handles].some((handle) => raw.unreadReportHandles.has(handle))
-    result.set(worktreeId, {
-      createdWorkerStartedAt: entry.createdWorkerStartedAt,
-      botOwnedDispatch: entry.botOwnedDispatch,
-      hasBotDispatch: entry.hasBotDispatch,
-      settled,
-      hasActiveOrRetainedWorker,
-      hasPendingQuestion,
-      hasUnreadReport,
-      dispatchIds,
-      hasRemoteCoordinatorDispatch: entry.hasRemoteCoordinatorDispatch
-    })
-  }
-  return result
+  return new Map(
+    [...dispatchesByWorktree].map(([worktreeId, worktreeDispatches]) => [
+      worktreeId,
+      worktreeEvidence(worktreeId, worktreeDispatches, terminals, raw)
+    ])
+  )
 }

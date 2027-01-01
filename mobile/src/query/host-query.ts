@@ -23,6 +23,7 @@ import {
 } from './host-query-key'
 import { holdsRestoredHostQueryData, type HostQueryPersist } from './host-query-persistence'
 import { hostReadClient } from './host-read-client'
+import { noteHostQueryAsked } from './host-query-ask-order'
 import { readAhead } from './read-ahead'
 import { useKeptByKey } from '../hooks/use-kept-by-key'
 
@@ -98,6 +99,7 @@ function buildHostQueryOptions<TInput extends HostQueryParams, TData, TSelected 
     // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
     queryFn: fetch
       ? ({ client: queryClient, queryKey: activeKey }) => {
+          noteHostQueryAsked(queryClient, hashKey(activeKey))
           const cached = () => queryClient.getQueryData<TData>(queryKey)
           const answer = fetch(hostReadClient(client), target, input, live ? undefined : cached(), {
             live,

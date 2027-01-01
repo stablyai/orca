@@ -55,27 +55,33 @@ function mapInventoryState(state: string, oauth?: string): AgentSessionMcpServer
 
 export async function listMuseMspMcpServers(
   connection: MspConnection,
-  sessionId?: string
+  sessionId?: string,
+  requireResponse = false
 ): Promise<AgentSessionMcpServer[]> {
   if (!connection.experimentalApi) {
     return []
   }
-  const [listRaw, invRaw] = await Promise.all([
-    connection
-      .request<{ servers?: unknown[] }>('mcpServer/list', sessionId ? { sessionId } : {}, {
-        timeoutMs: MCP_TIMEOUT_MS
-      })
-      .catch(() => null),
+  const [listOutcome, invOutcome] = await Promise.allSettled([
+    connection.request<{ servers?: unknown[] }>('mcpServer/list', sessionId ? { sessionId } : {}, {
+      timeoutMs: MCP_TIMEOUT_MS
+    }),
     sessionId
-      ? connection
-          .request<{ servers?: unknown[] }>(
-            'mcpServer/readInventory',
-            { sessionId, includeTools: true },
-            { timeoutMs: MCP_TIMEOUT_MS }
-          )
-          .catch(() => null)
+      ? connection.request<{ servers?: unknown[] }>(
+          'mcpServer/readInventory',
+          { sessionId, includeTools: true },
+          { timeoutMs: MCP_TIMEOUT_MS }
+        )
       : Promise.resolve(null)
   ])
+  const listRaw = listOutcome.status === 'fulfilled' ? listOutcome.value : null
+  const invRaw = invOutcome.status === 'fulfilled' ? invOutcome.value : null
+  if (
+    requireResponse &&
+    listOutcome.status === 'rejected' &&
+    (!sessionId || invOutcome.status === 'rejected')
+  ) {
+    throw listOutcome.reason
+  }
   const inventoryByName = new Map<string, z.infer<typeof mcpInventoryRowSchema>>()
   for (const row of invRaw?.servers ?? []) {
     const parsed = mcpInventoryRowSchema.safeParse(row)
@@ -141,7 +147,7 @@ export async function runMuseMspMcpOperation(input: {
   try {
     switch (operation.action) {
       case 'status':
-        return { status: 'ok', servers: await listMuseMspMcpServers(connection, sessionId) }
+        return { status: 'ok', servers: await listMuseMspMcpServers(connection, sessionId, true) }
       case 'reconnect': {
         await connection.request(
           'mcpServer/reconnect',

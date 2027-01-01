@@ -13,7 +13,7 @@ import type { SkillScanRoot } from '../discovery/skill-discovery-sources'
 import type { SkillPlacementCandidate } from './skill-delete-placement-enumeration'
 
 /** Allow clock/read skew; WSL discovery and recheck use the same host stat precision. */
-export const SKILL_DELETE_FRESHNESS_TOLERANCE_MS = 1_000
+const SKILL_DELETE_FRESHNESS_TOLERANCE_MS = 1_000
 
 export type SkillDeleteGuardContext = {
   semantics: SkillPathSemantics

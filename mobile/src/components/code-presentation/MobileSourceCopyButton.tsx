@@ -188,7 +188,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   partial: { width: 128, height: 32, paddingHorizontal: spacing.sm },
   pressed: { backgroundColor: colors.bgRaised },

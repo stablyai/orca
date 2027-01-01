@@ -8,7 +8,12 @@ import type {
 // A fresh pick retires an earlier command even when the person reselects the same value.
 export const commandInputs = new WeakMap<
   StructuredAgentSessionProviderChild,
-  { clientMessageId: string; saved?: Readonly<Record<string, string>> }
+  {
+    clientMessageId: string
+    /** Commands before it with no pick since; their switch can be confirmed later. */
+    earlier?: readonly string[]
+    saved?: Readonly<Record<string, string>>
+  }
 >()
 export const childResetKeys = new WeakMap<object, Set<string>>()
 export const sessionClearedOptions = new WeakMap<

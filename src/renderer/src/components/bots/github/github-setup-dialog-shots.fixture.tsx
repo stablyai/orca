@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { readGitHubAwait } from '@/lib/bot-github-state'
-import { expandGitHubInstall } from '@/lib/bot-github-install-record'
+import { expandGitHubInstall } from '@/lib/bots/connectors/bot-github-install-record'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { ConnectorSetupHeader, connectorSetupFor } from '../connectors/connector-connect-parts'

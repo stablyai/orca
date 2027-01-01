@@ -33,7 +33,8 @@ export type BrowserDataImportDialogProps = {
   /** Omit in Settings callers to read `detectedBrowsers` from the store only while open. */
   detectedBrowsers?: readonly DetectedImportBrowser[]
   detectedBrowsersLoaded?: boolean
-  onFetchDetectedBrowsers?: () => void
+  /** Resolves false when the search failed and there is no list to show. */
+  onFetchDetectedBrowsers?: () => Promise<boolean>
   pageRoute?: BrowserPageCookieImportRoute
   /** Reads the opening page's site (registrable domain) once, offered as "only this site". */
   readPageSite?: () => string | null
