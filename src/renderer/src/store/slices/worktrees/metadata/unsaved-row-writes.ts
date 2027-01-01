@@ -5,7 +5,13 @@ import type { AppState } from '@/store/types'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 
-const REVERTIBLE_FIELDS = ['isPinned', 'workspaceStatus', 'manualOrder'] as const
+const REVERTIBLE_FIELDS = [
+  'isPinned',
+  'workspaceStatus',
+  'manualOrder',
+  'displayName',
+  'comment'
+] as const
 
 type RevertibleField = (typeof REVERTIBLE_FIELDS)[number]
 type RevertibleValues = Partial<Pick<WorktreeMeta, RevertibleField>>
