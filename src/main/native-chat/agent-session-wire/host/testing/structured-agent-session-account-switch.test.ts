@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import {
   createRenewalRig,
   HOUR
@@ -22,6 +23,9 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
+import { HostAccountLaunchEnvState } from '../../../../runtime/agent-session/environment/host-account-launch-env-state'
+import { createClaudeStructuredLaunchResolver } from '../../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { StructuredAgentAccountHomes } from '../../../../runtime/session-tabs/chat/structured-session-account-home'
 import { partialRuntimeStore } from '../../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -30,6 +34,7 @@ import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structure
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   await rig?.dispose()
@@ -355,6 +360,91 @@ it("resumes an existing chat on the account a WSL host's desktop pushed, at its 
   await chat.sendOnCurrentFence()
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
   expect(chat.conversation()).toEqual(conversation)
+})
+
+/** A restarted WSL host that saved account A, and an existing Claude chat's start on it. */
+function restartedWslHost() {
+  vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+  vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const account = (path: string) => ({
+    wslDistro: 'Ubuntu',
+    claude: { ORCA_CLAUDE_PROFILE_POINTER: '~/pointer', CLAUDE_CONFIG_DIR: path },
+    terminal: {}
+  })
+  const accounts = new HostAccountLaunchEnvState(() => false)
+  accounts.restoreHostLaunchEnv(account('/homes/a'), () => {}, { expectDesktopPush: true })
+  const record = { ...agentSessionRecordFixture(), launchDirectory: tmpdir() }
+  const chatAtAccount = Promise.withResolvers<void>()
+  const resolveLaunch = createClaudeStructuredLaunchResolver({
+    store: { getRecord: () => record, pinLaunchDirectory: async () => record },
+    awaitHostAccount: () => {
+      const wait = accounts.prepareHostAgentLaunch(null)
+      if (vi.getTimerCount() > 0) {
+        chatAtAccount.resolve()
+      }
+      return wait
+    },
+    resolveEnv: () => {
+      chatAtAccount.resolve()
+      return { ...accounts.hostLaunchEnvFor('claude') }
+    },
+    resolveInheritedEnv: async () => ({ PATH: '/usr/bin', HOME: '/home/user' }),
+    resolveLaunchArgs: () => [],
+    resolveCommand: () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
+    resolveAuthPolicy: () => ({ account: 'system' }),
+    hasTranscript: async () => true
+  })
+  const { sessionId, location, providerHandleChain } = record
+  return {
+    /** The chat's start is waiting for its account, or has already read it. */
+    chatAtAccount: chatAtAccount.promise,
+    push: (path: string) => accounts.setHostLaunchEnv(account(path)),
+    plannedStart: async () => {
+      await accounts.prepareHostAgentLaunch('claude')
+      return accounts.hostLaunchEnvFor('claude').CLAUDE_CONFIG_DIR
+    },
+    chatStart: async () =>
+      (
+        await resolveLaunch({
+          identity: {
+            sessionId,
+            workspaceId: location.workspaceId,
+            hostId: 'local',
+            agent: 'claude',
+            providerHandle: providerHandleChain[0]!.handle
+          }
+        })
+      ).claudeConfigDir
+  }
+}
+
+// Race: the message that wakes a stopped host starts its chat before the desktop delivers a switch.
+it('starts on the account delivered just after a WSL host restarts, not the saved one', async () => {
+  const host = restartedWslHost()
+  const starts = Promise.all([host.plannedStart(), host.chatStart()])
+  await host.chatAtAccount
+  host.push('/homes/b')
+  expect(await starts).toEqual(['/homes/b', '/homes/b'])
+})
+
+it('waits once for an account that never arrives, then keeps the saved one', async () => {
+  const host = restartedWslHost()
+  const settled = vi.fn()
+  const first = host.chatStart().finally(settled)
+  await host.chatAtAccount
+  expect(vi.getTimerCount()).toBe(1)
+  await vi.advanceTimersByTimeAsync(4_999)
+  expect(settled).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await first).toBe('/homes/a')
+  // The clock no longer moves, so a second wait would hang here.
+  expect(await Promise.all([host.plannedStart(), host.chatStart()])).toEqual([
+    '/homes/a',
+    '/homes/a'
+  ])
 })
 
 it('lets a running turn finish on its account', async () => {

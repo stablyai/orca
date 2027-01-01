@@ -152,7 +152,7 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
                 tab.keepPlace({ descriptionOverflows: next })
               }}
             >
-              <PrMarkdown content={body} url={data.pr.url} />
+              <PrMarkdown content={body} imageUrls={details.bodyImageUrls} url={data.pr.url} />
             </View>
           </AutoHeight>
           {overflows ? (

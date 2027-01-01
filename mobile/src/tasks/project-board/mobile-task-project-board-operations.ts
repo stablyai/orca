@@ -3,7 +3,6 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import { githubPrRepoSlugSchema } from '../../source-control/review/github-operations/github-pr-read-reply-schema'
 import {
   taskProjectAccessibleListSchema,
-  taskProjectMutationStatusSchema,
   taskProjectRefSchema,
   taskProjectViewListSchema,
   taskProjectViewTableSchema
@@ -49,27 +48,6 @@ export const githubProjectRefResolve = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('github-project-ref', taskProjectRefSchema)
-  })
-)
-
-// The caller reads ok unguarded; reject null envelopes as incompatible replies before either property access.
-export const githubProjectIssueUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.update-issue',
-    method: 'github.project.updateIssueBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-updated-issue', taskProjectMutationStatusSchema)
-  })
-)
-
-export const githubProjectPullRequestUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.update-pull-request',
-    method: 'github.project.updatePullRequestBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-updated-pull-request', taskProjectMutationStatusSchema)
   })
 )
 

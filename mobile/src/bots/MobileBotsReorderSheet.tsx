@@ -181,7 +181,7 @@ function Content({
     <View style={styles.root}>
       <SheetHeader
         title={t('bots.section.reorderTitle', 'Reorder bots')}
-        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
       />
       <Animated.ScrollView
         ref={scrollRef}

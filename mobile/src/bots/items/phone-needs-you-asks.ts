@@ -36,7 +36,7 @@ import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
 import {
-  afterNeedsYouAnswers,
+  flushNeedsYouAnswers,
   isNeedsYouAskHidden,
   useNeedsYouUnanswered,
   type NeedsYouWorkerTarget
@@ -192,12 +192,9 @@ export type PhoneAskOpeners = {
   connector?: (page: ConnectorPage) => void
 }
 
-/** Opens what the ask asked once the answers held here have gone, so it never asks one again. */
+/** Opens what the ask asked; the answers held here go now, as their Undo is out of sight. */
 export function openPhoneAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
-  afterNeedsYouAnswers(() => openAsk(ask, openers))
-}
-
-function openAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
+  void flushNeedsYouAnswers()
   if (!ask.open) {
     return
   }

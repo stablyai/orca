@@ -9,6 +9,10 @@ import { installOrcadRelayAndAccount, type DesktopAccountBrowsers } from '../orc
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
+import {
+  registerAgentCliConsent,
+  unregisterAgentCliConsent
+} from '../../runtime/host-runtime-capabilities'
 
 /** Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach. */
 export function installOrcadDaemonProviderRelayRoute(
@@ -30,10 +34,13 @@ export async function attachOrcadRuntimeServices(args: {
   store: Store
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-  browsers?: DesktopAccountBrowsers
+  host: { browsers?: DesktopAccountBrowsers; desktopProfile?: boolean }
   attachAccounts: () => void
 }): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args
+  // Register before RPC starts so early status reads already advertise CLI consent and receipt capabilities.
+  registerAgentCliConsent(runtime, store, Boolean(args.host.desktopProfile))
+  registerCleanup(() => unregisterAgentCliConsent(runtime))
   // Open existing assignments before attaching the status store can restart a limited worker.
   await loadStoredBotGroups(runtime)
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
@@ -65,7 +72,7 @@ export async function attachOrcadRuntimeServices(args: {
   installHostPRCache(store, runtime)
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
-  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.browsers)
+  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.host.browsers)
   const { configureSharedCloudServices } = await import('../../backend/shared-runtime-construction')
   configureSharedCloudServices(runtime, {
     userDataPath,

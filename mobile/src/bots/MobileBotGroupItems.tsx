@@ -28,6 +28,7 @@ import type { MobileNativeChatHostOutage } from '../session/native-chat/status/m
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hostBotsKey } from './core/host-bots-read'
 import type { PhoneBot } from './core/host-bots-operations'
@@ -224,7 +225,8 @@ export function MobileBotGroupItems({
   )
 
   const state = groupItemsState(read, needsYou.length, online, waitingForHost)
-  const disabled = !online || failed
+  const steady = useCalmOnline(online, client)
+  const disabled = !steady || failed
   let body: ReactNode
   if (state === 'offline') {
     body = <MobileOfflineState hostName={hostName} />
@@ -416,7 +418,7 @@ export function MobileBotGroupItems({
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
-        online={online}
+        online={steady}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}
@@ -456,7 +458,7 @@ export function MobileBotGroupItems({
         <MobileBotItemSheets
           sheet={sheet}
           setSheet={setSheet}
-          online={online}
+          online={steady}
           hostName={hostName}
           onSelect={null}
           onOpenChat={openChat}

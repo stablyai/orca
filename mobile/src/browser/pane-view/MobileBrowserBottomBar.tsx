@@ -1,3 +1,7 @@
+import { GlassPressable } from '../../components/controls/GlassPressable'
+import { pressFeedbackStyle } from '../../components/controls/press-feedback'
+import { glassSurface } from '../../components/glass/glass-surface'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useEffect, useRef, useState, type ComponentType, type Ref, type RefObject } from 'react'
 import {
   Keyboard as SoftKeyboard,
@@ -46,7 +50,7 @@ type Props = {
   setAddressFocused: (focused: boolean) => void
   /** A blank tab has nothing to show yet, so the address takes focus once it can be typed in. */
   focusWhenReady: boolean
-  navigateToAddress: () => void
+  navigateToAddress: (address: string) => void
   showStop: boolean
   stopPage: () => void
   reloadPage: () => void
@@ -175,7 +179,7 @@ function AddressPill({
         onChangeText={setAddressValue}
         onFocus={() => setAddressFocused(true)}
         onBlur={() => setAddressFocused(false)}
-        onSubmitEditing={navigateToAddress}
+        onSubmitEditing={(event) => navigateToAddress(event.nativeEvent.text)}
         selectTextOnFocus
         selection={addressFocused ? undefined : { start: 0, end: 0 }}
         autoCapitalize="none"
@@ -187,7 +191,8 @@ function AddressPill({
         returnKeyType="go"
         placeholder={placeholder}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
-        editable={!controlsDisabled}
+        // A dropped link must not take the field from someone typing in it.
+        editable={addressFocused || !controlsDisabled}
       />
       {addressFocused ? null : (
         <>
@@ -248,9 +253,10 @@ type BarButtonSpec = {
 function BarButton({ button, ref }: { button: BarButtonSpec; ref?: Ref<HostInstance> }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  const reduceMotion = useReduceMotion()
   const { icon: Icon } = button
   return (
-    <Pressable
+    <GlassPressable
       ref={ref}
       collapsable={false}
       onPress={button.onPress}
@@ -258,24 +264,22 @@ function BarButton({ button, ref }: { button: BarButtonSpec; ref?: Ref<HostInsta
       accessibilityRole="button"
       accessibilityLabel={button.accessibilityLabel}
       accessibilityState={{ disabled: button.disabled === true }}
-      style={({ pressed }) => [
+      style={(pressed) => [
         styles.button,
-        pressed && styles.pressed,
+        pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion }),
         button.disabled && styles.disabled
       ]}
     >
       <Icon size={20} color={colors.textPrimary} strokeWidth={2.2} />
-    </Pressable>
+    </GlassPressable>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   bar: {
     zIndex: 20,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   row: {
@@ -292,9 +296,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder
+    ...glassSurface('bar', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
   },
   pressed: {
     opacity: feedback.pressedOpacity

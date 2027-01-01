@@ -346,8 +346,14 @@ export class BotItemsHost {
       return []
     }
     const uids = items.map((item) => item.uid)
-    const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
-    return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
+    const rows = await this.store().viewRows(
+      uids,
+      withWaitingAsks,
+      viewer,
+      includeLinks,
+      summary && includeDescriptionSnippet
+    )
+    return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
   }
 
   async showView(item: BotItemRecord, afterId: number, limit: number): Promise<BotItemShown> {

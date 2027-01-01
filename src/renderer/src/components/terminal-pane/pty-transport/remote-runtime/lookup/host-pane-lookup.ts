@@ -90,13 +90,19 @@ export class HostPaneLookup {
     })
   }
 
-  /** The terminal the pane can attach to now. Seeing one tells the pane its incarnation at once, even when a newer open has taken over. */
-  readyHandle(snapshot: RuntimeMobileSessionTabsResult, hostTabId: string): string | null {
+  /** The terminal the pane can attach to now. Seeing one tells the pane its incarnation at once, even when a newer open has taken over, unless `learnsFrom` refuses it. */
+  readyHandle(
+    snapshot: RuntimeMobileSessionTabsResult,
+    hostTabId: string,
+    learnsFrom: (handle: string) => boolean = () => true
+  ): string | null {
     const ready = readyHostSurface(snapshot, hostTabId, this.leafId)
     if (!ready) {
       return null
     }
-    this.onReadySurface(ready.incarnationId)
+    if (learnsFrom(ready.handle)) {
+      this.onReadySurface(ready.incarnationId)
+    }
     return ready.handle
   }
 

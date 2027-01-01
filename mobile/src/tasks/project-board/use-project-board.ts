@@ -59,6 +59,7 @@ export function useProjectBoard(
     clearActiveGitHubProject,
     loadGitHubProjects,
     loadGitHubProjectTable,
+    retryGitHubProjectPick,
     selectGitHubProject
   } = loading
   const pending = state.pendingGitHubProjectViewSelection
@@ -68,29 +69,29 @@ export function useProjectBoard(
     !activeGitHubProjectViewId &&
     githubProjectIdentityKey(pending.project) !== pending.activeLookupKey
   )
-  const loadActiveGitHubProject = useCallback(
-    (refresh = false) => {
-      if (lookupPaused) {
-        return
-      }
-      return activeGitHubProject && !activeGitHubProjectViewId
-        ? selectGitHubProject(activeGitHubProject, 'active')
-        : loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch, refresh })
-    },
-    [
-      activeGitHubProject,
-      activeGitHubProjectViewId,
-      appliedGithubProjectSearch,
-      loadGitHubProjectTable,
-      lookupPaused,
-      selectGitHubProject
-    ]
-  )
+  const loadActiveGitHubProject = useCallback(() => {
+    if (lookupPaused) {
+      return
+    }
+    return activeGitHubProject && !activeGitHubProjectViewId
+      ? selectGitHubProject(activeGitHubProject, 'active')
+      : loadGitHubProjectTable(appliedGithubProjectSearch)
+  }, [
+    activeGitHubProject,
+    activeGitHubProjectViewId,
+    appliedGithubProjectSearch,
+    loadGitHubProjectTable,
+    lookupPaused,
+    selectGitHubProject
+  ])
 
   const refreshGitHubProject = useCallback(() => {
     setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
-    return Promise.all([refreshTasks(), loadActiveGitHubProject(true)])
-  }, [loadActiveGitHubProject, refreshTasks])
+    return Promise.all([
+      refreshTasks(),
+      activeGitHubProject ? loadActiveGitHubProject() : retryGitHubProjectPick()
+    ])
+  }, [activeGitHubProject, loadActiveGitHubProject, refreshTasks, retryGitHubProjectPick])
   const [pullingBoard, pullBoard] = useAskedRefresh(refreshGitHubProject)
 
   useEffect(() => {
@@ -153,6 +154,7 @@ type NotForSheets =
   | 'collapsedGitHubProjectGroups'
   | 'loadGitHubProjectTable'
   | 'loadGitHubProjectViews'
+  | 'retryGitHubProjectPick'
   | 'setGithubProjectHiddenFieldIdsByView'
   | 'setGithubProjectPartialFailures'
   | 'setGithubProjectPasteBusy'

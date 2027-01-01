@@ -83,7 +83,7 @@ export class StatusTabListLookup {
 
   /** The workspace whose host session list holds a terminal tab by this pane key (a sleeping or
    *  restored one with no PTY or window pane, or a legacy numeric pane). Held terminals are never in
-   *  it (`withoutPersonSurfaces`). */
+   *  it (`withOwnSurfacesOnly`). */
   private hostSnapshotHoldingPane(paneKey: string, worktreeId?: string): string | null {
     const candidates = worktreeId ? [worktreeId] : [...this.host.getSnapshots().keys()]
     return (

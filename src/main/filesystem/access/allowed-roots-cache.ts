@@ -10,7 +10,7 @@ const ALLOWED_ROOT_DOMAINS = new Set([
   'settings'
 ])
 
-export type CachedAllowedRoots = {
+type CachedAllowedRoots = {
   revision: number
   settings: ReturnType<RuntimeStore['getSettings']>
   platform: NodeJS.Platform
@@ -33,7 +33,7 @@ export type DeferredRootsRefresh = {
   listings: number
 }
 
-export type AllowedRootsStoreCache = {
+type AllowedRootsStoreCache = {
   batch?: AllowedRootsBatch
   revision: number
   cached: CachedAllowedRoots | null

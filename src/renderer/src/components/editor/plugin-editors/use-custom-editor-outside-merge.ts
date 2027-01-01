@@ -5,7 +5,7 @@ import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
@@ -62,7 +62,23 @@ export function countCustomEditorMergingView(fileId: string, delta: 1 | -1): voi
   patch('views', fileId, count > 0 ? count : undefined)
 }
 
+function forgetClosedCustomEditorAncestors(): void {
+  const open = new Set(useAppStore.getState().openFiles.map((file) => file.id))
+  for (const fileId of Object.keys(useCustomEditorOutsideMergeStore.getState().ancestors)) {
+    if (!open.has(fileId)) {
+      patch('ancestors', fileId, undefined)
+    }
+  }
+}
+
+let stopForgettingAncestors: (() => void) | undefined
+
 function recordCustomEditorAncestor(fileId: string, text: string): void {
+  // Why here, not on unmount: a hidden tab has no view when it closes.
+  stopForgettingAncestors ??= subscribeAppStoreKeys(
+    ['openFiles'],
+    forgetClosedCustomEditorAncestors
+  )
   patch('ancestors', fileId, { text, signature: getDiskBaselineSignature(text) })
 }
 

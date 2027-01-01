@@ -27,7 +27,7 @@ import { isDesktopOwnBrowserTab, type DesktopBrowserPages } from './desktop-own-
 import { translateMoveTabsSteps, type ServerMoveTabsDrawn } from './server-remote-client-move-tabs'
 
 /** Additional commands routed to paired servers advertising layout.remoteClient.v1. */
-const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
+export const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
   'moveTabs',
   'moveTabToWorkspace',
   'renameEditorFiles',

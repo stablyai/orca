@@ -344,6 +344,7 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
         surface="opaque-panel"
         // Bounded so a long list scrolls inside its own region instead of growing the dialog.
         className="flex max-h-[64vh] flex-col sm:max-w-[520px]"
+        data-unsaved-draft={hasAddSourceDraft || undefined}
         onInteractOutside={preventOutsideDismissWhenDirty(() => hasAddSourceDraft)}
         onEscapeKeyDown={(event) => {
           // Esc in the folder field cancels the field, not the dialog.

@@ -1,10 +1,11 @@
+import { shell } from 'electron'
 import {
   getOrcaCloudAuthConfig,
   isPackagedOrcaBuild
 } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { cloudConsoleOrigin } from '../../orca-profiles/cloud-console/cloud-console-link'
 
-export function allowedAccountUrl(value: string, consoleOrigin?: string): string | null {
+function allowedAccountUrl(value: string, consoleOrigin?: string): string | null {
   const state = getOrcaCloudAuthConfig()
   if (!state.configured || !URL.canParse(value)) {
     return null
@@ -23,7 +24,7 @@ export function allowedAccountUrl(value: string, consoleOrigin?: string): string
   return allowed ? url.href : null
 }
 
-export function allowedSignInPage(value: string): string | null {
+function allowedSignInPage(value: string): string | null {
   if (!URL.canParse(value)) {
     return null
   }
@@ -33,4 +34,25 @@ export function allowedSignInPage(value: string): string | null {
     url.protocol === 'https:' ||
     (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
   return web && !url.username && !url.password ? url.href : null
+}
+
+export async function openBackendDesktopUrl(
+  parsed:
+    | { op: 'openExternal'; url: string; consoleOrigin?: string }
+    | { op: 'openSignInPage'; url: string },
+  signal?: AbortSignal
+): Promise<null> {
+  try {
+    const url =
+      parsed.op === 'openSignInPage'
+        ? allowedSignInPage(parsed.url)
+        : allowedAccountUrl(parsed.url, parsed.consoleOrigin)
+    if (url && !signal?.aborted) {
+      await shell.openExternal(url)
+      return null
+    }
+  } catch {
+    // Shell failures can include the entire sign-in or console link.
+  }
+  throw new Error('orca_cloud_auth_browser_open_failed')
 }

@@ -24,7 +24,7 @@ import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shel
 
 const SHIM_DIR_NAME = 'linux-orca-cli-shim'
 
-export type LinuxTerminalOrcaCliShimOptions = {
+type LinuxTerminalOrcaCliShimOptions = {
   userDataPath: string
   /** Test seam — defaults to the packaged resources root. */
   resourcesPath?: string | null

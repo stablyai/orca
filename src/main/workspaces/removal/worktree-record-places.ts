@@ -1,5 +1,5 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { basename, dirname, join, win32 } from 'node:path'
+import { basename, dirname, join, posix, win32 } from 'node:path'
 import { parseWslUncPath, toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -108,6 +108,9 @@ function placeOfRecord(entry: string, path: string): string | PartialPlace {
     return /^\/(?!\/)/.test(path) && !toWindowsWslDrivePath(path)
       ? { tail: parts(path), fromRoot: true }
       : placeOf(path)
+  }
+  if (process.platform !== 'win32') {
+    return placeOf(posix.resolve(entry, path))
   }
   const steps = parts(path)
   const up = steps.filter((step) => step === '..').length

@@ -6,6 +6,7 @@ import { switchDestinationBlock } from '#shared/agent-accounts/switch-destinatio
 import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
@@ -15,7 +16,11 @@ import {
   resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
-import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
+import { codexEnvironmentOverridesLogin } from '../../structured/launch/codex-configured-launch-defaults'
+import {
+  CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE,
+  codexHomePathsEqual
+} from '../../../pty/host-env/codex-home'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { ManagedRollbackDeps } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
@@ -28,8 +33,11 @@ export type CodexResumeBlockedSelectionInput = {
   sourceHome: string
 }
 
+export type CodexSystemResume = { launchEnv?: NodeJS.ProcessEnv }
+
 export function isCodexHostAccountBlocked(args: {
   accountId: string | null | undefined
+  systemResume?: CodexSystemResume
   settings: Partial<GlobalSettings>
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
   now: number
@@ -56,7 +64,24 @@ export function isCodexHostAccountBlocked(args: {
   const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS, retainStale: !!account }
   const spent =
     evaluatePayerDemand({ provider: 'codex', scope: 'all' }, latest, now, opts).status === 'spent'
-  const signedOutAt = account && latest ? usageSignedOutAt(latest) : undefined
+  const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
+  // With no account to switch to, Codex can show its own limit on the original login.
+  if (
+    spent &&
+    args.systemResume &&
+    accountId === null &&
+    settings.codexManagedAccounts?.length === 0 &&
+    hostSelectionId('codex', settings) === null
+  ) {
+    const homeSignedOut =
+      signedOutAt !== undefined || latest?.usageMetadata?.failureKind === 'missing-credentials'
+    return (
+      homeSignedOut &&
+      !codexEnvironmentOverridesLogin(
+        overlayEnvironmentVariables(process.env, args.systemResume.launchEnv, process.platform)
+      )
+    )
+  }
   return spent || Boolean(account && (signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt)
 }
 
@@ -85,11 +110,13 @@ export const isCodexHostHomeBlocked = (
   systemCodexHomePath: string,
   settings: GlobalSettings | undefined,
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
-  now: number
+  now: number,
+  systemResume?: CodexSystemResume
 ): boolean =>
   !settings ||
   isCodexHostAccountBlocked({
     accountId: resolveCodexHostHomeOwner(homePath, systemCodexHomePath, settings),
+    systemResume: codexHomePathsEqual(homePath, systemCodexHomePath) ? systemResume : undefined,
     settings,
     observations,
     now
@@ -99,6 +126,7 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
   launchCodexHomePath: string | null
   systemCodexHomePath: string
   expectedSelectedAccountId: string | null | undefined
+  systemResume?: CodexSystemResume
   requireSharing?: boolean
   automaticRedirect?: boolean
   settings: GlobalSettings | undefined
@@ -125,7 +153,8 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
       args.systemCodexHomePath,
       settings,
       args.observations,
-      args.now
+      args.now,
+      args.systemResume
     )
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
@@ -150,6 +179,7 @@ export async function resolveEligibleSelectedCodexTarget(args: {
   transcriptPath: string
   systemHomePath: string
   canAdvance: boolean
+  systemResume?: CodexSystemResume
   getSettings: () => GlobalSettings | undefined
   resolveSelectedHome: () => string | null
   observations: () => ReturnType<RateLimitService['cachedAccountUsage']> | undefined
@@ -165,6 +195,7 @@ export async function resolveEligibleSelectedCodexTarget(args: {
   const blocked = (id: string | null | undefined, settings: GlobalSettings) =>
     isCodexHostAccountBlocked({
       accountId: id,
+      systemResume: selectedAccountCodexHome === null ? args.systemResume : undefined,
       settings,
       observations: args.observations(),
       now: args.now()

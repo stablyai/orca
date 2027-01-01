@@ -19,8 +19,8 @@ export type LocalPreviewTarget = {
   connectionId?: string
   access?: LocalFileAccess
 }
-export type RemotePreviewTarget = { remote: RemoteFilePreviewAddress }
-export type PreviewTarget = LocalPreviewTarget | RemotePreviewTarget
+type RemotePreviewTarget = { remote: RemoteFilePreviewAddress }
+type PreviewTarget = LocalPreviewTarget | RemotePreviewTarget
 export type PreviewGrant = {
   target: PreviewTarget
   store: Store
@@ -36,7 +36,7 @@ export type PreviewGrant = {
   renewal?: Promise<RemoteFilePreviewAddress>
 }
 /** A remote file's version together with the address that saw it. */
-export type RemotePreviewVersion = {
+type RemotePreviewVersion = {
   remote: RemoteFilePreviewAddress
   snapshot: RemotePreviewFileSnapshot
 }
@@ -229,9 +229,7 @@ async function callRemotePreview<T>(
   }
 }
 
-export type RemotePreviewReader = <T>(
-  call: (remote: RemoteFilePreviewAddress) => Promise<T>
-) => Promise<T>
+type RemotePreviewReader = <T>(call: (remote: RemoteFilePreviewAddress) => Promise<T>) => Promise<T>
 
 /**
  * Host calls for one response that serves `served`: they stay on the grant that saw that version
