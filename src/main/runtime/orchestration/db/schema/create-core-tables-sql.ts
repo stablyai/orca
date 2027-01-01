@@ -1,4 +1,4 @@
-import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 
 export function createCoreTablesSql(): string {
   return `
@@ -206,7 +206,9 @@ CREATE TABLE IF NOT EXISTS worker_terminal_resources (
   created_at               TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at               TEXT NOT NULL DEFAULT (datetime('now')),
   -- JSON: the agent conversation a closed worker reopens in (WorkerResumeSession).
-  resume_session           TEXT
+  resume_session           TEXT,
+  -- JSON: boot id bound to process_incarnation when local; null when remote, non-minted, or unknown.
+  process_boot_id          TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner

@@ -17,6 +17,29 @@ on:
         required: false
         default: ''
         type: string
+      require_bridge_manifests:
+        description: Require byte-identical stable*.yml bridge manifests alongside latest*.yml
+        required: false
+        default: true
+        type: boolean
+      publish_linux_repos:
+        description: Publish signed Linux APT/RPM repositories (set false when backfilling older tags)
+        required: false
+        default: true
+        type: boolean
+    secrets:
+      R2_ACCESS_KEY_ID:
+        description: R2 S3 access key ID with Object Read & Write on the orca-downloads bucket
+        required: true
+      R2_SECRET_ACCESS_KEY:
+        description: R2 S3 secret access key with Object Read & Write on the orca-downloads bucket
+        required: true
+      LINUX_REPO_GPG_PRIVATE_KEY:
+        description: ASCII-armored GPG private key from environment linux-signing for APT/RPM repo signing
+        required: false
+      LINUX_REPO_GPG_PASSPHRASE:
+        description: GPG private key passphrase from environment linux-signing for APT/RPM repo signing
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -28,6 +51,16 @@ on:
         required: false
         default: ''
         type: string
+      require_bridge_manifests:
+        description: Require byte-identical stable*.yml bridge manifests (leave false to backfill pre-bridge tags)
+        required: false
+        default: false
+        type: boolean
+      publish_linux_repos:
+        description: Publish signed Linux APT/RPM repositories (set false when backfilling older tags)
+        required: false
+        default: true
+        type: boolean
 
 # Why: two releases landing close together must not interleave writes to latest/.
 concurrency:
@@ -43,6 +76,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/release/publication/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Mirror release assets
         env:
@@ -50,6 +89,8 @@ jobs:
           REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
           ASSETS: ${{ inputs.assets }}
+          # Enforce bridge manifests on automated release-cut mirrors; manual backfills default to false for pre-bridge tags.
+          REQUIRE_BRIDGE_MANIFESTS: ${{ inputs.require_bridge_manifests && '1' || '0' }}
           # R2 S3 API keys with Object Read & Write on the orca-downloads bucket.
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -62,3 +103,47 @@ jobs:
           fi
           read -r -a assets <<<"$ASSETS"
           config/scripts/release/publication/mirror-release-to-r2.sh "$TAG" "${assets[@]}"
+
+  publish-linux-repos:
+    if: ${{ github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && startsWith(inputs.tag, 'v') && !contains(inputs.tag, '-rc.') && inputs.assets == '' && inputs.publish_linux_repos }}
+    # Signing environment must restrict deployments to main and hold LINUX_REPO_GPG_PRIVATE_KEY / LINUX_REPO_GPG_PASSPHRASE.
+    environment: linux-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/release/publication/
+            /resources/linux/packaging/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install Linux repo tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends createrepo-c rpm dpkg-dev apt-utils gnupg python3-yaml
+
+      - name: Publish signed APT and RPM repositories
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          LINUX_REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
+          LINUX_REPO_GPG_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_PASSPHRASE }}
+          WORK_DIR: ${{ runner.temp }}/linux-repos-publish
+        run: |
+          set -euo pipefail
+          if [[ -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" ]]; then
+            echo "::error::Set the R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets to publish Linux repos to R2."
+            exit 1
+          fi
+          config/scripts/release/publication/publish-linux-repos-r2.sh \
+            --tag "$TAG" \
+            --work-dir "$WORK_DIR"

@@ -1,16 +1,18 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, open, rename, rm, stat } from 'node:fs/promises'
+import { chmod, lstat, mkdir, open, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   DEFAULT_HARDENING_CACHE_BOUNDS,
   SecurePathHardeningCache
-} from '../../shared/secure-storage/secure-path-hardening-cache'
+} from '#shared/secure-storage/secure-path-hardening-cache'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
-import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
+import { bestEffortFsyncDirectory } from '#shared/secure-storage/secure-file-async-write'
 import {
   createWindowsCredentialStage,
   hardenWindowsCredentialPath
-} from '../../shared/secure-storage/windows-credential-file-io'
+} from '#shared/secure-storage/windows-credential-file-io'
 
 const operations = new Map<string, Promise<unknown>>()
 
@@ -39,6 +41,15 @@ export async function credentialFileExists(path: string): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+export async function credentialFileIsAbsent(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return false
+  } catch (error) {
+    return isDefinitiveAbsence(error)
   }
 }
 
@@ -122,14 +133,9 @@ export async function stageCredentialFile(
         await handle.close()
       }
     }
-    const shouldPublish = options.shouldPublish?.()
-    if (
-      shouldPublish !== undefined &&
-      !(typeof shouldPublish === 'boolean' ? shouldPublish : await shouldPublish)
-    ) {
+    if (!(await renameFileWithWindowsRetryAsync(temp, path, options.shouldPublish))) {
       return false
     }
-    await rename(temp, path)
     if (options.durable) {
       await bestEffortFsyncDirectory(dir)
     }
@@ -137,6 +143,18 @@ export async function stageCredentialFile(
   } finally {
     await rm(temp, { force: true })
   }
+}
+
+/**
+ * Replace a regular file atomically (temp file + rename). A symlinked path is written in place
+ * through the link so the link and its target keep working; that write is not atomic.
+ */
+export async function replaceCredentialMetadataFile(path: string, data: string): Promise<void> {
+  if ((await lstat(path).catch(() => null))?.isSymbolicLink()) {
+    await writeFile(path, data, { encoding: 'utf-8', mode: 0o600 })
+    return
+  }
+  await stageCredentialFile(path, data)
 }
 
 export function writeCredentialEnvelope(

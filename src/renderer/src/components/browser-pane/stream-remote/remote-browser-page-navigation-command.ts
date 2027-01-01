@@ -1,18 +1,24 @@
+import type { Dispatch, SetStateAction } from 'react'
 import type { useRemoteBrowserPageNavigation } from './use-remote-browser-page-navigation'
 import type {
   BrowserBackResult,
   BrowserGotoResult,
   BrowserReloadResult,
   BrowserTabInfo
-} from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
+import { isChromiumErrorPage } from '../describe-page/browser-page-url-display'
+import { deferBrowserPageNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import {
   clearRemoteBrowserPendingInitialOpen,
   writeRemoteBrowserLocalLoading
-} from './remote-browser-initial-open'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
+import { translate } from '@/i18n/i18n'
+
+export type RemoteAddressSubmission = 'pending' | 'rejected' | null
 
 type RemoteBrowserNavigationCommandOptions = Pick<
   Parameters<typeof useRemoteBrowserPageNavigation>[0],
@@ -28,8 +34,16 @@ type RemoteBrowserNavigationCommandOptions = Pick<
   | 'setPaneNotice'
   | 'setPaneBusy'
 > & {
+  setAddressSubmission: Dispatch<SetStateAction<RemoteAddressSubmission>>
   navigationSequence: { current: number }
   applyRemoteTabMetadata: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+  /** Normalized URL this pane last filed in history, if any. */
+  readFiledRemoteHistoryUrl: () => string | undefined
+  countRemoteRevisit: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+}
+
+function toHistoryUrl(url: string | undefined): string {
+  return normalizeBrowserHistoryUrl(url || 'about:blank')
 }
 
 export async function runRemoteBrowserNavigationCommand(
@@ -45,8 +59,11 @@ export async function runRemoteBrowserNavigationCommand(
     onUpdatePageState,
     setPaneNotice,
     setPaneBusy,
+    setAddressSubmission,
     navigationSequence,
-    applyRemoteTabMetadata
+    applyRemoteTabMetadata,
+    readFiledRemoteHistoryUrl,
+    countRemoteRevisit
   }: RemoteBrowserNavigationCommandOptions,
   method: 'browser.goto' | 'browser.back' | 'browser.forward' | 'browser.reload',
   url?: string,
@@ -73,6 +90,11 @@ export async function runRemoteBrowserNavigationCommand(
   if (method !== 'browser.reload') {
     clearRemoteBrowserPendingInitialOpen(browserTab.id)
   }
+  // A URL-changing load is counted when its new URL is filed; only a load of the URL already filed needs counting here.
+  const revisitUrl =
+    method === 'browser.goto' || method === 'browser.reload'
+      ? readFiledRemoteHistoryUrl()
+      : undefined
   const sequence = ++navigationSequence.current
   lifecycle.session.invalidateTabInfoReads()
   let pageId: string | null = null
@@ -91,10 +113,16 @@ export async function runRemoteBrowserNavigationCommand(
       closeMissingRemotePage(pageId)
       return
     }
-    const message = error instanceof Error ? error.message : 'Remote browser command failed.'
+    const message =
+      error instanceof Error
+        ? error.message
+        : translate(
+            'auto.components.browser.pane.remoteCommandFailed',
+            'Remote browser command failed.'
+          )
     setPaneNotice({ kind: 'consequence', text: message })
     // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
-    const netError = /\b(ERR_[A-Z_]+) \((-\d+)\)/.exec(message)
+    const netError = /\b(ERR_[A-Z0-9_]+) \((-\d+)\)/.exec(message)
     onUpdatePageState(browserTab.id, {
       loading: false,
       // Why: validatedUrl is persisted, so redact the Kagi session token like the main-process failure path does.
@@ -107,6 +135,8 @@ export async function runRemoteBrowserNavigationCommand(
   }
   setPaneBusy(true)
   setPaneNotice(null)
+  setAddressSubmission(method === 'browser.goto' ? 'pending' : null)
+  let rejected = false
   // A standing failure stays visible until the native outcome is observed.
   setLocalLoading(true)
   try {
@@ -123,20 +153,29 @@ export async function runRemoteBrowserNavigationCommand(
     let commandError: unknown
     let result: BrowserGotoResult | BrowserBackResult | BrowserReloadResult | undefined
     try {
-      result = await callRuntimeRpc<BrowserGotoResult | BrowserBackResult | BrowserReloadResult>(
-        target,
-        method,
-        params,
-        { timeoutMs: 30_000, suppressFeatureInteraction: true }
-      )
+      result = await callRuntimeRpc(target, method, params, {
+        timeoutMs: 30_000,
+        suppressFeatureInteraction: true
+      })
     } catch (error) {
       if (isRemoteBrowserPageMissingError(error)) {
         throw error
       }
+      rejected = true
       commandError = error
     }
     if (!ownsAction()) {
       return
+    }
+    const loadedResult = result && !isChromiumErrorPage(result.url) ? result : undefined
+    // An aborted goto (download, 204) returns the old page, so the result must also be the requested URL.
+    if (
+      loadedResult &&
+      revisitUrl !== undefined &&
+      toHistoryUrl(loadedResult.url) === revisitUrl &&
+      (method !== 'browser.goto' || toHistoryUrl(url) === revisitUrl)
+    ) {
+      countRemoteRevisit(loadedResult)
     }
     await lifecycle.session.refreshTabInfo(pageToken, {
       onApplied: (tab) => {
@@ -151,7 +190,10 @@ export async function runRemoteBrowserNavigationCommand(
             text:
               commandError instanceof Error
                 ? commandError.message
-                : 'Remote browser command failed.'
+                : translate(
+                    'auto.components.browser.pane.remoteCommandFailed',
+                    'Remote browser command failed.'
+                  )
           })
         }
       },
@@ -161,11 +203,9 @@ export async function runRemoteBrowserNavigationCommand(
         }
         if (isRemoteBrowserPageMissingError(error)) {
           reportFailure(error)
-        } else if (result) {
-          if (!result.url.startsWith('chrome-error:')) {
-            applyRemoteTabMetadata(result)
-          }
-        } else {
+        } else if (loadedResult) {
+          applyRemoteTabMetadata(loadedResult)
+        } else if (!result) {
           reportFailure(commandError ?? error)
         }
       }
@@ -173,7 +213,14 @@ export async function runRemoteBrowserNavigationCommand(
   } catch (error) {
     reportFailure(error)
   } finally {
-    if (ownsAction()) {
+    const current = ownsAction()
+    // A post-input tab read can win the metadata race without answering the submitted address.
+    if (sequence === navigationSequence.current && method === 'browser.goto') {
+      setAddressSubmission((state) =>
+        state === 'pending' && current && rejected ? 'rejected' : null
+      )
+    }
+    if (current) {
       setLocalLoading(false)
       setPaneBusy(false)
     }

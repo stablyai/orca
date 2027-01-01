@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
@@ -6,7 +7,6 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
@@ -16,12 +16,20 @@ import {
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { piRpcProviderLink, type PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { piModelOptionId } from './options/rpc-model-options'
-import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
+import {
+  applyPiRpcSessionOption,
+  readPiRpcCommands,
+  readPiRpcSessionOptions
+} from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
-import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session'
+import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
 import type { PiHistoryAnchor } from './history/rpc-history-capture'
 import { decodePiHistoryClaim, encodePiHistoryClaim } from './history/rpc-history-journal-view'
+import { reattachKeptPiSession } from './relay/pi-relay-reattach'
+import type { PiRpcSession } from './rpc-session'
+
+const PICKED_MODEL_TIMEOUT_MS = 2_000
 
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
@@ -37,21 +45,35 @@ export class PiRpcSessionStartup {
     private readonly setState: (state: PiRpcState) => void,
     private readonly failedCause: () => Error | undefined,
     private readonly failed: Promise<never>,
-    private readonly prepareObservation: () => (options: AgentSessionOptionsResult) => boolean
+    private readonly prepareObservation: () => (options: AgentSessionOptionsResult) => boolean,
+    private readonly reattachSession?: PiRpcSession,
+    private readonly isCurrent: () => boolean = () => true
   ) {}
 
   async run(
     launch: PiRpcResolvedLaunch,
     signal: AbortSignal
   ): Promise<StructuredAgentSessionProviderOpenResult> {
+    if (this.reattachSession?.relayed?.reattached) {
+      return reattachKeptPiSession(this.reattachSession, this.deps, launch, signal, {
+        setState: this.setState,
+        setHistoryAnchor: (anchor) => {
+          this.historyAnchor = anchor
+        },
+        assertLive: (current) => this.assertLive(current),
+        isCurrent: () => this.isCurrent(),
+        wait: (promise, current) => this.wait(promise, current),
+        notSignedIn: () => this.notSignedIn()
+      })
+    }
     const answer = await this.wait(
       this.connection.request('get_state', {}, { timeoutMs: null }),
       signal
     )
     this.assertLive(signal)
-    const state = piRpcStateSchema.parse(answer)
+    let state = piRpcStateSchema.parse(answer)
     if (state.model?.provider === 'unknown') {
-      throw this.notSignedIn()
+      state = await this.startOnPickedModel(signal)
     }
     const link = piRpcProviderLink(
       launch,
@@ -94,6 +116,9 @@ export class PiRpcSessionStartup {
   }
 
   reportAfterOpen(generation: string, opening: AgentSessionOptionsResult['current']): void {
+    if (this.reattachSession?.endedBeforeAcquire) {
+      return
+    }
     void this.readAfterOpen(generation, opening).catch((error: unknown) =>
       this.warn('Pi startup reports failed', 'pi-startup-reports', error)
     )
@@ -109,7 +134,7 @@ export class PiRpcSessionStartup {
     const options = await this.readListing(() => {
       observe = this.prepareObservation()
     })
-    if (options && !this.failedCause() && !this.connection.closed) {
+    if (options && !this.failedCause() && !this.connection.closed && this.isCurrent()) {
       const adopted = observe?.(options) === true
       // What it started on names its config's default once; a later switch teaches nothing.
       const { catalogListing } = withLiveCatalogListing(
@@ -122,6 +147,9 @@ export class PiRpcSessionStartup {
         })
       )
       this.reportOptions(generation, adopted ? options.current : {}, catalogListing)
+    }
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
     }
     await this.readCommands()
   }
@@ -152,10 +180,10 @@ export class PiRpcSessionStartup {
     }
   }
 
-  private async readCommands(): Promise<void> {
+  async readCommands(): Promise<void> {
     try {
       const result = await readPiRpcCommands(this.connection)
-      if (this.failedCause() || this.connection.closed) {
+      if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
         return
       }
       this.commands = result.commands
@@ -165,12 +193,38 @@ export class PiRpcSessionStartup {
     }
   }
 
-  assertLive(signal: AbortSignal): void {
+  /** Pi chooses its model once, so without one it stays 'unknown' even after a login loads.
+   *  `set_model` refuses a model whose provider has no login. */
+  private async startOnPickedModel(signal: AbortSignal): Promise<PiRpcState> {
+    const picked = this.input.options?.model
+    if (this.resolvesConfig && picked) {
+      const limit = { timeoutMs: PICKED_MODEL_TIMEOUT_MS }
+      try {
+        await this.wait(
+          applyPiRpcSessionOption(this.connection, new Map(), 'model', picked, limit),
+          signal
+        )
+        const state = piRpcStateSchema.parse(
+          await this.wait(this.connection.request('get_state', {}, limit), signal)
+        )
+        this.assertLive(signal)
+        if (state.model?.provider !== 'unknown') {
+          return state
+        }
+      } catch (error) {
+        this.assertLive(signal)
+        this.warn('Pi did not start on the picked model', 'pi-picked-model', error)
+      }
+    }
+    throw this.notSignedIn()
+  }
+
+  assertLive(signal: AbortSignal, allowExited = false): void {
     const failure = this.failedCause()
-    if (failure) {
+    if (failure && !(allowExited && failure instanceof JsonlRpcAgentExitError)) {
       throw failure
     }
-    if (signal.aborted || this.connection.closed) {
+    if (signal.aborted || (!allowExited && this.connection.closed) || !this.isCurrent()) {
       throw new Error('Pi closed while starting')
     }
   }

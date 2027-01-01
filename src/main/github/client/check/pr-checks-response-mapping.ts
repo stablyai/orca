@@ -1,12 +1,15 @@
-import { normalizePRCheckHeadSha } from '../../../../shared/github/checks/pr-check-head'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
-import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import {
-  mapCheckRunRESTStatus,
   mapCheckRunRESTConclusion,
+  mapCheckStatus
+} from '#shared/github/checks/check-run-state-mapping'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import {
   mapCommitStatusRESTStatus,
-  mapCommitStatusRESTConclusion
+  mapCommitStatusRESTConclusion,
+  mapCheckConclusion
 } from '../../api/github-read-response'
 import {
   isPendingApprovalSuiteWithoutRuns,
@@ -17,9 +20,10 @@ import {
 import type { RestCheckRun, RestCommitStatus } from './rest-pr-check-pages'
 import { nullableString, nullableNumber, parseActionsRunId } from './check-detail-field-mapping'
 import {
-  checkRunTimes,
-  commitStatusTimes
-} from '../../../../shared/source-control/checks/pr-check-time'
+  CHECK_OUTCOME_RANK,
+  classifyCheckOutcome
+} from '#shared/source-control/checks/provider-check-summary'
+import { checkRunTimes, commitStatusTimes } from '#shared/source-control/checks/pr-check-time'
 function mapGraphQLCheckRunContext(
   context: Extract<PRCheckContext, { __typename: 'CheckRun' }>
 ): PRCheckDetail | null {
@@ -33,7 +37,7 @@ function mapGraphQLCheckRunContext(
     nullableNumber(context.checkSuite?.workflowRun?.databaseId) ?? parseActionsRunId(url)
   return {
     name,
-    status: mapCheckRunRESTStatus(context.status ?? ''),
+    status: mapCheckStatus(context.status ?? ''),
     conclusion: mapCheckRunRESTConclusion(context.status ?? '', context.conclusion ?? null),
     url,
     ...checkRunTimes(context.startedAt, context.completedAt),
@@ -51,11 +55,11 @@ function mapGraphQLStatusContext(
   }
   const url = nullableString(context.targetUrl)
   const workflowRunId = parseActionsRunId(url)
-  const status = mapCommitStatusRESTStatus(context.state ?? '')
+  const status = mapCheckStatus(context.state ?? '')
   return {
     name,
     status,
-    conclusion: mapCommitStatusRESTConclusion(context.state ?? ''),
+    conclusion: mapCheckConclusion(context.state ?? ''),
     url,
     ...commitStatusTimes(status, context.createdAt),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
@@ -65,7 +69,7 @@ function mapGraphQLStatusContext(
 export function mapRestCheckRun(checkRun: RestCheckRun): PRCheckDetail {
   return {
     name: checkRun.name ?? '',
-    status: mapCheckRunRESTStatus(checkRun.status),
+    status: mapCheckStatus(checkRun.status),
     conclusion: mapCheckRunRESTConclusion(checkRun.status, checkRun.conclusion),
     url: checkRun.details_url || checkRun.html_url || null,
     ...checkRunTimes(checkRun.started_at, checkRun.completed_at),
@@ -90,6 +94,27 @@ export function mapRestCommitStatus(status: RestCommitStatus): PRCheckDetail | n
     ...commitStatusTimes(checkStatus, status.created_at),
     ...(workflowRunId !== undefined ? { workflowRunId } : {})
   }
+}
+
+/** Drops a status that mirrors a same-name check run, keeping the run's richer metadata; a status
+ *  reporting something worse than every such run stays, since the PR summary counts it. A cancelled
+ *  run ranks as passed here because the outcome ranks cancellation below real failures and pending. */
+export function withoutShadowedStatuses(
+  checkRuns: readonly PRCheckDetail[],
+  statuses: readonly PRCheckDetail[]
+): PRCheckDetail[] {
+  const worstRunRank = new Map<string, number>()
+  for (const run of checkRuns) {
+    const rank =
+      run.conclusion === 'cancelled'
+        ? CHECK_OUTCOME_RANK.passed
+        : CHECK_OUTCOME_RANK[classifyCheckOutcome(run)]
+    worstRunRank.set(run.name, Math.max(worstRunRank.get(run.name) ?? -1, rank))
+  }
+  return statuses.filter(
+    (status) =>
+      CHECK_OUTCOME_RANK[classifyCheckOutcome(status)] > (worstRunRank.get(status.name) ?? -1)
+  )
 }
 
 function mapGraphQLPendingApprovalCheckSuite(
@@ -117,15 +142,16 @@ export function mapGraphQLPRCheckPages(
   const checkRuns = checkRunContexts
     .map(mapGraphQLCheckRunContext)
     .filter((check): check is PRCheckDetail => check !== null)
-  const checkRunNames = new Set(checkRuns.map((check) => check.name))
   const checkSuiteIdsWithRuns = new Set(
     checkRunContexts.map((context) => context.checkSuite.databaseId)
   )
-  // Include legacy statuses, but preserve richer check-run metadata on name collisions.
-  const legacyStatuses = contexts
-    .filter((context) => context.__typename === 'StatusContext')
-    .map(mapGraphQLStatusContext)
-    .filter((check): check is PRCheckDetail => check !== null && !checkRunNames.has(check.name))
+  const legacyStatuses = withoutShadowedStatuses(
+    checkRuns,
+    contexts
+      .filter((context) => context.__typename === 'StatusContext')
+      .map(mapGraphQLStatusContext)
+      .filter((check): check is PRCheckDetail => check !== null)
+  )
   const pendingApprovalChecks = suites
     .filter((suite) =>
       isPendingApprovalSuiteWithoutRuns(

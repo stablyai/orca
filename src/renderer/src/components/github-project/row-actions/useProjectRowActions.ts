@@ -2,30 +2,33 @@ import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
-import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
-import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import type { GitHubProjectRow, GitHubProjectTable } from '#shared/github/projects/project-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubItemDialogProjectOrigin } from '../../github-item-dialog/load-item-details/github-item-dialog-types'
 import {
   resolveMissingRepoProjectDialogState,
   resolveRepoBackedProjectDialogState
 } from './project-dialog-state'
 import { resolveSelectedProjectRowRepo } from '../view/project-row-filtering'
-import { buildProjectWorkItem } from './project-work-item'
+import { buildProjectWorkItem } from '@/lib/work-items/github/project-work-item'
 import { useProjectRowMutations } from './useProjectRowMutations'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  nextGitHubItemOpenAct,
+  type GitHubItemOpenAct
+} from '@/lib/work-items/github/github-item-open-act'
 
 type DialogRepoItem = {
   workItem: GitHubWorkItem
   repoPath: string
   repoId: string
   origin: GitHubItemDialogProjectOrigin
+  /** The row click that opened it; its read may start a stopped WSL distro. */
+  openAct: GitHubItemOpenAct
 }
 
 export function useProjectRowActions({
@@ -37,7 +40,7 @@ export function useProjectRowActions({
   currentCacheKey: string | null
   selectedRepoIds: ReadonlySet<string>
 }) {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const rowMutations = useProjectRowMutations(currentCacheKey)
   const { lookupSlug, lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()
   const [dialogRepoItem, setDialogRepoItem] = useState<DialogRepoItem | null>(null)
@@ -179,7 +182,8 @@ export function useProjectRowActions({
             workItem,
             repoPath: resolution.repo.path,
             repoId: resolution.repo.id,
-            origin
+            origin,
+            openAct: nextGitHubItemOpenAct(workItem)
           })
         }
       }

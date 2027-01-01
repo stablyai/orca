@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
-import type { AgentSessionPromptResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import type { AgentJournalQuestionItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalQuestionItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH,
   agentSessionPromptQuestions,
@@ -9,14 +10,20 @@ import {
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionSelectedOptionId,
   type AgentSessionQuestionAnswer
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import {
+  nativeChatAnswerSendIntent,
+  type NativeChatSendFollowUp
+} from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import { awaitingCurrentRequestsAuthority } from '#shared/agent-session/requests/agent-session-current-requests'
 import {
   actionableStructuredApproval,
   actionableStructuredQuestion
 } from './mobile-structured-actionable-prompt'
 import { structuredApprovalResponseTarget } from './mobile-structured-agent-prompts'
 import type {
+  MobileAgentSessionWriteFields,
   StructuredAgentSessionMutate,
   StructuredAgentSessionMutationResult
 } from '../../agent-session/mobile-structured-agent-session-rpc'
@@ -37,6 +44,8 @@ export function useMobileStructuredPromptResponses(args: {
     send: ReturnType<typeof useMobileStructuredSendWithOutcome>
     append: MobileComposerWriter | undefined
   }
+  /** Null where steering would, or on an older host might, cancel the turn's other work. */
+  sendFollowUp?: NativeChatSendFollowUp | null
 }): {
   respondPermission: (optionId: string, words?: string) => Promise<boolean>
   respondQuestion: (answer: string, rendered?: MobileChatQuestion['prompt']) => Promise<boolean>
@@ -48,13 +57,17 @@ export function useMobileStructuredPromptResponses(args: {
     onSendError,
     questionAnswersSupported,
     stateRef,
-    composer
+    composer,
+    sendFollowUp
   } = args
 
   // Only a newer Orca on this chat's computer takes an answer this long.
   const hostUpdateLine = useHostUpdateToast().message
   const respondPermission = useCallback(
     async (optionId: string, words?: string): Promise<boolean> => {
+      if (awaitingCurrentRequestsAuthority(stateRef.current)) {
+        return false
+      }
       const approval = actionableStructuredApproval(stateRef.current, approvalItemId)
       const target = structuredApprovalResponseTarget(optionId, approval)
       if (!target) {
@@ -63,19 +76,27 @@ export function useMobileStructuredPromptResponses(args: {
       const text = words?.trim() || undefined
       const feedback = approval?.body.declineFeedback ? text : undefined
       const handBack = composer?.append?.captureOrigin?.() ?? composer?.append
-      const result = await mutate<AgentSessionPromptResult>(
+      const result = await mutate(
         'agentSession.respondToApproval',
         'agentSession.respondTo:approval',
         feedback === undefined ? target : { ...target, feedback }
       )
       if (result.status === 'unknown') {
-        onSendError('Response unconfirmed — check chat before retrying')
+        onSendError(
+          translate(
+            'chat.promptSend.responseUnconfirmed',
+            'Response unconfirmed — check chat before retrying'
+          )
+        )
         return false
       }
       if (result.status === 'accepted' && text !== undefined && feedback === undefined) {
         // Left running: the accepted decline clears notices, which must not take this send's.
         void composer
-          ?.send(text, undefined, undefined, undefined, undefined, { message: true })
+          ?.send(text, undefined, undefined, undefined, undefined, {
+            message: true,
+            ...nativeChatAnswerSendIntent(sendFollowUp)
+          })
           .then((outcome) => {
             if (outcome === 'rejected') {
               handBack?.(text)
@@ -84,7 +105,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return result.status === 'accepted'
     },
-    [approvalItemId, composer, mutate, onSendError, stateRef]
+    [approvalItemId, composer, mutate, onSendError, sendFollowUp, stateRef]
   )
 
   const sendAnswers = useCallback(
@@ -93,12 +114,16 @@ export function useMobileStructuredPromptResponses(args: {
       body: Pick<AgentJournalQuestionItem, 'questions' | 'freeTextInput'>,
       answers: AgentSessionQuestionAnswer[]
     ): Promise<StructuredAgentSessionMutationResult<AgentSessionPromptResult> | null> => {
-      const send = (fields: Record<string, unknown>) =>
-        mutate<AgentSessionPromptResult>(
-          'agentSession.respondToQuestion',
-          'agentSession.respondTo:question',
-          { ...target, ...fields }
-        )
+      const send = (
+        fields: Omit<
+          MobileAgentSessionWriteFields<'agentSession.respondToQuestion'>,
+          keyof typeof target
+        >
+      ) =>
+        mutate('agentSession.respondToQuestion', 'agentSession.respondTo:question', {
+          ...target,
+          ...fields
+        })
       // Files were offered only by a host that takes them; packing would drop them.
       if (
         questionAnswersSupported === true ||
@@ -125,6 +150,9 @@ export function useMobileStructuredPromptResponses(args: {
 
   const respondQuestion = useCallback(
     async (answer: string, rendered?: MobileChatQuestion['prompt']): Promise<boolean> => {
+      if (awaitingCurrentRequestsAuthority(stateRef.current)) {
+        return false
+      }
       const prompt = actionableStructuredQuestion(stateRef.current, questionItemId)
       // Claude reuses question ids across prompts, so answers must match the prompt they were picked on.
       const answers = decodeAgentSessionQuestionAnswers(answer)
@@ -146,7 +174,12 @@ export function useMobileStructuredPromptResponses(args: {
         return false
       }
       if (result.status === 'unknown') {
-        onSendError('Answer unconfirmed — check chat before retrying')
+        onSendError(
+          translate(
+            'chat.promptSend.answerUnconfirmed',
+            'Answer unconfirmed — check chat before retrying'
+          )
+        )
         return false
       }
       return result.status === 'accepted'

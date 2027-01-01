@@ -12,29 +12,30 @@ import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
-import {
-  getContextualTour,
-  type ContextualTourId,
-  type ContextualTourStepPlacement,
-  type ContextualTourStepControl,
-  type ContextualTourStepAction
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type {
+  ContextualTourId,
+  ContextualTourStepPlacement,
+  ContextualTourStepControl,
+  ContextualTourStepAction
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import { ContextualTourArrow } from './ContextualTourArrow'
 import { ContextualTourControl } from './ContextualTourControl'
+import { usePendingWorkspaceView } from './sidebar-view-choice'
 import { ContextualTourProgressDots } from './ContextualTourProgressDots'
 import {
   watchContextualTourFloatingPosition,
-  type ContextualTourFloatingPosition
+  type ContextualTourFloatingPosition,
+  type ContextualTourPanelPlacement
 } from './contextual-tour-floating-position'
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { getMeasurableContextualTourTarget } from './contextual-tour-gate'
+import {
+  handleContextualTourGlobalKeyDown,
+  handleContextualTourOverlayKeyDown
+} from './contextual-tour-keyboard'
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-const SKIP_BUTTON_SELECTOR = '[data-contextual-tour-dismiss]'
 
 export type ActiveTourRenderState = {
   rect: DOMRect
@@ -47,6 +48,7 @@ export type ActiveTourRenderState = {
   primaryAction?: ContextualTourStepAction
   secondaryAction?: ContextualTourStepAction
   preferredPlacement?: ContextualTourStepPlacement
+  alignStart?: boolean
   targetPulse?: boolean
   isLastStep: boolean
   isFirstStep: boolean
@@ -97,7 +99,86 @@ if (import.meta !== undefined && import.meta.hot) {
 const PANEL_BASE_CLASSES =
   'orca-contextual-tour-panel rounded-lg border border-border text-popover-foreground backdrop-blur-[2px]'
 
-const PANEL_ANIMATION_CLASSES = 'animate-in fade-in-0 zoom-in-95 duration-200 ease-out'
+// A duration alone also transitions left and top, which flies the panel in from the window's corner.
+const PANEL_ENTER_CLASSES =
+  'transition-none animate-in fade-in-0 duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:duration-150'
+
+// Each drifts away from what it points at.
+const PANEL_DRIFT_CLASSES = {
+  top: 'motion-safe:slide-in-from-bottom-2',
+  right: 'motion-safe:slide-in-from-left-2',
+  bottom: 'motion-safe:slide-in-from-top-2',
+  left: 'motion-safe:slide-in-from-right-2'
+} satisfies Record<ContextualTourPanelPlacement, string>
+
+function ContextualTourActions({
+  renderState,
+  onBack,
+  onNext,
+  onStepAction
+}: Pick<
+  ContextualTourOverlaySurfaceProps,
+  'renderState' | 'onBack' | 'onNext' | 'onStepAction'
+>): JSX.Element {
+  const t = useTranslate()
+  const pendingView = usePendingWorkspaceView()
+  const defaultPrimaryAction = {
+    kind: renderState.isLastStep ? 'complete' : 'next',
+    label: renderState.isLastStep
+      ? t('auto.components.contextual.tours.ContextualTourOverlaySurface.complete', 'Finish')
+      : t('auto.components.contextual.tours.contextual.tour.overlay.measurement.38b3155418', 'Next')
+  } satisfies ContextualTourStepAction
+  const primaryAction = renderState.primaryAction ?? defaultPrimaryAction
+  return (
+    <div className="mt-3.5 flex items-center justify-between gap-3">
+      <ContextualTourProgressDots
+        current={renderState.progress.current}
+        total={renderState.progress.total}
+      />
+      <div className="flex items-center gap-1.5">
+        {!renderState.isFirstStep ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label={t(
+              'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
+              'Back'
+            )}
+            onClick={onBack}
+          >
+            <ArrowLeft />
+            {t('auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773', 'Back')}
+          </Button>
+        ) : null}
+        {renderState.secondaryAction ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => onStepAction(renderState.secondaryAction!)}
+          >
+            {renderState.secondaryAction.label}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          size="xs"
+          disabled={renderState.control?.kind === 'sidebar-list-view' && pendingView !== undefined}
+          onClick={
+            primaryAction.kind === defaultPrimaryAction.kind &&
+            primaryAction.label === defaultPrimaryAction.label
+              ? onNext
+              : () => onStepAction(primaryAction)
+          }
+        >
+          {primaryAction.label}
+          {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 export function ContextualTourOverlaySurface({
   activeTourId,
@@ -115,28 +196,28 @@ export function ContextualTourOverlaySurface({
   const [floatingPosition, setFloatingPosition] = useState<ContextualTourFloatingPosition | null>(
     null
   )
+  // Not before it is placed, or the motion plays from the window's corner.
+  const enterClass =
+    floatingPosition &&
+    cn(PANEL_ENTER_CLASSES, PANEL_DRIFT_CLASSES[floatingPosition.panelPlacement])
+  const isSidebarView = renderState.control?.kind === 'sidebar-list-view'
   const panelHostSlot = panelHost?.getAttribute('data-slot')
   const hostedPanelClass = cn(
     PANEL_BASE_CLASSES,
-    PANEL_ANIMATION_CLASSES,
+    enterClass,
     panelHostSlot === 'sheet-content'
       ? 'absolute z-[80] w-[min(20rem,calc(100%-1.5rem))]'
       : 'absolute z-[80] w-[min(20rem,calc(100%-2rem))]'
   )
   const floatingPanelClass = cn(
     PANEL_BASE_CLASSES,
-    PANEL_ANIMATION_CLASSES,
-    'fixed w-[min(20rem,calc(100vw-1.5rem))]'
+    enterClass,
+    'fixed',
+    // Room for each view's caption on one line.
+    isSidebarView ? 'w-[min(24rem,calc(100vw-1.5rem))]' : 'w-[min(20rem,calc(100vw-1.5rem))]'
   )
 
   const stepKey = `${activeTourId}-${renderState.progress.current}`
-  const defaultPrimaryAction = {
-    kind: renderState.isLastStep ? 'complete' : 'next',
-    label: renderState.isLastStep
-      ? t('auto.components.contextual.tours.ContextualTourOverlaySurface.complete', 'Finish')
-      : t('auto.components.contextual.tours.contextual.tour.overlay.measurement.38b3155418', 'Next')
-  } satisfies ContextualTourStepAction
-  const primaryAction = renderState.primaryAction ?? defaultPrimaryAction
   const showTargetRings = renderState.targetPulse === true
   const targetRingStyle = showTargetRings
     ? ({
@@ -167,10 +248,18 @@ export function ContextualTourOverlaySurface({
       floatingElement: panelElement,
       panelHost,
       preferredPlacement: renderState.preferredPlacement,
+      alignStart: renderState.alignStart,
+      arrowAtStart: renderState.alignStart,
       targetElement: renderState.targetElement,
       onPosition: setFloatingPosition
     })
-  }, [panelHost, panelRef, renderState.preferredPlacement, renderState.targetElement])
+  }, [
+    panelHost,
+    panelRef,
+    renderState.alignStart,
+    renderState.preferredPlacement,
+    renderState.targetElement
+  ])
 
   const panel = (
     <section
@@ -178,6 +267,7 @@ export function ContextualTourOverlaySurface({
       aria-live="polite"
       aria-label={renderState.title}
       data-contextual-tour-panel={activeTourId}
+      data-focus-behavior="passive"
       data-placement={floatingPosition?.panelPlacement ?? undefined}
       role="dialog"
       tabIndex={-1}
@@ -189,7 +279,14 @@ export function ContextualTourOverlaySurface({
         placement={floatingPosition?.panelPlacement ?? renderState.preferredPlacement ?? 'right'}
         style={floatingPosition?.arrowPosition ?? { visibility: 'hidden' }}
       />
-      <div key={stepKey} className="animate-in fade-in-0 duration-150 ease-out p-4">
+      <div
+        key={stepKey}
+        className={cn(
+          'animate-in fade-in-0 duration-150 ease-out p-4',
+          isSidebarView &&
+            'max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scrollbar-sleek'
+        )}
+      >
         <Button
           type="button"
           variant="ghost"
@@ -217,57 +314,18 @@ export function ContextualTourOverlaySurface({
           ) : null}
           <span className="min-w-0">{renderState.title}</span>
         </h2>
-        <p className="mt-1.5 text-xs leading-5 text-muted-foreground">{renderState.body}</p>
+        {renderState.body ? (
+          <p className="mt-1.5 text-xs leading-5 text-pretty text-muted-foreground">
+            {renderState.body}
+          </p>
+        ) : null}
         {renderState.control ? <ContextualTourControl control={renderState.control} /> : null}
-        <div className="mt-3.5 flex items-center justify-between gap-3">
-          <ContextualTourProgressDots
-            current={renderState.progress.current}
-            total={renderState.progress.total}
-          />
-          <div className="flex items-center gap-1.5">
-            {!renderState.isFirstStep ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label={t(
-                  'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
-                  'Back'
-                )}
-                onClick={onBack}
-              >
-                <ArrowLeft />
-                {t(
-                  'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
-                  'Back'
-                )}
-              </Button>
-            ) : null}
-            {renderState.secondaryAction ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => onStepAction(renderState.secondaryAction!)}
-              >
-                {renderState.secondaryAction.label}
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              size="xs"
-              onClick={
-                primaryAction.kind === defaultPrimaryAction.kind &&
-                primaryAction.label === defaultPrimaryAction.label
-                  ? onNext
-                  : () => onStepAction(primaryAction)
-              }
-            >
-              {primaryAction.label}
-              {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
-            </Button>
-          </div>
-        </div>
+        <ContextualTourActions
+          renderState={renderState}
+          onBack={onBack}
+          onNext={onNext}
+          onStepAction={onStepAction}
+        />
       </div>
     </section>
   )
@@ -297,43 +355,7 @@ export function ContextualTourOverlaySurface({
   )
 }
 
-export function handleContextualTourOverlayKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    event.stopPropagation()
-    const skipButton = event.currentTarget.querySelector<HTMLButtonElement>(SKIP_BUTTON_SELECTOR)
-    skipButton?.click()
-  }
-
-  // Leave highlighted UI keyboard-reachable, matching pointer access through the non-modal overlay.
-}
-
-export function handleContextualTourGlobalKeyDown(event: globalThis.KeyboardEvent): void {
-  const { activeContextualTourId: activeTourId, activeContextualTourStepIndex } =
-    useAppStore.getState()
-  if (!activeTourId || event.key !== 'Escape') {
-    return
-  }
-
-  const overlay = document.querySelector<HTMLElement>('[data-contextual-tour-overlay]')
-  const focusRoot = document.querySelector<HTMLElement>('[data-contextual-tour-panel]') ?? overlay
-  if (!overlay || !focusRoot) {
-    return
-  }
-  const step = getContextualTour(activeTourId).steps[activeContextualTourStepIndex]
-  const target = step ? getMeasurableContextualTourTarget(step.targetSelector)?.element : null
-  // A menu containing the lesson's target belongs to the tour; other popups own Escape first.
-  if (hasVisibleOverlay({ ignoreContaining: target ? [focusRoot, target] : focusRoot })) {
-    return
-  }
-
-  event.preventDefault()
-  event.stopImmediatePropagation()
-  const skipButton = focusRoot.querySelector<HTMLButtonElement>(SKIP_BUTTON_SELECTOR)
-  if (skipButton) {
-    skipButton.click()
-  }
-}
+export { handleContextualTourOverlayKeyDown }
 
 export function getContextualTourFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(

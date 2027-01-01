@@ -1,3 +1,5 @@
+import { waitRuns } from '#shared/automation-once'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
@@ -29,7 +31,7 @@ export function pickRestartCatchUpRuns(
   for (const automation of automations) {
     const run = newest.get(automation.id)
     // A dispatching row may already have reached its agent, so only an unclaimed row reruns.
-    if (run && run.status === 'pending' && automation.enabled && !automation.once) {
+    if (run && run.status === 'pending' && automation.enabled) {
       picked.set(automation.id, run)
     }
   }
@@ -38,24 +40,28 @@ export function pickRestartCatchUpRuns(
 
 /**
  * Launch the held row when it is still within Grace and no occurrence is due; leave it to the due
- * pass when that pass will pick this same occurrence now; strand it otherwise.
+ * pass when that pass will pick this same occurrence now; skip it when an edit took its slot off the
+ * schedule; strand it otherwise.
  */
 export function restartCatchUpDecision(input: {
   automation: Automation | undefined
   run: AutomationRun | undefined
   now: number
   wakeGateDelayMs: number
-  /** The occurrence a due pass at `now` would run. */
+  /** Latest occurrence at the due pass, or at the held slot when the schedule already advanced. */
   latestOccurrence: number | null
   /** The held run's spread after its occurrence, which is not lateness. */
   heldSpreadMs: number
-}): 'launch' | 'due' | 'strand' | 'settled' {
+}): 'launch' | 'due' | 'changed' | 'strand' | 'settled' {
   const { automation, run } = input
   if (!run || run.status !== 'pending') {
     return 'settled'
   }
-  if (!automation || !automation.enabled || automation.once) {
+  if (!automation || !automation.enabled) {
     return 'strand'
+  }
+  if (automation.once) {
+    return waitRuns(automation, [run]).length > 0 ? 'launch' : 'strand'
   }
   if (
     missedBeyondGrace({
@@ -74,9 +80,9 @@ export function restartCatchUpDecision(input: {
     if (input.latestOccurrence !== run.scheduledFor) {
       return 'strand'
     }
-    return automation.nextRunAt + input.heldSpreadMs <= input.now ? 'due' : 'launch'
+    return run.scheduledFor + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
-  return 'launch'
+  return input.latestOccurrence === run.scheduledFor ? 'launch' : 'changed'
 }
 
 /** What a restart left for the first admitted scheduler pass to settle. */
@@ -92,15 +98,25 @@ export function holdRestartCatchUp(
   /** False when nothing strands the reconciled rows, so no owner hears they failed. */
   strands: boolean
 ): {
-  reconciled: AutomationRun[]
+  reconciled: readonly AutomationRun[]
   catchUp: RestartCatchUp | null
 } {
   const runs = store.listAutomationRuns()
+  if (!runs.some((run) => run.status === 'pending')) {
+    return { reconciled: runs, catchUp: null }
+  }
   const held = pickRestartCatchUpRuns(store.listAutomations(), runs)
-  const reconciled = runs.filter((run) => held.get(run.automationId)?.id !== run.id)
-  const stranded = new Set(
-    reconciled.filter((run) => strands && run.status === 'pending').map((run) => run.automationId)
-  )
+  const reconciled: AutomationRun[] = []
+  const stranded = new Set<string>()
+  for (const run of runs) {
+    if (held.get(run.automationId)?.id === run.id) {
+      continue
+    }
+    reconciled.push(run)
+    if (strands && run.status === 'pending') {
+      stranded.add(run.automationId)
+    }
+  }
   return {
     reconciled,
     catchUp: held.size > 0 || stranded.size > 0 ? { held, stranded } : null
@@ -129,6 +145,13 @@ export async function settleRestartCatchUp(
       if (decision === 'launch' && listed && run) {
         const automation = pass.captureTarget(listed)
         ctx.launch(automation, run, ctx.resolveTarget(automation))
+      } else if (decision === 'changed' && run) {
+        // The owner's own edit removed this slot, so no "couldn't start" alert.
+        await ctx.runs.updateRun({
+          runId: run.id,
+          status: 'skipped_unavailable',
+          ...automationRunFailure('automationChanged')
+        })
       } else if (decision === 'strand' && run) {
         await ctx.runs.updateRun({
           runId: run.id,
@@ -162,11 +185,18 @@ function heldRunDecision(
       now: pass.now,
       wakeGateDelayMs: pass.ctx.wakeGateDelayMs,
       latestOccurrence: automation
-        ? pass.ctx.store.getLatestAutomationOccurrence(automation, pass.now)
+        ? pass.ctx.store.parts.automations.getLatestAutomationOccurrence(
+            automation,
+            // Check the held slot against edits without letting later queued skips supersede it.
+            run && automation.nextRunAt > pass.now ? run.scheduledFor : pass.now
+          )
         : null,
       heldSpreadMs:
         automation && run
-          ? pass.ctx.store.getAutomationScheduleSpreadMs(automation, run.scheduledFor)
+          ? pass.ctx.store.parts.automations.getAutomationScheduleSpreadMs(
+              automation,
+              run.scheduledFor
+            )
           : 0
     })
   } catch (error) {

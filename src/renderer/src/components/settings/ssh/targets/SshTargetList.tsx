@@ -1,9 +1,8 @@
-import type {
-  SshConnectionState,
-  SshTarget
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 import { Checkbox } from '../../../ui/checkbox'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 import { useSettingsContentScrollElement } from '../../page/settings-content-scroll-element'
@@ -23,11 +22,12 @@ type SshTargetListProps = {
   totalBySource: Record<SshTargetGroupId, number>
   connectionStates: ReadonlyMap<string, SshConnectionState>
   testingIds: ReadonlySet<string>
+  passedIds: ReadonlySet<string>
   busyActionForTarget: (targetId: string) => SshTargetBusyAction | undefined
   selection: SshTargetSelection
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
-  onTest: (targetId: string) => void | Promise<void>
+  onTest: (target: SshTarget) => Promise<void>
   onEdit: (target: SshTarget) => void
   onRemove: (target: SshTarget) => void
   onServerChanged: () => void
@@ -46,7 +46,7 @@ const SSH_TARGET_ROW_ESTIMATE_PX = 52
 const NOT_LIST_CONTEXT = '[role="dialog"], [role="alertdialog"], [role="menu"], pre, textarea'
 
 /** Scope host select-all to list controls; React portal bubbling must not steal text selection in dialogs/menus/details. */
-export function isListOwnSelectAllTarget(list: Element, target: EventTarget | null): boolean {
+function isListOwnSelectAllTarget(list: Element, target: EventTarget | null): boolean {
   if (!(target instanceof Element) || !list.contains(target)) {
     return false
   }
@@ -64,6 +64,7 @@ export function SshTargetList({
   totalBySource,
   connectionStates,
   testingIds,
+  passedIds,
   busyActionForTarget,
   selection,
   onConnect,
@@ -76,16 +77,17 @@ export function SshTargetList({
   const t = useTranslate()
   const groups = groupSshTargetsBySource(targets)
   const scrollElement = useSettingsContentScrollElement()
-  const isMac = navigator.userAgent.includes('Mac')
+  const platform = getShortcutPlatform()
 
   return (
     <div
       className="space-y-3"
       onKeyDown={(event) => {
-        const mod = isMac ? event.metaKey : event.ctrlKey
+        const mod = platform === 'darwin' ? event.metaKey : event.ctrlKey
         if (
           mod &&
-          event.key.toLowerCase() === 'a' &&
+          !event.altKey &&
+          keyTokenFromInput(event, platform) === 'A' &&
           isListOwnSelectAllTarget(event.currentTarget, event.target)
         ) {
           event.preventDefault()
@@ -151,6 +153,7 @@ export function SshTargetList({
                     target={target}
                     state={connectionStates.get(target.id)}
                     testing={testingIds.has(target.id)}
+                    testPassed={passedIds.has(target.id)}
                     busyAction={busyActionForTarget(target.id)}
                     selected={selection.selected.has(target.id)}
                     onSelectClick={selection.click}

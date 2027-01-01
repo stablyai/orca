@@ -1,9 +1,11 @@
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import { shallow } from '@/store/shallow'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
 } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentSubagentsEqual } from '#shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { mainAgentStatusEqual } from '../../../../../shared/agent-status/lifecycle/main-agent-status'
 import { programStatusFacetsEqual } from '../../../../../shared/program-status/facet'
@@ -21,7 +23,7 @@ export function sameStringArray(a: readonly string[], b: readonly string[]): boo
   return a.every((value, index) => value === b[index])
 }
 
-export function sameAgentStateHistory(
+function sameAgentStateHistory(
   a: AgentStatusEntry['stateHistory'],
   b: AgentStatusEntry['stateHistory']
 ): boolean {
@@ -33,6 +35,7 @@ export function sameAgentStateHistory(
       entry.state === b[index]?.state &&
       entry.prompt === b[index]?.prompt &&
       entry.startedAt === b[index]?.startedAt &&
+      entry.attentionTurnAt === b[index]?.attentionTurnAt &&
       entry.interrupted === b[index]?.interrupted &&
       mainAgentStatusEqual(entry.mainAgent, b[index]?.mainAgent)
   )
@@ -51,7 +54,14 @@ export function agentStatusEntryEqual(
     a.prompt === b.prompt &&
     a.updatedAt === b.updatedAt &&
     a.stateStartedAt === b.stateStartedAt &&
+    a.attentionTurnAt === b.attentionTurnAt &&
     a.turnStartedAt === b.turnStartedAt &&
+    a.personSentAt === b.personSentAt &&
+    a.promptInteractionDigest === b.promptInteractionDigest &&
+    shallow(a.mirroredSubmission, b.mirroredSubmission) &&
+    a.turnFaultId === b.turnFaultId &&
+    agentSubagentsEqual(a.subagents, b.subagents) &&
+    shallow(a.pendingPromptIds, b.pendingPromptIds) &&
     a.turnEndedAt === b.turnEndedAt &&
     a.turnEndDisposition === b.turnEndDisposition &&
     a.agentType === b.agentType &&
@@ -65,10 +75,13 @@ export function agentStatusEntryEqual(
     a.lastAssistantMessage === b.lastAssistantMessage &&
     a.lastAssistantMessageIsToolOutput === b.lastAssistantMessageIsToolOutput &&
     a.interrupted === b.interrupted &&
+    a.hasEarlierTurns === b.hasEarlierTurns &&
     mainAgentStatusEqual(a.mainAgent, b.mainAgent) &&
     a.promptInteractionKey === b.promptInteractionKey &&
     a.restoredUnconfirmed === b.restoredUnconfirmed &&
     a.launchAttested === b.launchAttested &&
+    a.resumeRetired === b.resumeRetired &&
+    a.executionHost === b.executionHost &&
     programStatusFacetsEqual(a.programStatus, b.programStatus) &&
     agentProviderSessionsEqual(a.agentType, a.providerSession, b.providerSession) &&
     a.orcaSessionId === b.orcaSessionId &&
@@ -141,24 +154,20 @@ export function writableWebSessionTabsRecord<K extends WebSessionTabsBatchRecord
   batchContext?: WebSessionTabsBatchContext
 ): NonNullable<WebSessionTabsSyncState[K]> {
   const record = (state[recordKey] ?? {}) as NonNullable<WebSessionTabsSyncState[K]>
-  if (!batchContext) {
+  const entries: object = record
+  const copyRecord = () =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Each branch copies the selected record without changing its value type; TypeScript cannot narrow generic K.
-    return (
-      recordKey === 'remoteBrowserPageHandlesByPageId'
-        ? copyBrowserPageHandles(state.remoteBrowserPageHandlesByPageId)
-        : { ...record }
-    ) as NonNullable<WebSessionTabsSyncState[K]>
+    (recordKey === 'remoteBrowserPageHandlesByPageId'
+      ? copyBrowserPageHandles(state.remoteBrowserPageHandlesByPageId)
+      : { ...entries }) as NonNullable<WebSessionTabsSyncState[K]>
+  if (!batchContext) {
+    return copyRecord()
   }
   // Batch-owned record copies can be updated in place without recopying all workspaces.
   if (batchContext.changedRecords.has(recordKey)) {
     return record
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Each branch copies the selected record without changing its value type; TypeScript cannot narrow generic K.
-  const next = (
-    recordKey === 'remoteBrowserPageHandlesByPageId'
-      ? copyBrowserPageHandles(state.remoteBrowserPageHandlesByPageId)
-      : { ...record }
-  ) as NonNullable<WebSessionTabsSyncState[K]>
+  const next = copyRecord()
   const mutableState = state as unknown as Record<
     WebSessionTabsBatchRecordKey,
     Record<string, unknown>

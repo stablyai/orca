@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   acquireJiraImageUrl,
   hasCachedJiraImage,
@@ -39,7 +39,9 @@ function ResolvedJiraAttachmentImage({
       onJiraImageCacheInvalidated((environmentId) => {
         if (
           environmentId === null ||
-          (target.kind === 'environment' && environmentId === target.environmentId)
+          (target.kind === 'environment'
+            ? environmentId === target.environmentId
+            : environmentId === 'local')
         ) {
           activeRequest.current?.abort()
           setResolved(null)

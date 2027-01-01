@@ -1,6 +1,8 @@
 import { join, win32 } from 'node:path'
 
 export const WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME = 'orca-agent-hook.exe'
+// Matches HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
+export const WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE = 17
 
 export function getWindowsNativeHookAgent(scriptPath: string): string {
   // win32: these are Windows paths even when the code runs (or is tested) on another host.

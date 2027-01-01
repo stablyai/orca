@@ -10,15 +10,15 @@ import {
   ShieldAlert,
   X
 } from 'lucide-react'
-import type { UpdateInstallBlocker } from '../../../../../shared/updater/update-status-types'
+import type { UpdateInstallBlocker } from '#shared/updater/update-status-types'
 import { Button } from '../../ui/button'
+import { Collapse } from '../../ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type UpdateErrorCardAction = {
+type UpdateErrorCardAction = {
   label: string
   pendingLabel?: string
   isPending?: boolean
-  disabled?: boolean
   onClick: () => void
 }
 
@@ -40,10 +40,6 @@ export type UpdateErrorCardModel = {
   /** Overrides the secondary button label (defaults to "Download Manually"). */
   manualLabel?: string
   primaryAction?: UpdateErrorCardAction
-  /** Outline button rendered beside the primary action, before any release-URL fallback. */
-  secondaryAction?: UpdateErrorCardAction
-  /** Link-style action rendered on its own row below the buttons. */
-  tertiaryAction?: UpdateErrorCardAction
   /** Short line under the actions — a copy confirmation or a recoverable action failure. */
   footnote?: { text: string; tone?: 'muted' | 'destructive' }
 }
@@ -62,8 +58,8 @@ function ActionButton({
       variant={variant}
       size="sm"
       onClick={action.onClick}
-      // Keep pressed actions focused during long package hashing; aria-disabled and handler guards replace native disabled.
-      aria-disabled={action.isPending || action.disabled}
+      // Keep pressed actions focused while pending; aria-disabled and handler guards replace native disabled.
+      aria-disabled={action.isPending}
       // Explicitly dim aria-disabled because ui/button styles only native disabled.
       className="flex-1 gap-1.5 aria-disabled:cursor-default aria-disabled:opacity-50"
     >
@@ -86,8 +82,6 @@ export function UpdateErrorCardContent({
   releaseUrl,
   manualLabel,
   primaryAction,
-  secondaryAction,
-  tertiaryAction,
   footnote,
   onClose
 }: UpdateErrorCardModel & { onClose: () => void }) {
@@ -100,6 +94,8 @@ export function UpdateErrorCardContent({
       {deferLabel}
     </Button>
   ) : null
+  const hasActions = Boolean(primaryAction || deferLabel || releaseUrl)
+  const hasFooter = Boolean(hasActions || footnote)
   const isCompatibility = variant === 'http1Compatibility'
   const isSecurity = variant === 'security'
   const Icon = isCompatibility
@@ -172,7 +168,7 @@ export function UpdateErrorCardContent({
 
       {/* Keep raw diagnostics behind disclosure so the summary leads. */}
       {detail ? (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col">
           <Button
             type="button"
             variant="ghost"
@@ -189,69 +185,60 @@ export function UpdateErrorCardContent({
               className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
             />
           </Button>
-          {showDetails ? (
-            <div id={detailId} className="rounded-md bg-muted/40 px-3 py-2">
-              <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
-                {t('auto.components.UpdateCard.3553a8672f', 'Details')}
-              </p>
-              <p className="scrollbar-sleek max-h-20 overflow-auto break-words font-mono text-xs leading-relaxed text-muted-foreground">
-                {detail}
-              </p>
+          <Collapse open={showDetails} id={detailId}>
+            <div className="pt-2">
+              <div className="rounded-md bg-muted/40 px-3 py-2">
+                <p className="mb-1 text-[11px] font-medium uppercase text-muted-foreground">
+                  {t('auto.components.UpdateCard.3553a8672f', 'Details')}
+                </p>
+                <p className="scrollbar-sleek max-h-20 overflow-auto break-words font-mono text-xs leading-relaxed text-muted-foreground">
+                  {detail}
+                </p>
+              </div>
             </div>
-          ) : null}
+          </Collapse>
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
-        <div className={compactActions ? 'flex justify-end gap-2 *:flex-none' : 'flex gap-2'}>
-          {compactActions && deferButton}
-          {primaryAction && (
-            <ActionButton
-              action={primaryAction}
-              variant="default"
-              leadingIcon={isCompatibility ? <RotateCw className="size-3.5" /> : undefined}
-            />
-          )}
-          {!compactActions && deferButton}
-          {secondaryAction && <ActionButton action={secondaryAction} variant="outline" />}
-          {releaseUrl && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void window.api.shell.openUrl(releaseUrl).catch((error) => {
-                  console.error('[updates] failed to open the release page:', error)
-                })
-              }}
-              className="flex-1"
+      <div className={hasFooter ? 'flex flex-col' : 'hidden'}>
+        {hasActions ? (
+          <div className={compactActions ? 'flex justify-end gap-2 *:flex-none' : 'flex gap-2'}>
+            {compactActions && deferButton}
+            {primaryAction && (
+              <ActionButton
+                action={primaryAction}
+                variant="default"
+                leadingIcon={isCompatibility ? <RotateCw className="size-3.5" /> : undefined}
+              />
+            )}
+            {!compactActions && deferButton}
+            {releaseUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void window.api.shell.openUrl(releaseUrl).catch((error) => {
+                    console.error('[updates] failed to open the release page:', error)
+                  })
+                }}
+                className="flex-1"
+              >
+                {manualLabel ?? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
+              </Button>
+            )}
+          </div>
+        ) : null}
+        <Collapse open={Boolean(footnote)}>
+          {footnote ? (
+            <p
+              className={`${hasActions ? 'pt-2 ' : ''}text-xs leading-relaxed ${
+                footnote.tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground'
+              }`}
             >
-              {manualLabel ?? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
-            </Button>
-          )}
-        </div>
-        {tertiaryAction && (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            className="-ml-1 min-h-[44px] self-start p-0 text-xs aria-disabled:cursor-default aria-disabled:opacity-50"
-            onClick={tertiaryAction.onClick}
-            aria-disabled={tertiaryAction.isPending || tertiaryAction.disabled}
-          >
-            {tertiaryAction.isPending && tertiaryAction.pendingLabel
-              ? tertiaryAction.pendingLabel
-              : tertiaryAction.label}
-          </Button>
-        )}
-        {footnote && (
-          <p
-            className={`text-xs leading-relaxed ${
-              footnote.tone === 'destructive' ? 'text-destructive' : 'text-muted-foreground'
-            }`}
-          >
-            {footnote.text}
-          </p>
-        )}
+              {footnote.text}
+            </p>
+          ) : null}
+        </Collapse>
       </div>
     </div>
   )

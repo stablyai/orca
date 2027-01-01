@@ -1,4 +1,4 @@
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 
 export type LocalPtyProviderOptions = {
@@ -11,6 +11,7 @@ export type LocalPtyProviderOptions = {
       command?: string
       launchAgent?: PtySpawnOptions['launchAgent']
       codexHomePathOverride?: PtySpawnOptions['codexHomePathOverride']
+      antigravityAccountPrepared?: boolean
       cwd?: string
       shellPath?: string
       isWsl?: boolean

@@ -1,6 +1,6 @@
-import type { PRRefreshOutcome } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { CheckStatus } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { PRRefreshOutcome } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { PRRefreshOutcomeObserver } from './pr-refresh-event-publisher'
 
 export type PullRequestChange = Omit<
@@ -8,7 +8,12 @@ export type PullRequestChange = Omit<
   'type'
 >
 
-type PublishedPR = { summary: string; checks: CheckStatus | null }
+type PublishedPR = {
+  summary: string
+  checks: CheckStatus | null
+  number?: number
+  headSha?: string
+}
 
 // An evicted checkout costs one repeat event, so the bound only caps memory.
 const MAX_TRACKED_CHECKOUTS = 256
@@ -22,10 +27,13 @@ function observedPR(outcome: PRRefreshOutcome, last: PublishedPR | undefined): P
     return null
   }
   const { number, state, headSha, updatedAt, checksStatus, checksSummary } = outcome.pr
+  const previousChecks = last?.number === number && last.headSha === headSha ? last.checks : null
   return {
+    number,
+    headSha,
     summary: JSON.stringify([number, state, headSha ?? null, updatedAt ?? null]),
     // A read that couldn't load the checks (an error, or a watch read's page cap) reports 'neutral' without a summary.
-    checks: checksSummary ? checksStatus : (last?.checks ?? null)
+    checks: checksSummary ? checksStatus : previousChecks
   }
 }
 

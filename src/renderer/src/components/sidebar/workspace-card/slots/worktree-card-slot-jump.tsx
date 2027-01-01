@@ -1,5 +1,5 @@
 import { useIntlLocale } from '@/i18n/use-translate'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import React, { useCallback, useState } from 'react'
 import { Activity, CircleX } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
@@ -16,21 +16,22 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import type { SlotLineKind } from './worktree-card-slot-signal'
 import { openSlotTarget, type SlotTarget } from './worktree-card-slot-targets'
 
 /** The slot's glyphs, so a count or menu item reads the same as the row it stands for. */
-export function SlotKindGlyph({
+function SlotKindGlyph({
   kind,
   monitoring = false,
-  spinnerClassName = 'size-2'
+  spinnerSize = 8
 }: {
   kind: SlotLineKind
   /** Working, but watching rather than taking turns. */
   monitoring?: boolean
-  spinnerClassName?: string
+  /** Working ring diameter in px. */
+  spinnerSize?: number
 }): React.JSX.Element | null {
   switch (kind) {
     case 'needs':
@@ -45,7 +46,7 @@ export function SlotKindGlyph({
           aria-hidden
         />
       ) : (
-        <AgentWorkingSpinner className={cn(spinnerClassName, 'border-[1.5px]')} />
+        <AgentWorkingSpinner size={spinnerSize} />
       )
     case 'unread':
       return <span className="size-1.5 shrink-0 rounded-full bg-unread" />
@@ -145,6 +146,7 @@ export function SlotJumpTrigger({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
+          data-worktree-card-slot-trigger=""
           aria-label={label}
           className={cn(
             'cursor-pointer rounded-[5px] outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring',

@@ -1,11 +1,12 @@
 import { useRef, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, View, Text } from 'react-native'
 import { Edit3, Trash2, type LucideIcon } from 'lucide-react-native'
-import { radii, spacing, type, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../nav-bar/SheetHeader'
+import { QuickActions, splitQuickActions } from './QuickActions'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup, ListRow } from '../list/ListGroup'
 
 export type ActionSheetAction = {
@@ -16,6 +17,8 @@ export type ActionSheetAction = {
   destructive?: boolean
   disabled?: boolean
   hint?: string
+  hintLines?: number
+  accessibilityLabel?: string
   /** Short trailing state, e.g. "↑2" or "Up to date". */
   status?: string
   /** Marks the choice that is current, as a trailing check. */
@@ -27,6 +30,8 @@ export type ActionSheetAction = {
   loading?: boolean
   skipAutoClose?: boolean
   closeBeforePress?: boolean
+  /** A menu's row, once the finger has stayed on it: reads what its screen opens on. */
+  readAhead?: () => void
   onPress: () => void
 }
 
@@ -34,6 +39,8 @@ type Props = {
   visible: boolean
   /** Text, or Text-compatible nodes such as a marked name. */
   title?: ReactNode
+  /** How many lines an uncentred title may take; one unless said. */
+  titleLines?: number
   /** What a screen reader hears for a title that is not plain text. */
   titleAccessibilityLabel?: string
   message?: string
@@ -50,6 +57,7 @@ type Props = {
   /** A centred Cancel row in its own group, for a question that must offer a way out. */
   cancelLabel?: string
   onClose: () => void
+  onDismissChange?: (dismissing: boolean) => void
   /** Runs once the sheet has slid away, after any closeBeforePress action. */
   onAfterClose?: () => void
 }
@@ -66,6 +74,7 @@ function iconForAction(label: string, destructive?: boolean, icon?: LucideIcon):
 
 type ContentProps = {
   title?: ReactNode
+  titleLines?: number
   titleAccessibilityLabel?: string
   message?: string
   headerIcon?: ReactNode
@@ -82,6 +91,7 @@ type ContentProps = {
 
 export function ActionSheetContent({
   title,
+  titleLines = 1,
   titleAccessibilityLabel,
   message,
   headerIcon,
@@ -96,15 +106,22 @@ export function ActionSheetContent({
 }: ContentProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const { quick, listed } = splitQuickActions(actions)
+  const run = (action: ActionSheetAction) => {
+    action.onPress()
+    if (!action.skipAutoClose && onClose) {
+      onClose()
+    }
+  }
   const groups = (
     actions.some((action) => action.group !== undefined)
-      ? groupActions(actions)
+      ? groupActions(listed)
       : groupDestructive
         ? [
-            { key: 'actions', actions: actions.filter((action) => !action.destructive) },
-            { key: 'destructive', actions: actions.filter((action) => action.destructive) }
+            { key: 'actions', actions: listed.filter((action) => !action.destructive) },
+            { key: 'destructive', actions: listed.filter((action) => action.destructive) }
           ]
-        : [{ key: 'actions', actions }]
+        : [{ key: 'actions', actions: listed }]
   ).filter((group) => group.actions.length > 0)
   const centered = centeredTitle && title !== undefined && title !== null && title !== ''
   return (
@@ -116,6 +133,7 @@ export function ActionSheetContent({
             titleAccessibilityLabel={titleAccessibilityLabel}
             subtitle={subtitle}
             subtitleAccessibilityLabel={subtitleAccessibilityLabel}
+            onClose={onClose}
           />
           {message ? <Text style={styles.centeredMessage}>{message}</Text> : null}
         </>
@@ -146,7 +164,7 @@ export function ActionSheetContent({
             {title ? (
               <Text
                 style={styles.title}
-                numberOfLines={1}
+                numberOfLines={titleLines}
                 accessibilityLabel={titleAccessibilityLabel}
               >
                 {title}
@@ -158,6 +176,8 @@ export function ActionSheetContent({
       )}
 
       {children}
+
+      {quick.length > 0 ? <QuickActions actions={quick} onPress={run} /> : null}
 
       {groups.map((group, index) => (
         <ListGroup
@@ -172,12 +192,15 @@ export function ActionSheetContent({
                 key={action.id ?? action.label}
                 title={action.label}
                 subtitle={action.hint}
+                subtitleLines={action.hintLines}
+                accessibilityLabel={action.accessibilityLabel}
                 value={action.status}
                 leading={
                   action.renderIcon?.() ?? (
                     <Icon
-                      size={16}
-                      color={action.destructive ? colors.statusRed : colors.textSecondary}
+                      size={22}
+                      strokeWidth={1.8}
+                      color={action.destructive ? colors.statusRed : colors.textPrimary}
                     />
                   )
                 }
@@ -191,12 +214,7 @@ export function ActionSheetContent({
                 destructive={action.destructive}
                 disabled={action.disabled}
                 busy={action.loading}
-                onPress={() => {
-                  action.onPress()
-                  if (!action.skipAutoClose && onClose) {
-                    onClose()
-                  }
-                }}
+                onPress={() => run(action)}
               />
             )
           })}
@@ -233,6 +251,7 @@ function groupActions(
 export function ActionSheetModal({
   visible,
   title,
+  titleLines,
   titleAccessibilityLabel,
   message,
   headerIcon,
@@ -242,6 +261,7 @@ export function ActionSheetModal({
   actions,
   cancelLabel,
   onClose,
+  onDismissChange,
   onAfterClose
 }: Props) {
   const pendingActionRef = useRef<(() => void) | null>(null)
@@ -260,6 +280,7 @@ export function ActionSheetModal({
     <BottomDrawer
       visible={visible}
       onClose={onClose}
+      onDismissChange={onDismissChange}
       onAfterClose={() => {
         // Wait for iOS sheet window to unmount before presenting another native modal.
         const pendingAction = pendingActionRef.current
@@ -271,6 +292,7 @@ export function ActionSheetModal({
     >
       <ActionSheetContent
         title={title}
+        titleLines={titleLines}
         titleAccessibilityLabel={titleAccessibilityLabel}
         message={message}
         headerIcon={headerIcon}
@@ -288,20 +310,15 @@ export function ActionSheetModal({
 const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     paddingHorizontal: LIST_ROW_PADDING,
-    paddingBottom: spacing.sm
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.lg
   },
-  // Centred like an iOS action sheet's title.
-  title: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary,
-    textAlign: 'center'
-  },
+  // What the sheet is about, at its top left, as iOS's share sheet names it.
+  title: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.textPrimary },
   message: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    marginTop: 2,
-    textAlign: 'center'
+    fontSize: 15,
+    lineHeight: 20,
+    color: colors.textSecondary
   },
   subjectHeader: {
     flexDirection: 'row',
@@ -310,16 +327,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: spacing.md
   },
   subjectTile: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.tile,
+    width: 48,
+    height: 48,
+    borderRadius: radii.control,
     backgroundColor: colors.translucentFill,
     alignItems: 'center',
     justifyContent: 'center'
   },
   subjectText: { flex: 1, minWidth: 0, gap: 2 },
-  subjectTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  subjectMessage: { fontSize: 13, color: colors.textSecondary },
+  subjectTitle: { fontSize: 17, fontWeight: '600', color: colors.textPrimary },
+  subjectMessage: { fontSize: 15, color: colors.textSecondary },
   // Under a centred title, spaced as the composer's + sheet; a message wraps between them.
   centeredMessage: {
     ...type.footnote,
@@ -329,8 +346,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   titledGroup: { marginTop: spacing.lg },
   laterGroup: { marginTop: spacing.md },
-  // A ListRow's 48 pt and 15 pt title, centred: the row answers the sheet rather than naming a thing.
-  cancelRow: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  // A ListRow, centred: the row answers the sheet rather than naming a thing.
+  cancelRow: { minHeight: 56, alignItems: 'center', justifyContent: 'center' },
   cancelPressed: { backgroundColor: colors.translucentFill },
-  cancelLabel: { fontSize: 15, color: colors.textPrimary }
+  cancelLabel: { fontSize: 17, color: colors.textPrimary }
 }))

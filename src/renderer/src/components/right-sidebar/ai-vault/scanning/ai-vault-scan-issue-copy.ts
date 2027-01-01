@@ -4,8 +4,8 @@ import {
   AI_VAULT_SCAN_ISSUE_COPY_ONE as EN_ONE,
   type AiVaultScanIssueCode,
   type AiVaultScanIssueText
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { classifyAiVaultScanError } from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { classifyAiVaultScanError } from '#shared/ai-vault/scanning/ai-vault-scan-error-message'
 
 type Values = {
   distro: string | null
@@ -32,6 +32,14 @@ const COPY: Record<AiVaultScanIssueCode, (values: Values) => string | null> = {
     detail === null
       ? null
       : translate('aiVault.scanIssues.openCodeScanIncomplete', EN.openCodeScanIncomplete, {
+          detail
+        }),
+  orcaJournalScannerUnavailable: () =>
+    translate('aiVault.scanIssues.orcaJournalScannerUnavailable', EN.orcaJournalScannerUnavailable),
+  orcaJournalScanIncomplete: ({ detail }) =>
+    detail === null
+      ? null
+      : translate('aiVault.scanIssues.orcaJournalScanIncomplete', EN.orcaJournalScanIncomplete, {
           detail
         }),
   openCodeWslReaderPreparing: () =>

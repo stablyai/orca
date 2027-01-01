@@ -1,30 +1,24 @@
 import { useCallback, useRef } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
-import type { AgentSessionCancelResult } from '../../../../../src/shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { runningStructuredAgentSessionTurnId } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
+import type { AgentSessionCancelResult } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { runningStructuredAgentSessionTurnId } from '#shared/agent-session/view/structured-agent-session-live-turn'
 import {
   joinStructuredAgentSessionStop,
   structuredAgentSessionStopIsJoinable
-} from '../../../../../src/shared/agent-session/requests/structured-agent-session-stop-join'
+} from '#shared/agent-session/requests/structured-agent-session-stop-join'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   requestStructuredAgentSessionMutation,
   type StructuredAgentSessionMutationCallResult
 } from './mobile-structured-agent-session-rpc'
-import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
+import { awaitingCurrentRequestsAuthority } from '#shared/agent-session/requests/agent-session-current-requests'
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
 
-export function pendingStructuredPromptIdentity(
-  state: Pick<StructuredAgentSessionState, 'items' | 'currentRequests' | 'actionablePromptIds'>
-): PromptIdentity | undefined {
-  const [prompt] = actionableStructuredPrompts(state)
-  return prompt ? { itemId: prompt.itemId, expectedRevision: prompt.revision } : undefined
-}
-
-export async function requestMobileStructuredAgentSessionCancel(args: {
+async function requestMobileStructuredAgentSessionCancel(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
@@ -43,6 +37,10 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
 }): Promise<boolean> {
   const { client, enabled, inFlight, onSendError, sessionId, stateRef, hostUpdate } = args
   const current = stateRef.current
+  // While the host has not answered its first marker, prompt Cancel is a no-op with no turn-stop fallback.
+  if (args.prompt && awaitingCurrentRequestsAuthority(current)) {
+    return false
+  }
   const turnId = runningStructuredAgentSessionTurnId(current)
   // Check the capability before fields enter the fingerprint.
   const prompt = args.prompt && args.promptCancelSupported === true ? args.prompt : undefined
@@ -56,7 +54,7 @@ export async function requestMobileStructuredAgentSessionCancel(args: {
     current.fence === null ||
     (!turnId && !unnamed && !prompt)
   ) {
-    onSendError('Stop not sent')
+    onSendError(translate('session.useNativeChatStop.stopNotSent', 'Stop not sent'))
     return false
   }
   const fields = unnamed ? {} : { ...(turnId ? { turnId } : {}), ...(prompt ? { prompt } : {}) }
@@ -86,7 +84,7 @@ async function sendStop(input: {
   hostUpdate: string | undefined
 }): Promise<boolean> {
   const result: StructuredAgentSessionMutationCallResult<AgentSessionCancelResult> =
-    await requestStructuredAgentSessionMutation<AgentSessionCancelResult>({
+    await requestStructuredAgentSessionMutation({
       client: input.client,
       method: 'agentSession.cancel',
       fingerprintMethod: 'agentSession.cancel',
@@ -99,7 +97,12 @@ async function sendStop(input: {
     return true
   }
   if (result.status === 'unknown') {
-    input.onSendError('Stop unconfirmed — check chat before retrying')
+    input.onSendError(
+      translate(
+        'session.useNativeChatStop.stopUnconfirmed',
+        'Stop unconfirmed — check chat before retrying'
+      )
+    )
   } else if (result.status === 'refused') {
     input.onSendError(result.message)
   } else if (result.status === 'failed') {

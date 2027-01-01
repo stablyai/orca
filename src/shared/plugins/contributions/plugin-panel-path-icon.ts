@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { PLUGIN_PANEL_PATH_ICON_SINCE } from '../manifest/plugin-schema-field-docs'
 import { svgPathDataIssue } from './plugin-panel-path-data'
 
-export const PLUGIN_PANEL_PATH_ICON_MODES = ['stroke', 'fill'] as const
-export type PluginPanelPathIconMode = (typeof PLUGIN_PANEL_PATH_ICON_MODES)[number]
+const PLUGIN_PANEL_PATH_ICON_MODES = ['stroke', 'fill'] as const
+type PluginPanelPathIconMode = (typeof PLUGIN_PANEL_PATH_ICON_MODES)[number]
 
 export const PLUGIN_PANEL_PATH_ICON_MAX_LENGTH = 4096
 export const PLUGIN_PANEL_PATH_ICON_DEFAULT_VIEW_BOX = '0 0 24 24'
@@ -54,8 +54,6 @@ export const pluginPanelPathIconSchema = z
       })
   })
   .meta({ 'x-orca-since': PLUGIN_PANEL_PATH_ICON_SINCE })
-
-export type PluginPanelPathIcon = z.infer<typeof pluginPanelPathIconSchema>
 
 /** A path icon with its defaults applied, as main sends it to clients. */
 export type ResolvedPluginPanelPathIcon = {

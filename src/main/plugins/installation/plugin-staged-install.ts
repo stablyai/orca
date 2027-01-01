@@ -13,7 +13,6 @@ import { checkoutPluginGitSource } from './plugin-git-repository'
 import {
   declaredPublisher,
   installedPublisherFor,
-  installPluginFromLocalPath,
   type PluginInstallResult
 } from './plugin-install'
 import { inspectPluginInstallTree, installStagedPluginTree } from './plugin-install-staging'
@@ -133,17 +132,19 @@ export async function stagePluginLocalInstall(input: {
   return {
     ...staged,
     resolvedCommit: null,
-    install: async () => {
-      const result = await installPluginFromLocalPath({
-        pluginsDir: input.pluginsDir,
-        sourcePath: input.path,
-        hostVersion: input.hostVersion,
-        blockedPluginReason: input.blockedPluginReason
-      })
-      return result.ok && result.contentHash !== staged.contentHash
-        ? { ok: false, error: 'the plugin folder changed while it was being installed; run again' }
-        : result
-    },
+    install: () =>
+      serializePluginMutation(input.pluginsDir, () =>
+        installStagedPluginTree({
+          pluginsDir: input.pluginsDir,
+          stagingDir: input.path,
+          hostVersion: input.hostVersion,
+          source: { kind: 'local-path', path: input.path },
+          resolvedCommit: null,
+          identity: { publisher },
+          expectedContentHash: staged.contentHash,
+          blockedPluginReason: input.blockedPluginReason
+        })
+      ),
     dispose: async () => undefined
   }
 }

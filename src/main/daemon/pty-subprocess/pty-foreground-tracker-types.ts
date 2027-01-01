@@ -1,6 +1,8 @@
 import type { AgentForegroundProcessResolution } from '../../providers/foreground/agent-process'
 import type { ForegroundAgentIdentity } from '../sessions/session-subprocess-handle'
 
+export const FOREGROUND_AGENT_CACHE_TTL_MS = 1_000
+
 // identifiedAt: no later than the lookup that found it; a process created after it cannot be that agent.
 export type CachedAgentForeground = {
   processName: string
@@ -34,8 +36,11 @@ export type PtyForegroundProcessTracker = {
   markDead(): void
   /** rawFallback bypasses cached identity and process-table refreshes for cheap polling. */
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
-  confirmForegroundProcess(context?: { decision?: boolean }): Promise<string | null>
-  confirmShellForeground(): Promise<boolean>
+  confirmForegroundProcess(context?: {
+    decision?: boolean
+    onCommandLines?: (lines: readonly string[] | undefined) => void
+  }): Promise<string | null>
+  confirmShellForeground(context?: 'idle'): Promise<boolean>
   cachedAgent(): ForegroundAgentIdentity | null
   pendingForegroundRefresh(): Promise<unknown> | null
 }

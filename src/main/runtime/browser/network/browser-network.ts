@@ -1,3 +1,4 @@
+import { BrowserError } from '../../../browser/browser-error'
 import type {
   BrowserNetworkLogResult,
   BrowserCookieDeleteResult,
@@ -5,9 +6,11 @@ import type {
   BrowserCookieSetResult,
   BrowserGeolocationResult,
   BrowserInterceptDisableResult,
+  BrowserInterceptListResult,
   BrowserInterceptEnableResult,
+  BrowserViewportResetResult,
   BrowserViewportResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserCommandTargetParams } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 
@@ -70,23 +73,31 @@ export class RuntimeBrowserNetwork {
 
   async browserSetViewport(
     params: {
-      width: number
-      height: number
+      width?: number
+      height?: number
       deviceScaleFactor?: number
       mobile?: boolean
+      reset?: boolean
+      hold?: boolean
     } & BrowserCommandTargetParams
-  ): Promise<BrowserViewportResult> {
+  ): Promise<BrowserViewportResult | BrowserViewportResetResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
-    return this.targets
-      .requireAgentBrowserBridge()
-      .setViewport(
-        params.width,
-        params.height,
-        params.deviceScaleFactor,
-        params.mobile,
-        target.worktreeId,
-        target.browserPageId
-      )
+    const bridge = this.targets.requireAgentBrowserBridge()
+    if (params.reset) {
+      return bridge.resetViewport(target.worktreeId, target.browserPageId)
+    }
+    if (params.width === undefined || params.height === undefined) {
+      throw new BrowserError('invalid_argument', 'Width and height must be positive numbers')
+    }
+    return bridge.setViewport(
+      params.width,
+      params.height,
+      params.deviceScaleFactor,
+      params.mobile,
+      target.worktreeId,
+      target.browserPageId,
+      params.hold === true
+    )
   }
 
   async browserSetGeolocation(
@@ -128,7 +139,9 @@ export class RuntimeBrowserNetwork {
       .interceptDisable(target.worktreeId, target.browserPageId)
   }
 
-  async browserInterceptList(params: BrowserCommandTargetParams): Promise<{ requests: unknown[] }> {
+  async browserInterceptList(
+    params: BrowserCommandTargetParams
+  ): Promise<BrowserInterceptListResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()

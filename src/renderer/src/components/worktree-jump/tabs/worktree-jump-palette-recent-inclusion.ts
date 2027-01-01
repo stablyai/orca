@@ -4,9 +4,9 @@ import {
   terminalTabHasUnreadActivity
 } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { resolveRecentWorkspaceTabStatus } from '@/lib/workspace/search/palette/recent-workspace-tab-rows'
-import type { TabPaneInputSources } from '../../../../../shared/sidebar-list/sorting/smart-attention'
+import type { TabPaneInputSources } from '#shared/sidebar-list/sorting/smart-attention'
 import type { OpenTabPaletteItem, OpenTabRecentRow } from '../worktree-jump-palette-model'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 function isCurrentOpenTabItem(item: OpenTabPaletteItem): boolean {
   return item.type === 'browser-page' ? item.result.isCurrentPage : item.result.isCurrentTab
@@ -47,11 +47,5 @@ export function shouldIncludeOpenTabInRecentSection({
     })
   })
   // Why: a settled outcome on the tab you are on is not news; a failure ranks like a completion.
-  return (
-    badge != null &&
-    badge !== 'done' &&
-    badge !== 'failed' &&
-    badge !== 'interrupted' &&
-    badge !== 'unconfirmed'
-  )
+  return badge != null && badge !== 'failed' && badge !== 'interrupted' && badge !== 'unconfirmed'
 }

@@ -1,21 +1,23 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatSettingsSection } from './ChatSettingsSection'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
   forgetHostStructuredAgents,
   loadHostStructuredAgents
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { AGENT_SESSION_AGENTS_METHOD } from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
-import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
-import { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { AGENT_SESSION_AGENTS_METHOD } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY } from '#shared/agent-launch/installation/managed-runtime-install'
+import { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '#shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+import { appStoreActions } from '@/store/actions'
 
 const FIXTURE_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
@@ -32,8 +34,8 @@ function ChatSettingsPreview({
 }: {
   searchEntries?: SettingsSearchEntry[]
 }): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   return settings ? (
     <ActiveSettingsSectionProvider value="chat">
       <ChatSettingsSection

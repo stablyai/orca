@@ -1,5 +1,5 @@
-import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { terminalLaunchFacts } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { PtyConnectResult } from '../pty-transport-types'
 
 type IpcPtySpawnResult = PtyConnectResult & { isReattach?: boolean }
@@ -21,6 +21,7 @@ export function projectIpcPtyConnectResult(
       snapshotCols: spawnResult.snapshotCols,
       snapshotRows: spawnResult.snapshotRows,
       ...(spawnResult.snapshotSeq !== undefined ? { snapshotSeq: spawnResult.snapshotSeq } : {}),
+      ...(spawnResult.earlyOutput ? { earlyOutput: spawnResult.earlyOutput } : {}),
       ...(spawnResult.snapshotKittyKeyboardFlags !== undefined
         ? { snapshotKittyKeyboardFlags: spawnResult.snapshotKittyKeyboardFlags }
         : {}),
@@ -57,7 +58,8 @@ export function projectIpcPtyConnectResult(
     spawnResult.agentResumeUnavailable ||
     spawnResult.savedResumeDecision ||
     spawnResult.refusedResume ||
-    spawnResult.launchToken
+    spawnResult.launchToken ||
+    spawnResult.antigravityAccountNotice
   ) {
     return {
       ...facts,

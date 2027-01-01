@@ -4,7 +4,8 @@
 // check Connectors ran, as the desktop counts a check it already ran.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
-import { isBotAppTool } from '../../../../src/shared/bots/bot-connector-entries'
+import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -26,6 +27,8 @@ export type PhoneBotTools = {
   inherited: { name: string; plugin?: true }[]
   /** Whether its sessions also take the host's MCP servers; absent from a host without MCP servers. */
   hostMcpServers?: boolean
+  /** The workspace key this host uses to scope host MCP servers for this bot. */
+  hostMcpWorkspaceKey?: string
 }
 
 type ToolProblems = Readonly<Record<string, BotToolProblem>>
@@ -144,7 +147,7 @@ export function useBotToolsPage(
                   kind: 'unconfirmed' as const,
                   detail: t(
                     'bots.tools.checkUnfinished',
-                    'The native check did not finish. Check again to retry.'
+                    'The check did not finish. Check again to retry.'
                   )
                 }
               ])
@@ -184,7 +187,10 @@ export function useBotToolsPage(
           const next = {
             own: read.own ?? [],
             inherited: read.inherited ?? [],
-            ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers })
+            ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers }),
+            ...(read.hostMcpWorkspaceKey === undefined
+              ? {}
+              : { hostMcpWorkspaceKey: read.hostMcpWorkspaceKey })
           }
           setTools(next)
           shareTools(hostKey, botId, { own: next.own })
@@ -197,7 +203,7 @@ export function useBotToolsPage(
           if (gen !== lists.current.generation) {
             return lists.current.latest
           }
-          setError(caught instanceof Error ? caught.message : String(caught))
+          setError(errorMessage(caught))
         }
       })()
       lists.current.latest = settled

@@ -1,11 +1,12 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-accounts/managed-account-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   renameClaudeProviderAccount,
   renameCodexProviderAccount
@@ -45,7 +46,7 @@ export function withRenamedAccount<
 
 export type AccountRenameContext = {
   accountOwner: RuntimeClientTarget
-  hostLabel: string
+  hostLabel: string | null
   isCurrentAccountOwner: () => boolean
   isRemoteAccountScope: boolean
   setClaudeAccounts: Dispatch<SetStateAction<ClaudeRateLimitAccountsState>>
@@ -95,19 +96,23 @@ export function createAccountRenameRunner(
     } catch (error) {
       if (target.provider === 'claude') {
         toast.error(
-          translate(
-            'auto.components.settings.AccountsPane.2743cdc0af',
-            'Claude account update failed.'
-          ),
-          { description: getClaudeAccountErrorDescription(error) }
+          ...uncodedFailureToastText(
+            translate(
+              'auto.components.settings.AccountsPane.2743cdc0af',
+              'Claude account update failed.'
+            ),
+            getClaudeAccountErrorDescription(error)
+          )
         )
       } else {
         toast.error(
-          translate(
-            'auto.components.settings.AccountsPane.5bf8764953',
-            'Codex account update failed.'
-          ),
-          { description: getCodexAccountErrorDescription(error) }
+          ...uncodedFailureToastText(
+            translate(
+              'auto.components.settings.AccountsPane.5bf8764953',
+              'Codex account update failed.'
+            ),
+            getCodexAccountErrorDescription(error)
+          )
         )
       }
     } finally {

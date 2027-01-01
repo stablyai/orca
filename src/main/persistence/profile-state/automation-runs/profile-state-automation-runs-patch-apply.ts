@@ -1,6 +1,5 @@
 import { createHash, type Hash } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
-import { isRecord } from '../documents/profile-state-document-validation'
 import {
   AUTOMATION_RUNS_ARRAY,
   AUTOMATION_RUNS_DOMAIN,
@@ -11,6 +10,7 @@ import {
 import { compactAutomationRunsDocument } from './profile-state-automation-runs-storage'
 import { parseAutomationRunIdentity } from './profile-state-automation-runs-validation'
 import type { ValidatedAutomationRunPatchEntry } from './profile-state-automation-runs-patch-codec'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const LOOKUP_CHUNK_SIZE = 256
 const MIN_CHECKPOINT_STRIDE = 64
@@ -20,6 +20,51 @@ const MAX_CHECKPOINTS = 256
 export type AutomationRunsHashCheckpoint = {
   readonly ordinal: number
   readonly hash: Hash
+}
+
+/** Hashes the runs as the stored JSON array and keeps a checkpoint at every `stride`-th run. */
+export class AutomationRunsHashWriter {
+  private readonly hash: Hash
+  private readonly checkpoints: AutomationRunsHashCheckpoint[]
+  private nextOrdinal: number
+
+  /** `reused` are the checkpoints before the first run that changes; writing resumes at the last. */
+  constructor(
+    private readonly stride: number,
+    reused: readonly AutomationRunsHashCheckpoint[] = []
+  ) {
+    const resumeFrom = reused.at(-1)
+    this.hash = resumeFrom ? resumeFrom.hash.copy() : createHash('sha256').update('[')
+    this.nextOrdinal = resumeFrom ? resumeFrom.ordinal + 1 : 0
+    // The one kept for the last run is usually unaligned, and a larger stride drops more.
+    this.checkpoints = reused.filter(({ ordinal }) => this.isAligned(ordinal))
+  }
+
+  private isAligned(ordinal: number): boolean {
+    return (ordinal + 1) % this.stride === 0
+  }
+
+  /** Adds one run and returns its ordinal. */
+  add(payload: string): number {
+    const ordinal = this.nextOrdinal++
+    if (ordinal > 0) {
+      this.hash.update(',')
+    }
+    this.hash.update(payload, 'utf8')
+    if (this.isAligned(ordinal)) {
+      this.checkpoints.push({ ordinal, hash: this.hash.copy() })
+    }
+    return ordinal
+  }
+
+  finish(): Pick<PreparedAutomationRunsPatch, 'contentHash' | 'rowCount' | 'checkpoints'> {
+    const rowCount = this.nextOrdinal
+    if (rowCount > 0 && this.checkpoints.at(-1)?.ordinal !== rowCount - 1) {
+      this.checkpoints.push({ ordinal: rowCount - 1, hash: this.hash.copy() })
+    }
+    const contentHash = this.hash.update(']').digest('hex')
+    return { contentHash, rowCount, checkpoints: this.checkpoints }
+  }
 }
 
 export type CommittedAutomationRunsCheckpoints = {
@@ -45,6 +90,8 @@ export type PreparedAutomationRunsPatch = {
   readonly kind: 'patch'
   readonly changed: boolean
   readonly deletes: readonly string[]
+  /** Set when one run is deleted without re-append so surviving tail ordinals shift in one SQL UPDATE. */
+  readonly singleDeletedOrdinal?: number
   readonly updates: readonly UpdatedRunRow[]
   readonly shiftedOrdinals: readonly ShiftedRunOrdinal[]
   readonly inserts: readonly UpdatedRunRow[]
@@ -134,7 +181,7 @@ export function readAutomationRunsRowCount(db: Database.Database): number {
   const row = db
     .prepare(`SELECT COUNT(*) AS count FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}`)
     .get()
-  return isRecord(row) && typeof row.count === 'number' ? row.count : 0
+  return isPlainRecord(row) && typeof row.count === 'number' ? row.count : 0
 }
 
 /** O(log n) index-only bounds check using two scalar subqueries so SQLite searches, never scans. */
@@ -149,7 +196,7 @@ export function matchesCachedAutomationRunsOrdinalBounds(
         (SELECT MAX(ordinal) FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}) AS maxOrdinal`
     )
     .get()
-  if (!isRecord(row)) {
+  if (!isPlainRecord(row)) {
     return false
   }
   const minOrdinal = typeof row.minOrdinal === 'number' ? row.minOrdinal : null
@@ -186,29 +233,8 @@ export function buildAppendsOnlyPreparation(
   domainVersion: number,
   now: () => number
 ): PreparedAutomationRunsPatch {
-  const stride = checkpointStride(Math.max(appends.length, 1))
-  const nextHash = createHash('sha256').update('[')
-  const checkpoints: AutomationRunsHashCheckpoint[] = []
-  const inserts: UpdatedRunRow[] = []
-  for (let index = 0; index < appends.length; index++) {
-    const entry = appends[index]!
-    if (index > 0) {
-      nextHash.update(',')
-    }
-    nextHash.update(entry.payload, 'utf8')
-    inserts.push({
-      id: entry.id,
-      ordinal: index,
-      payload: entry.payload,
-      contentHash: entry.contentHash
-    })
-    if ((index + 1) % stride === 0) {
-      checkpoints.push({ ordinal: index, hash: nextHash.copy() })
-    }
-  }
-  if (appends.length > 0 && checkpoints.at(-1)?.ordinal !== appends.length - 1) {
-    checkpoints.push({ ordinal: appends.length - 1, hash: nextHash.copy() })
-  }
+  const writer = new AutomationRunsHashWriter(checkpointStride(Math.max(appends.length, 1)))
+  const inserts = appends.map((entry) => ({ ...entry, ordinal: writer.add(entry.payload) }))
   return {
     kind: 'patch',
     changed: true,
@@ -216,9 +242,7 @@ export function buildAppendsOnlyPreparation(
     updates: [],
     shiftedOrdinals: [],
     inserts,
-    contentHash: nextHash.update(']').digest('hex'),
-    rowCount: appends.length,
-    checkpoints,
+    ...writer.finish(),
     domainVersion,
     now
   }
@@ -237,6 +261,13 @@ export function applyProfileStateAutomationRunsPatch(
       remove.run(id)
     }
   }
+  if (preparation.singleDeletedOrdinal !== undefined && preparation.shiftedOrdinals.length > 0) {
+    db.prepare(
+      `UPDATE ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
+       SET ordinal = ordinal - 1, revision = ?, updated_at = ?
+       WHERE ordinal > ?`
+    ).run(nextRevision, now, preparation.singleDeletedOrdinal)
+  }
   if (preparation.updates.length > 0) {
     const updateRow = db.prepare(
       `UPDATE ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
@@ -247,7 +278,7 @@ export function applyProfileStateAutomationRunsPatch(
       updateRow.run(row.ordinal, row.payload, row.contentHash, nextRevision, now, row.id)
     }
   }
-  if (preparation.shiftedOrdinals.length > 0) {
+  if (preparation.singleDeletedOrdinal === undefined && preparation.shiftedOrdinals.length > 0) {
     const updateOrdinal = db.prepare(
       `UPDATE ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
        SET ordinal = ?, revision = ?, updated_at = ?

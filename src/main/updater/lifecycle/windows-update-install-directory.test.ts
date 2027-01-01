@@ -41,4 +41,18 @@ describe('resolveWindowsUpdateInstallDirectory', () => {
       ).toBeUndefined()
     }
   })
+
+  it('rejects staging copies under well-known Windows Temp paths even without matching env roots', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-install-directory-'))
+    roots.push(root)
+    for (const segments of [
+      ['AppData', 'Local', 'Temp', 'nsa98FB.tmp', 'old-install'],
+      ['Windows', 'Temp', 'nsk1D.tmp', 'old-install']
+    ]) {
+      const staged = installLayout(join(root, ...segments))
+      expect(
+        resolveWindowsUpdateInstallDirectory('win32', join(staged, 'Orca.exe'), [])
+      ).toBeUndefined()
+    }
+  })
 })

@@ -1,21 +1,21 @@
 import type {
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 
 import {
   BROWSER_COMMAND_CACHE_MAX_BYTES,
   BROWSER_COMMAND_CACHE_MAX_BYTES_PER_PAGE
 } from './browser-command-cache-bytes'
 
-export const DEFAULT_MAX_PAGES = 256
-export const DEFAULT_MAX_ACTIVE_COMMANDS = 256
-export const DEFAULT_MAX_CONCURRENT_HANDLERS = 8
-export const DEFAULT_MAX_QUEUED_PER_PAGE = 32
-export const DEFAULT_MAX_CACHED_RESULTS_PER_PAGE = 64
-export const DEFAULT_MAX_CACHED_COMMAND_RESULTS = 1_024
-export const DEFAULT_JOIN_TIMEOUT_MS = 5_000
+const DEFAULT_MAX_PAGES = 256
+const DEFAULT_MAX_ACTIVE_COMMANDS = 256
+const DEFAULT_MAX_CONCURRENT_HANDLERS = 8
+const DEFAULT_MAX_QUEUED_PER_PAGE = 32
+const DEFAULT_MAX_CACHED_RESULTS_PER_PAGE = 64
+const DEFAULT_MAX_CACHED_COMMAND_RESULTS = 1_024
+const DEFAULT_JOIN_TIMEOUT_MS = 5_000
 
 export type CommandHandler = (
   command: BrowserClientHostCommandEvent,
@@ -195,6 +195,25 @@ export function removeActiveCommandRecord(page: PageState, record: CommandRecord
   }
   page.queue.splice(index, 1)
   return true
+}
+
+export function findOldestRetiredPageBefore(
+  pages: ReadonlyMap<string, PageState>,
+  incomingGeneration: number
+): PageState | undefined {
+  let oldest: PageState | undefined
+  for (const page of pages.values()) {
+    if (
+      page.retired &&
+      !page.retiring &&
+      page.queue.length === 0 &&
+      page.generation < incomingGeneration &&
+      (!oldest || page.generation < oldest.generation)
+    ) {
+      oldest = page
+    }
+  }
+  return oldest
 }
 
 function positiveCommandLimit(value: number | undefined, fallback: number): number {

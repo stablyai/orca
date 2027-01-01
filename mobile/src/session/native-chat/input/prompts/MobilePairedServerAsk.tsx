@@ -1,4 +1,4 @@
-import type { PairedServerAskCard } from '../../../../../../src/shared/rpc-contract/paired-server-asks-params'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 import type { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
@@ -25,6 +25,7 @@ export function pairedServerAskSlot(
         key={card.messageId}
         permission={prompt}
         notice={notice}
+        hideCollapseFooter={card.kind === 'server_access'}
         onRespond={async (send) => {
           const option = prompt.options.find((candidate) => candidate.send === send)
           return option ? asks.answer(card, option.send) : false

@@ -1,7 +1,8 @@
 import { useCallback, useImperativeHandle, type ForwardedRef } from 'react'
 import type { ClipboardEventLike } from '../../paste/native-chat-clipboard-payload'
-import type { NativeChatComposerHandle } from '../native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer-paste'
+import { useNativeChatGeneratedImageAttach } from '../../paste/use-native-chat-generated-image-attach'
 import type { UseNativeChatComposerPasteArgs } from '../../paste/native-chat-composer-paste-options'
 import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
@@ -27,6 +28,7 @@ export function useNativeChatComposerHandle(
   const { textareaRef, isComposing, setDraft, setActiveSuggestion, ...pasteArgs } = args
   const {
     insertTypedText,
+    replaceText,
     appendText: appendPlainText,
     acceptsText,
     insertPastedText,
@@ -71,10 +73,18 @@ export function useNativeChatComposerHandle(
     setNotice: args.setNotice,
     longPasteThreshold: args.longPasteThreshold
   })
-  const { handlePaste: handlePasteEvent, pasteFromClipboard } = useNativeChatComposerPaste({
+  const {
+    handlePaste: handlePasteEvent,
+    pasteFromClipboard,
+    ...pasteParts
+  } = useNativeChatComposerPaste({
     ...pasteArgs,
     insertTypedText: insertPastedTextOrFile
   })
+  const attachGeneratedImage = useNativeChatGeneratedImageAttach(
+    pasteParts,
+    args.resolveAttachmentOwner
+  )
 
   useImperativeHandle(
     ref,
@@ -92,11 +102,13 @@ export function useNativeChatComposerHandle(
       focus,
       resend: args.resend,
       insertTypedText,
+      replaceText,
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
       appendText,
       handlePasteEvent,
       pasteFromClipboard,
+      attachGeneratedImage,
       contains
     }),
     [
@@ -105,11 +117,13 @@ export function useNativeChatComposerHandle(
       focus,
       args.resend,
       insertTypedText,
+      replaceText,
       insertPastedTextOrFile,
       acceptsText,
       appendText,
       handlePasteEvent,
       pasteFromClipboard,
+      attachGeneratedImage,
       contains
     ]
   )

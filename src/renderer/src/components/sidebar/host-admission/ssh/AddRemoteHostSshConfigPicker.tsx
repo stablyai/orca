@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   SSH_CONFIG_HOST_RESULT_LIMIT,
   type SshConfigHostSummary
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { cn } from '@/lib/class-names'
 
 const EMPTY_CONFIG_HOSTS: SshConfigHostSummary[] = []
@@ -189,20 +189,14 @@ export function AddRemoteHostSshConfigPicker({
                       )}
                     </span>
                   ) : host.alreadyInOrca ? (
-                    <Badge
-                      variant="outline"
-                      className="mt-0.5 shrink-0 border-emerald-500/40 text-[10.5px] text-emerald-400"
-                    >
+                    <Badge variant="success" className="mt-0.5 shrink-0">
                       {t(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerInOrca',
                         'In Orca'
                       )}
                     </Badge>
                   ) : host.previouslyRemoved ? (
-                    <Badge
-                      variant="outline"
-                      className="mt-0.5 shrink-0 text-[10.5px] text-muted-foreground"
-                    >
+                    <Badge variant="compactMuted" className="mt-0.5 shrink-0">
                       {t(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerPreviouslyRemoved',
                         'Removed from Orca'

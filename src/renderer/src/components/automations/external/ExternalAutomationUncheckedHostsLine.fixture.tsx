@@ -16,6 +16,7 @@ import type {
   ExternalAutomationUncheckedSummary
 } from './external-automation-unchecked-hosts'
 import { ExternalAutomationUncheckedHostsLine } from './ExternalAutomationUncheckedHostsLine'
+import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
 
 const noop = (): void => {}
 // Lets an interaction check see that Retry fired.
@@ -70,8 +71,7 @@ function Rows(): React.JSX.Element {
         <AutomationListLocalRow
           key={row.key}
           row={row}
-          selectedRowKey={null}
-          isSelectedLocal={false}
+          isSelected={false}
           lastRunByAutomationId={new Map()}
           relativeNow={NOW}
           repoMap={new Map()}
@@ -85,6 +85,15 @@ function Rows(): React.JSX.Element {
           onRunNow={noop}
           onEdit={noop}
           onToggle={noop}
+          onSetEnabled={noop}
+          onDeleteBatch={noop}
+          inBatch={false}
+          batchRows={null}
+          stillOffered={(asked) => asked}
+          onSelectionGesture={() => false}
+          onOpenMenu={noop}
+          onMenuOpenChange={noop}
+          onClearSelection={noop}
           onDelete={noop}
         />
       ))}
@@ -129,6 +138,7 @@ function Page({
     <div className={withRows ? 'h-80' : 'h-64'}>
       <RailPage>
         <RailPageToolbar
+          className={AUTOMATIONS_FLUSH_TABS_CLASS}
           start={
             <RailPageNav
               label="Automations"

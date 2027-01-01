@@ -1,14 +1,15 @@
-import { getProviderChecksOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import type { CheckStatus } from '../../../../src/shared/github/pull-requests/pull-request-types'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import {
   getWorkspaceAttachmentKey,
   getWorkspaceAttachmentUrlScope
-} from '../../../../src/shared/workspace-attachments/workspace-attachment-normalization'
+} from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   getWorkspaceAttachments,
-  workspaceAttachmentReferenceLabel
-} from '../../../../src/shared/workspace-attachments/workspace-attachments'
-import type { WorkspaceAttachment } from '../../../../src/shared/worktree/types'
+  workspaceAttachmentReferenceLabel,
+  type WorkspaceAttachmentLabelFormats
+} from '#shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 
 export type WorkspaceDetailLink = {
@@ -37,20 +38,26 @@ function webUrl(value: unknown): string | undefined {
   return url && /^https?:\/\//i.test(url) ? url : undefined
 }
 
-function toDetailLink(item: WorkspaceAttachment): WorkspaceDetailLink {
+function toDetailLink(
+  item: WorkspaceAttachment,
+  formats: WorkspaceAttachmentLabelFormats
+): WorkspaceDetailLink {
   return {
     key: getWorkspaceAttachmentKey(item),
     provider: item.provider,
     type: item.type,
     number: item.number,
-    label: workspaceAttachmentReferenceLabel(item),
+    label: workspaceAttachmentReferenceLabel(item, formats),
     title: optionalText(item.title),
     url: webUrl(item.url)
   }
 }
 
 // Read linkedItems with legacy singular-field fallback; enrich the branch PR from linkedPR and keep reviews before tasks.
-export function buildWorkspaceDetailLinks(row: Worktree): WorkspaceDetailLink[] {
+export function buildWorkspaceDetailLinks(
+  row: Worktree,
+  formats: WorkspaceAttachmentLabelFormats
+): WorkspaceDetailLink[] {
   const pr = row.linkedPR
   const items = getWorkspaceAttachments({
     linkedItems: row.linkedItems,
@@ -60,7 +67,7 @@ export function buildWorkspaceDetailLinks(row: Worktree): WorkspaceDetailLink[] 
     linkedGitLabIssue: row.linkedGitLabIssue ?? null,
     linkedLinearIssue: optionalText(row.linkedLinearIssue) ?? null
   })
-  const links = items.map(toDetailLink)
+  const links = items.map((item) => toDetailLink(item, formats))
   if (pr) {
     const branchPR: WorkspaceAttachment = {
       provider: 'github',
@@ -82,7 +89,7 @@ export function buildWorkspaceDetailLinks(row: Worktree): WorkspaceDetailLink[] 
       links[index] = enrich(links[index])
     } else {
       // A same-numbered PR in another repo absorbed the legacy entry; keep the branch PR visible.
-      links.push(enrich(toDetailLink(branchPR)))
+      links.push(enrich(toDetailLink(branchPR, formats)))
     }
   }
   return links.sort((a, b) => Number(a.type === 'issue') - Number(b.type === 'issue'))

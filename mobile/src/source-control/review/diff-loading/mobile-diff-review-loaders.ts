@@ -1,4 +1,6 @@
+import { mobileTaskFilePath } from '../../../files/session-documents/mobile-task-file-path'
 import { buildMobileDiffLines } from '../diff-state/mobile-diff-lines'
+import { playableMobileFileMedia } from '../../../files/media/mobile-file-media'
 import { mobileDiffImageDataUri } from '../../../files/session-documents/mobile-diff-image-preview'
 import {
   highlightMobileDiffLines,
@@ -13,7 +15,8 @@ import {
 import type { MobileReviewGitDiffResult } from './diff-review-reply-schema'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../../branches/git-compare-reply-schema'
 import {
-  resolveMobileBranchCompareBaseRef,
+  resolveMobileBranchBaseRefs,
+  type MobileBaseRefReads,
   type MobileBranchCompareTarget
 } from '../../branches/mobile-branch-base-ref'
 import { isMobileGitUnavailable } from '../../changes/mobile-git-status'
@@ -48,8 +51,9 @@ export type MobileReviewDiffInput = {
   filePath: string
   oldPath: string | null
   deleted: boolean
-  // Worktree diffs move with the files, so they hold only for the status read the queue came from.
-  statusRevision: number | null
+  changedSinceStaged: boolean
+  // Worktree diffs move with the files, so they are kept for the state status last gave this one.
+  contentId: string | null
   baseRef: string | null
   baseOid: string | null
   headOid: string | null
@@ -67,30 +71,34 @@ type PendingFileDiff = {
 export async function loadMobileDiffReviewBranchCompare(
   client: RpcClient,
   worktreeId: string,
-  compare?: MobileBranchCompareTarget,
-  options?: {
-    worktreeShow?: Promise<RpcResponse>
+  compare: MobileBranchCompareTarget,
+  options: {
+    baseRefs: MobileBaseRefReads
     // Read once the base ref is known, so the compare base never waits on status. Null: no git status, so no compare.
-    head?: () => Promise<string | undefined | null>
+    head: () => Promise<string | undefined | null>
     cache?: MobileBranchCompareCache
   }
 ): Promise<BranchCompareLoadResult> {
   try {
-    const baseRef = await resolveMobileBranchCompareBaseRef(
-      client,
-      worktreeId,
-      compare,
-      options?.worktreeShow
+    const { compareBaseRef, missingReviewBaseFallback } = await resolveMobileBranchBaseRefs(
+      options.baseRefs,
+      compare
     )
-    if (!baseRef) {
+    if (!compareBaseRef) {
       return { result: null }
     }
-    const head = await options?.head?.()
+    const head = await options.head()
     if (head === null) {
       return { result: null }
     }
-    const read = () => readBranchCompare(client, worktreeId, baseRef)
-    return head && options?.cache ? await options.cache({ baseRef, head }, read) : await read()
+    const load = (baseRef: string) => {
+      const read = () => readBranchCompare(client, worktreeId, baseRef)
+      return head && options.cache ? options.cache({ baseRef, head }, read) : read()
+    }
+    const loaded = await load(compareBaseRef)
+    return missingReviewBaseFallback && loaded.result?.summary.status === 'invalid-base'
+      ? await load(missingReviewBaseFallback)
+      : loaded
   } catch (err) {
     // A transport drop surfaces its own message verbatim; only a refusal falls back above.
     return {
@@ -140,7 +148,6 @@ export function mobileReviewDiffInput(
   context: {
     branchCompare: MobileGitBranchCompareResult | null
     commit: MobileDiffReviewCommit | null
-    statusRevision: number
     ignoreTrimWhitespace: boolean
   }
 ): MobileReviewDiffInput {
@@ -152,8 +159,8 @@ export function mobileReviewDiffInput(
     filePath: item.filePath,
     oldPath: item.oldPath ?? null,
     deleted: item.status === 'deleted',
-    statusRevision:
-      item.scope === 'unstaged' || item.scope === 'staged' ? context.statusRevision : null,
+    changedSinceStaged: item.changedSinceStaged,
+    contentId: item.scope === 'unstaged' || item.scope === 'staged' ? item.diffIdentity : null,
     baseRef: summary?.baseRef ?? null,
     baseOid: summary?.baseOid ?? null,
     headOid: summary?.headOid ?? null,
@@ -167,20 +174,24 @@ export function mobileReviewDiffInput(
 export async function loadMobileDiffReviewDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  /** The user opened or retried this file, so the read may start a stopped WSL distro. */
+  wakeWslDistro = false
 ): Promise<ReviewDiffState> {
+  const wake = wakeWslDistro ? { wakeWslDistro: true } : {}
   const pending =
     input.scope === 'commit'
-      ? await requestCommitFileDiff(client, worktreeId, input)
+      ? await requestCommitFileDiff(client, worktreeId, input, wake)
       : input.scope === 'branch'
-        ? await requestBranchFileDiff(client, worktreeId, input)
-        : await requestWorktreeFileDiff(client, worktreeId, input)
+        ? await requestBranchFileDiff(client, worktreeId, input, wake)
+        : await requestWorktreeFileDiff(client, worktreeId, input, wake)
   if (!pending.reply.ok) {
     // Read the raw code because diff_too_large selects a render mode rather than a failure.
     if (pending.reply.error?.code === 'diff_too_large') {
       return { kind: 'too-large', itemKey: input.itemKey }
     }
-    if (input.deleted) {
+    // A fixed comparison returns its deleted side, so a refusal there is a failed read.
+    if (input.deleted && input.scope !== 'commit' && input.scope !== 'branch') {
       return { kind: 'deleted', itemKey: input.itemKey }
     }
   }
@@ -201,9 +212,22 @@ export async function loadMobileDiffReviewDiff(
     const dataUri = mobileDiffImageDataUri(
       provenDeleted ? { ...result, modifiedDeleted: true } : result
     )
-    return dataUri
-      ? { kind: 'image', itemKey: input.itemKey, dataUri }
-      : { kind: 'binary', itemKey: input.itemKey }
+    if (dataUri) {
+      return { kind: 'image', itemKey: input.itemKey, dataUri }
+    }
+    if (
+      !input.deleted &&
+      !input.changedSinceStaged &&
+      result.modifiedDeleted !== true &&
+      (input.scope === 'unstaged' || input.scope === 'staged')
+    ) {
+      const media = playableMobileFileMedia(worktreeId, input.filePath)
+      if (media) {
+        media.relativePath = await mobileTaskFilePath(client, worktreeId, input.filePath)
+        return { kind: 'media', itemKey: input.itemKey, media }
+      }
+    }
+    return { kind: 'binary', itemKey: input.itemKey }
   }
   if (result.kind === 'too-large') {
     return { kind: 'too-large', itemKey: input.itemKey, byteLength: result.byteLength }
@@ -216,21 +240,26 @@ export async function loadMobileDiffReviewDiff(
     kind: 'ready',
     itemKey: input.itemKey,
     lines: highlightMobileDiffLines(diff.lines, language),
-    truncated: diff.truncated
+    truncated: diff.truncated,
+    // Raw fetched text, so whitespace settings and the preview cap never change a note's content id.
+    unstagedDiffContent:
+      input.scope === 'unstaged' ? [result.originalContent, result.modifiedContent] : undefined
   }
 }
 
 async function requestWorktreeFileDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  wake: { wakeWslDistro?: boolean }
 ): Promise<PendingFileDiff> {
   const staged = input.scope === 'staged'
   const reply = await reviewFileDiffRead.request(client, {
     worktree: `id:${worktreeId}`,
     filePath: input.filePath,
     staged,
-    ...(staged && input.oldPath ? { oldPath: input.oldPath } : {})
+    ...(staged && input.oldPath ? { oldPath: input.oldPath } : {}),
+    ...wake
   })
   return { reply, interpret: (settled) => reviewFileDiffRead.interpret(settled) }
 }
@@ -238,7 +267,8 @@ async function requestWorktreeFileDiff(
 async function requestBranchFileDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  wake: { wakeWslDistro?: boolean }
 ): Promise<PendingFileDiff> {
   const { baseRef, baseOid, headOid, mergeBase } = input
   if (!baseRef || !headOid || !mergeBase) {
@@ -253,7 +283,8 @@ async function requestBranchFileDiff(
     worktree: `id:${worktreeId}`,
     filePath: input.filePath,
     ...(input.oldPath ? { oldPath: input.oldPath } : {}),
-    compare: { baseRef, ...(baseOid ? { baseOid } : {}), headOid, mergeBase }
+    compare: { baseRef, ...(baseOid ? { baseOid } : {}), headOid, mergeBase },
+    ...wake
   })
   return { reply, interpret: (settled) => reviewBranchFileDiffRead.interpret(settled) }
 }
@@ -261,7 +292,8 @@ async function requestBranchFileDiff(
 async function requestCommitFileDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  wake: { wakeWslDistro?: boolean }
 ): Promise<PendingFileDiff> {
   if (!input.commitOid) {
     throw new Error(
@@ -273,7 +305,8 @@ async function requestCommitFileDiff(
     filePath: input.filePath,
     commitOid: input.commitOid,
     ...(input.parentOid ? { parentOid: input.parentOid } : {}),
-    ...(input.oldPath ? { oldPath: input.oldPath } : {})
+    ...(input.oldPath ? { oldPath: input.oldPath } : {}),
+    ...wake
   })
   return { reply, interpret: (settled) => reviewCommitFileDiffRead.interpret(settled) }
 }

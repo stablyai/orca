@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import {
   buildOpenTabSearchEntries,
@@ -19,7 +19,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 const EMPTY_RESULTS: OpenTabSearchResult[] = []
 
-export type UseOpenTabSearchOptions = {
+type UseOpenTabSearchOptions = {
   enabled: boolean
   excludedTabId?: string | null
   query: string
@@ -28,7 +28,7 @@ export type UseOpenTabSearchOptions = {
   retainedResultId?: string | null
 }
 
-export type OpenTabSearchSnapshot = {
+type OpenTabSearchSnapshot = {
   /** The query `results` describe; lags the requested query while deferred. */
   query: string
   results: OpenTabSearchResult[]
@@ -70,9 +70,9 @@ export function useOpenTabSearch({
   const entries = useMemo(
     () =>
       state && agentState
-        ? buildOpenTabSearchEntries(state, agentState, chatNames, excludedTabId)
+        ? buildOpenTabSearchEntries(state, agentState, chatNames, excludedTabId, t)
         : null,
-    [agentState, chatNames, excludedTabId, state]
+    [agentState, chatNames, excludedTabId, state, t]
   )
   const deferredQuery = useDeferredValue(query)
   const evaluationSnapshot = useMemo(

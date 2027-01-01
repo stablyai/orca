@@ -1,13 +1,16 @@
 import { homedir } from 'node:os'
 import { join, win32 as pathWin32 } from 'node:path'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
-import type { LocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
-import { getWslHomeAsync, listWslDistrosAsync } from '../wsl/discovery/distro-catalog'
-import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import type { LocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
+import { getWslHomeAsync } from '../wsl/discovery/distro-catalog'
+import { stoppedWslUsageReason } from '../wsl/discovery/wsl-stopped-usage-read'
+import { resolveWslDefaultDistro } from '../wsl/discovery/wsl-default-distro'
 
 export type KimiHomeResolution = LocalAccountRuntimeTarget & {
   /** null when the distro is missing or stopped, or its home could not be probed. */
   path: string | null
+  /** Why the distro was left alone: it is stopped, or WSL did not say. */
+  stoppedReason?: string
 }
 
 // Match CLI KIMI_CODE_HOME resolution.
@@ -28,8 +31,9 @@ export async function resolveKimiHome(
     return { runtime: 'wsl', wslDistro: null, path: null }
   }
   // Background quota polling must not start stopped distros.
-  if (!(await isWslDistroRunning(distro))) {
-    return { runtime: 'wsl', wslDistro: distro, path: null }
+  const stoppedReason = await stoppedWslUsageReason(distro)
+  if (stoppedReason) {
+    return { runtime: 'wsl', wslDistro: distro, path: null, stoppedReason }
   }
   const home = await getWslHomeAsync(distro)
   // KIMI_CODE_HOME describes the Windows host process, never the distro's home.
@@ -37,7 +41,8 @@ export async function resolveKimiHome(
 }
 
 async function defaultWslDistro(): Promise<string | null> {
-  return (await listWslDistrosAsync())[0] ?? null
+  const distro = await resolveWslDefaultDistro()
+  return typeof distro === 'string' ? distro : null
 }
 
 function joinKimiHome(home: string): string {

@@ -1,5 +1,5 @@
 import React from 'react'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { ShortcutCommandBlock } from './ShortcutCommandBlock'
 import type { ShortcutRowsByGroup } from './ShortcutFilterRail'
@@ -62,7 +62,7 @@ export function ShortcutRowsList({
   }
 
   return (
-    <div className={cn('flex flex-col gap-8', className)}>
+    <div className={cn('flex flex-col gap-10', className)}>
       {groups.map((group) => (
         <SettingsGroup key={group.title} title={translateShortcutGroupTitle(group.title)}>
           {group.rows.map((row) => (

@@ -6,8 +6,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
-import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import type { ExecutionHostVmState } from '../../../../../../shared/execution-host/execution-host-health'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { ExecutionHostVmState } from '#shared/execution-host/execution-host-health'
 
 export function getVmStateLabel(state: ExecutionHostVmState, t: Translate = translate): string {
   switch (state) {
@@ -63,7 +63,7 @@ export function VmStateTooltipBody({
   return (
     <>
       <div className="font-medium">{getVmStateLabel(state, t)}</div>
-      {failureText ? <div className="text-destructive">{failureText}</div> : null}
+      {failureText ? <div className="text-destructive wrap-anywhere">{failureText}</div> : null}
       <div className="text-muted-foreground">{getVmStateHint(state, t)}</div>
     </>
   )

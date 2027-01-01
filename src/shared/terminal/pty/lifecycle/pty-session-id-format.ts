@@ -35,10 +35,30 @@ export function parsePtySessionId(appPtyId: string): { worktreeId: string | null
   return { worktreeId: candidate }
 }
 
-/** False only for an id minted for another worktree; an id in no minted form names no owner. */
+const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
+
+/** The id with a Windows drive path spelled in forward slashes, as Windows Git lists it; WSL Git
+ *  listed `C:\…` before #57602. Case and Unicode form stay exact: a case-sensitive folder can
+ *  hold checkouts that differ only by case. Any other id is returned as is. */
+export function windowsDriveSeparatorKey(worktreeId: string): string {
+  const pathAt = worktreeId.indexOf(WORKTREE_ID_SEPARATOR) + WORKTREE_ID_SEPARATOR.length
+  const path = worktreeId.slice(pathAt)
+  return pathAt > WORKTREE_ID_SEPARATOR.length && WINDOWS_DRIVE_PATH.test(path)
+    ? `${worktreeId.slice(0, pathAt)}${path.replace(/\\/g, '/')}`
+    : worktreeId
+}
+
+/** False only for an id minted for another worktree; an id in no minted form names no owner. A
+ *  terminal minted under the `C:\…` spelling of a re-keyed `C:/…` checkout is still its own. */
 export function isPtySessionIdOwnedByWorktree(sessionId: string, worktreeId: string): boolean {
   const separatorIdx = sessionId.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
-  return separatorIdx === -1 || sessionId.slice(0, separatorIdx) === worktreeId
+  if (separatorIdx === -1) {
+    return true
+  }
+  const owner = sessionId.slice(0, separatorIdx)
+  return (
+    owner === worktreeId || windowsDriveSeparatorKey(owner) === windowsDriveSeparatorKey(worktreeId)
+  )
 }
 
 /** Bare counter ids from the in-process local provider; a start never reattaches one by id alone, only through a pane main already binds it to. */

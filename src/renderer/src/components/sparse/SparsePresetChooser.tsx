@@ -15,7 +15,7 @@ import {
   PICKER_ROW_SUBTITLE_CLASS,
   PICKER_ROW_TITLE_CLASS
 } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
-import type { SparsePreset } from '../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 
 type SparsePresetChooserProps = {
   presets: SparsePreset[]
@@ -24,7 +24,6 @@ type SparsePresetChooserProps = {
   onSelectFull: () => void
   onEdit: (preset: SparsePreset) => void
   onNew: () => void
-  compact?: boolean
 }
 
 export function SparsePresetChooser({
@@ -33,23 +32,16 @@ export function SparsePresetChooser({
   onSelect,
   onSelectFull,
   onEdit,
-  onNew,
-  compact = false
+  onNew
 }: SparsePresetChooserProps): React.JSX.Element {
   const t = useTranslate()
-  const fullLabel = compact
-    ? t('sparsePreset.fullShort', 'Full')
-    : t('sparsePreset.fullCheckout', 'Full checkout')
+  const fullLabel = t('sparsePreset.fullShort', 'Full')
   return (
     <Command
       defaultValue={selectedPresetId ? `preset:${selectedPresetId}` : 'full'}
       className="max-h-[min(var(--radix-popover-content-available-height),24rem)]"
     >
-      <CommandInput
-        variant="picker"
-        placeholder={t('sparsePreset.search', 'Find a preset…')}
-        aria-label={t('sparsePreset.search', 'Find a preset…')}
-      />
+      <CommandInput variant="picker" placeholder={t('sparsePreset.search', 'Find a preset…')} />
       <CommandList className="max-h-[248px] min-h-0 flex-1 scroll-py-1">
         <CommandEmpty>{t('sparsePreset.noMatches', 'No matching presets.')}</CommandEmpty>
         <CommandGroup>

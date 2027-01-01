@@ -16,6 +16,7 @@ export default defineConfig({
           new URL('./src/test-support/mobile-agent-icon-assets-node.ts', import.meta.url)
         )
       },
+      { find: '#shared', replacement: fileURLToPath(new URL('../src/shared', import.meta.url)) },
       {
         find: 'expo-crypto',
         replacement: fileURLToPath(
@@ -39,6 +40,11 @@ export default defineConfig({
         replacement: fileURLToPath(
           new URL('./src/test-support/expo-haptics-node.ts', import.meta.url)
         )
+      },
+      // Shared composer helpers import the editor too; one copy, as the page bundle has.
+      {
+        find: /^@tiptap\/(core|pm)(.*)$/,
+        replacement: fileURLToPath(new URL('./node_modules/@tiptap/$1$2', import.meta.url))
       },
       // Phone/host contract tests import original sources at runtime; only their Node type check reads declarations.
       { find: '@orca/test-mobile', replacement: fileURLToPath(new URL('./src', import.meta.url)) },

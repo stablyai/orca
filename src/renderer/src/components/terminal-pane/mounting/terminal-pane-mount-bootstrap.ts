@@ -3,14 +3,14 @@ import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
 import type { TerminalPaneIssueCommandSplit } from './terminal-pane-lifecycle-types'
 import { splitPaneWithOneShotStartup } from '../layout/split/pane-split-startup'
 
-export type BootstrapSplitManager = Pick<
+type BootstrapSplitManager = Pick<
   PaneManager,
   'getActivePane' | 'getPanes' | 'setActivePane' | 'splitPane'
 >
 
 export function runTerminalPaneBootstrapSplits(args: {
   manager: BootstrapSplitManager
-  ptyDeps: PtyConnectionDeps
+  ptyDeps: Pick<PtyConnectionDeps, 'startup'>
   issueCommandSplit: TerminalPaneIssueCommandSplit | null | undefined
   isActive: boolean
 }): void {
@@ -22,7 +22,7 @@ export function runTerminalPaneBootstrapSplits(args: {
   splitPaneWithOneShotStartup(
     ptyDeps,
     { command: issueCommandSplit.command, env: issueCommandSplit.env },
-    () => manager.splitPane(targetPane.id, 'vertical')
+    () => manager.splitPane(targetPane.id, 'vertical', { activate: isActive })
   )
   manager.setActivePane(targetPane.id, { focus: isActive })
 }

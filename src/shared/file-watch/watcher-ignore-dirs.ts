@@ -13,5 +13,8 @@ export const WATCHER_IGNORE_DIRS: string[] = [
   '.dart_tool',
   '.gradle',
   '.turbo',
-  '.jj'
+  '.jj',
+  '.pytest_cache',
+  '.codegraph',
+  '.worktrees'
 ]

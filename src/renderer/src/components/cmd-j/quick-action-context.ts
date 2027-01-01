@@ -1,5 +1,7 @@
 import { translate } from '@/i18n/i18n'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
   canRunNativeChatSplitTarget,
@@ -7,14 +9,16 @@ import {
   runActiveNativeChatSplit
 } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileUrl } from '#shared/file-links/html-file-url'
+import type { Worktree } from '#shared/worktree/types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 
-export type CmdJUnavailableReason =
+type CmdJUnavailableReason =
   | 'loading'
   | 'no-active-workspace'
   | 'ssh-disconnected'
@@ -39,9 +43,10 @@ export type CmdJQuickActionContext = {
   sshStatus: SshConnectionStatus | null
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
+  readOnlyWorkspace?: boolean
   activeGroupId: string | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
-  openBrowserUrl: (groupId: string, url: string) => Promise<void>
+  openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>
   openCreateWorkspace: () => void
@@ -53,7 +58,7 @@ export type CmdJQuickActionContext = {
   activeEditorReloadFileId?: string | null
 }
 
-export function resolveCmdJActiveGroupId(
+function resolveCmdJActiveGroupId(
   state: Pick<AppState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>,
   worktreeId: string | null,
   snapshot?: CmdJActiveGroupSnapshot | null
@@ -93,29 +98,17 @@ export function captureCmdJActiveGroupSnapshot(
   }
 }
 
-export function getActiveWorktreeSshStatus(
-  state: Pick<AppState, 'repos' | 'sshConnectionStates' | 'worktreesByRepo'>,
-  activeWorktree: Worktree | null
-): SshConnectionStatus | null {
-  if (!activeWorktree) {
-    return null
-  }
-  const repo = state.repos.find((entry) => entry.id === activeWorktree.repoId)
-  const connectionId = repo?.connectionId ?? null
-  if (!connectionId) {
-    return null
-  }
-  return state.sshConnectionStates.get(connectionId)?.status ?? 'disconnected'
-}
-
 export function getWorkspaceScopedActionAvailability(
   ctx: Pick<
     CmdJQuickActionContext,
-    'activeGroupId' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'
+    'activeGroupId' | 'activeWorktreeId' | 'isLoading' | 'readOnlyWorkspace' | 'sshStatus'
   >
 ): CmdJQuickActionAvailability {
   if (!ctx.activeWorktreeId) {
     return { available: false, reason: 'no-active-workspace' }
+  }
+  if (ctx.readOnlyWorkspace) {
+    return { available: false, reason: 'client-action-unsupported' }
   }
   if (ctx.isLoading) {
     return { available: false, reason: 'loading' }
@@ -139,13 +132,20 @@ export function getBrowserWorkspaceActionAvailability(
 }
 
 export function getCurrentWorkspaceActionAvailability(
-  ctx: Pick<CmdJQuickActionContext, 'activeView' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'>
+  ctx: Pick<
+    CmdJQuickActionContext,
+    'activeView' | 'activeWorktreeId' | 'activeWorktree' | 'isLoading' | 'sshStatus'
+  >
 ): CmdJQuickActionAvailability {
   if (ctx.activeView !== 'terminal' || !ctx.activeWorktreeId) {
     return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.isLoading) {
     return { available: false, reason: 'loading' }
+  }
+  // Why: folder workspaces have no Git worktree record, so runWorktreeDelete would silently no-op.
+  if (!ctx.activeWorktree) {
+    return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.sshStatus != null && ctx.sshStatus !== 'connected') {
     return { available: false, reason: 'ssh-disconnected' }
@@ -157,7 +157,7 @@ export function buildCmdJQuickActionContext(args: {
   state: AppState
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
-  openBrowserUrl: (groupId: string, url: string) => Promise<void>
+  openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>
   openCreateWorkspace: () => void
@@ -180,9 +180,10 @@ export function buildCmdJQuickActionContext(args: {
     args.state.settings?.activeRuntimeEnvironmentId?.trim()
       ? 'paired-web'
       : 'local-desktop'
+  const statuses = readAppRuntimeStatuses()
   const managedBrowserCreationEnabled =
-    getClientCreationActionPolicy(args.state, activeWorktreeId)['managed-browser'].state ===
-    'enabled'
+    getClientCreationActionPolicy(args.state, activeWorktreeId, statuses)['managed-browser']
+      .state === 'enabled'
   const activeChatTarget =
     args.state.activeView === 'terminal'
       ? resolveActiveNativeChatSplitTarget(args.state, activeWorktreeId, activeGroupId)
@@ -193,9 +194,11 @@ export function buildCmdJQuickActionContext(args: {
     activeWorktreeId,
     activeWorktree,
     isLoading,
-    sshStatus: getActiveWorktreeSshStatus(args.state, activeWorktree),
+    sshStatus: selectWorktreeHostConnectionPhase(args.state, statuses, activeWorktree?.id ?? null)
+      .publishedStatus,
     runtimeMode,
     managedBrowserCreationEnabled,
+    readOnlyWorkspace: workspaceMemberReason(args.state, activeWorktreeId) !== null,
     activeGroupId,
     openNewBrowserTab: args.openNewBrowserTab,
     openBrowserUrl: args.openBrowserUrl,

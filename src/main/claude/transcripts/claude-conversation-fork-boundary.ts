@@ -1,8 +1,8 @@
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
-import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { AgentConversationNotCopiedError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
-import { isLocalCommandCaveatRow } from './claude-rewind-fork'
+import { isLocalCommandCaveatRow } from './claude-local-command-caveat'
 import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import {
@@ -12,6 +12,7 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeMessageWithoutSyntheticText } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type ClaudeForkCheckpoint = NonNullable<
   Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]['checkpoint']
@@ -37,8 +38,9 @@ export function claudeConversationForkBoundary(
   checkpoint: ClaudeForkCheckpoint
 ): string {
   const unavailable = (): never => {
-    throw new AgentConversationCopyError(
-      'Claude could not find the saved context for this response. Open the source chat and try again.'
+    throw new AgentConversationNotCopiedError(
+      'Claude could not find the saved context for this response. Open the source chat and try again.',
+      'savedConversationMissing'
     )
   }
   const byUuid = new Map<string, Record<string, unknown>>()
@@ -151,9 +153,22 @@ export function claudeConversationForkBoundary(
       decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
     )
   })
-  const message = claudeRecord(endpoint?.message)
+  const completionRow = root.findLast((row) => {
+    if (row.type === 'assistant') {
+      return claudeMessageWithoutSyntheticText(row) !== null
+    }
+    if (row.type === 'user') {
+      return !isLocalCommandCaveatRow(row)
+    }
+    return (
+      row.type === 'attachment' &&
+      decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
+    )
+  })
+  const strippedCompletion = completionRow ? claudeMessageWithoutSyntheticText(completionRow) : null
+  const message = claudeRecord(strippedCompletion?.message)
   const terminalStop =
-    endpoint?.type === 'assistant' &&
+    strippedCompletion?.type === 'assistant' &&
     ['end_turn', 'max_tokens', 'stop_sequence', 'refusal'].includes(String(message?.stop_reason)) &&
     (!Array.isArray(message?.content) ||
       !message.content.some((part) => claudeRecord(part)?.type === 'tool_use'))
@@ -163,8 +178,9 @@ export function claudeConversationForkBoundary(
     !terminalStop &&
     !root.some((row) => row.type === 'system' && row.subtype === 'turn_duration')
   ) {
-    throw new AgentConversationCopyError(
-      "Claude hasn't finished this response yet. Wait for it to finish, then try again."
+    throw new AgentConversationNotCopiedError(
+      "Claude hasn't finished this response yet. Wait for it to finish, then try again.",
+      'turnActive'
     )
   }
   return typeof endpoint?.uuid === 'string' ? endpoint.uuid : unavailable()

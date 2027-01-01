@@ -1,9 +1,9 @@
-import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
 import React from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WorkspaceReviewChecksSummary } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
-import { ReviewIcon } from '../../workspace-card/review/worktree-review-presentation'
+import type { WorkspaceReviewChecksSummary } from '#shared/workspace-attachments/workspace-review-checks'
+import { ReviewIcon } from '@/components/github/review-status-icon'
 import { reviewStateLabel } from '../../workspace-card/metadata/WorktreeCardMetadataStatusBadges'
 
 export function workspaceReviewChecksLabel(

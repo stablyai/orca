@@ -1,11 +1,11 @@
 /** Commit only while request, authority-catalog and connection generations match. This rejects stale answers after re-pair, re-registration or host changes; removal tombstones advance the same catalog fence. */
 
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
 import type {
   StableAutomationAuthorityRef,
   StableAutomationCatalogRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
+} from '#shared/automations/ownership/automation-owner-ref'
 import { automationAuthorityCatalogKey } from './automation-host-catalog-types'
 import { getAuthorityCatalogGeneration } from './automation-host-catalog-generation'
 import {
@@ -18,15 +18,15 @@ import {
   type AutomationHostRow
 } from './automation-host-cache-types'
 
-export type AutomationHostCacheFreshness = 'missing' | 'fresh' | 'stale'
+type AutomationHostCacheFreshness = 'missing' | 'fresh' | 'stale'
 
-export type AutomationHostCommitInput = {
+type AutomationHostCommitInput = {
   rows: readonly AutomationHostRow[]
   /** Authoritative orphan count when the response carried one. */
   orphanCount?: number | null
 }
 
-export type AutomationHostCacheOptions = {
+type AutomationHostCacheOptions = {
   now?: () => number
   ttlMs?: number
   retiredLimit?: number
@@ -65,6 +65,8 @@ export type AutomationHostCache = {
 type CacheRecord = AutomationHostCacheEntry & {
   ref: StableAutomationCatalogRef
   authorityKey: string
+  /** Set by invalidation until the next commit, so a cancelled or fenced refetch is retried instead of read as fresh. */
+  invalidated: boolean
 }
 
 function defaultConnectionGeneration(authority: StableAutomationAuthorityRef): number {
@@ -78,6 +80,7 @@ function emptyRecord(ref: StableAutomationCatalogRef, catalogGeneration: number)
   return {
     ref,
     authorityKey: automationAuthorityCatalogKey(ref.authority),
+    invalidated: false,
     data: [],
     fetchedAt: null,
     attempt: 0,
@@ -153,6 +156,11 @@ export function createAutomationHostCache(
     }
   }
 
+  const invalidateRecord = (record: CacheRecord): void => {
+    bump(record)
+    record.invalidated = true
+  }
+
   return {
     get: (ref) => records.get(hostStableKey(ref)) ?? null,
     getByKey: (stableKey) => records.get(stableKey) ?? null,
@@ -161,7 +169,7 @@ export function createAutomationHostCache(
       if (!record || record.fetchedAt === null) {
         return 'missing'
       }
-      return now() - record.fetchedAt < ttlMs ? 'fresh' : 'stale'
+      return !record.invalidated && now() - record.fetchedAt < ttlMs ? 'fresh' : 'stale'
     },
     beginRequest: (ref) => {
       const record = ensure(ref)
@@ -180,7 +188,13 @@ export function createAutomationHostCache(
         record.request = request
       }
     },
-    pendingRequest: (ref) => records.get(hostStableKey(ref))?.request ?? null,
+    pendingRequest: (ref) => {
+      const record = records.get(hostStableKey(ref))
+      // Why: after a membership change the answer cannot commit, so the entry has to be asked again.
+      return record?.catalogGeneration === catalogGenerationOf(ref.authority)
+        ? record.request
+        : null
+    },
     abandonRequest: (fence) => {
       const record = records.get(fence.stableKey)
       if (!record || record.requestGeneration !== fence.requestGeneration) {
@@ -194,10 +208,16 @@ export function createAutomationHostCache(
       settle(fence, (record) => {
         record.data = input.rows
         record.fetchedAt = now()
+        record.invalidated = false
         record.attempt = 0
         record.error = null
         if (input.orphanCount !== undefined && input.orphanCount !== null) {
-          record.orphanCount = input.orphanCount
+          // Why: the count is the authority's; an older one left on a sibling would revive the evicted orphan entry.
+          for (const entry of records.values()) {
+            if (entry.authorityKey === record.authorityKey) {
+              entry.orphanCount = input.orphanCount
+            }
+          }
         }
       }),
     // Why: a failed refresh keeps the last good rows readable and records the error beside them.
@@ -207,7 +227,7 @@ export function createAutomationHostCache(
         record.error = error
       }),
     invalidate: (ref) => {
-      bump(ensure(ref))
+      invalidateRecord(ensure(ref))
       notify()
     },
     supersede: (ref) => {
@@ -217,7 +237,7 @@ export function createAutomationHostCache(
     invalidateKey: (stableKey) => {
       const record = records.get(stableKey)
       if (record) {
-        bump(record)
+        invalidateRecord(record)
         notify()
       }
     },
@@ -239,7 +259,7 @@ export function createAutomationHostCache(
       const invalidated: string[] = []
       for (const [key, record] of records) {
         if (record.authorityKey === authorityKey) {
-          bump(record)
+          invalidateRecord(record)
           invalidated.push(key)
         }
       }

@@ -1,9 +1,27 @@
+import { win32 } from 'node:path'
+import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
+import { argvRequestsBackgroundOpen } from '#shared/app-lifecycle/launch/background-open-argv'
+import { isCodexManagedDaemonCommand } from '../pty/process-retirement/pty-shell-job-preservation'
+import { readWindowsProcessTableFresh } from './windows-process-table'
 import type { IPty } from 'node-pty'
-import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
-import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import {
+  windowsProcessDescendants,
+  terminateWindowsProcessTreeMembers
+} from './windows-process-tree-identity'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { installSiblingRequire } from '#shared/runtime/install-sibling-require'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasActiveRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
-import { windowsJobObjectApi } from './windows-job-object'
+import {
+  assignHostProcessToKillOnCloseJobWithNative,
+  assignHostProcessToStrictKillOnCloseJobWithNative,
+  assignProcessToHostKillOnCloseJobWithNative,
+  canReleaseHostProcessKillOnCloseJob,
+  releaseHostProcessKillOnCloseJob
+} from './windows-host-job'
+
+export { canReleaseHostProcessKillOnCloseJob, releaseHostProcessKillOnCloseJob }
 import {
   getPtyActiveProcessLimit,
   setConfiguredPtyActiveProcessLimit
@@ -13,7 +31,7 @@ export { getPtyActiveProcessLimit }
 
 /** Kernel job handles own ConPTY descendants across PID reuse/reparenting (#9045/#10475/#10087). Per-PTY jobs make explicit teardown exact without kill-on-close, preserving background children on clean shell exit. */
 
-const requireFromMain = installSiblingRequire(__filename)
+declare const __ORCA_BUN_AOT__: boolean | undefined
 
 type ConptyNative = {
   terminateJob: (id: number, shellPid: number) => boolean
@@ -45,11 +63,12 @@ function loadConptyNative(): ConptyNative | null {
   if (cachedNative !== undefined) {
     return cachedNative
   }
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' || (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__)) {
     cachedNative = null
     return cachedNative
   }
   try {
+    const requireFromMain = installSiblingRequire(__filename)
     const { loadNativeModule } = requireFromMain('node-pty/lib/utils') as {
       loadNativeModule: (name: string) => { module: unknown }
     }
@@ -79,8 +98,66 @@ export type JobTerminationOutcome = 'terminated' | 'unavailable'
 
 /** Unavailable job ownership is never successful termination; callers must use their fallback. */
 export function terminatePtyJob(
-  proc: IPty
+  proc: IPty,
+  isAgent = false
 ): JobTerminationOutcome | Promise<JobTerminationOutcome> {
+  return isAgent ? terminateAgentJob(proc) : terminateOwnedJob(proc)
+}
+
+function isSharedServer(command: string): boolean {
+  const [exe = '', ...args] = parseWindowsCommandLine(command)
+  const name = win32
+    .basename(exe)
+    .toLowerCase()
+    .replace(/\.exe$/, '')
+  return argvRequestsBackgroundOpen(args) || isCodexManagedDaemonCommand([name, ...args].join(' '))
+}
+
+// Git Bash and Store PowerShell can launch commands outside the terminal's job.
+async function escapedAgentCommands(proc: IPty) {
+  const rows = await readWindowsProcessTableFresh()
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  const born = byPid.get(proc.pid)?.creationTimeMs
+  if (born === undefined) {
+    return null
+  }
+  const root = { pid: proc.pid, born }
+  const tree = windowsProcessDescendants(rows, root, true)
+  // Confirm the root still belongs to this PTY after the table read, before breaking ancestry.
+  const job = new Set(await listPtyJobProcessIdsAsync(proc))
+  if (!tree || !job.has(root.pid)) {
+    return null
+  }
+  // The walk visits parents first. A shared server's children belong to all its clients.
+  const spared = new Set<number>()
+  const members = tree.filter(({ pid }) => {
+    const row = byPid.get(pid)!
+    if (
+      spared.has(row.ppid) ||
+      (!job.has(pid) && (!row.command || row.commandLineUnavailable || isSharedServer(row.command)))
+    ) {
+      spared.add(pid)
+      return false
+    }
+    return !job.has(pid)
+  })
+  return { root, members }
+}
+
+async function terminateAgentJob(proc: IPty): Promise<JobTerminationOutcome> {
+  const escaped = await withTimeout(escapedAgentCommands(proc), 200, null)
+  const outcome = await terminateOwnedJob(proc)
+  if (escaped && outcome === 'terminated') {
+    try {
+      terminateWindowsProcessTreeMembers(escaped)
+    } catch {
+      // A failed cleanup cannot undo job termination or authorize a PID-based fallback.
+    }
+  }
+  return outcome
+}
+
+function terminateOwnedJob(proc: IPty): JobTerminationOutcome | Promise<JobTerminationOutcome> {
   const owned: SelfOwnedPty = proc
   if (typeof owned.terminateOwnedTree === 'function') {
     let outcomeOrPromise: JobTerminationOutcome | Promise<JobTerminationOutcome>
@@ -127,7 +204,7 @@ export function terminatePtyJob(
   return 'terminated'
 }
 
-/** Null means unverifiable, never dead: shell exit closes the job even while its handle record survives until kill(). Tracked jobs include detached descendants; see docs/reference/ssh-execution-boundary.md. */
+/** Null means unverifiable, never dead: shell exit closes the job even while its handle record survives until kill(). Tracked jobs include detached descendants; see docs/agents-md-refs/ssh-execution-boundary.md. */
 export function listPtyJobProcessIds(proc: IPty): readonly number[] | null {
   const owned: SelfOwnedPty = proc
   if (typeof owned.listOwnedProcessIds === 'function') {
@@ -163,72 +240,18 @@ export async function listPtyJobProcessIdsAsync(proc: IPty): Promise<readonly nu
 }
 
 /** Assign the terminal daemon to a separate kill-on-close job before its first PTY; existing children cannot join retroactively. Do this in the spawn path after readiness to avoid loading ConPTY during startup. Never assign app-main: sessions must survive its crashes. Per-PTY jobs stay non-kill-on-close to preserve clean-exit background children. Refused nesting returns false (#9195/#10415). */
-let hostJobAssigned: boolean | null = null
-// Pin fallback N-API job externals for process lifetime so GC never closes the handle and kills the host.
-let retainedHostJob: unknown = null
-let retainedStrictHostJob: unknown = null
-
-function assignHostViaJobObjectAddon(allowBreakaway: boolean): boolean {
-  const api = windowsJobObjectApi()
-  if (!api) {
-    return false
-  }
-  try {
-    const job = api.createKillOnCloseJob(allowBreakaway)
-    if (!job) {
-      return false
-    }
-    if (!api.assignProcessToJob(job, process.pid)) {
-      return false
-    }
-    if (allowBreakaway) {
-      retainedHostJob = job
-    } else {
-      retainedStrictHostJob = job
-    }
-    return true
-  } catch {
-    return false
-  }
+export function assignHostProcessToKillOnCloseJob(): boolean {
+  return assignHostProcessToKillOnCloseJobWithNative(nativeLoader)
 }
 
-export function assignHostProcessToKillOnCloseJob(): boolean {
-  if (hostJobAssigned !== null) {
-    return hostJobAssigned
-  }
-  hostJobAssigned = assignHostProcessOnce()
-  return hostJobAssigned
+/** Enroll an adopted detached Rust PTY host into this daemon's kill-on-close job (Windows 8+ nested jobs). */
+export function assignProcessToHostKillOnCloseJob(pid: number): boolean {
+  return assignProcessToHostKillOnCloseJobWithNative(pid)
 }
 
 /** Native messaging helpers must inherit ownership even when they request breakaway. */
 export function assignHostProcessToStrictKillOnCloseJob(): boolean {
-  if (retainedStrictHostJob !== null) {
-    return true
-  }
-  const native = nativeLoader()
-  if (typeof native?.assignCurrentProcessToStrictJob === 'function') {
-    try {
-      if (native.assignCurrentProcessToStrictJob()) {
-        return true
-      }
-    } catch {}
-  }
-  return assignHostViaJobObjectAddon(false)
-}
-
-function assignHostProcessOnce(): boolean {
-  if (retainedHostJob !== null) {
-    return true
-  }
-  const native = nativeLoader()
-  if (native) {
-    try {
-      if (native.assignCurrentProcessToJob()) {
-        return true
-      }
-    } catch {}
-  }
-  return assignHostViaJobObjectAddon(true)
+  return assignHostProcessToStrictKillOnCloseJobWithNative(nativeLoader)
 }
 
 /** An ActiveProcessLimit for every later ConPTY's job; false when this build cannot set one. */

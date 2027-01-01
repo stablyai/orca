@@ -1,22 +1,21 @@
 // Main-owned layouts persist opens even without a window; remote-owned workspaces keep window routing.
 
 import { randomUUID } from 'node:crypto'
-import { detectLanguage } from '../../../shared/editor-language/editor-language-detect'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type {
   RuntimeEditorFileOpen,
   RuntimeEditorTabReveal
-} from '../../../shared/file-access/runtime-editor-file-open'
+} from '#shared/file-access/runtime-editor-file-open'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { isChatScratchWorktreeId } from './chat-scratch-file-root'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { windowOwns } from '../session-tabs/person/person-workspace-target'
 
-export type EditorFileOpen = RuntimeEditorFileOpen
+type EditorFileOpen = RuntimeEditorFileOpen
 
-export type EditorOpenHost = {
+type EditorOpenHost = {
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
   groupFor: (worktreeId: string) => string | undefined
   revealEditorTab?: (reveal: RuntimeEditorTabReveal) => void
@@ -36,20 +35,17 @@ export function createRuntimeEditorFileOpener(
     // A teammate's own workspace opens headless, through main's layout, as on a paired server.
     const notifier = windowOwns(worktreeId) ? host.getNotifier() : null
     const open = { worktreeId, filePath, relativePath, runtimeEnvironmentId, navigation, position }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN || !notifier?.openFile) {
-      await openEditorFileThroughLayoutOwner(
-        {
-          ...host,
-          revealEditorTab: (shown) => notifier?.revealEditorTab?.(shown),
-          openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow)
-        },
-        open
-      )
-      if (!notifier?.openFile) {
-        host.publishHeadlessTabs?.(worktreeId)
-      }
-    } else {
-      openEditorFileInWindow(notifier, open)
+
+    await openEditorFileThroughLayoutOwner(
+      {
+        ...host,
+        revealEditorTab: (shown) => notifier?.revealEditorTab(shown),
+        openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow)
+      },
+      open
+    )
+    if (!notifier) {
+      host.publishHeadlessTabs?.(worktreeId)
     }
   }
 }
@@ -92,11 +88,11 @@ export async function openEditorFileThroughLayoutOwner(
   }
 }
 
-export function openEditorFileInWindow(
+function openEditorFileInWindow(
   notifier: Pick<RuntimeNotifier, 'openFile'> | null | undefined,
   open: EditorFileOpen
 ): void {
-  if (!notifier?.openFile) {
+  if (!notifier) {
     throw new Error('renderer_unavailable')
   }
   notifier.openFile(

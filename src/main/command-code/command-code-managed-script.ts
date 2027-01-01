@@ -6,7 +6,7 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
+  buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
 export type CommandCodeManagedScriptTarget = 'local' | 'posix'
@@ -18,12 +18,12 @@ export function buildCommandCodeManagedScript(
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      buildWindowsCmdPaneEarlyExitLine(),
       `if "%${ORCA_AGENT_HOOKS_DISABLED_ENV}%"=="1" exit /b 0`,
       // The pane may still carry a port and token from before Orca restarted.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       'if "%ORCA_AGENT_HOOK_TOKEN%"=="" if not "%ORCA_AGENT_HOOK_PORT%"=="" call :sourceEndpointByPort',
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('command-code'),
+      buildWindowsAgentHookPostCommand('command-code', { skipEndpointLoad: true }),
       'exit /b 0',
       ':sourceEndpointByPort',
       'if not defined APPDATA exit /b 0',
@@ -97,7 +97,6 @@ export function buildCommandCodeManagedScript(
     '  [ -r "$__orca_endpoint_path" ] || return 0',
     '  __orca_endpoint_port=$(__orca_endpoint_value ORCA_AGENT_HOOK_PORT "$__orca_endpoint_path")',
     '  if [ -n "${ORCA_AGENT_HOOK_PORT:-}" ] && [ -n "$__orca_endpoint_port" ] && [ "$__orca_endpoint_port" != "$ORCA_AGENT_HOOK_PORT" ]; then',
-    '    if [ "$__orca_endpoint_path" = "${ORCA_AGENT_HOOK_ENDPOINT:-}" ]; then ORCA_AGENT_HOOK_ENDPOINT=; fi',
     '    return 0',
     '  fi',
     '  for __orca_endpoint_name in ORCA_AGENT_HOOK_PORT ORCA_AGENT_HOOK_TOKEN ORCA_AGENT_HOOK_ENV ORCA_AGENT_HOOK_VERSION; do',
@@ -108,7 +107,7 @@ export function buildCommandCodeManagedScript(
     '  done',
     '}',
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  __orca_fill_from_endpoint_file "$ORCA_AGENT_HOOK_ENDPOINT"',
+    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
     '# Recover stripped token metadata by matching the preserved loopback port.',
     'if [ -z "$ORCA_AGENT_HOOK_TOKEN" ] && [ -n "$ORCA_AGENT_HOOK_PORT" ]; then',

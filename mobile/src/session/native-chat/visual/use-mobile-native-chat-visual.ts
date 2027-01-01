@@ -52,6 +52,10 @@ export function useMobileNativeChatVisual(
                 hasLocalImages: read.hasLocalImages
               }
         )
+        const imageRetryDelay = read.hasRetryableImageFailure
+          ? AUTO_RETRY_DELAYS_MS[request.retriesUsed]
+          : undefined
+        setRetryInMs(imageRetryDelay ?? null)
         return
       }
       const delay =

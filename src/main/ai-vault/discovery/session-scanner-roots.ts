@@ -2,8 +2,8 @@ import { claudeProfileHistoryDirs } from '../../claude-accounts/profiles/routing
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { WSL_CODEX_RUNTIME_HOME_SEGMENTS } from '../../pty/shell-startup/codex-home-wsl-env'
 import { ompProfileSessionsDirs, resolveOmpSessionsDir } from '../scanners/omp/omp-session-root'
 
@@ -18,6 +18,8 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
   copilot: [['.copilot', 'session-state']],
   grok: [['.grok', 'sessions']],
   'grok-agent-host': [['.grok', 'agent-host', 'projects']],
+  // Grok Build desktop ignores GROK_HOME.
+  'grok-agent-host-daemon': [['.grok', 'agent-host-daemon', 'projects']],
   omp: [['.omp', 'agent', 'sessions']]
 } as const satisfies Record<string, readonly (readonly string[])[]>
 

@@ -1,5 +1,5 @@
 import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../src/shared/agent-accounts/antigravity/antigravity-account-types'
-import type { AgentSessionOptionsResult } from '../../../src/shared/agent-session/options/protocol/agent-session-options-result'
+import { getOptionalEmailAccountInlineLabel } from '../../../src/shared/agent-accounts/managed-account-display-names'
 import type { Translate } from '../i18n/mobile-i18n'
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -35,10 +35,12 @@ export function antigravitySwitchedMessage(
     'accounts.screen.antigravitySwitched',
     'Switched to {{account}}. New chats use it now. Chats running a turn switch at their next message.',
     {
-      account:
-        account?.email ??
-        account?.subject ??
-        t('accounts.screen.antigravitySaved', 'Saved Google account')
+      account: account
+        ? getOptionalEmailAccountInlineLabel(
+            account,
+            account.subject ?? t('accounts.screen.antigravitySaved', 'Saved Google account')
+          )
+        : t('accounts.screen.antigravitySaved', 'Saved Google account')
     }
   )
 }
@@ -70,11 +72,7 @@ export function antigravityChatAccounts(
       ),
     select: async (accountId) => {
       // The chat may have moved on since the row offered the switch.
-      const options = await callAgentSession<AgentSessionOptionsResult>(
-        client,
-        'agentSession.options',
-        { sessionId }
-      )
+      const options = await callAgentSession(client, 'agentSession.options', { sessionId })
       return options.canSwitchAntigravityAccount === true
         ? requestAntigravitySelect(client, accountId)
         : null

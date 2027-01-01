@@ -11,16 +11,30 @@ export type StructuredChatNameGeneration =
   | null
 
 export type StructuredChatNamingDeps = {
-  getStore: () => Pick<
-    AgentSessionRecordStore,
-    'getRecord' | 'compareAndSetConversationName' | 'setUserConversationName'
-  > | null
-  getSettings: () => Pick<GlobalSettings, 'nativeChatAutoName'>
+  getStore: () =>
+    | (Pick<
+        AgentSessionRecordStore,
+        'getRecord' | 'compareAndSetConversationName' | 'setUserConversationName'
+      > &
+        Partial<Pick<AgentSessionRecordStore, 'userNameVersion'>>)
+    | null
+  getSettings: () => Pick<
+    GlobalSettings,
+    'nativeChatAutoName' | 'sourceControlAi' | 'antigravityChatNaming'
+  >
   readFirstPrompt: (sessionId: string, hostStartedAt: number) => Promise<string>
   /** The current context's first prompt, for a name the user asked for again. */
   readJournalFirstPrompt: (sessionId: string) => Promise<string>
+  /** The title the chat's own agent saved for it, read without a model request. */
+  readOwnTitle?: (sessionId: string) => Promise<string | null>
   now?: () => number
   workerTaskTitle: (record: AgentSessionRecord) => { title: string } | null
+  isWorkerChat?: (record: AgentSessionRecord) => boolean
+  isBotHomeChat?: (record: AgentSessionRecord) => boolean
+  /** A Home name Orca gave in this chat's bot home, which a replaced Home's provider still reports. */
+  isBotHomeName?: (record: AgentSessionRecord, name: string) => boolean
+  /** Synchronous preflight for whether explicit regeneration can run for this chat. */
+  canGenerate?: (record: AgentSessionRecord) => boolean
   generate: (
     record: AgentSessionRecord,
     firstPrompt: string,

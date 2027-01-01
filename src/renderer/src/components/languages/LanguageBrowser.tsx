@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
-import {
-  getRendererLanguageDetection,
-  SUPPORTED_UI_LOCALES
-} from '../../../../shared/i18n/ui-locale'
-import { isPluginUiLanguage, UI_LANGUAGE_SYSTEM } from '../../../../shared/i18n/ui-language'
+import { getRendererLanguageDetection, SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
+import { isPluginUiLanguage, UI_LANGUAGE_SYSTEM } from '#shared/i18n/ui-language'
 import {
   isUsablePluginLanguagePack,
   PLUGIN_LANGUAGE_PACK_MIN_COVERAGE
-} from '../../../../shared/plugins/languages/plugin-language-pack-coverage'
+} from '#shared/plugins/languages/plugin-language-pack-usability'
 import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-request'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView } from './LanguagePickerView'
 import { previousUiLanguageName } from './previous-ui-language-name'
@@ -40,7 +38,7 @@ export function LanguageBrowser({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const entries = usePluginLanguagePackStore((state) => state.entries)
   const detection =
     useLanguageReadiness((state) => state.detection) ?? getRendererLanguageDetection()
@@ -99,9 +97,8 @@ export function LanguageBrowser({
       setLastAttempt({ id, kind })
       run()
     }
-  const needle = query.trim().toLocaleLowerCase()
-  const matches = (...terms: string[]): boolean =>
-    terms.join(' ').toLocaleLowerCase().includes(needle)
+  const needle = foldSearchText(query.trim())
+  const matches = (...terms: string[]): boolean => foldSearchText(terms.join(' ')).includes(needle)
 
   const systemName = t('settings.appearance.language.system', 'System')
   const systemNames = languageNames(detection.locale)

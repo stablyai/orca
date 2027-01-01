@@ -19,6 +19,7 @@ export const AGENT_KIND_VALUES = [
   'opencode',
   'opencode2',
   'mimo-code',
+  'minimax-code',
   'pi',
   'omp',
   'prime-agent',
@@ -196,7 +197,7 @@ export const optInViaSchema = lazyZodSchema(() => z.enum(['first_launch_banner',
 export type OptInVia = z.infer<typeof optInViaSchema>
 
 // Exclude build-time orca_channel and the opt-in toggle, which has dedicated events.
-export type BooleanGlobalSettingsKey = {
+type BooleanGlobalSettingsKey = {
   // Legacy-compatible optional toggles become booleans after defaulting.
   [Key in keyof GlobalSettings]-?: NonNullable<GlobalSettings[Key]> extends boolean ? Key : never
 }[keyof GlobalSettings]
@@ -209,13 +210,14 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalMobile',
   'experimentalPet',
   'browserExtensionsEnabled',
-  'experimentalActivity',
   'experimentalActivityCenter',
+  'experimentalAppRail',
   'experimentalAgentDashboardPopout',
-  'experimentalTerminalAttention',
   'experimentalAgentHibernation',
   'experimentalEphemeralVms',
-  'experimentalRustTerminalHost',
+  'experimentalShallowCloneRepack',
+  'experimentalUnifiedSidebar',
+  'experimentalNewAgentLoader',
   'botsEnabled',
   'geminiCliOAuthEnabled'
 ] as const satisfies readonly BooleanGlobalSettingsKey[]

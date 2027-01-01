@@ -20,8 +20,8 @@ import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/automations/external/external-automation'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
 import {
@@ -47,9 +47,9 @@ import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { formatAutomationNextRun } from '../automation-page-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
-export type AutomationListExternalRowProps = {
+type AutomationListExternalRowProps = {
   entry: ExternalAutomationListEntry
-  selectedExternalKey: string | null | undefined
+  isSelected: boolean
   relativeNow: number
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   externalActionKey: string | null
@@ -64,10 +64,10 @@ export type AutomationListExternalRowProps = {
   ) => void
 }
 
-export function AutomationListExternalRow({
+export const AutomationListExternalRow = React.memo(function AutomationListExternalRow({
   entry,
   showHost = false,
-  selectedExternalKey,
+  isSelected,
   relativeNow,
   sshConnectionStates,
   externalActionKey,
@@ -77,7 +77,6 @@ export function AutomationListExternalRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const providerLabel = getExternalProviderLabel(entry.manager)
-  const isSelected = selectedExternalKey === entry.key
   const sshStatus =
     entry.manager.target.type === 'ssh'
       ? sshConnectionStates.get(entry.manager.target.connectionId)?.status
@@ -111,6 +110,7 @@ export function AutomationListExternalRow({
         <div
           role="button"
           tabIndex={0}
+          data-automation-row-id={entry.key}
           data-automation-external-id={entry.key}
           data-current={isSelected ? 'true' : undefined}
           aria-label={[entry.job.name, scheduleLabel, showHost ? hostLabel : null]
@@ -267,4 +267,4 @@ export function AutomationListExternalRow({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})

@@ -1,3 +1,4 @@
+import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   readAgentLaunchSupport,
@@ -9,9 +10,10 @@ import { readMobileRuntimeHostPlatform } from '../../transport/connection/mobile
 import { worktreeCreateCapabilityRead } from './mobile-workspace-create-operations'
 import { MOBILE_TASKS_CAPABILITY } from '../../tasks/screen-state/mobile-tasks-capability'
 import {
+  WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
-} from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS,
   resolveWorktreeCreateIdempotencySupport,
@@ -19,11 +21,14 @@ import {
 } from './worktree-create-idempotency-policy'
 
 // Older hosts strip clientMutationId; never replay ambiguous creates without advertised idempotency.
-export const MOBILE_WORKTREE_CREATE_IDEMPOTENCY_CAPABILITY = 'worktree.create-idempotency.v1'
+const MOBILE_WORKTREE_CREATE_IDEMPOTENCY_CAPABILITY = 'worktree.create-idempotency.v1'
 
 const STATUS_CUTOVER_MAX_RETRIES = 5
 
-export type NewWorktreeRuntimeCapabilities = {
+type NewWorktreeRuntimeCapabilities = {
+  taskFoldersSupported: boolean
+  hostCapabilities: readonly string[] | undefined
+  savedModelLists: boolean
   tasksSupported: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencySupport | false
   agentLaunch: AgentLaunchSupport | false
@@ -49,8 +54,26 @@ export async function readNewWorktreeRuntimeCapabilities(
       const supportsIdempotency = capabilities.includes(
         MOBILE_WORKTREE_CREATE_IDEMPOTENCY_CAPABILITY
       )
+      const supportsReplayOnly = capabilities.includes(
+        WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
+      )
       const advertisedIdempotency = result.worktreeCreateIdempotency
+      const idempotencyPolicy =
+        advertisedIdempotency === undefined
+          ? { dedupeTtlMs: WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS }
+          : advertisedIdempotency !== null &&
+              typeof advertisedIdempotency === 'object' &&
+              !Array.isArray(advertisedIdempotency)
+            ? resolveWorktreeCreateIdempotencySupport(
+                'dedupeTtlMs' in advertisedIdempotency
+                  ? advertisedIdempotency.dedupeTtlMs
+                  : undefined
+              )
+            : { dedupeTtlMs: 0 }
       return {
+        taskFoldersSupported: capabilities.includes('mobile.task-folders.v1'),
+        hostCapabilities: capabilities,
+        savedModelLists: hostReadsSavedModelCatalogsOnly(capabilities),
         tasksSupported: capabilities.includes(MOBILE_TASKS_CAPABILITY),
         agentLaunch: readAgentLaunchSupport(capabilities),
         branchIntentV2: capabilities.includes(WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY),
@@ -58,17 +81,9 @@ export async function readNewWorktreeRuntimeCapabilities(
           WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
         ),
         worktreeCreateIdempotency: supportsIdempotency
-          ? advertisedIdempotency === undefined
-            ? { dedupeTtlMs: WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS }
-            : advertisedIdempotency !== null &&
-                typeof advertisedIdempotency === 'object' &&
-                !Array.isArray(advertisedIdempotency)
-              ? resolveWorktreeCreateIdempotencySupport(
-                  'dedupeTtlMs' in advertisedIdempotency
-                    ? advertisedIdempotency.dedupeTtlMs
-                    : undefined
-                )
-              : { dedupeTtlMs: 0 }
+          ? supportsReplayOnly
+            ? { ...idempotencyPolicy, replayOnly: true }
+            : idempotencyPolicy
           : false,
         hostPlatform: readMobileRuntimeHostPlatform(result)
       }
@@ -84,6 +99,9 @@ export function useNewWorktreeRuntimeCapabilities(
   client: RpcClient | null,
   enabled: boolean
 ): {
+  taskFoldersSupported: boolean | undefined
+  hostCapabilities: readonly string[] | undefined
+  savedModelLists: boolean | undefined
   tasksSupported: boolean
   hostPlatform: NodeJS.Platform | null
   getWorktreeCreateCutoverSupport: () => Promise<WorktreeCreateIdempotencySupport | false>
@@ -221,6 +239,9 @@ export function useNewWorktreeRuntimeCapabilities(
       ? capabilityState?.capabilities
       : null
   return {
+    taskFoldersSupported: capabilities?.taskFoldersSupported,
+    hostCapabilities: capabilities?.hostCapabilities,
+    savedModelLists: capabilities?.savedModelLists,
     tasksSupported: capabilities?.tasksSupported ?? false,
     hostPlatform: capabilities?.hostPlatform ?? null,
     getWorktreeCreateCutoverSupport,

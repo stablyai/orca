@@ -1,5 +1,5 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createRuntimeRpcAbortError(): Error {
   const error = new Error('Runtime request aborted')
@@ -23,7 +23,9 @@ export async function callAbortableRuntimeEnvironment(
   expectedEnvironmentPairingRevision?: number,
   expectedEnvironmentRuntimeId?: string,
   background?: boolean,
-  wake?: boolean
+  wake?: boolean,
+  responseTimeoutMs?: number,
+  personAsked?: boolean
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (signal.aborted) {
     throw createRuntimeRpcAbortError()
@@ -34,12 +36,13 @@ export async function callAbortableRuntimeEnvironment(
     let handle: { unsubscribe: () => void } | null = null
     let settled = false
     // Subscription timeout bounds start only; retain the response deadline or connected unresponsive hosts stall forever.
+    const deadlineMs = responseTimeoutMs ?? timeoutMs
     const deadline =
-      timeoutMs === undefined
+      deadlineMs === undefined
         ? null
         : setTimeout(() => {
             finish(() => reject(new RuntimeRpcDeadlineError(method)))
-          }, timeoutMs)
+          }, deadlineMs)
     const finish = (complete: () => void): void => {
       if (settled) {
         return
@@ -70,7 +73,8 @@ export async function callAbortableRuntimeEnvironment(
           expectedEnvironmentPairingRevision,
           expectedEnvironmentRuntimeId,
           ...(background ? { background: true } : {}),
-          ...(wake ? { wake: true } : {})
+          ...(wake ? { wake: true } : {}),
+          ...(personAsked ? { personAsked: true } : {})
         },
         {
           onResponse: (response) => finish(() => resolve(response)),

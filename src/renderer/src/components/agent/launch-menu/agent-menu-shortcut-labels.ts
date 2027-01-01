@@ -1,9 +1,9 @@
-import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
-import { getEffectiveKeybindingsForAction } from '../../../../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import { parseKeybinding } from '../../../../../shared/keybindings/parser'
-import { platformModifiers } from '../../../../../shared/keybindings/matching-key'
-import { resolveWindowShortcutAction } from '../../../../../shared/keybindings/window-shortcut-policy'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
+import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { parseKeybinding } from '#shared/keybindings/parser'
+import { platformModifiers } from '#shared/keybindings/matching-key'
+import { resolveWindowShortcutAction } from '#shared/keybindings/window-shortcut-policy'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
@@ -11,32 +11,48 @@ import {
   readAgentTabShortcutActions,
   resolveAgentTabShortcutAction
 } from '../../terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import {
+  getUnavailableKeybindingActionIds,
+  maskUnavailableKeybindingOverrides
+} from '#shared/keybindings/keybinding-feature-gates'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  KeybindingOverrides
+} from '#shared/keybindings/types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 export function useAgentMenuShortcutLabels(
   model: NewTabAgentMenuModel | undefined
 ): Map<TuiAgent, string> | undefined {
   const keybindings = useAppStateValue((s) => s.keybindings)
   const floatingWorkspaceShortcutsActive = useAppStateValue(selectFloatingWorkspaceShortcutsActive)
+  // Stable per gate combination, so the selector only changes when a gate does.
+  const unavailableActionIds = useAppStateValue((s) =>
+    getUnavailableKeybindingActionIds(s.settings)
+  )
   const worktreeId = model?.state === 'settled' ? model.pickerContext?.workspace.worktreeId : null
   return worktreeId
     ? agentMenuShortcutLabels(
         worktreeId,
         keybindings,
         getShortcutPlatform(),
-        floatingWorkspaceShortcutsActive
+        floatingWorkspaceShortcutsActive,
+        unavailableActionIds
       )
     : undefined
 }
 
-export function agentMenuShortcutLabels(
+function agentMenuShortcutLabels(
   worktreeId: string,
-  keybindings: KeybindingOverrides,
+  savedKeybindings: KeybindingOverrides,
   platform: NodeJS.Platform,
-  floatingWorkspaceShortcutsActive = false
+  floatingWorkspaceShortcutsActive = false,
+  unavailableActionIds: readonly KeybindingActionId[] = []
 ): Map<TuiAgent, string> {
+  // Main unbinds a switched-off feature's saved chords before it claims keys; hint from that same view.
+  const keybindings = maskUnavailableKeybindingOverrides(savedKeybindings, unavailableActionIds)
   const actions = readAgentTabShortcutActions(worktreeId, keybindings).map((action) => ({
     ...action
   }))
@@ -52,14 +68,17 @@ export function agentMenuShortcutLabels(
       keybindings
     )) {
       const parsed = parseKeybinding(binding)
-      // Ordinary workspace listeners deliver raw key events, without a double-tap producer.
-      if (!parsed || parsed.doubleTapModifier) {
+      if (!parsed) {
         continue
       }
       // Numpad chords require their physical code; other keys match their own name.
       const key =
         parsed.key === 'NumpadAdd' ? '+' : parsed.key === 'NumpadSubtract' ? '-' : parsed.key
-      const input = { key, code: parsed.key, ...platformModifiers(parsed, platform) }
+      const { doubleTapModifier } = parsed
+      const primaryModifier = platform === 'darwin' ? 'Cmd' : 'Ctrl'
+      const input: KeybindingInput = doubleTapModifier
+        ? { doubleTapModifier: doubleTapModifier === 'Mod' ? primaryModifier : doubleTapModifier }
+        : { key, code: parsed.key, ...platformModifiers(parsed, platform) }
       // Main claims its window shortcuts before the workspace listener sees the key.
       const opensAgent =
         !resolveWindowShortcutAction(input, platform, keybindings, {

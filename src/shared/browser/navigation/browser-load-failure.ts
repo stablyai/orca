@@ -5,7 +5,7 @@ import { classifyRemotePairingHostname } from '../../remote-runtime/pairing/remo
 import { isWildcardBindHost } from './browser-url'
 import { isChromiumCertificateErrorCode } from '../certificate-trust/browser-certificate-errors'
 
-export type BrowserLoadFailureKind =
+type BrowserLoadFailureKind =
   | 'not-running'
   | 'refused'
   | 'dns'
@@ -73,7 +73,7 @@ const KIND_COPY: Record<
   other: { title: 'otherTitle', description: null }
 }
 
-export type BrowserLoadFailureCopyRender = (
+type BrowserLoadFailureCopyRender = (
   id: BrowserLoadFailureCopyId,
   values: { host: string }
 ) => string
@@ -189,12 +189,8 @@ export function describeBrowserLoadFailure(
     kind,
     host,
     recovery,
-    errorName: /^(?:net::)?(ERR_[A-Z_]+)$/.exec(loadError.description)?.[1] ?? null
+    errorName: /^(?:net::)?(ERR_[A-Z0-9_]+)$/.exec(loadError.description)?.[1] ?? null
   }
-}
-
-export function isBrowserLoadBlockedByExtension(loadError: BrowserLoadError): boolean {
-  return loadError.code === BLOCKED_BY_EXTENSION
 }
 
 /** Chromium's net errors run from -1 to -999; certificate errors and Orca's own codes have their own pages. */

@@ -2,18 +2,23 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   StructuredSessionTeardownRefusedError,
   STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND
-} from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/worktree/removal/structured-session-teardown-refusal'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import type * as RuntimeRpcCallModule from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 
-const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
+const { callRuntimeRpc, toastError } = vi.hoisted(() => ({
+  callRuntimeRpc: vi.fn(),
+  toastError: vi.fn()
+}))
+
+vi.mock('sonner', () => ({ toast: { error: toastError, warning: vi.fn(), dismiss: vi.fn() } }))
 
 vi.mock('../../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCallModule>()),
-  callRuntimeRpc
+  callRuntimeRpcResponse: callRuntimeRpc
 }))
 
 const REPO_ID = 'repo-1'

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatEnvironment, formatEnvironmentList } from './environment-format'
 import { formatHostList, formatHostName, type HostNameResult } from './host-format'
@@ -5,29 +6,29 @@ import { printResult } from '../output/command-result-output'
 import { parseHostFlag } from './execution-host-flag'
 import {
   fetchSshTargetSummaries,
-  listSshTargets,
-  LOCAL_HOST_LIST_NAME,
-  type SshTargetSummary
+  formatSavedEnvironmentSelector,
+  LOCAL_HOST_LIST_NAME
 } from './host-selector-alternatives'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { countServerUnsavedFiles, formatRemovedEnvironment } from './server-unsaved-file-count'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
-import { redactRuntimeEnvironment } from '../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { redactRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   addEnvironmentFromPairingCode,
+  addOrUpdateEnvironmentFromPairingCode,
   removeEnvironment,
   resolveEnvironment,
   type EnvironmentAddResult,
   type EnvironmentRemoveResult
 } from '../runtime/pairing/environments'
-import { exchangeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   'host name': async ({ client, flags, json }) => {
@@ -37,7 +38,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     }
     if (typeof requestedName === 'string') {
       // Check name support before an older settings schema can reject the write as invalid_params.
-      const current = await client.call<RuntimeStatus>('status.get')
+      const current = await client.call('status.get')
       if (current.result.machineName === undefined) {
         throw new RuntimeClientError(
           'incompatible_runtime',
@@ -47,24 +48,52 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       await client.call('settings.update', { machineName: requestedName })
     }
     // A blank override restores the detected name; read it from the runtime after writing.
-    const status = await client.call<RuntimeStatus>('status.get')
+    const status = await client.call('status.get')
     printResult({ ...status, result: describeRuntimeHost(status.result) }, json, formatHostName)
   },
   'environment add': async ({ flags, json }) => {
-    const name = getRequiredStringFlag(flags, 'name')
+    const usage = json
+      ? undefined
+      : 'Choose a local name with --name <name> and supply the server pairing code with --pairing-code <code>.'
+    const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
-    const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
+    const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
+    const [{ probeCliPairingCode }, { exchangeSavedEnvironmentPairing }] = await Promise.all([
+      import('../runtime/pairing/environment-pairing-exchange.js'),
+      import('../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange.js')
+    ])
+    const probe = await probeCliPairingCode(pairingCode)
+    const userDataPath = getDefaultUserDataPath()
+    // Only a host that just accepted this code may replace a saved pairing (#52599).
+    const { environment: saved, updatedExisting } = probe
+      ? await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
+          name,
+          pairingCode,
+          runtimeId: probe.runtimeId,
+          hostPlatform: probe.hostPlatform
+        })
+      : {
+          environment: await addEnvironmentFromPairingCode(userDataPath, { name, pairingCode }),
+          updatedExisting: false
+        }
+    // Exchange only once saved: a refused save (taken name) must leave the single-use link unused.
     const environment = redactRuntimeEnvironment(
-      await addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
-        name,
-        pairingCode
-      })
+      probe
+        ? await exchangeSavedEnvironmentPairing({
+            userDataPath,
+            saved,
+            offer: probe.offer,
+            hostCapabilities: probe.capabilities
+          })
+        : saved
     )
     printResult(
-      localSuccess({ environment }),
+      localSuccess({ environment, ...(updatedExisting ? { updatedExisting: true as const } : {}) }),
       json,
       (result: EnvironmentAddResult) =>
-        `Saved environment ${result.environment.name} (${result.environment.id}).`
+        result.updatedExisting
+          ? `This server is already paired as "${result.environment.name}"; updated its connection.`
+          : `Saved environment ${result.environment.name} (${result.environment.id}).`
     )
   },
   'host list': async ({ client, flags, json }) => {
@@ -73,7 +102,14 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       '`orca host list`. It answers from this machine\u2019s own pairing store, so a routed answer would name servers paired with a different machine.',
       'Run `orca host list` on that machine to see the SSH targets registered there.'
     )
-    const sshTargets = (await listSshTargets(client)).map((target) => ({
+    const { targets } = await fetchSshTargetSummaries(client).catch((error: unknown) => {
+      // An older running Orca must say so instead of seeming to have no SSH hosts.
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
+        throw error
+      }
+      return { targets: [] }
+    })
+    const sshTargets = targets.map((target) => ({
       kind: 'ssh' as const,
       name: target.label,
       id: target.id,
@@ -84,11 +120,17 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     }))
     // Read the local pairing store without dialing every server, so listing works offline.
     const localStatus = await readLocalHostDescriptor(client)
-    const environments = (await listEnvironments(getDefaultUserDataPath())).map((environment) => ({
+    const paired = await listEnvironments(getDefaultUserDataPath())
+    const relayed =
+      flags.get('include-wsl') === true
+        ? await listRelayedWslHostsForCli(paired)
+        : { hosts: [], unknown: [], platforms: new Map<string, NodeJS.Platform>() }
+    const environments = paired.map((environment) => ({
       kind: 'environment' as const,
       name: environment.name,
       id: environment.id,
-      selector: `--environment ${environment.name}`
+      platform: relayed.platforms.get(environment.id) ?? environment.hostPlatform,
+      selector: formatSavedEnvironmentSelector(environment)
     }))
     const hosts = [
       {
@@ -100,9 +142,12 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         platform: localStatus.platform ?? process.platform
       },
       ...sshTargets,
-      ...environments
+      ...environments,
+      ...relayed.hosts
     ]
-    printResult(localSuccess({ hosts }), json, formatHostList)
+    const relayedWslUnknown =
+      relayed.unknown.length > 0 ? { relayedWslUnknown: relayed.unknown } : {}
+    printResult(localSuccess({ hosts, ...relayedWslUnknown }), json, formatHostList)
   },
   'host rm': async ({ client, flags, json }) => {
     rejectLocalPairingStoreRetargeting(
@@ -112,7 +157,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     )
     const targetId = requireSshHostFlag(flags)
     // Unlike listSshTargets, this keeps runtime_unavailable instead of reporting an unknown target.
-    const { targets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+    const { targets } = await fetchSshTargetSummaries(client)
     const target = targets.find((candidate) => candidate.id === targetId)
     if (!target) {
       throw new RuntimeClientError(
@@ -154,21 +199,60 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       formatEnvironment(value)
     )
   },
-  'environment rm': async ({ flags, json }) => {
-    const selector = getRequiredStringFlag(flags, 'environment')
-    const removed = redactRuntimeEnvironment(
-      await removeEnvironment(getDefaultUserDataPath(), selector)
+  'environment rm': async ({ client, flags, json }) => {
+    const userDataPath = getDefaultUserDataPath()
+    const { id } = await resolveEnvironment(
+      userDataPath,
+      getRequiredStringFlag(flags, 'environment')
     )
+    // Before the removal, after which the running Orca deletes them.
+    const unsaved = await countServerUnsavedFiles(client, id)
+    const removed = redactRuntimeEnvironment(await removeEnvironment(userDataPath, id))
     printResult(
-      localSuccess({ removed }),
+      localSuccess({
+        removed,
+        ...(typeof unsaved === 'number' ? { discardedUnsavedFiles: unsaved } : {})
+      }),
       json,
-      (result: EnvironmentRemoveResult) =>
-        `Removed environment ${result.removed.name} (${result.removed.id}).`
+      (result: EnvironmentRemoveResult) => formatRemovedEnvironment(result, unsaved)
     )
   }
 }
 
-function describeRuntimeHost(status: RuntimeStatus): HostNameResult {
+/** Each paired machine's own WSL hosts, dialed in parallel; reads only their catalogs. */
+async function listRelayedWslHostsForCli(
+  paired: readonly { id: string; name: string; source?: string; orcadDeployment?: unknown }[]
+) {
+  if (paired.length === 0) {
+    return { hosts: [], unknown: [], platforms: new Map<string, NodeJS.Platform>() }
+  }
+  const [
+    { listRelayedWslHostEntries, couldRelayWslHosts },
+    { resolveRemoteConnection },
+    transport
+  ] = await Promise.all([
+    import('./relayed-wsl-host-list.js'),
+    import('../runtime/pairing/runtime-remote-pairing.js'),
+    import('../runtime/connection/websocket-transport.js')
+  ])
+  const userDataPath = getDefaultUserDataPath()
+  return await listRelayedWslHostEntries(paired.filter(couldRelayWslHosts), {
+    resolveConnection: (environmentId) =>
+      resolveRemoteConnection(userDataPath, null, environmentId),
+    sendWithStatusPreflight: (connection, method, params, timeoutMs, validateStatus) =>
+      transport.sendWebSocketRequestWithStatusPreflight(
+        connection,
+        method,
+        params,
+        timeoutMs,
+        validateStatus
+      )
+  })
+}
+
+function describeRuntimeHost(
+  status: Pick<RuntimeStatus, 'machineName' | 'hostPlatform'>
+): HostNameResult {
   return {
     ...(status.machineName ? { machineName: status.machineName } : {}),
     ...(status.hostPlatform ? { platform: status.hostPlatform } : {})
@@ -178,7 +262,7 @@ function describeRuntimeHost(status: RuntimeStatus): HostNameResult {
 /** The local row of `host list` still prints when this machine's runtime is not running. */
 async function readLocalHostDescriptor(client: RuntimeClient): Promise<HostNameResult> {
   try {
-    return describeRuntimeHost((await client.call<RuntimeStatus>('status.get')).result)
+    return describeRuntimeHost((await client.call('status.get')).result)
   } catch {
     return {}
   }
@@ -217,10 +301,18 @@ function requireSshHostFlag(flags: Map<string, string | boolean>): string {
   )
 }
 
-function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {
+function getRequiredStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string,
+  nextStep?: string
+): string {
   const value = flags.get(name)
   if (typeof value !== 'string' || value.length === 0) {
-    throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Missing required --${name}`,
+      nextStep ? { nextSteps: [nextStep] } : undefined
+    )
   }
   return value
 }

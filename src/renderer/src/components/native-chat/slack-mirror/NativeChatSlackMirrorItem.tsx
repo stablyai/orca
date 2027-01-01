@@ -2,6 +2,7 @@
 // with the switch, who sees them, and Open in Slack in its menu.
 import { useState } from 'react'
 import { ChevronDown, ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -17,14 +18,14 @@ import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
-import { openBotConnectorsTab } from '@/components/bots/bot-settings-open'
-import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
+import { openSlackSetup } from '@/components/bots/slack/slack-setup-request'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorView,
-  slackPlaceOf,
+  slackPlaceOfConversation,
   slackThreadUrl,
   type SlackMirrorCopy
-} from '../../../../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import { useNativeChatSlackMirrorContext } from './native-chat-slack-mirror'
 
 const FOOTER_TEXT =
@@ -43,8 +44,18 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
   if (!mirror) {
     return null
   }
+  const setOn = async (on: boolean): Promise<void> => {
+    if (!(await mirror.setOn(on))) {
+      toast.error(
+        t(
+          'components.native-chat.slackMirror.changeFailed',
+          "Couldn't change Slack posting. Try again."
+        )
+      )
+    }
+  }
   const view = slackMirrorView(mirror.link, mirror.botName, status ?? undefined)
-  const url = slackThreadUrl(mirror.link.externalId)
+  const url = slackThreadUrl(mirror.link)
   const label = say(view.label)
   return (
     <DropdownMenu
@@ -101,19 +112,18 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
             <Switch
               checked={view.on}
               disabled={view.blocked !== null}
-              onCheckedChange={(on) => void mirror.setOn(on)}
+              onCheckedChange={(on) => void setOn(on)}
             />
           </label>
           <p className="text-xs leading-4 text-muted-foreground">{say(view.detail)}</p>
         </div>
         <DropdownMenuSeparator />
         {view.updateNeeded ? (
-          <DropdownMenuItem // The bot's Slack card runs the update, as it does from Settings.
+          <DropdownMenuItem // Opens the same app-level Slack setup the bot's Slack card opens.
             onSelect={() => {
               const bot = mirror.bot()
               if (bot) {
-                const place = slackPlaceOf(mirror.link.externalId)
-                openBotConnectorsTab(bot, place ? `slack:${place.teamId}` : undefined)
+                openSlackSetup(bot, slackPlaceOfConversation(mirror.link)?.teamId)
               }
             }}
           >

@@ -5,7 +5,7 @@ import type { HermesSchema } from './hermes-state-db-schema'
 // Hermes' coerce_epoch window; cells outside it are damaged pages, not times.
 const EPOCH_MAX_SECONDS = 4_200_000_000
 
-export type SegmentActivity = { live: number; maxId: number; lastMessage: number | null }
+type SegmentActivity = { live: number; maxId: number; lastMessage: number | null }
 
 type ActivityRow = {
   session_id: string
@@ -67,7 +67,7 @@ export function hermesConversationRecency(conversation: HermesConversation): num
   )
 }
 
-export type HermesConversationActivity = {
+type HermesConversationActivity = {
   /** Epoch ms of the newest activity across the segments. */
   updatedMs: number
   createdMs: number
@@ -125,7 +125,7 @@ export function hermesConversationActivity(
 }
 
 function fingerprint(values: readonly (number | string)[]): number {
-  // FNV-1a over the parts, kept a safe integer so it round-trips through sizeBytes.
+  // FNV-1a over the parts, kept a safe integer so it round-trips through FileWithMtime.revision.
   let hash = 0x811c9dc5
   for (const char of values.join('\u0000')) {
     // A whole code point: two emoji sharing a high surrogate must still hash differently.

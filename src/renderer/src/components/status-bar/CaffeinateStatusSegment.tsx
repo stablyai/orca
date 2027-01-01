@@ -10,10 +10,10 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
@@ -25,8 +25,10 @@ import {
   normalizeComputerAwakeMode,
   type ComputerAwakeMode,
   type ComputerAwakeStatus
-} from '../../../../shared/app-lifecycle/computer-awake-mode'
+} from '#shared/app-lifecycle/computer-awake-mode'
+import { KeepScreenOnMenuItem } from './KeepScreenOnMenuItem'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import { appStoreActions } from '@/store/actions'
 
 const INACTIVE_STATUS: ComputerAwakeStatus = {
   mode: 'off',
@@ -66,12 +68,13 @@ function tooltipLabel(mode: ComputerAwakeMode, active: boolean, t: Translate = t
 export function CaffeinateStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const configuredMode = normalizeComputerAwakeMode(
-    settings?.computerAwakeMode,
-    settings?.keepComputerAwakeWhileAgentsRun
+  const configuredMode = useAppStoreKey('settings', (settings) =>
+    normalizeComputerAwakeMode(
+      settings?.computerAwakeMode,
+      settings?.keepComputerAwakeWhileAgentsRun
+    )
   )
+  const updateSettings = appStoreActions.updateSettings
   const [serviceStatus, setServiceStatus] = useState<ComputerAwakeStatus>(INACTIVE_STATUS)
 
   useEffect(() => {
@@ -181,6 +184,8 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
             </span>
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <KeepScreenOnMenuItem awakeOff={mode === 'off'} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -1,7 +1,7 @@
 // Running CSS animations make the compositor tick every refresh even when scrolled out of view or clipped.
 export const OFFSCREEN_ANIMATION_ATTRIBUTE = 'data-animation-offscreen'
 // Virtual-list rows (overscan included) pause only their endless loops, so a finite exit animation still ends.
-export const OFFSCREEN_ROW_ATTRIBUTE = 'data-row-offscreen'
+const OFFSCREEN_ROW_ATTRIBUTE = 'data-row-offscreen'
 
 let observer: IntersectionObserver | null = null
 let observedCount = 0
@@ -16,7 +16,10 @@ function getObserver(): IntersectionObserver | null {
     for (const entry of entries) {
       const attribute = attributeByTarget.get(entry.target)
       if (attribute !== undefined) {
-        entry.target.toggleAttribute(attribute, !entry.isIntersecting)
+        const offscreen = !entry.isIntersecting
+        if (entry.target.hasAttribute(attribute) !== offscreen) {
+          entry.target.toggleAttribute(attribute, offscreen)
+        }
       }
     }
   })

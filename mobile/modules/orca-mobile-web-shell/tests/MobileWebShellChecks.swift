@@ -104,22 +104,29 @@ import Foundation
 
 
   static func checkKeyboardWarmup() {
-    // Happy path: waits while native text input is active, then settles once for 0.3s and reuses readiness.
+    // Happy path: waits while native text input is active, then settles once for 0.3s and reuses readiness without re-checking text input.
     let happy = MobileWebShellKeyboardWarmupState()
     var happyAttempts = 0
-    precondition(happy.prepare(now: 10.0, hasActiveTextInput: true) {
+    var happyTextInputChecks = 0
+    func checkTextInput(_ active: Bool) -> Bool {
+      happyTextInputChecks += 1
+      return active
+    }
+    precondition(happy.prepare(now: 10.0, hasActiveTextInput: checkTextInput(true)) {
       happyAttempts += 1
       return true
     } == .waitingForTextInput)
     precondition(happyAttempts == 0)
+    precondition(happyTextInputChecks == 1)
 
-    precondition(happy.prepare(now: 10.0, hasActiveTextInput: false) {
+    precondition(happy.prepare(now: 10.0, hasActiveTextInput: checkTextInput(false)) {
       happyAttempts += 1
       return true
     } == .ready(after: 0.3))
     precondition(happyAttempts == 1)
+    precondition(happyTextInputChecks == 2)
 
-    if case .ready(let remaining) = happy.prepare(now: 10.1, hasActiveTextInput: false, attemptFocus: {
+    if case .ready(let remaining) = happy.prepare(now: 10.1, hasActiveTextInput: checkTextInput(false), attemptFocus: {
       happyAttempts += 1
       return true
     }) {
@@ -128,25 +135,34 @@ import Foundation
       preconditionFailure("expected remaining settle delay")
     }
     precondition(happyAttempts == 1)
-    precondition(happy.prepare(now: 10.5, hasActiveTextInput: false) {
+    precondition(happyTextInputChecks == 2)
+    precondition(happy.prepare(now: 10.5, hasActiveTextInput: checkTextInput(false)) {
       happyAttempts += 1
       return true
     } == .ready(after: 0))
     precondition(happyAttempts == 1)
+    precondition(happyTextInputChecks == 2)
 
-    // Responder refusal path: becomeFirstResponder() == false proceeds with zero delay and never stalls later loads.
+    // Responder refusal path: becomeFirstResponder() == false proceeds with zero delay and skips scene walk on later loads.
     let refused = MobileWebShellKeyboardWarmupState()
     var refusedAttempts = 0
-    precondition(refused.prepare(now: 20.0, hasActiveTextInput: false) {
+    var refusedTextInputChecks = 0
+    func checkRefusedTextInput() -> Bool {
+      refusedTextInputChecks += 1
+      return false
+    }
+    precondition(refused.prepare(now: 20.0, hasActiveTextInput: checkRefusedTextInput()) {
       refusedAttempts += 1
       return false
     } == .ready(after: 0))
     precondition(refusedAttempts == 1)
-    precondition(refused.prepare(now: 20.1, hasActiveTextInput: false) {
+    precondition(refusedTextInputChecks == 1)
+    precondition(refused.prepare(now: 20.1, hasActiveTextInput: checkRefusedTextInput()) {
       refusedAttempts += 1
       return false
     } == .ready(after: 0))
     precondition(refusedAttempts == 1)
+    precondition(refusedTextInputChecks == 1)
   }
 
 

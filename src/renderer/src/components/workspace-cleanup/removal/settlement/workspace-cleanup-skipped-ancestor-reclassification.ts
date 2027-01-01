@@ -1,4 +1,4 @@
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
   getSkippedAncestorMessage,
@@ -6,7 +6,7 @@ import {
   type WorkspaceCleanupBlockerIndex
 } from './workspace-cleanup-ancestor-skips'
 
-export type SkippedAncestorReclassification = {
+type SkippedAncestorReclassification = {
   unblocked: WorkspaceCleanupCandidate[]
   updatedFailures: WorkspaceCleanupFailure[]
 }
@@ -47,8 +47,10 @@ export function reclassifySkippedWorkspaceCleanupAncestors({
         entry.failure.message = getSkippedAncestorMessage(provisional)
         entry.failure.provisional = provisional
         if (provisional) {
+          delete entry.failure.reasonCode
           provisionallyBlocked.add(entry.candidate)
         } else {
+          entry.failure.reasonCode = 'nested-workspace-failed'
           provisionallyBlocked.delete(entry.candidate)
         }
         updatedFailures.push(entry.failure)

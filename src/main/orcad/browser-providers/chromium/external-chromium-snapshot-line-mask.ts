@@ -9,6 +9,39 @@ const STATIC_TEXT_BULLET_LINE =
 const BRACKET_REF_TOKEN = /\[[^\]\n]*\bref=(e\d+)\b[^\]\n]*\]/
 const REFLESS_INPUT_ROLES = new Set(['textbox', 'combobox', 'searchbox'])
 
+// Bounded check run only when a snapshot contains a ref-less non-input bullet line (e.g. `<input type="password" role="img">`).
+export const HAS_FILLED_CUSTOM_ROLE_PASSWORD_SCRIPT = `(() => {
+  const MAX_FRAMES = 16, MAX_NODES = 1000;
+  let frames = 0, nodes = 0;
+  const checkRoot = (root) => {
+    if (!root) return false;
+    const walker = (root.ownerDocument || root).createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    for (let el = walker.nextNode(); el; el = walker.nextNode()) {
+      if (++nodes > MAX_NODES) return true;
+      if (el.localName === 'input' && el.type === 'password' && typeof el.value === 'string' && el.value.length > 0 && el.getAttribute('role')) {
+        return true;
+      }
+      if (el.shadowRoot && checkRoot(el.shadowRoot)) return true;
+    }
+    return false;
+  };
+  const visitWin = (win) => {
+    if (++frames > MAX_FRAMES) return true;
+    try {
+      if (checkRoot(win.document?.documentElement)) return true;
+    } catch {
+      return true;
+    }
+    let childCount = 0;
+    try { childCount = win.frames.length; } catch { return true; }
+    for (let i = 0; i < childCount; i += 1) {
+      if (visitWin(win.frames[i])) return true;
+    }
+    return false;
+  };
+  return visitWin(window);
+})()`
+
 type LineParts = {
   diffPrefix: string
   body: string

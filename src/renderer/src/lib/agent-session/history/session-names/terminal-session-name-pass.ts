@@ -1,7 +1,4 @@
-import {
-  isAiVaultAgent,
-  type AiVaultAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent, type AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import {
@@ -11,6 +8,7 @@ import {
 } from '../../identity/pane-agent-conversations'
 import type { AgentPaneConversationIndex } from '../../identity/pane-agent-conversation-index'
 import {
+  batchTerminalSessionNameWrites,
   forgetTerminalSessionNames,
   getTerminalSessionNameEntry,
   hasTerminalSessionNames,
@@ -32,7 +30,7 @@ import {
 } from './terminal-session-name-state'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
-export type TerminalSessionNamePassResult = {
+type TerminalSessionNamePassResult = {
   /** Some tab's host was not known yet; owner changes should trigger another pass. */
   hostSkipped: boolean
   /** When a write held back by the grace window becomes due, if any. */
@@ -93,10 +91,20 @@ function settleDeferredOfClosedTabs(
 export function reconcileTerminalSessionNames(
   state: AppState,
   now = Date.now(),
-  options: {
-    onlyTabIds?: ReadonlySet<string>
-    index?: AgentPaneConversationIndex<AiVaultAgent>
-  } = {}
+  options: TerminalSessionNamePassOptions = {}
+): TerminalSessionNamePassResult {
+  return batchTerminalSessionNameWrites(() => reconcileNames(state, now, options))
+}
+
+type TerminalSessionNamePassOptions = {
+  onlyTabIds?: ReadonlySet<string>
+  index?: AgentPaneConversationIndex<AiVaultAgent>
+}
+
+function reconcileNames(
+  state: AppState,
+  now: number,
+  options: TerminalSessionNamePassOptions
 ): TerminalSessionNamePassResult {
   const result: TerminalSessionNamePassResult = {
     hostSkipped: false,

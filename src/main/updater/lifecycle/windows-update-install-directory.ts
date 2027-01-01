@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { win32 } from 'node:path'
+import { isUninstallerStagingDirectory } from '../../windows/windows-uninstaller-staging'
 
 const UNINSTALLER_NAME = 'Uninstall Orca.exe'
 const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])
@@ -40,15 +41,12 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
   }
 }
 
-// The uninstaller stages the install in $PLUGINSDIR\old-install ($PLUGINSDIR is %TEMP%\ns*.tmp);
-// a failed update leaves Orca running from that copy, which must not become InstallLocation (#54220).
-const UNINSTALLER_STAGING_DIRECTORY = /[\\/]ns[^\\/]*\.tmp[\\/]old-install$/i
-
 // NSIS updates install to the registry's InstallLocation, which a moved install leaves pointing at the
 // default per-user folder; returns the running folder to pass as /D= so the update replaces the copy the user runs.
 export function resolveWindowsUpdateInstallDirectory(
   platform: NodeJS.Platform,
-  exePath: string
+  exePath: string,
+  tempRoots?: readonly string[]
 ): string | undefined {
   if (platform !== 'win32') {
     return undefined
@@ -57,7 +55,7 @@ export function resolveWindowsUpdateInstallDirectory(
   // spawn quotes a spaced arg as "/D=...", and NSIS keeps the trailing quote in INSTDIR, breaking the update.
   if (
     /\s/.test(installDirectory) ||
-    UNINSTALLER_STAGING_DIRECTORY.test(installDirectory) ||
+    isUninstallerStagingDirectory(installDirectory, tempRoots) ||
     !isDedicatedOrcaInstallDirectory(installDirectory)
   ) {
     return undefined

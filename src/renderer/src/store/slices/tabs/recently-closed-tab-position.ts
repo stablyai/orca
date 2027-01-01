@@ -1,16 +1,17 @@
 import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { pinnedRunEnd, tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 
 export type RecentlyClosedTabPosition = {
   tabBarIndex?: number
   groupId?: string
   groupIndex?: number
+  isPinned?: boolean
 }
 
 /** Share worktree position index across bulk closes; per-tab order/group rescans make close-all cubic. */
-export type RecentlyClosedTabPositionIndex = {
+type RecentlyClosedTabPositionIndex = {
   positionFor: (entityId: string, tabId?: string) => RecentlyClosedTabPosition | undefined
 }
 
@@ -93,7 +94,8 @@ export function createRecentlyClosedTabPositionIndex(
         !group || (groupOrderMatchesTabBarByGroupId.get(group.id) ?? true)
       return {
         ...(tabBarIndex >= 0 && groupOrderMatchesTabBar ? { tabBarIndex } : {}),
-        ...(group && groupIndex >= 0 ? { groupId: group.id, groupIndex } : {})
+        ...(group && groupIndex >= 0 ? { groupId: group.id, groupIndex } : {}),
+        ...(unifiedTab?.isPinned ? { isPinned: true } : {})
       }
     }
   }
@@ -107,7 +109,26 @@ export function getRecentlyClosedTabPosition(
   return createRecentlyClosedTabPositionIndex(state, worktreeId).positionFor(entityId)
 }
 
-export function insertTabAtRecentlyClosedPosition(
+/** Another archive can remove siblings while the host is confirming this close. */
+export function survivingTabIndex(
+  before: readonly string[] | undefined,
+  after: readonly string[] | undefined,
+  index: number | undefined
+): number | undefined {
+  if (!index || !before || !after || before === after || after.length === 0) {
+    return index
+  }
+  const remaining = new Set(after)
+  let kept = 0
+  for (let i = 0; i < index; i++) {
+    if (remaining.has(before[i])) {
+      kept++
+    }
+  }
+  return kept
+}
+
+function insertTabAtRecentlyClosedPosition(
   order: readonly string[],
   tabId: string,
   position?: RecentlyClosedTabPosition
@@ -128,45 +149,84 @@ type RestoreState = Pick<
   | 'unifiedTabsByWorktree'
   | 'setTabBarOrder'
   | 'reorderUnifiedTabs'
+  | 'pinTab'
 > &
   Parameters<typeof recordLayoutApply>[0]
 
 export function restoreRecentlyClosedTabPosition(
   getState: () => RestoreState,
   worktreeId: string,
-  entityId: string,
+  entity: string | Tab,
   position?: RecentlyClosedTabPosition
 ): void {
   if (!position) {
     return
   }
-  restoreHere(getState, worktreeId, entityId, position)
-  // Switch point: main moves the reopened tab to where the window shows it, wherever that came from.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    recordReopenedTabPosition(getState(), worktreeId, entityId, position.groupId)
+  // A closed split's tab came back in another group; find it there, still pinned.
+  const groupId = (getState().groupsByWorktree?.[worktreeId] ?? []).some(
+    (group) => group.id === position.groupId
+  )
+    ? position.groupId
+    : undefined
+  if (position.isPinned) {
+    pinReopenedTab(getState, worktreeId, entity, groupId)
+  }
+  restoreHere(getState, worktreeId, entity, position)
+  // Main moves the reopened tab to where the window shows it, wherever that came from.
+  recordReopenedTabPosition(getState(), worktreeId, entity, { ...position, groupId })
+}
+
+function findReopenedTab(
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
+  worktreeId: string,
+  entity: string | Tab,
+  groupId: string | undefined
+) {
+  return (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
+    (candidate) =>
+      (typeof entity === 'string' ? candidate.entityId === entity : candidate.id === entity.id) &&
+      (groupId === undefined || candidate.groupId === groupId)
+  )
+}
+
+/** Pins before the move: pinning sends a tab to the end of the pinned run, the move then puts it at its index. */
+function pinReopenedTab(
+  getState: () => RestoreState,
+  worktreeId: string,
+  entity: string | Tab,
+  groupId: string | undefined
+): void {
+  const state = getState()
+  const tab = findReopenedTab(state, worktreeId, entity, groupId)
+  if (tab && !tab.isPinned) {
+    state.pinTab(tab.id, {
+      recordInteraction: false,
+      // Why: recordReopenedTabPosition pins main's copy in the same move.
+      layoutOwnerHandled: true
+    })
   }
 }
 
 function restoreHere(
   getState: () => RestoreState,
   worktreeId: string,
-  entityId: string,
+  entity: string | Tab,
   position: RecentlyClosedTabPosition
 ): void {
   const state = getState()
   const order = state.tabBarOrderByWorktree?.[worktreeId]
-  if (order && typeof state.setTabBarOrder === 'function') {
+  // Chats are placed by their group alone; this order never lists them.
+  const isChat =
+    findReopenedTab(state, worktreeId, entity, undefined)?.contentType === 'agent-session'
+  if (order && !isChat && typeof state.setTabBarOrder === 'function') {
+    const entityId = typeof entity === 'string' ? entity : entity.entityId
     state.setTabBarOrder(worktreeId, insertTabAtRecentlyClosedPosition(order, entityId, position))
   }
 
   if (position?.groupIndex === undefined) {
     return
   }
-  const unifiedTab = (getState().unifiedTabsByWorktree?.[worktreeId] ?? []).find(
-    (candidate) =>
-      candidate.entityId === entityId &&
-      (position.groupId === undefined || candidate.groupId === position.groupId)
-  )
+  const unifiedTab = findReopenedTab(getState(), worktreeId, entity, position.groupId)
   if (!unifiedTab) {
     return
   }
@@ -177,30 +237,42 @@ function restoreHere(
     return
   }
   if (typeof getState().reorderUnifiedTabs === 'function') {
+    const tabs = getState().unifiedTabsByWorktree?.[worktreeId] ?? []
     getState().reorderUnifiedTabs(
       group.id,
       insertTabAtRecentlyClosedPosition(group.tabOrder, unifiedTab.id, {
-        tabBarIndex: position.groupIndex
+        tabBarIndex: indexInPinRun(group.tabOrder, tabs, unifiedTab, position.groupIndex)
       }),
       {
         recordInteraction: false,
         // Why: restoreRecentlyClosedTabPosition records the reopened tab's place as one move.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { layoutOwnerHandled: true } : {})
+        layoutOwnerHandled: true
       }
     )
   }
 }
 
+/** Pins can change between close and reopen; keep the saved index inside the tab's own run. */
+function indexInPinRun(
+  order: readonly string[],
+  tabs: readonly Pick<Tab, 'id' | 'isPinned'>[],
+  tab: Pick<Tab, 'id' | 'isPinned'>,
+  index: number
+): number {
+  const runEnd = pinnedRunEnd(
+    order.filter((id) => id !== tab.id),
+    new Map(tabs.map((candidate) => [candidate.id, candidate]))
+  )
+  return tab.isPinned ? Math.min(index, runEnd) : Math.max(index, runEnd)
+}
+
 function recordReopenedTabPosition(
   state: RestoreState,
   worktreeId: string,
-  entityId: string,
-  groupId: string | undefined
+  entity: string | Tab,
+  { groupId, isPinned }: RecentlyClosedTabPosition
 ): void {
-  const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (candidate) =>
-      candidate.entityId === entityId && (groupId === undefined || candidate.groupId === groupId)
-  )
+  const tab = findReopenedTab(state, worktreeId, entity, groupId)
   const group = tab
     ? (state.groupsByWorktree[worktreeId] ?? []).find((candidate) => candidate.id === tab.groupId)
     : undefined
@@ -211,7 +283,8 @@ function recordReopenedTabPosition(
       tabId: tab.id,
       toGroupId: group.id,
       index,
-      afterTabId: tabOrderAnchor(group.tabOrder, index)
+      afterTabId: tabOrderAnchor(group.tabOrder, index),
+      ...(isPinned ? { isPinned: true } : {})
     })
   }
 }

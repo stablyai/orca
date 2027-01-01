@@ -1,67 +1,89 @@
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+import * as cdCodec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   automaticAccountSwitchAfter,
-  cutCooldownResetAt,
-  nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
-  restoreAutomaticAccountSwitchProviderMap,
-  type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
-import { normalizeCodexRuntimeSelection } from '../../codex-accounts/account-management/runtime-selection'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
   usageLimitContinueIdentity,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import {
+  initialSwitchStop,
+  hasClaudeNonSubscriptionSettingsEnv,
+  type RecoveryTranscriptReader
+} from './account-recovery-history'
+import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
+import { standingRefusals } from './account-refusals'
+import { recheckCoolingDownLogins, resolveNextHostAccount } from './next-account-resolution'
+import { logNoAccountOnce } from './next-account-skip-log'
+import {
+  MANAGED_ACCOUNT_LANES,
+  provenManagedSwitchCooldown,
+  recoverySubject,
+  type AutomaticAccountSwitchCut,
+  type HostAutomaticAccountSwitchRequest,
+  type AutomaticAccountSwitchResult
+} from './automatic-switch-adapter'
+import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
+import {
+  automaticSwitchOutMarker,
+  boundedSwitchAwait,
+  SWITCH_BOUNDED_TIMEOUT,
+  SWITCH_LOCAL_OP_TIMEOUT_MS
+} from './automatic-switch-onward'
+import {
+  createManagedRollbackRecorder,
+  filterManagedSwitchCuts,
+  limitedAccountToWaitOn,
+  markManagedOnwardSignedOut,
+  onwardSwitchMeta,
+  stoppedWithoutPlan
+} from './automatic-switch-onward-cuts'
+import {
+  otherHostAccountsSkipReason,
+  sameAutomaticSwitchSettings,
+  type AccountSwitchSettings,
+  type ManagedAccountLane
+} from './automatic-switch-reason'
 
-export type AutomaticAccountSwitchCut = {
-  id: string
-  record: AgentSessionRecord
-  cut: HostUsageLimitCut & { turnEndedAt: number }
-  home: AgentSessionAccountHome
-  launchedAccountId?: string
-}
-export type AutomaticAccountSwitchRequest = {
+export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
+export type { AutomaticAccountSwitchCut }
+export type AutomaticAccountSwitchRequest = Omit<HostAutomaticAccountSwitchRequest, 'hostId'> & {
   provider: OrderedAccountProvider
-  cuts: readonly AutomaticAccountSwitchCut[]
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
-  commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
-export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
-  Pick<
-    AutomaticAccountSwitchSettings,
-    'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  > &
-  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules'>>
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
 >
+export { MANAGED_ACCOUNT_LANES, createManagedRollbackRecorder }
 type Deps = {
+  lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
-  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  rateLimits:
+    | (Pick<RateLimitService, 'cachedAccountUsage'> &
+        Partial<Pick<RateLimitService, 'readOtherAccounts' | 'onUsageRevision'>>)
+    | null
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
+  markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
-  transcript: (
-    record: AgentSessionRecord,
-    env: NodeJS.ProcessEnv,
-    assertCurrent: () => void
-  ) => Promise<string | undefined>
+  hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
+  transcript: RecoveryTranscriptReader
   canPrepare: () => boolean
   select: (
     id: string,
@@ -69,219 +91,279 @@ type Deps = {
   ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
   now: () => number
 }
-const superseded = new Error('Automatic account switch superseded')
 
 export const automaticSwitchCutIdentity = (
   id: string,
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
-function hostSelectionId(
-  provider: OrderedAccountProvider,
-  settings: AccountSwitchSettings
-): string | null {
-  return provider === 'claude'
-    ? (settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-        settings.activeClaudeManagedAccountId ??
-        null)
-    : (settings.activeCodexManagedAccountIdsByRuntime?.host ??
-        settings.activeCodexManagedAccountId ??
-        null)
-}
-
-export function sameAutomaticSwitchSettings(
-  provider: AutomaticAccountSwitchProvider,
-  before: AccountSwitchSettings,
-  latest: AccountSwitchSettings
-): boolean {
-  if (before === latest) {
-    return true
-  }
-  const shared =
-    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
-    automaticAccountSwitchAfter(latest, provider) ===
-      automaticAccountSwitchAfter(before, provider) &&
-    latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
-    latest.automaticAccountSwitchHandledCuts?.[provider] ===
-      before.automaticAccountSwitchHandledCuts?.[provider] &&
-    latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
-    latest.httpProxyUrl === before.httpProxyUrl &&
-    latest.httpProxyBypassRules === before.httpProxyBypassRules
-  if (!shared) {
-    return false
-  }
-  if (provider === 'antigravity') {
-    return (
-      latest.antigravityChatAuth === before.antigravityChatAuth &&
-      latest.nativeChatInheritShellEnvironment === before.nativeChatInheritShellEnvironment &&
-      latest.nativeChatShellEnvironmentVariables === before.nativeChatShellEnvironmentVariables
-    )
-  }
-  return (
-    hostSelectionId(provider, latest) === hostSelectionId(provider, before) &&
-    (provider === 'claude' ? latest.claudeManagedAccounts : latest.codexManagedAccounts) ===
-      (provider === 'claude' ? before.claudeManagedAccounts : before.codexManagedAccounts) &&
-    latest.providerAccountOrder?.[provider] === before.providerAccountOrder?.[provider]
-  )
-}
-
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
+  { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
   deps: Deps
-): Promise<(AutomaticAccountSwitchCut & { movedTo?: string }) | undefined> {
-  const settings = deps.settings()
+): Promise<AutomaticAccountSwitchResult | undefined> {
+  let settings = deps.settings()
   const now = deps.now()
-  const after = automaticAccountSwitchAfter(settings, provider)
-  if (after >= now || !deps.canPrepare()) {
-    return
-  }
-  const claude = provider === 'claude'
-  const selection = claude ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
-  const id = selection(settings).host
-  const accounts = (claude ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  if (!accounts.some((account) => account.id !== id)) {
-    return
-  }
-  const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
-  const pending = cuts.filter(
-    (candidate) =>
-      candidate.cut.chain === 0 &&
-      candidate.cut.turnEndedAt > after &&
-      candidate.cut.turnEndedAt <= now &&
-      cutCooldownResetAt(candidate.cut, now) > now &&
-      (candidate.launchedAccountId === undefined || candidate.launchedAccountId === id) &&
-      !handled.has(automaticSwitchCutIdentity(candidate.id, candidate.cut)) &&
-      isCurrent(candidate)
-  )
-  if (!pending.length) {
-    return
-  }
-  const launch = await deps.launchHome(pending[0].record)
-  if (
-    !sameAutomaticSwitchSettings(provider, settings, deps.settings()) ||
-    !launch ||
-    !isLegacyAgentSessionAccountHome(launch)
-  ) {
-    return
-  }
-  const affected = pending.filter(
-    (candidate) => sameAccountHome(candidate.home, launch) && isCurrent(candidate)
-  )
-  const trigger = affected[0]
-  if (!trigger) {
-    return
-  }
-  const active = accounts.find((account) => account.id === id)
-  if (id !== null && !active) {
-    return
-  }
+  let after = automaticAccountSwitchAfter(settings, provider)
   const launchEnv = deps.launchEnv()
-  if (claude && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim())) {
-    return
+  if (
+    after >= now ||
+    !deps.canPrepare() ||
+    initialSwitchStop(provider, launchEnv, false) === 'external_login'
+  ) {
+    return stop?.(initialSwitchStop(provider, launchEnv, after >= now))
   }
-  const router = claude ? getClaudeProfileRouter() : undefined
-  const covered =
-    active && router && !('managedHomePath' in active)
-      ? (await claudeRecoveryLogin(router, launchEnv)(active)).covered
-      : false
+  const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
+  const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
+  let accounts = deps.lane.accounts(settings) ?? []
+  const checkHome =
+    provider === 'claude' ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)) : undefined
+  settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
+    ...deps,
+    skipHome: checkHome && ((p) => checkHome(p).then((r) => !r.ok || r.value))
+  })
+  after = automaticAccountSwitchAfter(settings, provider)
+  if (after >= now || !deps.canPrepare()) {
+    return stop?.('person_or_newer_work')
+  }
+  const id = deps.lane.hostId(settings)
+  accounts = deps.lane.accounts(settings) ?? []
+  let paused = readPausedAccountIds(settings, provider)
+  const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
+  const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
+  const { onward, pending } = filterManagedSwitchCuts(
+    cuts,
+    after,
+    now,
+    id,
+    accounts.length,
+    handled,
+    cutIdOf,
+    cdCodec.effectiveCutCooldownResetAt,
+    isCurrent,
+    hasRoom
+  )
+  const first = pending.find((c) => !c.spentHost) ?? pending[0]
+  const launchP = first?.record
+    ? deps.launchHome(first.record)
+    : first
+      ? deps.hostLaunchHome?.()
+      : null
+  const launch = launchP
+    ? await timed(Promise.resolve(launchP)).then((r) => (r.ok ? r.value : null))
+    : null
+  if (
+    !launch ||
+    !isLegacyAgentSessionAccountHome(launch) ||
+    !sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane)
+  ) {
+    return stop?.(!first ? 'source_unknown' : !launch ? 'could-not-check' : 'person_or_newer_work')
+  }
+  const local = pending.filter(
+    (c) => !c.spentHost && (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
+  )
+  const affected = local.length ? local : pending.filter((c) => c.spentHost && isCurrent(c))
+  const trigger = affected[0]
+  const active = accounts.find((account) => account.id === id)
+  if (!trigger || (id !== null && !active)) {
+    return stop?.('source_unknown')
+  }
+  const billing = checkHome && (await checkHome(launch.path))
+  if (billing && (!billing.ok || billing.value)) {
+    return stop?.(billing.ok ? { external: new Set(affected.map((c) => c.id)) } : 'timeout')
+  }
+  const labelOf = (account: { id: string; email: string }) =>
+    getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, account.id) ??
+    account.email
+  const withoutPlan = stoppedWithoutPlan(affected)
+  const { onwardFrom, onwardHop, reasonResult } = onwardSwitchMeta(
+    onward,
+    handled,
+    affected,
+    cutIdOf,
+    active && !withoutPlan ? labelOf(active) : undefined,
+    { provider, settings: deps.settings, saveState: deps.saveState }
+  )
+  if (onward && id !== null && active) {
+    const next = await markManagedOnwardSignedOut(
+      provider,
+      id,
+      affected,
+      after,
+      () => isCurrent(trigger),
+      deps
+    )
+    if (!next) {
+      return stop?.('person_or_newer_work')
+    }
+    settings = next
+    accounts = deps.lane.accounts(settings) ?? []
+    paused = readPausedAccountIds(settings, provider)
+  }
+  const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
+  if (otherReason) {
+    return reasonResult(otherReason)
+  }
+  // A module-level Error retains the backend bundle's startup stack and bytecode.
+  const superseded = new Error('Automatic account switch superseded')
+  const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
+  const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const current = () =>
-    sameAutomaticSwitchSettings(provider, settings, deps.settings()) && isCurrent(trigger)
+    sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&
+    isCurrent(trigger)
   const preparing = () => deps.canPrepare() && current()
   const assertCurrent = () => {
     if (!preparing()) {
       throw superseded
     }
   }
-  if (!preparing()) {
-    return
-  }
-  const affectedChats: { record: AgentSessionRecord; transcriptPath?: string }[] = []
   try {
-    for (const { record } of affected) {
-      assertCurrent()
-      const transcriptPath = await deps.transcript(record, launchEnv, assertCurrent)
-      affectedChats.push({ record, transcriptPath })
-      if (!transcriptPath) {
-        return
-      }
-    }
-    const candidate = await selectNextHostAccount({
-      provider,
-      settings: deps.settings(),
-      observations: deps.rateLimits?.cachedAccountUsage(provider, true),
-      cooldowns: settings.accountCooldowns?.[provider],
-      launchEnv,
-      activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-      affectedChats,
-      now,
-      assertCurrent
-    })
-    if (!candidate || !preparing()) {
-      return
-    }
-    const sourceKey = hostCooldownAccountKey(provider, id, covered)
-    const resetAt = affected.reduce(
-      (latest, entry) => Math.max(latest, cutCooldownResetAt(entry.cut, now)),
-      0
-    )
-    const handledIds = affected.map((entry) => automaticSwitchCutIdentity(entry.id, entry.cut))
-    return await commitAtCut(trigger, async () => {
-      if (!current()) {
-        return
-      }
-      let rollback: (() => void) | undefined
-      let moved = false
-      try {
-        const selected = await deps.select(candidate.id, (stillIdle) => {
-          const nowAtCommit = deps.now()
-          if (!stillIdle() || !current() || resetAt <= nowAtCommit) {
-            throw superseded
-          }
-          const before = deps.settings()
-          const recorded = nextAutomaticAccountSwitchState(
-            before,
-            provider,
-            sourceKey,
-            resetAt,
-            handledIds,
-            nowAtCommit
-          )
-          deps.saveState(recorded)
-          rollback = () => {
-            const latest = deps.settings()
-            if (latest.accountCooldowns?.[provider] === recorded.accountCooldowns?.[provider]) {
-              deps.saveState({
-                accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
-                  latest.accountCooldowns,
-                  provider,
-                  before.accountCooldowns?.[provider]
-                ),
-                automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
-                  latest.automaticAccountSwitchHandledCuts,
-                  provider,
-                  before.automaticAccountSwitchHandledCuts?.[provider]
-                )
-              })
-            }
-          }
-        })
-        moved = selected?.activeAccountId === candidate.id
-        return moved ? { ...trigger, movedTo: candidate.label } : undefined
-      } catch (error) {
-        if (error === superseded) {
-          return
+    const covered =
+      active && router && !('managedHomePath' in active)
+        ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
+        : false
+    const search = async () => {
+      const now = deps.now()
+      const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
+      const blockedHomes = trigger.spentHost && new Set<string>()
+      const lists = affected.map(({ home, cut }) => {
+        if (
+          blockedHomes &&
+          isLegacyAgentSessionAccountHome(home) &&
+          cdCodec.effectiveCutCooldownResetAt(cut, now) > now
+        ) {
+          blockedHomes.add(normalizeRuntimePathForComparison(home.path))
         }
-        throw error
+        return standingRefusals(onward ? undefined : cut.refused, now, provider, settings, obs)
+      })
+      const pick = (mode: 'some' | 'every') =>
+        resolveNextHostAccount({
+          provider,
+          settings: deps.settings(),
+          refused: (account, home) =>
+            blockedHomes?.has(normalizeRuntimePathForComparison(home)) ||
+            lists[mode]((list) => list.has(account)),
+          observations: obs,
+          cooldowns: settings.accountCooldowns?.[provider],
+          launchEnv,
+          activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
+          affectedChats: affected.map(recoverySubject),
+          skipHistoryCheck: true,
+          recordsRenewed: true,
+          now,
+          assertCurrent
+        })
+      const first = await bound(pick('some'))
+      return 'reason' in first && lists.length > 1 && lists.some((list) => list.size)
+        ? bound(pick('every'))
+        : first
+    }
+    let next = await search()
+    let reread: AutomaticAccountSwitchResult['reread']
+    // Leave time to select an account after a read that never answers.
+    const wait = Math.min(10_000, deadlineAt - deps.now() - 3_000)
+    assertCurrent()
+    const pending =
+      !onward &&
+      next.unread &&
+      wait > 0 &&
+      deps.rateLimits?.readOtherAccounts?.(provider, next.unread)
+    if (pending) {
+      const before = next
+      // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
+      const syncCooldowns = () => {
+        const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
+        settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      }
+      const room = Promise.withResolvers<void>()
+      const off = deps.rateLimits?.onUsageRevision?.(() => {
+        syncCooldowns()
+        const stopWaiting = (found: typeof next) =>
+          'candidate' in found && !found.unread && room.resolve()
+        void search().then(stopWaiting, () => room.resolve())
+      })
+      const settled = Promise.race([pending.catch(() => {}), room.promise])
+      const read = await withTimeoutResult(settled, wait).finally(off)
+      syncCooldowns()
+      assertCurrent()
+      next = await search()
+      assertCurrent()
+      const idOf = (found: typeof next) => ('candidate' in found ? found.candidate.id : undefined)
+      reread = !read.ok ? 'timeout' : idOf(next) === idOf(before) ? 'no_help' : 'helped'
+    }
+    // With nobody to take over, wait where usage comes back, not on an account without a plan.
+    const waitOn =
+      'reason' in next && withoutPlan ? limitedAccountToWaitOn(affected, next.skipped) : undefined
+    const limited = accounts.find((account) => account.id === waitOn)
+    if ('reason' in next && !limited) {
+      const checked = await timed(recheckCoolingDownLogins(next))
+      assertCurrent()
+      next = checked.ok ? checked.value : next
+    }
+    logNoAccountOnce(provider, next)
+    if (limited) {
+      next = { candidate: { id: limited.id, label: labelOf(limited) } }
+    }
+    const handledIds = affected.map((entry) =>
+      onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
+    )
+    if ('reason' in next) {
+      const res = { ...reasonResult(next.reason), ...(reread && { reread }) }
+      return next.cooldownRoom ? { ...res, cooldownRoom: next.cooldownRoom } : res
+    }
+    return await commitAtCut(trigger, async () => {
+      if (!current() || deps.now() >= deadlineAt) {
+        return stop?.(deps.now() >= deadlineAt ? 'timeout' : 'person_or_newer_work')
+      }
+      const payer = () => cdCodec.hostCooldownPayer(provider, id, covered)
+      const rec = createManagedRollbackRecorder(
+        provider,
+        deps,
+        () => current() && deps.now() < deadlineAt && (trigger.spentHost?.() ?? true),
+        superseded,
+        next.renewed,
+        () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
+        handledIds,
+        onward || !!trigger.spentHost
+      )
+      let [moved, settled] = [false, false]
+      const sameHost = () => deps.lane.hostId(deps.settings()) === id
+      let selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined
+      try {
+        selectP = deps.select(next.candidate.id, rec.beforeCommit)
+        const sel = selectP ? await boundedSwitchAwait(selectP, deadlineAt, deps.now) : undefined
+        settled = true
+        moved = sel?.activeAccountId === next.candidate.id
+        if (!moved) {
+          return stop?.('switch_failed')
+        }
+        return {
+          ...trigger,
+          ...(reread && { reread }),
+          ...(onwardFrom ? { movedFrom: onwardFrom } : {}),
+          movedTo: next.candidate.label,
+          ...(onwardHop !== undefined ? { hop: onwardHop } : {}),
+          handled: affected
+        }
+      } catch (error) {
+        if (error === SWITCH_BOUNDED_TIMEOUT) {
+          rec.watchTimeout(selectP, next.candidate.id, sameHost)
+          return stop?.('timeout')
+        }
+        settled = true
+        if (error !== superseded) {
+          throw error
+        }
+        return stop?.('person_or_newer_work')
       } finally {
-        if (!moved && selection(deps.settings()).host === id) {
-          rollback?.()
+        if (settled && !moved && sameHost()) {
+          rec.rollback()
         }
       }
     })
   } catch (error) {
-    if (error === superseded) {
-      return
+    if (error !== superseded) {
+      throw error
     }
-    throw error
+    return stop?.(deps.now() >= deadlineAt ? 'timeout' : 'person_or_newer_work')
   }
 }

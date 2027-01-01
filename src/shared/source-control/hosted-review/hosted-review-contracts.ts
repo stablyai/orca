@@ -57,6 +57,7 @@ export type HostedReviewInfo = {
 }
 
 export type HostedReviewForBranchArgs = {
+  taskFolderWorktreeId?: string
   force?: boolean
   /** Only a manual click invalidates pre-click work; force also serves automatic polling. */
   userRefresh?: boolean
@@ -76,7 +77,7 @@ export type HostedReviewForBranchArgs = {
   currentHeadOid?: string | null
   /** Only selected-worktree surfaces set active: O(1) checks refresh per minute; O(N) lists refresh more slowly within the shared API budget (#11532). */
   active?: boolean
-  /** Desktop IPC only: an explicit Refresh, which may start a stopped WSL distro (E9). */
+  /** Desktop IPC only: an explicit Refresh, which may start a stopped WSL distro. */
   wakeWslDistro?: boolean
   /** Ask for a HostedReviewForBranchOutcome; older hosts drop it and answer with the bare review. */
   reportReadOutcome?: boolean
@@ -87,6 +88,9 @@ export type HostedReviewForBranchOutcome = {
   review: HostedReviewInfo | null
   readOutcome: 'provider' | 'cached'
 }
+
+/** Client-side classification of a branch reply: 'legacy' means an older host dropped reportReadOutcome and answered bare. */
+export type HostedReviewForBranchReadOutcome = 'provider' | 'cached' | 'legacy'
 
 export type HostedReviewForBranchReply = HostedReviewInfo | null | HostedReviewForBranchOutcome
 
@@ -104,11 +108,12 @@ export function hostedReviewForBranchReply(
   return reportReadOutcome === true ? read : read.review
 }
 
-/** An older host drops reportReadOutcome and answers bare; that answer proves nothing about the provider. */
-export function hostedReviewForBranchOutcome(
-  reply: HostedReviewForBranchReply
-): HostedReviewForBranchOutcome {
-  return reply !== null && 'readOutcome' in reply ? reply : cachedHostedReviewOutcome(reply)
+/** An older host drops reportReadOutcome and answers bare; keep that distinct from an explicit cached reply. */
+export function hostedReviewForBranchOutcome(reply: HostedReviewForBranchReply): {
+  review: HostedReviewInfo | null
+  readOutcome: HostedReviewForBranchReadOutcome
+} {
+  return reply !== null && 'readOutcome' in reply ? reply : { review: reply, readOutcome: 'legacy' }
 }
 
 export type HostedReviewSummary = {
@@ -161,6 +166,8 @@ export type CreateHostedReviewFailureReason =
   | 'same_base_branch'
   /** Bitbucket, Azure DevOps and Gitea need a base branch, head branch and title. */
   | 'base_head_title_required'
+  /** GitHub and GitLab need a base branch and title. */
+  | 'base_and_title_required'
   | 'rejected'
   | 'repository_not_found'
   | 'create_failed'
@@ -216,7 +223,7 @@ export type HostedReviewCreationBlockedReason =
   | 'base_not_on_remote'
   | null
 
-export type HostedReviewCreationNextAction =
+type HostedReviewCreationNextAction =
   | 'commit'
   | 'publish'
   | 'push'
@@ -234,11 +241,14 @@ export type HostedReviewCreationEligibility = {
   canCreate: boolean
   blockedReason: HostedReviewCreationBlockedReason
   nextAction: HostedReviewCreationNextAction
-  reviewLookupOutcome: HostedReviewLookupOutcome
+  /** Hosts before v1.4.147 omit it. */
+  reviewLookupOutcome?: HostedReviewLookupOutcome
   defaultBaseRef?: string | null
   head?: string | null
   title?: string | null
   body?: string | null
+  /** The project's choices on the execution host. Null inherits the paired desktop's setting. */
+  projectDefaults?: { draft: boolean | null; useTemplate: boolean | null }
   /** Present only when the executing host supports GitHub stack creation. */
   stackedCreationSupported?: boolean
 }
@@ -263,8 +273,10 @@ export type HostedReviewCreationEligibilityArgs = {
   linkedGiteaPR?: number | null
   /** Worktree HEAD; a merged review whose head differs is not the branch's review. */
   currentHeadOid?: string | null
-  /** The user's Create PR: it may start the repo's stopped WSL distro (E9). */
+  /** The user's Create PR: it may start the repo's stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Paired clients can request project defaults and the review template together. */
+  includeTemplate?: boolean
 }
 
 export type HostedReviewDecision = 'approved' | 'changes_requested' | 'review_required' | null

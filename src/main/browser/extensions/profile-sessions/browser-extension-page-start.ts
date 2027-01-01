@@ -113,7 +113,7 @@ export function isBrowserPageFirstLoadHeld(contents: Electron.WebContents): bool
 }
 
 /** Loads `load` once `ready` settles, unless the page was navigated elsewhere meanwhile. */
-export function loadPageWhenReady(
+function loadPageWhenReady(
   contents: Electron.WebContents,
   ready: Promise<unknown>,
   load: () => Promise<void>
@@ -125,11 +125,20 @@ export function loadPageWhenReady(
     heldFirstLoads.delete(contents)
   }
   contents.once('did-start-navigation', noteNavigation)
-  return ready.then(() => {
+  const cleanup = (): void => {
     heldFirstLoads.delete(contents)
     contents.off('did-start-navigation', noteNavigation)
-    return navigated || contents.isDestroyed() ? undefined : load()
-  })
+  }
+  return ready.then(
+    () => {
+      cleanup()
+      return navigated || contents.isDestroyed() ? undefined : load()
+    },
+    (error: unknown) => {
+      cleanup()
+      throw error
+    }
+  )
 }
 
 /** will-attach-webview for a tab that runs extensions: its first load waits for its profile's extensions. */

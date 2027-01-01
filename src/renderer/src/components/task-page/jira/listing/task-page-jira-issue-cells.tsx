@@ -3,8 +3,10 @@ import React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { cn } from '@/lib/class-names'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 import {
   formatJiraEstimate,
   formatJiraStoryPoints,
@@ -14,7 +16,7 @@ import { getJiraPriorityTone } from './task-page-jira-status-tone'
 
 const MUTED_CELL = 'block truncate text-[12px] text-muted-foreground'
 
-export function noPriorityLabel(t: Translate = translate): string {
+function noPriorityLabel(t: Translate = translate): string {
   return t('auto.components.TaskPage.713179dfdc', 'No priority')
 }
 
@@ -71,7 +73,7 @@ function AssigneeCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
         />
       ) : (
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-[10px]">
-          {issue.assignee?.displayName?.slice(0, 1) ?? '-'}
+          {avatarInitialFor(issue.assignee?.displayName) ?? '-'}
         </span>
       )}
       <span className="truncate">{issue.assignee?.displayName ?? unassignedLabel(t)}</span>
@@ -83,12 +85,10 @@ function AssigneeCell({ issue }: { issue: JiraIssue }): React.JSX.Element {
 export function JiraIssueCell({
   column,
   issue,
-  formatUpdatedAt,
   getStatusTone
 }: {
   column: JiraListColumnId
   issue: JiraIssue
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
 }): React.JSX.Element | null {
   const intlLocale = useIntlLocale()
@@ -137,7 +137,7 @@ export function JiraIssueCell({
         <Tooltip>
           <TooltipTrigger asChild>
             <div className="block min-w-0 truncate text-[12px] text-muted-foreground">
-              {formatUpdatedAt(issue.updatedAt)}
+              <RelativeTimeLabel at={issue.updatedAt} />
             </div>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>

@@ -5,7 +5,7 @@ description: Add an MCP server once in Orca, sign in once, and every agent on th
 
 import { Callout } from '@/components/docs/prose'
 
-MCP (Model Context Protocol) servers give agents extra tools: an issue tracker, a database, current library docs. In Orca you add a server once, in **Settings → MCP servers**, and new agent sessions on that host get it. You don't set it up again in each agent.
+MCP (Model Context Protocol) servers give agents extra tools: an issue tracker, a database, current library docs. In Orca you add a server once, in **Settings → MCP servers** (**Settings → Skills & MCP** if your Orca has the Skills page), and new agent sessions on that host get it. You don't set it up again in each agent.
 
 <Callout>
   Changes apply to new sessions. A chat picks them up on its next turn. A terminal agent that's
@@ -45,7 +45,7 @@ Click a server to open its page.
 
 - **Agents**: a switch per installed agent. Every agent gets a new server.
 - **Workspaces**: a checklist of the host's repositories and folders, plus **Workspaces added later**. Unchecking one workspace gives "All but …"; unchecking **Workspaces added later** gives "Only …".
-- **Launch** (a command server) and **Connection** (a URL server Orca doesn't sign in to): rename the server or edit its details in place. A change saves when you leave the field.
+- **Launch** (a command server) and **Connection** (a URL server Orca doesn't sign in to): rename the server or edit its details in place, then choose **Save changes** (or **Cancel** to discard).
 - **Advanced → Share one process across agents** (command servers): Orca runs one copy and every agent connects to it. It uses less memory, but the server doesn't run inside the workspace folder.
 
 Grok, Cursor, Droid and the Antigravity terminal (`agy`) only read their own MCP file; Antigravity chats get your servers when they start. The first time you turn a server on for one of them, Orca asks before it keeps your servers in that file. Your own entries there stay as they are.
@@ -56,15 +56,15 @@ Grok, Cursor, Droid and the Antigravity terminal (`agy`) only read their own MCP
 
 ## In a repository and for bots
 
-**Settings → Repository → MCP servers** lists the host's servers with a switch each, for that repository or folder project. The switch is the same choice as the server's Workspaces checklist. Under **From this repo's files**, the servers defined in the repository's own `.mcp.json` (or `.cursor/mcp.json`) are listed read-only, with a button to open the file.
+**Project Settings → MCP servers** lists the host's servers with a switch each, for that repository or folder project. The switch is the same choice as the server's Workspaces checklist. Under **From this repo’s files**, the servers defined in the repository's own `.mcp.json` (or `.cursor/mcp.json`) are listed read-only, with a button to open the file.
 
-A bot gets the host's servers (following **Workspaces added later**) when you turn on **Your MCP servers** in its **Tools**. It's off by default, turning it off revokes host server access immediately, and the tools only that bot has stay as they are.
+A bot gets the host's servers (following **Workspaces added later**) when you turn on **Your MCP servers** in its **Tools**. It's off by default, turning it off revokes host server access immediately, and the tools only that bot has stay as they are. See [Bot connectors](/docs/bots/connectors).
 
 ## Problems
 
-A server that can't work says why on its row (for example **Needs sign-in**, **Command not found**, **Can't reach**, or a startup error) and can be re-checked from its detail page or **Refresh**. A whole agent can be blocked too, for example by an organization's Claude settings; its row on a server's page says so.
+A server that can't work says why on its row (for example **Needs sign-in**, **Command not found on &lt;host&gt;**, **Can’t reach &lt;host&gt;**, or a startup error) and can be re-checked from its detail page or **Refresh**. A whole agent can be blocked too, for example by an organization's Claude settings; its row on a server's page says so.
 
 ## Related
 
-- [Chat UI](/docs/agents/native-chat): the `/mcp` tray in a chat shows Orca's servers next to the agent's own.
+- [Chat UI](/docs/agents/native-chat): use `/mcp` in a structured chat to inspect Orca's servers next to the agent's own and manage available sign-ins and connections.
 - [Settings](/docs/settings)

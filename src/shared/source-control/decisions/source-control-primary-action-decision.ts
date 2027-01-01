@@ -9,7 +9,7 @@ import type {
 } from './source-control-primary-action-decision-types'
 import { resolveUnpublishedSourceControlPrimaryAction } from './source-control-primary-unpublished-action'
 
-export function resolveSourceControlPrimaryActionDecision(
+function resolveSourceControlPrimaryActionDecision(
   inputs: SourceControlPrimaryActionDecisionInputs
 ): SourceControlPrimaryActionDecision {
   const {
@@ -124,6 +124,7 @@ export function resolveSourceControlPrimaryActionDecision(
 
   if (!upstreamStatus.hasUpstream) {
     const unpublishedAction = resolveUnpublishedSourceControlPrimaryAction({
+      hasCommits: inputs.hasCommits,
       hasCurrentBranch,
       isPRStateLoading,
       prState
@@ -154,6 +155,29 @@ export function resolveSourceControlPrimaryActionDecision(
         count: branchCommitsAhead,
         upstreamName: upstreamStatus.upstreamName,
         requiresForceWithLease: true
+      }
+    }
+    // Sync stops on whitespace twins: Pull merges both; Force Push only after Orca's own rebase.
+    if (inputs.divergedTwinsNextStep === 'force_push') {
+      return {
+        kind: 'push',
+        labelIntent: 'force_push',
+        titleIntent: 'force_push_replaces',
+        disabled: false,
+        ahead: upstreamStatus.ahead,
+        behind: upstreamStatus.behind,
+        upstreamName: upstreamStatus.upstreamName,
+        requiresForceWithLease: true
+      }
+    }
+    if (inputs.divergedTwinsNextStep === 'pull') {
+      const count = upstreamStatus.behind
+      return {
+        kind: 'pull',
+        labelIntent: 'pull',
+        titleIntent: 'pull_count',
+        disabled: false,
+        count
       }
     }
     if (!pullSuppressed) {

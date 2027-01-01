@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hashRelayCredential } from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
+import { hashRelayCredential } from '#shared/remote-runtime/relay/relay-credential-hash'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 
-vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) => new Uint8Array(length),
+  getRandomValues: <T extends Uint8Array>(array: T): T => array.fill(0)
+}))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('../../host-credentials/pairing-keychain', () => ({}))
 

@@ -1,9 +1,10 @@
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import * as path from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type {
   GitAbortOperationRequest,
   GitConflictOperation
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 
 import {
   type GitRuntimeOptions,
@@ -12,7 +13,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { resolveGitDir } from '../resolve-git-dir'
 import { assertOperationRunIdentity } from './operation-run-identity'
 
@@ -25,12 +26,32 @@ export async function detectConflictOperation(
   return operation === null || operation === 'git am' ? 'unknown' : operation
 }
 
+// Git's sequencer_get_last_command (sequencer.c): the todo's first command names the sequence.
+const SEQUENCER_TODO_COMMAND = /^[ \t\r\n]*(pick|p|revert)[ \t]/
+
 /** The paused operation that Orca must not move HEAD under, or null when none is paused. */
 export async function readOperationInProgress(
   worktreePath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<Exclude<GitConflictOperation, 'unknown'> | 'git am' | null> {
-  const gitDir = await resolveGitDir(worktreePath, options)
+  return readOperationInGitDir(await resolveGitDir(worktreePath, options))
+}
+
+/** `throw`: fail where a marker can't be read, instead of taking it for absent. */
+export async function readOperationInGitDir(
+  gitDir: string,
+  onUnreadable: 'ignore' | 'throw' = 'ignore'
+): ReturnType<typeof readOperationInProgress> {
+  const ifAbsent = <T>(value: T) => {
+    return (error: unknown): T => {
+      if (onUnreadable === 'throw' && !isDefinitiveAbsence(error)) {
+        throw error
+      }
+      return value
+    }
+  }
+  const isPresent = (target: string): Promise<boolean> =>
+    access(target).then(() => true, ifAbsent(false))
   const mergeHead = path.join(gitDir, 'MERGE_HEAD')
   const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
   const revertHead = path.join(gitDir, 'REVERT_HEAD')
@@ -38,10 +59,17 @@ export async function readOperationInProgress(
   const rebaseApplyDir = path.join(gitDir, 'rebase-apply')
 
   // Probe concurrently without blocking main: each WSL/UNC path can cost a 9p round trip.
-  const [hasMergeHead, hasCherryPickHead, hasRebaseMergeDir, hasRebaseApplyDir, hasRevertHead] =
-    await Promise.all(
-      [mergeHead, cherryPickHead, rebaseMergeDir, rebaseApplyDir, revertHead].map(pathExists)
-    )
+  const [
+    todo,
+    hasMergeHead,
+    hasCherryPickHead,
+    hasRebaseMergeDir,
+    hasRebaseApplyDir,
+    hasRevertHead
+  ] = await Promise.all([
+    readFile(path.join(gitDir, 'sequencer', 'todo'), 'utf8').catch(ifAbsent('')),
+    ...[mergeHead, cherryPickHead, rebaseMergeDir, rebaseApplyDir, revertHead].map(isPresent)
+  ])
 
   if (hasMergeHead) {
     return 'merge'
@@ -51,7 +79,7 @@ export async function readOperationInProgress(
   }
   if (hasRebaseApplyDir) {
     // git am shares rebase-apply with apply-backend rebases and marks itself with `applying`.
-    return (await pathExists(path.join(rebaseApplyDir, 'applying'))) ? 'git am' : 'rebase'
+    return (await isPresent(path.join(rebaseApplyDir, 'applying'))) ? 'git am' : 'rebase'
   }
   if (hasCherryPickHead) {
     return 'cherry-pick'
@@ -59,11 +87,37 @@ export async function readOperationInProgress(
   if (hasRevertHead) {
     return 'revert'
   }
+  // A sequence paused without its *_HEAD marker (git commit mid-run, a refused or empty step).
+  const command = SEQUENCER_TODO_COMMAND.exec(todo)?.[1]
+  if (command) {
+    return command === 'revert' ? 'revert' : 'cherry-pick'
+  }
   return null
 }
 
+/** True when Git stopped before applying the todo's first step, so --continue would drop it. */
+export async function isSequencerStepUnapplied(
+  worktreePath: string,
+  operation: 'cherry-pick' | 'revert',
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const [hasMarker, abortSafety, head] = await Promise.all([
+    pathExists(path.join(gitDir, operation === 'cherry-pick' ? 'CHERRY_PICK_HEAD' : 'REVERT_HEAD')),
+    readFile(path.join(gitDir, 'sequencer', 'abort-safety'), 'utf8').catch(() => null),
+    gitExecFileAsync(
+      ['rev-parse', '--verify', '--quiet', 'HEAD'],
+      gitOptionsForWorktree(worktreePath, options)
+    ).then(
+      ({ stdout }) => stdout.trim(),
+      () => ''
+    )
+  ])
+  return !hasMarker && abortSafety?.trim() === head
+}
+
 /** Treat inaccessible paths as absent without throwing. */
-async function pathExists(target: string): Promise<boolean> {
+export async function pathExists(target: string): Promise<boolean> {
   try {
     await access(target)
     return true

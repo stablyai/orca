@@ -2,48 +2,59 @@ import { isAbsolute } from 'node:path'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   forgetAntigravityHostAcpChecks,
   isAntigravityHostAccountHome,
   readyAntigravityHostAcpVersion
-} from '../../../../antigravity/antigravity-host-acp'
-import { isAntigravityAgyOrcaAccountHome } from '../../../../antigravity/antigravity-agy-orca-home'
+} from '../../../../antigravity/acp/antigravity-host-acp'
+import { antigravityLaunchSettingsSignature } from '../../../../antigravity/acp/antigravity-host-acp-version'
+import { isAntigravityAgyOrcaAccountHome } from '../../../../antigravity/orca-home/antigravity-agy-orca-home'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
 } from '../../../agent-session/launch/structured-agent-launch-support'
 import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/acp/antigravity-acp-launch-spec'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   antigravityAgySignIn,
   savedChatAuthIsPersonal,
   savedChatAuthUsesAgyLogin
-} from '../../../../antigravity/antigravity-chat-route'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
-import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
-import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
+} from '../../../../antigravity/chat/antigravity-chat-route'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { antigravityUsesFileStoreAsync } from '../../../../antigravity/credentials/native-file-credentials'
+import { envSelectsAgyAdcAuth } from '../../../../antigravity/chat/antigravity-chat-credential'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
+import { retireAgySharedServers } from '../../../../antigravity/login/agy-direct-login-revision'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../../../wsl/discovery/wsl-default-distro'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
 
 /** The agy new chats on this host would run, found where launches look; bare when absent. */
 async function hostAgyInput(runtime: OrcaRuntimeService) {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
+  const started = antigravityLaunchSettingsSignature(settings)
   const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   // Someone is looking (a chat or Settings), so agy may be started once to answer.
-  return acpHostBackendInput(ANTIGRAVITY_LAUNCH_SPEC, env, getProfileUserDataPath(), settings, {
-    startsProgram: true
-  })
+  const input = await acpHostBackendInput(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    env,
+    getProfileUserDataPath(),
+    settings,
+    { startsProgram: true }
+  )
+  return antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
+    started
+    ? input
+    : null
 }
 
 /** Where new chats on this host run, and agy's own sign-in for those on its home. */
@@ -51,14 +62,26 @@ async function hostChatRoute(
   runtime: OrcaRuntimeService,
   input?: Awaited<ReturnType<typeof hostAgyInput>>
 ) {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const orcaHome = !savedChatAuthIsPersonal(settings.antigravityChatAuth)
   // Enterprise runs on Orca's home but with agy's login, so its sign-in is read too.
   if (orcaHome && !savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
     return { agy: false as const, orcaHome }
   }
   const agy = input === undefined ? await hostAgyInput(runtime) : input
-  return { agy: agy ? await antigravityAgySignIn(agy) : ('unknown' as const), orcaHome }
+  const isCurrent = () =>
+    Boolean(
+      agy &&
+      antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
+        antigravityLaunchSettingsSignature(agy.settings)
+    )
+  return {
+    agy:
+      agy && isCurrent()
+        ? await antigravityAgySignIn(agy, undefined, isCurrent)
+        : ('unknown' as const),
+    orcaHome
+  }
 }
 
 /** Asks agy's sign-in for Google-account chats without waiting, so every surface that subscribes
@@ -98,11 +121,16 @@ export function sharedAgyLaunchHome(
 
 /** agy in the terminal and on agy's own home starts with the shell's AGY_ADC_AUTH. */
 async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   return envSelectsAgyAdcAuth(
     await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   )
 }
+
+type Adds<Field extends keyof AntigravityAccountState> = AddedReplyField<
+  AntigravityAccountState,
+  Field
+>
 
 /** Adds whether new chats on this host run on agy, and so on the account these rows switch. */
 export async function withAntigravityChatBackend(
@@ -116,7 +144,7 @@ export async function withAntigravityChatBackend(
     const resolved =
       trimmed || (await resolveWslDefaultDistro().catch(() => UNRESOLVED_WSL_DEFAULT))
     return typeof resolved === 'string' && resolved
-      ? { ...state, resolvedWslDistro: resolved }
+      ? ({ ...state, resolvedWslDistro: resolved } satisfies Adds<'resolvedWslDistro'>)
       : state
   }
   // Found as a launch finds it (PATH, then Google's install folders), on the host, not in WSL.
@@ -125,7 +153,10 @@ export async function withAntigravityChatBackend(
     CHAT_BACKEND_WAIT_MS,
     null
   )
-  const installed = input ? { agyInstalled: isAbsolute(input.command) } : {}
+  const installed =
+    input && !input.commandResolutionError
+      ? ({ agyInstalled: isAbsolute(input.command) } satisfies Adds<'agyInstalled'>)
+      : {}
   // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
   const [route, adc] = await Promise.all([
     withTimeout(
@@ -142,20 +173,29 @@ export async function withAntigravityChatBackend(
       false
     )
   ])
-  const withAdc: AntigravityAccountState = adc ? { ...state, agyAdcAuth: true } : state
+  const stillCurrent =
+    !input ||
+    antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
+      antigravityLaunchSettingsSignature(input.settings)
+  if (!stillCurrent) {
+    return state
+  }
+  const withAdc: AntigravityAccountState = adc
+    ? ({ ...state, agyAdcAuth: true } satisfies Adds<'agyAdcAuth'>)
+    : state
   if (route === null) {
     return { ...withAdc, ...installed }
   }
   const agy = route.orcaHome ? false : route.agy
-  const version = agy === 'signedIn' ? readyAntigravityHostAcpVersion() : null
+  const version = agy === 'signedIn' ? readyAntigravityHostAcpVersion(input ?? undefined) : null
   return {
     ...withAdc,
     ...installed,
     chatUsesAgy: agy === 'signedIn',
     chatAgySignedOut: agy === 'signedOut',
-    ...(route.orcaHome ? { chatKeyOnAgy: true } : {}),
-    ...(version ? { chatAgyVersion: version } : {})
-  }
+    ...(route.orcaHome ? ({ chatKeyOnAgy: true } satisfies Adds<'chatKeyOnAgy'>) : {}),
+    ...(version ? ({ chatAgyVersion: version } satisfies Adds<'chatAgyVersion'>) : {})
+  } satisfies Adds<'chatUsesAgy' | 'chatAgySignedOut'>
 }
 
 /** A running `agy acp` may keep the login it started with, so idle chats on agy stop and resume on
@@ -175,7 +215,9 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
   }
   for (const id of host.loadedSessionIds()) {
     const home =
-      host.sessionAgent(id) === 'antigravity' ? host.childAccountHome(id, true) : undefined
+      host.reads.sessionAgent(id) === 'antigravity'
+        ? host.reads.childAccountHome(id, true)
+        : undefined
     // Orca's homes use agy's Google login too (Enterprise, the retired server's chats).
     if (home && (isAntigravityHostAccountHome(home) || isAntigravityAgyOrcaAccountHome(home))) {
       void host.releaseIdleSession(id, true).catch((error: unknown) => {
@@ -202,11 +244,32 @@ export function evictRemovedAgyAccount<T>(
     return state
   }
   for (const id of host.loadedSessionIds()) {
-    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
+    if (
+      host.reads.childAccountKey(id) === accountId &&
+      host.reads.sessionAgent(id) === 'antigravity'
+    ) {
       void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
         console.warn('[antigravity] an idle chat kept the removed account:', error)
       })
     }
   }
   return state
+}
+
+/** Retires live Antigravity auth state and stops idle chats as resting evictions; busy chats finish
+ *  their in-flight turn and relaunch under the new key or auth method on their next send. */
+export async function releaseIdleAntigravityChats(reason: string): Promise<void> {
+  retireAgySharedServers('auth')
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return
+  }
+  const ids = host.loadedSessionIds().filter((id) => host.reads.sessionAgent(id) === 'antigravity')
+  await Promise.allSettled(
+    ids.map((id) =>
+      host.releaseIdleSession(id, true).catch((error: unknown) => {
+        console.warn(`[antigravity] an idle chat kept the previous ${reason}:`, error)
+      })
+    )
+  )
 }

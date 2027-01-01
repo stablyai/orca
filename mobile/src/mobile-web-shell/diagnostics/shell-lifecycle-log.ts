@@ -14,7 +14,7 @@ const BUILD_ID_PREFIX_LENGTH = 8
 export const SHELL_STALL_LOG_MS = 15_000
 
 // Diagnostic-only facts must not affect reducer decisions.
-export type ShellLogTrace = {
+type ShellLogTrace = {
   readonly cacheReadFlow: number | null
   readonly openedFrom: 'download' | 'cache' | null
   // Repeated ready asks suggest init has not been accepted, but do not prove why.
@@ -59,9 +59,11 @@ export function traceShellStep(
     case 'manifest-read':
     case 'fetch-progress':
     case 'download-staged':
+    case 'download-deferred':
     case 'download-failed':
     case 'shell-failed':
     case 'retry-pressed':
+    case 'route-unsupported':
     case 'page-painted':
     case 'page-back-claim':
     case 'page-ready-deadline':
@@ -142,8 +144,12 @@ export function pageFaultSummary(error: BridgeErrorCapture): string {
   return maskUserText(summary)
 }
 
-export function pageFaultLine(error: BridgeErrorCapture): ShellLifecycleLine {
-  return pageLine('warn', 'Web shell: page faulted', pageFaultSummary(error))
+export function pageFaultLine(error: BridgeErrorCapture, contained = false): ShellLifecycleLine {
+  return pageLine(
+    'warn',
+    contained ? 'Web shell: a row of the page failed' : 'Web shell: page faulted',
+    pageFaultSummary(error)
+  )
 }
 
 export function hostProfileUnreadableLine(): ShellLifecycleLine {
@@ -186,6 +192,14 @@ function eventLines(
           `reason=${event.reason}${event.reclaimed === true ? ' reclaimed=yes' : ''}`
         )
       ]
+    case 'route-unsupported':
+      return [
+        pageLine(
+          'warn',
+          'Web shell: page build does not support this route',
+          `build=${buildPrefix(before.state.buildId)}`
+        )
+      ]
     case 'page-painted':
       // Keep one healthy-open line; activatedMs measures flow-to-activation, not flow-to-paint.
       return before.pagePainted
@@ -222,6 +236,7 @@ function eventLines(
     case 'manifest-read':
     case 'fetch-progress':
     case 'download-staged':
+    case 'download-deferred':
     case 'activated':
     case 'remounted':
     case 'page-back-claim':

@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
-import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
-import { ANTIGRAVITY_SUBSCRIPTION_REQUIRED } from '../../../../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AntigravityChatAuthDetection } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
+import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '#shared/agent-accounts/antigravity/antigravity-account-verification'
+import { ANTIGRAVITY_SUBSCRIPTION_REQUIRED } from '#shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { NativeChatSignInStrip } from '../host-access/NativeChatSignInStrip'
 import { NativeChatNoticeRow } from '../messages/notices/NativeChatNoticeRow'
 import {
@@ -17,7 +17,6 @@ const FOUND: AntigravityChatAuthDetection = {
   googleSignIn: { personal: false, business: false },
   apiKey: { available: true, source: 'environment' },
   adc: { available: true, project: 'acme-dev' },
-  liveChats: 0,
   agyVersion: '1.5.13'
 }
 const NOTHING: AntigravityChatAuthDetection = {
@@ -110,11 +109,11 @@ export const chipMenu = defineFixture({
   )
 })
 
-export const failureNotice = defineFixture({
+const FAILURE_NOTICE = {
   width: 640,
   render: () => (
     <NativeChatAntigravityAuthContext value={auth(FOUND)}>
-      <div className="space-y-3 p-4">
+      <div className="native-chat-appearance space-y-3 bg-chat-pane p-4">
         <NativeChatNoticeRow
           agentName="Antigravity"
           block={{
@@ -137,6 +136,15 @@ export const failureNotice = defineFixture({
       </div>
     </NativeChatAntigravityAuthContext>
   )
+}
+
+export const failureNotice = defineFixture(FAILURE_NOTICE)
+
+export const failureNoticeDetails = defineFixture({
+  ...FAILURE_NOTICE,
+  interact: (frame) => {
+    frame.querySelector<HTMLElement>('[aria-expanded]')?.click()
+  }
 })
 
 const SAMPLE_VERIFICATION_URL =
@@ -146,7 +154,7 @@ export const verificationFailureNotice = defineFixture({
   width: 640,
   render: () => (
     <NativeChatAntigravityAuthContext value={auth(FOUND)}>
-      <div className="space-y-3 p-4">
+      <div className="native-chat-appearance space-y-3 bg-chat-pane p-4">
         <NativeChatNoticeRow
           agentName="Antigravity"
           block={{

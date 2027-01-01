@@ -1,13 +1,13 @@
 import type {
   JournalMailAttempt,
   JournalMailObservation
-} from '../../agent-session-journal/journal-mail-observation'
+} from '../../agent-session-journal/submissions/journal-mail-observation'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionHostDeps
 } from '../host/structured-agent-session-host-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import { captureHostStructuredAgentSessionWork } from './structured-agent-session-read-work'
 
 export type StructuredMailSourceHold = {

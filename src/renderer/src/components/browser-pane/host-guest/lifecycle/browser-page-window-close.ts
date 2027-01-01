@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
-import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-window-close'
+import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-window-close'
 
 // Why not saved: like Chrome, a restored tab no longer counts as opened by its page.
 const pagesOpenedByPage = new Set<string>()
@@ -41,7 +41,7 @@ export function handleGuestWindowCloseMessage(
     state.closeBrowserPage(pageId)
     return
   }
-  // Why the tab itself: the floating panel's shortcut bridge only reaches its focused split.
+  // Why the tab itself: the page may sit in an unfocused split.
   dispatchWorkspaceTabCommand({
     type: 'close',
     target: tab

@@ -1,16 +1,14 @@
-import type {
-  GitHubPRMergeMethod,
-  PRInfo
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import {
   resolveGitHubPRMergeState,
   type GitHubPRMergeStateKind
-} from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import {
   resolveGitHubPRStackMergeDecision,
   type GitHubPRStackMergeBlocker
-} from '../../../../../../src/shared/github/pull-requests/merge/pull-request-stack-merge'
+} from '#shared/github/pull-requests/merge/pull-request-stack-merge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { presentGitLabMerge } from '../mobile-gitlab-merge-presentation'
 
 // Copy for desktop’s merge-state kinds; the shared rule decides which one applies.
 function prMergeStateCopy(
@@ -176,8 +174,12 @@ export type PrMergePresentation = {
 export function presentPrMerge(
   pr: PRInfo,
   defaultMethod: GitHubPRMergeMethod,
-  t: Translate
+  t: Translate,
+  provider: 'github' | 'gitlab' = 'github'
 ): PrMergePresentation {
+  if (provider === 'gitlab') {
+    return presentGitLabMerge(pr, defaultMethod, t)
+  }
   const decision = resolveGitHubPRMergeState(pr)
   const blockedCopy = prMergeStateCopy(t)[decision.kind]
   if (!pr.stack) {

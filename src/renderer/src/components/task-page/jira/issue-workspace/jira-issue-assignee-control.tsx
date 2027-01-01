@@ -3,16 +3,16 @@ import { Button } from '@/components/ui/button'
 import { JiraUserPicker } from '@/components/task-page/jira/issue-workspace/jira-user-picker'
 import { getJiraSelfUser } from '@/components/task-page/jira/project-selection/jira-self-user'
 import { useJiraSourceConnection } from '@/components/new-workspace/source-search/use-jira-source-connection'
-import { useAppStore } from '@/store'
-import { compareBaseSensitivityLocaleText } from '../../../../../../shared/i18n/locale-text-collators'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { compareBaseSensitivityLocaleText } from '#shared/i18n/locale-text-collators'
 import { jiraListAssignableUsersForTarget } from '@/runtime/jira/runtime-jira-user-fields-client'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { JiraIssue, JiraIssueUpdate, JiraUser } from '../../../../../../shared/jira/jira-types'
+} from '#shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { JiraIssue, JiraIssueUpdate, JiraUser } from '#shared/jira/jira-types'
 
 export function JiraIssueAssigneeControl({
   issue,
@@ -34,8 +34,8 @@ export function JiraIssueAssigneeControl({
   ) => Promise<unknown>
 }): React.JSX.Element {
   const t = useTranslate()
-  const defaultStatus = useAppStore((state) => state.jiraStatus)
-  const defaultStatusKey = useAppStore((state) => state.jiraStatusContextKey)
+  const defaultStatus = useAppStoreKey('jiraStatus')
+  const defaultStatusKey = useAppStoreKey('jiraStatusContextKey')
   const connection = useJiraSourceConnection({
     enabled: true,
     sourceContext: sourceContext ?? null

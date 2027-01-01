@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ConnectionState } from './connection-state'
 import { evaluateCompat, type CompatVerdict } from './protocol-compat'
@@ -6,7 +6,13 @@ import { hostStatusSchema, type HostStatusReply } from '../hosts/host-status-rep
 import { normalizeHostAppVersion } from '../../host-descriptors/host-app-version'
 import { recordHostAppVersion } from '../../host-descriptors/host-app-version-store'
 import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
-import { readConnectionStatusProbe, startRuntimeStatusProbe } from './runtime-status-probe'
+import {
+  readConnectionStatusProbe,
+  readRuntimeStatusProbe,
+  recordRuntimeStatusProbe,
+  startRuntimeStatusProbe
+} from './runtime-status-probe'
+import { seedConnectionHostStatus } from '../../query/host-status-query'
 
 export type HostStatusGates = {
   /** The paired host this gate belongs to; absent when scoped to a non-paired server client. */
@@ -20,14 +26,21 @@ export type HostStatusGates = {
   statusPending: boolean
   // Distinguish readable old-host status from no usable answer; only the former may justify a terminal compatibility wall.
   statusReadable: boolean
+  statusRetrying?: boolean
   /** The host's store identity, which cross-store parent records name; absent when unknown. */
   hostInstallationId?: string
+  /** Source of this route's runtime proof. Pending until its own read settles, null on failure. */
+  runtimeSource?: RpcClient | null
   /** The executing host's OS; absent when unknown. */
   hostPlatform?: NodeJS.Platform
+  /** The paired Windows host's configured terminal shell; absent when unreported. */
+  terminalWindowsShell?: string | null
   /** Whether and how the host updates itself; absent from hosts that predate it. */
   hostUpdateSupport?: HostUpdateSupport
   /** This phone paired with a desktop link, so the host shows it no chats; absent from hosts that predate it. */
   agentSessionsHidden?: true
+  /** True once this mount's own status read (or a complete fresh shell seed) has settled on the live connection. */
+  statusRefreshed?: true
 }
 
 export type HostUpdateSupport = NonNullable<HostStatusReply['remoteUpdateSupport']>
@@ -38,10 +51,7 @@ type LoadedHostStatusGates = Omit<HostStatusGates, 'statusPending'> & {
   client: RpcClient
 }
 
-export type HostProtocolWindow = Pick<
-  HostStatusReply,
-  'protocolVersion' | 'minCompatibleMobileVersion'
->
+type HostProtocolWindow = Pick<HostStatusReply, 'protocolVersion' | 'minCompatibleMobileVersion'>
 
 const EMPTY_HOST_CAPABILITIES: string[] = []
 // Keep sentinel identity stable for consumers; explicit undefined keys match salvaged reply fields and mean oldest host/no floor.
@@ -60,7 +70,7 @@ const UNREADABLE_STATUS_GATES: Omit<HostStatusGates, 'statusPending'> = {
 }
 
 /** What a readable status means to this client: the verdict is this build's own window check. */
-export function hostStatusGatesFromStatus(
+function hostStatusGatesFromStatus(
   status: HostStatusReply
 ): Omit<HostStatusGates, 'statusPending'> {
   return {
@@ -80,6 +90,9 @@ export function hostStatusGatesFromStatus(
       ? { hostInstallationId: status.hostDescriptor.installationId }
       : {}),
     ...(status.hostPlatform ? { hostPlatform: status.hostPlatform } : {}),
+    ...(status.terminalWindowsShell !== undefined
+      ? { terminalWindowsShell: status.terminalWindowsShell }
+      : {}),
     ...(status.remoteUpdateSupport ? { hostUpdateSupport: status.remoteUpdateSupport } : {}),
     ...(status.agentSessionsHidden === true ? { agentSessionsHidden: true as const } : {})
   }
@@ -114,42 +127,117 @@ export function useHostStatusGates(args: {
   const [loaded, setLoaded] = useState<LoadedHostStatusGates | null>(null)
   // A page starts from the status its shell already proved, so its first mount skips a round trip.
   const shellStatus = client?.getShellHostStatus?.() ?? null
-  const seeded = useMemo(() => {
+  const seededStatus = useMemo(() => {
     const status = shellStatus === null ? null : hostStatusSchema.safeParse(shellStatus)
-    return status?.success ? hostStatusGatesFromStatus(status.data) : null
+    return status?.success ? status.data : null
   }, [shellStatus])
+  const seeded = useMemo(
+    () => (seededStatus ? hostStatusGatesFromStatus(seededStatus) : null),
+    [seededStatus]
+  )
+  const hasCompleteSeed = seededStatus !== null && client?.isShellHostStatusComplete?.() === true
+  const seededRef = useRef({ seededStatus, seeded })
+  useLayoutEffect(() => {
+    seededRef.current = { seededStatus, seeded }
+    if (connState === 'connected' && client && hasCompleteSeed && !dropped && seededStatus) {
+      // Seed page-world status caches before child passive effects run without clobbering fresher live probes.
+      if (readRuntimeStatusProbe(client) === undefined) {
+        recordRuntimeStatusProbe(client, seededStatus)
+      }
+      seedConnectionHostStatus(client, seededStatus)
+    }
+  })
   // Keep proven capabilities across drops while marking them unverified until the reconnect read settles.
   const [unverified, setUnverified] = useState(false)
+  // Ignore initial null client during useHostClient acquisition so mount still uses a fresh complete seed.
+  const [everConnected, setEverConnected] = useState(false)
+  // Latch once disconnected so a transient reconnect failure clearing `unverified` never cancels its own retry.
+  const [dropped, setDropped] = useState(false)
 
+  if (connState === 'connected' && client !== null && !everConnected) {
+    setEverConnected(true)
+  }
+  const disconnected = connState !== 'connected' || (everConnected && !client)
   // Mark during render; only a settled read clears it, and no read runs while disconnected.
-  if ((connState !== 'connected' || !client) && !unverified) {
-    setUnverified(true)
+  if (disconnected && (!unverified || !dropped)) {
+    if (!unverified) {
+      setUnverified(true)
+    }
+    if (!dropped) {
+      setDropped(true)
+    }
   }
 
   useEffect(() => {
     if (connState !== 'connected' || !client) {
       return
     }
+    if (hasCompleteSeed && !dropped) {
+      const { seededStatus: status, seeded: gates } = seededRef.current
+      if (gates) {
+        setLoaded((prev) =>
+          prev !== null && prev.hostId === hostId && prev.client === client && prev.statusReadable
+            ? prev
+            : { hostId, client, ...gates }
+        )
+      }
+      if (hostId && gates?.desktopAppVersion) {
+        void recordHostAppVersion(hostId, gates.desktopAppVersion)
+      }
+      if (hostId && status) {
+        recordHostDescriptorFromStatus(hostId, status)
+      }
+      return
+    }
     return startHostStatusRead(client, hostId, (gates) => {
       setLoaded({ hostId, client, ...gates })
       setUnverified(false)
     })
-  }, [client, connState, hostId])
+  }, [client, connState, dropped, hasCompleteSeed, hostId])
 
-  const probed = readProbedGates(client, connState)
-  const probedWithHost = useMemo(
-    () => (probed && hostId ? { ...probed, hostId } : probed),
-    [probed, hostId]
-  )
   // Why: effects run after render, so key loaded gates by host and client to fail closed during route reuse.
   const proven = loaded && loaded.hostId === hostId && loaded.client === client ? loaded : null
   const connectedClient = connState === 'connected' && client !== null
+  const statusRefreshed =
+    connectedClient &&
+    !unverified &&
+    (proven?.statusReadable === true || (hasCompleteSeed && !dropped))
+  const runtimeSource = statusRefreshed
+    ? client
+    : (proven && !unverified) || connState === 'auth-failed' || connState === 'disconnected'
+      ? null
+      : undefined
+  const probed = readProbedGates(client, connState)
+  const probedWithHost = useMemo(
+    () =>
+      probed
+        ? {
+            ...probed,
+            runtimeSource,
+            ...(hostId ? { hostId } : {}),
+            ...(statusRefreshed ? { statusRefreshed: true as const } : {})
+          }
+        : null,
+    [probed, hostId, statusRefreshed, runtimeSource]
+  )
   const fallbackGates = useMemo<HostStatusGates>(() => {
-    const withHost = (gates: HostStatusGates): HostStatusGates =>
-      hostId ? { ...gates, hostId } : gates
+    const withHost = (gates: HostStatusGates): HostStatusGates => ({
+      ...gates,
+      runtimeSource,
+      ...(hostId ? { hostId } : {})
+    })
     // The seed stands only for the connection the shell proved it on; after a drop the page reads again.
-    if (!proven && seeded && !unverified && connectedClient) {
-      return withHost({ ...seeded, statusPending: false })
+    if (
+      (!proven || (!proven.statusReadable && hasCompleteSeed && !dropped)) &&
+      seeded &&
+      !unverified &&
+      connectedClient
+    ) {
+      return withHost({
+        ...seeded,
+        statusPending: false,
+        ...(hasCompleteSeed && !dropped ? { statusRefreshed: true as const } : {})
+      })
     }
     if (!proven) {
       return withHost({
@@ -169,13 +257,29 @@ export function useHostStatusGates(args: {
       compatVerdict: proven.compatVerdict,
       hostProtocolWindow: proven.hostProtocolWindow,
       statusReadable: proven.statusReadable,
+      statusRetrying: proven.statusRetrying,
       statusPending: connState === 'connected' && unverified,
+      ...(statusRefreshed ? { statusRefreshed: true as const } : {}),
       ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
       ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
+      ...(proven.terminalWindowsShell !== undefined
+        ? { terminalWindowsShell: proven.terminalWindowsShell }
+        : {}),
       ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {}),
       ...(proven.agentSessionsHidden ? { agentSessionsHidden: true as const } : {})
     })
-  }, [hostId, proven, seeded, unverified, connectedClient, connState])
+  }, [
+    hostId,
+    proven,
+    seeded,
+    unverified,
+    connectedClient,
+    connState,
+    hasCompleteSeed,
+    dropped,
+    statusRefreshed,
+    runtimeSource
+  ])
 
   return probedWithHost ?? fallbackGates
 }
@@ -186,12 +290,12 @@ function startHostStatusRead(
   hostId: string | undefined,
   settle: (gates: Omit<HostStatusGates, 'statusPending'>) => void
 ): () => void {
-  let settledClosed = false
+  let reportedRetry = false
   // Settle conservative gates once so transient failures cannot trap navigation or repeatedly rerender identical state.
-  const settleClosed = () => {
-    if (!settledClosed) {
-      settledClosed = true
-      settle(UNREADABLE_STATUS_GATES)
+  const reportRetry = () => {
+    if (!reportedRetry) {
+      reportedRetry = true
+      settle({ ...UNREADABLE_STATUS_GATES, statusRetrying: true })
     }
   }
   return startRuntimeStatusProbe(
@@ -199,7 +303,7 @@ function startHostStatusRead(
     (status) => {
       // A status this app cannot decode reads the same on every retry, so the probe stops on it.
       if (!status) {
-        settleClosed()
+        settle(UNREADABLE_STATUS_GATES)
         return
       }
       const gates = hostStatusGatesFromStatus(status)
@@ -222,6 +326,6 @@ function startHostStatusRead(
         })
       }
     },
-    settleClosed
+    reportRetry
   )
 }

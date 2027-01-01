@@ -1,4 +1,4 @@
-import type { Team } from '@linear/sdk'
+import type { LinearTeamHandle } from '../requests/linear-sdk'
 import type {
   LinearLabel,
   LinearMember,
@@ -6,10 +6,16 @@ import type {
   LinearWorkflowState,
   LinearWorkspaceError,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import {
+  getClients,
+  isAuthError,
+  type LinearClientForWorkspace
+} from '../accounts/linear-account-client'
+import { getCredentialError } from '../accounts/linear-token-store'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -25,19 +31,23 @@ export async function listTeams(
     return []
   }
 
+  let completed = false
+  let firstFailure: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
       await acquire()
       try {
-        return await fetchAllTeamsForWorkspace(entry)
+        const teams = await fetchAllTeamsForWorkspace(entry)
+        completed = true
+        return teams
       } catch (error) {
         if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
             throw error
           }
         } else {
           console.warn('[linear] listTeams failed:', error)
+          firstFailure ??= error
         }
         return []
       } finally {
@@ -45,34 +55,61 @@ export async function listTeams(
       }
     })
   )
+  if (!completed && firstFailure) {
+    throw firstFailure
+  }
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** Reads again with the saved login that takes over when Linear refuses the workspace's API key. */
+async function fetchTeamsPastRefusedKey(
+  entry: LinearClientForWorkspace,
+  signal?: AbortSignal
+): Promise<LinearTeam[]> {
+  try {
+    return await fetchAllTeamsForWorkspace(entry, signal)
+  } catch (error) {
+    const [next] =
+      isAuthError(error) && 'apiKey' in entry.credential
+        ? await getClients(entry.workspace.id, signal)
+        : []
+    if (!next || 'apiKey' in next.credential) {
+      throw error
+    }
+    return fetchAllTeamsForWorkspace(next, signal)
+  }
+}
+
+/**
+ * An 'all' read skips workspaces already known to be refused; `authError` is their first refusal.
+ * A new refusal fails it, so a team key cannot silently match another workspace.
+ */
 export async function listTeamsOrThrow(
   workspaceId?: LinearWorkspaceSelection | null,
   signal?: AbortSignal
-): Promise<LinearTeam[]> {
+): Promise<{ teams: LinearTeam[]; authError?: unknown }> {
   const entries = await getClients(workspaceId, signal)
-  if (entries.length === 0) {
-    return []
-  }
-
+  let authError: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
+      const knownRefused =
+        workspaceId === 'all' &&
+        (await getCredentialError(entry.workspace.id)) === LINEAR_AUTHENTICATION_ERROR
       await acquire(signal)
       try {
-        return await fetchAllTeamsForWorkspace(entry, signal)
+        return await fetchTeamsPastRefusedKey(entry, signal)
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
+        if (!knownRefused || !isAuthError(error)) {
+          throw error
         }
-        throw error
+        authError ??= error
+        return []
       } finally {
         release()
       }
     })
   )
-  return results.flat().sort((a, b) => a.name.localeCompare(b.name))
+  return { teams: results.flat().sort((a, b) => a.name.localeCompare(b.name)), authError }
 }
 
 export async function listTeamsForAgent(
@@ -89,16 +126,13 @@ export async function listTeamsForAgent(
       try {
         return { teams: await fetchAllTeamsForWorkspace(entry), error: null }
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
         return {
           teams: [],
           error: {
             workspaceId: entry.workspace.id,
             workspaceName: entry.workspace.organizationName,
             type: isAuthError(error) ? 'auth' : 'unknown',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           } satisfies LinearWorkspaceError
         }
       } finally {
@@ -115,8 +149,8 @@ export async function listTeamsForAgent(
 async function readTeamResource<T>(
   teamId: string,
   workspaceId: string | null | undefined,
-  fetchAll: (team: Team, signal?: AbortSignal) => Promise<T[]>,
-  fallbackWarning?: string,
+  fetchAll: (team: LinearTeamHandle, signal?: AbortSignal) => Promise<T[]>,
+  failureMessage?: string,
   signal?: AbortSignal
 ): Promise<T[]> {
   const entry = (await getClients(workspaceId, signal))[0]
@@ -131,15 +165,11 @@ async function readTeamResource<T>(
     signal?.throwIfAborted()
     return await fetchAll(team, signal)
   } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
+    if (isAuthError(error) || !failureMessage) {
       throw error
     }
-    if (!fallbackWarning) {
-      throw error
-    }
-    console.warn(`[linear] ${fallbackWarning} failed:`, error)
-    return []
+    console.warn(`[linear] ${failureMessage}:`, error)
+    throw new Error(failureMessage, { cause: error })
   } finally {
     release()
   }
@@ -149,7 +179,7 @@ export async function getTeamStates(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearWorkflowState[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamStates, 'getTeamStates')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamStates, 'Failed to load states')
 }
 
 export async function getTeamStatesOrThrow(
@@ -164,7 +194,7 @@ export async function getTeamLabels(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'getTeamLabels')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'Failed to load labels')
 }
 
 export async function getTeamLabelsOrThrow(
@@ -179,7 +209,7 @@ export async function getTeamMembers(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearMember[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'getTeamMembers')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'Failed to load members')
 }
 
 export async function getTeamMembersOrThrow(
@@ -208,11 +238,6 @@ export async function getViewerForWorkspaceOrThrow(
       displayName: viewer.displayName,
       avatarUrl: viewer.avatarUrl ?? undefined
     }
-  } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-    }
-    throw error
   } finally {
     release()
   }

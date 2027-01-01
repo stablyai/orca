@@ -40,6 +40,11 @@ export class SerialRerun {
           const listed = this.waits.reading()
           try {
             await this.run(listed)
+          } catch (error) {
+            // A run asked for meanwhile still runs, and its answer supersedes this failure.
+            if (!this.again) {
+              throw error
+            }
           } finally {
             listed()
           }

@@ -1,11 +1,11 @@
-import type { RemoteTerminalViewer } from '../../../terminal/layout/terminal-view-presence'
+import type { RemoteTerminalViewer } from '../../../terminal/view/remote-terminal-viewers'
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type {
   TerminalInputAckKind,
   TerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import type {
   TerminalMultiplexSnapshotRequestFrame,
@@ -14,15 +14,17 @@ import type {
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import type { MultiplexPtyWaitAdmission } from './terminal-multiplex-pty-wait-admission'
 import type { TerminalMultiplexLinkEstimate } from './terminal-multiplex-link-estimate'
-import type { TerminalStreamEndVerdict } from '../../../../../shared/terminal/stream/terminal-stream-end-verdict'
+import type { TerminalStreamEndVerdict } from '#shared/terminal/stream/terminal-stream-end-verdict'
 
 export type MultiplexSubscribeRequest = z.infer<typeof TerminalMultiplexSubscribeFrame>
 export type MultiplexSnapshotRequest = z.infer<typeof TerminalMultiplexSnapshotRequestFrame>
-export type MultiplexEmit = (result: unknown) => void
+type MultiplexEmit = (result: unknown) => void
 
 export type TerminalMultiplexConnectionBase = {
   runtime: RpcContext['runtime']
   connectionId: string
+  pairedDeviceId: RpcContext['pairedDeviceId']
+  getDesktopBridgeRequesterPeerKey?: () => string | undefined
   // The authenticated device, whose departure ends this connection's views.
   viewer: RemoteTerminalViewer
   sendBinary: NonNullable<RpcContext['sendBinary']>
@@ -45,7 +47,7 @@ export type TerminalMultiplexConnectionBase = {
   unregisterControlHandler: () => void
 }
 
-export type TerminalMultiplexFrameDelivery = {
+type TerminalMultiplexFrameDelivery = {
   sendFrame: (
     streamId: number,
     opcode: TerminalStreamOpcode,
@@ -76,14 +78,14 @@ export type TerminalMultiplexFrameDelivery = {
   queueOrSendOutput: (stream: TerminalMultiplexStream, chunk: TerminalOutputFrameChunk) => void
 }
 
-export type TerminalMultiplexFlowControl = {
+type TerminalMultiplexFlowControl = {
   sendAckRecoverySnapshot: (stream: TerminalMultiplexStream) => Promise<void>
   flushAckPendingOutput: (stream: TerminalMultiplexStream, maxChunks?: number) => number
   flushAllAckPendingOutput: () => void
   acknowledgeOutput: (stream: TerminalMultiplexStream, bytes: number) => void
 }
 
-export type TerminalMultiplexCleanup = {
+type TerminalMultiplexCleanup = {
   detachStream: (
     streamId: number,
     endVerdict: TerminalStreamEndVerdict | null,
@@ -94,7 +96,7 @@ export type TerminalMultiplexCleanup = {
   closeMultiplex: () => void
 }
 
-export type TerminalMultiplexSlotFrames = {
+type TerminalMultiplexSlotFrames = {
   handleSlotFrame: (stream: TerminalMultiplexStream, frame: TerminalStreamFrame) => void
   sendRequestedSnapshot: (
     stream: TerminalMultiplexStream,
@@ -102,7 +104,7 @@ export type TerminalMultiplexSlotFrames = {
   ) => Promise<void>
 }
 
-export type TerminalMultiplexSubscribeFrame = {
+type TerminalMultiplexSubscribeFrame = {
   handleSubscribeFrame: (payload: Uint8Array<ArrayBufferLike>) => Promise<void>
 }
 

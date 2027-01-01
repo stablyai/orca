@@ -1,23 +1,28 @@
 import React from 'react'
 import { Terminal } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
-import { terminalLayoutContainsLeaf } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { terminalLayoutContainsLeaf } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { getWorkspaceAttachmentOriginKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-origins'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { getWorkspaceAttachmentOriginKey } from '#shared/workspace-attachments/workspace-attachment-origins'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { projectedStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 
 const EMPTY_TABS: Tab[] = []
 
 function useReferenceTabs(workspace: Worktree): Tab[] {
-  const tabs = useAppStore((s) => s.unifiedTabsByWorktree?.[workspace.id] ?? EMPTY_TABS)
+  const tabs = useAppStoreEntry(
+    'unifiedTabsByWorktree',
+    workspace.id,
+    (value) => value ?? EMPTY_TABS
+  )
   const state = useAppStore.getState()
   return tabs.filter((tab) => {
     if (tab.contentType !== 'terminal' && tab.contentType !== 'agent-session') {
@@ -91,7 +96,7 @@ export function WorkspaceAttachmentOrigins({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-4"
+                  className="size-5"
                   aria-disabled={!tab || undefined}
                   aria-label={tab ? description : `${description} · ${unavailable}`}
                   onKeyDown={(event) => event.stopPropagation()}

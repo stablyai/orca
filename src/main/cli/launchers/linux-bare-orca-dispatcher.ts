@@ -5,8 +5,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   hasAppImagePathEnvironment,
-  resolveAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+  openAppImageRuntimeIdentity
+} from '../appimage/appimage-runtime-identity'
 import {
   ensureAppImageExtractedRoot,
   resolveAppImageCacheRootPath,
@@ -16,12 +16,13 @@ import { pruneAppImageExtractedRoots } from '../appimage/appimage-extraction-pru
 import { resolveGenerationStableLauncherPath } from '../appimage/appimage-generation-stable-launcher'
 import { withAppImageRegistrationLock } from '../appimage/appimage-registration-lock'
 import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 // Only marked dispatchers may be replaced; user-owned commands must survive repeat starts.
 const DISPATCHER_MARKER = '# orca-serve-bare-orca-dispatcher'
 
-export type LinuxBareOrcaDispatcherOptions = {
+type LinuxBareOrcaDispatcherOptions = {
   /** Packaged app resources root; the bundled `orca-ide` launcher lives under it. */
   resourcesPath: string
   homePath?: string
@@ -35,12 +36,9 @@ export type LinuxBareOrcaDispatcherOptions = {
   appImageDeadlineAt?: number
 }
 
-export type LinuxBareOrcaDispatcherState =
-  | 'installed'
-  | 'skipped-foreign'
-  | 'skipped-launcher-missing'
+type LinuxBareOrcaDispatcherState = 'installed' | 'skipped-foreign' | 'skipped-launcher-missing'
 
-export type LinuxBareOrcaDispatcherResult = {
+type LinuxBareOrcaDispatcherResult = {
   state: LinuxBareOrcaDispatcherState
   dispatcherPath: string
   target: string | null
@@ -78,7 +76,7 @@ export function buildBareOrcaCliScript(launcherPath: string): string {
  * Orca's own children reach this app's CLI, or a clear error once it is gone, never another `orca`
  * (GNOME's screen reader shares the name). Anyone else gets the next real `orca` on PATH first.
  */
-export function buildBareOrcaDispatcherScript(launcherPath: string): string {
+function buildBareOrcaDispatcherScript(launcherPath: string): string {
   return [
     '#!/usr/bin/env bash',
     `launcher=${quotePosixShellDoubleQuotedApostrophe(launcherPath)}`,
@@ -125,7 +123,7 @@ export async function removeLinuxBareOrcaDispatcher(homePath = homedir()): Promi
   try {
     await rename(dispatcherPath, displacedPath)
   } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return false
     }
     throw error
@@ -144,42 +142,52 @@ async function resolveStableLauncherPath(
   options: LinuxBareOrcaDispatcherOptions
 ): Promise<string | null> {
   const hasExplicitAppImagePath = Object.hasOwn(options, 'appImagePath')
-  const runtimeIdentity = resolveAppImageRuntimeIdentity({ resourcesPath: options.resourcesPath })
+  const runtimeIdentity = hasExplicitAppImagePath
+    ? null
+    : openAppImageRuntimeIdentity({ resourcesPath: options.resourcesPath })
   if (!hasExplicitAppImagePath && hasAppImagePathEnvironment() && !runtimeIdentity) {
     return null
   }
-  const appImagePath = hasExplicitAppImagePath
-    ? (options.appImagePath ?? null)
-    : (runtimeIdentity?.appImagePath ?? null)
-  if (appImagePath) {
-    const extractionOptions = {
-      appImagePath,
-      cacheRootPath: options.appImageCacheRootPath,
-      runExtract: options.appImageExtractRunner,
-      deadlineAt: options.appImageDeadlineAt
+  try {
+    const appImagePath = hasExplicitAppImagePath
+      ? (options.appImagePath ?? null)
+      : (runtimeIdentity?.appImagePath ?? null)
+    if (appImagePath) {
+      const extractionOptions = {
+        appImagePath,
+        ...(runtimeIdentity ? { appImageDescriptor: runtimeIdentity.descriptor } : {}),
+        cacheRootPath: options.appImageCacheRootPath,
+        runExtract: options.appImageExtractRunner,
+        deadlineAt: options.appImageDeadlineAt
+      }
+      const stableLauncherPath = await withAppImageRegistrationLock(
+        resolveAppImageCacheRootPath(extractionOptions),
+        async () => {
+          const extractedRoot = await ensureAppImageExtractedRoot(extractionOptions)
+          if (extractedRoot) {
+            await pruneAppImageExtractedRoots(
+              extractedRoot.rootPath,
+              resolveLegacyAppImageNamespacePath(extractionOptions)
+            )
+          }
+          return extractedRoot?.stableLauncherPath ?? null
+        },
+        { deadlineAt: options.appImageDeadlineAt }
+      )
+      return runtimeIdentity && !runtimeIdentity.descriptor.matchesCurrentStats()
+        ? null
+        : stableLauncherPath
     }
-    return withAppImageRegistrationLock(
-      resolveAppImageCacheRootPath(extractionOptions),
-      async () => {
-        const extractedRoot = await ensureAppImageExtractedRoot(extractionOptions)
-        if (extractedRoot) {
-          await pruneAppImageExtractedRoots(
-            extractedRoot.rootPath,
-            resolveLegacyAppImageNamespacePath(extractionOptions)
-          )
-        }
-        return extractedRoot?.stableLauncherPath ?? null
-      },
-      { deadlineAt: options.appImageDeadlineAt }
-    )
+    const stableLauncher = resolveGenerationStableLauncherPath(options.resourcesPath)
+    if (stableLauncher) {
+      return stableLauncher
+    }
+    const launcher = getBundledLauncherPath('linux', options.resourcesPath)
+    // Path resolution does not check existence; do not publish a broken dispatcher.
+    return launcher && existsSync(launcher) ? launcher : null
+  } finally {
+    runtimeIdentity?.descriptor.close()
   }
-  const stableLauncher = resolveGenerationStableLauncherPath(options.resourcesPath)
-  if (stableLauncher) {
-    return stableLauncher
-  }
-  const launcher = getBundledLauncherPath('linux', options.resourcesPath)
-  // Path resolution does not check existence; do not publish a broken dispatcher.
-  return launcher && existsSync(launcher) ? launcher : null
 }
 
 function insertDispatcherMarker(script: string): string {
@@ -214,7 +222,7 @@ async function publishDispatcher(dispatcherPath: string, content: string): Promi
     try {
       await rename(dispatcherPath, displacedPath)
     } catch (error) {
-      if (!hasErrorCode(error, 'ENOENT')) {
+      if (!isFileMissing(error)) {
         throw error
       }
       return await publishIfVacant(temporaryPath, dispatcherPath)
@@ -287,8 +295,4 @@ async function isExactExecutableDispatcher(
   } catch {
     return false
   }
-}
-
-function hasErrorCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
 }

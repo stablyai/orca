@@ -1,30 +1,43 @@
 import React from 'react'
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ConversationPanel } from '@/components/github/ConversationPanel'
 import {
   resolvePullRequestRepo,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { ChecksTab } from '../inspect-pull-request/checks-tab'
 import { ConversationTab } from '../discuss-item/conversation-tab'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
-import { PRFilesCombinedDiffViewer } from '../inspect-pull-request/pr-files-combined-diff-viewer'
 import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
 } from '../load-item-details/work-item-details-cache'
+
+// Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
+const PRFilesCombinedDiffViewer = lazyWithPreload(
+  () =>
+    loadAfterMonacoUiLocale(
+      () => import('../inspect-pull-request/pr-files-combined-diff-viewer')
+    ).then((module) => ({
+      default: module.PRFilesCombinedDiffViewer
+    })),
+  { reloadKey: 'github-item-dialog-files' }
+)
 
 export function GitHubItemDialogPRTabs({
   workItem,
@@ -79,10 +92,30 @@ export function GitHubItemDialogPRTabs({
   const canUseFilesRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
   const checks = details?.checks ?? []
 
+  const hasFiles = canUseFilesRepoContext && files.length > 0
+  const prRepo = React.useMemo(
+    () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
+    [hasFiles, workItem, projectOrigin]
+  )
+  const isPullRequest = workItem.type === 'pr'
+  React.useEffect(() => {
+    if (isPullRequest) {
+      PRFilesCombinedDiffViewer.preload()
+    }
+  }, [isPullRequest])
+  const filesLoading = (
+    <div className="flex items-center justify-center py-10">
+      <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+    </div>
+  )
   return (
     <Tabs
       value={tab}
-      onValueChange={(value) => setTab(value as ItemDialogTab)}
+      onValueChange={(value) => {
+        if (value === 'conversation' || value === 'checks' || value === 'files') {
+          setTab(value)
+        }
+      }}
       className="flex h-full min-h-0 flex-col gap-0"
     >
       {/* Why: stays mounted across tabs so one polite status covers a sustained cold read (same as the PR page). */}
@@ -92,6 +125,7 @@ export function GitHubItemDialogPRTabs({
       />
       <TabsList
         variant="line"
+        aria-label={t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')}
         className="mx-4 mt-2 justify-start gap-3 border-b border-border/60 bg-transparent"
       >
         <TabsTrigger value="conversation" className="px-2">
@@ -119,16 +153,17 @@ export function GitHubItemDialogPRTabs({
       </TabsList>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-        <TabsContent value="conversation" className="mt-0">
+        <ConversationPanel key={detailsCacheKey}>
           <ConversationTab
-            key={detailsCacheKey}
             item={displayWorkItem ?? workItem}
             repoPath={repoPath}
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
+            commentsUnavailable={details?.commentsLoaded === false}
             timelineItems={timelineItems}
             files={files}
             headSha={details?.headSha}
@@ -140,9 +175,9 @@ export function GitHubItemDialogPRTabs({
             onStateChange={onStateChange}
             projectOrigin={projectOrigin}
             onMutated={onMutated}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
             onBodyUpdated={(nextBody, representation) => {
@@ -161,7 +196,7 @@ export function GitHubItemDialogPRTabs({
               )
             }}
           />
-        </TabsContent>
+        </ConversationPanel>
 
         {workItem.type === 'pr' && (
           <>
@@ -175,9 +210,9 @@ export function GitHubItemDialogPRTabs({
                 checks={checks}
                 loading={loading || !detailsLoaded}
                 variant="page"
-                onChecksUpdated={(nextChecks) => {
+                onChecksUpdated={(nextChecks, refreshedOwner) => {
                   if (detailsCacheKey) {
-                    patchCachedPRChecks(detailsCacheKey, nextChecks)
+                    patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
                   }
                 }}
               />
@@ -185,9 +220,7 @@ export function GitHubItemDialogPRTabs({
 
             <TabsContent value="files" className="mt-0 h-full min-h-0 overflow-hidden">
               {(loading || !detailsLoaded) && files.length === 0 ? (
-                <div className="flex items-center justify-center py-10">
-                  <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-                </div>
+                filesLoading
               ) : !canUseFilesRepoContext ? (
                 // Why: without a repo path or runtime host the viewer would call IPC with empty ids; diff loads and review comments both fail silently.
                 <div className="px-4 py-10 text-center text-[12px] text-muted-foreground">
@@ -215,14 +248,15 @@ export function GitHubItemDialogPRTabs({
                   {t('auto.components.GitHubItemDialog.3cd5ae5b7b', 'No files changed.')}
                 </div>
               ) : (
-                <PRFilesCombinedDiffViewer
+                <PRFilesCombinedDiffViewer.WithFallback
+                  fallback={filesLoading}
                   files={files}
                   comments={comments}
                   repoPath={repoPath ?? ''}
                   repoId={effectiveRepoId ?? ''}
                   sourceContext={sourceContext}
                   prNumber={workItem.number}
-                  prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+                  prRepo={prRepo}
                   prUrl={workItem.url}
                   headSha={details?.headSha}
                   baseSha={details?.baseSha}

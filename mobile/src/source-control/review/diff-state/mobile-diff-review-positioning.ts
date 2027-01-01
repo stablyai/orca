@@ -1,11 +1,11 @@
-import type { GitStagingArea as MobileGitStagingArea } from '../../../../../src/shared/git/status/git-status-types'
+import type { GitStagingArea as MobileGitStagingArea } from '#shared/git/status/git-status-types'
 import {
   createMobileDiffReviewFileKey,
   type MobileDiffReviewQueueItem,
   type MobileDiffReviewSection
 } from './mobile-diff-review-queue'
 
-export type MobileDiffReviewTargetArea = MobileGitStagingArea | 'branch' | 'commit'
+type MobileDiffReviewTargetArea = MobileGitStagingArea | 'branch' | 'commit'
 
 export type MobileDiffReviewInitialTarget = {
   filePath: string
@@ -31,10 +31,7 @@ export function normalizeReviewAreaParam(value: string): MobileDiffReviewTargetA
     : null
 }
 
-export function reviewInitialTargetKey(
-  target: MobileDiffReviewInitialTarget,
-  oldPath?: string
-): string {
+function reviewInitialTargetKey(target: MobileDiffReviewInitialTarget, oldPath?: string): string {
   return createMobileDiffReviewFileKey(
     scopeForTargetArea(target.area),
     target.area,
@@ -43,6 +40,7 @@ export function reviewInitialTargetKey(
   )
 }
 
+/** The tapped file's place in the queue; -1 when it left, so no other file opens in its place. */
 export function findMobileDiffReviewInitialIndex(
   queue: readonly MobileDiffReviewQueueItem[],
   target: MobileDiffReviewInitialTarget | null
@@ -50,19 +48,19 @@ export function findMobileDiffReviewInitialIndex(
   if (!target || queue.length === 0) {
     return 0
   }
-  const index = queue.findIndex((item) => {
-    if (item.area !== target.area) {
-      return false
-    }
-    if (item.filePath === target.filePath) {
-      return item.key === reviewInitialTargetKey(target, item.oldPath)
-    }
-    if (item.oldPath === target.filePath) {
-      return (
-        item.key === reviewInitialTargetKey({ ...target, filePath: item.filePath }, item.oldPath)
-      )
-    }
-    return false
-  })
-  return Math.max(index, 0)
+  const exactIndex = queue.findIndex(
+    (item) =>
+      item.area === target.area &&
+      item.filePath === target.filePath &&
+      item.key === reviewInitialTargetKey(target, item.oldPath)
+  )
+  if (exactIndex !== -1) {
+    return exactIndex
+  }
+  return queue.findIndex(
+    (item) =>
+      item.area === target.area &&
+      item.oldPath === target.filePath &&
+      item.key === reviewInitialTargetKey({ ...target, filePath: item.filePath }, item.oldPath)
+  )
 }

@@ -35,12 +35,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-const read = () => live ?? globalThis._REANIMATED_IS_REDUCED_MOTION === true
+/** For imperative code that runs outside a render. */
+export const readReduceMotion = (): boolean =>
+  live ?? globalThis._REANIMATED_IS_REDUCED_MOTION === true
 
 /** The system's Reduce Motion, known on the first render and updated when it changes. */
 export function useReduceMotion(): boolean {
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(subscribe, readReduceMotion, readReduceMotion)
 }
-
-/** @deprecated Use `useReduceMotion`; it never reports "unknown". */
-export const useReducedMotionEnabled: () => boolean | null = useReduceMotion

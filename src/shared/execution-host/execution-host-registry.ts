@@ -11,7 +11,10 @@ import {
   type ExecutionHostId
 } from './execution-host'
 import type { SshConnectionState } from '../remote-runtime/ssh/ssh-types'
-import type { RuntimeEnvironmentSource } from '../remote-runtime/host-catalog/runtime-environments'
+import {
+  isEphemeralVmRuntimeEnvironment,
+  type RuntimeEnvironmentSource
+} from '../remote-runtime/host-catalog/runtime-environments'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import type { Repo } from '../repository/repo-types'
 import { isRepoOnProjectsHiddenHost } from '../project/catalog/hidden-projects'
@@ -20,6 +23,10 @@ import {
   annotateRelayedWslHosts,
   readRelayedWslHosts
 } from '../remote-runtime/relay/relayed-wsl-hosts'
+import {
+  foldRelayedWslDirectCopies,
+  relayedWslDirectCopies
+} from '../remote-runtime/relay/relayed-wsl-direct-copies'
 import { getSshConnectionHealth, type EphemeralVmHostLifecycle } from './execution-host-health'
 import { applyEphemeralVmHostLifecycles } from './execution-host-vm-lifecycle'
 import type {
@@ -98,9 +105,6 @@ function addRuntimeHost(
     compatibility: compatibility ?? undefined,
     capabilities: metadata?.capabilities,
     appVersion: runtimeStatus?.appVersion ?? metadata?.appVersion ?? null,
-    protocolVersion: metadata?.runtimeProtocolVersion ?? metadata?.protocolVersion ?? null,
-    minCompatibleClientVersion:
-      metadata?.minCompatibleRuntimeClientVersion ?? metadata?.minCompatibleMobileVersion ?? null,
     platform: metadata?.hostPlatform ?? null,
     remoteControlState: remoteControl ?? null,
     ...(source ? { source } : {})
@@ -142,7 +146,8 @@ export function buildExecutionHostRegistry(args: {
       hosts,
       environmentId,
       normalizeHostPart(environment.name) ?? environmentId,
-      environment.source,
+      // Why: a recipe VM's managed server is saved without a source; pickers must still hide it.
+      isEphemeralVmRuntimeEnvironment(environment) ? 'ephemeral-vm' : environment.source,
       args.runtimeStatusByEnvironmentId
     )
   }
@@ -229,6 +234,15 @@ export function buildExecutionHostRegistry(args: {
     runtimeEnvironments: args.runtimeEnvironments ?? [],
     sshConnectionStates: args.sshConnectionStates
   })
+  // A relayed WSL host this client also pairs directly folds into the direct pairing's row.
+  foldRelayedWslDirectCopies(
+    hosts,
+    relayedWslDirectCopies(
+      readRelayedWslHosts(),
+      args.runtimeEnvironments ?? [],
+      args.runtimeStatusByEnvironmentId
+    )
+  )
   applyEphemeralVmHostLifecycles(hosts, args.ephemeralVmHosts, args.runtimeStatusByEnvironmentId)
 
   const overrides = args.hostLabelOverrides

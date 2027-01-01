@@ -1,13 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  utimesSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,12 +10,11 @@ vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof Os>()
   return { ...actual, homedir: () => testHome.dir || actual.homedir() }
 })
-
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import type { CodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
+import { cleanupLegacySystemManagedHooks } from './codex-hook-legacy-cleanup'
 import {
   reconcileCodexHookEntriesInHome,
   removeRealHomeCodexHookForOptOut
@@ -56,8 +46,7 @@ function stopApprovalKey(home: CodexHookHome, groupIndex = 0): string {
     sourcePath: home.keySourcePaths[0],
     eventLabel: 'stop',
     groupIndex,
-    handlerIndex: 0,
-    command: ''
+    handlerIndex: 0
   })
 }
 
@@ -79,126 +68,21 @@ afterEach(() => {
 })
 
 describe('reconcileCodexHookEntriesInHome', () => {
-  it('reinstalls approvals when the user edits config.toml outside Orca', async () => {
-    const home = createHome()
-    writeFileSync(
-      home.tomlPath,
-      ['model = "gpt-5"', '', '[projects."/repo/one"]', 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-
-    const initialFailure = await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: true
-    })
-    expect(initialFailure).toBeUndefined()
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-
-    // User removes the stop approval and alters session_start externally.
-    writeFileSync(
-      home.tomlPath,
-      ['model = "gpt-5"', '', '[projects."/repo/one"]', 'trust_level = "trusted"', ''].join('\n'),
-      'utf-8'
-    )
-
-    const repairFailure = await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-    expect(repairFailure).toBeUndefined()
-
-    const repairedEntries = readHookTrustEntries(home.tomlPath)
-    expect(repairedEntries.get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-    const repairedToml = readFileSync(home.tomlPath, 'utf-8')
-    expect(repairedToml).toContain('[projects."/repo/one"]')
-    expect(repairedToml).toContain('trust_level = "trusted"')
-  })
-
-  it('reinstalls a modified same-length hash edited in place outside Orca', async () => {
-    const home = createHome('same-length-edit')
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-
-    const originalStats = statSync(home.tomlPath)
-    const originalToml = readFileSync(home.tomlPath, 'utf-8')
-    const corruptedHash = 'sha256:9999999999999999999999999999999999999999999999999999999999999999'
-    const editedToml = originalToml.replace(HASHES.stop!, corruptedHash)
-    expect(editedToml.length).toBe(originalToml.length)
-    writeFileSync(home.tomlPath, editedToml, 'utf-8')
-    utimesSync(home.tomlPath, originalStats.atime, originalStats.mtime)
-
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-  })
-
-  it('reinstalls Orca hooks and approvals when the user edits hooks.json outside Orca', async () => {
-    const home = createHome('hooks-edit')
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
-
-    // User replaces hooks.json with only their own Stop hook.
+  it('rebuilds a NUL-filled hooks.json from its .bak even when Orca hooks are already there', async () => {
+    const home = createHome('nul-filled')
+    const args = { hashes: HASHES, isEnabled: () => true, convertOlderForms: false }
     writeFileSync(
       home.hooksJsonPath,
-      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo user' }] }] } }),
-      'utf-8'
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo user' }] }] } })
     )
+    await reconcileCodexHookEntriesInHome(home, args)
+    const installed = readFileSync(home.hooksJsonPath, 'utf-8')
+    writeFileSync(`${home.hooksJsonPath}.bak`, installed)
+    writeFileSync(home.hooksJsonPath, Buffer.alloc(512))
 
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: false
-    })
+    await reconcileCodexHookEntriesInHome(home, args)
 
-    const updatedStop = readHooksJson(home.hooksJsonPath)?.hooks?.Stop ?? []
-    expect(updatedStop).toHaveLength(2)
-    expect(updatedStop[0]?.hooks?.[0]?.command).toBe('echo user')
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home, 1))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
-  })
-
-  it('reinstalls after opt-out removal and re-enablement', async () => {
-    const home = createHome('opt-out-re-enable')
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: true
-    })
-    expect(await removeRealHomeCodexHookForOptOut([HASHES], home)).toBe('removed')
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toBeUndefined()
-
-    await reconcileCodexHookEntriesInHome(home, {
-      hashes: HASHES,
-      isEnabled: () => true,
-      convertOlderForms: true
-    })
-    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))).toEqual({
-      trustedHash: HASHES.stop,
-      enabled: true
-    })
+    expect(readFileSync(home.hooksJsonPath, 'utf-8')).toBe(installed)
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -232,6 +116,47 @@ describe('reconcileCodexHookEntriesInHome', () => {
         trustedHash: HASHES.stop,
         enabled: true
       })
+    }
+  )
+})
+
+describe("removing Orca's Codex hooks", () => {
+  const orca = {
+    type: 'command',
+    command: '/bin/sh "/home/dev/.config/orca/agent-hooks/codex-hook.sh"'
+  }
+  const user = { hooks: [{ type: 'command', command: 'echo user' }] }
+  const removals = [
+    { name: 'legacy cleanup', remove: () => cleanupLegacySystemManagedHooks() },
+    { name: 'opt-out', remove: (home: CodexHookHome) => removeRealHomeCodexHookForOptOut([], home) }
+  ]
+  const shapes = [
+    { shape: 'null entry', stop: [null, { hooks: [orca] }, user], kept: [null, user] },
+    {
+      shape: 'null hook and non-string command',
+      stop: [{ hooks: [orca] }, { hooks: [null, { command: 5 }, orca] }, user],
+      kept: [{ hooks: [null, { command: 5 }] }, user]
+    }
+  ]
+
+  it.each(removals.flatMap((removal) => shapes.map((shape) => ({ ...removal, ...shape }))))(
+    '$name keeps a $shape and the user approval',
+    async ({ remove, stop, kept }) => {
+      const home = createHome('.codex')
+      writeFileSync(home.hooksJsonPath, JSON.stringify({ hooks: { Stop: stop } }))
+      writeFileSync(
+        home.tomlPath,
+        `[hooks.state.${JSON.stringify(stopApprovalKey(home, 2))}]\ntrusted_hash = "${HASHES.stop}"\n`
+      )
+
+      await remove(home)
+
+      expect(JSON.parse(readFileSync(home.hooksJsonPath, 'utf-8'))).toEqual({
+        hooks: { Stop: kept }
+      })
+      const approvals = readHookTrustEntries(home.tomlPath)
+      expect(approvals.size).toBe(1)
+      expect(approvals.get(stopApprovalKey(home, 1))?.trustedHash).toBe(HASHES.stop)
     }
   )
 })

@@ -18,8 +18,8 @@ export type TerminalTurnStopTarget = {
 export type TerminalTurnStopLease = {
   /** The hold still stands: same turn, still working, before its deadline. */
   holds: () => boolean
-  /** End the hold now and run ordinary delivery. */
-  release: () => void
+  /** End the hold now and run ordinary delivery; `unspend` clears turn-spent state when no byte was written. */
+  release: (unspend?: boolean) => void
 }
 
 type TurnStop = TerminalTurnStopTarget & {
@@ -74,7 +74,7 @@ export class TerminalTurnStops {
     this.scheduleTick(stop)
     return {
       holds: () => this.stopsByPtyId.get(stop.ptyId) === stop && this.isHolding(stop),
-      release: () => this.release(stop)
+      release: (unspend = false) => this.release(stop, unspend)
     }
   }
 
@@ -131,9 +131,12 @@ export class TerminalTurnStops {
     stop.timer.unref?.()
   }
 
-  private release(stop: TurnStop): void {
+  private release(stop: TurnStop, unspend = false): void {
     if (this.stopsByPtyId.get(stop.ptyId) !== stop) {
       return
+    }
+    if (unspend && this.stoppedTurnByPtyId.get(stop.ptyId) === stop.turn) {
+      this.stoppedTurnByPtyId.delete(stop.ptyId)
     }
     this.forget(stop)
     try {

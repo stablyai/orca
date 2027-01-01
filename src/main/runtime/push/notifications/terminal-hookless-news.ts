@@ -1,10 +1,10 @@
 // Times title-only agent finishes and bells as a window's terminal pane does, so a windowless host tells its phones the same news.
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TerminalSideEffectFact } from '#shared/terminal/output/terminal-side-effect-facts'
 import {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
   AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS
-} from '../../../../shared/notifications/terminal-notification-timing'
+} from '#shared/notifications/terminal-notification-timing'
 
 type Timer = { cancel: () => void }
 
@@ -12,9 +12,10 @@ export type TerminalHooklessNewsItem = {
   paneKey: string
   worktreeId: string
   executionHostId: ExecutionHostId | null
+  terminalTitle?: string
 }
 
-export type TerminalHooklessNewsDeps = {
+type TerminalHooklessNewsDeps = {
   hasHookRow: (paneKey: string) => boolean
   /** A hook finish the hook lane is still waiting out. */
   hasPendingHookFinish: (paneKey: string) => boolean
@@ -23,6 +24,7 @@ export type TerminalHooklessNewsDeps = {
   /** `title` is the idle title that ended the turn, as the window words it. */
   deliverTitleFinish: (news: TerminalHooklessNewsItem, title: string) => void
   deliverBell: (news: TerminalHooklessNewsItem) => void
+  readTerminalTitle?: (paneKey: string) => string | null
   setTimer: (run: () => void, delayMs: number) => Timer
   now: () => number
 }
@@ -39,13 +41,17 @@ export class TerminalHooklessNews {
 
   /** One chunk's facts, in order: the title tracker's working/idle edges, then its bell. */
   noteFacts(news: TerminalHooklessNewsItem, facts: readonly TerminalSideEffectFact[]): void {
+    let latestTitle = news.terminalTitle
     for (const fact of facts) {
       if (fact.kind === 'agent-working') {
         this.noteWorking(news.paneKey)
       } else if (fact.kind === 'agent-idle' && !fact.staleWorkingTitleClear) {
+        latestTitle = fact.title
         this.holdTitleFinish(news, fact.title)
+      } else if (fact.kind === 'title') {
+        latestTitle = fact.normalizedTitle || fact.rawTitle || undefined
       } else if (fact.kind === 'bell') {
-        this.ringBell(news)
+        this.ringBell(latestTitle ? { ...news, terminalTitle: latestTitle } : news)
       }
     }
   }
@@ -130,8 +136,10 @@ export class TerminalHooklessNews {
     const timer = this.deps.setTimer(() => {
       this.bellTimerByPane.delete(paneKey)
       if (!this.completionPending(paneKey)) {
+        const deferred = this.deferredBellByPane.get(paneKey) ?? news
         this.deferredBellByPane.delete(paneKey)
-        this.deps.deliverBell(news)
+        const liveTitle = this.deps.readTerminalTitle?.(paneKey) || undefined
+        this.deps.deliverBell(liveTitle ? { ...deferred, terminalTitle: liveTitle } : deferred)
       }
     }, AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS)
     this.bellTimerByPane.set(paneKey, timer)

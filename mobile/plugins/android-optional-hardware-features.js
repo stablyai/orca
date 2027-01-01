@@ -1,8 +1,14 @@
 const { withAndroidManifest } = require('expo/config-plugins')
 
-// Android implies these as required (Wi-Fi state permission, ML Kit's portrait-only scanner screens),
-// so Play hides the app from devices without them and blocks production review. The app works without either.
-const OPTIONAL_FEATURES = ['android.hardware.wifi', 'android.hardware.screen.portrait']
+// Android implies these as required (Wi-Fi, camera and microphone permissions, ML Kit's portrait-only scanner screens),
+// so Play hides the app from devices without them and blocks production review. The app works without any of them.
+const OPTIONAL_FEATURES = [
+  'android.hardware.wifi',
+  'android.hardware.screen.portrait',
+  'android.hardware.camera',
+  'android.hardware.camera.autofocus',
+  'android.hardware.microphone'
+]
 
 module.exports = function withAndroidOptionalHardwareFeatures(config) {
   return withAndroidManifest(config, (cfg) => {

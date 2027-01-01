@@ -2,19 +2,18 @@ import { daemonHelloResizeModel } from '../protocol/daemon-history-replay-pty'
 import type { Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
 import { isDaemonRequestFrame, isHelloFrame } from './daemon-client-frame-guards'
+import { canReleaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
-import {
-  createNdjsonParser,
-  encodeNdjson
-} from '../../../shared/json-stream/main-process-ndjson-framer'
+import { createNdjsonParser, encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming
 } from '../transport/framing/daemon-stream-binary-framing'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
-import type { HelloMessage } from '../protocol/daemon-hello-protocol'
+import { CONTROL_HELLO_CAPABILITIES, type HelloMessage } from '../protocol/daemon-hello-protocol'
+import type { ProviderRelayCapability } from '../protocol/daemon-provider-relay-protocol'
 import { answerAfterFence, retryableHelloRefusal } from './daemon-hello-fence'
 
 // Kernel probe timing can exceed this idle delay; producer-stall recovery has its own bound.
@@ -32,16 +31,13 @@ export type ConnectedDaemonClient = {
 type DaemonClientConnectionOptions = {
   token: string
   protocolVersion: number
-  identity: {
+  identity: Partial<Record<Exclude<ProviderRelayCapability, 'toolRelayFront'>, true>> & {
     launchNonce: string | null
     startedAtMs: number | null
     entryPath: string | null
     appVersion: string | null
     spawnerExecPath: string | null
     providerSpawn?: true
-    providerRelay?: true
-    providerRelayKeep?: true
-    providerRelayAcks?: true
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
     /** Awaited, when it returns one, before this hello is answered; false turns the client away. */
@@ -50,6 +46,7 @@ type DaemonClientConnectionOptions = {
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
   isAcceptingWork: () => boolean
+  isRetainedForChats?: () => boolean
   onTransportChanged: () => void
   onConnectionAccepted: () => void
   onAuthenticatedPair: () => void
@@ -63,8 +60,18 @@ type DaemonClientConnectionOptions = {
 export class DaemonClientConnections {
   private readonly clients = new Map<string, ConnectedDaemonClient>()
   private readonly transportSockets = new Set<Socket>()
+  private launchPaths: { launchSocketPath: string; launchTokenPath: string } | null = null
 
-  constructor(private readonly options: DaemonClientConnectionOptions) {}
+  setLaunchEndpointPaths(launchSocketPath: string, launchTokenPath: string): void {
+    this.launchPaths ??= { launchSocketPath, launchTokenPath }
+  }
+
+  /** Changes when the daemon moves aside for its successor, or back. */
+  protocolVersion: number
+
+  constructor(private readonly options: DaemonClientConnectionOptions) {
+    this.protocolVersion = options.protocolVersion
+  }
 
   accept(socket: Socket): void {
     this.options.onConnectionAccepted()
@@ -130,7 +137,7 @@ export class DaemonClientConnections {
       return
     }
     const hello = message
-    if (hello.version !== this.options.protocolVersion) {
+    if (hello.version !== this.protocolVersion) {
       this.options.log.log('client-hello-rejected', {
         reason: 'protocol-mismatch',
         clientVersion: hello.version
@@ -148,10 +155,7 @@ export class DaemonClientConnections {
     const front = this.options.identity.toolRelayFront
     const toolRelay = hello.role === 'tool-relay' && front !== undefined
     if (hello.role !== 'control' && hello.role !== 'stream' && !toolRelay) {
-      this.options.log.log('client-hello-rejected', {
-        reason: 'invalid-role',
-        role: hello.role
-      })
+      this.options.log.log('client-hello-rejected', { reason: 'invalid-role', role: hello.role })
       socket.end(encodeNdjson({ type: 'hello', ok: false, error: 'Invalid role' }))
       return
     }
@@ -175,6 +179,7 @@ export class DaemonClientConnections {
       ...(hello.role === 'stream' ? { streamFraming } : {})
     })
     const identity = this.options.identity
+    const windowsReleasableHostJob = canReleaseHostProcessKillOnCloseJob()
     socket.write(
       encodeNdjson({
         type: 'hello',
@@ -182,7 +187,7 @@ export class DaemonClientConnections {
         // Negotiate on the last NDJSON line before the client switches to binary frames.
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
         ...daemonHelloResizeModel(),
-        ...(hello.role === 'control' ? { visibleProjectionSnapshots: true } : {}),
+        ...(hello.role === 'control' ? CONTROL_HELLO_CAPABILITIES : {}),
         ...(identity.launchNonce && identity.startedAtMs
           ? {
               daemonIdentity: {
@@ -190,13 +195,19 @@ export class DaemonClientConnections {
                 ...(identity.providerRelay ? { providerRelay: true } : {}),
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
+                ...(identity.providerRelayTypedDialogs ? { providerRelayTypedDialogs: true } : {}),
+                ...(identity.providerRelayUnendableCap ? { providerRelayUnendableCap: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
+                ...(windowsReleasableHostJob ? { windowsReleasableHostJob: true } : {}),
+                ...(this.options.isRetainedForChats?.() ? { retainedForChats: true } : {}),
+                runtime: 'bun' in process.versions ? 'bun' : 'node',
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
-                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})
+                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {}),
+                ...this.launchPaths
               }
             }
           : {})

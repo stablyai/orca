@@ -1,3 +1,4 @@
+import type { FindFoldMode } from '#shared/locale-lowercase-index'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
 import {
@@ -11,10 +12,14 @@ import {
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
-  type DomTextSearchInstance,
-  type DomTextSearchScope
+  releaseDomTextSearchRanges,
+  type DomTextSearchInstance
 } from '@/lib/text-search/dom-text-search-highlights'
-import { nativeChatFindGeometry } from './native-chat-find-visibility'
+import {
+  nativeChatFindGeometry,
+  visibleTextScope,
+  WORD_GROUP_SELECTOR
+} from './native-chat-find-visibility'
 import {
   NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
   NATIVE_CHAT_FIND_FOLD_ATTRIBUTE,
@@ -29,10 +34,6 @@ const chatFindHighlights = createDomTextSearchHighlights({
 
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
-/** Row chrome, not transcript (timestamps, copy): marked, so find counts only message text. */
-const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
-/** A streamed reply's text node while its words fade in: each new word is its own element. */
-const WORD_GROUP_SELECTOR = '[data-word-group]'
 /** Streamed text with no match in it grows every frame; re-searching it this often is plenty. */
 const TEXT_GROWTH_SEARCH_DELAY_MS = 120
 
@@ -52,26 +53,6 @@ function holdsMatch(node: Node, matchNodes: ReadonlySet<Node>): boolean {
   )
 }
 
-function visibleTextScope(reuse: Range[]): DomTextSearchScope {
-  const rejected = new Map<HTMLElement, boolean>()
-  return {
-    rejectElement: (element) => {
-      let reject = rejected.get(element)
-      if (reject === undefined) {
-        reject =
-          element.closest(SKIPPED_TEXT_SELECTOR) !== null ||
-          (typeof element.checkVisibility === 'function' &&
-            !element.checkVisibility({ visibilityProperty: true }))
-        rejected.set(element, reject)
-      }
-      return reject
-    },
-    // Highlighted code and fading reply words split text into spans; match across them.
-    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}`,
-    reuse
-  }
-}
-
 function firstVisibleMatch(
   matches: readonly Range[],
   scroller: Element | null,
@@ -86,9 +67,30 @@ function firstVisibleMatch(
   const geometry = nativeChatFindGeometry(scroller)
   const viewTop = scroller.getBoundingClientRect().top
   let below = -1
-  for (const [index, match] of matches.entries()) {
+  // Limit both the hits and the text measured between them in a sparsely matched log.
+  const batchSize = 128
+  const maxBatchChars = 8192
+  let span: Range | undefined
+  for (let index = 0; index < matches.length; index++) {
+    const match = matches[index]
     const rect = match.getBoundingClientRect()
     if (rect.bottom < viewTop) {
+      const last = matches[index + batchSize - 1]
+      if (
+        index % batchSize === 0 &&
+        rect.width > 0 &&
+        last?.endContainer === match.startContainer &&
+        last.endOffset - match.startOffset <= maxBatchChars
+      ) {
+        span ??= match.cloneRange()
+        span.setStart(match.startContainer, match.startOffset)
+        span.setEnd(last.endContainer, last.endOffset)
+        // Check every fragment of the span. A single bounding box can omit zero-width hits.
+        const boxes = span.getClientRects()
+        if (boxes.length && Array.from(boxes).every((box) => box.bottom < viewTop)) {
+          index += batchSize - 1
+        }
+      }
       continue
     }
     if (geometry.inView(match, bar)) {
@@ -117,6 +119,7 @@ export function useNativeChatFindMatches({
   isVisible,
   revealMatch,
   restoredQuery = null,
+  foldSearchVariants = 'turkish-i',
   onSearched
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -126,6 +129,8 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
+  /** Match the host's casing, quotes and final sigma. */
+  foldSearchVariants?: FindFoldMode
   /** After each search, with its matches: a caller picks its own match among them. */
   onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
@@ -134,6 +139,7 @@ export function useNativeChatFindMatches({
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
+  const allMatchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
   const searchedQueryRef = useRef(
@@ -163,18 +169,20 @@ export function useNativeChatFindMatches({
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
-    const found = column
-      ? findDomTextSearchRanges(column, query, visibleTextScope([...matchesRef.current]))
-      : []
+    const unused = [...allMatchesRef.current]
+    const scope = visibleTextScope(unused, foldSearchVariants)
+    const found = column ? findDomTextSearchRanges(column, query, scope) : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
     const newQuery = searchedQueryRef.current !== query
     searchedQueryRef.current = query
+    allMatchesRef.current = found
     matchesRef.current = matches
     matchNodesRef.current = new Set(
       matches.flatMap((match) => [match.startContainer, match.endContainer])
     )
     chatFindHighlights.setMatches(instance, matches)
+    releaseDomTextSearchRanges(unused)
     setMatchCount(matches.length)
     const kept = keptRef.current
     resumingRef.current = resumingRef.current && !newQuery && kept?.query === query
@@ -197,7 +205,7 @@ export function useNativeChatFindMatches({
       revealMatch(matches[first.index])
     }
     return found
-  }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef])
+  }, [activate, barRef, foldSearchVariants, instance, keptRef, query, revealMatch, rootRef])
   // Latest caller's handler, so a new one each render never re-runs the search effect.
   const onSearchedRef = useRef(onSearched)
   useLayoutEffect(() => {
@@ -219,7 +227,7 @@ export function useNativeChatFindMatches({
     }
     let frame: number | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
-    const runSearch = (): void => {
+    const cancelPendingSearch = (): void => {
       if (frame !== null) {
         cancelAnimationFrame(frame)
         frame = null
@@ -228,6 +236,9 @@ export function useNativeChatFindMatches({
         clearTimeout(timer)
         timer = null
       }
+    }
+    const runSearch = (): void => {
+      cancelPendingSearch()
       search()
     }
     let column = root.querySelector(TRANSCRIPT_COLUMN_SELECTOR)
@@ -249,21 +260,30 @@ export function useNativeChatFindMatches({
             Array.from(record.removedNodes).some((node) => holdsMatch(node, matchNodesRef.current))
         )
       if (now) {
-        if (frame == null) {
+        const openedPrompt = changed.some(
+          ({ attributeName, target }) =>
+            attributeName === NATIVE_CHAT_FIND_FOLD_ATTRIBUTE &&
+            target instanceof Element &&
+            !target.hasAttribute(attributeName)
+        )
+        if (openedPrompt) {
+          // ResizeObserver measures the expanded row after frame callbacks. Center the match
+          // on the next frame so the list doesn't scroll again for the same growth.
+          cancelPendingSearch()
+          frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(runSearch)
+          })
+        } else if (frame == null) {
           frame = requestAnimationFrame(runSearch)
         }
-      } else {
-        if (timer == null) {
-          timer = setTimeout(runSearch, TEXT_GROWTH_SEARCH_DELAY_MS)
-        }
+      } else if (timer == null && frame == null) {
+        timer = setTimeout(runSearch, TEXT_GROWTH_SEARCH_DELAY_MS)
       }
     })
     // A disclosure opens with a height animation (not a mutation): what it cut off at first shows at its end.
     const onAnimationEnd = (event: Event): void => {
-      if (event.target instanceof Node && column?.contains(event.target)) {
-        if (frame == null) {
-          frame = requestAnimationFrame(runSearch)
-        }
+      if (event.target instanceof Node && column?.contains(event.target) && frame == null) {
+        frame = requestAnimationFrame(runSearch)
       }
     }
     root.addEventListener('animationend', onAnimationEnd)
@@ -284,16 +304,11 @@ export function useNativeChatFindMatches({
     return () => {
       observer.disconnect()
       root.removeEventListener('animationend', onAnimationEnd)
-      if (frame !== null) {
-        cancelAnimationFrame(frame)
-      }
-      if (timer !== null) {
-        clearTimeout(timer)
-      }
+      cancelPendingSearch()
     }
   }, [isVisible, query, rootRef, search])
 
-  useEffect(() => () => chatFindHighlights.clear(instance), [instance])
+  useEffect(() => () => chatFindHighlights.clear(instance, allMatchesRef.current), [instance])
 
   const step = useCallback(
     (direction: 1 | -1) => {

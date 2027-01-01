@@ -1,13 +1,11 @@
 import { View } from 'react-native'
 import { CornerDownRight, Pause } from 'lucide-react-native'
-import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
-import {
-  botGroupPeerLine,
-  type BotGroupPeerLine
-} from '../../../src/shared/bots/bot-group-peer-line'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { botGroupPeerLine, type BotGroupPeerLine } from '#shared/bots/groups/bot-group-peer-line'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
@@ -15,6 +13,7 @@ import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-n
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
+// Older pages load their texts from this computer and still show 'bots.groups.peerFollowedUp'.
 // No default: a new peer-line kind must fail the typecheck instead of rendering the wrong text.
 function peerLineText(t: Translate, line: BotGroupPeerLine): string {
   switch (line.kind) {
@@ -24,8 +23,6 @@ function peerLineText(t: Translate, line: BotGroupPeerLine): string {
       return t('bots.groups.peerTold', '{{from}} told {{to}}', line)
     case 'read':
       return t('bots.groups.peerReadReplyFrom', '{{reader}} read the reply from {{peer}}', line)
-    case 'followed':
-      return t('bots.groups.peerFollowedUp', '{{bot}} followed up', line)
     case 'items':
       return t('bots.groups.peerReadItems', '{{bot}} read an update to its items', line)
     case 'paused':
@@ -49,7 +46,6 @@ function marked(line: BotGroupPeerLine): BotGroupPeerLine {
       return { ...line, from: mark(line.from), to: mark(line.to) }
     case 'read':
       return { ...line, reader: mark(line.reader), peer: mark(line.peer) }
-    case 'followed':
     case 'items':
       return { ...line, bot: mark(line.bot) }
     case 'paused':
@@ -69,13 +65,16 @@ export function MobileBotGroupPeerRequestLine({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const line = botGroupPeerLine(message)
+  if (!line) {
+    return null
+  }
   const parts = peerLineText(t, marked(line)).split(MARK)
   const [before, first, between, second, after] = parts
   const Icon = line.kind === 'paused' ? Pause : CornerDownRight
   return (
     <View style={messageStyles.row}>
       <MobileNativeChatEventRow
-        icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+        icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
         label={parts.join('')}
         fontScale={fontScale}
         wordsLines={2}

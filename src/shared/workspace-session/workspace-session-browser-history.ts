@@ -3,15 +3,25 @@ import type { BrowserHistoryEntry } from '../browser/workspaces/browser-workspac
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 import { redactKagiSessionToken } from '../browser/navigation/browser-url'
 
-export const MAX_BROWSER_HISTORY_ENTRIES = 200
+export const MAX_BROWSER_HISTORY_ENTRIES = 1000
+
+const normalizedHistoryCache = new WeakMap<readonly BrowserHistoryEntry[], BrowserHistoryEntry[]>()
 
 export function normalizeBrowserHistoryUrl(url: string): string {
   try {
     const parsed = new URL(redactKagiSessionToken(url))
     parsed.hostname = parsed.hostname.toLowerCase()
     parsed.protocol = parsed.protocol.toLowerCase()
+    // A bare '?' or '#' carries no value either; only a value keeps its marker.
+    if (parsed.search === '') {
+      parsed.search = ''
+    }
+    if (parsed.hash === '') {
+      parsed.hash = ''
+    }
     let normalized = parsed.toString()
-    if (normalized.endsWith('/')) {
+    // Only a path's trailing slash is cosmetic; in a query or hash that slash is part of the value.
+    if (parsed.search === '' && parsed.hash === '' && normalized.endsWith('/')) {
       normalized = normalized.slice(0, -1)
     }
     return normalized
@@ -23,6 +33,10 @@ export function normalizeBrowserHistoryUrl(url: string): string {
 export function normalizeBrowserHistoryEntries(
   entries: readonly BrowserHistoryEntry[]
 ): BrowserHistoryEntry[] {
+  const cached = normalizedHistoryCache.get(entries)
+  if (cached) {
+    return cached
+  }
   const seen = new Set<string>()
   const normalizedEntries: BrowserHistoryEntry[] = []
   // Persisted history may be unordered; normalize only until the retained cap is filled.
@@ -45,13 +59,14 @@ export function normalizeBrowserHistoryEntries(
       break
     }
   }
+  normalizedHistoryCache.set(normalizedEntries, normalizedEntries)
   return normalizedEntries
 }
 
 export function pruneWorkspaceSessionBrowserHistory(
   session: WorkspaceSessionState
 ): WorkspaceSessionState {
-  if (!session.browserUrlHistory) {
+  if (!session.browserUrlHistory || normalizedHistoryCache.has(session.browserUrlHistory)) {
     return session
   }
   const browserUrlHistory = normalizeBrowserHistoryEntries(session.browserUrlHistory)
@@ -59,6 +74,7 @@ export function pruneWorkspaceSessionBrowserHistory(
     browserUrlHistory.length === session.browserUrlHistory.length &&
     browserUrlHistory.every((entry, index) => entry === session.browserUrlHistory?.[index])
   ) {
+    normalizedHistoryCache.set(session.browserUrlHistory, browserUrlHistory)
     return session
   }
   return { ...session, browserUrlHistory }

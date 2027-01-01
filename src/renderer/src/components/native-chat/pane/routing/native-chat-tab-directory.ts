@@ -1,8 +1,8 @@
-import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { resolveWorkspaceDirectory } from '@/lib/workspace/paths/workspace-directory'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { resolveWorkspaceDirectories } from '@/lib/workspace/paths/workspace-directory'
 import type { WorkspaceDirectoryState } from '@/lib/workspace/paths/workspace-directory'
 import { firstRegisteredStructuredChatTab } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { StructuredSessionLaunchDirectory } from '@/store/slices/agent-status/structured-sessions/structured-session-launch-directories'
 
 type NativeChatDirectoryTab = {
@@ -17,8 +17,8 @@ export type NativeChatTabDirectoryState = WorkspaceDirectoryState & {
   structuredSessionLaunchDirectoryByTabId?: Record<string, StructuredSessionLaunchDirectory>
 }
 
-export type NativeChatTabDirectoryResolution =
-  | { status: 'resolved'; directory: string }
+type NativeChatTabDirectoryResolution =
+  | { status: 'resolved'; directory: string; taskFolderRoot: string | null }
   /** A floating structured chat whose pinned folder the status feed has not delivered yet. */
   | { status: 'awaiting-pin' }
   | { status: 'unavailable' }
@@ -35,8 +35,14 @@ export function resolveNativeChatTabDirectoryResolution(
       firstRegisteredStructuredChatTab(state.unifiedTabsByWorktree?.[worktreeId], tabId)
     : undefined
   if (!structuredTab) {
-    const directory = resolveWorkspaceDirectory(state, worktreeId, executionHostId)
-    return directory ? { status: 'resolved', directory } : { status: 'unavailable' }
+    const resolved = resolveWorkspaceDirectories(state, worktreeId, executionHostId)
+    return resolved
+      ? {
+          status: 'resolved',
+          directory: resolved.worktreePath,
+          taskFolderRoot: resolved.taskFolderRoot
+        }
+      : { status: 'unavailable' }
   }
   // Why: a floating chat only runs on the local host, so no other host holds its folder.
   if (executionHostId && executionHostId !== 'local') {
@@ -45,7 +51,7 @@ export function resolveNativeChatTabDirectoryResolution(
   const pinned = state.structuredSessionLaunchDirectoryByTabId?.[tabId]
   // A missing pin may still be loading; settings cannot prove where this session runs.
   return pinned && pinned.sessionId === structuredTab.entityId
-    ? { status: 'resolved', directory: pinned.launchDirectory }
+    ? { status: 'resolved', directory: pinned.launchDirectory, taskFolderRoot: null }
     : { status: 'awaiting-pin' }
 }
 

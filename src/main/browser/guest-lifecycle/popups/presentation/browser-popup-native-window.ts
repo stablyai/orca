@@ -13,6 +13,10 @@ import { MIN_POPUP_CONTENT_HEIGHT, MIN_POPUP_CONTENT_WIDTH } from './popup-windo
 import { describeCommittedPopupOrigin } from './popup-committed-origin'
 
 const rejectedNativePopups = new WeakSet<BrowserWindow>()
+
+export function isRejectedNativeBrowserPopup(window: BrowserWindow): boolean {
+  return rejectedNativePopups.has(window)
+}
 // The latest script admission belongs to the next child the opener shows.
 const pendingScriptedNativePopups = new WeakMap<
   WebContents,
@@ -39,6 +43,8 @@ export function allowNativeBrowserPopup(input: {
   background?: boolean
   // An agent's input opened it, so it must not bring Orca forward.
   showWhenAppActive?: boolean
+  // Keep hidden until onCreated decides not to convert the child into an internal tab.
+  deferShow?: boolean
   canPresent?: () => boolean
   onCreated: (options: PopupChildWindowOptions) => WebContents
 }): Electron.WindowOpenHandlerResponse {
@@ -52,29 +58,41 @@ export function allowNativeBrowserPopup(input: {
         return
       }
       input.onCreated({ ...input.options, nativeWindow: window })
-      const deferred = input.background || input.showWhenAppActive
-      if (deferred && mayPresent && !rejectedNativePopups.has(window)) {
-        window.once('ready-to-show', () => {
-          try {
-            if (
-              input.options.show === false ||
-              isBackgroundLaunch() ||
-              rejectedNativePopups.has(window) ||
-              window.isDestroyed() ||
-              window.webContents.isDestroyed() ||
-              input.opener.isDestroyed() ||
-              window.webContents.session !== openerSession ||
-              (input.canPresent && !input.canPresent())
-            ) {
-              return
-            }
-            if (input.showWhenAppActive) {
-              showWhenAppActive(window)
-            } else {
-              window.showInactive()
-            }
-          } catch {}
-        })
+      const waitForPaint = Boolean(input.background || input.showWhenAppActive)
+      if (mayPresent && !rejectedNativePopups.has(window)) {
+        if (input.deferShow && !waitForPaint) {
+          if (
+            !window.isDestroyed() &&
+            !window.webContents.isDestroyed() &&
+            !input.opener.isDestroyed() &&
+            window.webContents.session === openerSession &&
+            (!input.canPresent || input.canPresent())
+          ) {
+            window.show()
+          }
+        } else if (waitForPaint) {
+          window.once('ready-to-show', () => {
+            try {
+              if (
+                input.options.show === false ||
+                isBackgroundLaunch() ||
+                rejectedNativePopups.has(window) ||
+                window.isDestroyed() ||
+                window.webContents.isDestroyed() ||
+                input.opener.isDestroyed() ||
+                window.webContents.session !== openerSession ||
+                (input.canPresent && !input.canPresent())
+              ) {
+                return
+              }
+              if (input.showWhenAppActive) {
+                showWhenAppActive(window)
+              } else {
+                window.showInactive()
+              }
+            } catch {}
+          })
+        }
       }
     } catch {
       rejectNativeBrowserPopup(window)
@@ -110,7 +128,7 @@ export function allowNativeBrowserPopup(input: {
       fullscreenable: false,
       // Like origin-bar popups; a visible Windows app menu eats the minimum content height.
       autoHideMenuBar: true,
-      show: mayPresent && !input.background && !input.showWhenAppActive,
+      show: mayPresent && !input.background && !input.showWhenAppActive && !input.deferShow,
       // Content-sized like origin-bar popups, so resizeTo cannot hide the origin title.
       useContentSize: true,
       minWidth: MIN_POPUP_CONTENT_WIDTH,
@@ -164,8 +182,8 @@ export function discardBrowserPopupContents(contents: WebContents): void {
 function rejectNativeBrowserPopup(window: BrowserWindow): void {
   rejectedNativePopups.add(window)
   discardBrowserPopupContents(window.webContents)
-  // Wait for Electron's constructor to return before destroying the window.
-  queueMicrotask(() => {
+  // Wait for Electron's constructor and OpenURL stack to unwind before destroying the window.
+  setImmediate(() => {
     if (!window.isDestroyed()) {
       window.destroy()
     }

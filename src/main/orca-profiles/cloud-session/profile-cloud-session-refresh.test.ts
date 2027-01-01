@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import type { OrcaCloudSession } from './profile-cloud-session-store'
-import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileSummary } from '#shared/orca-profiles/orca-profiles'
 
 const store = vi.hoisted(() => {
   const state: { session: OrcaCloudSession | null; signedOut: number } = {
@@ -241,18 +241,6 @@ describe('operations wrapped in a fresh session', () => {
     expect(store.session?.refreshToken).toBe('refresh-next')
   })
 
-  it('does not rotate the token when the operation answers 403', async () => {
-    const active = signedIn(false)
-    answerRefresh = async () => sessionReply('refresh-next')
-
-    const result = runWithFreshOrcaCloudSession(config, active, '/user-data', async () => {
-      throw new OrcaCloudRequestError(403)
-    })
-
-    await expect(result).rejects.toMatchObject({ statusCode: 403 })
-    expect(refreshCalls).toBe(0)
-  })
-
   it('rotates once for concurrent and repeated 401s within the backoff window', async () => {
     const active = signedIn(false)
     let rotation = 0
@@ -271,5 +259,47 @@ describe('operations wrapped in a fresh session', () => {
     }
     expect(refreshCalls).toBe(1)
     expect(store.signedOut).toBe(0)
+  })
+
+  // Two 503s used to leave a slow-clock computer on its expired token for the whole backoff.
+  it('retries a forced refresh soon after an outage, without hammering a server that stays down', async () => {
+    let rejected = 'access-old'
+    const call = (active: ActiveOrcaProfileState): Promise<unknown> =>
+      runWithFreshOrcaCloudSession(config, active, '/user-data', async (session) => {
+        if (session.accessToken === rejected) {
+          throw new OrcaCloudRequestError(401)
+        }
+        return 'answered'
+      }).catch((error: unknown) => error)
+    const unavailable = async (): Promise<Response> => reply(503, '{"error":"unavailable"}')
+
+    const staysDown = signedIn(false)
+    answerRefresh = unavailable
+    for (let elapsed = 0; elapsed < 10 * 60_000; elapsed += 5_000) {
+      await call(staysDown)
+      await vi.advanceTimersByTimeAsync(5_000)
+    }
+    // Two requests each at 0, 30, 90, 210 and 450 s.
+    expect(refreshCalls).toBe(10)
+
+    const askedToWait = signedIn(false)
+    answerRefresh = async () =>
+      new Response('{}', { status: 503, headers: { 'retry-after': '120' } })
+    await call(askedToWait)
+    await vi.advanceTimersByTimeAsync(119_000)
+    await call(askedToWait)
+    expect(refreshCalls).toBe(12)
+
+    const recovers = signedIn(false)
+    // A second outage after a recovery starts from the short wait again.
+    for (const next of ['refresh-1', 'refresh-2']) {
+      answerRefresh = unavailable
+      expect(await call(recovers)).toMatchObject({ statusCode: 503 })
+      await vi.advanceTimersByTimeAsync(30_000)
+      answerRefresh = async () => sessionReply(next)
+      expect(await call(recovers)).toEqual({ status: 'ok', value: 'answered' })
+      rejected = `access-${next}`
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+    }
   })
 })

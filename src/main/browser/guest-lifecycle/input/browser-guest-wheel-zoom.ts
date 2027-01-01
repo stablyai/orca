@@ -1,4 +1,4 @@
-import type { BrowserPageZoomDirection } from '../../../../shared/browser/site-settings/browser-page-zoom'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
 import { forwardGuestMousePress } from './browser-guest-mouse-press'
 
@@ -7,7 +7,7 @@ const MAC_COMMAND_MODIFIERS = new Set(['meta', 'command', 'cmd'])
 const WHEEL_ZOOM_BLOCKING_MODIFIERS = new Set(['alt', 'shift'])
 const GUEST_WHEEL_ZOOM_DEDUPE_MS = 250
 
-export type GuestWheelZoomDirection = Exclude<BrowserPageZoomDirection, 'reset'>
+type GuestWheelZoomDirection = Exclude<BrowserPageZoomDirection, 'reset'>
 
 const recentGuestWheelZoomByGuest = new WeakMap<
   Electron.WebContents,
@@ -42,7 +42,7 @@ function hasModifier(mouse: Electron.MouseInputEvent, modifiers: ReadonlySet<str
   return mouse.modifiers?.some((modifier) => modifiers.has(modifier)) ?? false
 }
 
-export function resolveGuestMouseWheelZoomDirection(
+function resolveGuestMouseWheelZoomDirection(
   mouse: Electron.MouseInputEvent,
   platform: NodeJS.Platform = process.platform
 ): GuestWheelZoomDirection | null {
@@ -63,6 +63,27 @@ export function resolveGuestMouseWheelZoomDirection(
     return null
   }
   return deltaY < 0 ? 'in' : 'out'
+}
+
+export function forwardGuestWheelZoom(
+  event: Electron.Event,
+  guest: Electron.WebContents,
+  mouse: Electron.MouseInputEvent,
+  browserPageId: string,
+  resolveRenderer: ResolveRenderer
+): boolean {
+  const direction = resolveGuestMouseWheelZoomDirection(mouse)
+  if (!direction) {
+    return false
+  }
+  // Focused guest wheel events do not reach renderer DOM handlers.
+  event.preventDefault()
+  markGuestWheelZoom(guest, direction)
+  resolveRenderer(browserPageId)?.send('ui:zoomBrowserPage', {
+    browserPageId,
+    direction
+  })
+  return true
 }
 
 export function setupGuestMouseWheelZoomForwarding(args: {
@@ -86,15 +107,7 @@ export function setupGuestMouseWheelZoomForwarding(args: {
     if (forwardGuestMousePress(guest, browserTabId, resolveRenderer, mouse)) {
       return
     }
-    const direction = resolveGuestMouseWheelZoomDirection(mouse)
-    if (direction) {
-      // Focused guest wheel events do not reach renderer DOM handlers.
-      event.preventDefault()
-      markGuestWheelZoom(guest, direction)
-      resolveRenderer(browserTabId)?.send('ui:zoomBrowserPage', {
-        browserPageId: browserTabId,
-        direction
-      })
+    if (forwardGuestWheelZoom(event, guest, mouse, browserTabId, resolveRenderer)) {
       return
     }
     if (

@@ -10,6 +10,8 @@ import {
   Sparkles
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type { ConflictReview } from './conflict-summary'
 import {
@@ -140,25 +142,27 @@ export function PRTriageStrip({
                 )}
               </div>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={
-                isFixingChecksWithAI ||
-                fixChecksDisabled ||
-                (brokenCheckCount === 0 && !pipelineFailed)
-              }
-              title={fixChecksDisabled ? fixChecksDisabledReason : undefined}
-              onClick={onFixChecksWithAI}
-            >
-              {isFixingChecksWithAI ? (
-                <RefreshCw className="size-3 animate-spin" />
-              ) : (
-                <Sparkles className="size-3" />
-              )}
-              {t('auto.components.right.sidebar.checks.panel.content.b45db92d0e', 'Fix')}
-            </Button>
+            <DisabledReason reason={fixChecksDisabled ? fixChecksDisabledReason : undefined}>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={
+                  isFixingChecksWithAI ||
+                  fixChecksDisabled ||
+                  (brokenCheckCount === 0 && !pipelineFailed)
+                }
+                aria-description={fixChecksDisabled ? fixChecksDisabledReason : undefined}
+                onClick={onFixChecksWithAI}
+              >
+                {isFixingChecksWithAI ? (
+                  <RefreshCw className="size-3 animate-spin" />
+                ) : (
+                  <Sparkles className="size-3" />
+                )}
+                {t('auto.components.right.sidebar.checks.panel.content.b45db92d0e', 'Fix')}
+              </Button>
+            </DisabledReason>
           </div>
         </div>
       </>
@@ -173,12 +177,9 @@ export function PRTriageStrip({
     return (
       <div className="border-b border-border px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <LoaderCircle
-            className={cn(
-              'size-3.5 shrink-0 animate-spin motion-reduce:animate-none',
-              CHECK_COLOR.pending
-            )}
-          />
+          <SpinnerFrame>
+            <LoaderCircle className={cn('block size-3.5 shrink-0', CHECK_COLOR.pending)} />
+          </SpinnerFrame>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[11px] font-medium text-foreground">
               {t(
@@ -228,7 +229,7 @@ export function PRTriageStrip({
   return (
     <div className="border-b border-border px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
-        <CircleCheck className="size-3.5 shrink-0 text-emerald-500" />
+        <CircleCheck className={cn('size-3.5 shrink-0', CHECK_COLOR.success)} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[11px] font-medium text-foreground">
             {t(
@@ -285,22 +286,55 @@ export function ConflictTriageStrip({
             )}
           </div>
         </div>
-        <Button
-          type="button"
-          variant="default"
-          size="xs"
-          disabled={isResolvingConflictsWithAI || resolveConflictsDisabled}
-          title={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
-          onClick={onResolveConflictsWithAI}
+        <DisabledReason
+          reason={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
         >
-          {isResolvingConflictsWithAI ? (
-            <RefreshCw className="size-3 animate-spin" />
-          ) : (
-            <Sparkles className="size-3" />
-          )}
-          {t('auto.components.right.sidebar.checks.panel.content.0c96cd25e5', 'Resolve')}
-        </Button>
+          <Button
+            type="button"
+            variant="default"
+            size="xs"
+            disabled={isResolvingConflictsWithAI || resolveConflictsDisabled}
+            aria-description={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
+            onClick={onResolveConflictsWithAI}
+          >
+            {isResolvingConflictsWithAI ? (
+              <RefreshCw className="size-3 animate-spin" />
+            ) : (
+              <Sparkles className="size-3" />
+            )}
+            {t('auto.components.right.sidebar.checks.panel.content.0c96cd25e5', 'Resolve')}
+          </Button>
+        </DisabledReason>
       </div>
     </div>
+  )
+}
+
+/** A disabled button gets no pointer events or focus, so the span carries the tooltip. */
+function DisabledReason({
+  reason,
+  children
+}: {
+  reason?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  if (!reason) {
+    return <>{children}</>
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className="inline-flex shrink-0 cursor-not-allowed rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          aria-disabled
+          tabIndex={0}
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {reason}
+      </TooltipContent>
+    </Tooltip>
   )
 }

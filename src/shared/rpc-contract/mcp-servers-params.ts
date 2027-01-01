@@ -6,6 +6,7 @@ import {
   MCP_SERVER_AGENT_PATTERN,
   McpServerWorkspacesSchema
 } from '../mcp-servers/mcp-servers'
+import { ClientWriteId } from './rpc-param-primitives'
 
 const ServerId = lazyZodSchema(() =>
   z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'Name a server by its id')
@@ -26,13 +27,16 @@ const PasteSource = lazyZodSchema(() =>
 
 // `workspaces`: where it's on from the start, in the same write (a repo's "Add a server for this
 // repo"); all workspaces without it.
-const addedWorkspaces = () => ({ workspaces: McpServerWorkspacesSchema.optional() })
+const addOptions = () => ({
+  workspaces: McpServerWorkspacesSchema.optional(),
+  clientWriteId: ClientWriteId.optional()
+})
 
 export const McpServerAdd = lazyZodSchema(() =>
   z.union([
     // `name` renames a paste that names one server; a paste naming several adds each.
-    z.strictObject({ source: PasteSource, name: ServerName.optional(), ...addedWorkspaces() }),
-    z.strictObject({ config: BotToolInputSchema, ...addedWorkspaces() })
+    z.strictObject({ source: PasteSource, name: ServerName.optional(), ...addOptions() }),
+    z.strictObject({ config: BotToolInputSchema, ...addOptions() })
   ])
 )
 
@@ -66,9 +70,14 @@ export const McpServerProblemsCancel = lazyZodSchema(() =>
 
 // Orca's own sign-in, run on the host for the calling device. `routed`: the host's listener takes the
 // browser's return (the desktop on this computer, or a page routed to it); `paste`: the device sends
-// back the query of the address its browser ended on.
+// back the query of the address its browser ended on (or catches it on `callerLoopbackPort`).
 export const McpServerSignInStart = lazyZodSchema(() =>
-  z.object({ id: ServerId, mode: z.enum(['routed', 'paste']) })
+  z.object({
+    id: ServerId,
+    mode: z.enum(['routed', 'paste']),
+    /** A loopback port on the calling client: its browser returns there and it relays the query. */
+    callerLoopbackPort: z.number().int().min(1024).max(65_535).optional()
+  })
 )
 const signInFlow = () => ({ flowId: z.string().min(1).max(64) })
 export const McpServerSignInFlow = lazyZodSchema(() => z.object(signInFlow()))

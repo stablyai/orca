@@ -18,9 +18,9 @@ import {
   type SkillDirectoryEntry,
   type SkillFilesystemEntryKind
 } from '../filesystem/skill-install-filesystem'
-import { createNativeSkillAlias } from '../filesystem/skill-native-alias'
+import { createNativeSkillSlotAlias } from '../filesystem/skill-native-alias'
 
-export type BundledSkillPathStat = { kind: SkillFilesystemEntryKind; mtimeMs: number | null }
+type BundledSkillPathStat = { kind: SkillFilesystemEntryKind; mtimeMs: number | null }
 
 /** Host adapter for native/WSL/remote disks. Missing reads do not throw; failed writes do. */
 export type BundledSkillFilesystem = {
@@ -46,6 +46,7 @@ export type BundledSkillFilesystem = {
   /** Makes a backed-up directory private on POSIX. */
   privatizeBackup(path: string): Promise<void>
   remove(path: string): Promise<void>
+  /** Links to the slot `target` itself, so a skill manager's link there keeps being followed. */
   createLink(target: string, linkPath: string): Promise<void>
 }
 
@@ -149,5 +150,5 @@ export const nativeBundledSkillFilesystem: BundledSkillFilesystem = {
     }
   },
   remove: nativeSkillInstallFilesystem.remove,
-  createLink: createNativeSkillAlias
+  createLink: createNativeSkillSlotAlias
 }

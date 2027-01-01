@@ -1,9 +1,9 @@
 import { AgentPermissionMenu } from './launch-settings/AgentPermissionMenu'
-import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** A kept setup's permission row in the picker card: its own modes and the inherited default,
  *  which clears its pick. Launch setups keep Permissions as a field under the picker instead. */
@@ -22,21 +22,27 @@ export function AgentLaunchSetupPermission({
   if (!permissions) {
     return null
   }
+  const noApprovals = permissions.length === 0
   const picked = permissions.find((mode) => mode === draft.choices.permissionMode)
-  const inherited = entry.structured.permissionMode ?? 'own'
+  const defaultPermission = entry.keptSetup?.defaultPermission
+  const inherited = noApprovals
+    ? 'full-access'
+    : defaultPermission?.status === 'ready'
+      ? defaultPermission.choice
+      : (entry.structured.permissionMode ?? 'own')
   return (
     <div className="shrink-0">
       <AgentPermissionMenu
         agentId={entry.agent}
         label={entry.label}
         layout="row"
-        inheritLabel={entry.keptSetup?.inheritLabel}
-        disabled={disabled || !permissions.length}
+        defaultPermission={noApprovals ? undefined : defaultPermission}
+        disabled={disabled || noApprovals}
         permission={{
-          choice: picked ?? inherited,
+          choice: noApprovals ? 'full-access' : (picked ?? inherited),
           defaultChoice: inherited,
           choices: permissions,
-          source: picked ? 'agent' : 'all',
+          source: noApprovals || picked ? 'agent' : 'all',
           flag: '',
           argsSetPermission: false,
           onSelect: (choice) =>

@@ -16,11 +16,14 @@ export function terminalAgentChoices(
   agent: TuiAgent,
   choices: AgentDedicatedChoices
 ): AgentDedicatedChoices {
-  if (agent !== 'claude' || choices.options?.effort !== 'ultracode') {
+  const { ultracode, ...options } = choices.options ?? {}
+  if (agent !== 'claude' || (ultracode === undefined && options.effort !== 'ultracode')) {
     return choices
   }
-  const { effort: _chatEffort, ...options } = choices.options
-  return { ...choices, options }
+  // Ultracode is chat-only: a terminal keeps just the level chosen beside it.
+  const { effort: saved, ...rest } = options
+  const effort = saved !== 'ultracode' ? saved : ultracode === 'false' ? 'xhigh' : undefined
+  return { ...choices, options: effort === undefined ? rest : { ...rest, effort } }
 }
 
 export type AgentLaunchChoices = Partial<Record<TuiAgent, AgentModelOptionChoices>>
@@ -102,12 +105,4 @@ export type AgentLaunchInputViews = {
   agentArgs?: string | null
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
-}
-
-export function agentPickerSessionOptions(choices: AgentDedicatedChoices): Record<string, string> {
-  return {
-    ...choices.options,
-    ...(choices.model ? { model: choices.model } : {}),
-    ...(choices.permissionMode ? { permissionMode: choices.permissionMode } : {})
-  }
 }

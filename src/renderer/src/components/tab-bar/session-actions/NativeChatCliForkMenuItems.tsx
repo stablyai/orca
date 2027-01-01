@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ContextMenuSeparator } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
-import { AI_VAULT_AGENTS } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_AGENTS } from '#shared/ai-vault/contracts/ai-vault-types'
 import { AiVaultSessionSurfaceSwitchMenuItems } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionSurfaceSwitchMenuItems'
 import {
   resolveTabSessionHistorySubject,
@@ -15,14 +16,17 @@ export function NativeChatCliForkMenuItems({
   nativeChat,
   leadingSeparator,
   menuKind = 'context',
+  iconClassName,
   onComplete
 }: {
   tab: { id: string; worktreeId: string }
   nativeChat: NativeChatTabSession
   leadingSeparator: boolean
   menuKind?: 'context' | 'dropdown'
+  iconClassName?: string
   onComplete?: () => void
 }): React.JSX.Element | null {
+  const confirm = useContext(ConfirmationDialogContext)
   const [subject] = useState(() =>
     resolveTabSessionHistorySubject(useAppStore.getState(), { tab, nativeChat })
   )
@@ -39,13 +43,14 @@ export function NativeChatCliForkMenuItems({
     <>
       {leadingSeparator ? <Separator /> : null}
       <AiVaultSessionSurfaceSwitchMenuItems
-        action="switch"
+        action="copy"
         menuKind={menuKind}
         tooltipSide="right"
+        iconClassName={iconClassName}
         cliPending={pending}
         onResumeInNewCli={(event) => {
           event.preventDefault()
-          void runNativeChatCliFork({ subject: chat, tab, agent, onComplete })
+          void runNativeChatCliFork({ subject: chat, tab, agent, confirm, onComplete })
         }}
       />
     </>

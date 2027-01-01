@@ -5,14 +5,16 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import {
   ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY,
   ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../shared/orca-account-runtime-capabilities'
+} from '#shared/orca-account-runtime-capabilities'
 import {
   isOrcaAccountApprovalPrompt,
-  type OrcaAccountServerStatus,
-  type OrcaAccountSignInStatus
-} from '../../shared/orca-account-server-sign-in'
+  type OrcaAccountServerStatus
+} from '#shared/orca-account-server-sign-in'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
+import { foldTypedName } from '../projects/project-selector'
 import { type AuthInterruptSource, processInterrupts } from './auth-interrupts'
 import { assertHostCapability, driveHostSignIn } from './host-sign-in-driver'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 function assertHostSupportsSignIn(
   ctx: HandlerContext,
@@ -65,23 +67,40 @@ function formatStatus(status: OrcaAccountServerStatus): string {
   return lines.join('\n')
 }
 
-/** Picks an org by id or exact name, case-insensitively. */
+/** Picks an org by id, exact name, or Unicode-folded name; refuses a name several orgs share. */
 function findOrg(status: OrcaAccountServerStatus, wanted: string): string {
+  const organizations = status.organizations ?? []
   const needle = wanted.trim().toLowerCase()
-  const match = status.organizations?.find(
-    (org) => org.orgId.toLowerCase() === needle || org.name.toLowerCase() === needle
+  const byId = organizations.find((org) => org.orgId.toLowerCase() === needle)
+  if (byId) {
+    return byId.orgId
+  }
+  const exact = organizations.filter(
+    (org) => normalizeTypedName(org.name) === normalizeTypedName(wanted)
   )
-  if (!match) {
-    const names = status.organizations?.map((org) => org.name).join(', ') || 'none'
+  const matches =
+    exact.length > 0
+      ? exact
+      : organizations.filter((org) => foldTypedName(org.name) === foldTypedName(wanted))
+  if (matches.length === 1) {
+    return matches[0].orgId
+  }
+  if (matches.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `No organization named "${wanted}" on this account. Choose from: ${names}.`
+      `Several organizations match "${wanted}"; pass one of their ids: ${matches
+        .map((org) => org.orgId)
+        .join(', ')}.`
     )
   }
-  return match.orgId
+  const names = organizations.map((org) => org.name).join(', ') || 'none'
+  throw new RuntimeClientError(
+    'invalid_argument',
+    `No organization named "${wanted}" on this account. Choose from: ${names}.`
+  )
 }
 
-export async function runAuthLogin(
+async function runAuthLogin(
   ctx: HandlerContext,
   interrupts: AuthInterruptSource = processInterrupts
 ): Promise<void> {
@@ -92,7 +111,7 @@ export async function runAuthLogin(
   }
   // Hosts from before approve-in-browser would show a paste prompt this command no longer reads.
   await assertHostSupportsSignIn(ctx, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
-  const started = await ctx.client.call<OrcaAccountSignInStatus>('orcaAccount.signIn.start', {
+  const started = await ctx.client.call('orcaAccount.signIn.start', {
     switchAccount: ctx.flags.get('switch') === true,
     approveInBrowser: true
   })
@@ -106,7 +125,7 @@ export async function runAuthLogin(
       if (!isOrcaAccountApprovalPrompt(prompt)) {
         return
       }
-      const before = (await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.status')).result
+      const before = (await ctx.client.call('orcaAccount.status')).result
       const warning = describeStorageWarning(before)
       process.stderr.write(
         [
@@ -123,10 +142,8 @@ export async function runAuthLogin(
       )
     },
     interrupted: {
-      finished:
-        'Interrupted, but the sign-in had already finished: this host is signed in. Run `orca auth logout` to undo it.',
-      unconfirmed:
-        "Interrupted, and the host didn't confirm the sign-in stopped. Run `orca auth status` to check."
+      finished: `Interrupted, but the sign-in had already finished: this host is signed in. Run \`${resolveInvokedCliCommand()} auth logout\` to undo it.`,
+      unconfirmed: `Interrupted, and the host didn't confirm the sign-in stopped. Run \`${resolveInvokedCliCommand()} auth status\` to check.`
     }
   })
   if (done.phase === 'waiting' || done.phase === 'starting') {
@@ -141,7 +158,7 @@ export async function runAuthLogin(
   let account = done.account
   if (typeof orgFlag === 'string') {
     account = (
-      await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.selectOrg', {
+      await ctx.client.call('orcaAccount.selectOrg', {
         orgId: findOrg(account, orgFlag)
       })
     ).result
@@ -150,7 +167,7 @@ export async function runAuthLogin(
     const lines = [formatStatus(status)]
     if (typeof orgFlag !== 'string' && (status.organizations?.length ?? 0) > 1) {
       lines.push(
-        `This account belongs to ${status.organizations?.length} organizations. Pick one with \`orca auth login --switch --org <name>\`.`
+        `This account belongs to ${status.organizations?.length} organizations. Pick one with \`${resolveInvokedCliCommand()} auth login --switch --org <name>\`.`
       )
     }
     return lines.join('\n')
@@ -162,7 +179,7 @@ export const AUTH_HANDLERS: Record<string, CommandHandler> = {
   'auth status': async (ctx) => {
     rejectRemoteFlags(ctx, 'orca auth status')
     await assertHostSupportsSignIn(ctx)
-    const status = await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.status')
+    const status = await ctx.client.call('orcaAccount.status')
     printResult(status, ctx.json, formatStatus)
     if (status.result.state !== 'signed-in') {
       process.exitCode = 1
@@ -171,7 +188,7 @@ export const AUTH_HANDLERS: Record<string, CommandHandler> = {
   'auth logout': async (ctx) => {
     rejectRemoteFlags(ctx, 'orca auth logout')
     await assertHostSupportsSignIn(ctx)
-    const status = await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.signOut')
+    const status = await ctx.client.call('orcaAccount.signOut')
     printResult(status, ctx.json, formatStatus)
   }
 }

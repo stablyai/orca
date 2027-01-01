@@ -10,6 +10,7 @@ import type {
   AgentLaunchPrompt,
   AgentLaunchMode
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
@@ -45,6 +46,8 @@ export type AgentLaunchSurfaceFactory = {
     options?: Readonly<Record<string, unknown>>
     /** Offer on argv; promptRodeLaunchCommand confirms whether the typed line carried it. */
     startupPrompt?: string
+    /** Unsent draft text pasted into the agent composer once ready. */
+    startupDraft?: string
     /** Replaces the settings default for this launch only; `null` means no arguments at all. */
     agentArgs?: string | null
     cwd?: string
@@ -54,6 +57,8 @@ export type AgentLaunchSurfaceFactory = {
     viewMode?: 'terminal' | 'chat'
     /** Account routing overrides merged over the agent environment. */
     accountEnv?: Readonly<Record<string, string>>
+    /** Host-only: efforts this host's own listing offers this launch's model. */
+    listedEfforts?: readonly string[]
     /** The launch's caller gave up: the terminal does not spawn. */
     signal?: AbortSignal
   }): Promise<{
@@ -87,14 +92,14 @@ export type AgentLaunchStructuredSurface = {
   tabId?: string
 }
 
-/** Proves no session was committed, permitting terminal fallback. */
+/** A refusal of this attempt alone never authorizes a terminal fallback. */
 export class AgentLaunchStructuredSessionRefusedError extends Error {
   readonly code: string
 
-  constructor(code: string, message: string) {
-    super(message)
+  constructor(readonly refusal: AgentSessionWireRefusal) {
+    super(refusal.message)
     this.name = 'AgentLaunchStructuredSessionRefusedError'
-    this.code = code
+    this.code = refusal.code
   }
 }
 
@@ -108,6 +113,8 @@ export type AgentLaunchWorkspaceFactory = {
     startupAgent: TuiAgent | undefined
     /** The startup command builder measures whether this argv prompt fits. */
     startupPrompt?: string
+    /** Unsent draft text prefilled or pasted into the startup terminal once ready. */
+    startupDraft?: string
     /** Legacy delivery lets the create own all prompt lengths and agents. */
     legacyPrompt?: AgentLaunchPrompt
     agentArgs?: string | null
@@ -117,6 +124,8 @@ export type AgentLaunchWorkspaceFactory = {
     options?: Readonly<Record<string, unknown>>
     /** Account routing overrides merged over the startup agent environment. */
     accountEnv?: Readonly<Record<string, string>>
+    /** Host-only: efforts this host's own listing offers this launch's model. */
+    listedEfforts?: readonly string[]
   }): Promise<{
     worktreeId: string
     /** Host-resolved root, available only after creation. */
@@ -176,13 +185,14 @@ export function assertTerminalLaunchAdmissible(
  *  workspace and the terminal of an existing one start the same agent. */
 export function terminalLaunchInputs(intent: AgentLaunchIntent) {
   return {
-    // Projected for this agent by each terminal builder, which keeps only what has a flag.
+    // Projected for this agent by each terminal builder, which keeps only what its terminal supports.
     options: terminalLaunchOptions(intent),
     // `null` is a value the caller meant, so this tests for absence rather than falsiness.
     ...(intent.agentArgs !== undefined ? { agentArgs: intent.agentArgs } : {}),
     ...(intent.cwd ? { cwd: intent.cwd } : {}),
     ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
     ...(intent.paneKey ? { paneKey: intent.paneKey } : {}),
-    ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {})
+    ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {}),
+    ...(intent.listedEfforts ? { listedEfforts: intent.listedEfforts } : {})
   }
 }

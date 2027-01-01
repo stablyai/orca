@@ -1,9 +1,11 @@
-import { ARTIFACT_RATE_LIMITED_CODE } from '../../shared/artifacts/artifacts'
+import { ARTIFACT_RATE_LIMITED_CODE } from '#shared/artifacts/artifacts'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isRecord } from '#shared/validation/record'
 
 const MAX_SERVER_MESSAGE_LENGTH = 300
 
-export type ArtifactRateLimitDetails = {
+type ArtifactRateLimitDetails = {
   retryAfterSeconds: number | null
   resetAt: string | null
   scope: 'account' | 'network' | null
@@ -12,7 +14,7 @@ export type ArtifactRateLimitDetails = {
 }
 
 /** A 429 from the artifact API; `message` is written for people, `data` for programs. */
-export class ArtifactCloudRateLimitError extends OrcaCloudRequestError {
+class ArtifactCloudRateLimitError extends OrcaCloudRequestError {
   readonly code = ARTIFACT_RATE_LIMITED_CODE
   readonly data: ArtifactRateLimitDetails
 
@@ -25,7 +27,7 @@ export class ArtifactCloudRateLimitError extends OrcaCloudRequestError {
 }
 
 /** Retry-After is delay-seconds or an HTTP-date (RFC 9110 §10.2.3). */
-export function parseRetryAfterSeconds(header: string | null, now = Date.now()): number | null {
+function parseRetryAfterSeconds(header: string | null, now = Date.now()): number | null {
   const value = header?.trim()
   if (!value) {
     return null
@@ -35,10 +37,6 @@ export function parseRetryAfterSeconds(header: string | null, now = Date.now()):
   }
   const at = Date.parse(value)
   return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - now) / 1000))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function nonNegativeNumber(value: unknown): number | null {
@@ -59,7 +57,7 @@ function sanitizeServerMessage(value: unknown): string | null {
     return null
   }
   return text.length > MAX_SERVER_MESSAGE_LENGTH
-    ? `${text.slice(0, MAX_SERVER_MESSAGE_LENGTH - 1)}…`
+    ? `${sliceAtCodeUnitLimit(text, MAX_SERVER_MESSAGE_LENGTH - 1)}…`
     : text
 }
 
@@ -85,10 +83,10 @@ function formatWait(seconds: number): string {
 }
 
 function withSentenceEnd(text: string): string {
-  return /[.!?…]$/.test(text) ? text : `${text}.`
+  return /[.!?\u2026]$/.test(text) ? text : `${text}.`
 }
 
-export type ArtifactRateLimitResponse = {
+type ArtifactRateLimitResponse = {
   error: ArtifactCloudRateLimitError
   /** Seconds the server asked us to wait; null when it gave no usable hint. */
   retryAfterSeconds: number | null

@@ -3,20 +3,22 @@ import type {
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
   getWorkspaceCleanupHostIdentity
-} from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   useWorkspaceCleanupRunStore,
   type WorkspaceCleanupRunAttempts
 } from './workspace-cleanup-run-store'
 
 // A timed-out delete that never reports back would hold the run open forever.
-export const WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS = 5 * 60_000
+const WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS = 5 * 60_000
 
-export function getWorkspaceCleanupFailureIdentity(failure: WorkspaceCleanupFailure): string {
+export function getWorkspaceCleanupFailureIdentity(
+  failure: Pick<WorkspaceCleanupFailure, 'worktreeId' | 'executionHostId'>
+): string {
   return failure.executionHostId
     ? getWorkspaceCleanupHostIdentity(failure.executionHostId, failure.worktreeId)
     : getWorkspaceCleanupCandidateIdentity({ worktreeId: failure.worktreeId })
@@ -29,6 +31,7 @@ export function createWorkspaceCleanupRunReporter(started: {
 }): {
   onRowStarted: (candidate: WorkspaceCleanupCandidate) => void
   onRowRemoved: (candidate: WorkspaceCleanupCandidate) => void
+  onRowKept: (candidate: WorkspaceCleanupCandidate) => void
   onRowFailed: (failure: WorkspaceCleanupFailure) => void
   onResult: (result: WorkspaceCleanupRemoveResult) => void
   onLateResult: (result: WorkspaceCleanupRemoveResult) => void
@@ -88,6 +91,13 @@ export function createWorkspaceCleanupRunReporter(started: {
     result: WorkspaceCleanupRemoveResult,
     options?: { settleUnfinished?: boolean }
   ): void => {
+    const keptIdentities: string[] = []
+    for (const kept of result.keptReplacementFolders ?? []) {
+      const identity = getWorkspaceCleanupFailureIdentity(kept)
+      nextGeneration(identity)
+      settledFailures.add(identity)
+      keptIdentities.push(identity)
+    }
     const failedByIdentity = new Map<string, WorkspaceCleanupFailure>()
     const provisionalIdentities = new Set<string>()
     for (const failure of result.failures) {
@@ -107,6 +117,7 @@ export function createWorkspaceCleanupRunReporter(started: {
     }
     store().applyBatchResult(runId, attempts, {
       deletedIdentities: result.removedIdentities,
+      keptIdentities,
       failedByIdentity,
       provisionalIdentities,
       settleUnfinished: options?.settleUnfinished
@@ -118,8 +129,18 @@ export function createWorkspaceCleanupRunReporter(started: {
       nextGeneration(identity)
       store().markRowDeleting(runId, attempts, identity)
     },
-    onRowRemoved: (candidate) =>
-      store().markRowsDeleted(runId, attempts, [getWorkspaceCleanupCandidateIdentity(candidate)]),
+    onRowRemoved: (candidate) => {
+      const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+      nextGeneration(identity)
+      settledFailures.add(identity)
+      store().markRowsDeleted(runId, attempts, [identity])
+    },
+    onRowKept: (candidate) => {
+      const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+      nextGeneration(identity)
+      settledFailures.add(identity)
+      store().markRowsKept(runId, attempts, [identity])
+    },
     onRowFailed: settle,
     onResult: (result) => applyResult(result, { settleUnfinished: true }),
     onLateResult: (result) => applyResult(result),

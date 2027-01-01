@@ -1,8 +1,8 @@
-import { parseGitLabIssueOrMRLink } from '../../shared/new-workspace/gitlab-links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeLinkFlagValue } from './worktree-link-flag-value'
 
-export type GitLabLinkKind = 'issue' | 'mr'
+type GitLabLinkKind = 'issue' | 'mr'
 
 const FLAG_BY_KIND: Record<GitLabLinkKind, string> = {
   issue: 'gitlab-issue',
@@ -45,7 +45,7 @@ export function getOptionalGitLabLinkFlag(
   const trimmed = value.trim()
   if (/^https?:\/\//i.test(trimmed)) {
     const link = parseGitLabIssueOrMRLink(trimmed)
-    if (link?.type === kind && Number.isSafeInteger(link.number) && link.number > 0) {
+    if (link?.type === kind) {
       return link.number
     }
     throw new RuntimeClientError('invalid_argument', badValueMessage(name, kind))

@@ -1,15 +1,18 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
+import { foldHoldMs } from '../../components/list/section-fold'
 import {
   useMobileNativeChatTailFollow,
   type MobileScrollTailMetrics
 } from '../../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import type { BotItemMovedRow } from './use-bot-item-earlier-place'
 
 /** What the page's ScrollView gives the follow. */
 export type BotItemActivityScrollView = {
   scrollTo: (options: { y: number; animated: boolean }) => void
   scrollToEnd: (options: { animated: boolean }) => void
   measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void
+  getScrollableNode: () => unknown
 }
 
 /** A centring scroll on its way: the item it belongs to, where it is headed, and the last place it reached. */
@@ -25,16 +28,30 @@ function centringStep(centring: CentringScroll, y: number, max: number) {
   return (y - centring.at) * toward < 0 || (y - target) * toward > 0 ? 'reader' : 'moving'
 }
 
-/** Desktop's item follow: opens at the end of the activity, follows it there, holds a place scrolled up. */
-export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boolean }) {
+/** Desktop's item follow: opens at the end of the activity, follows it there, holds a place scrolled up.
+ *  `fromTop`: it opens on the item itself instead, and follows once the reader goes down. */
+export function useBotItemActivityFollow(args: {
+  scopeKey: string
+  hasItems: boolean
+  fromTop: boolean
+}) {
   const { scopeKey } = args
   const tail = useMobileNativeChatTailFollow(args)
+  const openAt = useRef(args.fromTop ? tail.releaseFollow : tail.pinToTail)
+  // Before paint, so a page that is whole as it opens never shows its top first.
+  useLayoutEffect(() => openAt.current(), [])
   const scroll = useRef<BotItemActivityScrollView | null>(null)
   const offset = useRef(0)
   const viewHeight = useRef(0)
   const contentHeight = useRef(0)
   // Where a centring scroll is headed: until it lands there, its scroll events are Orca's, not the reader's.
   const centring = useRef<CentringScroll | null>(null)
+  // The answer card is folding away: the page keeps its place meanwhile, then lands at the end.
+  const landing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stopLanding = useCallback(() => {
+    clearTimeout(landing.current ?? undefined)
+    landing.current = null
+  }, [])
   const attach = tail.listProps.ref
   const ref = useCallback(
     (view: BotItemActivityScrollView | null) => {
@@ -54,6 +71,9 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   const onEndDistance = tail.pageListProps.onEndDistance
   const report = useCallback(
     (metrics: MobileScrollTailMetrics, byReader: boolean) => {
+      if (landing.current !== null) {
+        return
+      }
       if (Platform.OS !== 'web') {
         record(metrics)
         return
@@ -67,6 +87,12 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   const onScroll = useCallback(
     (event: { nativeEvent: MobileScrollTailMetrics }) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
+      // A sent comment grows the page and shrinks its box: a scroll event told after that isn't the reader's.
+      const resized =
+        contentSize.height !== contentHeight.current ||
+        layoutMeasurement.height !== viewHeight.current
+      const fromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height)
+      const wentUp = contentOffset.y < offset.current - 1 && fromEnd > 1
       offset.current = contentOffset.y
       viewHeight.current = layoutMeasurement.height
       contentHeight.current = contentSize.height
@@ -83,9 +109,14 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
       } else {
         centring.current = null
       }
-      report(event.nativeEvent, step === 'reader')
+      // The fold moves the page up too, but only as far as its end.
+      const leaves = landing.current !== null && step === 'reader' && wentUp
+      if (leaves) {
+        stopLanding()
+      }
+      report(event.nativeEvent, leaves || (step === 'reader' && !resized))
     },
-    [report, scopeKey]
+    [report, scopeKey, stopLanding]
   )
   const pin = tail.pinToTailAfterContentResize
   const recheckEnd = useCallback(() => {
@@ -105,21 +136,64 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   const onContentSizeChange = useCallback(
     (width: number, height: number) => {
       contentHeight.current = height
-      pin(width, height)
+      if (landing.current === null) {
+        pin(width, height)
+      }
       recheckEnd()
     },
     [pin, recheckEnd]
+  )
+  const isFollowing = tail.pageListProps.isFollowing
+  /** Follows what the reader saw down, before paint. The browser does this itself only when the page is
+   *  scrolled and what it holds on to stays, so this sets the whole offset rather than adding to it. */
+  const onEarlierShown = useCallback(
+    (activity: HTMLElement, rows: readonly BotItemMovedRow[]) => {
+      const node = scroll.current?.getScrollableNode()
+      // A scroll to a question on its way keeps its own target.
+      if (isFollowing() || centring.current || !(node instanceof HTMLElement)) {
+        return
+      }
+      // The Activity's start in the view the reader had, before any anchoring by the browser.
+      const start =
+        activity.getBoundingClientRect().top -
+        node.getBoundingClientRect().top +
+        node.scrollTop -
+        offset.current
+      const lastSeen = rows.findLastIndex(({ from }) => start + from < node.clientHeight)
+      // A worker line keeps its own time, so older entries can land below it; all go above the first other
+      // row. No image loads above that row, so only they moved it.
+      const firstOther = rows.findIndex(({ worker }) => !worker)
+      const row = rows[firstOther === -1 ? lastSeen : Math.min(firstOther, lastSeen)]
+      const added = row ? row.to - row.from : 0
+      if (added === 0) {
+        return
+      }
+      const max = Math.max(0, node.scrollHeight - node.clientHeight)
+      offset.current = Math.min(Math.max(0, offset.current + added), max)
+      scroll.current?.scrollTo({ y: offset.current, animated: false })
+    },
+    [isFollowing]
   )
   const pinOnLayout = tail.pinToTail
   const onLayout = useCallback(
     (event: { nativeEvent: { layout: { height: number } } }) => {
       viewHeight.current = event.nativeEvent.layout.height
-      pinOnLayout()
+      if (landing.current === null) {
+        pinOnLayout()
+      }
       recheckEnd()
     },
     [pinOnLayout, recheckEnd]
   )
-  const release = tail.releaseFollow
+  const { releaseFollow, beginUserScroll } = tail
+  const release = useCallback(() => {
+    stopLanding()
+    releaseFollow()
+  }, [stopLanding, releaseFollow])
+  const beginDrag = useCallback(() => {
+    stopLanding()
+    beginUserScroll()
+  }, [stopLanding, beginUserScroll])
   /** A span measured in the window to the middle of the view, as the desktop centres a question. */
   const center = useCallback(
     (y: number, height: number, animated: boolean) => {
@@ -137,16 +211,49 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
     },
     [release, scopeKey]
   )
-  /** Back to the page's top, no longer following the end. */
-  const top = useCallback(() => {
-    centring.current = null
-    release()
-    scroll.current?.scrollTo({ y: 0, animated: false })
-  }, [release])
   const followTail = tail.jumpToTail
   const jumpToTail = useCallback(() => {
     centring.current = null
     followTail()
   }, [followTail])
-  return { tail, ref, onScroll, onContentSizeChange, onLayout, center, top, jumpToTail }
+  const landAtTail = useCallback(() => {
+    stopLanding()
+    landing.current = setTimeout(() => {
+      landing.current = null
+      jumpToTail()
+    }, foldHoldMs(false))
+  }, [jumpToTail, stopLanding])
+  useEffect(() => stopLanding, [scopeKey, stopLanding])
+  return {
+    tail: { ...tail, releaseFollow: release, beginUserScroll: beginDrag },
+    ref,
+    onScroll,
+    onContentSizeChange,
+    onEarlierShown,
+    onLayout,
+    center,
+    jumpToTail,
+    landAtTail
+  }
+}
+
+const EMPTY_ASK_IDS: ReadonlySet<string> = new Set()
+
+/** Ask ids answered during this visit to `scopeKey`, kept expanded until the reader leaves. */
+export function useBotItemAnsweredThisVisit(scopeKey: string) {
+  const [visit, setVisit] = useState<{ scope: string; ids: ReadonlySet<string> }>(() => ({
+    scope: scopeKey,
+    ids: EMPTY_ASK_IDS
+  }))
+  const ids = visit.scope === scopeKey ? visit.ids : EMPTY_ASK_IDS
+  const mark = useCallback(
+    (askId: string) => {
+      setVisit((prev) => {
+        const current = prev.scope === scopeKey ? prev.ids : EMPTY_ASK_IDS
+        return current.has(askId) ? prev : { scope: scopeKey, ids: new Set(current).add(askId) }
+      })
+    },
+    [scopeKey]
+  )
+  return { ids, mark }
 }

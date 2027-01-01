@@ -1,7 +1,7 @@
 import type { TextInputInstance } from 'react-native'
-import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { NativeChatSkillDiscoverySnapshot } from '../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import type { NativeChatContextUsageSummary } from '../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { NativeChatSkillDiscoverySnapshot } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
 import type { ComposerRoomMention } from './menus/MobileNativeChatComposerMenu'
 import type { MobileNativeChatSessionOptionPickersProps } from '../input/session-options/MobileNativeChatSessionOptionPickers'
 import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
@@ -10,6 +10,7 @@ import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-s
 import type { MobileNativeChatMicProps } from './dictation/MobileNativeChatComposerMic'
 import type { MobileNativeChatStructuredComposer } from './commands/mobile-native-chat-structured-composer'
 import type { MobileNativeChatSteerHead } from './menus/use-mobile-native-chat-composer-tray'
+import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
 
 export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   roomReplies?: React.ReactNode
@@ -22,7 +23,7 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
     locked: boolean
     interactionModeSupported?: boolean
   }
-  onPickSkill?: (skill: { name: string; path: string }) => void
+  onPickSkill?: (skill: { name: string; token: string; path?: string }) => void
   inputRef?: React.RefObject<TextInputInstance | null>
   // Terminal-backed chats keep curated commands and image-only attachment actions.
   structured?: MobileNativeChatStructuredComposer | null
@@ -46,14 +47,21 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   /** Images pasted into the field attach like a Photos pick. */
   onPasteImages?: (paste: MobilePastedImages) => void
   attachments?: PendingNativeChatImage[]
+  /** Fallback host image source for composers mounted outside MobileNativeChatRowOverlaysHost. */
+  imageSource?: MobileNativeChatImageSource
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
   disabled?: boolean
+  readOnly?: boolean
+  /** The field keeps its words but takes none; the agent picker still works. */
+  fieldLocked?: boolean
   /** The desktop is out: typing and Send (which queues) still work; attaching and dictation can't. */
   offline?: boolean
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */
   sendDisabled?: boolean
   placeholder?: string
+  /** Suggested next message shown as ghost text when empty; swipe left-to-right accepts it into the draft. */
+  promptSuggestion?: string | null
   filePaths?: string[]
   /** Set in a room: `@` lists these members instead of files. */
   roomMentions?: readonly ComposerRoomMention[]

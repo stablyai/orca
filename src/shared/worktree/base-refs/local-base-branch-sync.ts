@@ -1,13 +1,16 @@
 import { readGitCommandFailureStderr } from '../../git/commands/git-command-failure-text'
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type { LocalBaseBranchGit } from './local-base-branch-fast-forward'
 import {
   checkBranchFreeAt,
   checkEligible,
   checkIdsAndRef,
+  isGitExit,
   pickBackupBranch,
   readTip,
-  refExists
+  refExists,
+  remoteTrackingMoved
 } from './local-base-branch-sync-checks'
 
 export type LocalBaseBranchSyncRequest = {
@@ -15,6 +18,8 @@ export type LocalBaseBranchSyncRequest = {
   /** The local tip the card counted; Sync refuses if the branch moved since. */
   localOid: string
   remoteOid: string
+  /** The remote branch the card counted against; Sync refuses if it no longer points at `remoteOid`. */
+  remoteTrackingRef?: string
 }
 
 export type LocalBaseBranchUndoRequest = LocalBaseBranchSyncRequest & { backupBranch: string }
@@ -65,8 +70,10 @@ export async function syncLocalBaseBranchToRemote(
   repoPath: string,
   request: LocalBaseBranchSyncRequest
 ): Promise<LocalBaseBranchSyncResult> {
-  const { localBranch, localOid, remoteOid } = request
+  const { localBranch, localOid, remoteOid, remoteTrackingRef } = request
   const fullRef = `refs/heads/${localBranch}`
+  // The same transaction verifies the remote branch, so a fetch after the checks cannot slip in.
+  const verifyRemote = remoteTrackingRef ? `verify ${remoteTrackingRef} ${remoteOid}\n` : ''
   try {
     const blocked =
       (await checkEligible(git, repoPath, request)) ??
@@ -100,7 +107,7 @@ export async function syncLocalBaseBranchToRemote(
             `orca: sync ${localBranch} to remote, local commits on ${backupBranch}`,
             '--stdin'
           ],
-          `create ${backupRef} ${localOid}\nupdate ${fullRef} ${remoteOid} ${localOid}\n`
+          `${verifyRemote}create ${backupRef} ${localOid}\nupdate ${fullRef} ${remoteOid} ${localOid}\n`
         )
       )
       if (!moved) {
@@ -120,6 +127,13 @@ export async function syncLocalBaseBranchToRemote(
       }
       if (settled === 'branch_moved') {
         return { status: 'failed', reason: 'changed' }
+      }
+      try {
+        if (await remoteTrackingMoved(git, repoPath, request)) {
+          return { status: 'failed', reason: 'not_eligible' }
+        }
+      } catch {
+        return failure('error', error)
       }
       // Not committed: another writer took the name between the read and the write, so pick again.
       if (await refExists(git, repoPath, backupRef)) {
@@ -197,17 +211,6 @@ export async function reconcileUncertainSync(
     : { status: 'uncertain', backupBranch }
 }
 
-/** A numeric exit code means the Git process ran to its end; a transport or abandoned-worker error does not. */
-function isGitExit(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'number' &&
-    error.code > 0
-  )
-}
-
 async function synced(
   git: LocalBaseBranchGit,
   repoPath: string,
@@ -258,6 +261,6 @@ function failure(
   const stderr = readGitCommandFailureStderr(error)?.trim()
   const gitOutput = stderr || (error instanceof Error ? error.message : undefined)
   return gitOutput
-    ? { status: 'failed', reason, gitOutput: gitOutput.slice(0, 2000) }
+    ? { status: 'failed', reason, gitOutput: sliceAtCodeUnitLimit(gitOutput, 2000) }
     : { status: 'failed', reason }
 }

@@ -6,7 +6,7 @@ import {
 
 type MonacoModule = typeof Monaco
 
-export const vueMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const vueMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.vue',
   ignoreCase: true,

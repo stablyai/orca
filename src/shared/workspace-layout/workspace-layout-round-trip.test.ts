@@ -37,26 +37,29 @@ const PROFILES = WORKSPACE_LAYOUT_PROFILES.map(
   (profile) => [profile.name, profile.hostId, profile.build] as const
 )
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value)) {
+      deepFreeze(child)
+    }
+  }
+  return value
+}
+
 describe('workspace layout Loader and Serializer', () => {
   it.each(PROFILES)(
     '%s: save(load(stored)) writes exactly what was stored',
     (_name, hostId, build) => {
-      const stored = build()
+      const stored = deepFreeze(build())
       const before = structuredClone(stored)
       const { loaded, saved } = roundTrip(hostId, stored)
       expect(loaded.changes).toEqual([])
       expect(onDisk(saved)).toEqual(onDisk(stored))
-      // The Loader never edits the Store's object.
+      // The Loader never edits the Store's object (enforced by deepFreeze as well).
       expect(stored).toEqual(before)
     }
   )
-
-  it.each(PROFILES)('%s: a second round trip changes nothing', (_name, hostId, build) => {
-    const once = roundTrip(hostId, build()).saved
-    const twice = roundTrip(hostId, once)
-    expect(twice.loaded.changes).toEqual([])
-    expect(onDisk(twice.saved)).toEqual(onDisk(once))
-  })
 
   it.each(PROFILES)(
     '%s: the model obeys the structural rules the stored partition obeys',

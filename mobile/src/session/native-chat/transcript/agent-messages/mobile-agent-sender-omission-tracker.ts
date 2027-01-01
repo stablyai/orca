@@ -1,11 +1,8 @@
-import type { AgentSenderRevision } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSenderRevision } from '#shared/orchestration/mailbox/agent-sender-associations'
 
-export const MAX_SENDER_SYNC_FAILURES = 3
+const MAX_SENDER_SYNC_FAILURES = 3
 
-export function isSameEpochOlder(
-  candidate: AgentSenderRevision,
-  baseline: AgentSenderRevision
-): boolean {
+function isSameEpochOlder(candidate: AgentSenderRevision, baseline: AgentSenderRevision): boolean {
   return candidate.epoch === baseline.epoch && candidate.revision < baseline.revision
 }
 
@@ -67,6 +64,26 @@ export function createMobileAgentSenderOmissionTracker() {
       publicationTokens.delete(scopeKey)
       unsatisfiableRevisions.delete(scopeKey)
       syncFailures.delete(scopeKey)
+    },
+    clearHost(matches: (host: string) => boolean): boolean {
+      let cleared = false
+      for (const map of [
+        omittedRevisions,
+        pendingSenderSyncs,
+        pendingSyncTokens,
+        publicationTokens,
+        unsatisfiableRevisions,
+        syncFailures
+      ]) {
+        for (const key of map.keys()) {
+          const [entryHost]: [string, string] = JSON.parse(key)
+          if (matches(entryHost)) {
+            map.delete(key)
+            cleared = true
+          }
+        }
+      }
+      return cleared
     },
     clearPublicationToken(host: string, scope: string, scopeKey: string): void {
       if (scope !== '*') {

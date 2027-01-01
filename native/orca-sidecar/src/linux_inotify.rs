@@ -8,7 +8,7 @@ use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{fence, AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -567,7 +567,7 @@ pub fn start_linux_inotify(
     Ok((state, handle))
 }
 
-fn send_bounded(
+pub(crate) fn send_bounded(
     tx: &mpsc::SyncSender<BatchItem>,
     overflow_pending: &AtomicBool,
     fatal_error: &Mutex<Option<String>>,
@@ -594,7 +594,9 @@ fn send_bounded(
                 }
                 _ => {}
             }
-            overflow_pending.store(true, Ordering::Release);
+            overflow_pending.store(true, Ordering::SeqCst);
+            fence(Ordering::SeqCst);
+            let _ = tx.try_send(BatchItem::Wake);
             true
         }
         Err(mpsc::TrySendError::Disconnected(_)) => false,
@@ -697,18 +699,11 @@ fn run_inotify_reader(
             }
         };
 
-        let mut batch_events: Vec<(EventMask, u32, WatchDescriptor, Option<std::ffi::OsString>)> =
-            Vec::new();
         for ev in events {
-            batch_events.push((
-                ev.mask,
-                ev.cookie,
-                ev.wd,
-                ev.name.map(std::ffi::OsStr::to_os_string),
-            ));
-        }
-
-        for (mask, cookie, wd, name) in batch_events {
+            let mask = ev.mask;
+            let cookie = ev.cookie;
+            let wd = ev.wd;
+            let name = ev.name;
             if mask.contains(EventMask::Q_OVERFLOW) {
                 state.request_full_rescan();
                 if !send_bounded(&tx, &overflow_pending, &fatal_error, &state, BatchItem::Overflow) {

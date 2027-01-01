@@ -1,9 +1,10 @@
-import { useEffect, type Dispatch, type SetStateAction } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
 import { CopyPlus, X } from 'lucide-react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import { STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY } from '../../../../src/shared/file-write/staged-file-save'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ActionSheetContent } from '../../components/sheets/ActionSheetModal'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
@@ -15,13 +16,11 @@ import {
 import { hostQueryKey } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
-import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { fileDirectoryQuery } from './mobile-file-explorer-operations'
 import type { ExplorerTarget } from './mobile-file-explorer-mutations'
 import { BRIDGE_MEDIA_MAX_LIVE_HANDLES } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import {
   enqueueUploads,
-  noteUploadHostReachable,
   resolveClash,
   setClashPromptClosed,
   useUploadRows
@@ -40,8 +39,7 @@ export function useMobileFileExplorerUploads(args: {
   /** The panel's scope, which its rows read uploads under. */
   scope: string
   target: ExplorerTarget
-  /** False for an older host's whole-tree listing, whose host predates phone uploads. */
-  pagedListing: boolean
+  rootListed: boolean
   setExpanded: Dispatch<SetStateAction<Set<string>>>
   showToast: (message: string) => void
 }) {
@@ -52,19 +50,9 @@ export function useMobileFileExplorerUploads(args: {
   const hostTakesUploads = useOptionalRouteCapability(STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY)
   const pickStagedFiles = picker.pickStagedFiles
   const uploads = useUploadRows(scope)
-  const hasUploads = uploads.length > 0
-  // Only what the client can't see itself: a relayed server down while the paired computer is up.
-  // The route's state: for a relayed server, the server's own reach, not the paired computer's.
-  const routeState = useWorkspaceClient(hostId).state
-  const routeDown = routeState !== 'connected' && client?.getState() === 'connected'
-  useEffect(() => {
-    if (hasUploads) {
-      noteUploadHostReachable(scope, !routeDown)
-    }
-  }, [hasUploads, routeDown, scope])
 
   const startUpload =
-    client && pickStagedFiles && hostTakesUploads && args.pagedListing
+    client && pickStagedFiles && hostTakesUploads && args.rootListed
       ? async (parent: string) => {
           let files
           try {
@@ -88,9 +76,9 @@ export function useMobileFileExplorerUploads(args: {
                       'files.fileExplorerUpload.pickFailed',
                       "Couldn't open your files. {{reason}}",
                       {
-                        reason: error instanceof Error ? error.message : ''
+                        reason: loadErrorLine(error, t)
                       }
-                    ).trim()
+                    )
             )
             return
           }

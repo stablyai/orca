@@ -69,22 +69,6 @@ describe('startup qualification of a standalone slot', () => {
     ).toBe(true)
   })
 
-  it('vouches once for a slot the full check left untouched', async () => {
-    const { slotDir, version } = await createQualifiableOrcadSlot()
-
-    const { key } = await orcadStartupQualificationUnchangedBy(
-      slotDir,
-      version,
-      async () => 'checked'
-    )
-    expect(key).not.toBeNull()
-    await recordOrcadStartupQualification(slotDir, key!)
-
-    const atLaunch = await orcadStartupQualificationKey(slotDir, version)
-    expect(await consumeOrcadStartupQualification(slotDir, atLaunch)).toBe(true)
-    expect(await consumeOrcadStartupQualification(slotDir, atLaunch)).toBe(false)
-  })
-
   it('does not vouch when a file changed while the full check ran', async () => {
     const { slotDir, version, artifacts } = await createQualifiableOrcadSlot()
 

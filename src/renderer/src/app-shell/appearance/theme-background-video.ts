@@ -1,5 +1,5 @@
-import type { PluginThemeBackground } from '../../../../shared/plugins/artifacts/plugin-theme-background'
-import { PLUGIN_THEME_VIDEO_RULE } from '../../../../shared/plugins/media/plugin-theme-video-rules'
+import type { PluginThemeBackground } from '#shared/plugins/artifacts/plugin-theme-background'
+import { PLUGIN_THEME_VIDEO_RULE } from '#shared/plugins/media/plugin-theme-video-rules'
 
 const LAYER_CLASS = 'theme-background-video'
 const OVERLAY_ATTRIBUTES = ['data-modal-overlay-open', 'data-onboarding-overlay-open']
@@ -83,7 +83,11 @@ export function syncThemeBackgroundVideo(
   playing: boolean
 ): void {
   const url = background?.videoUrl
-  if (!url || url === failedUrl) {
+  // Why forget on another URL (or none): re-selecting the theme should try its video again.
+  if (url !== failedUrl) {
+    failedUrl = null
+  }
+  if (!url || failedUrl) {
     removeLayer()
     return
   }

@@ -1,18 +1,18 @@
 // A turn's reply held until the owner's posts of that turn are in the Slack thread (or dismissed),
 // kept on the chat's link so a restart still posts it.
 import * as z from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_TURN_ORIGINS,
   ConnectorFailure
-} from '../../shared/connectors/connector-cloud-contract'
-import { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import {
   CONNECTOR_SOURCES,
   type ExternalConversationLink,
   type SlackMirrorHeld
-} from '../../shared/connectors/external-conversation-link'
-import { AGENT_TURN_OUTCOMES } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/connectors/external-conversation-link'
+import { AGENT_TURN_OUTCOMES } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type { ConversationEvent } from './external-conversation-events'
 
 export type ConversationTurnEnd = Extract<ConversationEvent, { kind: 'turn-ended' }>
@@ -31,8 +31,11 @@ const HeldTurnEnd = lazyZodSchema(() =>
     failure: ConnectorFailure.optional(),
     links: z.array(ConnectorWorkLink).optional(),
     mirror: z.literal(true).optional(),
+    paused: z.literal(true).optional(),
+    resumes: z.literal(true).optional(),
     // Whom the turn acts for, decided when it ended: kept across the hold, never decided again.
-    turnFor: z.enum(['owner', 'someone_else', 'none']).optional()
+    turnFor: z.enum(['owner', 'someone_else', 'none']).optional(),
+    answerDeliveryId: z.string().min(1).optional()
   })
 )
 

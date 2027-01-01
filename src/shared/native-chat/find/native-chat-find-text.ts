@@ -2,33 +2,59 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import type { Nodes } from 'hast'
+import type { Root } from 'mdast'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
 import {
-  chatMarkdownRemarkPlugins,
-  commentMarkdownRehypePlugins
+  chatMarkdownRehypePlugins,
+  chatMarkdownRemarkPlugins
 } from '../../markdown/chat-markdown-pipeline'
+import { replaceChatEmojiShortcodes } from '../../markdown/chat-emoji-shortcodes'
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
+import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragraph'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
+import {
+  CLAUDE_INSIGHT_TITLE,
+  quoteClaudeInsights,
+  takeClaudeInsightHeading
+} from '../../markdown/claude-insight-quotes'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
+import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
+import { nativeChatReplyQuoteOf } from '../input/quotes/native-chat-reply-quote'
+import { showSlackCodeEscapes } from '../../connectors/slack-message-markup'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
+
+function remarkInsightTitles(): (tree: Root) => void {
+  return (tree) => {
+    for (const node of tree.children) {
+      if (takeClaudeInsightHeading(node)) {
+        node.children.unshift({
+          type: 'paragraph',
+          children: [{ type: 'text', value: CLAUDE_INSIGHT_TITLE }]
+        })
+      }
+    }
+  }
+}
 
 let processor: ReturnType<typeof createProcessor> | null = null
 function createProcessor() {
   return unified()
     .use(remarkParse)
     .use(chatMarkdownRemarkPlugins)
+    .use(remarkInsightTitles)
     .use(remarkRehype, { allowDangerousHtml: true })
-    .use(commentMarkdownRehypePlugins)
+    .use(chatMarkdownRehypePlugins)
 }
 
 /** The markdown a stored message draws in the transcript as prose, or null for rows drawn otherwise. */
 export function nativeChatFindSource(message: NativeChatMessage): string | null {
   if (
     (message.role !== 'user' && message.role !== 'assistant') ||
+    message.restartContinuation ||
     message.orcaNotice === 'card-answer' ||
     message.automationRun ||
     nativeChatBotMessageCardOf(message) ||
@@ -36,10 +62,16 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   ) {
     return null
   }
-  const text =
+  let text =
     message.drawnMarkdown ??
     agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
     nativeChatMessageCopyText(message)
+  if (message.role === 'user' && !message.from) {
+    if (!message.asker && message.drawnMarkdown === undefined) {
+      text = nativeChatReplyQuoteOf(text)?.rest ?? text
+    }
+    text = stripNativeChatAttachmentTokens(text)
+  }
   return text.trim() ? text : null
 }
 
@@ -70,11 +102,38 @@ function collect(node: Nodes, out: string[], inCode: boolean): void {
   }
 }
 
-/** The text runs a message's markdown draws, one parse through the transcript's own pipeline. */
-export function nativeChatFindText(markdown: string): string {
+// A blank line separates paragraphs in the rendered transcript. Leave line breaks within them to remark.
+function plainFindText(markdown: string): string | null {
+  let start = 0
+  let result = ''
+  for (;;) {
+    const end = markdown.indexOf('\n\n', start)
+    const text = plainMarkdownParagraphText(markdown.slice(start, end === -1 ? undefined : end))
+    if (text === null) {
+      return null
+    }
+    if (end === -1) {
+      return result + text
+    }
+    result += text + NATIVE_CHAT_FIND_SEGMENT_BREAK
+    start = end + 2
+  }
+}
+
+/** The text runs drawn by the transcript, with the same breaks between matches; `slackMessage` when
+ *  `markdown` is a Slack message's drawn form. */
+export function nativeChatFindText(markdown: string, slackMessage: boolean): string {
+  const plain = plainFindText(markdown)
+  if (plain !== null) {
+    return replaceChatEmojiShortcodes(plain)
+  }
   processor ??= createProcessor()
-  const source = boundUnclosedHtmlComments(markdown)
+  const source = boundUnclosedHtmlComments(quoteClaudeInsights(markdown, false))
+  const tree = processor.parse(source)
+  if (slackMessage) {
+    showSlackCodeEscapes(tree)
+  }
   const segments: string[] = []
-  collect(processor.runSync(processor.parse(source), source), segments, false)
+  collect(processor.runSync(tree, source), segments, false)
   return segments.join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
 }

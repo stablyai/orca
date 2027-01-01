@@ -1,8 +1,9 @@
+import { OrchestrationStore } from './orchestration-store'
+import { clearWorkerMailCutoff } from './messages/worker-mail-cutoff'
 import { noteQuestionEdge } from './messages/question-edges'
 import type Database from '../../../sqlite/sync-database'
 import { workerDockSourcesFor } from './worker-dock-source-presence'
 import { OrchestrationError } from '../orchestration-error'
-import type { OrchestrationDb } from './orchestration-db'
 import { notifyPeerMailQueued } from '../federation/peer-mail/peer-mail-waiters'
 
 /** Callers own transactions so lifecycle projections and mailbox effects commit atomically together. */
@@ -90,7 +91,7 @@ const LEGAL_TRANSITIONS: Record<LifecycleEntity, Record<string, readonly string[
     start_unknown: ['start_unknown', 'ready', 'failed', 'stopping', 'stopped', 'abandoned'],
     ready: ['ready', 'succeeded', 'failed', 'stopping', 'abandoned'],
     stopping: ['stopping', 'stopped', 'stop_unknown', 'ready', 'failed', 'abandoned'],
-    stop_unknown: ['stop_unknown', 'ready', 'failed', 'stopped', 'abandoned'],
+    stop_unknown: ['stop_unknown', 'stopping', 'ready', 'failed', 'stopped', 'abandoned'],
     succeeded: ['succeeded'],
     failed: ['failed'],
     stopped: ['stopped'],
@@ -120,13 +121,6 @@ const PROJECTION_COLUMNS = new Set([
   'updated_at',
   'runtime_epoch'
 ])
-
-export function transitionLifecycle(
-  this: OrchestrationDb,
-  params: LifecycleTransitionParams
-): { changed: boolean } {
-  return transitionLifecycleWithDb(this.db, params)
-}
 
 /** DB-shaped variant used by low-level writers and tests. */
 export function transitionLifecycleWithDb(
@@ -178,7 +172,8 @@ export function transitionLifecycleWithDb(
     }
   }
   const assignments = [`${entity.state} = ?`, ...projection.map(([column]) => `${column} = ?`)]
-  if (params.entity === 'dispatch' && SETTLED_DISPATCH_STATES.has(params.to)) {
+  const settlesDispatch = params.entity === 'dispatch' && SETTLED_DISPATCH_STATES.has(params.to)
+  if (settlesDispatch) {
     // A settled worker's last note is no longer progress.
     assignments.push('progress_note = NULL', 'progress_updated_at = NULL')
   }
@@ -200,6 +195,9 @@ export function transitionLifecycleWithDb(
       `${params.entity} ${params.id} changed while transitioning.`
     )
   }
+  if (settlesDispatch) {
+    clearWorkerMailCutoff(db, params.id)
+  }
   if (params.entity === 'worker' && current.state !== params.to) {
     workerDockSourcesFor(db)?.changedDispatch(params.id)
   }
@@ -211,10 +209,10 @@ export function transitionLifecycleWithDb(
   return { changed: true }
 }
 
-export type LifecycleTransitionMethods = {
-  transitionLifecycle: typeof transitionLifecycle
-}
-
-export function attachLifecycleTransition(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { transitionLifecycle })
+export class LifecycleStore extends OrchestrationStore {
+  transitionLifecycle(params: LifecycleTransitionParams): { changed: boolean } {
+    return this.notifyCrewAfter('transitionLifecycle', params, () =>
+      transitionLifecycleWithDb(this.db, params)
+    )
+  }
 }

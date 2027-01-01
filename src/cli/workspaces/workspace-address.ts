@@ -8,19 +8,17 @@ import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import { LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 /** Which Orca answered: `local`, a saved environment, or a one-off pairing-code connection (id null). */
-export type WorkspaceEnvironment = { id: string | null; name: string | null }
+type WorkspaceEnvironment = { id: string | null; name: string | null }
 
 /** A copyable route to one workspace; `environment` is the exact `--environment` value. */
-export type WorkspaceAddress = { environment: string; worktree: string; line: string }
+type WorkspaceAddress = { environment: string; worktree: string; line: string }
 
-export type AddressUnavailableReason =
-  | 'one-off-connection'
-  | 'unverifiable-row'
-  | 'duplicate-folder-id'
+type AddressUnavailableReason = 'one-off-connection' | 'unverifiable-row' | 'duplicate-folder-id'
 
-export type WorkspaceParentAnnotation = {
+type WorkspaceParentAnnotation = {
   state: 'known' | 'unknown-environment'
   selector: string
   environment: WorkspaceEnvironment | null
@@ -35,7 +33,7 @@ export type WorkspaceAnnotation = {
 }
 
 /** The row facts an address needs, from a `worktree ps` row or a `worktree show` record. */
-export type AddressableRow = {
+type AddressableRow = {
   id: string
   hostId?: string | null
   identityKey?: string
@@ -44,7 +42,7 @@ export type AddressableRow = {
   crossStoreParent?: CrossStoreParentRef | null
 }
 
-export type AddressContext = {
+type AddressContext = {
   environment: WorkspaceEnvironment
   /** The caller's own store, read only when some row has a parent in another store. */
   localInstallationId?: string
@@ -69,7 +67,7 @@ export async function describeClientEnvironment(
   return saved ? { id: saved.id, name: saved.name } : { id: selector, name: selector }
 }
 
-export async function readAddressContext(
+async function readAddressContext(
   client: RuntimeClient,
   rows: readonly AddressableRow[],
   readLocalInstallationId: () => Promise<string | undefined>
@@ -162,7 +160,8 @@ function parentOf(
       ?.find((candidate) => (candidate.hostId ?? null) === (row.hostId ?? null))
     return sameEnvironment(`id:${row.parentWorktreeId}`, parentRow)
   }
-  if (row.parentFolderKey) {
+  // A worktree key here is history: its parent may be deleted and the path reused.
+  if (row.parentFolderKey && folderIdOf(row.parentFolderKey) !== undefined) {
     // A listed copy carries the duplicate-folder-id check, so a shared id gets no address.
     return sameEnvironment(row.parentFolderKey, listing.rowsById.get(row.parentFolderKey)?.[0])
   }
@@ -211,19 +210,22 @@ export function annotateWorkspaces(
   })
 }
 
-const UNAVAILABLE_TEXT: Record<AddressUnavailableReason, string> = {
-  'one-off-connection':
-    'unavailable (one-off pairing-code connection; save it with `orca environment add --name <name> --pairing-code <code>`)',
-  'unverifiable-row': "unavailable (this row's host or identity can't be verified)",
-  'duplicate-folder-id':
-    'unavailable (several folder workspaces share this id; remove one in the Orca app and add its folder again)'
+function unavailableAddressText(reason: AddressUnavailableReason): string {
+  switch (reason) {
+    case 'one-off-connection':
+      return `unavailable (one-off pairing-code connection; save it with \`${resolveInvokedCliCommand()} environment add --name <name> --pairing-code <code>\`)`
+    case 'unverifiable-row':
+      return "unavailable (this row's host or identity can't be verified)"
+    case 'duplicate-folder-id':
+      return 'unavailable (several folder workspaces share this id; remove one in the Orca app and add its folder again)'
+  }
 }
 
 /** `environment:` and `address:` lines, each on its own line. */
 export function formatAddressLines(annotation: WorkspaceAnnotation): string {
   return `\nenvironment: ${environmentLabel(annotation.environment)}\naddress: ${
     annotation.address?.line ??
-    UNAVAILABLE_TEXT[annotation.addressUnavailable ?? 'unverifiable-row']
+    unavailableAddressText(annotation.addressUnavailable ?? 'unverifiable-row')
   }`
 }
 
@@ -254,7 +256,7 @@ type ShowRecordFacts = {
   hostId?: string | null
   identity?: { key: string }
   parentWorktreeId?: string | null
-  workspaceLineage?: { parentWorkspaceKey: string } | null
+  workspaceLineage?: { parentWorkspaceKey?: string } | null
   crossStoreLineage?: { parent: CrossStoreParentRef } | null
 }
 
@@ -281,7 +283,7 @@ export function addressableOfShowRecord(record: ShowRecordFacts): AddressableRow
 }
 
 /** The JSON fields one row gains; `addressUnavailable` appears only beside a null address. */
-export function annotationFields(annotation: WorkspaceAnnotation): WorkspaceAnnotation {
+function annotationFields(annotation: WorkspaceAnnotation): WorkspaceAnnotation {
   return {
     environment: annotation.environment,
     parent: annotation.parent,
@@ -297,7 +299,7 @@ export async function annotateListing(
   rows: readonly AddressableRow[]
 ): Promise<WorkspaceAnnotation[]> {
   const context = await readAddressContext(client, rows, async () => {
-    const response = await localClient().call<{ installationId?: string }>('worktree.lineageList')
+    const response = await localClient().call('worktree.lineageList')
     return response.result.installationId
   })
   return annotateWorkspaces(rows, context).map(annotationFields)

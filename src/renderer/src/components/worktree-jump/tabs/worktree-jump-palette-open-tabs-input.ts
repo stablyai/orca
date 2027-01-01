@@ -1,4 +1,4 @@
-import type { PaletteSearchContext } from '../../../../../shared/palette-match/palette-ranking'
+import type { PaletteSearchContext } from '#shared/palette-match/palette-ranking'
 import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
@@ -8,7 +8,7 @@ import type { WorktreeJumpPaletteExtraResults } from '../results/use-worktree-ju
 export type WorktreeJumpPaletteOpenTabsInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteWorktrees &
   Pick<WorktreeJumpPaletteFilter, 'repoMap' | 'repoByHostIdentity'> &
-  Pick<WorktreeJumpPaletteLocalState, 'deferredQuery'> &
+  Pick<WorktreeJumpPaletteLocalState, 'deferredQuery' | 'openSession'> &
   Pick<WorktreeJumpPaletteExtraResults, 'hidesPaletteWorkspace'> & {
     paletteSearchContext: PaletteSearchContext
   }

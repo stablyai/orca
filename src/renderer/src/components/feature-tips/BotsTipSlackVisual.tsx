@@ -2,8 +2,8 @@ import { memo, type JSX } from 'react'
 import { Bookmark, Check, UserRound } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
-import { BOT_MASCOT_URLS } from '@/components/bots/bot-mascots'
+import { BotItemStatusIcon } from '@/components/bots/items/status/BotItemStatusIcon'
+import { BOT_MASCOT_URLS } from '@/components/bots/avatars/bot-mascots'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -127,7 +127,7 @@ export const BotsTipSlackVisual = memo(function BotsTipSlackVisual({
                               {done ? (
                                 <BotItemStatusIcon status="done" />
                               ) : (
-                                <AgentWorkingSpinner className="size-2.5 shrink-0" />
+                                <AgentWorkingSpinner size={10} />
                               )}
                               {done
                                 ? t('featureTips.botsTeammate.agentDone', 'Done')

@@ -2,6 +2,9 @@ import { readFileSync, rmSync } from 'node:fs'
 import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import { translateMain } from '../i18n/main-i18n'
+import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 /**
  * On-disk vault: usernames and sites sit in one sealed index; each password is sealed on its own
@@ -42,22 +45,42 @@ export type BrowserPasswordStoreFailure =
 
 export type BrowserPasswordStoreResult<T> = { ok: true; value: T } | BrowserPasswordStoreFailure
 
-const UNREADABLE_MESSAGE = 'Saved passwords exist but could not be read.'
-const UNSEALABLE_MESSAGE = 'Saved passwords exist but could not be decrypted on this device.'
-const ENCRYPTION_UNAVAILABLE_MESSAGE = 'OS-backed encryption is unavailable.'
+const unreadableMessage = (): string =>
+  translateMain(
+    'browser.passwords.vault.unreadable',
+    'Saved passwords exist but could not be read.'
+  )
+const unsealableMessage = (): string =>
+  translateMain(
+    'browser.passwords.vault.unsealable',
+    'Saved passwords exist but could not be decrypted on this device.'
+  )
+const encryptionUnavailableMessage = (): string =>
+  translateMain(
+    'browser.passwords.vault.encryptionUnavailable',
+    'OS-backed encryption is unavailable.'
+  )
 
 export function browserPasswordsUnavailable(message: string): BrowserPasswordStoreFailure {
   return { ok: false, reason: 'unavailable', message }
 }
 
+export function browserPasswordVaultDeleted(): BrowserPasswordStoreFailure {
+  return browserPasswordsUnavailable(
+    translateMain('browser.passwords.vault.deleted', 'This password vault was deleted.')
+  )
+}
+
 /** Null when sealing is real; otherwise the reason, with the protection gap verbatim for Settings. */
 export function browserPasswordProtectionFailure(): BrowserPasswordStoreFailure | null {
   if (!hasSecretStore()) {
-    return browserPasswordsUnavailable('Secure storage is not ready.')
+    return browserPasswordsUnavailable(
+      translateMain('browser.passwords.vault.storageNotReady', 'Secure storage is not ready.')
+    )
   }
   const store = getSecretStore()
   if (!store.isEncryptionAvailable()) {
-    return browserPasswordsUnavailable(ENCRYPTION_UNAVAILABLE_MESSAGE)
+    return browserPasswordsUnavailable(encryptionUnavailableMessage())
   }
   const gap = store.describeProtectionGap()
   return gap === null ? null : browserPasswordsUnavailable(gap)
@@ -78,7 +101,7 @@ export function sealBrowserVaultValue(
     const payload = JSON.stringify([binding.kind, binding.id, binding.origin, plain])
     return { ok: true, value: getSecretStore().encryptString(payload).toString('base64') }
   } catch {
-    return browserPasswordsUnavailable(ENCRYPTION_UNAVAILABLE_MESSAGE)
+    return browserPasswordsUnavailable(encryptionUnavailableMessage())
   }
 }
 
@@ -126,16 +149,12 @@ function unsealVaultValue(
   } catch {
     // Falls through to unavailable, like a value bound to another entry.
   }
-  return browserPasswordsUnavailable(UNSEALABLE_MESSAGE)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  return browserPasswordsUnavailable(unsealableMessage())
 }
 
 function isEntrySummary(value: unknown): value is BrowserPasswordEntrySummary {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.origin === 'string' &&
     typeof value.username === 'string' &&
@@ -148,7 +167,7 @@ function isEntrySummary(value: unknown): value is BrowserPasswordEntrySummary {
 function parseIndex(json: string): BrowserPasswordVaultIndex | null {
   const value: unknown = JSON.parse(json)
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !Array.isArray(value.entries) ||
     !value.entries.every(isEntrySummary) ||
     !Array.isArray(value.neverOrigins) ||
@@ -162,11 +181,11 @@ function parseIndex(json: string): BrowserPasswordVaultIndex | null {
 function parsePersistedVault(text: string): PersistedVault | null {
   const value: unknown = JSON.parse(text)
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.version !== 1 ||
     value.format !== VAULT_FORMAT ||
     typeof value.index !== 'string' ||
-    !isRecord(value.passwords)
+    !isPlainRecord(value.passwords)
   ) {
     return null
   }
@@ -178,7 +197,7 @@ function parsePersistedVault(text: string): PersistedVault | null {
 }
 
 function readSealedMap(value: unknown): Record<string, string> | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const map: Record<string, string> = {}
@@ -191,10 +210,6 @@ function readSealedMap(value: unknown): Record<string, string> | null {
   return map
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** A missing file is an empty vault; any other failure is unavailable, so callers never overwrite it. */
 export function readBrowserPasswordVault(
   filePath: string
@@ -204,9 +219,9 @@ export function readBrowserPasswordVault(
     text = readFileSync(filePath, 'utf8')
   } catch (error) {
     // Wider than isUnreadableError on purpose: no read failure is evidence the vault is empty.
-    return isMissingFileError(error)
+    return isFileMissing(error)
       ? { ok: true, value: { index: { entries: [], neverOrigins: [] }, passwords: {}, notes: {} } }
-      : browserPasswordsUnavailable(UNREADABLE_MESSAGE)
+      : browserPasswordsUnavailable(unreadableMessage())
   }
   // Why corrupt also fails closed: rewriting it would destroy whatever logins it still holds.
   try {
@@ -216,9 +231,9 @@ export function readBrowserPasswordVault(
       : null
     return persisted && index
       ? { ok: true, value: { index, passwords: persisted.passwords, notes: persisted.notes ?? {} } }
-      : browserPasswordsUnavailable(UNSEALABLE_MESSAGE)
+      : browserPasswordsUnavailable(unsealableMessage())
   } catch {
-    return browserPasswordsUnavailable(UNSEALABLE_MESSAGE)
+    return browserPasswordsUnavailable(unsealableMessage())
   }
 }
 
@@ -237,7 +252,11 @@ export function writeBrowserPasswordVault(
     writeSecureFile(filePath, JSON.stringify(persisted))
     return { ok: true, value: true }
   } catch (error) {
-    return browserPasswordsUnavailable(`Could not save passwords: ${String(error)}`)
+    return browserPasswordsUnavailable(
+      translateMain('browser.passwords.vault.saveFailed', 'Could not save passwords: {{detail}}', {
+        detail: String(error)
+      })
+    )
   }
 }
 
@@ -260,7 +279,13 @@ export function removeBrowserPasswordVaultFile(filePath: string): BrowserPasswor
     rmSync(filePath, { force: true })
     return { ok: true, value: true }
   } catch (error) {
-    return browserPasswordsUnavailable(`Could not delete saved passwords: ${String(error)}`)
+    return browserPasswordsUnavailable(
+      translateMain(
+        'browser.passwords.vault.deleteFailed',
+        'Could not delete saved passwords: {{detail}}',
+        { detail: String(error) }
+      )
+    )
   }
 }
 

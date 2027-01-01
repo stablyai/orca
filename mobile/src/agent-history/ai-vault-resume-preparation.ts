@@ -1,13 +1,10 @@
+import { aiVaultAgentLabel, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
-  aiVaultAgentLabel,
-  type AiVaultSession
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import {
+  aiVaultChatFolderRequest,
   aiVaultSessionAfterResumePreparation,
   aiVaultSessionNeedsResumePreparation,
-  aiVaultTerminalResumeRequest,
-  isAiVaultPrepareSessionResumeUnavailableError
-} from '../../../src/shared/ai-vault/resume/ai-vault-resume-preparation'
+  aiVaultTerminalResumeRequest
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { aiVaultResumePreparationRun } from './mobile-ai-vault-resume-operations'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import { translate } from '../i18n/mobile-i18n'
@@ -33,10 +30,6 @@ export async function prepareMobileAiVaultSessionResume(
     { timeoutMs: RESUME_RPC_TIMEOUT_MS }
   )
   if (!response.ok) {
-    if (isAiVaultPrepareSessionResumeUnavailableError(response.error)) {
-      // Why: older hosts cannot prepare, but their shared home still supports the legacy resume path.
-      return session
-    }
     throw new Error(
       response.error?.message ||
         translate(
@@ -45,15 +38,37 @@ export async function prepareMobileAiVaultSessionResume(
         )
     )
   }
+  const result = aiVaultResumePreparationRun.interpret(response)
   // Why: old resumes kept the recorded home for sessions that need no readying.
   if (!aiVaultSessionNeedsResumePreparation(session)) {
-    return session
+    return aiVaultSessionAfterResumePreparation(session, {
+      useRealCodexHome: false,
+      installedAgentCommand: result?.installedAgentCommand
+    })
   }
-  const result = aiVaultResumePreparationRun.interpret(response)
   return aiVaultSessionAfterResumePreparation(session, {
     useRealCodexHome: result?.useRealCodexHome === true,
     substituteCodexHome: result?.substituteCodexHome
   })
+}
+
+/** The row may be from before its workspace moved, so its host says where the folder is now. */
+export async function mobileSessionInCurrentFolder(
+  client: UnvalidatedRpcRequestPort,
+  session: AiVaultSession
+): Promise<AiVaultSession> {
+  const request = aiVaultChatFolderRequest(session)
+  if (!request) {
+    return session
+  }
+  const response = await aiVaultResumePreparationRun.request(client, request, {
+    timeoutMs: RESUME_RPC_TIMEOUT_MS
+  })
+  if (!response.ok && response.error?.code === 'invalid_argument') {
+    return session // An older host doesn't know the question.
+  }
+  const answer = aiVaultResumePreparationRun.interpret(response)?.chatFolder
+  return answer ? { ...session, movedTo: answer.movedTo } : session
 }
 
 /** Desktop's wording for the host's resume refusals, which arrive as bare codes from prepare, create or send. */
@@ -66,13 +81,13 @@ export function aiVaultResumeRefusalText(
     case 'agent_session_conflict':
       return translate(
         'session.aiVaultResumePreparation.openInChat',
-        'This {{agent}} conversation is open in a chat. Refresh Session History to open it.',
+        'This {{agent}} conversation is open in a chat. Refresh Agent history to open it.',
         options
       )
     case 'agent_session_ownership_unknown':
       return translate(
         'session.aiVaultResumePreparation.ownershipUnknown',
-        'Orca could not confirm who owns this {{agent}} conversation. Refresh Session History and try again.',
+        'Orca could not confirm who owns this {{agent}} conversation. Refresh Agent history and try again.',
         options
       )
     case 'execution_owner_reconciling':

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react'
-import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
+import { FEATURE_TIPS } from '#shared/feature-education/feature-tips'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { ChatSurfacePreview } from '../agent/launch-settings/AgentDefaultSurfacePreviews'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { ChatSurfacePreview } from '../agent/launch-settings/ChatSurfacePreview'
 import { getChatUiHereVariantCopy } from './chat-ui-here-copy'
 import { FeatureTipActions } from './FeatureTipActions'
 import { FeatureTipSettingsLine } from './FeatureTipDialogFrame'
@@ -24,7 +24,7 @@ type CornerCardState =
 export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.Element | null {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const [state, setState] = useState<CornerCardState>({ stage: 'prompt' })
   const focusSwitchedNote = useRef(false)
 
@@ -119,14 +119,14 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
               <FeatureTipSettingsLine
                 text={t(
                   'featureTips.chatUiHere.changeInSettings',
-                  'Change anytime in <link>Settings → Chat UI</link>.'
+                  'Change anytime in <link>Settings → Chat & voice → Chat UI</link>.'
                 )}
                 onClick={handleOpenSettings}
               />
             </span>
           </CardDescription>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <FeatureTipActions
               currentTip={tip}
               primaryBusy={state.stage === 'saving'}

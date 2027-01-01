@@ -1,15 +1,11 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { useCallback, useEffect, useRef } from 'react'
-import type { SettingsNavGroup } from '@/components/settings/navigation/settings-navigation-types'
-import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import type { SettingsNavigationModel } from '../navigation/use-settings-navigation-model'
-import {
-  cancelPendingSettingsDeepLinkTargetWatch,
-  getSettingsNavGroupDefinitionsForSearch
-} from '../navigation/settings-navigation-foundations'
+import { cancelPendingSettingsDeepLinkTargetWatch } from '../navigation/settings-navigation-foundations'
+import { findSettingsPageRow } from '../navigation/settings-pages'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
 import {
@@ -25,6 +21,7 @@ export function useSettingsNavigationActions(
     | 'generalSubPage'
     | 'setGeneralSubPage'
     | 'setMcpServerSubPage'
+    | 'setProjectSubPage'
     | 'activeSectionId'
     | 'setActiveSectionId'
     | 'settingsProjectList'
@@ -42,6 +39,7 @@ export function useSettingsNavigationActions(
     setHighlightedSettingsTarget,
     setGeneralSubPage,
     setMcpServerSubPage,
+    setProjectSubPage,
     setActiveSectionId,
     settingsNavigationTarget,
     settingsProjectList,
@@ -104,6 +102,9 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget(null)
       setGeneralSubPage(null)
       setMcpServerSubPage(null)
+      if (!(checkout && sectionId === activeSectionId)) {
+        setProjectSubPage(null)
+      }
       releaseNativeAccounts()
       if (checkout) {
         setSettingsProjectHostSelection(checkout.selectionKey, checkout.hostId, checkout.setupId)
@@ -124,6 +125,7 @@ export function useSettingsNavigationActions(
       setSettingsProjectHostSelection,
       setGeneralSubPage,
       setMcpServerSubPage,
+      setProjectSubPage,
       setHighlightedSettingsTarget,
       setSettingsSearchQuery,
       settingsSearchQuery
@@ -139,6 +141,8 @@ export function useSettingsNavigationActions(
         }
         releaseNativeAccounts()
       }
+      setProjectSubPage(result.entry.projectSubPage ?? null)
+      setMcpServerSubPage(null)
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
       cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
@@ -156,6 +160,8 @@ export function useSettingsNavigationActions(
       pendingFocusWatchRef,
       releaseNativeAccounts,
       setHighlightedSettingsTarget,
+      setProjectSubPage,
+      setMcpServerSubPage,
       setPendingNavRequestTick
     ]
   )
@@ -192,34 +198,28 @@ export type SettingsNavigationActions = ReturnType<typeof useSettingsNavigationA
 export function buildSettingsViewModel(
   model: Pick<
     SettingsStoreModel,
-    | 'repos'
     | 'settingsSearchQuery'
     | 'activeSectionId'
     | 'settingsProjectList'
     | 'settingsProjectHostSelection'
     | 'settingsProjectSetupSelection'
+    | 'settingsHostScope'
   >,
-  navigation: Pick<SettingsNavigationModel, 'visibleNavSections' | 'neededSectionIds'>,
-  t: Translate = translate
+  navigation: Pick<
+    SettingsNavigationModel,
+    | 'pageRows'
+    | 'pageNavGroups'
+    | 'projectNavSections'
+    | 'projectTree'
+    | 'visibleNavSections'
+    | 'neededSectionIds'
+  >
 ) {
-  const generalNavSections = navigation.visibleNavSections.filter(
-    (section) => section.group !== 'repositories'
+  const { pageRows, pageNavGroups } = navigation
+  const activePageRow = findSettingsPageRow(pageRows, model.activeSectionId)
+  const activeProject = model.settingsProjectList.find(
+    (project) => `repo-${project.representativeRepoId}` === model.activeSectionId
   )
-  const generalNavGroupDefinitions = getSettingsNavGroupDefinitionsForSearch(
-    navigation.visibleNavSections,
-    model.settingsSearchQuery
-  )
-  const generalNavGroups: SettingsNavGroup[] = generalNavGroupDefinitions
-    .map((group) => ({
-      id: group.id,
-      title: t(group.titleKey, group.titleDefault),
-      sections: generalNavSections.filter((section) => section.group === group.id)
-    }))
-    .filter((group) => group.sections.length > 0 || group.id === 'setup')
-  const projectBySection = new Map(
-    model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
-  )
-  const activeProject = projectBySection.get(model.activeSectionId)
   const selection = activeProject
     ? getSettingsEntryHostSelection(
         activeProject,
@@ -227,22 +227,15 @@ export function buildSettingsViewModel(
         model.settingsProjectSetupSelection
       )
     : undefined
+  const fallbackHostId = getRuntimeTargetHostId(model.settingsHostScope.target)
   const activeCheckout = activeProject
-    ? getSettingsProjectSelectedSetup(activeProject.setups, selection?.hostId, selection?.setupId)
+    ? getSettingsProjectSelectedSetup(
+        activeProject.setups,
+        selection?.hostId,
+        selection?.setupId,
+        fallbackHostId
+      )
     : undefined
-  const repoNavSections = navigation.visibleNavSections
-    .filter((section) => section.group === 'repositories')
-    .map((section) => {
-      const repo = model.repos.find((entry) => entry.id === section.id.replace('repo-', ''))
-      return {
-        ...section,
-        badgeColor: repo?.badgeColor,
-        repoIcon: repo?.repoIcon,
-        upstream: repo?.upstream,
-        project: projectBySection.get(section.id),
-        activeCheckout: section.id === model.activeSectionId ? activeCheckout : undefined
-      }
-    })
   const isSectionMounted = (sectionId: string): boolean =>
     navigation.neededSectionIds.has(sectionId)
   const isFocusedShortcutsPane =
@@ -253,8 +246,13 @@ export function buildSettingsViewModel(
   const isWidePluginsPane = model.activeSectionId === 'plugins'
 
   return {
-    generalNavGroups,
-    repoNavSections,
+    pageRows,
+    pageNavGroups,
+    activePageRow,
+    repoNavSections: navigation.projectNavSections,
+    projectTree: navigation.projectTree,
+    activeProject,
+    activeCheckout,
     isSectionMounted,
     isFocusedShortcutsPane,
     isFocusedSetupGuidePane,

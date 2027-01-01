@@ -1,69 +1,59 @@
 import type { RefObject } from 'react'
-import { BotServerOutageCard } from '@/components/bots/BotServerOutageCard'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { NativeChatComposer } from '../../composer/NativeChatComposer'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
-import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
+import { useUsageLimitHoldsQueue } from '../../queue/use-usage-limit-holds-queue'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
 
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]
 
 /** Bottom of a structured chat's dock: standalone joined card (when no joinable surface is shown),
- *  bot server outage recovery, agent install slot, and the chat composer. */
+ *  agent install slot, and the chat composer. */
 export function NativeChatStructuredDockFooter({
   pane,
   paneKey,
   composerRef,
   composerShown,
-  botServerDown,
-  hostOutage,
   install,
-  agentLabel,
   setupFailedInCard,
   composerStopControls,
   steerHead,
+  editNewestQueued,
   transport,
   notices,
-  messages,
-  queued
+  messages
 }: {
   pane: Omit<NativeChatStructuredViewProps, 'mode'>
   paneKey: string
   composerRef: RefObject<NativeChatComposerHandle | null>
   composerShown: boolean
-  botServerDown: boolean
-  hostOutage: Parameters<typeof BotServerOutageCard>[0]['outage'] | null
   install: Parameters<typeof NativeChatInstallSlot>[0]['install'] & {
     unavailableHint?: string
   }
-  agentLabel: string
   setupFailedInCard: boolean
   composerStopControls: Partial<ComposerProps>
   steerHead: ComposerProps['steerHead']
-  transport: NonNullable<ComposerProps['structuredTransport']>
+  editNewestQueued: ComposerProps['editNewestQueued']
+  transport: ComposerProps['structuredTransport']
   notices: ComposerProps['notices']
   messages: NonNullable<ComposerProps['recallSource']>['messages']
-  queued: Omit<Parameters<typeof NativeChatQueuedMessageList>[0], 'agentName' | 'editAttachTo'>
 }): React.JSX.Element {
+  const limitHeld = useUsageLimitHoldsQueue()
   return (
     <>
-      <NativeChatQueuedMessageList
-        {...queued}
-        agentName={agentLabel}
-        editAttachTo={{ terminalTabId: pane.tabId, agent: pane.agent, transport }}
-      />
       <NativeChatDockStandaloneJoinedCardSlot />
-      {botServerDown && hostOutage ? (
-        <BotServerOutageCard key={hostOutage.environmentId} outage={hostOutage} />
-      ) : null}
       {composerShown && (
-        <NativeChatInstallSlot
-          install={install}
-          agentLabel={agentLabel}
-          inCard={setupFailedInCard}
-        />
+        <RecoverableRenderErrorBoundary
+          boundaryId="native-chat.install-slot"
+          surface="terminal-workbench"
+          compact
+          resetKey={pane.sessionId}
+        >
+          <NativeChatInstallSlot install={install} inCard={setupFailedInCard} />
+        </RecoverableRenderErrorBoundary>
       )}
       {composerShown ? (
         <NativeChatComposer
@@ -75,7 +65,8 @@ export function NativeChatStructuredDockFooter({
           agent={pane.agent}
           {...composerStopControls}
           unavailableHint={install.unavailableHint}
-          steerHead={steerHead}
+          steerHead={limitHeld ? undefined : steerHead}
+          editNewestQueued={editNewestQueued}
           structuredTransport={transport}
           notices={notices}
           recallSource={{ messages, withoutImageMarkers: true }}

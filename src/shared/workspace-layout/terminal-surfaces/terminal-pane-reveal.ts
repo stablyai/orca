@@ -9,9 +9,12 @@ export type TerminalPaneRevealTarget = {
   executionHostId: ExecutionHostId | null
 }
 
-export type TerminalPaneRevealRequest = TerminalPaneRevealTarget & { requestId: string }
+/** Without a tab, the window shows the workspace as it last left it. */
+export type TerminalRevealTarget = Omit<TerminalPaneRevealTarget, 'tabId'> & { tabId?: string }
+
+export type TerminalPaneRevealRequest = TerminalRevealTarget & { requestId: string }
 
 export type TerminalPaneRevealReply = { requestId: string; revealed: boolean }
 
-/** `navigated` is false when this window does not know the worktree. */
-export type RuntimeTerminalReveal = TerminalPaneRevealTarget & { navigated: boolean }
+/** `navigated` is true only once a window shows the pane, or the workspace when no tab was named. */
+export type RuntimeTerminalReveal = TerminalRevealTarget & { navigated: boolean }

@@ -2,17 +2,17 @@
 
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
 import { canClickBlockedCreateReviewReason } from './source-control-create-review-blocked-action'
 import { hostedReviewSignInHint } from '../../hosted-review/provider-actions/hosted-review-sign-in-copy'
-import type { DropdownItem } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
-import type { DropdownActionContext } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-action-context'
+import type { DropdownItem } from '#shared/source-control/dropdown/source-control-dropdown-item-types'
+import type { DropdownActionContext } from '#shared/source-control/dropdown/source-control-dropdown-action-context'
 
-export type HostedReviewDropdownItems = {
+type HostedReviewDropdownItems = {
   createPR: DropdownItem
   pushCreatePR: DropdownItem
 }
@@ -22,6 +22,8 @@ export function buildHostedReviewDropdownItems(
   t: Translate = translate
 ): HostedReviewDropdownItems {
   const { hostedReviewCreation, globalBusy, upstreamLoading, shouldForcePushWithLease } = ctx
+  // Behind-only branches get Pull as their primary action, so name Pull rather than Sync.
+  const behindOnly = ctx.hasUpstream && ctx.ahead === 0 && ctx.behind > 0
   const createReviewCopy = localizedHostedReviewCopy(
     resolveSupportedHostedReviewCopyProvider(hostedReviewCreation?.provider),
     t
@@ -60,10 +62,15 @@ export function buildHostedReviewDropdownItems(
               'auto.components.right.sidebar.source.control.dropdown.items.blockedForcePushFirst',
               'Force Push first'
             )
-          : t(
-              'auto.components.right.sidebar.source.control.dropdown.items.blockedSyncFirst',
-              'Sync first'
-            )
+          : behindOnly
+            ? t(
+                'auto.components.right.sidebar.source.control.dropdown.items.blockedPullFirst',
+                'Pull first'
+              )
+            : t(
+                'auto.components.right.sidebar.source.control.dropdown.items.blockedSyncFirst',
+                'Sync first'
+              )
       case 'auth_required':
         return hostedReviewSignInHint(hostedReviewCreation?.provider, t)
       case 'unsupported_provider':

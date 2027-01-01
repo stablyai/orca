@@ -1,13 +1,13 @@
 // Sign in to Claude or Codex on the paired computer, as bot import's numbered steps: open the page
 // in the phone's browser, then paste its code back (Claude) or enter the shown code there (Codex).
 // The desktop's HostAccountSignInPrompt.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { ArrowUpRight, CircleAlert, Copy } from 'lucide-react-native'
 import {
   isHostAccountSignInPage,
   type HostAccountSignInProvider
-} from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+} from '#shared/agent-accounts/host-account-sign-in-types'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
@@ -18,6 +18,7 @@ import { ListStepMark } from '../../components/list/ListStepMark'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
@@ -46,8 +47,13 @@ export function MobileHostAccountSignInSheet(props: {
     status?.phase === 'waiting' || status?.phase === 'verifying' ? status.prompt : undefined
   // Only the provider's own sign-in page is ever opened.
   const url = prompt && isHostAccountSignInPage(shown, prompt.url) ? prompt.url : null
+  const [codeHeld, setCodeHeld] = useState(false)
   return (
-    <BottomDrawer visible={props.open} onClose={props.onCancel}>
+    <BottomDrawer
+      visible={props.open}
+      onClose={props.onCancel}
+      dismissible={!codeHeld && status?.phase !== 'verifying'}
+    >
       <SheetHeader
         title={
           shown === 'claude'
@@ -55,7 +61,7 @@ export function MobileHostAccountSignInSheet(props: {
             : t('accounts.hostSignIn.titleCodex', 'Sign in to Codex')
         }
         subtitle={t('accounts.hostSignIn.savedOn', 'Saved on {{host}}', { host: props.hostName })}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
+        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: props.onCancel }}
       />
       {view.kind === 'failed' ? (
         <MobileStateView
@@ -76,6 +82,7 @@ export function MobileHostAccountSignInSheet(props: {
       ) : !url || !status ? (
         <MobileStateView
           loading
+          onRetry={null}
           title={t('accounts.hostSignIn.starting', 'Starting sign-in on {{host}}…', {
             host: props.hostName
           })}
@@ -86,6 +93,7 @@ export function MobileHostAccountSignInSheet(props: {
           url={url}
           verifying={status.phase === 'verifying'}
           submitCode={props.submitCode}
+          onCodeHeldChange={setCodeHeld}
         />
       ) : (
         <DeviceCodeSteps key={status.flowId} url={url} userCode={prompt?.userCode ?? null} />
@@ -137,6 +145,7 @@ function PastedCodeSteps(props: {
   url: string
   verifying: boolean
   submitCode: (code: string) => Promise<void>
+  onCodeHeldChange: (held: boolean) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -147,6 +156,9 @@ function PastedCodeSteps(props: {
   const [refusal, setRefusal] = useState<string | null>(null)
   const trimmed = code.trim()
   const busy = sending || props.verifying
+  const { onCodeHeldChange } = props
+  // The code goes with this step, so a failed or new sign-in can be dismissed again.
+  useEffect(() => () => onCodeHeldChange(false), [onCodeHeldChange])
   const submit = () => {
     if (!trimmed || busy) {
       return
@@ -155,7 +167,7 @@ function PastedCodeSteps(props: {
     setRefusal(null)
     props
       .submitCode(trimmed)
-      .catch((error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)))
+      .catch((error: unknown) => setRefusal(hostRpcErrorText(error, t)))
       .finally(() => setSending(false))
   }
   return (
@@ -175,6 +187,7 @@ function PastedCodeSteps(props: {
           value={code}
           onChangeText={(text) => {
             setCode(text)
+            onCodeHeldChange(text.trim().length > 0)
             setRefusal(null)
           }}
           placeholder={t('accounts.hostSignIn.codePlaceholder', 'Code from the page')}

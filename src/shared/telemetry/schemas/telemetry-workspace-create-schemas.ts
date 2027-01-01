@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { NESTED_REPO_COUNT_BUCKETS } from '../nested-repo-telemetry'
 import {
   PREPARED_CHECKOUT_MISS_REASONS,
   PREPARED_CHECKOUT_ORIGINS,
@@ -27,7 +28,7 @@ export const WORKTREE_COUNT_BUCKETS = [
 /** Tracked index-entry buckets separate repo sizes that drive checkout cost. */
 export const REPO_FILE_COUNT_BUCKETS = ['<1k', '1k-10k', '10k-100k', '100k-500k', '500k+'] as const
 
-export const POST_CHECKOUT_HOOK_PRESENCE_VALUES = [
+const POST_CHECKOUT_HOOK_PRESENCE_VALUES = [
   'present',
   'absent',
   'custom_hooks_path',
@@ -91,6 +92,8 @@ const preparedCheckoutProperties = {
   )
 }
 
+const TASK_FOLDER_ROOT_KINDS = ['git', 'folder'] as const
+
 export const workspaceCreatedTimingProperties = {
   total_ms: durationMsSchema,
   /** Wall-clock time no timed phase covers. */
@@ -102,11 +105,13 @@ export const workspaceCreatedTimingProperties = {
   ...workspaceCreateContextProperties,
   worktree_count_bucket: lazyZodSchema(() => z.enum(WORKTREE_COUNT_BUCKETS).optional()),
   repo_file_count_bucket: lazyZodSchema(() => z.enum(REPO_FILE_COUNT_BUCKETS).optional()),
-  post_checkout_hook: lazyZodSchema(() => z.enum(POST_CHECKOUT_HOOK_PRESENCE_VALUES).optional())
+  post_checkout_hook: lazyZodSchema(() => z.enum(POST_CHECKOUT_HOOK_PRESENCE_VALUES).optional()),
+  task_folder_root: lazyZodSchema(() => z.enum(TASK_FOLDER_ROOT_KINDS).optional()),
+  task_folder_member_count_bucket: lazyZodSchema(() => z.enum(NESTED_REPO_COUNT_BUCKETS).optional())
 }
 
 /** `untimed` = the create failed outside every timed phase. */
-export const WORKSPACE_CREATE_FAILED_PHASE_VALUES = [...WORKTREE_CREATE_PHASES, 'untimed'] as const
+const WORKSPACE_CREATE_FAILED_PHASE_VALUES = [...WORKTREE_CREATE_PHASES, 'untimed'] as const
 
 export const workspaceCreateFailedProperties = {
   failed_phase: lazyZodSchema(() => z.enum(WORKSPACE_CREATE_FAILED_PHASE_VALUES).optional()),

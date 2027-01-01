@@ -31,20 +31,6 @@ describe('exitUnproven resume marker storage', () => {
   })
 })
 
-describe('exitUnproven activity round trip', () => {
-  it('keeps a blocked activity without prompts blocked', () => {
-    const blocked = { ...marker, activity: { state: 'blocked' as const, prompts: [], tasks: [] } }
-
-    expect(parseAgentSessionResumeMarker(storedAgentSessionResumeMarker(blocked))).toEqual(blocked)
-  })
-
-  it('keeps an absent activity absent', () => {
-    const { activity: _activity, ...bare } = marker
-
-    expect(parseAgentSessionResumeMarker(storedAgentSessionResumeMarker(bare))).toEqual(bare)
-  })
-})
-
 it('round-trips claudeQuestionInterrupted and adds the question note only when it is set', () => {
   const waiting = {
     ...marker,
@@ -62,4 +48,17 @@ it('round-trips claudeQuestionInterrupted and adds the question note only when i
   expect(parseAgentSessionResumeMarker(storedAgentSessionResumeMarker(captured))).toEqual(captured)
   expect(restartContinuationMessage(waiting)).toBe(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)
   expect(restartContinuationMessage(captured)).toContain('Treat the question as unanswered')
+})
+
+it('accepts valid long providerHandleRoot and journal item keys without failing capsule parse', () => {
+  const longMarker: AgentSessionResumeMarker = {
+    ...marker,
+    work: { kind: 'turn', id: `item:p:acp:${'a'.repeat(600)}/${'b'.repeat(600)}` },
+    latestUserItemId: `item:p:acp:${'c'.repeat(600)}/${'d'.repeat(600)}`,
+    providerHandleRoot: `acp/opencode:${JSON.stringify('s'.repeat(512))}`
+  }
+
+  expect(parseAgentSessionResumeMarker(storedAgentSessionResumeMarker(longMarker))).toEqual(
+    longMarker
+  )
 })

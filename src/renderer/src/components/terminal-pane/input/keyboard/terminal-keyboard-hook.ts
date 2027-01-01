@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
+import type { KeybindingPlatform } from '#shared/keybindings/types'
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
 import { createTerminalKeyboardEventHandlers } from './terminal-keyboard-event-handlers'
@@ -112,7 +112,6 @@ export function useTerminalKeyboardShortcuts({
       keybindings,
       terminalShortcutPolicy,
       ...runtime,
-      isMac,
       isWindows,
       shortcutPlatform,
       getKeyboardSplitTelemetrySource: () =>

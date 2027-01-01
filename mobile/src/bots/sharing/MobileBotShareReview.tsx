@@ -2,10 +2,10 @@
 // drilling in to the exact text Create writes. The desktop's BotShareReviewDialog and its pages.
 import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { toolHost } from '../../../../src/shared/bots/bot-share-review-files'
-import { textLineCount } from '../../../../src/shared/bots/bot-text-scan'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import { toolHost } from '#shared/bots/sharing/bot-share-review-files'
+import { textLineCount } from '#shared/bots/sharing/bot-text-scan'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -14,22 +14,15 @@ import { SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { BOT_HERO_FACE } from '../MobileBotAvatar'
+import { BOT_HERO_FACE } from '../avatars/MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
-import { botShareCheckSummary, botShareFlagLabel } from './bot-share-copy'
+import { botShareCheckSummary, botShareFlagLabel, botShareLines } from './bot-share-copy'
 import type { PhoneShareReview } from './bot-share-receive-operations'
 import { reviewAvatar } from './bot-share-review-avatar'
 import { ShareTickRow } from './MobileBotShareParts'
 import { shareFlagPage, type SharePartPage } from './mobile-share-pages'
 
-export type ReviewList =
-  | 'skills'
-  | 'automations'
-  | 'tools'
-  | 'accounts'
-  | 'memory'
-  | 'check'
-  | 'leftOut'
+type ReviewList = 'skills' | 'automations' | 'tools' | 'accounts' | 'memory' | 'check' | 'leftOut'
 
 export type ReviewPage = { kind: 'list'; list: ReviewList } | SharePartPage
 
@@ -59,10 +52,10 @@ export function reviewFlagPage(
   spot: BotShareFlagSpot,
   t: ReturnType<typeof useMobileTranslation>
 ): ReviewPage | null {
-  if (spot.flag.where === 'bot.json#setupNote') {
+  const page = shareFlagPage(spot, t)
+  if (page?.kind === 'list') {
     return { kind: 'list', list: 'accounts' }
   }
-  const page = shareFlagPage(spot, t)
   // A skill's page is the skill, as its row in Skills opens it.
   return page?.part.startsWith('skill:')
     ? { ...page, title: page.part.slice('skill:'.length), showNames: true }
@@ -113,9 +106,7 @@ export function MobileBotShareReviewOverview(props: {
   const { bot } = review
   const list = (name: ReviewList) => () => ctx.open({ kind: 'list', list: name })
   const soul = review.files.find((file) => file.path === 'SOUL.md')
-  const soulLines = t('bots.share.lines', '{{count}} lines', {
-    count: soul?.text ? textLineCount(soul.text) : 0
-  })
+  const soulLines = botShareLines(soul?.text ? textLineCount(soul.text) : 0, t)
   const automations = bot.schedules.length + bot.eventSuggestions.length
   const accounts = reviewAccounts(review)
   const none = t('bots.share.review.none', 'None')
@@ -272,6 +263,7 @@ export function ReviewToolTicks(props: {
   review: PhoneShareReview
   toolIds: string[]
   setToolIds: (ids: string[]) => void
+  disabled?: boolean
   first?: boolean
 }) {
   const t = useMobileTranslation()
@@ -287,6 +279,7 @@ export function ReviewToolTicks(props: {
             })}
             subtitle={tool.name}
             on={on}
+            disabled={props.disabled}
             onToggle={(next) =>
               props.setToolIds(
                 next ? [...props.toolIds, tool.id] : props.toolIds.filter((id) => id !== tool.id)

@@ -1,10 +1,9 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { buildSearchableBrowserPages } from '@/lib/browser/palette/browser-palette-page-entries'
 import type { SearchableBrowserPage } from '@/lib/browser/palette/browser-palette-search'
 import { buildSearchableSimulatorTabs } from '@/lib/simulator/search/simulator-palette-search'
 import type { SearchableSimulatorTab } from '@/lib/simulator/search/simulator-palette-search-types'
-import '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import { buildSearchableWorkspaceTabEntries } from '@/lib/workspace/search/tabs/workspace-tab-palette-entry-builder'
 import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import type { AppState } from '@/store/types'
@@ -16,7 +15,7 @@ import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getPaletteOwnershipWorktreeIds } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { Translate } from '@/i18n/use-translate'
@@ -27,7 +26,7 @@ export type OpenTabSearchEntries = {
   simulatorTabs: readonly SearchableSimulatorTab[]
 }
 
-export type OpenTabSearchEntryState = Pick<
+type OpenTabSearchEntryState = Pick<
   AppState,
   | 'activeBrowserTabId'
   | 'activeFileId'
@@ -53,7 +52,7 @@ export type OpenTabSearchEntryState = Pick<
   worktree: Worktree
 }
 
-export type OpenTabSearchBrowserPageState = Pick<
+type OpenTabSearchBrowserPageState = Pick<
   OpenTabSearchEntryState,
   | 'activeBrowserTabId'
   | 'activeTabType'
@@ -105,7 +104,7 @@ export function selectOpenTabSearchBrowserPageState(
   }
 }
 
-export type OpenTabSearchAgentState = Pick<
+type OpenTabSearchAgentState = Pick<
   AppState,
   | 'agentStatusByPaneKey'
   | 'paneForegroundAgentByPaneKey'
@@ -231,7 +230,8 @@ export function buildOpenTabSearchEntries(
       activeFileIdByWorktree: state.activeFileIdByWorktree,
       activeTabTypeByWorktree: state.activeTabTypeByWorktree,
       generatedTitlesEnabled: state.generatedTitlesEnabled,
-      chatNames
+      chatNames,
+      t
     }),
     browserPages: buildOpenTabSearchBrowserPages(state, scope),
     simulatorTabs: buildSearchableSimulatorTabs(

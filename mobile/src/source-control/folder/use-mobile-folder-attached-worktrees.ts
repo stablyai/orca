@@ -1,9 +1,9 @@
 import { useContext, useMemo, useState } from 'react'
 import { replaceEqualDeep } from '@tanstack/react-query'
-import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
+import { useRelayWorkspacesPollInterval } from '../../host-screen/catalog/host-list-poll-interval'
 import {
-  HOST_LIST_POLL_MS,
   HOST_LIST_TARGET,
   hostServerWorkspacesQuery,
   hostWorktreeCatalogQuery,
@@ -16,7 +16,7 @@ import { relaysToServers } from '../../worktree/execution-hosts/execution-host-s
 import type { MobileLineageStores } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { WorkspaceServerContext } from '../../worktree/execution-hosts/workspace-server-context'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   findFolderWorkspaceRow,
   folderLineageKey,
@@ -47,7 +47,7 @@ function sameLineage(held: FolderLineage | null, rows: readonly Worktree[]): hel
 const NO_CAPABILITIES: readonly string[] = []
 const NO_SERVER_HOSTS: readonly MobileRelayHost[] = []
 
-export type MobileFolderAttachedWorktrees = {
+type MobileFolderAttachedWorktrees = {
   /** Undefined until the host's list is read; null when the list has no such folder. */
   folder: FolderListRow | null | undefined
   worktrees: readonly FolderListRow[]
@@ -55,6 +55,7 @@ export type MobileFolderAttachedWorktrees = {
   /** The servers the desktop relays to, for rows it can't open. */
   serverHosts: readonly MobileRelayHost[]
   connState: ConnectionState
+  readAt: number
   /** The first catalog read's failure, while nothing is shown. */
   loadError: Error | null
   refetch: () => void
@@ -84,13 +85,21 @@ export function useMobileFolderAttachedWorktrees(
     { subscribed }
   )
   const relays = client !== null && relaysToServers(client, desktopCapabilities)
+  const serversPollMs = useRelayWorkspacesPollInterval({
+    hostId,
+    client: relays ? host.client : null,
+    connected: state === 'connected',
+    paused: !subscribed,
+    hostStatusReadable: desktopGates?.statusReadable ?? false,
+    hostStatusPending: desktopGates?.statusPending ?? false,
+    hostCapabilities: desktopCapabilities
+  })
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     host,
     HOST_LIST_TARGET,
     { deltas: desktopCapabilities.includes(MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY) },
-    // Execution hosts' notices are not relayed, so server rows keep the host list's poll.
-    { enabled: relays, subscribed, refetchInterval: HOST_LIST_POLL_MS }
+    { enabled: relays, subscribed, refetchInterval: serversPollMs }
   )
   const ownRows = catalog.data?.worktrees
   const serverRows = servers.data?.worktrees
@@ -170,6 +179,10 @@ export function useMobileFolderAttachedWorktrees(
     desktopCapabilities,
     serverHosts: serverHosts ?? NO_SERVER_HOSTS,
     connState: state,
+    // Rows can come from both lists, so the older read speaks for them.
+    readAt: serverRows?.length
+      ? Math.min(catalog.dataUpdatedAt, servers.dataUpdatedAt)
+      : catalog.dataUpdatedAt,
     loadError: ownRows ? null : catalog.error,
     refetch: () => {
       void refetchCatalog()

@@ -8,11 +8,18 @@ const GOOGLE_SOURCE_BOUND_COOKIE_NAMES = new Set([
   'AEC'
 ])
 
-// Preserve device-bound Google sessions; YouTube accepts imports and stays eligible.
-// Entries must be canonical lowercase ASCII registrable domains, never public suffixes.
-const NON_TRANSPLANTABLE_DOMAINS = ['google.com'] as const
+// Only device-bound Google integrity cookies are skipped; Google session cookies remain importable.
+const NON_TRANSPLANTABLE_DOMAINS: readonly string[] = []
+
+export function isGoogleCookieDomain(domain: string): boolean {
+  const normalized = normalizeCookieDomain(domain)
+  return normalized === 'google.com' || normalized?.endsWith('.google.com') === true
+}
 
 export function isNonTransplantableCookieDomain(domain: string): boolean {
+  if (NON_TRANSPLANTABLE_DOMAINS.length === 0) {
+    return false
+  }
   const normalized = normalizeCookieDomain(domain)
   if (!normalized) {
     return false
@@ -23,9 +30,5 @@ export function isNonTransplantableCookieDomain(domain: string): boolean {
 }
 
 export function isGoogleSourceBoundCookie(name: string, domain: string): boolean {
-  if (!GOOGLE_SOURCE_BOUND_COOKIE_NAMES.has(name)) {
-    return false
-  }
-  const normalized = normalizeCookieDomain(domain)
-  return normalized === 'google.com' || normalized?.endsWith('.google.com') === true
+  return GOOGLE_SOURCE_BOUND_COOKIE_NAMES.has(name) && isGoogleCookieDomain(domain)
 }

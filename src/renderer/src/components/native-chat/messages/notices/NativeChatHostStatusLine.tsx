@@ -1,18 +1,28 @@
-import { AlertTriangle, CircleCheck, Loader2 } from 'lucide-react'
+import { useEffect } from 'react'
+import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   AGENT_SESSION_HOST_STATUS_COPY as HOST_STATUS_COPY,
   type AgentSessionHostStatusPresentation
-} from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { AGENT_CLI_UPDATE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-session/view/agent-session-host-status-rows'
+import { AGENT_CLI_UPDATE_RUNTIME_CAPABILITY } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import {
+  modelCliTooOldWords,
+  modelCliUpdateState,
+  type OwnCliTooOld
+} from '#shared/agent-session/failures/agent-session-model-failure-words'
+import {
+  useAgentCliUpdate,
+  type AgentCliUpdateView
+} from '@/components/agent-cli-update/use-agent-cli-update'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
-import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
+import { NativeChatNoticeCard } from './NativeChatNoticeCard'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 
 function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Translate): string {
@@ -28,8 +38,15 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
         'components.native-chat.notices.continuedOutsideRewound',
         HOST_STATUS_COPY[presentation]
       )
+    case 'continued-in-new-home':
+      return t('components.native-chat.notices.continuedInNewHome', HOST_STATUS_COPY[presentation])
     case 'antigravity-outdated':
       return t('components.native-chat.notices.antigravityOutdated', HOST_STATUS_COPY[presentation])
+    case 'dsh-sandbox-kept':
+      return t(
+        'components.native-chat.notices.dshSandboxKept',
+        'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.'
+      )
   }
 }
 
@@ -71,8 +88,6 @@ function NativeChatWarningHostStatusCard({
     presentation === 'antigravity-outdated' && hostCanUpdate && !updated
       ? (setup?.update ?? null)
       : null
-  const running = update?.run?.phase === 'running' || update?.run?.phase === 'queued'
-  const failed = update?.run?.phase === 'failed'
   const text = updated
     ? t(
         'components.native-chat.notices.antigravityUpdated',
@@ -80,36 +95,123 @@ function NativeChatWarningHostStatusCard({
       )
     : hostStatusText(presentation, t)
   return (
-    <div
-      className={cn(
-        'space-y-2 text-sm text-chat-foreground',
-        !updated && 'rounded-md border border-border bg-muted/20 p-3',
-        updated ? 'text-chat-foreground-faint' : 'text-chat-warning'
-      )}
-    >
-      <div className="flex items-start gap-2">
-        {updated ? (
-          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success" />
-        ) : (
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        )}
-        <p className="min-w-0 flex-1 select-text whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-          {text}
-        </p>
-      </div>
-      {update ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
-          <NativeChatActionButton disabled={running} onClick={() => void update.start()}>
-            {running ? <Loader2 className="animate-spin" /> : null}
-            {running
-              ? t('agentCliUpdate.updating', 'Updating…')
-              : failed
-                ? t('agentCliUpdate.tryAgain', 'Try again')
-                : t('agentCliUpdate.update', 'Update')}
-          </NativeChatActionButton>
-        </div>
-      ) : null}
-    </div>
+    <CliUpdateCard
+      text={text}
+      updated={updated}
+      update={update}
+      // A row Orca can only explain has no update to start.
+      explained={update?.update?.message}
+    />
+  )
+}
+
+function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Translate): string {
+  switch (words.copy) {
+    case 'requiresVersion':
+      return t(
+        'components.native-chat.notices.modelRequiresCliVersion',
+        '{{model}} requires {{cli}} {{minVersion}} or later.',
+        words.values
+      )
+    case 'requiresNewer':
+      return t(
+        'components.native-chat.notices.modelRequiresNewerCli',
+        '{{model}} requires a newer {{cli}}.',
+        words.values
+      )
+    case 'updated':
+      return t(
+        'components.native-chat.notices.cliUpdatedSendAgain',
+        '{{cli}} updated. Send again.',
+        words.values
+      )
+    case 'updatedNewChat':
+      return t(
+        'components.native-chat.notices.cliUpdatedNewChat',
+        '{{cli}} updated. Start a new chat to use the new version.',
+        words.values
+      )
+  }
+}
+
+/** A model the person's own Claude Code or Codex is too old for. */
+export function NativeChatModelCliTooOldCard({
+  tooOld
+}: {
+  tooOld: OwnCliTooOld
+}): React.JSX.Element {
+  const t = useTranslate()
+  const setup = useNativeChatHostSetupView()
+  const target = setup?.host
+  const { agent } = tooOld
+  // By the refusing agent: the chat may have switched to another since.
+  const view = useAgentCliUpdate(target, agent)
+  useEffect(() => {
+    if (target) {
+      void appStoreActions.checkAgentCliUpdatesOnOpen(target, { agents: [agent] })
+    }
+  }, [target, agent])
+  const { updated, update, run } = modelCliUpdateState(tooOld, view)
+  const words = modelCliTooOldWords(tooOld, { updated, backgroundWork: setup?.backgroundWork })
+  return (
+    <CliUpdateCard
+      text={modelCliTooOldText(words, t)}
+      updated={updated}
+      update={update?.runnable ? { ...view, update, run } : null}
+      explained={update?.message}
+    />
+  )
+}
+
+function CliUpdateCard({
+  text,
+  updated,
+  update,
+  explained
+}: {
+  text: string
+  updated: boolean
+  update: AgentCliUpdateView | null
+  explained: string | undefined
+}): React.JSX.Element {
+  const t = useTranslate()
+  const running = update?.run?.phase === 'running' || update?.run?.phase === 'queued'
+  const failed = update?.run?.phase === 'failed'
+  return (
+    <NativeChatNoticeCard
+      tone={updated ? 'success' : 'warning'}
+      words={text}
+      recovery={
+        explained ? (
+          <p className="select-text text-chat-foreground-faint">{explained}</p>
+        ) : update ? (
+          <>
+            <Button
+              type="button"
+              size="toolbar"
+              disabled={running}
+              onClick={() => void update.start()}
+            >
+              {running ? <LoadingSpinner className="size-3.5" /> : null}
+              {running
+                ? t('agentCliUpdate.updating', 'Updating…')
+                : failed
+                  ? t('agentCliUpdate.tryAgain', 'Try again')
+                  : t('agentCliUpdate.update', 'Update')}
+            </Button>
+            {failed ? (
+              <Button
+                type="button"
+                variant="ghost-destructive"
+                size="toolbar"
+                onClick={() => update.openFailure()}
+              >
+                {t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+    />
   )
 }

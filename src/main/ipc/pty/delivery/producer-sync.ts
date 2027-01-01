@@ -2,20 +2,22 @@ import { recordDaemonStreamBacklogEvent } from '../../../daemon/transport/stream
 import {
   isRendererRetainingGraphics,
   isRuntimeOwnedHiddenRendererPty
-} from './pty-hidden-delivery-gate'
-import { tryGetProviderForPty } from '../provider/registry'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   PRODUCER_FLOW_CONTROL_ENABLED,
   rendererVisibilityKnownPtys,
   visibleRendererPtys
-} from './visibility-state'
+} from '../../../pty/delivery/visibility-state'
 import type { PtyIpcSession } from '../session'
+import { pendingPtyDataLength } from '../../../pty/delivery/pending-pty-chunks'
 
 export function updateProducerFlowControl(session: PtyIpcSession, id: string): void {
   if (!PRODUCER_FLOW_CONTROL_ENABLED) {
     return
   }
-  session.producerFlowControl.update(id, session.pendingData.get(id)?.data.length ?? 0)
+  const pending = session.pendingData.get(id)
+  session.producerFlowControl.update(id, pending ? pendingPtyDataLength(pending) : 0)
 }
 
 export function syncPtyBackgroundedDelivery(
@@ -30,7 +32,7 @@ export function syncPtyBackgroundedDelivery(
   const background =
     knownHidden &&
     !isRendererRetainingGraphics(id) &&
-    !(session.runtime?.hasRawTerminalViewSubscriber?.(id) ?? false)
+    !(session.runtime?.parts.views.hasRawTerminalViewSubscriber(id) ?? false)
   if (session.backgroundedDeliverySyncByPty.get(id) === background) {
     return
   }

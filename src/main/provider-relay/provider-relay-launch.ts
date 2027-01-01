@@ -28,6 +28,8 @@ export type ProviderRelayLaunch = {
   inheritedEnv?: Record<string, string>
   /** `spawn`: a still-listed kept agent refuses the start (its reattach is the caller's own). */
   only?: 'spawn' | 'reattach'
+  /** The chat runs one agent at a time: its daemon refuses a start beside one still running. */
+  exclusive?: true
   /** Session state the daemon keeps for the next attach; only a daemon that can keep it relays. */
   keep?: ProviderRelayKeepSpec
   /** Right before the daemon spawns a fresh agent; null falls back cleanly, throw refuses. */

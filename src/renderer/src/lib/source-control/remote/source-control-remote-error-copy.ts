@@ -2,11 +2,11 @@ import { translate } from '@/i18n/i18n'
 import {
   classifySubmodulePushFailure,
   formatSubmodulePushFailureSentence
-} from '../../../../../shared/git/remotes/git-remote-error'
+} from '#shared/git/remotes/git-remote-error'
 import {
   LINT_PUSH_FAILURE_SUMMARY,
   PRE_PUSH_FAILURE_SUMMARY
-} from '../../../../../shared/source-control/recovery/source-control-push-failure'
+} from '#shared/source-control/recovery/source-control-push-failure'
 
 export type PushLikeOperation = 'publish' | 'sync' | 'forcePush' | 'push'
 export type RemoteOperation = PushLikeOperation | 'fetch' | 'fastForward' | 'rebase' | 'pull'
@@ -195,8 +195,10 @@ export function pushHookBlockedMessage(operation: PushLikeOperation, summary: st
 
 export function remoteAccessFailedMessage(
   operation: PushLikeOperation,
-  detail: string | null
+  rawDetail: string | null
 ): string {
+  // Why: the copy ends the detail with its own period; Git lines like "Could not read from remote repository." have one.
+  const detail = rawDetail?.replace(/(?<!\.)\.$/, '')
   if (detail) {
     switch (operation) {
       case 'publish':

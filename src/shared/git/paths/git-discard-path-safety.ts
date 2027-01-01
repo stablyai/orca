@@ -1,14 +1,9 @@
 import { lstat, realpath } from 'node:fs/promises'
 import * as path from 'node:path'
 import { forEachWithConcurrency } from '../../concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const DISCARD_PATH_VALIDATION_CONCURRENCY = 16
-
-function isENOENT(error: unknown): boolean {
-  return (
-    error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT'
-  )
-}
 
 function isInsideOrEqual(rootPath: string, candidatePath: string): boolean {
   const relativePath = path.relative(rootPath, candidatePath)
@@ -42,7 +37,7 @@ async function assertNearestExistingParentInsideWorktree(
       await assertRealPathInsideWorktree(realWorktreePath, parentPath, originalFilePath)
       return
     } catch (error) {
-      if (!isENOENT(error)) {
+      if (!isDefinitiveAbsence(error)) {
         throw error
       }
       parentPath = path.dirname(parentPath)
@@ -70,7 +65,7 @@ function assertTargetIsWorktreeChild(
   }
 }
 
-async function validateUntrackedDiscardTarget(
+export async function validateWorktreeLeafPath(
   worktreePath: string,
   filePath: string
 ): Promise<string> {
@@ -88,7 +83,7 @@ async function validateUntrackedDiscardTarget(
       : resolvedTarget
     await assertRealPathInsideWorktree(realWorktreePath, pathToValidate, filePath)
   } catch (error) {
-    if (!isENOENT(error)) {
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
     await assertNearestExistingParentInsideWorktree(realWorktreePath, resolvedTarget, filePath)
@@ -102,7 +97,7 @@ export async function removeSafeUntrackedDiscardTarget(
   filePath: string,
   removePath: (filePath: string) => Promise<void>
 ): Promise<void> {
-  await validateUntrackedDiscardTarget(worktreePath, filePath)
+  await validateWorktreeLeafPath(worktreePath, filePath)
   await removePath(filePath)
 }
 
@@ -113,14 +108,14 @@ export async function removeSafeUntrackedDiscardTargets(
   beforeRemove?: () => Promise<void>
 ): Promise<void> {
   await forEachWithConcurrency(filePaths, DISCARD_PATH_VALIDATION_CONCURRENCY, async (filePath) => {
-    await validateUntrackedDiscardTarget(worktreePath, filePath)
+    await validateWorktreeLeafPath(worktreePath, filePath)
   })
 
   // Validate all untracked paths before tracked mutations, then recheck before Git-bounded cleanup.
   await beforeRemove?.()
 
   await forEachWithConcurrency(filePaths, DISCARD_PATH_VALIDATION_CONCURRENCY, async (filePath) => {
-    await validateUntrackedDiscardTarget(worktreePath, filePath)
+    await validateWorktreeLeafPath(worktreePath, filePath)
   })
   await removePaths(filePaths)
 }

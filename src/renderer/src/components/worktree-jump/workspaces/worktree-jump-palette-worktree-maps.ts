@@ -1,5 +1,5 @@
-import { shallow } from 'zustand/shallow'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { shallow } from '@/store/shallow'
+import type { Worktree } from '#shared/worktree/types'
 import { getPaletteWorktreeIdentity } from '@/lib/workspace/search/palette-repo-resolution'
 import { EMPTY_SORTED_WORKTREES } from '../worktree-jump-palette-model'
 

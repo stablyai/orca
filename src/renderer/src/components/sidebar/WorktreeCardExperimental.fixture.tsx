@@ -1,9 +1,9 @@
 import React from 'react'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { Worktree } from '#shared/worktree/types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from './workspace-card/surface/WorktreeCard'
 import * as agentExpansion from './workspace-card/activity/worktree-card-agents-expansion-state'
 import * as rows from './worktree-list/rows/indentation'
@@ -289,7 +289,7 @@ function Card({
         lineageChildCount={childCount}
         lineageCollapsed={collapsed}
         lineageDescendantIdentities={descendantIdentities}
-        lineageChildWorktreeIds={descendantIds}
+        lineageChildRefs={descendantIds?.map((id) => ({ id, hostId: 'local' as const }))}
         lineageChildren={children}
         lineageChildrenStyle={rows.getLineageChildrenInlineStyle(
           rows.LINEAGE_CHILDREN_INLINE_OFFSET

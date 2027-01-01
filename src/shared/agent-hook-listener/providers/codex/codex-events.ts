@@ -1,3 +1,4 @@
+import { sameRollout } from './codex-rollout-paths'
 import {
   AGENT_MODEL_MAX_LENGTH,
   normalizeOptionalField
@@ -19,7 +20,9 @@ import {
 } from './codex-subagent-roster'
 import {
   codexTranscriptTurnEnd,
-  reconcileCodexSubagentTranscript
+  consumeCodexFreshTurnModel,
+  reconcileCodexSubagentTranscript,
+  type CodexSubagentTranscriptState
 } from './codex-subagent-transcript'
 import {
   codexTurnApprovalsAreAutoReviewed,
@@ -46,7 +49,8 @@ import {
   pendingCodexAsyncQuestion,
   trackCodexAsyncQuestions
 } from './codex-async-questions'
-import { reviewerEvidenceDeferred } from './codex-rollout-prefetch-scope'
+import { readCodexOpenQuestion } from './codex-open-question'
+import { parentReadDeferred, reviewerEvidenceDeferred } from './codex-rollout-prefetch-scope'
 import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
 
 export function buildCodexStatusPayload(
@@ -103,6 +107,15 @@ export function buildCodexChildDrivenStatusPayload(
   hookPayload: Record<string, unknown>
 ): ParsedAgentStatusPayload | null {
   // Why: a child event before any root event means the root is mid-turn; nothing else spawns.
+  const existingLead = state.codexLeadStateByPaneKey.get(paneKey)
+  if (existingLead) {
+    const freshTurnModel = consumeCodexFreshTurnModel(
+      state.codexSubagentTranscriptByPaneKey.get(paneKey)
+    )
+    if (freshTurnModel && freshTurnModel !== existingLead.model) {
+      setCodexMainAgentTurnState(state, paneKey, { ...existingLead, model: freshTurnModel })
+    }
+  }
   const lead = state.codexLeadStateByPaneKey.get(paneKey) ?? { state: 'working' as const }
   return buildCodexStatusPayload(state, eventName, '', paneKey, hookPayload, {
     ...resolveCodexPaneStatus(state, paneKey, lead),
@@ -110,7 +123,7 @@ export function buildCodexChildDrivenStatusPayload(
   })
 }
 
-export function normalizeCodexSubagentLifecycleEvent(
+function normalizeCodexSubagentLifecycleEvent(
   state: HookListenerState,
   eventName: 'SubagentStart' | 'SubagentStop',
   paneKey: string,
@@ -175,6 +188,25 @@ function resolveCodexApprovalOwnedState(
     : stateName
 }
 
+function resolveCodexLeadModel(
+  eventName: unknown,
+  hookPayload: Record<string, unknown>,
+  previousLead: { model?: string; lastHookModel?: string } | undefined,
+  transcript: CodexSubagentTranscriptState | undefined
+): { model: string | undefined; lastHookModel: string | null | undefined } {
+  const hookModel = normalizeOptionalField(hookPayload['model'], AGENT_MODEL_MAX_LENGTH)
+  const hookModelChanged =
+    hookModel !== undefined &&
+    (eventName === 'SessionStart' ||
+      (previousLead?.lastHookModel !== undefined && hookModel !== previousLead.lastHookModel))
+  const freshTurnModel = consumeCodexFreshTurnModel(transcript)
+  const priorModel = eventName === 'SessionStart' ? undefined : (previousLead?.model ?? hookModel)
+  return {
+    model: hookModelChanged ? hookModel : (freshTurnModel ?? priorModel),
+    lastHookModel: hookModel ?? (eventName === 'SessionStart' ? null : undefined)
+  }
+}
+
 export function normalizeCodexEvent(
   state: HookListenerState,
   eventName: unknown,
@@ -201,10 +233,8 @@ export function normalizeCodexEvent(
     eventName === 'SessionStart' && originalEventName === 'UserPromptSubmit'
       ? originalEventName
       : eventName
-  const stateName = codexHookEventState(
-    activityEventName,
-    readString(hookPayload, 'tool_name') ?? readString(hookPayload, 'name')
-  )
+  const toolName = readString(hookPayload, 'tool_name') ?? readString(hookPayload, 'name')
+  const stateName = codexHookEventState(activityEventName, toolName)
   if (!stateName) {
     return null
   }
@@ -217,7 +247,7 @@ export function normalizeCodexEvent(
   }
   if (agentId && transcriptPath && eventName === 'PermissionRequest') {
     const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
-    if (transcriptState.parent.filePath === transcriptPath) {
+    if (sameRollout(transcriptState.parent.filePath, transcriptPath)) {
       reconcileCodexSubagentTranscript(
         transcriptState,
         getOrCreateCodexSubagentRoster(state, paneKey),
@@ -227,16 +257,20 @@ export function normalizeCodexEvent(
       reconcileCodexSubagentReviewer(transcriptState, transcriptPath)
     }
   }
-  if (transcriptPath && !agentId) {
-    reconcileCodexSubagentTranscript(
-      getOrCreateCodexSubagentTranscriptState(state, paneKey),
-      getOrCreateCodexSubagentRoster(state, paneKey),
-      transcriptPath
-    )
-  }
-  if (!agentId && (eventName === 'UserPromptSubmit' || eventName === 'SessionStart')) {
-    const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
-    if (transcript) {
+  const openQuestion = readCodexOpenQuestion(eventName, hookPayload)
+  const transcript = agentId
+    ? undefined
+    : transcriptPath
+      ? getOrCreateCodexSubagentTranscriptState(state, paneKey)
+      : state.codexSubagentTranscriptByPaneKey.get(paneKey)
+  if (transcript) {
+    if (transcriptPath) {
+      const roster = getOrCreateCodexSubagentRoster(state, paneKey)
+      reconcileCodexSubagentTranscript(transcript, roster, transcriptPath)
+    }
+    // Set after the read (unless deferred): unread pre-hook bytes may only reject an earlier question.
+    transcript.openQuestion = transcriptPath && !parentReadDeferred() ? openQuestion : undefined
+    if (eventName === 'UserPromptSubmit' || eventName === 'SessionStart') {
       transcript.rootTurn.interrupted = false
     }
   }
@@ -249,22 +283,21 @@ export function normalizeCodexEvent(
       transcriptPath,
       stateName
     )
+    const roster = getOrCreateCodexSubagentRoster(state, paneKey)
     upsertCodexSubagent(
-      getOrCreateCodexSubagentRoster(state, paneKey),
+      roster,
       agentId,
       {
         agentType: readString(hookPayload, 'agent_type'),
         model: readString(hookPayload, 'model'),
         state: childState === 'waiting' ? 'waiting' : 'working',
-        fromHook: true
+        fromHook: true,
+        newApproval: eventName === 'PermissionRequest' && !!toolName,
+        openQuestion
       },
       Date.now()
     )
-    enrichCodexSubagentIdentity(
-      getOrCreateCodexSubagentRoster(state, paneKey),
-      agentId,
-      transcriptPath
-    )
+    enrichCodexSubagentIdentity(roster, agentId, transcriptPath)
     return buildCodexChildDrivenStatusPayload(state, eventName, paneKey, hookPayload)
   }
 
@@ -286,16 +319,21 @@ export function normalizeCodexEvent(
       ? 'waiting'
       : ownedState
   const previousLead = state.codexLeadStateByPaneKey.get(paneKey)
-  const transcript = state.codexSubagentTranscriptByPaneKey.get(paneKey)
   const turnId = readString(hookPayload, 'turn_id')
   const sessionId = readString(hookPayload, 'session_id')
   // Why: Codex fires no Stop for a failed turn, so a Stop for one is the rollout's end replayed.
-  const failedTurn =
-    eventName === 'Stop' &&
-    previousLead?.state !== 'done' &&
-    turnId !== undefined &&
-    codexTranscriptTurnEnd(transcript, turnId) === 'failed'
+  const turnEnd =
+    eventName === 'Stop' && previousLead?.state !== 'done' && turnId !== undefined
+      ? codexTranscriptTurnEnd(transcript, turnId)
+      : undefined
+  const failedTurn = turnEnd?.end === 'failed'
   const startsTurn = activityEventName === 'UserPromptSubmit'
+  const { model, lastHookModel } = resolveCodexLeadModel(
+    eventName,
+    hookPayload,
+    previousLead,
+    transcript
+  )
   const record = setCodexMainAgentTurnState(state, paneKey, {
     state: leadState,
     ...(startsTurn &&
@@ -304,11 +342,10 @@ export function normalizeCodexEvent(
       ? { stateStartedAt: Date.now() }
       : {}),
     ...(failedTurn
-      ? { outcome: 'failure' as const }
+      ? { outcome: 'failure' as const, ...(turnEnd.failure ? { failure: turnEnd.failure } : {}) }
       : codexLeadOutcomeForEvent(eventName, previousLead, leadState)),
-    model:
-      normalizeOptionalField(hookPayload['model'], AGENT_MODEL_MAX_LENGTH) ??
-      (eventName === 'SessionStart' ? undefined : previousLead?.model),
+    model,
+    lastHookModel,
     sessionId,
     turnId: turnId ?? (startsTurn ? null : undefined)
   })

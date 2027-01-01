@@ -1,70 +1,52 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { useChecksDetailTimer } from './use-checks-detail-timer'
 import {
   ChecksDetailPollingPolicy,
   nextChecksPollBackoffMs
-} from '../../../../../../shared/github/checks/checks-detail-polling-policy'
+} from '#shared/github/checks/checks-detail-polling-policy'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   gitLabPipelineJobsToPRChecks,
   gitLabPipelineToPRCheck
-} from '../../../../../../shared/source-control/checks/gitlab/gitlab-pipeline-checks'
+} from '#shared/source-control/checks/gitlab/gitlab-pipeline-checks'
 import {
   checksPanelAsyncResultKey,
   checksPanelHostedReviewAsyncResultKey
 } from './checks-panel-async-result-key'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
 import {
   fetchGitLabMRDetailsForChecks,
   gitLabMRCommentsToPRComments
 } from '../review-data/gitlab-review-client'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
-import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export type ChecksPanelPollingInput = Pick<
-  ChecksPanelContextState,
-  'activeGitLabReview' | 'hostedReviewCacheKey' | 'pr' | 'prCacheKey' | 'prNumber'
-> &
-  Pick<
-    ChecksPanelControllerState,
-    | 'asyncResultKeyRef'
-    | 'activeWorktree'
-    | 'branch'
-    | 'fetchPRChecks'
-    | 'isPanelVisible'
-    | 'pollIntervalRef'
-    | 'prevChecksRef'
-    | 'repo'
-    | 'setChecks'
-    | 'setChecksError'
-    | 'setChecksLoading'
-    | 'setComments'
-    | 'setCommentsError'
-    | 'setCommentsLoading'
-    | 'gitLabProjectRefRef'
-  > &
-  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'>
+export type ChecksPanelPollingGroups = Pick<
+  ChecksPanelGroups,
+  'workspace' | 'panel' | 'checksRead' | 'commentsRead' | 'readTracking' | 'review' | 'activeRead'
+>
 
-export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
-  const modelRef = useRef(model)
+export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
+  const { workspace, review } = groups
+  const groupsRef = useRef(groups)
   const [policy] = useState(() => new ChecksDetailPollingPolicy())
   const policyRef = useRef(policy)
   useEffect(() => {
-    modelRef.current = model
+    groupsRef.current = groups
   })
-  const { activeGitLabReview, pr, prNumber, prCacheKey, branch, repo, hostedReviewCacheKey } = model
+  const { branch, repo } = workspace
+  const { activeGitLabReview, pr, prNumber, prCacheKey, hostedReviewCacheKey } = review
   const requestIdentity = JSON.stringify([
     repo?.id,
     repo?.path,
     repo?.executionHostId,
     repo?.connectionId,
-    model.activeWorktree?.hostId,
+    workspace.activeWorktree?.hostId,
     branch,
     activeGitLabReview ? 'gitlab' : 'github',
     activeGitLabReview?.number ?? prNumber,
@@ -76,7 +58,19 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     pr?.prRepo?.host,
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
   ])
-  const gitLabDetailsLoadingGenerationRef = useRef(0)
+  const latestGitLabReadRef = useRef<{ key: string } | null>(null)
+  const sameFlushGitLabReadRef = useRef<{
+    key: string
+    read: ReturnType<typeof fetchGitLabMRDetailsForChecks>
+  } | null>(null)
+  const { stateRequestKey } = groups.activeRead
+  useEffect(() => {
+    // Leaving a review invalidates its read even if the next review never starts one.
+    if (latestGitLabReadRef.current?.key !== stateRequestKey) {
+      latestGitLabReadRef.current = null
+      sameFlushGitLabReadRef.current = null
+    }
+  }, [stateRequestKey])
   const fetchChecks = useCallback(
     async ({
       force = false,
@@ -86,25 +80,18 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     }: {
       force?: boolean
       prNumberOverride?: number | null
-      /** Opening the panel or tab: a user act that may start a stopped WSL distro. */
+      /** Refresh or a check action: a user act that may start a stopped WSL distro. */
       wakeWslDistro?: boolean
       /** The panel's own timer: a paired host may answer from its last read at its cadence. */
       background?: boolean
     } = {}) => {
-      const {
-        repo,
-        prNumber,
-        branch,
-        pr,
-        prCacheKey,
-        fetchPRChecks,
-        isCurrentAsyncResult,
-        setChecksLoading,
-        setChecks,
-        setChecksError,
-        pollIntervalRef,
-        prevChecksRef
-      } = modelRef.current
+      const { workspace, checksRead, readTracking, review, activeRead } = groupsRef.current
+      const { repo, branch } = workspace
+      const { setChecksLoading, setChecks, setChecksError } = checksRead
+      const { pollIntervalRef, prevChecksRef } = readTracking
+      const { fetchPRChecks } = appStoreActions
+      const { prNumber, pr, prCacheKey } = review
+      const { isCurrentAsyncResult } = activeRead
       const targetPRNumber = prNumberOverride ?? prNumber
       if (!repo || !targetPRNumber) {
         return
@@ -201,24 +188,15 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       /** A poll or tab entry: refused rather than booting a stopped WSL distro. */
       background?: boolean
     } = {}) => {
-      const {
-        activeGitLabReview,
-        repo,
-        branch,
-        hostedReviewCacheKey,
-        asyncResultKeyRef,
-        activeWorktree,
-        isCurrentAsyncResult,
-        gitLabProjectRefRef,
-        setChecks,
-        setChecksError,
-        setChecksLoading,
-        setComments,
-        setCommentsError,
-        setCommentsLoading,
-        pollIntervalRef,
-        prevChecksRef
-      } = modelRef.current
+      const { workspace, checksRead, commentsRead, readTracking, review, activeRead } =
+        groupsRef.current
+      const { repo, branch, activeWorktree } = workspace
+      const { setChecks, setChecksError, setChecksLoading } = checksRead
+      const { setComments, setCommentsError, setCommentsLoading } = commentsRead
+      const { asyncResultKeyRef, gitLabProjectRefRef, pollIntervalRef, prevChecksRef } =
+        readTracking
+      const { activeGitLabReview, hostedReviewCacheKey } = review
+      const { isCurrentAsyncResult } = activeRead
       const targetMRNumber = mrNumberOverride ?? activeGitLabReview?.number ?? null
       // Why: the project must belong to the same review as the iid; a missing one stays out of the payload.
       const targetProjectRef =
@@ -246,12 +224,15 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       if (commitAsCurrent) {
         asyncResultKeyRef.current = requestKey
       }
-      const loadingGeneration = gitLabDetailsLoadingGenerationRef.current + 1
-      gitLabDetailsLoadingGenerationRef.current = loadingGeneration
+      const request = { key: requestKey }
+      latestGitLabReadRef.current = request
+      const ownsRead = (): boolean =>
+        latestGitLabReadRef.current === request && isCurrentAsyncResult(requestKey)
+      const canPublish = (): boolean => ownsRead() && isRequestCurrent?.() !== false
       setChecksLoading(true)
       setCommentsLoading(true)
       const reportGitLabError = (err: unknown): void => {
-        if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
+        if (!canPublish()) {
           return
         }
         if (!isWslDistroNotRunningRefusal(err)) {
@@ -267,15 +248,27 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       await runWithFinally(
         async () => {
           try {
-            const details = await fetchGitLabMRDetailsForChecks({
+            const readArgs = {
               repoPath: repo.path,
               repoId: repo.id,
               iid: targetMRNumber,
               repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
               projectRef: targetProjectRef,
               background
-            })
-            if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
+            }
+            const readKey = JSON.stringify(readArgs)
+            const shared = background ? sameFlushGitLabReadRef.current : null
+            const read =
+              shared?.key === readKey ? shared.read : fetchGitLabMRDetailsForChecks(readArgs)
+            if (background && read !== shared?.read) {
+              // The timer and tab entry read in one effects flush; a later read must start fresh.
+              sameFlushGitLabReadRef.current = { key: readKey, read }
+              queueMicrotask(() => {
+                sameFlushGitLabReadRef.current = null
+              })
+            }
+            const details = await read
+            if (!canPublish()) {
               return
             }
             if (details === null) {
@@ -304,10 +297,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           }
         },
         () => {
-          if (
-            gitLabDetailsLoadingGenerationRef.current === loadingGeneration &&
-            isCurrentAsyncResult(requestKey)
-          ) {
+          if (ownsRead()) {
             setChecksLoading(false)
             setCommentsLoading(false)
           }
@@ -318,8 +308,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
   )
 
   useChecksDetailTimer({
-    model,
-    modelRef,
+    groups,
+    groupsRef,
     policyRef,
     requestIdentity,
     fetchChecks,

@@ -27,7 +27,7 @@ export type ClaudeToolCall = ClaudeToolRequestFields & {
  * Something on screen that waits on the user and carries no tool_use_id: an MCP dialog, identified by its
  * owner, server and elicitation id, or a blocker whose request Orca cannot identify.
  */
-export type ClaudeUserWait = ClaudeToolRequestFields & {
+type ClaudeUserWait = ClaudeToolRequestFields & {
   kind: 'elicitation' | 'unidentified'
   /** Equal keys are the same wait: a dialog's server and id, or a blocker's server or request fields. */
   waitKey: string
@@ -139,6 +139,29 @@ export function claudeHasRequestAwaitingUser(state: HookListenerState, paneKey: 
       .get(paneKey)
       ?.some((entry) => entry.kind !== 'tool' || entry.awaitingUser) === true
   )
+}
+
+/** The permission call a person's Yes settles: the lead waits on it and it is the only thing on screen
+ *  waiting on the user. Null otherwise, since Claude queues dialogs and a Yes answers only the first. */
+export function claudeSoleAwaitedPermissionCall(
+  state: HookListenerState,
+  paneKey: string
+): ClaudeToolCall | null {
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (lead?.state !== 'waiting' || lead.waitingToolUseId === undefined) {
+    return null
+  }
+  const awaiting = (state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []).filter(
+    (entry) => entry.kind !== 'tool' || entry.awaitingUser
+  )
+  const [call] = awaiting
+  return awaiting.length === 1 &&
+    call.kind === 'tool' &&
+    call.toolUseId === lead.waitingToolUseId &&
+    call.toolAgentId === lead.waitingAgentId &&
+    !isAskUserQuestionTool(call.toolName)
+    ? call
+    : null
 }
 
 // A repeated delivery of the same wait is one wait, which also bounds waits no ordinary result can retire.

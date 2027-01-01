@@ -1,6 +1,6 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
-import { Alert, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
@@ -14,22 +14,32 @@ import { MobileHtmlPreview } from './documents/MobileHtmlPreview'
 import { MobileSvgPreview } from './documents/MobileSvgPreview'
 import {
   MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
+  MobileStateView,
+  type MobileStateAction
 } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
-import { mobileMarkdownFileLink } from '../markdown/mobile-markdown-file-link'
+import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
+import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
+import {
+  refreshTerminalArtifactSourceAfterGrantFailure,
+  type MobileTerminalArtifactPreviewSource
+} from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 
 type Props = {
   preview: MobileFilePreviewResult
   client?: MobileFilePreviewRpcSender | null
+  connected: boolean
   worktreeId?: string
   relativePath: string
   title: string
   editable: boolean
+  /** The editor was asked for, so it opens with the keyboard. */
+  autoFocus?: boolean
   /** Picked in the nav bar's Preview / Source switch (Markdown, HTML, SVG). */
   previewMode: MobilePreviewMode
   draftContent: string
@@ -39,33 +49,50 @@ type Props = {
   onImageError: () => void
   /** The route a Markdown file link resolves against; null where links can't open files. */
   linkParams: MobileFilePreviewRouteParams | null
+  /** Reports failed Markdown file-link opens. */
+  onOpenFileFailed: (message: string) => void
   /** Null where the only retry is a re-dial this document cannot make. */
   onRetry: (() => void) | null
+  /** Action offered instead of Retry when inline preview is unsupported (e.g. Share). */
+  unavailableAction?: MobileStateAction | null
+  onTerminalArtifactSourceRefreshed?: (source: MobileTerminalArtifactPreviewSource) => void
 }
 
-export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props) {
+export function MobileFilePreviewBody({
+  preview,
+  linkParams,
+  onOpenFileFailed,
+  ...options
+}: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
-  const openFile = (pathText: string) => {
-    const href = linkParams && mobileMarkdownFileLink(linkParams, pathText)
-    if (href) {
-      router.push(href)
-    } else {
-      Alert.alert(
-        t('files.filePreviewScreen.openFailed', 'Unable to open file'),
-        t('files.filePreviewScreen.chooseWorkspaceFile', 'Choose a file inside this workspace.')
-      )
-    }
-  }
+  const openFile = useMobileMarkdownFileLinkOpener({
+    client: options.client,
+    linkParams,
+    pushPreviewRoute: router.push,
+    onOpenFailed: onOpenFileFailed
+  })
+  const markdownLinks = useMobileMarkdownPreviewLinks(
+    options.client,
+    linkParams,
+    options.connected,
+    preview.status === 'ready' && preview.kind === 'markdown' ? preview.content : ''
+  )
   if (preview.status === 'loading') {
     return <MobileStateView loading title={preview.message} />
   }
   if (preview.status === 'waiting') {
-    return <MobileOfflineState onReconnect={options.onRetry} />
+    return <MobileOfflineState />
   }
   if (preview.status === 'error') {
-    return <MobileLoadErrorState error={preview.message} onRetry={options.onRetry} />
+    return (
+      <MobileLoadErrorState
+        error={preview.message}
+        onRetry={options.onRetry}
+        action={preview.unavailable ? options.unavailableAction : undefined}
+      />
+    )
   }
   if (preview.status === 'empty') {
     return options.editable ? (
@@ -75,11 +102,29 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
     )
   }
   if (preview.kind === 'media') {
+    const activeClient = options.client ?? null
     return (
       <MobileFileMediaPreview
         media={preview.media}
-        client={options.client ?? null}
+        client={activeClient}
+        connected={options.connected}
         title={options.title}
+        refreshTerminalArtifactSource={
+          activeClient
+            ? async (source, refusal, signal) => {
+                const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
+                  activeClient,
+                  source,
+                  refusal,
+                  { refreshGrant: true, signal }
+                )
+                if (refreshed && !signal?.aborted) {
+                  options.onTerminalArtifactSourceRefreshed?.(refreshed)
+                }
+                return refreshed
+              }
+            : undefined
+        }
       />
     )
   }
@@ -100,17 +145,22 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
     return options.editable ? (
       <EditablePreviewSource {...options} />
     ) : (
-      <MobileFileMarkdownPreview
-        mode={options.previewMode}
-        relativePath={options.relativePath}
-        client={options.client}
-        worktreeId={options.worktreeId}
-        content={preview.content}
-        truncated={preview.truncated}
-        byteLength={preview.byteLength}
-        initialLine={options.lineColumn?.line}
-        onOpenFile={openFile}
-      />
+      <MobileMarkdownLinksContext value={markdownLinks}>
+        <MobileFileMarkdownPreview
+          key={`${options.previewMode}:${linkParams?.anchor ?? ''}`}
+          mode={options.previewMode}
+          relativePath={options.relativePath}
+          client={options.client}
+          connected={options.connected}
+          worktreeId={options.worktreeId}
+          content={preview.content}
+          truncated={preview.truncated}
+          byteLength={preview.byteLength}
+          initialLine={options.lineColumn?.line}
+          initialAnchor={linkParams?.anchor}
+          onOpenFile={openFile}
+        />
+      </MobileMarkdownLinksContext>
     )
   }
   if ((preview.kind === 'svg' || preview.kind === 'html') && !preview.truncated) {
@@ -168,6 +218,7 @@ function EditablePreviewSource(options: {
   draftContent: string
   saveError: string
   lineColumn: MobileFilePreviewLineColumn | null
+  autoFocus?: boolean
   onDraftChange: (content: string) => void
 }) {
   return (
@@ -176,6 +227,7 @@ function EditablePreviewSource(options: {
       draftContent={options.draftContent}
       saveError={options.saveError}
       lineColumn={options.lineColumn}
+      autoFocus={options.autoFocus === true}
       onDraftChange={options.onDraftChange}
     />
   )

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import {
   Pressable,
   View,
@@ -37,6 +37,7 @@ type MobileSearchFieldProps = {
   editable?: boolean
   accessibilityLabel?: string
   style?: StyleProp<ViewStyle>
+  inputRef?: RefObject<TextInputInstance | null>
 }
 
 export function MobileSearchField({
@@ -54,13 +55,15 @@ export function MobileSearchField({
   onFocus,
   editable = true,
   accessibilityLabel,
-  style
+  style,
+  inputRef: inputRefProp
 }: MobileSearchFieldProps) {
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const inputRef = useRef<TextInputInstance>(null)
+  const localInputRef = useRef<TextInputInstance>(null)
+  const inputRef = inputRefProp ?? localInputRef
   const clearVisible = showClear ?? value.length > 0
 
   useEffect(() => {
@@ -99,7 +102,7 @@ export function MobileSearchField({
   return (
     <TextField
       inputRef={inputRef}
-      leading={<Search size={16} color={colors.textMuted} />}
+      leading={<Search size={18} color={colors.textPrimary} strokeWidth={2.2} />}
       trailing={
         clearVisible ? (
           <Pressable
@@ -131,7 +134,7 @@ export function MobileSearchField({
       onSubmitEditing={onSubmitEditing}
       onBlur={onBlur}
       onFocus={onFocus}
-      style={[composerInputStyles.filledField, style]}
+      style={[composerInputStyles.filledField, styles.capsule, style]}
       clearButtonMode="never"
       accessibilityLabel={accessibilityLabel ?? placeholder}
     />
@@ -139,6 +142,7 @@ export function MobileSearchField({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  capsule: { borderRadius: radii.button },
   clearButton: {
     // Pull the 36pt target into the field's end padding so the chip sits near the edge.
     marginRight: -spacing.sm,

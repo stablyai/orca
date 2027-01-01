@@ -1,53 +1,5 @@
-import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
-
-const HOST_REACHABILITY_TIMEOUT_MS = 4000
-
-// Probe reachability without completing the encrypted runtime handshake.
-export async function testHostReachability(endpoint: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    let ws: WebSocket
-    try {
-      ws = new WebSocket(endpoint)
-    } catch {
-      resolve(false)
-      return
-    }
-
-    let settled = false
-    let timeout: ReturnType<typeof setTimeout> | null = null
-
-    const finish = (reachable: boolean, closeSocket: boolean): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
-      }
-      if (closeSocket) {
-        try {
-          ws.close()
-        } catch {
-          // The probe is already complete; close failures should not change the diagnostic result.
-        }
-      }
-      resolve(reachable)
-    }
-
-    timeout = setTimeout(() => {
-      finish(false, true)
-    }, HOST_REACHABILITY_TIMEOUT_MS)
-
-    ws.onopen = () => {
-      finish(true, true)
-    }
-
-    ws.onerror = () => {
-      finish(false, true)
-    }
-  })
-}
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
+import { translate } from '../i18n/mobile-i18n'
 
 export function formatEndpoint(endpoint: string): string {
   try {
@@ -58,10 +10,24 @@ export function formatEndpoint(endpoint: string): string {
   }
 }
 
+function formatHostDisplay(endpoint: string): string {
+  try {
+    const url = new URL(endpoint)
+    return url.host
+  } catch {
+    return translate('diagnostics.hostReachability.invalidEndpoint', 'invalid endpoint')
+  }
+}
+
 // Unreachable 100.x/*.ts.net usually means a wedged Tailscale tunnel on iOS; suggest toggling the VPN.
 export function unreachableHostDetail(endpoint: string): string {
+  const host = formatHostDisplay(endpoint)
   if (isTailscaleEndpoint(endpoint)) {
-    return `Cannot reach ${formatEndpoint(endpoint)} — check Tailscale`
+    return translate(
+      'diagnostics.hostReachability.cannotReachTailscale',
+      'Cannot reach {{host}} — check Tailscale',
+      { host }
+    )
   }
-  return `Cannot reach ${formatEndpoint(endpoint)}`
+  return translate('diagnostics.hostReachability.cannotReach', 'Cannot reach {{host}}', { host })
 }

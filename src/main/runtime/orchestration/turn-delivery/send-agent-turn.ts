@@ -10,7 +10,10 @@ import {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  type StructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   dispatchPreambleSendOptions,
@@ -35,7 +38,12 @@ export type StructuredSessionTurn = {
   expectedRuntimeFence: number
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  steerIntoTurnItemId?: string
+  /** No settings were chosen: a steer joins the running turn on that turn's own. */
+  steerWithRunningTurnOptions?: true
+  queueBehindFailure?: true
   delivery: AgentTurnDelivery
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
@@ -78,11 +86,17 @@ export type TerminalTurn = {
 /** The writer's opt-in options a terminal turn may carry. */
 type TerminalTurnWriteOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'signal' | 'onPermission' | 'expectedBinding' | 'withholdSubmitOnDialog'
+  | 'signal'
+  | 'onPermission'
+  | 'expectedBinding'
+  | 'withholdSubmitOnDialog'
+  | 'refuseComposerDraft'
+  | 'assertContinuation'
+  | 'onHeldPromptRetry'
 >
 
-/** Method syntax on purpose: the runtime's own signature takes the wider write options. */
-type TerminalAgentTurnRuntime<TReceipt> = {
+/** Method syntax on purpose: the input part's own signature takes the wider write options. */
+type TerminalTurnInput<TReceipt> = {
   sendTerminalAgentPrompt(
     handle: string,
     prompt: string,
@@ -92,7 +106,7 @@ type TerminalAgentTurnRuntime<TReceipt> = {
 
 export type TerminalTurnSend<TReceipt> = {
   kind: 'terminal'
-  runtime: TerminalAgentTurnRuntime<TReceipt>
+  input: TerminalTurnInput<TReceipt>
   handle: string
   turn: TerminalTurn
   /** Runs before each PTY write; throwing refuses it (`createWorkerBriefWriteGuard`). */
@@ -118,14 +132,17 @@ export function sendAgentTurn<TReceipt>(
     case 'structured-session':
       return sendStructuredSessionTurn(send)
     case 'terminal':
-      // Not async: the caller awaits the runtime's own promise.
-      return send.runtime.sendTerminalAgentPrompt(send.handle, send.turn.body, {
+      // Not async: the caller awaits the input part's own promise.
+      return send.input.sendTerminalAgentPrompt(send.handle, send.turn.body, {
         ...terminalTurnOptions(send.turn),
         ...(send.beforeWrite ? { beforeWrite: send.beforeWrite } : {}),
         ...(send.signal ? { signal: send.signal } : {}),
         ...(send.onPermission ? { onPermission: send.onPermission } : {}),
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
-        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {})
+        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
+        ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.assertContinuation ? { assertContinuation: send.assertContinuation } : {}),
+        ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }
 }
@@ -141,7 +158,8 @@ function terminalTurnOptions(turn: TerminalTurn): DispatchPreambleSendOptions {
         inputKind: 'orchestration',
         acceptQueued: true,
         observationTimeoutMs: 0,
-        requestId: turn.operationId
+        requestId: turn.operationId,
+        ...(turn.purpose === 'dispatch-brief-pointer' ? { workerBrief: true } : {})
       }
   }
 }
@@ -155,12 +173,16 @@ async function sendStructuredSessionTurn(
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
     body: turn.body,
-    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined
+    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined,
+    ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {})
   })
   const result = await send.host.send(
     { callerKey: send.callerKey },
     {
       ...message,
+      ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
+      ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
+      ...(turn.queueBehindFailure ? { queueBehindFailure: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

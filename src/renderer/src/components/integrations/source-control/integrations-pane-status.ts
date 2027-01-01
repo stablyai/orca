@@ -1,7 +1,7 @@
 import type { PreflightStatus } from '../../../../../preload/api/preflight/preflight-api'
 
 export type GhStatus = 'checking' | 'connected' | 'not-installed' | 'not-authenticated'
-export type GlabStatus = GhStatus
+type GlabStatus = GhStatus
 export type BitbucketStatus = 'checking' | 'connected' | 'not-configured' | 'not-authenticated'
 export type AzureDevOpsStatus = 'checking' | 'configured' | 'not-configured' | 'not-authenticated'
 export type GiteaStatus = 'checking' | 'configured' | 'not-configured' | 'not-authenticated'
@@ -18,6 +18,7 @@ export type PreflightIntegrationStatuses = {
   giteaStatus: GiteaStatus
   giteaAccount: string | null
   giteaBaseUrl: string | null
+  giteaBaseUrlFromEnv: boolean
   giteaTokenConfigured: boolean
 }
 
@@ -34,10 +35,11 @@ type GiteaPreflightStatus = {
   authenticated: boolean
   account: string | null
   baseUrl: string | null
+  baseUrlFromEnv?: boolean
   tokenConfigured: boolean
 }
 
-export function tokenApiStatusFromPreflight(
+function tokenApiStatusFromPreflight(
   status: TokenApiPreflightStatus | undefined
 ): AzureDevOpsStatus {
   if (!status?.configured) {
@@ -107,6 +109,7 @@ export function getPreflightIntegrationStatuses(
       giteaStatus: 'checking',
       giteaAccount: null,
       giteaBaseUrl: null,
+      giteaBaseUrlFromEnv: false,
       giteaTokenConfigured: false
     }
   }
@@ -137,6 +140,7 @@ export function getPreflightIntegrationStatuses(
     giteaStatus: maybeChecking('gitea', refreshingProviders, giteaStatusFromPreflight(gitea)),
     giteaAccount: gitea?.account ?? null,
     giteaBaseUrl: gitea?.baseUrl ?? null,
+    giteaBaseUrlFromEnv: gitea?.baseUrlFromEnv === true,
     giteaTokenConfigured: gitea?.tokenConfigured ?? false
   }
 }

@@ -4,7 +4,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { DeepSeekAccountsSection } from '../../settings/accounts/usage/DeepSeekAccountsSection'
 import { LOCAL_USAGE_CREDENTIAL_HOST } from '../../settings/accounts/usage/usage-credential-host'
 import { ProviderSegment } from './StatusBarProviderSegment'
@@ -76,6 +76,7 @@ export const accountsSection = defineFixture({
     <div className="p-6">
       <DeepSeekAccountsSection
         host={LOCAL_USAGE_CREDENTIAL_HOST}
+        hostNamed={false}
         deepseekRateLimits={deepSeekMultiCurrency}
       />
     </div>
@@ -114,7 +115,6 @@ export const usageRoster = defineFixture({
             providers={[sampleClaude, deepSeekMultiCurrency]}
             display="used"
             statusBarUsageMode="verbose"
-            onStatusBarUsageModeChange={noop}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}

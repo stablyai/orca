@@ -1,20 +1,29 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { tuiAgentArgsBypassPermissions } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { hookAuthority } from '../../agent-state-rules/agent-state-rules-engine'
-import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import {
+  selectFreshExplicitAgentStatusRow,
+  type HookRowSelectionOptions
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { terminalHostConnectionMatches } from '../../orchestration/workers/transcripts/worker-provider-session'
 import {
   hookLeadTurnState,
   type HookTurnState
 } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import { tailLineAt, type TerminalTailLineSource } from '../output/tail/terminal-tail-state'
+import { isLeadDoneUnderMonitoring } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 
 /** The main agent's hook turn plus permission-arbiter blocked verdict, with a generic prompt for hook waits lacking recognized text. */
 export type TuiIdleHookTurn = {
   state: HookTurnState
-  blockedReason: RuntimeTerminalWaitBlockedReason | null
+  /** Reads the pane's text, so only a lane that ranks it should ask. */
+  readBlockedReason: () => RuntimeTerminalWaitBlockedReason | null
   taskWakeupPending?: true
+  /** Claude's lead ended its turn and only background shells it left keep it reporting work. */
+  backgroundHold?: true
   /** When a fresh `done`'s turn has had time to paint its last frame. */
   finalFrameAt?: number
 }
@@ -41,7 +50,7 @@ export function retainedTailIncludes(
   return false
 }
 
-export type TuiIdleHookTurnRead = {
+type TuiIdleHookTurnRead = HookRowSelectionOptions & {
   agent: TuiAgent
   handles: Iterable<string>
   paneKeys: Iterable<string>
@@ -49,6 +58,8 @@ export type TuiIdleHookTurnRead = {
   connectionId?: string | null
   wslDistro?: string | null
   launchToken?: string | null
+  /** Launched agent CLI args, used to recognize auto-approved bypass-mode permission hooks. */
+  launchArgs?: string
   titleObservedAtEpochMs?: number | null
   hasExplicitIdleTitle?: boolean
   /** When the PTY respawned: every row from before it is the previous process's. */
@@ -66,10 +77,59 @@ export type TuiIdleHookTurnRead = {
   ): RuntimeTerminalWaitBlockedReason | null
 }
 
+const STARTUP_SHELLS: readonly AgentStartupShell[] = ['posix', 'powershell', 'cmd']
+
+function isAutoApprovedAntigravityPermissionRow(
+  agent: TuiAgent,
+  row: Pick<AgentStatusIpcPayload, 'state' | 'toolName'>,
+  launchArgs: string | undefined
+): boolean {
+  return (
+    agent === 'antigravity' &&
+    row.state === 'waiting' &&
+    row.toolName === 'ask_permission' &&
+    Boolean(launchArgs) &&
+    STARTUP_SHELLS.every((shell) => tuiAgentArgsBypassPermissions('antigravity', launchArgs, shell))
+  )
+}
+
+export type HookTurnRowRead = Pick<
+  TuiIdleHookTurnRead,
+  'agent' | 'handles' | 'paneKeys' | 'hookRows' | 'launchToken' | 'launchArgs' | 'respawnedAt'
+>
+
+function selectCurrentHookRow(
+  read: HookTurnRowRead,
+  options: HookRowSelectionOptions = {}
+): AgentStatusIpcPayload | null {
+  const row = selectFreshExplicitAgentStatusRow(read, options)
+  if (
+    !row ||
+    row.agentType !== read.agent ||
+    row.receivedAt < (read.respawnedAt ?? -1) ||
+    (read.launchToken && row.launchToken && row.launchToken !== read.launchToken) ||
+    // Antigravity OSC 7501 blocked:auth belongs to tui-idle's sign-in grace lane, not prompt waits.
+    (read.agent === 'antigravity' && row.state === 'blocked' && row.programStatus?.kind === 'auth')
+  ) {
+    return null
+  }
+  return row
+}
+
+/** Hook-only check (no tail-text scan) for an open permission/interactive-prompt wait on this incarnation. */
+export function hasFreshHookPermissionState(read: HookTurnRowRead): boolean {
+  const row = selectCurrentHookRow(read)
+  return (
+    row !== null &&
+    !isAutoApprovedAntigravityPermissionRow(read.agent, row, read.launchArgs) &&
+    hookLeadTurnState(row) === 'permission'
+  )
+}
+
 /** Read the freshest pane/handle-joined hook row for this agent and process; unjoinable, stale or foreign rows leave other lanes to decide. */
 export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn | null {
-  const row = selectFreshExplicitAgentStatusRow(read)
-  if (!row || row.agentType !== read.agent || row.receivedAt < (read.respawnedAt ?? -1)) {
+  const row = selectCurrentHookRow(read, read) ?? readClaudeBackgroundHoldRow(read)
+  if (!row || isAutoApprovedAntigravityPermissionRow(read.agent, row, read.launchArgs)) {
     return null
   }
   const state = hookLeadTurnState(row)
@@ -77,7 +137,6 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
   if (state === null || (state === 'done' && predatesInput)) {
     return null
   }
-  const blockedReason = read.resolveBlockedText(state, row)
   // Why the hook alone blocks: a question or custom modal paints no dialog text the arbiter knows,
   // and these hooks report its answer. Input since may have answered it before the hook arrived.
   const taskWakeupPending =
@@ -100,19 +159,41 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
     hookAuthority(read.agent) === 'turn-end' &&
     Date.now() < finalFrameAt &&
     read.tailIncludes?.(CODEX_PROPOSED_PLAN_HEADER) === true
+  // A replay keeps the earlier evidence time, not its arrival, so a hold seen before the last input stays behind it.
+  const backgroundHold =
+    read.agent === 'claude' &&
+    isLeadDoneUnderMonitoring(row) &&
+    (row.evidenceObservedAt ?? row.receivedAt) >= (read.lastInputAt ?? -1)
   return {
     state,
     ...(taskWakeupPending ? { taskWakeupPending: true as const } : {}),
+    ...(backgroundHold ? { backgroundHold: true as const } : {}),
     ...(finalFramePending ? { finalFrameAt } : {}),
-    blockedReason:
-      blockedReason ??
+    readBlockedReason: () =>
+      read.resolveBlockedText(state, row) ??
       (state === 'permission' && !predatesInput ? 'agent-interactive-prompt' : null)
   }
 }
 
+/** A turn end stays true until the agent's next report, so a long watch's row outlives the freshness window. */
+function readClaudeBackgroundHoldRow(read: TuiIdleHookTurnRead): AgentStatusIpcPayload | null {
+  if (read.agent !== 'claude') {
+    return null
+  }
+  const row = selectCurrentHookRow(read, { ignoreStaleness: true })
+  // An aged row must still be this launch's, on this host connection.
+  return row &&
+    isLeadDoneUnderMonitoring(row) &&
+    terminalHostConnectionMatches(row.connectionId, read.connectionId ?? null, read.wslDistro) &&
+    (!read.launchToken || row.launchToken === read.launchToken)
+    ? row
+    : null
+}
+
 /** The tui-idle verdicts the hook lane can reach (a subset of `TuiIdleVerdict`). */
-export type TuiIdleHookVerdict =
+type TuiIdleHookVerdict =
   | { kind: 'ready-strong' }
+  | { kind: 'ready-weak' }
   | { kind: 'working' }
   | { kind: 'blocked'; reason: RuntimeTerminalWaitBlockedReason }
   | { kind: 'pending'; quietForeground: 'closed'; recheckAt?: number }
@@ -125,23 +206,35 @@ export function evaluateHookTurn(
   // A ready composer can still owe a task wake-up; only that owner-produced fact vetoes Claude rest.
   if (agent === 'claude') {
     const turn = readHookTurn()
-    return turn?.taskWakeupPending
-      ? turn.blockedReason
-        ? { kind: 'blocked', reason: turn.blockedReason }
-        : { kind: 'working' }
-      : null
+    if (!turn?.taskWakeupPending && !turn?.backgroundHold) {
+      return null
+    }
+    const blockedReason = turn.readBlockedReason()
+    if (blockedReason) {
+      return { kind: 'blocked', reason: blockedReason }
+    }
+    // Why the hook decides a hold: Claude reports working until its background shells end, yet its composer is free.
+    return turn.taskWakeupPending ? { kind: 'working' } : { kind: 'ready-weak' }
   }
   const authority = hookAuthority(agent)
   if (authority === 'identity-only') {
     return null
   }
   const turn = readHookTurn()
-  // Why only a done for `turn-end`: an end that posts nothing leaves the row working forever.
-  if (authority === 'turn-end' && turn?.state !== 'done') {
+  // Why turn-end defaults to done-only: Codex/DSH approvals may be auto-reviewed or answered
+  // without a hook, and an unposted turn end leaves any turn-end agent working forever.
+  // Antigravity's PreToolUse feedback tools and OSC 7501 blocks clear symmetrically on PostToolUse/Stop.
+  const preserveTurnEndPermission = agent === 'antigravity'
+  if (
+    authority === 'turn-end' &&
+    turn?.state !== 'done' &&
+    !(preserveTurnEndPermission && turn?.state === 'permission')
+  ) {
     return null
   }
-  if (turn?.blockedReason) {
-    return { kind: 'blocked', reason: turn.blockedReason }
+  const blockedReason = turn?.readBlockedReason()
+  if (blockedReason) {
+    return { kind: 'blocked', reason: blockedReason }
   }
   switch (turn?.state) {
     case undefined:

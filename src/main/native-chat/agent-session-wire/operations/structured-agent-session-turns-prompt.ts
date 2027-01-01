@@ -1,9 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
   agentSessionPromptQuestions,
@@ -13,16 +13,15 @@ import {
   legacyAgentSessionSelectedOptionId,
   type AgentSessionPromptResponse,
   type AgentSessionQuestionAnswer
-} from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem,
   AgentJournalResolution
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
-import '../providers/structured-agent-session-adapter'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import {
   AgentSessionPromptAnswerRejectedError,
@@ -192,6 +191,7 @@ export async function performPrompt(
     resolvedAt: ctx.now()
   }
   const committed: { item?: Awaited<ReturnType<typeof ctx.journal.appendItem>> } = {}
+  const handedOff: string[] = []
   try {
     await ctx.adapter.answerPrompt({
       sessionId: ctx.sessionId,
@@ -199,6 +199,7 @@ export async function performPrompt(
       kind: input.kind,
       response,
       fence: ctx.fence,
+      handedOff: (itemIds) => handedOff.push(...itemIds),
       commit: async () => {
         committed.item = await ctx.journal.mutatePrompt(
           {
@@ -250,6 +251,27 @@ export async function performPrompt(
   const appended = committed.item
   if (!appended) {
     throw new Error(`Provider adapter did not commit prompt ${input.itemId}.`)
+  }
+  // Only answers the provider took are marked; a Codex answer held for its request's other
+  // questions is marked with the last of them. The answer is already saved and handed off, so a
+  // failed mark only leaves its delivery unknown; it must not fail the answer.
+  if (input.kind === 'question' && handedOff.length > 0) {
+    try {
+      await ctx.journal.markPromptsDelivered({
+        delivered: handedOff,
+        options: {
+          fence: ctx.fence,
+          turnScope: await readContextStructuredAgentSessionTurnScope(ctx)
+        }
+      })
+    } catch (error) {
+      ctx.logger.warn('marking answers delivered failed', {
+        scope: 'prompt-delivered-mark',
+        sessionId: ctx.sessionId,
+        itemIds: handedOff,
+        error
+      })
+    }
   }
   return {
     ok: true,

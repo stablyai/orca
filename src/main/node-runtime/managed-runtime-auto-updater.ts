@@ -4,14 +4,18 @@
 import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation
-} from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/installation/managed-runtime-install'
 import {
   autoUpdateRecordFile,
   PinnedRuntimeAutoUpdate,
   type InstalledRelease,
   type InstallOutcome
 } from './managed-runtime-auto-update'
-import type { ManagedRuntime } from './managed-runtime-release'
+import {
+  runtimeReleaseId,
+  type ManagedRuntime,
+  type ManagedRuntimePin
+} from './managed-runtime-release'
 import { isFinalInstallFailure } from './managed-runtime-release-install'
 
 const LATEST_RETRY_MS = 60 * 60_000
@@ -30,15 +34,24 @@ export type AutomaticRunFlags = {
   /** Failed in a way that will recur, so no automatic attempt follows. */
   finalFailure?: true
   unwatch?: () => void
+  /** Why the install failed. */
+  failure?: unknown
+}
+
+export type AutomaticInstall = {
+  automatic: true
+  /** Told how the run ended once it is over; nothing waits for it. */
+  onSettled?: (run: AutomaticRunFlags & { committed: boolean; controller: AbortController }) => void
 }
 
 /** What the updater reads from, and starts installs on, in its installation. */
-export type AutoUpdateHost = {
+type AutoUpdateHost = {
   enabled(): boolean
   busy(): boolean
+  hostHasBuild?(): boolean
   /** Fresh status; `source` says whether new chats run Orca's copy. */
   status(): Promise<ManagedRuntimeInstallState>
-  install(options?: { automatic: true }): ManagedRuntimeOperation
+  install(options?: AutomaticInstall): ManagedRuntimeOperation
   /** Told when automatic updates are turned off; returns an unsubscribe. */
   watchEnabled?: (onDisabled: () => void) => () => void
   /** Clients re-read status: what it reports has changed without an operation changing. */
@@ -51,6 +64,7 @@ export class ManagedRuntimeAutoUpdater {
   private readonly pinned: PinnedRuntimeAutoUpdate | null
   /** Whether this process has run its check; until then a due pinned update is still coming. */
   private checked = false
+  private checking = false
   /** Whether status told clients an update is pending, so they left Update out. */
   private reportedPending = false
 
@@ -66,27 +80,54 @@ export class ManagedRuntimeAutoUpdater {
 
   /** Bring Orca's own copy to the latest or pinned release; never installs one nobody asked for,
    *  touches a user's own, or updates a copy new chats don't run. */
-  async updateIfBehind(publishedRelease: () => Promise<boolean>): Promise<void> {
-    const { reportedPending } = this
+  async updateIfBehind(
+    publishedRelease: () => Promise<boolean>,
+    onSettled?: AutomaticInstall['onSettled']
+  ): Promise<void> {
+    const { runtime, host, pinned, reportedPending } = this
+    if (this.checking) {
+      return
+    }
+    this.checking = true
     this.checked = true
     this.reportedPending = false
-    const started = await this.check(publishedRelease)
-    // A check that installs publishes its operation; one that doesn't must still retire "pending".
-    if (reportedPending && !started) {
-      this.host.changed()
+    let started = false
+    let before: { pin: ManagedRuntimePin | null; hostHasBuild: boolean | undefined } | null = null
+    try {
+      if ((!runtime.refreshPin && !pinned) || host.busy() || !host.enabled()) {
+        return
+      }
+      // Nothing installed has nothing to update, so the latest release isn't looked up.
+      if (!(await publishedRelease()) || host.busy() || !host.enabled()) {
+        return
+      }
+      if (runtime.refreshPin) {
+        before = { pin: runtime.pin(), hostHasBuild: host.hostHasBuild?.() }
+        if (!(await this.refreshLatest()) || host.busy() || !host.enabled()) {
+          return
+        }
+      }
+      started = await this.installIfBehind(onSettled)
+    } finally {
+      this.checking = false
+      // A check that installs publishes its operation and the newly known release together.
+      if (!started) {
+        const pin = before ? runtime.pin() : null
+        if (
+          reportedPending ||
+          (before &&
+            (!samePin(before.pin, pin) ||
+              (pin === null && before.hostHasBuild !== host.hostHasBuild?.())))
+        ) {
+          host.changed()
+        }
+      }
     }
   }
 
   /** Whether it started an install. */
-  private async check(publishedRelease: () => Promise<boolean>): Promise<boolean> {
+  private async installIfBehind(onSettled: AutomaticInstall['onSettled']): Promise<boolean> {
     const { runtime, host, pinned } = this
-    if ((!runtime.refreshPin && !pinned) || host.busy() || !host.enabled()) {
-      return false
-    }
-    // Nothing installed has nothing to update, so the latest release isn't looked up.
-    if (!(await publishedRelease())) {
-      return false
-    }
     const state = await host.status()
     if (
       state.source !== 'managed' ||
@@ -94,16 +135,17 @@ export class ManagedRuntimeAutoUpdater {
       !state.available ||
       state.version === null ||
       state.installedCurrent ||
-      host.busy()
+      host.busy() ||
+      !host.enabled()
     ) {
       return false
     }
     if (pinned) {
       const pin = runtime.pin()
-      if (!pin || !(await pinned.take(pin, state)) || host.busy()) {
+      if (!pin || !(await pinned.take(pin, state)) || host.busy() || !host.enabled()) {
         return false
       }
-      host.install({ automatic: true })
+      host.install({ automatic: true, onSettled })
       return true
     }
     const last = this.lastLatest
@@ -111,8 +153,23 @@ export class ManagedRuntimeAutoUpdater {
       return false
     }
     this.lastLatest = { version: state.version, at: Date.now() }
-    host.install()
+    host.install({ automatic: true, onSettled })
     return true
+  }
+
+  private async refreshLatest(): Promise<boolean> {
+    const controller = new AbortController()
+    const unwatch = this.host.watchEnabled?.(() => controller.abort())
+    try {
+      await this.runtime.refreshPin?.(controller.signal)
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.warn(`[managed-runtime] ${this.runtime.label} latest release unknown:`, error)
+      }
+    } finally {
+      unwatch?.()
+    }
+    return !controller.signal.aborted
   }
 
   /** Whether clients may leave Update out: this process's check is still to run and will fetch the pin. */
@@ -159,10 +216,13 @@ export class ManagedRuntimeAutoUpdater {
 
   /** What an automatic install passes the installer. */
   installOptions(run: AutomaticRunFlags): { automaticFreeSpaceMarginBytes?: number } {
-    return run.counted ? { automaticFreeSpaceMarginBytes: AUTOMATIC_FREE_SPACE_MARGIN_BYTES } : {}
+    return this.pinned && run.counted
+      ? { automaticFreeSpaceMarginBytes: AUTOMATIC_FREE_SPACE_MARGIN_BYTES }
+      : {}
   }
 
   failed(run: AutomaticRunFlags, error: unknown): void {
+    run.failure = error
     run.finalFailure = isFinalInstallFailure(error) || undefined
   }
 
@@ -175,6 +235,9 @@ export class ManagedRuntimeAutoUpdater {
   ): Promise<void> {
     run.unwatch?.()
     run.unwatch = undefined
+    if (!this.pinned && run.stoppedBySwitch) {
+      this.lastLatest = null
+    }
     const outcome: InstallOutcome = {
       kind,
       phase,
@@ -197,4 +260,15 @@ export class ManagedRuntimeAutoUpdater {
       ? `Couldn't update to ${pin.version}, so ${kept} is still in use. ${text}`
       : text
   }
+}
+
+function samePin(left: ManagedRuntimePin | null, right: ManagedRuntimePin | null): boolean {
+  return (
+    left === right ||
+    (left !== null &&
+      right !== null &&
+      left.version === right.version &&
+      left.archiveBytes === right.archiveBytes &&
+      runtimeReleaseId(left) === runtimeReleaseId(right))
+  )
 }

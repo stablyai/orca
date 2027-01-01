@@ -4,23 +4,20 @@ import {
   isOfficialOrganizationGitSource,
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
 import type {
   PluginBlockNotice,
   PluginKillListEntry
-} from '../../../shared/plugins/catalog/plugin-kill-list'
+} from '#shared/plugins/catalog/plugin-kill-list'
 import type {
   PluginMarketplaceCachedSnapshot,
   PluginMarketplaceRegisteredSource
 } from './plugin-marketplace-store'
-import { selectPluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog'
-import {
-  pluginShaImageUrl,
-  type PluginHostImages
-} from '../../../shared/plugins/images/plugin-image-url'
-import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
-import { estimatePluginAddedAt } from '../../../shared/plugins/catalog/plugin-added-at'
-import type { RequiredPluginRule } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { selectPluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog'
+import { pluginShaImageUrl, type PluginHostImages } from '#shared/plugins/images/plugin-image-url'
+import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
+import { estimatePluginAddedAt } from '#shared/plugins/catalog/plugin-added-at'
+import type { RequiredPluginRule } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { requiredPluginReleaseAllowed } from '../installation/required-plugin-release-policy'
 
@@ -69,7 +66,7 @@ export type PluginMarketplaceListing = {
 } & PluginCatalogListingDetails
 
 /** Display fields a release carries, flattened so list rows need not know release records. */
-export type PluginCatalogListingDetails = {
+type PluginCatalogListingDetails = {
   name?: string
   version?: string
   license?: string
@@ -89,7 +86,7 @@ const DETAIL_KEYS = [
 ] as const satisfies readonly (keyof PluginCatalogListingDetails & keyof PluginCatalogRelease)[]
 
 /** Catalog images as the renderer loads them: hash-addressed, verified, never hotlinked. */
-export function pluginCatalogListingImages(release: PluginCatalogRelease | undefined): {
+function pluginCatalogListingImages(release: PluginCatalogRelease | undefined): {
   images?: PluginHostImages
 } {
   const images = release?.images
@@ -112,7 +109,7 @@ export function pluginCatalogListingImages(release: PluginCatalogRelease | undef
 }
 
 /** The release to offer this host; without a host version, the newest. */
-export function offeredCatalogRelease(
+function offeredCatalogRelease(
   releases: readonly PluginCatalogRelease[] | undefined,
   hostVersion: string | null
 ): PluginCatalogRelease | undefined {
@@ -122,7 +119,22 @@ export function offeredCatalogRelease(
   return hostVersion ? selectPluginCatalogRelease(releases, hostVersion) : releases[0]
 }
 
-export function pluginCatalogListingDetails(
+/** A listing as the plugins view receives it: release records without their image records, since
+ *  it shows only `images`. `release` stays one of `releases`, so IPC still sends it once. */
+export function pluginViewListing(listing: PluginMarketplaceListing): PluginMarketplaceListing {
+  const { release, releases } = listing
+  if (!releases) {
+    return listing
+  }
+  const shown = releases.map(({ images: _images, ...rest }) => rest)
+  return {
+    ...listing,
+    releases: shown,
+    ...(release ? { release: shown[releases.indexOf(release)] ?? release } : {})
+  }
+}
+
+function pluginCatalogListingDetails(
   release: PluginCatalogRelease | undefined
 ): PluginCatalogListingDetails {
   if (!release) {

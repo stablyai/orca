@@ -1,28 +1,33 @@
-import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { antigravitySessionOrigin } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   isAntigravityChunkTranscriptPath,
-  isAntigravityFullTranscriptPath
+  isAntigravityFullTranscriptPath,
+  isAntigravitySessionSlotTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
-import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { sessionFileExecutionNamespace } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
   codexSessionAliasKey,
   codexSessionAliasBeats
 } from '../scanners/codex/codex-session-root-dedup'
 import { sessionSortTime } from './session-scanner-accumulator'
 
-function sessionAliasKey(session: AiVaultSession): string | null {
+export function sessionAliasKey(session: AiVaultSession): string | null {
   if (isOrcaJournalSessionPath(session.filePath)) {
     return null
   }
   if (session.agent === 'antigravity') {
+    const origin = antigravitySessionOrigin(session.filePath)
+    if (origin === 'antigravity-cli' || isAntigravitySessionSlotTranscriptPath(session.filePath)) {
+      return `antigravity\0${session.executionHostId}\0cli\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}`
+    }
     const root = session.filePath
       .split(/[\\/]+/)
       .slice(0, isAntigravityChunkTranscriptPath(session.filePath) ? -6 : -4)
       .join('/')
-    return `antigravity\0${session.executionHostId}\0${antigravitySessionOrigin(session.filePath) ?? 'cli'}\0${root}\0${session.sessionId}`
+    return `antigravity\0${session.executionHostId}\0${origin}\0${root}\0${session.sessionId}`
   }
   if (session.agent === 'kiro') {
     // Collapse duplicate copies of one session across KIRO_HOME and ~/.kiro on the same host/distro.
@@ -135,13 +140,14 @@ export class ScannedSessionCollection {
     return this.sessions.values()
   }
 
-  add(session: AiVaultSession): void {
+  add(session: AiVaultSession): boolean {
     const key = sessionAliasKey(session)
     const index = this.nextIndex++
     if (key && !this.admit(session, key, index)) {
-      return
+      return false
     }
     this.sessions.set(index, session)
+    return true
   }
 
   private admit(session: AiVaultSession, key: string, index: number): boolean {

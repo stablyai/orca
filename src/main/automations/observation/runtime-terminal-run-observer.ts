@@ -1,21 +1,25 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
 import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
-import type { AutomationRunOutputSnapshot } from '../../../shared/automations/history/automation-run'
+import type { AutomationRunOutputSnapshot } from '#shared/automations/history/automation-run'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
-  automationRunFailure,
-  type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+  automationRunFailure
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   judgeHeldRunTurn,
   judgeIdleRun,
   captureRunAgentTurn,
+  failedTurnContinuedFrom,
   judgeRunExit,
+  watchShellReturn,
+  type RunAgentReply,
   type AutomationRunAgentEvidence,
   type JudgedRun,
+  type ShellReturnWatch,
   type IdleRunVerdict
 } from './automation-run-agent-evidence'
 import { readProvenTerminalExit } from '../../runtime/terminal/wait/terminal-wait-results'
@@ -29,25 +33,35 @@ const AGENT_START_PROBE_TIMEOUT_MS = 250
 /** Allow prompt submission delays and SSH startup before declaring the agent unstarted. */
 const AGENT_START_DEADLINE_MS = 2 * 60 * 1000
 /** How long the agent's own `done` must stand before it settles a run whose screen never reads
- *  idle (a lost stream or an unknown idle screen, #34064); past any blocked verdict a screen gives. */
+ *  idle (a lost stream or an unknown idle screen, #34064); past any blocked verdict a screen gives.
+ *  Also how long a shell must stand in for the agent, which outlasts a relaunch or a prompt's own commands. */
 const HELD_DONE_SETTLE_MS = 30_000
 /** Bound re-arming per observation; startup reconciliation can attach again. */
 const OBSERVE_DEADLINE_MS = 6 * 60 * 60 * 1000
 
 export type AutomationRunTerminalHost = {
-  getTerminalHandleForPaneKey(paneKey: string): string | null
-  waitForTerminal(
-    handle: string,
-    options?: { condition?: 'tui-idle'; timeoutMs?: number; signal?: AbortSignal }
-  ): Promise<{ satisfied: boolean; blockedReason?: string }>
-  readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
-  /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
-  canOpenRunTerminals(): boolean
+  parts: {
+    records: { getTerminalHandleForPaneKey(paneKey: string): string | null }
+    input: {
+      waitForTerminal(
+        handle: string,
+        options?: { condition?: 'tui-idle'; timeoutMs?: number; signal?: AbortSignal }
+      ): Promise<{ satisfied: boolean; blockedReason?: string }>
+    }
+    queries: {
+      readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
+    }
+    window: {
+      /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
+      canOpenRunTerminals(): boolean
+    }
+  }
 }
 
 async function readTail(runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> {
   try {
-    return (await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })).tail
+    return (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT }))
+      .tail
   } catch {
     return []
   }
@@ -62,9 +76,8 @@ function snapshotOf(tail: readonly string[]): AutomationRunOutputSnapshot | null
 /** A finished run keeps what the agent answered; the screen is the fallback for agents without hooks. */
 function completedSnapshot(
   tail: readonly string[],
-  judged: JudgedRun | null
+  reply: RunAgentReply | null
 ): AutomationRunOutputSnapshot | null {
-  const reply = judged?.turn()?.reply ?? null
   const snapshot = snapshotOf(reply ? [reply.text] : tail)
   return snapshot && reply?.truncated ? { ...snapshot, truncated: true } : snapshot
 }
@@ -85,12 +98,15 @@ function observationOf(
   tail: readonly string[],
   judged: JudgedRun | null
 ): AutomationRunCompletionObservation {
-  if (verdict.kind === 'completed') {
-    return {
-      status: 'completed',
-      outputSnapshot: completedSnapshot(tail, judged),
-      error: null
+  const turn = judged?.turn()
+  if (verdict.kind === 'completed' || turn?.failure || turn?.needsSignIn) {
+    const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
+    if (turn?.needsSignIn) {
+      return blockedObservation('agent-sign-in-prompt', outputSnapshot)
     }
+    return turn?.failure
+      ? { status: 'dispatch_failed', outputSnapshot, ...turn.failure }
+      : { status: 'completed', outputSnapshot, error: null }
   }
   const { kind: _kind, ...failure } = verdict
   return { status: 'dispatch_failed', outputSnapshot: snapshotOf(tail), ...failure }
@@ -101,6 +117,7 @@ async function settleIdlePane(
   runtime: AutomationRunTerminalHost,
   handle: string,
   judged: JudgedRun,
+  shellReturn: ShellReturnWatch,
   runStartedAt: number,
   signal: AbortSignal,
   deadlineAt: number
@@ -112,38 +129,32 @@ async function settleIdlePane(
       return null
     }
     const observation = await judgeIdleTail(tail, judged, runStartedAt)
-    if (observation) {
+    // A silent pane reads as completed, but a failed start is silent too.
+    const unproven = observation?.status === 'completed' && !judged.turn()
+    if (observation && !(unproven && (await shellReturn.looksFailed()))) {
       return observation
+    }
+    const returned = await shellReturn.settle()
+    if (returned) {
+      return observationOf(returned, tail, judged)
     }
     await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
   }
   return null
 }
 
-function isTerminalWaitTimeout(error: unknown): boolean {
-  return error instanceof Error && error.message === 'timeout'
-}
+const isTerminalWaitTimeout = (error: unknown): boolean =>
+  error instanceof Error && error.message === 'timeout'
 
-function isGraphUnavailable(error: unknown): boolean {
-  return error instanceof Error && error.message === 'runtime_unavailable'
-}
+const isGraphUnavailable = (error: unknown): boolean =>
+  error instanceof Error && error.message === 'runtime_unavailable'
 
 async function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new Error('request_aborted'))
-      return
-    }
-    const onAbort = (): void => {
-      clearTimeout(timer)
-      reject(new Error('request_aborted'))
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
+  try {
+    await delay(ms, undefined, { signal })
+  } catch {
+    throw new Error('request_aborted')
+  }
 }
 
 /** Reuse runtime idle detection across sticky status, pane titles and ready shell prompts. */
@@ -153,7 +164,7 @@ async function isTuiIdleSatisfiedNow(
   signal: AbortSignal
 ): Promise<boolean> {
   try {
-    const wait = await runtime.waitForTerminal(handle, {
+    const wait = await runtime.parts.input.waitForTerminal(handle, {
       condition: 'tui-idle',
       timeoutMs: AGENT_START_PROBE_TIMEOUT_MS,
       signal
@@ -184,24 +195,18 @@ async function waitForAgentStart(
 
 export const AGENT_HOOKS_REVIEW_BLOCKED_ERROR = AUTOMATION_RUN_FAILURE_COPY.hooksReviewBlocked
 
-function describeBlockedAgent(blockedReason: string): AutomationRunFailure {
-  return blockedReason === 'agent-hooks-review-prompt'
-    ? automationRunFailure('hooksReviewBlocked')
-    : { error: `Automation agent is blocked: ${blockedReason}.` }
-}
-
-async function readTerminalSnapshot(
-  runtime: AutomationRunTerminalHost,
-  handle: string
-): Promise<AutomationRunOutputSnapshot | null> {
-  const snapshotBuffer = createAutomationOutputSnapshotBuffer()
-  try {
-    const read = await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })
-    snapshotBuffer.append(read.tail.join('\n'))
-  } catch {
-    // A terminal may exit after the wait succeeds; snapshot failure must not change its outcome.
+function blockedObservation(
+  blockedReason: string,
+  outputSnapshot: AutomationRunOutputSnapshot | null
+): AutomationRunCompletionObservation {
+  return {
+    blockedReason,
+    status: 'dispatch_failed',
+    outputSnapshot,
+    ...(blockedReason === 'agent-hooks-review-prompt'
+      ? automationRunFailure('hooksReviewBlocked')
+      : { error: `Automation agent is blocked: ${blockedReason}.` })
   }
-  return snapshotBuffer.snapshot()
 }
 
 async function buildObservation(
@@ -209,48 +214,60 @@ async function buildObservation(
   handle: string,
   wait: { satisfied: boolean; blockedReason?: string }
 ): Promise<AutomationRunCompletionObservation> {
-  const outputSnapshot = await readTerminalSnapshot(runtime, handle)
+  const outputSnapshot = snapshotOf(await readTail(runtime, handle))
   if (wait.satisfied) {
     return { status: 'completed', outputSnapshot, error: null }
   }
-  return {
-    status: 'dispatch_failed',
-    outputSnapshot,
-    ...(wait.blockedReason
-      ? describeBlockedAgent(wait.blockedReason)
-      : automationRunFailure('agentNoCompletion'))
-  }
-}
-
-async function buildUnobservedObservation(
-  runtime: AutomationRunTerminalHost,
-  handle: string,
-  failure: AutomationRunFailure
-): Promise<AutomationRunCompletionObservation> {
-  return {
-    status: 'dispatch_failed',
-    outputSnapshot: await readTerminalSnapshot(runtime, handle),
-    ...failure
-  }
+  return wait.blockedReason
+    ? blockedObservation(wait.blockedReason, outputSnapshot)
+    : { status: 'dispatch_failed', outputSnapshot, ...automationRunFailure('agentNoCompletion') }
 }
 
 export function createRuntimeAutomationRunTerminalObserver(
   runtime: AutomationRunTerminalHost,
   /** Agent evidence discounts prior-run idleness; without it, require a busy-to-idle transition. */
-  evidence?: AutomationRunAgentEvidence
+  evidence?: AutomationRunAgentEvidence,
+  onBlocked?: AutomationRunTerminalObserver['onBlocked']
 ): AutomationRunTerminalObserver {
   return {
+    onBlocked,
     resolveRunTerminal: (run) =>
-      run.terminalPaneKey ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) : null,
+      run.terminalPaneKey
+        ? runtime.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey)
+        : null,
     observeCompletion: async (handle, { signal, run }) => {
       const startedAt = Date.now()
       const runStartedAt = run?.startedAt ?? run?.dispatchedAt ?? startedAt
-      const judged =
-        evidence && run?.terminalPaneKey ? captureRunAgentTurn(evidence, run, runStartedAt) : null
-      try {
-        return await observeTerminalRun(runtime, handle, signal, judged, startedAt, runStartedAt)
-      } finally {
-        judged?.stop()
+      if (!evidence || !run?.terminalPaneKey) {
+        return await observeTerminalRun(runtime, handle, signal, null, startedAt, runStartedAt)
+      }
+      let terminal = handle
+      let watched = run
+      let agentStartedAt = runStartedAt
+      for (;;) {
+        const judged = captureRunAgentTurn(evidence, watched, agentStartedAt)
+        try {
+          const watch = observeTerminalRun(
+            runtime,
+            terminal,
+            signal,
+            judged,
+            startedAt,
+            agentStartedAt
+          )
+          // An account switch replaces the terminal, which can also end the watch with an error.
+          await watch.catch(() => null)
+          const continuedFrom = await failedTurnContinuedFrom(judged, signal)
+          if (continuedFrom === null) {
+            return await watch
+          }
+          terminal =
+            runtime.parts.records.getTerminalHandleForPaneKey(run.terminalPaneKey) ?? terminal
+          watched = { ...run, dispatchedAt: continuedFrom + 1 }
+          agentStartedAt = Date.now()
+        } finally {
+          judged.stop()
+        }
       }
     }
   }
@@ -273,28 +290,30 @@ async function observeTerminalRun(
       startedAt + AGENT_START_DEADLINE_MS
     )
     if (!started) {
-      return await buildUnobservedObservation(
-        runtime,
-        handle,
-        automationRunFailure('agentNeverStarted')
-      )
+      return {
+        status: 'dispatch_failed',
+        outputSnapshot: snapshotOf(await readTail(runtime, handle)),
+        ...automationRunFailure('agentNeverStarted')
+      }
     }
   }
   const deadlineAt = startedAt + OBSERVE_DEADLINE_MS
+  const shellReturn = judged && watchShellReturn(judged, handle, HELD_DONE_SETTLE_MS)
   while (Date.now() < deadlineAt) {
     try {
-      const wait = await runtime.waitForTerminal(handle, {
+      const wait = await runtime.parts.input.waitForTerminal(handle, {
         condition: 'tui-idle',
         signal,
         ...(judged ? { timeoutMs: HELD_DONE_SETTLE_MS } : {})
       })
-      if (!judged || !wait.satisfied) {
+      if (!judged || !shellReturn || !wait.satisfied) {
         return await buildObservation(runtime, handle, wait)
       }
       const observation = await settleIdlePane(
         runtime,
         handle,
         judged,
+        shellReturn,
         runStartedAt,
         signal,
         deadlineAt
@@ -308,7 +327,11 @@ async function observeTerminalRun(
         return observationOf(judgeRunExit(exit, judged), await readTail(runtime, handle), judged)
       }
       // A window reload unpublishes the graph for a moment; the run's terminal survives it.
-      if (!signal.aborted && isGraphUnavailable(error) && runtime.canOpenRunTerminals()) {
+      if (
+        !signal.aborted &&
+        isGraphUnavailable(error) &&
+        runtime.parts.window.canOpenRunTerminals()
+      ) {
         await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
         continue
       }
@@ -325,10 +348,15 @@ async function observeTerminalRun(
             HELD_DONE_SETTLE_MS
           )
         : null
-      if (held) {
-        return observationOf(held, await readTail(runtime, handle), judged)
+      const settled = held ?? (await shellReturn?.settle())
+      if (settled) {
+        return observationOf(settled, await readTail(runtime, handle), judged)
       }
     }
   }
-  return await buildUnobservedObservation(runtime, handle, automationRunFailure('watchTimedOut'))
+  return {
+    status: 'dispatch_failed',
+    outputSnapshot: snapshotOf(await readTail(runtime, handle)),
+    ...automationRunFailure('watchTimedOut')
+  }
 }

@@ -1,19 +1,25 @@
+import { withoutRecentChatsForTitle } from '../conversation-naming/recent-chats-title'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
+import { antigravityUserDisplayText } from '../view/messages/antigravity-orca-context-prefix'
+import { claudeSavedPromptBlocks } from '../view/messages/claude-saved-prompt'
 import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
+import { orcaDispatchTaskBodyOffset } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { splitBotMentions } from '../../bots/bot-mention-context'
+import { splitBotMentions } from '../../bots/turns/bot-mention-context'
+import { namingMessageText } from '../../source-control/ai/naming/naming-message-text'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
-export const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
+const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
 
 export function hasStructuredChatPromptText(prompt: string): boolean {
   return /[\p{L}\p{N}]/u.test(prompt)
 }
 
 export function firstStructuredAgentSessionPrompt(
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  purpose: 'title' | 'submission' = 'title'
 ): string {
   for (const item of items) {
     const body = item.body
@@ -28,18 +34,33 @@ export function firstStructuredAgentSessionPrompt(
       continue
     }
     let prompt = ''
-    const blocks = connectorMessageShownBlocks(body)
+    const agyUser = antigravityUserDisplayText(item)
+    if (agyUser === null) {
+      continue
+    }
+    const blocks =
+      agyUser !== undefined
+        ? [{ type: 'text' as const, text: agyUser }]
+        : (claudeSavedPromptBlocks(item) ?? connectorMessageShownBlocks(body))
+    const isWorkerTask = body.from?.orchestration?.message === 'task'
     const imageCount = blocks.filter((block) => block.type === 'image-ref').length
     for (const block of blocks) {
       if (block.type === 'text') {
         if (prompt) {
           prompt += '\n'
         }
+        const text = isWorkerTask
+          ? block.text.slice(orcaDispatchTaskBodyOffset(block.text) ?? 0)
+          : purpose === 'title'
+            ? withoutRecentChatsForTitle(block.text)
+            : block.text
         // A title names what was asked; `[Image #N]` only says where an image sat.
         prompt += sliceAtCodeUnitLimit(
-          splitBotMentions(stripSentImagePromptMarkers(block.text, imageCount))
-            .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
-            .join(''),
+          namingMessageText(
+            splitBotMentions(stripSentImagePromptMarkers(text, imageCount))
+              .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
+              .join('')
+          ),
           STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length
         )
         if (prompt.length >= STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {

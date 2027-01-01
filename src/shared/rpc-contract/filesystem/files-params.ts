@@ -1,14 +1,25 @@
-import { PATH_EXISTENCE_BATCH_MAX } from '../../file-access/path-existence-batch'
+import {
+  HOST_PATH_EXISTENCE_MAX_LENGTH,
+  PATH_EXISTENCE_BATCH_MAX
+} from '../../file-access/path-existence-batch'
 import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../file-listing/file-dir-page'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS } from '../../quick-open/quick-open-path-search'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
-import { FileOpen, WorktreeSelector } from './files-target-params'
+import { AttachmentTextReadParams } from '../structured-agent-session/agent-session-attachment-params'
+import { FileOpen, ReadForSave, WorktreeSelector } from './files-target-params'
 
 export const FilePathsExist = lazyZodSchema(() =>
   WorktreeSelector.extend({
     relativePaths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX)
+  })
+)
+
+export const HostPathsExist = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    paths: z.array(z.string().max(HOST_PATH_EXISTENCE_MAX_LENGTH)).max(PATH_EXISTENCE_BATCH_MAX),
+    filesOnly: z.boolean().optional()
   })
 )
 
@@ -20,12 +31,18 @@ export const FilePathSearch = lazyZodSchema(() =>
     query: z.string().max(QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS).default(''),
     limit: z.number().int().positive().max(32).default(16),
     excludePaths: z.array(z.string()).optional(),
-    mode: z.literal('quick-open').optional()
+    mode: z.literal('quick-open').optional(),
+    hideDotfiles: z.boolean().optional(),
+    /** Root-relative folder to search, applied before `limit`. */
+    scopePath: z.string().max(4096).optional()
   })
 )
 
 export const ChatImageRead = lazyZodSchema(() =>
-  WorktreeSelector.extend({ path: z.string().min(1).max(4096) })
+  WorktreeSelector.extend({
+    path: z.string().min(1).max(4096),
+    range: AttachmentTextReadParams.omit({ path: true }).optional()
+  })
 )
 
 export const ResolveTerminalPath = lazyZodSchema(() =>
@@ -48,6 +65,12 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
       .unknown()
       .transform((v) => v === true)
       .optional(),
+    // Older hosts strip it and fall back to minting a grant, which callers still accept for existence checks.
+    existenceOnly: z
+      .unknown()
+      .transform((v) => v === true)
+      .optional(),
+    ...ReadForSave.shape,
     nativeChatContext: z
       .object({
         tabId: z.string().min(1),
@@ -60,6 +83,7 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
 // Why: only 'host'/'all' move the desktop; absent `navigation` (phones, older CLIs) opens like 'caller' (#33052).
 const FileOpenTarget = lazyZodSchema(() =>
   FileOpen.extend({
+    allowTaskFolderMembers: z.boolean().optional(),
     navigation: z.enum(RUNTIME_NAVIGATION_TARGETS).optional()
   })
 )
@@ -77,7 +101,9 @@ export const FileOpenTab = lazyZodSchema(() =>
 export const FileOpenDiff = lazyZodSchema(() =>
   FileOpenTarget.extend({
     staged: z.boolean().optional(),
-    oldPath: z.string().optional()
+    oldPath: z.string().optional(),
+    // For a typed path, which may follow the disk's letter case instead of Git's.
+    matchTrackedLetterCase: z.boolean().optional()
   })
 )
 
@@ -132,7 +158,8 @@ export const FileReadChunk = lazyZodSchema(() => FileOpen.extend(FileChunkRange)
 export const DocPreviewFileReadChunk = lazyZodSchema(() =>
   DocPreviewFileRead.extend(FileChunkRange).extend({
     /** Streams audio/video past the whole-read caps; older hosts drop it and keep refusing media. */
-    media: z.boolean().optional()
+    media: z.boolean().optional(),
+    streamHtml: z.boolean().optional()
   })
 )
 
@@ -147,6 +174,7 @@ export const FileSearch = lazyZodSchema(() =>
     useRegex: z.boolean().optional(),
     includePattern: z.string().optional(),
     excludePattern: z.string().optional(),
+    includeSkipsIgnored: z.boolean().optional(),
     maxResults: z.number().int().positive().optional()
   })
 )

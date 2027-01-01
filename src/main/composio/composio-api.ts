@@ -4,7 +4,7 @@ import type {
   ComposioApp,
   ComposioAppPage,
   ComposioConnection
-} from '../../shared/composio/composio-apps'
+} from '#shared/composio/composio-apps'
 import {
   Account,
   AccountPage,
@@ -45,17 +45,11 @@ import {
   composioErrorOf,
   isComposioLimit,
   isComposioPlanLimit,
-  parseJson,
   retryAfterMs
 } from './composio-api-errors'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
-export {
-  ComposioKeyRejectedError,
-  ComposioKeyScopeError,
-  ComposioLimitError,
-  ComposioNeedsOwnSignInError,
-  ComposioUnavailableError
-} from './composio-api-errors'
+export { ComposioNeedsOwnSignInError } from './composio-api-errors'
 
 type Fetch = MainHttpClient['fetch']
 
@@ -76,6 +70,7 @@ export class ComposioApi {
     retried = false
   ): Promise<T> {
     let response: Response
+    let text: string
     try {
       response = await this.fetchImpl(`${API}${path}`, {
         method: init.method ?? 'GET',
@@ -86,10 +81,11 @@ export class ComposioApi {
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         signal: AbortSignal.timeout(TIMEOUT_MS)
       })
+      text = await response.text()
     } catch {
       throw new ComposioUnavailableError('Composio didn’t answer. Check your connection.')
     }
-    const json = parseJson(await response.text())
+    const json = parseJsonOrNull(text)
     // 403 is one endpoint the key may not use; only 401 says the key itself is refused.
     if (response.status === 401) {
       throw new ComposioKeyRejectedError()

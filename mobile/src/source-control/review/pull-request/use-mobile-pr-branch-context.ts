@@ -4,23 +4,27 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../../branches/git-compare-reply-schema'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { resolveMobileBranchCompareBaseRef } from '../../branches/mobile-branch-base-ref'
-import { fetchGithubRepoSlug } from '../github-operations/github-pr-rpc'
+import { detectMobileHostedReviewProvider } from './mobile-gitlab-mr-rpc'
+import { isSupportedPrPanelProvider } from './mobile-gitlab-mr-adapter'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   branchContextCompareRead,
   branchContextStatusRead
 } from '../diff-loading/mobile-diff-review-operations'
 
-export type MobilePrBranchContext = {
+type MobilePrBranchContext = {
   branch: string | null
   headSha: string | null
   status: MobileGitStatusResult | null
+  provider: HostedReviewProvider | null
   isGithubRepo: boolean
+  isSupportedRepo: boolean
   repoLoaded: boolean
   loaded: boolean
 }
 
 // Use the same status.head then branchCompare head fallback as review so both surfaces identify check runs consistently.
-export function deriveMobilePrBranchContext(
+function deriveMobilePrBranchContext(
   status: MobileGitStatusResult | null,
   branchCompare: MobileGitBranchCompareResult | null
 ): { branch: string | null; headSha: string | null; status: MobileGitStatusResult | null } {
@@ -43,7 +47,9 @@ export function useMobilePrBranchContext(input: {
     branch: null,
     headSha: null,
     status: null,
+    provider: null,
     isGithubRepo: false,
+    isSupportedRepo: false,
     repoLoaded: false,
     loaded: false
   })
@@ -57,7 +63,9 @@ export function useMobilePrBranchContext(input: {
         branch: null,
         headSha: null,
         status: null,
+        provider: null,
         isGithubRepo: false,
+        isSupportedRepo: false,
         repoLoaded: false,
         loaded: !includeBranchIdentity
       })
@@ -67,7 +75,9 @@ export function useMobilePrBranchContext(input: {
       branch: null,
       headSha: null,
       status: null,
+      provider: null,
       isGithubRepo: false,
+      isSupportedRepo: false,
       repoLoaded: false,
       loaded: !includeBranchIdentity
     })
@@ -77,7 +87,9 @@ export function useMobilePrBranchContext(input: {
         if (!cancelled) {
           setContext((prev) => ({
             ...prev,
+            provider: next.provider,
             isGithubRepo: next.isGithubRepo,
+            isSupportedRepo: next.isSupportedRepo,
             repoLoaded: true
           }))
         }
@@ -87,7 +99,9 @@ export function useMobilePrBranchContext(input: {
         if (!cancelled) {
           setContext((prev) => ({
             ...prev,
+            provider: null,
             isGithubRepo: false,
+            isSupportedRepo: false,
             repoLoaded: true
           }))
         }
@@ -129,26 +143,20 @@ export function useMobilePrBranchContext(input: {
   return context
 }
 
-export async function loadMobilePrBranchContext(
+async function loadMobilePrRepoContext(
   client: RpcClient,
   worktreeId: string
-): Promise<MobilePrBranchContext> {
-  const [branch, repo] = await Promise.all([
-    loadMobilePrBranchIdentity(client, worktreeId),
-    loadMobilePrRepoContext(client, worktreeId)
-  ])
-  return { ...branch, ...repo, repoLoaded: true, loaded: true }
+): Promise<Pick<MobilePrBranchContext, 'provider' | 'isGithubRepo' | 'isSupportedRepo'>> {
+  const outcome = await detectMobileHostedReviewProvider(client, worktreeId)
+  const provider = outcome.ok ? outcome.result : null
+  return {
+    provider,
+    isGithubRepo: provider === 'github',
+    isSupportedRepo: isSupportedPrPanelProvider(provider)
+  }
 }
 
-export async function loadMobilePrRepoContext(
-  client: RpcClient,
-  worktreeId: string
-): Promise<Pick<MobilePrBranchContext, 'isGithubRepo'>> {
-  const slugOutcome = await fetchGithubRepoSlug(client, worktreeId)
-  return { isGithubRepo: slugOutcome.ok && slugOutcome.result !== null }
-}
-
-export async function loadMobilePrBranchIdentity(
+async function loadMobilePrBranchIdentity(
   client: RpcClient,
   worktreeId: string
 ): Promise<Pick<MobilePrBranchContext, 'branch' | 'headSha' | 'status'>> {

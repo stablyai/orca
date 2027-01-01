@@ -1,8 +1,16 @@
+import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
+import {
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD
+} from '#shared/backend/backend-document-ipc'
 import type {
   RendererStatusPublication,
   RendererStatusAck
 } from '../../../shared/agent-status/renderer-status-publication'
+import { documentIpcEnabled } from '../../usage/backend-port-client'
+import { callRuntime, subscribeRuntime } from '../../runtime/direct-runtime'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { ClientHostedBrowserRowsEvent } from '../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import type { SidebarInputsChangedEvent } from '../../../shared/sidebar-list/feed/sidebar-inputs-feed-contract'
 import type {
@@ -25,12 +33,21 @@ export const runtimeApi = {
     method: string
     params?: unknown
     orchestration?: { contractVersion: number; requestId: string }
-  }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtime:call', args),
+  }): Promise<RuntimeRpcResponse<unknown>> =>
+    documentIpcEnabled && isDocumentRuntimeMethod(BACKEND_RUNTIME_CALL_METHOD, args.method)
+      ? callRuntime(args)
+      : ipcRenderer.invoke('runtime:call', args),
   subscribe: async (
     args: { method: string; params?: unknown },
     callback: (response: RuntimeRpcResponse<unknown>) => void
   ): Promise<RuntimeEnvironmentSubscriptionHandle> => {
     const subscriptionId = `desktop-${crypto.randomUUID()}`
+    if (
+      documentIpcEnabled &&
+      isDocumentRuntimeMethod(BACKEND_RUNTIME_SUBSCRIBE_METHOD, args.method)
+    ) {
+      return subscribeRuntime(subscriptionId, args, callback)
+    }
     const channel = `runtime:subscription:${subscriptionId}`
     const listener = (_event: Electron.IpcRendererEvent, response: RuntimeRpcResponse<unknown>) =>
       callback(response)
@@ -91,8 +108,7 @@ export const runtimeApi = {
         rows: number
       }
     ) => callback(data)
-    ipcRenderer.on('runtime:terminalFitOverrideChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:terminalFitOverrideChanged', listener)
+    return subscribeToIpc('runtime:terminalFitOverrideChanged', listener)
   },
   onTerminalDriverChanged: (
     callback: (event: { ptyId: string; driver: RuntimeTerminalDriverState }) => void
@@ -104,8 +120,7 @@ export const runtimeApi = {
         driver: RuntimeTerminalDriverState
       }
     ) => callback(data)
-    ipcRenderer.on('runtime:terminalDriverChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:terminalDriverChanged', listener)
+    return subscribeToIpc('runtime:terminalDriverChanged', listener)
   },
   onNativeChatLaunchDraftResolved: (
     callback: (event: { tabId: string; text: string; createdAt: number }) => void
@@ -114,8 +129,7 @@ export const runtimeApi = {
       _event: Electron.IpcRendererEvent,
       data: { tabId: string; text: string; createdAt: number }
     ) => callback(data)
-    ipcRenderer.on('runtime:nativeChatLaunchDraftResolved', listener)
-    return () => ipcRenderer.removeListener('runtime:nativeChatLaunchDraftResolved', listener)
+    return subscribeToIpc('runtime:nativeChatLaunchDraftResolved', listener)
   },
   onBrowserDriverChanged: (
     callback: (event: { browserPageId: string; driver: RuntimeTerminalDriverState }) => void
@@ -127,8 +141,7 @@ export const runtimeApi = {
         driver: RuntimeTerminalDriverState
       }
     ) => callback(data)
-    ipcRenderer.on('runtime:browserDriverChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:browserDriverChanged', listener)
+    return subscribeToIpc('runtime:browserDriverChanged', listener)
   },
   onBrowserRemoteViewersChanged: (
     callback: (event: { browserPageId: string; hasRemoteViewers: boolean }) => void
@@ -140,39 +153,37 @@ export const runtimeApi = {
         hasRemoteViewers: boolean
       }
     ) => callback(data)
-    ipcRenderer.on('runtime:browserRemoteViewersChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:browserRemoteViewersChanged', listener)
+    return subscribeToIpc('runtime:browserRemoteViewersChanged', listener)
   },
   onClientHostedBrowserRowsChanged: (
     callback: (event: ClientHostedBrowserRowsEvent) => void
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: ClientHostedBrowserRowsEvent) =>
       callback(data)
-    ipcRenderer.on('runtime:clientHostedBrowserRowsChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:clientHostedBrowserRowsChanged', listener)
+    return subscribeToIpc('runtime:clientHostedBrowserRowsChanged', listener)
   },
   onSidebarInputsChanged: (callback: (event: SidebarInputsChangedEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SidebarInputsChangedEvent) =>
       callback(data)
-    ipcRenderer.on('runtime:sidebarInputsChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:sidebarInputsChanged', listener)
+    return subscribeToIpc('runtime:sidebarInputsChanged', listener)
   },
   onOrchestrationSessionWorkersChanged: (
     callback: (event: { sessionId: string }) => void
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { sessionId: string }) =>
       callback(data)
-    ipcRenderer.on('runtime:orchestrationSessionWorkersChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:orchestrationSessionWorkersChanged', listener)
+    return subscribeToIpc('runtime:orchestrationSessionWorkersChanged', listener)
   },
   onPeerMailReturned: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on('runtime:peerMailReturned', listener)
-    return () => ipcRenderer.removeListener('runtime:peerMailReturned', listener)
+    return subscribeToIpc('runtime:peerMailReturned', listener)
   },
   onMcpServersChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on('runtime:mcpServersChanged', listener)
-    return () => ipcRenderer.removeListener('runtime:mcpServersChanged', listener)
+    return subscribeToIpc('runtime:mcpServersChanged', listener)
+  },
+  onThreadsChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    return subscribeToIpc('runtime:threadsChanged', listener)
   }
 } satisfies PreloadApi['runtime']

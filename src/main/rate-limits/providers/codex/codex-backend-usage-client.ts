@@ -1,10 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  CODEX_SESSION_WINDOW_MINUTES,
+  CODEX_WEEKLY_WINDOW_MINUTES
+} from '#shared/agent-usage/rate-limits/codex-window-minutes'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   classifyCodexRateLimitWindows,
-  CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
 import {
@@ -13,6 +15,7 @@ import {
   type CodexBackendRequest
 } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import { mapCodexCredits } from './codex-credit-balance'
 import {
   mapCodexIndividualLimitWindow,
   mapCodexRateLimitWindow
@@ -37,6 +40,7 @@ type BackendUsageResponse = {
   spend_control?: {
     individual_limit?: { remaining_percent?: number; reset_at?: number } | null
   } | null
+  credits?: { has_credits?: boolean; unlimited?: boolean; balance?: string | number } | null
   rate_limit_reset_credits?: Parameters<typeof mapBackendRateLimitResetCredits>[0]
 }
 
@@ -54,16 +58,6 @@ function backendWindowToSnapshot(
       ? Math.ceil(limitWindowSeconds / 60)
       : undefined
   return { usedPercent: raw.used_percent, windowDurationMins, resetsAt: raw.reset_at }
-}
-
-function snapshotWindowMinutes(
-  snapshot: CodexRateWindowSnapshot | null,
-  fallbackWindowMinutes: number
-): number {
-  const duration = snapshot?.windowDurationMins
-  return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
-    ? duration
-    : fallbackWindowMinutes
 }
 
 export async function fetchCodexRateLimitsViaBackend(
@@ -125,15 +119,14 @@ export async function requestCodexBackendUsage(
     primary: backendWindowToSnapshot(payload.rate_limit?.primary_window),
     secondary: backendWindowToSnapshot(payload.rate_limit?.secondary_window)
   })
-  const session = mapCodexRateLimitWindow(
-    classified.session,
-    snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
-  )
-  const weekly = mapCodexRateLimitWindow(
-    classified.weekly,
-    snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
-  )
+  const session = mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES)
+  const weekly = mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
   const individualLimit = payload.spend_control?.individual_limit
+  const extraUsage = mapCodexCredits({
+    hasCredits: payload.credits?.has_credits,
+    unlimited: payload.credits?.unlimited,
+    balance: payload.credits?.balance
+  })
   // Why: match the app-server mapping so an RPC fallback does not drop the monthly meter.
   const monthly =
     session || weekly
@@ -148,6 +141,7 @@ export async function requestCodexBackendUsage(
     weekly,
     monthly,
     planType: payload.plan_type,
+    ...(extraUsage ? { extraUsage } : {}),
     ...(payload.rate_limit_reset_credits !== undefined
       ? {
           rateLimitResetCredits:

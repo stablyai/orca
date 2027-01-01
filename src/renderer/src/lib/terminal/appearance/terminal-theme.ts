@@ -3,17 +3,17 @@ import {
   makeCustomTerminalThemeSelection,
   normalizeTerminalCustomThemes,
   terminalCustomThemeToXtermTheme
-} from '../../../../../shared/terminal-themes/terminal-custom-themes'
-import type { TerminalCustomTheme } from '../../../../../shared/terminal-themes/terminal-custom-themes'
-import { resolveTerminalPalette } from '../../../../../shared/terminal-themes/terminal-theme-selection'
-import type { TerminalPaletteSettings } from '../../../../../shared/terminal-themes/terminal-theme-selection'
+} from '#shared/terminal-themes/terminal-custom-themes'
+import type { TerminalCustomTheme } from '#shared/terminal-themes/terminal-custom-themes'
+import { resolveTerminalPalette } from '#shared/terminal-themes/terminal-theme-selection'
+import type { TerminalPaletteSettings } from '#shared/terminal-themes/terminal-theme-selection'
 import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
-} from '../../../components/plugins/presentation/plugin-name-disambiguation'
+} from '@/lib/plugins/plugin-name-disambiguation'
 import type { ITheme } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PluginTerminalThemeRegistration } from '#shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import type { Translate } from '../../../i18n/use-translate'
 import { getForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import {
@@ -21,7 +21,8 @@ import {
   withForcedColors,
   type ForcedColorsPalette
 } from './forced-colors-terminal-theme'
-import { resolveTerminalMinimumContrastRatio } from '../../../../../shared/terminal-themes/terminal-contrast-correction'
+import { paintableColor } from '#shared/terminal-themes/terminal-color-overrides'
+import { resolveTerminalMinimumContrastRatio } from '#shared/terminal-themes/terminal-contrast-correction'
 
 export const BUILTIN_TERMINAL_THEME_NAMES = getThemeNames()
 
@@ -169,12 +170,9 @@ export function terminalSettingsUnderForcedColors<T extends TerminalOpacitySetti
   return appearance.forcedColors ? { ...settings, ...FORCED_COLORS_OPAQUE_TERMINAL } : settings
 }
 
+/** A color CSS can paint, else the fallback; a half-typed `#f` would drop the divider line. */
 export function normalizeColor(value: string | undefined, fallback: string): string {
-  const trimmed = value?.trim()
-  if (!trimmed) {
-    return fallback
-  }
-  return trimmed
+  return paintableColor(value ?? '') ?? fallback
 }
 
 export function clampNumber(value: number, min: number, max: number): number {

@@ -3,6 +3,10 @@ import { createContext, useContext, type ReactNode } from 'react'
 export type UsageLimitActions = {
   account: ReactNode
   handOff?: () => void
+  canAutoSwitch?: boolean
+  showAutoSwitchLabel?: boolean
+  /** The chat's agent, whose own automatic switching choice the row follows. */
+  agent?: string
   disabled: boolean
   /** Hand off is gathering the chat's context. */
   preparing: boolean

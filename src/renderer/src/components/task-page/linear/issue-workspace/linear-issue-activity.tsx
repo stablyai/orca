@@ -1,15 +1,15 @@
 import React from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 
-import '@/components/task-page/linear/item-drawer/LinearItemDrawer'
 import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatLinearIssueRelativeTime } from '@/components/task-page/linear/issue-workspace/linear-issue-workspace-text'
-import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 function LinearIssueAvatar({
   avatarUrl,
@@ -23,7 +23,7 @@ function LinearIssueAvatar({
   if (avatarUrl) {
     return <img src={avatarUrl} alt={name ?? ''} className={`${className} shrink-0 rounded-full`} />
   }
-  const initial = name?.trim().charAt(0).toUpperCase() || '?'
+  const initial = avatarInitialFor(name)?.toUpperCase() ?? '?'
   return (
     <span
       className={`${className} flex shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground`}
@@ -52,7 +52,6 @@ export function LinearIssueActivity({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   return (
     <section className="mt-12 border-t border-border/60 pt-9">
       <div className="mb-8 flex items-center justify-between gap-3">
@@ -68,28 +67,12 @@ export function LinearIssueActivity({
         </div>
       </div>
 
-      <div className="mb-7 flex items-center gap-3 text-sm text-muted-foreground">
-        <LinearIssueAvatar
-          avatarUrl={issue.assignee?.avatarUrl}
-          name={issue.assignee?.displayName}
-          className="size-5"
-        />
-        <span>
-          {issue.assignee?.displayName
-            ? t(
-                'auto.components.LinearIssueWorkspace.namedUserUpdatedIssue',
-                '{{name}} updated the issue · {{time}}',
-                {
-                  name: issue.assignee.displayName,
-                  time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)
-                }
-              )
-            : t(
-                'auto.components.LinearIssueWorkspace.someoneUpdatedIssue',
-                'Someone updated the issue · {{time}}',
-                { time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale) }
-              )}
-        </span>
+      <div className="mb-7 text-sm text-muted-foreground">
+        <RelativeTimeLabel at={issue.updatedAt}>
+          {(time) =>
+            t('auto.components.LinearIssueWorkspace.issueUpdated', 'Updated {{time}}', { time })
+          }
+        </RelativeTimeLabel>
       </div>
 
       {commentsError ? (
@@ -132,7 +115,7 @@ export function LinearIssueActivity({
                       t('auto.components.LinearIssueWorkspace.ca8778c124', 'Unknown')}
                   </span>
                   <span className="shrink-0 text-muted-foreground">
-                    {formatLinearIssueRelativeTime(comment.createdAt, intlLocale)}
+                    <RelativeTimeLabel at={comment.createdAt} />
                   </span>
                 </div>
                 <div className="rounded-lg border border-border/60 bg-card px-4 py-3">

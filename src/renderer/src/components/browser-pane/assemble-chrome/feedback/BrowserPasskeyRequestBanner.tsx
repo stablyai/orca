@@ -2,9 +2,16 @@ import { useState } from 'react'
 import { ExternalLink, KeyRound, X } from 'lucide-react'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '@/components/ui/button'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatBrowserPasskeyOriginLabel } from '../../../../../../shared/browser/prompts/browser-passkey-request'
-import { setBrowserPasskeyRequest, useBrowserPasskeyRequest } from './browser-passkey-request-state'
+import {
+  formatBrowserPasskeyOriginLabel,
+  resolveBrowserPasskeyExternalUrl
+} from '#shared/browser/prompts/browser-passkey-request'
+import {
+  clearBrowserPasskeyRequest,
+  useBrowserPasskeyRequest
+} from './browser-passkey-request-state'
 
 export function BrowserPasskeyRequestBanner({
   origin,
@@ -102,28 +109,32 @@ export function BrowserPasskeyRequestBanner({
 
 export function BrowserPagePasskeyBanner({
   browserPageId,
-  onOpenExternal
+  pageUrl,
+  resolveOpenExternal
 }: {
   browserPageId: string
-  onOpenExternal: (() => void) | null
-}): React.JSX.Element | null {
+  pageUrl: string
+  resolveOpenExternal: (url: string) => (() => void) | null
+}): React.JSX.Element {
   const passkeyRequest = useBrowserPasskeyRequest(browserPageId)
   const [dismissedRequestId, setDismissedRequestId] = useState<number | null>(null)
   const [cancellingRequestId, setCancellingRequestId] = useState<number | null>(null)
-
-  if (!passkeyRequest || dismissedRequestId === passkeyRequest.requestId) {
-    return null
+  const request =
+    passkeyRequest && dismissedRequestId !== passkeyRequest.requestId ? passkeyRequest : null
+  const openExternal = (origin: string): (() => void) | null => {
+    const targetUrl = resolveBrowserPasskeyExternalUrl(pageUrl, origin)
+    return (
+      resolveOpenExternal(targetUrl) ??
+      (targetUrl !== pageUrl ? resolveOpenExternal(pageUrl) : null)
+    )
   }
-
-  const cancelling = cancellingRequestId === passkeyRequest.requestId
-  const handleCancelPasskey = (): void => {
-    const activeRequestId = passkeyRequest.requestId
+  const handleCancelPasskey = (activeRequestId: number): void => {
     setCancellingRequestId(activeRequestId)
     void window.api.browser
-      .cancelPasskeyRequest({ browserPageId })
+      .cancelPasskeyRequest({ browserPageId, requestId: activeRequestId })
       .then((cancelled) => {
         if (!cancelled) {
-          setBrowserPasskeyRequest(browserPageId, null)
+          clearBrowserPasskeyRequest(browserPageId, activeRequestId)
         }
       })
       .catch(() => {})
@@ -133,12 +144,16 @@ export function BrowserPagePasskeyBanner({
   }
 
   return (
-    <BrowserPasskeyRequestBanner
-      origin={passkeyRequest.origin}
-      cancelling={cancelling}
-      onCancelPasskey={handleCancelPasskey}
-      onOpenExternal={onOpenExternal}
-      onDismiss={() => setDismissedRequestId(passkeyRequest.requestId)}
-    />
+    <CollapsePresence value={request}>
+      {({ requestId, origin }) => (
+        <BrowserPasskeyRequestBanner
+          origin={origin}
+          cancelling={cancellingRequestId === requestId}
+          onCancelPasskey={() => handleCancelPasskey(requestId)}
+          onOpenExternal={openExternal(origin)}
+          onDismiss={() => setDismissedRequestId(requestId)}
+        />
+      )}
+    </CollapsePresence>
   )
 }

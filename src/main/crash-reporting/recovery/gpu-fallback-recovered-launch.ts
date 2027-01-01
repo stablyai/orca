@@ -1,9 +1,9 @@
 import { dialog, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 
-export type GpuFallbackRecoveredLaunchDecision = 'keep-safe' | 'retry-hardware'
+type GpuFallbackRecoveredLaunchDecision = 'keep-safe' | 'retry-hardware'
 
-export function gpuFallbackRecoveredLaunchOptions(): MessageBoxOptions {
+function gpuFallbackRecoveredLaunchOptions(): MessageBoxOptions {
   return {
     type: 'info',
     buttons: [
@@ -34,14 +34,14 @@ export async function promptForGpuFallbackRecoveredLaunch(
   return response === 1 ? 'retry-hardware' : 'keep-safe'
 }
 
-export type GpuFallbackRecoveredLaunchHandlers = {
+type GpuFallbackRecoveredLaunchHandlers = {
   isQuitting: () => boolean
   prompt: () => Promise<GpuFallbackRecoveredLaunchDecision>
   confirmSafeGraphics: () => void
   clearSafeGraphics: () => void
   onPromptFailed: (error: unknown) => void
   onSafeGraphicsKept: () => void
-  restartWithHardware: () => void
+  restartWithHardware: () => void | Promise<void>
 }
 
 /** Resolves consent after an unanswered crash-time prompt recovered into safe graphics. */
@@ -60,7 +60,7 @@ export async function handleGpuFallbackRecoveredLaunch(
   }
   if (decision === 'retry-hardware') {
     handlers.clearSafeGraphics()
-    handlers.restartWithHardware()
+    await handlers.restartWithHardware()
     return
   }
   handlers.confirmSafeGraphics()

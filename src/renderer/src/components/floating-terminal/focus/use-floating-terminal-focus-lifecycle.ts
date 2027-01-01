@@ -1,14 +1,24 @@
 import { useEffect } from 'react'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
+import { cancelPendingTerminalImeInputContextRefocusIn } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
-import { clearFloatingPanelReclaimIntent } from '@/components/floating-terminal/focus/floating-workspace-focus-reclaim'
-import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { clearFloatingPanelReclaimIntent } from '@/store/workspaces/floating/floating-workspace-focus-reclaim'
+import {
+  isEventTargetInsideFloatingWorkspacePanel,
+  isFloatingWorkspaceTerminalInputTarget
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
-import type { FloatingWorkspaceChromeModel } from '../workspace/use-floating-workspace-chrome-model'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 
-type FloatingTerminalFocusLifecycleInput = Pick<FloatingWorkspaceChromeModel, 'activeTerminalId'> &
-  Pick<FloatingTerminalPanelLocalState, 'panelRef' | 'reclaimTerminalInputOnWindowFocusRef'> & {
+function isFloatingWorkspaceChatComposerTarget(target: HTMLElement): boolean {
+  return isEventTargetInsideFloatingWorkspacePanel(target) && isNativeChatPromptTarget(target)
+}
+
+type FloatingTerminalFocusLifecycleInput = { activeTerminalId: string | null } & Pick<
+  FloatingTerminalPanelLocalState,
+  'panelRef' | 'reclaimTerminalInputOnWindowFocusRef'
+> & {
     open: boolean
   }
 
@@ -33,16 +43,25 @@ export function useFloatingTerminalFocusLifecycle({
     if (!open || typeof document === 'undefined') {
       return
     }
+    let windowFocusReclaimGeneration = 0
+    let pendingReclaim: FloatingTerminalFocusLifecycleInput['reclaimTerminalInputOnWindowFocusRef']['current'] =
+      null
+    let pendingChatComposer: HTMLElement | null = null
     const handleOutsidePointerDown = (event: PointerEvent): void => {
       const panel = panelRef.current
       if (
         !panel ||
         !(event.target instanceof Node) ||
         panel.contains(event.target) ||
-        isFocusKeepingPress(event.target)
+        isFocusKeepingPress(event.target, event.button)
       ) {
         return
       }
+      windowFocusReclaimGeneration += 1
+      pendingReclaim = null
+      pendingChatComposer = null
+      reclaimTerminalInputOnWindowFocusRef.current = null
+      cancelPendingTerminalImeInputContextRefocusIn(panel)
       reportFloatingFocus(null, true)
       clearFloatingPanelReclaimIntent()
       const active = document.activeElement
@@ -51,10 +70,18 @@ export function useFloatingTerminalFocusLifecycle({
       }
     }
     const handleWindowBlur = (): void => {
+      windowFocusReclaimGeneration += 1
+      const interruptedReclaim = pendingReclaim
+      pendingReclaim = null
       const panel = panelRef.current
       const active = document.activeElement
       reclaimTerminalInputOnWindowFocusRef.current = null
+      pendingChatComposer = null
       if (!panel || !(active instanceof HTMLElement) || !panel.contains(active)) {
+        reportFloatingFocus(null, true)
+        if (interruptedReclaim && (active === null || active === document.body)) {
+          reclaimTerminalInputOnWindowFocusRef.current = interruptedReclaim
+        }
         return
       }
       reportFloatingFocus(null, true)
@@ -66,13 +93,38 @@ export function useFloatingTerminalFocusLifecycle({
         }
         return
       }
+      // Keep the chat caret: blurring the composer is what loses focus after Cmd+Tab.
+      if (isFloatingWorkspaceChatComposerTarget(active)) {
+        pendingChatComposer = active
+        return
+      }
       active.blur()
     }
     const handleWindowFocus = (): void => {
+      const chatComposer = pendingChatComposer
+      pendingChatComposer = null
+      if (chatComposer) {
+        windowFocusReclaimGeneration += 1
+        const panel = panelRef.current
+        const active = document.activeElement
+        if (chatComposer.isConnected && panel?.contains(chatComposer)) {
+          if (active === chatComposer || chatComposer.contains(active)) {
+            reportFloatingFocus(chatComposer)
+            return
+          }
+          if (active === null || active === document.body) {
+            chatComposer.focus({ preventScroll: true })
+            reportFloatingFocus(chatComposer)
+            return
+          }
+        }
+      }
       const reclaim = reclaimTerminalInputOnWindowFocusRef.current
       if (!reclaim) {
         return
       }
+      windowFocusReclaimGeneration += 1
+      const reclaimGeneration = windowFocusReclaimGeneration
       reclaimTerminalInputOnWindowFocusRef.current = null
       const panel = panelRef.current
       const active = document.activeElement
@@ -82,15 +134,25 @@ export function useFloatingTerminalFocusLifecycle({
         panel.contains(active) &&
         isFloatingWorkspaceTerminalInputTarget(active)
       ) {
+        pendingReclaim = null
         reportFloatingFocus(active)
         return
       }
       if ((active === null || active === document.body) && activeTerminalId) {
         if (reclaim.helper.isConnected && panel?.contains(reclaim.helper)) {
+          pendingReclaim = null
           return
         }
+        pendingReclaim = reclaim
         focusTerminalTabSurface(activeTerminalId, reclaim.leafId, {
           onlyIfFocusUnclaimed: true,
+          shouldFocus: () => {
+            if (windowFocusReclaimGeneration !== reclaimGeneration) {
+              return false
+            }
+            pendingReclaim = null
+            return true
+          },
           onImeRefocusSkipped: (nextActive) => reportFloatingFocus(nextActive),
           refreshImeContext: true
         })
@@ -100,6 +162,9 @@ export function useFloatingTerminalFocusLifecycle({
     window.addEventListener('blur', handleWindowBlur)
     window.addEventListener('focus', handleWindowFocus)
     return () => {
+      windowFocusReclaimGeneration += 1
+      pendingReclaim = null
+      pendingChatComposer = null
       reclaimTerminalInputOnWindowFocusRef.current = null
       document.removeEventListener('pointerdown', handleOutsidePointerDown, true)
       window.removeEventListener('blur', handleWindowBlur)

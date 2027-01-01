@@ -1,26 +1,31 @@
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { FileLinkTarget } from './terminal-file-link-target'
+import type { ReplyFileLinkReader } from './terminal-reply-file-links'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
-import { extractTerminalFileLinkReadings } from '../../../../../../shared/terminal/links/terminal-links'
-import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
-import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
+import { isWindowsFileLinkHost } from '#shared/file-links/file-uri-path'
+import { preferLongestNonOverlappingMatches } from '#shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+import {
+  buildCandidateLogicalLinesForBufferPosition,
+  extractLogicalLineFileLinkReadings
+} from '#shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
-import './terminal-file-open-routing'
-import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
-import { fileLinkTargetExists, resolveFileLinkTarget } from './terminal-file-link-target'
+import {
+  buildTableCellLogicalLines,
+  findTableCellFileLinksOnRow
+} from './terminal-table-cell-file-links'
+import {
+  fileLinkTargetExists,
+  mayCheckFileLinkTargetUnprompted,
+  resolveFileLinkTarget
+} from './terminal-file-link-target'
+import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
-} from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
-import {
-  getTerminalHtmlFileOpenHint,
-  getTerminalOrcaFileOpenHint,
-  getTerminalWorktreePathOpenHint,
-  getTerminalFileOpenHint
-} from '../terminal-link-open-hints'
+} from '#shared/terminal/links/wrapped-terminal-link-ranges'
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { getTerminalBufferPositionForMouseEvent } from '../../input/pointer/terminal-mouse-buffer-position'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
@@ -68,13 +73,65 @@ function preferLongestNonOverlappingLinks(links: ProvidedFileLink[]): ProvidedFi
   })
 }
 
-export function createFilePathLinkProvider(
-  paneId: number,
+export function paneFileLinkHost(deps: LinkHandlerDeps, paneId: number, cwd: string) {
+  return {
+    cwd,
+    homePath: deps.terminalHomePath,
+    homeOnHost: true,
+    worktreeId: deps.worktreeId,
+    worktreePath: deps.worktreePath,
+    runtimeEnvironmentId:
+      deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null,
+    wslDistro: deps.wslDistro
+  }
+}
+
+export function fileLinkHandlers(
+  pane: ManagedPane,
   deps: LinkHandlerDeps,
-  linkTooltip: HTMLElement,
-  openLinkHint: string
-): ILinkProvider {
-  const { startupCwd, managerRef, pathExistsCache, worktreeId, worktreePath } = deps
+  target: FileLinkTarget,
+  runtimeEnvironmentId: string | null,
+  terminalHandle: string | null,
+  range: ILink['range'],
+  reply?: { isBufferValid: () => boolean }
+): Pick<ILink, 'activate' | 'hover' | 'leave'> {
+  const { worktreeId, worktreePath } = deps
+  const { id: paneId, linkTooltip } = pane
+  const { absolutePath: mappedPath } = target
+  return {
+    activate: (event) => {
+      if (reply && !reply.isBufferValid()) {
+        return
+      }
+      if (
+        handleTerminalFileLink(
+          mappedPath,
+          target.line,
+          target.column,
+          event,
+          {
+            worktreeId,
+            worktreePath,
+            runtimeEnvironmentId,
+            wslDistro: deps.wslDistro,
+            terminalHandle,
+            hostFileOnly: Boolean(reply),
+            sourceTabId: deps.sourceTabId,
+            onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
+          },
+          deps.getLinkActionContext?.(paneId)
+        )
+      ) {
+        pane.terminal.clearSelection?.()
+      }
+    },
+    hover: (event) => linkTooltip.show(event, range, mappedPath),
+    leave: () => linkTooltip.hide()
+  }
+}
+
+export function createFilePathLinkProvider(paneId: number, deps: LinkHandlerDeps): ILinkProvider {
+  const { startupCwd, managerRef, pathExistsCache, worktreePath } = deps
   return {
     provideLinks: (bufferLineNumber, callback) => {
       const pane = managerRef.current?.getPanes().find((candidate) => candidate.id === paneId)
@@ -91,102 +148,76 @@ export function createFilePathLinkProvider(
         buffer,
         bufferLineNumber
       ).flatMap((logicalLine) => {
-        const { links, guesses } = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
+        const { links, guesses, repoRootGuesses } = extractLogicalLineFileLinkReadings(
+          logicalLine,
+          windowsHost
+        )
         // Why guesses too: every reading below is shown only once the host finds its file.
-        return [...links, ...guesses].flatMap((parsed) => {
+        // Why the repo root first: equally long readings keep this order, and git counted these paths from there.
+        return [
+          ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true })),
+          ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false }))
+        ].flatMap(({ parsed, fromRepoRoot }) => {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
-            ? [{ logicalLine, parsed, range }]
+            ? [{ logicalLine, parsed, range, fromRepoRoot }]
             : []
         })
       })
+      for (const link of findTableCellFileLinksOnRow(buffer, bufferLineNumber, windowsHost)) {
+        rowLinks.push({ ...link, fromRepoRoot: false })
+      }
       if (rowLinks.length === 0) {
         callback(undefined)
         return
       }
 
       const pathExists = createTerminalPathExistenceBatch()
+      const linkHost = paneFileLinkHost(deps, paneId, cwd)
+      const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
+      const repoRootHost = probeRepoRootFileLinkHost(
+        linkHost,
+        rowLinks.flatMap(({ parsed, fromRepoRoot }) => (fromRepoRoot ? [parsed] : [])),
+        pathExistsCache,
+        pathExists,
+        terminalHandle
+      )
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
-        rowLinks.map(async ({ logicalLine, parsed, range }): Promise<ProvidedFileLink | null> => {
-          const runtimeEnvironmentId =
-            deps.getRuntimeEnvironmentIdForPane?.(paneId) ?? deps.runtimeEnvironmentId ?? null
-          const target = resolveFileLinkTarget(parsed, {
-            cwd,
-            homePath: deps.terminalHomePath,
-            worktreeId,
-            worktreePath,
-            runtimeEnvironmentId,
-            wslDistro: deps.wslDistro,
-            homeOnHost: true
-          })
-          if (!target) {
+        rowLinks.map(async ({ logicalLine, parsed, range, fromRepoRoot }) => {
+          const knownHost = fromRepoRoot ? repoRootHost : linkHost
+          // Why: awaiting a host the cache already knew would miss this turn's batched host request.
+          const resolveHost = knownHost instanceof Promise ? await knownHost : knownHost
+          const target = resolveHost && resolveFileLinkTarget(parsed, resolveHost)
+          if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }
-          const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
           if (!(await fileLinkTargetExists(target, pathExistsCache, pathExists, terminalHandle))) {
             return null
           }
-          const { absolutePath: mappedPath, fileContext } = target
-
           return {
             logicalLine,
             link: {
               range,
               text: parsed.displayText,
-              activate: (event) => {
-                if (
-                  handleTerminalFileLink(
-                    mappedPath,
-                    target.line,
-                    target.column,
-                    event,
-                    {
-                      worktreeId,
-                      worktreePath,
-                      runtimeEnvironmentId,
-                      wslDistro: deps.wslDistro,
-                      terminalHandle,
-                      sourceTabId: deps.sourceTabId,
-                      onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
-                    },
-                    deps.getLinkActionContext?.(paneId)
-                  )
-                ) {
-                  pane.terminal.clearSelection?.()
-                }
-              },
-              hover: () => {
-                // Only local paths can use the Shift+modifier OS escape hatch.
-                const canOpenWithSystemDefault =
-                  shouldOpenTerminalFileWithSystemDefault(fileContext)
-                const showActions = deps.getLinkActionContext
-                  ? deps.getLinkActionContext(paneId) !== null
-                  : true
-                const hint = target.isKnownWorktreeRoot
-                  ? getTerminalWorktreePathOpenHint(canOpenWithSystemDefault, showActions)
-                  : canOpenWithSystemDefault
-                    ? isHtmlFilePath(mappedPath)
-                      ? getTerminalHtmlFileOpenHint(localHtmlFileDestinations(), showActions)
-                      : showActions
-                        ? openLinkHint
-                        : getTerminalFileOpenHint(false)
-                    : getTerminalOrcaFileOpenHint(showActions)
-                linkTooltip.textContent = `${mappedPath} (${hint})`
-                linkTooltip.style.display = ''
-              },
-              leave: () => {
-                linkTooltip.style.display = 'none'
-              }
+              ...fileLinkHandlers(
+                pane,
+                deps,
+                target,
+                linkHost.runtimeEnvironmentId,
+                terminalHandle,
+                range
+              )
             }
           }
         })
       )
         .then((settledLinks) => {
           const latestFingerprints = new Set(
-            buildCandidateLogicalLinesForBufferPosition(buffer, bufferLineNumber).map(
-              (logicalLine) => logicalLine.fingerprint
-            )
+            [
+              ...buildCandidateLogicalLinesForBufferPosition(buffer, bufferLineNumber),
+              ...buildTableCellLogicalLines(buffer, bufferLineNumber)
+            ].map((logicalLine) => logicalLine.fingerprint)
           )
           const providedLinks = settledLinks.flatMap((result) =>
             result.status === 'fulfilled' && result.value !== null ? [result.value] : []
@@ -209,7 +240,8 @@ export function createFilePathLinkProvider(
 export function installFilePathLinkClickFallback(
   paneId: number,
   terminal: Terminal,
-  deps: LinkHandlerDeps
+  deps: LinkHandlerDeps,
+  readReplyLinks: ReplyFileLinkReader
 ): IDisposable {
   const mouseUpListenerOptions = { capture: true }
   const handleMouseUp = (event: MouseEvent): void => {
@@ -218,7 +250,13 @@ export function installFilePathLinkClickFallback(
     }
 
     const position = getTerminalBufferPositionForMouseEvent(terminal, event)
-    if (!position) {
+    // A filename used as a label may name a different file than the Markdown destination.
+    if (
+      !position ||
+      readReplyLinks(position.y).some(
+        ({ range }) => position.x >= range.start.x && position.x <= range.end.x
+      )
+    ) {
       return
     }
     const runtimeEnvironmentId =

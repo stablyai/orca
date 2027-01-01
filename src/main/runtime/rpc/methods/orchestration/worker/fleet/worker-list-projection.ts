@@ -2,13 +2,18 @@ import {
   ORCHESTRATION_FLEET_PAGE_MAX,
   projectOrchestrationFleet,
   type FleetDurableWorker
-} from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { resolveFleetWorkerOutcome } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import {
   liveWorkerTerminalAutoReleaseAt,
   type WorkerTerminalListState
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import {
+  projectWorkerAttentionInputs,
+  type WorkerAttentionInput
+} from '../../../../../orchestration/db/worker-terminal/worker-terminal-attention-query'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import {
   createSessionWorkerLivenessReader,
@@ -20,6 +25,7 @@ import {
 } from '../../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
 import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { ensureSessionWorkerRecords } from '../observation/session-worker-observation'
+import { confirmRestingAgents } from './resting-agent-confirmation'
 
 export type WorkerListPageParams = {
   run?: string
@@ -29,8 +35,10 @@ export type WorkerListPageParams = {
 }
 
 export function projectWorkerFleet(args: {
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
-  attentionFacts: ReturnType<OrchestrationDb['getWorkerAttentionFactsForDispatches']>
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
+  attentionFacts: ReturnType<
+    OrchestrationDb['terminalListing']['getWorkerAttentionFactsForDispatches']
+  >
   statuses: Parameters<typeof projectOrchestrationFleet>[0]['statuses']
   limit: number
   now: number
@@ -39,10 +47,12 @@ export function projectWorkerFleet(args: {
   observeSession?: Parameters<typeof projectOrchestrationFleet>[0]['observeSession']
 }) {
   const workers: FleetDurableWorker[] = args.rows.map((row) => {
+    const facts = args.attentionFacts.get(row.dispatchId)
     return {
       ...row,
+      neverAttached: facts?.neverAttached,
       outcome: resolveFleetWorkerOutcome({
-        attemptOutcome: args.attentionFacts.get(row.dispatchId)?.outcome ?? 'outcome_unknown',
+        attemptOutcome: facts?.outcome ?? 'outcome_unknown',
         workerState: row.workerState,
         dispatchStatus: row.dispatchStatus
       }),
@@ -113,24 +123,38 @@ export function projectWorkerFleet(args: {
 /** worker-list's projection of these rows; includeRemote layers on execution-host verdicts. */
 export async function projectWorkerListFleet(
   runtime: OrcaRuntimeService,
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>,
   options: {
     limit: number
     completeProjection?: boolean
     includeRemote?: boolean
     includeModelWait?: boolean
+    /** Withdraws the attention read while it is still queued. */
+    signal?: AbortSignal
   }
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const now = Date.now()
-  const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
+  const statuses = await confirmRestingAgents(
+    runtime,
+    rows,
+    runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(),
+    now
+  )
   await ensureSessionWorkerRecords(runtime, rows)
+  // Off the runtime's thread: observation rows for every listed worker.
+  const attention =
+    rows.length > 0
+      ? await orchestrationReader().read(
+          db,
+          'workerAttentionInputs',
+          { dispatchIds: rows.map((row) => row.dispatchId) },
+          options.signal
+        )
+      : new Map<string, WorkerAttentionInput>()
   const fleet = projectWorkerFleet({
     rows,
-    attentionFacts: db.getWorkerAttentionFactsForDispatches(
-      rows.map((row) => row.dispatchId),
-      now
-    ),
+    attentionFacts: projectWorkerAttentionInputs(attention, now),
     statuses,
     limit: options.limit,
     now,
@@ -141,7 +165,7 @@ export async function projectWorkerListFleet(
         includeResumeGuidance: true
       }),
       statuses,
-      (paneKey) => runtime.sleptAgentHandleForPane(paneKey)
+      (paneKey) => runtime.parts.resume.sleptAgentHandleForPane(paneKey)
     )
   })
   const federated = options.includeRemote

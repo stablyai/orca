@@ -6,8 +6,11 @@ import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupGroup } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
+import {
+  getKnownWorkspaceCleanupActivityAt,
+  type WorkspaceCleanupCandidate
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupGroup } from '#shared/workspace-cleanup/workspace-cleanup-groups'
 import { WorkspaceCleanupDialogHeader } from '../../dialog/workspace-cleanup-dialog-header'
 import { formatWorkspaceCleanupRelativeTime } from '../../candidate-list/workspace-cleanup-relative-time'
 import { WorkspaceCleanupCandidateList } from '../../candidate-list/workspace-cleanup-candidate-list'
@@ -23,15 +26,14 @@ import {
 } from './workspace-cleanup-run-store'
 
 /** Failed rows lead once the run is over, so what needs attention is on screen. */
-export function orderWorkspaceCleanupRunRows(
-  run: WorkspaceCleanupRun
-): readonly WorkspaceCleanupRunRow[] {
+function orderWorkspaceCleanupRunRows(run: WorkspaceCleanupRun): readonly WorkspaceCleanupRunRow[] {
   if (getWorkspaceCleanupRunPhase(run) === 'running') {
     return run.rows
   }
   return [
     ...run.rows.filter((row) => row.status === 'failed'),
-    ...run.rows.filter((row) => row.status !== 'failed')
+    ...run.rows.filter((row) => row.status === 'kept'),
+    ...run.rows.filter((row) => row.status !== 'failed' && row.status !== 'kept')
   ]
 }
 
@@ -68,7 +70,10 @@ export function WorkspaceCleanupRunStep({
             })
           ) : (
             <span className="flex items-center gap-2">
-              <WorkspaceCleanupRunOutcomeIcon hasFailures={counts.failed > 0} />
+              <WorkspaceCleanupRunOutcomeIcon
+                hasFailures={counts.failed > 0}
+                keptOnly={counts.failed === 0 && counts.deleted === 0 && counts.kept > 0}
+              />
               {getWorkspaceCleanupRunFinishedTitle(t, counts)}
             </span>
           )
@@ -94,13 +99,29 @@ export function WorkspaceCleanupRunStep({
             className="mt-2 h-1.5"
           />
         </div>
-      ) : counts.failed > 0 ? (
-        <p className="border-b border-border px-4 py-3 text-sm text-destructive">
-          {t('components.workspace.cleanup.done.failedLine', "{{count}} couldn't be deleted.", {
-            count: counts.failed,
-            defaultValue_one: "{{count}} couldn't be deleted."
-          })}
-        </p>
+      ) : counts.failed > 0 || counts.kept > 0 ? (
+        <div className="flex flex-col gap-1 border-b border-border px-4 py-3 text-sm">
+          {counts.failed > 0 ? (
+            <p className="text-destructive">
+              {t('components.workspace.cleanup.done.failedLine', "{{count}} couldn't be deleted.", {
+                count: counts.failed,
+                defaultValue_one: "{{count}} couldn't be deleted."
+              })}
+            </p>
+          ) : null}
+          {counts.kept > 0 ? (
+            <p className="text-muted-foreground">
+              {t(
+                'workspaceCleanup.removal.toast.keptFolders',
+                '{{count}} folders kept for new checkouts',
+                {
+                  count: counts.kept,
+                  defaultValue_one: '{{count}} folder kept for new checkout'
+                }
+              )}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       <ScrollArea className="min-h-0 flex-1" viewportRef={setScrollElement}>
         <WorkspaceCleanupCandidateList
@@ -155,6 +176,13 @@ function RunRowStatus({
       </span>
     )
   }
+  if (status === 'kept') {
+    return (
+      <span className={cn(base, 'text-muted-foreground')}>
+        {t('components.workspace.cleanup.deleting.statusKept', 'Folder kept')}
+      </span>
+    )
+  }
   if (status === 'failed') {
     return (
       <span className={cn(base, 'text-destructive')}>
@@ -203,7 +231,11 @@ const RunRow = memo(function RunRow({
       <div className="flex shrink-0 flex-col items-end gap-0.5">
         <RunRowStatus status={status} />
         <span className="text-xs tabular-nums text-muted-foreground">
-          {formatWorkspaceCleanupRelativeTime(row.candidate.lastActivityAt, now, t)}
+          {formatWorkspaceCleanupRelativeTime(
+            getKnownWorkspaceCleanupActivityAt(row.candidate),
+            now,
+            t
+          )}
         </span>
       </div>
     </div>

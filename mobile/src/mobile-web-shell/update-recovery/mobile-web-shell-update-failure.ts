@@ -1,4 +1,4 @@
-import type { MobileWebBundleErrorCode } from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+import type { MobileWebBundleErrorCode } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   isMobileWebBundleTransportFailure,
   readMobileWebBundleErrorCode
@@ -32,7 +32,7 @@ export type MobileWebShellUpdateFailureCause = {
 }
 
 // Transport failure alone proves nothing about bundle validity.
-export type MobileWebShellReadFailure = 'transport' | 'bundle'
+type MobileWebShellReadFailure = 'transport' | 'bundle'
 
 export function readFailureSide(
   reason: MobileWebShellUpdateFailureReason
@@ -92,6 +92,9 @@ export type MobileWebShellUpdateFailureWall = (typeof MOBILE_WEB_SHELL_UPDATE_FA
 export function updateFailureWallOf(
   verdict: MobileWebShellBlockedVerdict
 ): MobileWebShellUpdateFailureWall {
+  if (verdict.reason === 'bundle-swap-deferred') {
+    return 'bundle-too-old-for-host'
+  }
   if (verdict.reason !== 'bundle-incompatible') {
     return verdict.reason
   }

@@ -9,11 +9,14 @@ export type NativeChatFindInput = {
   index?: number
   /** Stop at the anchor's first match, leaving the count for a second request. */
   firstOnly?: true
+  /** `true` keeps legacy locale casing. Both modes fold quote variants and final sigma. */
+  foldSearchVariants?: true | 'turkish-i'
 }
 
 export type NativeChatFindEntry = {
   itemId: string
   sequence: number
+  contextBefore?: number | null
   count: number
   startIndex: number
 }
@@ -22,6 +25,9 @@ export type NativeChatFindEntry = {
 export type NativeChatFindHit = {
   itemId: string
   sequence: number
+  /** Exclusive history cursor leaving room for replies after this hit; null reads the tail.
+   *  Absent when no later message fits the hit's page, and from older hosts. */
+  contextBefore?: number | null
   occurrence: number
   index: number
 }

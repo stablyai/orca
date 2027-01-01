@@ -1,17 +1,17 @@
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpServer
-} from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import type { AgentSessionMcpPanelState } from '../../../../../src/shared/agent-session/view/use-agent-session-mcp-panel'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import type { AgentSessionMcpPanelState } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   agentSessionMcpRowFailure,
   agentSessionMcpShownStatus,
   agentSessionMcpServerDisplayName,
   groupAgentSessionMcpServers,
   ORCA_MCP_SOURCE
-} from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
 import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -27,14 +27,16 @@ import {
 import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
 import { McpStatusMark as StatusMark } from './mobile-native-chat-mcp-status-mark'
 import { McpButton } from './mobile-native-chat-mcp-button'
+import { hostCopyMessageText } from '../host-copy-text'
 import { MobileNativeChatMcpPasteBox } from './MobileNativeChatMcpPasteBox'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useSignInLinkCopy } from '../../../bots/tools/use-sign-in-link-copy'
 import { useHostUpdateNoticeTarget } from '../../../host-update-notice/HostUpdateNotice'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 type McpAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-export type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
+type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
   run: (operation: McpAction) => void
   retry: () => void
   dismissSignIn: () => void
@@ -75,7 +77,7 @@ export function MobileNativeChatMcpPanel(props: MobileNativeChatMcpPanelProps): 
             </Text>
           ))}
         </Text>
-        {props.result === null ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {props.result === null ? <WaitSpinner color={colors.textMuted} /> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.close', 'Close')}
@@ -338,7 +340,9 @@ function McpServerRow({
                 )
             : refusal.kind === 'stillFailing'
               ? t('chat.mcp.stillFailing', 'Still failing after reconnecting.')
-              : (refusal.message ?? t('chat.mcp.actionFailed', "Couldn't do that. Try again."))}
+              : refusal.message === null
+                ? t('chat.mcp.actionFailed', "Couldn't do that. Try again.")
+                : hostCopyMessageText(refusal.message, t)}
         </Text>
       ) : null}
       {signingIn?.finish === 'callback' ? (

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../restoring-sessions/workspace-session-write-rollback'
 
 function restoreBindingSlot(
@@ -30,6 +30,10 @@ export function rollbackFailedPtyBinding(
   tabId: string,
   leafId: string
 ): WorkspaceSessionState {
+  // Exact identity match restores the prior reference so earlier batch rollbacks unwind cleanly.
+  if (current === staged) {
+    return original
+  }
   const tab = (session: WorkspaceSessionState) =>
     session.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
   const ownerState = (session: WorkspaceSessionState) => {

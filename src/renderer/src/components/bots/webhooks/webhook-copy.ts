@@ -1,22 +1,23 @@
 // Every word the card and the Webhooks row show about a hook. Host outcomes use the run history's own labels.
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { translate } from '@/i18n/i18n'
-import { botResultsPlace } from '../../../../../shared/automation-bot-target'
+import type { Translate } from '@/i18n/use-translate'
+import { botResultsPlace } from '#shared/automation-bot-target'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import type { WebhookAdapterId } from '../../../../../shared/connector-webhook-contract'
-import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
-import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
+import type { WebhookAdapterId } from '#shared/connector-webhook-contract'
+import type { AutomationBotResultsTo } from '#shared/automations/automation-definition'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import type { WebhookErrorCode } from './webhook-host-client'
-import { readOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { readOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
   webhookHostReady,
   webhookStatusFact,
   type WebhookStatusFact
-} from '../../../../../shared/bots/webhook-card-view'
+} from '#shared/bots/connectors/webhook-card-view'
 
 /** "results to Chat": where the automation sends its results, never assumed. */
 export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
@@ -35,8 +36,11 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
 }
 
 /** “Investigate Sentry alert” · results to Chat */
-export function webhookStarts(summary: WebhookSummary): string {
-  return `“${summary.automationName}” · ${webhookResultsTo(summary.resultsTo)}`
+export function webhookStarts(summary: WebhookSummary, t: Translate = translate): string {
+  return t('bots.webhooks.startsAutomation', '“{{automation}}” · {{results}}', {
+    automation: summary.automationName,
+    results: webhookResultsTo(summary.resultsTo)
+  })
 }
 
 function ago(at: number, now: number): string {
@@ -88,7 +92,7 @@ function webhookStatusLabel(fact: WebhookStatusFact, now: number): string {
 }
 
 /** The plain line for a host that can't act on its hooks now, in the wording other connectors use. */
-export function webhookHostLine(
+function webhookHostLine(
   host: WebhookSummary['host'] | WebhookErrorCode,
   botName: string
 ): string | null {
@@ -158,6 +162,11 @@ export function webhookErrorMessage(
   switch (code) {
     case 'webhook_not_found':
       return translate('bots.webhooks.errors.notFound', 'This webhook was deleted.')
+    case 'webhook_gone_or_not_shared':
+      return translate(
+        'bots.webhooks.errors.goneOrNotShared',
+        'This webhook was deleted or isn’t shared with you.'
+      )
     case 'webhooks_unavailable':
       // Signed out, the cloud that takes the calls can't be reached; that is the reason, not support.
       return readOrcaCloudSignedOut(getRuntimeTargetHostId(target))

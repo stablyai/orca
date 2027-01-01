@@ -13,6 +13,7 @@ import type {
 import { isAdmissibleAgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage-schema'
 import { agentTurnLifecycleText } from '../../../agent-status/presentation/agent-turn-lifecycle-text'
 import { tuiAgentDisplayName } from '../../../agent-launch/catalog/tui-agent-display-names'
+import { isNonEmptyString } from '../../../validation/non-empty-string'
 
 export function readAgentJournalTurn(
   body: AgentJournalItemBody | undefined
@@ -50,6 +51,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     state,
     outcome,
     steered,
+    endInferred,
     userItemId,
     startedAt,
     requestedAt,
@@ -57,6 +59,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     durationMs,
     contextUsage: savedContextUsage,
     providerTurnId,
+    originTurnItemId,
     ...extensions
   } = turn
   return {
@@ -64,9 +67,10 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     kind: 'turn',
     turnId,
     state,
-    ...(nonemptyString(outcome) ? { outcome } : {}),
+    ...(isNonEmptyString(outcome) ? { outcome } : {}),
     ...(steered === true ? { steered } : {}),
-    ...(nonemptyString(userItemId) ? { userItemId } : {}),
+    ...(endInferred === true ? { endInferred } : {}),
+    ...(isNonEmptyString(userItemId) ? { userItemId } : {}),
     ...(positiveTime(startedAt) ? { startedAt } : {}),
     ...(positiveTime(requestedAt) ? { requestedAt } : {}),
     ...(positiveTime(completedAt) ? { completedAt } : {}),
@@ -76,12 +80,9 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     ...(isAdmissibleAgentSessionContextUsage(savedContextUsage)
       ? { contextUsage: savedContextUsage }
       : {}),
-    ...(nonemptyString(providerTurnId) ? { providerTurnId } : {})
+    ...(isNonEmptyString(providerTurnId) ? { providerTurnId } : {}),
+    ...(isNonEmptyString(originTurnItemId) ? { originTurnItemId } : {})
   }
-}
-
-function nonemptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0
 }
 
 function positiveTime(value: unknown): value is number {

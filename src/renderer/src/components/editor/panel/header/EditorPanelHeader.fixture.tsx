@@ -1,4 +1,4 @@
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { makeRepo, makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -6,7 +6,7 @@ import {
   __resetLocalWatchPauseStoreForTests,
   applyLocalWatchPausedPayload,
   noteLocalWatchRootHeld
-} from '../../external-changes/reload-from-disk/editor-watch-pause-store'
+} from '@/lib/editor/external-changes/editor-watch-pause-store'
 import {
   resetEditorReloadInFlight,
   runEditorReloadExclusive
@@ -43,7 +43,6 @@ function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
     <div className="bg-editor-surface">
       <EditorPanelHeader
         activeFile={shown}
-        viewStateId={shown.id}
         copiedPathVisible={false}
         isSingleDiff={false}
         isDiffSurface={false}

@@ -1,12 +1,13 @@
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { worktreeSummaryReplySchema } from './worktree-metadata-reply-schema'
 
 export type MobileWorktreeSummary = {
   readonly baseRef: string | null
   readonly linkedPR: number | null
+  readonly linkedGitLabMR: number | null
   readonly suppressedGitHubPR: number | null
   readonly pushTarget: GitPushTarget | null
   // Guard a stale-link clear against a worktree that moved since the lookup.
@@ -24,6 +25,7 @@ const worktreeSummarySchema: z.ZodType<MobileWorktreeSummary | null, unknown> =
         ? {
             baseRef: value.worktree.baseRef ?? null,
             linkedPR: value.worktree.linkedPR ?? null,
+            linkedGitLabMR: value.worktree.linkedGitLabMR ?? null,
             suppressedGitHubPR: value.worktree.suppressedGitHubPR ?? null,
             pushTarget: value.worktree.pushTarget ?? null,
             branch: value.worktree.branch ?? '',

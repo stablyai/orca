@@ -43,7 +43,7 @@ export function MobileNativeChatComposerModeRow({
   const hasControls =
     sessionOptions?.controller.snapshot.some(
       (entry) => entry.id !== 'interactionMode' && entry.settable
-    ) === true
+    ) === true || Boolean(sessionOptions?.harnessSwitch?.activeAgent)
   return (
     <Animated.View style={[styles.leadingExtras, fade]}>
       <View ref={keepsFocus} style={styles.leadingExtrasRow}>
@@ -66,12 +66,12 @@ export function MobileNativeChatComposerModeRow({
               )
             }
             onDrawerOpen={(page) => setPicker({ page, refocus: focused })}
-            onDrawerAfterClose={() => {
+            onDrawerLeave={() => {
               if (picker?.refocus) {
                 fieldRef.current?.focus()
               }
-              setPicker(null)
             }}
+            onDrawerAfterClose={() => setPicker(null)}
           />
         ) : null}
         <MobileNativeChatComposerPlanChip options={sessionOptions} inputRef={fieldRef} />

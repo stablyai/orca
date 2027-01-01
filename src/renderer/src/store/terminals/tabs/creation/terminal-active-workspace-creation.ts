@@ -1,17 +1,19 @@
+import { pendingCreatedTab } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import type { TerminalSlice } from '../../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createActiveWorkspaceTerminalActions(
-  _set: TerminalStoreSet,
-  get: TerminalStoreGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
     openNewTerminalTabInActiveWorkspace: async (groupId) => {
@@ -24,12 +26,22 @@ export function createActiveWorkspaceTerminalActions(
 }
 
 export async function openNewTerminalTabInWorkspace(
-  get: TerminalStoreGet,
+  get: AppStoreGet,
   worktreeId: string,
   groupId?: string,
-  split?: TabSplitTarget
+  options: {
+    split?: TabSplitTarget
+    shell?: string
+    command?: string
+    /** Told once a terminal opened, so a refused one leaves the caller its command. */
+    onOpened?: () => void
+  } = {}
 ): Promise<void> {
+  const { split, shell, command, onOpened } = options
   const state = get()
+  if (workspaceMemberReason(state, worktreeId)) {
+    return
+  }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'
@@ -59,16 +71,21 @@ export async function openNewTerminalTabInWorkspace(
     try {
       const { createWebRuntimeSessionTerminal } =
         await import('@/runtime/hosted-terminals/creation/web-runtime-terminal-creation')
-      await createWebRuntimeSessionTerminal(
+      const outcome = await createWebRuntimeSessionTerminal(
         {
           worktreeId,
           environmentId: runtimeEnvironmentId,
           targetGroupId: splitGroupId ?? groupId,
+          shell,
+          ...(command ? { command } : {}),
           activate: true,
           selectWorktree: !split
         },
         { userAct: true }
       )
+      if (outcome.status === 'created') {
+        onOpened?.()
+      }
     } finally {
       // Host acceptance can settle before its tab is mirrored; keep only a populated split.
       closeEmptySplit()
@@ -78,15 +95,28 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, undefined, split ? { split } : undefined)
-  // Switch point: main-first split creation selects and focuses once main's frame draws the tab.
-  if (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    split &&
-    !(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)
-  ) {
+  const terminal = get().createTab(
+    worktreeId,
+    groupId,
+    shell,
+    split || command
+      ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
+      : undefined
+  )
+  // Main-first creation selects and focuses once main's frame draws the tab.
+  if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
+    const pending = pendingCreatedTab(terminal.id)
+    if (
+      onOpened &&
+      pending &&
+      (await pending.settled) !== 'dropped' &&
+      get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)
+    ) {
+      onOpened()
+    }
     return
   }
+  onOpened?.()
   get().setActiveTab(terminal.id)
   get().setActiveTabType('terminal', worktreeId)
   const latest = get()

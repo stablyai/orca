@@ -9,15 +9,21 @@ import {
 } from 'react'
 import { useSonner } from 'sonner'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import {
+  MODAL_OVERLAY_CHILD_SELECTOR,
+  MODAL_OVERLAY_SELECTOR
+} from '@/lib/overlay-interaction/body-overlay-attributes'
 
 // Mirrored by installBodyOverlayAttributes; only Dialog/Sheet overlays set it, not menus.
 const MODAL_OPEN_ATTRIBUTE = 'data-modal-overlay-open'
-const MODAL_OVERLAY_SELECTOR = "[data-slot='dialog-overlay'], [data-slot='sheet-overlay']"
-// Raised toasts sit at this tier (main.css); overlays at or above it would still cover them.
+// Raised toasts sit at this tier (main.css); over a modal at or above it they take the higher one.
 const RAISED_TOASTER_Z_INDEX = 60
+// Mirrors the 'above-menus' tier in main.css; overlays at or above it would still cover the toasts.
+const TOP_TOASTER_Z_INDEX = 81
 const STATIC_TOAST_ID = /^[a-z][a-z-]{0,63}$/
 
 type RaisedBy = 'click' | 'new_toast'
+type RaisedLayer = 'above-modal' | 'above-menus'
 
 function subscribeModalOpen(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange)
@@ -31,6 +37,39 @@ function isModalOpen(): boolean {
 
 function isServerModalOpen(): boolean {
   return false
+}
+
+function touchesModalOverlay({ addedNodes, removedNodes }: MutationRecord): boolean {
+  return [...addedNodes, ...removedNodes].some(
+    (node) => node instanceof Element && node.matches(MODAL_OVERLAY_SELECTOR)
+  )
+}
+
+function subscribeModalOverlays(onChange: () => void): () => void {
+  const observer = new MutationObserver((records) => {
+    if (records.some(touchesModalOverlay)) {
+      onChange()
+    }
+  })
+  observer.observe(document.body, { childList: true })
+  return () => observer.disconnect()
+}
+
+function subscribeNothing(): () => void {
+  return () => {}
+}
+
+function noLayer(): null {
+  return null
+}
+
+function layerOverOpenModals(): RaisedLayer {
+  const overlays = Array.from(document.body.querySelectorAll(MODAL_OVERLAY_CHILD_SELECTOR))
+  return overlays.some(
+    (overlay) => Number(getComputedStyle(overlay).zIndex) >= RAISED_TOASTER_Z_INDEX
+  )
+    ? 'above-menus'
+    : 'above-modal'
 }
 
 function liveToastAt(wrapper: HTMLElement, x: number, y: number): boolean {
@@ -51,7 +90,7 @@ function liveToastAt(wrapper: HTMLElement, x: number, y: number): boolean {
  * stack forward; from then on its actions run above the modal as an explicit escape hatch.
  */
 export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null>): {
-  raised: boolean
+  raised: RaisedLayer | null
   trackActionOverModal: (event: SyntheticEvent) => void
 } {
   const modalOpen = useSyncExternalStore(subscribeModalOpen, isModalOpen, isServerModalOpen)
@@ -62,6 +101,13 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
     setLayerModalOpen(modalOpen)
     setRaisedBy(null)
   }
+  // Read live, not when raised: a prompt can open over, or close back to, another modal.
+  const isRaised = modalOpen && raisedBy !== null
+  const raised = useSyncExternalStore(
+    isRaised ? subscribeModalOverlays : subscribeNothing,
+    isRaised ? layerOverOpenModals : noLayer,
+    noLayer
+  )
 
   const { toasts } = useSonner()
   const toastIdsBeforeModalRef = useRef<Set<string | number> | null>(null)
@@ -96,7 +142,7 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
         !wrapper ||
         !(target instanceof Element) ||
         !target.matches(MODAL_OVERLAY_SELECTOR) ||
-        Number(getComputedStyle(target).zIndex) >= RAISED_TOASTER_Z_INDEX ||
+        Number(getComputedStyle(target).zIndex) >= TOP_TOASTER_Z_INDEX ||
         !liveToastAt(wrapper, event.clientX, event.clientY)
       ) {
         return
@@ -134,5 +180,5 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
     })
   }
 
-  return { raised: modalOpen && raisedBy !== null, trackActionOverModal }
+  return { raised, trackActionOverModal }
 }

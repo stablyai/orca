@@ -8,7 +8,7 @@ import {
   onAgySharedServersRetire,
   resetAgyDirectLoginRevisionForTesting,
   retireAgySharedServers
-} from '../../antigravity/agy-direct-login-revision'
+} from '../../antigravity/login/agy-direct-login-revision'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
@@ -172,5 +172,14 @@ it('retires only matching accountKey or off-account shared servers, marks busy l
   })
   expect(sawForeignSpec).toBe(true)
   expect(await foreign.close()).toBe(true)
+
+  // 5. Account retirement leaves authRetired false, and a later 'auth' retirement marks an already-draining server.
+  const draining = await openFor('acct-a')
+  retireAgySharedServers({ accountKey: 'acct-a' })
+  expect(draining.sharedServerLoginInvalidated).toBe(true)
+  expect(draining.sharedServerAuthRetired).toBe(false)
+  retireAgySharedServers('auth')
+  expect(draining.sharedServerAuthRetired).toBe(true)
+  expect(await draining.close()).toBe(true)
   await pool.closeAll()
 })

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   type ConnectorBotSlackStateResponse
-} from '../../../../src/shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -20,7 +20,7 @@ import {
 export type PhoneSlackView =
   | { status: 'loading' }
   | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
-  | { status: 'failed'; error: string }
+  | { status: 'failed'; error: string; detail?: string }
 
 /** Null while the phone can't reach the host: the offline banner says so, and the reconnect reads again. */
 export async function readSlack(client: RpcClient, botId: string): Promise<PhoneSlackView | null> {
@@ -30,7 +30,11 @@ export async function readSlack(client: RpcClient, botId: string): Promise<Phone
     )
     return answer.ok
       ? { status: 'ready', slack: answer.value }
-      : { status: 'failed', error: answer.error }
+      : {
+          status: 'failed',
+          error: answer.error,
+          ...(answer.detail ? { detail: answer.detail } : {})
+        }
   } catch (error) {
     return isHostNotConnectedError(error)
       ? null

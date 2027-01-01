@@ -1,8 +1,8 @@
 import type { AppState } from '@/store/types'
-import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
-import { remoteTabFaviconUrl } from '../../../../shared/browser/browser-favicon-url'
+import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import { remoteTabFaviconUrl } from '#shared/browser/browser-favicon-url'
 import { stableHashString } from './editor-draft-hash'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { getOpenFileIndexes } from './mobile-session-inputs'
 import { getMobileMarkdownSourceFile, isMobilePublishableOpenFile } from './mobile-session-surfaces'
 import {
@@ -31,7 +31,8 @@ export function resolveRuntimeTerminalTitle(
   tab: Pick<
     TerminalTab,
     'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title'
-  >,
+  > &
+    Partial<Pick<TerminalTab, 'defaultTitle' | 'launchAgent' | 'startupCwd' | 'worktreeId'>>,
   generatedTitlesEnabled: boolean,
   liveTitle = tab.title
 ): string {
@@ -64,6 +65,7 @@ export function buildRuntimeMobileOpenFilesProjection(openFiles: AppState['openF
               mode: file.mode,
               diffSource: file.diffSource,
               branchOldPath: file.branchOldPath,
+              stagedInSubmodule: file.stagedInSubmodule,
               isDirty: file.isDirty,
               mirroredFromRuntimeSession: file.mirroredFromRuntimeSession,
               isUntitled: file.isUntitled,

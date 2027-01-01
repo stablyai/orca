@@ -56,3 +56,10 @@ export type PublicUsageProviderScanState<DataPresenceKey extends string> =
   UsageProviderScanState & {
     isScanning: boolean
   } & Record<DataPresenceKey, boolean>
+
+export type UsageTodayTotals = {
+  day: string
+  tokens: number
+  estimatedCostUsd: number | null
+  hasUnpricedModels: boolean
+}

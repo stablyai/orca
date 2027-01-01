@@ -1,7 +1,7 @@
 import { Bot, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type { NativeChatSubagentEntry } from '#shared/native-chat/native-chat-types'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 
 /** Head for a subagent no loaded roster row names; unnamed agents have no invented label or state. */
@@ -19,7 +19,7 @@ export function NativeChatSubagentHead({
   const content = (
     <>
       <Bot aria-hidden className="size-3.5 shrink-0" />
-      {state === null ? null : <NativeChatSubagentStatusIcon state={state} />}
+      {state === null ? null : <NativeChatSubagentStatusIcon state={state} staticWorking />}
       <code className="min-w-0 truncate font-mono text-2xs text-chat-foreground">
         {entry?.label ?? t('components.native-chat.subagents.unnamed', 'Subagent')}
       </code>

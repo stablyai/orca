@@ -2,20 +2,20 @@ import {
   isPluginCommandAliasActionId,
   pluginCommandKeybindingActionId,
   type PluginCommandAliasActionId
-} from '../../../shared/plugins/contributions/plugin-command-actions'
-import { getKeybindingConflictIdentity } from '../../../shared/keybindings/matching-key'
-import { isFloatingWorkspaceKeybindingActionId } from '../../../shared/settings/floating-workspace-cohort'
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import type { PluginCommandContribution } from '../../../shared/plugins/contributions/plugin-command-contribution'
-import type { PluginKeybindingContribution } from '../../../shared/plugins/contributions/plugin-content-pack-contributions'
+} from '#shared/plugins/contributions/plugin-command-actions'
+import { getKeybindingConflictIdentity } from '#shared/keybindings/matching-key'
+import { isFloatingWorkspaceKeybindingActionId } from '#shared/settings/floating-workspace-cohort'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import type { PluginCommandContribution } from '#shared/plugins/contributions/plugin-command-contribution'
+import type { PluginKeybindingContribution } from '#shared/plugins/contributions/plugin-content-pack-contributions'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 
-export type PluginCommandKeybinding = {
+type PluginCommandKeybinding = {
   key: string
   when: 'global' | 'workspace'
 }
@@ -58,7 +58,8 @@ export class PluginCommandRegistry {
     isApproved: (plugin: ValidDiscoveredPlugin) => boolean,
     overrides: KeybindingOverrides = {},
     platform: NodeJS.Platform = process.platform,
-    floatingWorkspaceShortcutsActive = false
+    floatingWorkspaceShortcutsActive = false,
+    workspaceBoardAvailable = true
   ): void {
     const candidates = discovered.filter(
       (plugin): plugin is ValidDiscoveredPlugin =>
@@ -80,8 +81,11 @@ export class PluginCommandRegistry {
       .filter((plugin) => plugin.approved)
       .map((plugin) => ({
         ...plugin,
+        // Inert aliases run nothing, so they own no chord and cannot conflict a plugin out.
         commands: plugin.commands.filter(
-          (command) => !isInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive)
+          (command) =>
+            !isInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive) &&
+            !isUnavailableBoardAlias(command, workspaceBoardAvailable)
         )
       }))
     const chordOwners = new Map<string, CommandOwner[]>()
@@ -128,6 +132,17 @@ function isInactiveFloatingWorkspaceAlias(
     !floatingWorkspaceShortcutsActive &&
     command.handler.type === 'built-in' &&
     isFloatingWorkspaceKeybindingActionId(command.handler.action)
+  )
+}
+
+function isUnavailableBoardAlias(
+  command: PluginCommandRegistration,
+  workspaceBoardAvailable: boolean
+): boolean {
+  return (
+    !workspaceBoardAvailable &&
+    command.handler.type === 'built-in' &&
+    command.handler.action === 'workspace.openBoard'
   )
 }
 

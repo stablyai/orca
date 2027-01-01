@@ -1,9 +1,11 @@
 // Google rules ride the host's automation tick beside Look around, on desktop and `orca serve` alike.
-import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { access } from 'node:fs/promises'
+import { isGoogleTrigger } from '#shared/automation-google-triggers'
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeAutomationCommands } from '../runtime/integrations/automations/runtime-automation-commands'
 import type { GoogleTriggerChecker } from './google-trigger-checker'
+import { googleTriggerStatePath } from './google-trigger-state-path'
 
 const TICK_MS = 60_000
 
@@ -24,7 +26,7 @@ function hasEnabledGoogleRule(store: Pick<Store, 'listAutomations' | 'getBots'>)
 export function bindGoogleTriggersToAutomations(
   service: Pick<AutomationService, 'onTick' | 'stop'>,
   store: Pick<Store, 'listAutomations' | 'getBots'>,
-  runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent'>
+  runtime: { parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'runForEvent'> } } }
 ): void {
   let checker: GoogleTriggerChecker | null = null
   let loading: Promise<GoogleTriggerChecker> | null = null
@@ -59,8 +61,8 @@ export function bindGoogleTriggersToAutomations(
                 ),
               defaultAccount: readGoogleDefaultAccount,
               api: (account) => googleApi(account),
-              runForEvent: (automationId, event) =>
-                runtime.runAutomationForEvent(automationId, event),
+              runForEvent: (automationId, event, skip) =>
+                runtime.parts.commands.automations.runForEvent(automationId, event, skip),
               readState: () => readGoogleTriggerState(),
               writeState: (state) => writeGoogleTriggerState(state),
               now: () => Date.now(),
@@ -98,7 +100,9 @@ export function bindGoogleTriggersToAutomations(
         reconciledIdleState = true
         // The eager checker pruned saved history on its first no-listener tick ("the next one
         // starts from now"); without this, a later re-enable would replay mail from the gap.
-        void import('./google-trigger-state')
+        // No saved state reads as empty, so there is nothing to prune or load the Google closure for.
+        void access(googleTriggerStatePath())
+          .then(() => import('./google-trigger-state'))
           .then(({ readGoogleTriggerState, writeGoogleTriggerState }) => {
             const state = readGoogleTriggerState()
             if (Object.keys(state.accounts).length > 0 || Object.keys(state.listeners).length > 0) {

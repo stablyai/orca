@@ -1,11 +1,11 @@
-import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import type { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserViewportSize
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
@@ -24,6 +24,7 @@ export type RemoteBrowserKeyboardProxyHandlers = {
 export type RemoteBrowserPageInputParams = {
   busy: boolean
   pickerAvailable: boolean
+  onGrabToggle?: () => void
   /** A page tool (the element picker) owns the pointer: right presses go to the page. */
   pagePointerOwned: boolean
   /** When the host reports page menus, right presses go to the page and its menu opens from the host's report. */

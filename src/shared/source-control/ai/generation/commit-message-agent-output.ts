@@ -1,3 +1,9 @@
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../../text/surrogate-safe-text-slice'
+import { redactProviderTokens } from '../../../observability/redactor'
+
 /** jcode's `run --json` envelope, narrowed to the field the answer lives in. */
 type JcodeJsonResult = { text?: unknown }
 
@@ -12,20 +18,22 @@ export function cleanGeneratedCommitMessage(raw: string): string {
 
 /** `prose` (dictated text) keeps a first line, a fence and list markers that Git text would drop. */
 export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string {
-  // Scan boundaries instead of allocating newline arrays for large generated bodies.
-  let text = normalizeGeneratedCommitMessageLineFeeds(raw).trim()
+  let text = raw.trim()
 
   // Extract jcode --json text; plain mode mixes thinking and token-usage lines into stdout.
   if (text.startsWith('{')) {
     try {
       const parsed: unknown = JSON.parse(text)
       if (isJcodeJsonResult(parsed) && typeof parsed.text === 'string') {
-        text = parsed.text.trim()
+        text = parsed.text
       }
     } catch {
       // not a JSON envelope; fall through to the plain-text cleanup
     }
   }
+
+  // Scan boundaries instead of allocating newline arrays for large generated bodies.
+  text = normalizeGeneratedCommitMessageLineFeeds(text).trim()
 
   // Strip jcode’s trailing [Tokens] usage line before using the answer as a branch/commit name.
   const tokensUsageIndex = text.search(/\n\[Tokens\]\s/)
@@ -114,14 +122,17 @@ function findEnclosingCommitMessageFenceBody(text: string): string | null {
   }
 
   let headerEnd = 3
-  while (headerEnd < text.length && text.charCodeAt(headerEnd) !== 10) {
-    if (!isCommitFenceInfoCharacter(text.charCodeAt(headerEnd))) {
-      return null
-    }
+  while (headerEnd < text.length && isHorizontalWhitespace(text.charCodeAt(headerEnd))) {
+    headerEnd++
+  }
+  while (headerEnd < text.length && isCommitFenceInfoCharacter(text.charCodeAt(headerEnd))) {
+    headerEnd++
+  }
+  while (headerEnd < text.length && isHorizontalWhitespace(text.charCodeAt(headerEnd))) {
     headerEnd++
   }
 
-  if (headerEnd >= text.length) {
+  if (headerEnd >= text.length || text.charCodeAt(headerEnd) !== 10) {
     return null
   }
 
@@ -129,11 +140,23 @@ function findEnclosingCommitMessageFenceBody(text: string): string | null {
   if (closingFenceStart <= headerEnd || !text.endsWith('```')) {
     return null
   }
-  if (text.charCodeAt(closingFenceStart - 1) !== 10) {
+
+  let closingLineStart = closingFenceStart
+  while (
+    closingLineStart > headerEnd + 1 &&
+    isHorizontalWhitespace(text.charCodeAt(closingLineStart - 1))
+  ) {
+    closingLineStart--
+  }
+  if (text.charCodeAt(closingLineStart - 1) !== 10) {
     return null
   }
 
-  return text.slice(headerEnd + 1, closingFenceStart - 1)
+  return text.slice(headerEnd + 1, closingLineStart - 1)
+}
+
+function isHorizontalWhitespace(code: number): boolean {
+  return code === 32 || code === 9
 }
 
 function isCommitFenceInfoCharacter(code: number): boolean {
@@ -174,10 +197,15 @@ const FAILURE_EXCERPT_SINGLE_BUDGET = 240
 // CLI error formats drift; excerpt first/last lines without interpreting vendor wording. Callers must sanitize before display/persistence.
 export function excerptAgentFailureOutput(stdout: string, stderr: string): string | null {
   // Prefer stderr diagnostics; stdout is fallback and may echo the prompt.
-  const source = /\S/.test(stderr) ? stderr : stdout
-  if (!/\S/.test(source)) {
+  return excerptFailureStream(stderr) ?? excerptFailureStream(stdout)
+}
+
+function excerptFailureStream(output: string): string | null {
+  if (!/\S/.test(output)) {
     return null
   }
+  // Redact concrete tokens before cutting so a clipped key cannot fall below its pattern length.
+  const source = redactProviderTokens(stripAnsiIfPresent(output))
 
   if (source.length <= FAILURE_EXCERPT_SCAN_WINDOW) {
     const lines = collectExcerptLines(source, Number.POSITIVE_INFINITY)
@@ -194,12 +222,14 @@ export function excerptAgentFailureOutput(stdout: string, stderr: string): strin
   }
 
   const headLines = collectExcerptLines(
-    source.slice(0, FAILURE_EXCERPT_SCAN_WINDOW),
+    sliceAtCodeUnitLimit(source, FAILURE_EXCERPT_SCAN_WINDOW),
     FAILURE_EXCERPT_HEAD_LINE_COUNT
   )
   const tailLine =
-    collectExcerptLinesFromEnd(source.slice(source.length - FAILURE_EXCERPT_SCAN_WINDOW), 1)[0] ??
-    null
+    collectExcerptLinesFromEnd(
+      sliceTailAtCodeUnitLimit(source, FAILURE_EXCERPT_SCAN_WINDOW),
+      1
+    )[0] ?? null
   if (headLines.length === 0) {
     return tailLine ? truncateExcerptPart(tailLine, FAILURE_EXCERPT_SINGLE_BUDGET) : null
   }
@@ -207,9 +237,9 @@ export function excerptAgentFailureOutput(stdout: string, stderr: string): strin
 }
 
 export function sanitizeAgentFailureDetail(detail: string | null): string | null {
-  // Cf covers bidi overrides that could visually reorder persisted, client-synced text.
-  const trimmed = detail
-    ?.replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+  // Cf covers bidi overrides that could visually reorder text; Cs is a lone surrogate from a cut.
+  const trimmed = (detail && redactProviderTokens(detail))
+    ?.replace(/[\p{Cc}\p{Cf}\p{Cs}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
   if (!trimmed) {
@@ -230,7 +260,7 @@ export function sanitizeAgentFailureDetail(detail: string | null): string | null
       /(^|[\s"'`(=:,])\/(?:[^\s"'`<>/]+(?:\s+[^\s"'`<>/]+)*(?=\/)\/)+[^\s"'`<>/]+/g,
       '$1[path]'
     )
-  return redacted.length > 240 ? `${redacted.slice(0, 240).trimEnd()}...` : redacted
+  return redacted.length > 240 ? `${sliceAtCodeUnitLimit(redacted, 240).trimEnd()}...` : redacted
 }
 
 function composeTwoEndExcerpt(headLines: string[], tailLine: string | null): string {
@@ -243,7 +273,7 @@ function composeTwoEndExcerpt(headLines: string[], tailLine: string | null): str
 }
 
 function truncateExcerptPart(value: string, budget: number): string {
-  return value.length > budget ? `${value.slice(0, budget).trimEnd()}…` : value
+  return value.length > budget ? `${sliceAtCodeUnitLimit(value, budget).trimEnd()}…` : value
 }
 
 function collectExcerptLines(text: string, max: number): string[] {
@@ -251,7 +281,7 @@ function collectExcerptLines(text: string, max: number): string[] {
   const lines = text.split(/\r\n|\r|\n/)
   const collected: string[] = []
   for (let index = 0; index < lines.length && collected.length < max; index += 1) {
-    const line = stripAnsiIfPresent(lines[index]).trim()
+    const line = lines[index].trim()
     if (line.length > 0) {
       collected.push(line)
     }
@@ -263,7 +293,7 @@ function collectExcerptLinesFromEnd(text: string, max: number): string[] {
   const lines = text.split(/\r\n|\r|\n/)
   const collected: string[] = []
   for (let index = lines.length - 1; index >= 0 && collected.length < max; index -= 1) {
-    const line = stripAnsiIfPresent(lines[index]).trim()
+    const line = lines[index].trim()
     if (line.length > 0) {
       collected.push(line)
     }

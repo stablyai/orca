@@ -5,7 +5,7 @@ function retryDelayMs(attempt: number): number {
   return RETRY_DELAYS_MS[attempt] ?? FIXED_RETRY_DELAY_MS
 }
 
-export type NativeChatReadRetryTimer = {
+type NativeChatReadRetryTimer = {
   schedule: (attempt: number, retry: () => void) => void
   cancel: () => void
 }

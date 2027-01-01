@@ -1,6 +1,6 @@
 import type { GpuFallbackRestartDecision } from './gpu-fallback-restart-prompt'
 
-export type GpuFallbackEngagement = {
+type GpuFallbackEngagement = {
   reason: string
   exitCode: number | null
   crashesInWindow: number
@@ -8,7 +8,7 @@ export type GpuFallbackEngagement = {
   engagedAt: number
 }
 
-export type GpuFallbackEngagementHandlers = {
+type GpuFallbackEngagementHandlers = {
   isQuitting: () => boolean
   /** Writes the build-scoped safe-graphics marker; false when it could not be persisted. */
   persistMarker: (engagement: GpuFallbackEngagement) => boolean
@@ -19,7 +19,7 @@ export type GpuFallbackEngagementHandlers = {
   onPromptFailed: (error: unknown) => void
   onEngaged: (engagement: GpuFallbackEngagement) => void
   onRestartDeferred: (engagement: GpuFallbackEngagement) => void
-  restartIntoSafeGraphics: (engagement: GpuFallbackEngagement) => void
+  restartIntoSafeGraphics: (engagement: GpuFallbackEngagement) => void | Promise<void>
 }
 
 /** Persist before prompting: Chromium may abort before the user answers. */
@@ -51,5 +51,5 @@ export async function engageGpuFallbackAfterCrashBurst(
     return
   }
   handlers.confirmMarker(engagement)
-  handlers.restartIntoSafeGraphics(engagement)
+  await handlers.restartIntoSafeGraphics(engagement)
 }

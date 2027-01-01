@@ -1,7 +1,9 @@
 import { useState, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
+import { clearForgottenWebEnvironment } from '@/store/slices/runtime-status/runtime-status-hydration'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -9,6 +11,7 @@ import { isRuntimeEnvironmentRemovalBlocked } from './runtime-environment-host-d
 import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
 import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
+import { dismissWslHostRefusalUnlessKept } from '@/runtime/hosts/wsl/wsl-host-refusal-toast'
 import { warnWslHostServerStop } from '../../../sidebar/host-lifecycle/wsl-host-removal'
 
 type RuntimeEnvironmentMutationActionParams = {
@@ -103,16 +106,14 @@ export function useRuntimeEnvironmentMutationActions({
           await loadEnvironments()
           return
         }
-      } else if (!result.updatedExisting) {
-        if (mountedRef.current) {
-          toast.success(
-            t(
-              'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
-              'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
-              { value0: result.environment.name }
-            )
+      } else if (!result.updatedExisting && mountedRef.current) {
+        toast.success(
+          t(
+            'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
+            'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
+            { value0: result.environment.name }
           )
-        }
+        )
       }
       if (mountedRef.current) {
         setAddServerFormOpen(false)
@@ -120,12 +121,11 @@ export function useRuntimeEnvironmentMutationActions({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimeEnvironmentsPane.6cb6eae14f',
-                'Failed to save runtime environment.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.RuntimeEnvironmentsPane.6cb6eae14f',
+              'Failed to save runtime environment.'
+            )
         )
       }
     } finally {
@@ -136,27 +136,45 @@ export function useRuntimeEnvironmentMutationActions({
   }
 
   const removeEnvironment = async (
-    environment: PublicKnownRuntimeEnvironment
+    environment: PublicKnownRuntimeEnvironment,
+    clearDefault = false
   ): Promise<boolean> => {
     setRemovingId(environment.id)
     setRemoveError(null)
     try {
-      if (isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, environment.id)) {
+      const blocked = clearDefault
+        ? !(await clearForgottenWebEnvironment(useAppStore.getState, environment, true))
+        : isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, environment.id)
+      if (blocked) {
         if (mountedRef.current) {
           setRemoveError(
-            t(
-              'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
-              'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
-            )
+            clearDefault
+              ? t(
+                  'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.removeFailed',
+                  'Failed to remove runtime environment.'
+                )
+              : t(
+                  'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
+                  'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
+                )
           )
         }
         return false
       }
-      const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
+      const removal = clearDefault
+        ? undefined
+        : await window.api.runtimeEnvironments
+            .remove({ selector: environment.id })
+            .catch(async (error: unknown) => {
+              if (!(await clearForgottenWebEnvironment(useAppStore.getState, environment))) {
+                throw error
+              }
+            })
+      dismissWslHostRefusalUnlessKept(environment.id, removal?.serverStop)
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".
-      if (mountedRef.current && !warnWslHostServerStop(removal?.serverStop)) {
+      if (mountedRef.current && !warnWslHostServerStop(environment.id, removal?.serverStop)) {
         toast.success(
           t('auto.components.settings.RuntimeEnvironmentsPane.b5b5114cb0', 'Removed {{value0}}.', {
             value0: environment.name
@@ -166,7 +184,11 @@ export function useRuntimeEnvironmentMutationActions({
       return true
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Failed to remove runtime environment.'
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.removeFailed',
+          'Failed to remove runtime environment.'
+        )
       if (mountedRef.current) {
         setRemoveError(message)
         toast.error(message)

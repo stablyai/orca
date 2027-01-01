@@ -6,9 +6,10 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslate } from '@/i18n/use-translate'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
+import { useBotsEnabled } from '@/lib/bot-catalog'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
 import {
   setMcpServerWorkspaces,
   type McpServerView
@@ -56,6 +57,7 @@ export function McpServerWorkspacesGroup({
   target,
   server,
   workspaces,
+  closedThreadKeys,
   loading = false,
   retrying = false,
   onRetry
@@ -63,12 +65,14 @@ export function McpServerWorkspacesGroup({
   target: RuntimeClientTarget
   server: McpServerView
   workspaces: readonly McpHostWorkspace[]
+  closedThreadKeys?: readonly string[]
   /** True only while the host's workspace list is still loading. */
   loading?: boolean
   retrying?: boolean
   onRetry?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const botsEnabled = useBotsEnabled()
   // Clicks made before the host answers build on each other, then save one after another; each
   // sends the choice it was made from, so the host keeps what another client saved meanwhile.
   const [pending, setPending] = useState<McpServerWorkspaces | null>(null)
@@ -113,7 +117,23 @@ export function McpServerWorkspacesGroup({
   return (
     <SettingsGroup
       title={title}
-      description={summary}
+      description={
+        botsEnabled ? (
+          <>
+            {summary}
+            {/* Why: a bot takes these servers only once its own switch is on, even when checked here. */}
+            <span className="block">
+              {t(
+                'settings.mcpServers.workspaces.botsHint',
+                'Bots also need “{{setting}}” on in each bot’s Tools settings.',
+                { setting: t('settings.bots.tools.hostMcp', 'Your MCP servers') }
+              )}
+            </span>
+          </>
+        ) : (
+          summary
+        )
+      }
       action={
         loading && onRetry ? (
           <Button variant="ghost" size="xs" disabled={retrying} onClick={onRetry}>
@@ -153,7 +173,7 @@ export function McpServerWorkspacesGroup({
           save(
             withMcpWorkspacesLater(
               chosen,
-              workspaces.map((workspace) => workspace.key),
+              [...workspaces.map((workspace) => workspace.key), ...(closedThreadKeys ?? [])],
               later
             )
           )

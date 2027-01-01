@@ -1,4 +1,5 @@
-import { agentImagePasteWrites } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { agentImagePasteWrites } from '#shared/native-chat/input/composer/agent-image-paste'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   buildMobileTerminalImagePastePayload,
   saveMobileClipboardImageAsTempFile
@@ -7,6 +8,8 @@ import type {
   MobileImageSource,
   PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
+import { pressLandedAt } from '../../platform/repeat-tap'
+import { terminalQuestionSeen } from '../../terminal/input-delivery/terminal-question'
 import { nativeChatTerminalWrite } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
@@ -15,7 +18,7 @@ type PickedMobileImages =
   | AsyncIterable<PickedMobileImage>
   | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
 
-export type AttachMobileImageDeps = {
+type AttachMobileImageDeps = {
   readonly agent?: string | null
   readonly client: MobileClipboardImageRpcSender
   readonly terminal: string
@@ -28,6 +31,18 @@ export type AttachMobileImageDeps = {
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
   readonly beforeTerminalSend?: (terminal: string) => Promise<boolean>
   readonly isCurrent?: () => boolean
+}
+
+export class PartialMobileImageAttachmentError extends Error {
+  readonly attachedCount: number
+  override readonly cause: unknown
+
+  constructor(attachedCount: number, cause: unknown) {
+    super(errorMessage(cause))
+    this.name = 'PartialMobileImageAttachmentError'
+    this.attachedCount = attachedCount
+    this.cause = cause
+  }
 }
 
 export async function attachMobileImageToTerminal(
@@ -45,6 +60,7 @@ export async function attachMobileImageToTerminal(
     isCurrent = () => true
   }: AttachMobileImageDeps
 ): Promise<boolean> {
+  const pressedAt = pressLandedAt()
   const picked = await pickImages(source)
   if (!isCurrent()) {
     return false
@@ -98,6 +114,9 @@ export async function attachMobileImageToTerminal(
   if (!isCurrent()) {
     return false
   }
+  if (!terminalQuestionSeen(terminal, { pressedAt })) {
+    throw new Error('Terminal input was not accepted')
+  }
   // Always bracket injected image paths atomically and separate following typing with a space.
   const normalizedAgent = agent?.trim()
   const writes = agentImagePasteWrites(
@@ -105,22 +124,31 @@ export async function attachMobileImageToTerminal(
     imagePaths.map((path) => buildMobileTerminalImagePastePayload(path, normalizedAgent)),
     true
   )
+  let pastedCount = 0
   for (const text of writes) {
     if (!isCurrent()) {
       return false
     }
-    const response = await nativeChatTerminalWrite.request(client, {
-      terminal,
-      text,
-      enter: false,
-      ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
-    })
-    if (nativeChatTerminalWrite.interpret(response) !== true) {
-      throw new Error('Terminal input was not accepted')
+    try {
+      const response = await nativeChatTerminalWrite.request(client, {
+        terminal,
+        text,
+        enter: false,
+        ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
+      })
+      if (nativeChatTerminalWrite.interpret(response) !== true) {
+        throw new Error('Terminal input was not accepted')
+      }
+      pastedCount += 1
+    } catch (error) {
+      if (pastedCount > 0) {
+        throw new PartialMobileImageAttachmentError(pastedCount, error)
+      }
+      throw error
     }
   }
   if (uploadFailure) {
-    throw uploadFailure.error
+    throw new PartialMobileImageAttachmentError(pastedCount, uploadFailure.error)
   }
   return true
 }

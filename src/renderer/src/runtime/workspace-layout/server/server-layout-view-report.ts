@@ -1,7 +1,7 @@
 // Report each frame-drawn workspace’s shown group to server main so CLI/phone opens land in view; group IDs stay server-native. Fire-and-forget.
 
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { changedActiveGroups } from '../../sync-runtime-graph/active-group-publication'
 import {
@@ -10,7 +10,8 @@ import {
   type SelectionState
 } from '../../sync-runtime-graph/window-workspace-views'
 import { serverTabIdOf } from './server-layout-frame-ids'
-import type { ReportedWorkspaceView } from '../../../../../shared/workspace-layout/workspace-layout-reported-view'
+import { splitLayoutReport } from './server-layout-view-report-batches'
+import type { ReportedWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
 
 export type ServerViewReport = {
   /** Sends the frame-drawn workspaces whose group changed since the last send, if any did.
@@ -20,6 +21,8 @@ export type ServerViewReport = {
    *  The next report of each workspace is a refresh, which never outranks another client's. A
    *  server that lacked the method stays skipped: it is the same server for this stream's life. */
   reset: () => void
+  /** Drops this window's view entry on a layout.remoteClient.v1 server when its stream closes. */
+  close: () => void
 }
 
 function only(
@@ -58,17 +61,23 @@ function partition<Value>(
 }
 
 /** A desktop tab id under the server's id; null when the server's frames do not list it. */
-export type ServerTabIdOf = (key: string, desktopTabId: string) => string | null
+type ServerTabIdOf = (key: string, desktopTabId: string) => string | null
 
 export function createServerViewReport(
   environmentId: string,
   {
     serverTabId,
-    serverLayout: serverLayoutOf = () => undefined
+    serverLayout: serverLayoutOf = () => undefined,
+    viewId,
+    liveViewIds
   }: {
     serverTabId: ServerTabIdOf
     /** The server's layout of a workspace, whose ids the view takes: a new one rebuilds the view. */
     serverLayout?: (key: string) => unknown
+    /** Window identity for layout.remoteClient.v1 servers sharing one control connection across windows. */
+    viewId?: string
+    /** Live desktop window viewIds attached to refresh reports so crashed windows are pruned on the server. */
+    liveViewIds?: () => readonly string[]
   }
 ): ServerViewReport {
   // The view names tabs as the frames drew them; the server knows them by its own ids.
@@ -102,6 +111,7 @@ export function createServerViewReport(
   }
   /** Workspaces reported since the last reset: a first report re-establishes, a later one is a change. */
   const reported = new Set<string>()
+  let everReported = false
   // Store slices are replaced, never edited: unchanged inputs have nothing new to send.
   let seen: [...unknown[]] | null = null
   /** A switch-on server from before the method: it advertises layout intents without it. */
@@ -118,24 +128,34 @@ export function createServerViewReport(
     ) {
       return
     }
-    callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', {
+    everReported = true
+    const currentLiveViewIds = refresh && viewId && liveViewIds ? liveViewIds() : undefined
+    for (const params of splitLayoutReport({
       activeGroupByWorkspace,
       ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
-      ...(refresh ? { refresh: true } : {})
-    }).catch((error: unknown) => {
-      if (unsupported) {
-        return
-      }
-      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-        unsupported = true
-        console.warn(
-          '[layout-owner] this server takes no view reports; files open in its saved view'
-        )
-        return
-      }
-      // Not resent: the next change or stream reports again, and the server keeps its saved view.
-      console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
-    })
+      ...(refresh ? { refresh: true } : {}),
+      ...(viewId ? { viewId } : {}),
+      ...(currentLiveViewIds && currentLiveViewIds.length > 0
+        ? { liveViewIds: currentLiveViewIds }
+        : {})
+    })) {
+      callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', params).catch(
+        (error: unknown) => {
+          if (unsupported) {
+            return
+          }
+          if (isMethodMissing(error, HOSTS_BEFORE.v1_4_236)) {
+            unsupported = true
+            console.warn(
+              '[layout-owner] this server takes no view reports; files open in its saved view'
+            )
+            return
+          }
+          // Not resent: the next change or stream reports again, and the server keeps its saved view.
+          console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
+        }
+      )
+    }
   }
   return {
     update: (state, drawn, fromFrames = false) => {
@@ -188,6 +208,17 @@ export function createServerViewReport(
       sentViews = new Map()
       seen = null
       reported.clear()
+    },
+    close: () => {
+      if (!viewId || unsupported || !everReported) {
+        return
+      }
+      everReported = false
+      callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', {
+        activeGroupByWorkspace: {},
+        viewId,
+        closed: true
+      }).catch(() => {})
     }
   }
 }

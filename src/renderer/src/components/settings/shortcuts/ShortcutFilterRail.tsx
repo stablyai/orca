@@ -1,12 +1,18 @@
 import React from 'react'
 import { Search, X } from 'lucide-react'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
-import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
+import {
+  buildKeybindingSearchMatcher,
+  isModifierSearchName,
+  isWholeChordSearch
+} from '#shared/keybindings/search-query'
+import type { KeybindingDefinition } from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
+import { foldDottedI } from '#shared/palette-match/normalized-text'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -50,7 +56,7 @@ export function normalizeShortcutLocalSearchQuery(query: string): string | null 
   if (isShortcutLocalSearchQueryTooLarge(query)) {
     return null
   }
-  return query.trim().toLowerCase()
+  return foldDottedI(query.trim().toLowerCase())
 }
 
 export function getShortcutSearchEntry(row: ShortcutRowModel): SettingsSearchEntry {
@@ -88,25 +94,38 @@ export function matchesShortcutFilter(row: ShortcutRowModel, filter: ShortcutFil
   }
 }
 
-export function matchesShortcutLocalSearch(
-  row: ShortcutRowModel,
+export function buildShortcutLocalSearchMatcher(
+  rows: readonly ShortcutRowModel[],
   query: string,
   platform: NodeJS.Platform
-): boolean {
+): (row: ShortcutRowModel) => boolean {
   if (!query) {
-    return true
+    return () => true
   }
   if (isShortcutLocalSearchQueryTooLarge(query)) {
-    return false
+    return () => false
   }
-  const searchableText = [
-    row.item.title,
-    row.item.id,
-    row.groupTitle,
-    ...row.item.searchKeywords,
-    formatKeybindingList(row.effective, platform)
-  ]
-  return searchableText.some((value) => value.toLowerCase().includes(query))
+  // `command` alone is on half the shortcuts, so titles that contain the word win over keys.
+  const searchesKeys =
+    !isModifierSearchName(query, platform) ||
+    !rows.some((row) => foldDottedI(row.item.title.toLowerCase()).includes(query))
+  const matchesKeys = searchesKeys ? buildKeybindingSearchMatcher(query, platform) : () => false
+  // Why: `Ctrl+A` is a substring of the label `Ctrl+Alt+C`; a whole chord matches by key identity only.
+  const searchesLabels = !isWholeChordSearch(query, platform)
+  return (row) => {
+    const searchableText = [
+      row.item.title,
+      row.item.id,
+      row.groupTitle,
+      ...row.item.searchKeywords,
+      ...(searchesLabels ? [formatKeybindingList(row.effective, platform)] : [])
+    ]
+    return (
+      searchableText.some((value) => foldDottedI(value.toLowerCase()).includes(query)) ||
+      // Labels show glyphs (⌘⇧R), so typed names like `cmd+shift+r` need the keybinding parser.
+      matchesKeys(row.item.id, row.effective)
+    )
+  }
 }
 
 export function ShortcutFilterRail({
@@ -119,7 +138,7 @@ export function ShortcutFilterRail({
   visibleCount,
   totalCount
 }: {
-  searchInputRef: React.Ref<HTMLInputElement>
+  searchInputRef: React.RefObject<HTMLInputElement | null>
   query: string
   onQueryChange: (value: string) => void
   filter: ShortcutFilter
@@ -136,7 +155,7 @@ export function ShortcutFilterRail({
   }))
 
   return (
-    <aside className="flex min-h-0 flex-col gap-5 xl:h-full">
+    <aside className="flex min-h-0 flex-col gap-5 @min-[720px]/shortcuts:h-full">
       <div className="shrink-0 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <label htmlFor="shortcut-filter-search" className="text-xs font-medium">
@@ -168,7 +187,11 @@ export function ShortcutFilterRail({
                 'auto.components.settings.ShortcutFilterRail.df8466f3fc',
                 'Clear shortcut search'
               )}
-              onClick={() => onQueryChange('')}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onQueryChange('')
+                searchInputRef.current?.focus({ preventScroll: true })
+              }}
               className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
             >
               <X className="size-3" />
@@ -187,7 +210,7 @@ export function ShortcutFilterRail({
         <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
           {t('auto.components.settings.ShortcutFilterRail.28b63545bf', 'Status')}
         </p>
-        <div className="grid gap-1">
+        <div className="grid gap-1 @min-[310px]/shortcuts:@max-[720px]/shortcuts:grid-cols-2">
           {filters.map((option) => (
             <button
               key={option.id}

@@ -1,10 +1,10 @@
 import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import { parseAppSshPtyId } from '../../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { admitRemoteForegroundEvidence } from '../../../../../../../shared/terminal/pty/foreground/remote-foreground-evidence-admission'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { admitRemoteForegroundEvidence } from '#shared/terminal/pty/foreground/remote-foreground-evidence-admission'
 import {
   type TerminalProcessInspection as RuntimeTerminalProcessInspection,
   isClientOnlyUnverifiableInspection
-} from '../../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 type ForegroundReader = (
   ptyId: string,
@@ -13,9 +13,9 @@ type ForegroundReader = (
 
 export function createPaneForegroundProcessReader(deps: {
   readForegroundProcess: ForegroundReader
-  confirmForegroundProcess?: ForegroundReader
-  isRemotePtyId?: (ptyId: string) => boolean
-  getExpectedIncarnationId?: () => string | null
+  confirmForegroundProcess: ForegroundReader
+  isRemotePtyId: (ptyId: string) => boolean
+  getExpectedIncarnationId: () => string | null
 }) {
   let authorityGeneration: string | null = null
   let observationEpoch = -1
@@ -24,11 +24,12 @@ export function createPaneForegroundProcessReader(deps: {
 
   return async (ptyId: string, requiresConfirmation: boolean) => {
     let processName: string | null = null
+    let observedForegroundProcess: string | null = null
     let remoteEvidenceVerdict: 'live' | 'unverifiable' | 'exited' | null = null
-    const expectedIncarnationId = deps.getExpectedIncarnationId?.() ?? null
+    const expectedIncarnationId = deps.getExpectedIncarnationId()
     const options = expectedIncarnationId ? { expectedIncarnationId } : undefined
     const requestStartedAtMonotonic = performance.now()
-    const remote = deps.isRemotePtyId?.(ptyId) === true
+    const remote = deps.isRemotePtyId(ptyId)
     if (remote) {
       const nextBindingKey = `${ptyId}\0${expectedIncarnationId ?? ''}`
       if (bindingKey !== nextBindingKey) {
@@ -40,7 +41,7 @@ export function createPaneForegroundProcessReader(deps: {
     }
     try {
       const reader = requiresConfirmation
-        ? (deps.confirmForegroundProcess ?? deps.readForegroundProcess)
+        ? deps.confirmForegroundProcess
         : deps.readForegroundProcess
       const inspection = await (options ? reader(ptyId, options) : reader(ptyId))
       if (isClientOnlyUnverifiableInspection(inspection)) {
@@ -48,6 +49,7 @@ export function createPaneForegroundProcessReader(deps: {
         remoteEvidenceVerdict = 'unverifiable'
       } else if (typeof inspection === 'string' || inspection === null) {
         processName = inspection
+        observedForegroundProcess = inspection
         remoteEvidenceVerdict = remote ? 'unverifiable' : null
       } else if (remote) {
         const admitted = admitRemoteForegroundEvidence(inspection.foregroundProcessEvidence, {
@@ -68,9 +70,11 @@ export function createPaneForegroundProcessReader(deps: {
         remoteEvidenceVerdict = admitted?.verdict ?? 'unverifiable'
         if (admitted?.verdict === 'live') {
           processName = admitted.processName
+          observedForegroundProcess = admitted.processName ?? inspection.foregroundProcess ?? null
         }
       } else {
         processName = inspection.foregroundProcess
+        observedForegroundProcess = inspection.foregroundProcess
       }
     } catch {
       // Missing legacy/injected-provider answers remain unverifiable remote verdicts.
@@ -78,6 +82,7 @@ export function createPaneForegroundProcessReader(deps: {
     }
     return {
       processName,
+      observedForegroundProcess,
       remoteEvidenceVerdict,
       expectedIncarnationId,
       remote

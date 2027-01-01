@@ -13,7 +13,7 @@ export const PLUGIN_IMAGE_MIME: Record<PluginImageFormat, string> = {
 }
 
 /** Absolute bounds the host enforces for any plugin image, before per-kind rules. */
-export const PLUGIN_IMAGE_MAX_SIDE = 4096
+const PLUGIN_IMAGE_MAX_SIDE = 4096
 
 export type PluginImageInfo = { format: PluginImageFormat; width: number; height: number }
 
@@ -68,6 +68,11 @@ function readJpeg(bytes: Uint8Array): PluginImageInfo | string {
   for (let offset = 2; offset + 9 < bytes.length;) {
     if (bytes[offset] !== 0xff) {
       return 'JPEG markers are malformed'
+    }
+    // Why: any number of 0xFF fill bytes may precede a marker code (ITU T.81 B.1.1.2).
+    if (bytes[offset + 1] === 0xff) {
+      offset += 1
+      continue
     }
     const marker = bytes[offset + 1] ?? 0
     // SOF0–SOF15 except DHT (C4), JPG (C8) and DAC (CC) carry the frame size.

@@ -1,11 +1,10 @@
 import { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import '../prompts/codex-structured-prompt-replies'
 import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 
 // Bound events retained before a session can route them.
 export const MAX_CODEX_ACQUISITION_BUFFER_OPERATIONS = 1024
-export const MAX_CODEX_ACQUISITION_BUFFER_BYTES = 4 * 1024 * 1024
+const MAX_CODEX_ACQUISITION_BUFFER_BYTES = 4 * 1024 * 1024
 
 export class CodexAcquisitionWindow {
   readonly appliedSettings = new CodexAppliedSettings()

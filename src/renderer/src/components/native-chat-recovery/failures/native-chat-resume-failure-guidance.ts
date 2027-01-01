@@ -1,15 +1,15 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
-import { isAgentSessionWireRefusalCode } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { readAgentSessionRefusalDetails } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { isAgentSessionWireRefusalCode } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { readAgentSessionRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
 
 /** Offer retry only for recoverable refusals; newer chat work or a standing provider refusal requires continuing in the chat.
  * Each text is a one-line reason beside the row's own action buttons, so it names the cause, not the fix. */
 
-export type ResumeFailureAction = 'open' | 'retry' | 'dismiss'
+type ResumeFailureAction = 'open' | 'retry' | 'dismiss'
 
-export type ResumeFailureGuidance = {
+type ResumeFailureGuidance = {
   text: string
   primary: ResumeFailureAction
   secondary: ResumeFailureAction | null
@@ -43,6 +43,15 @@ export function resumeFailureGuidance(
     (guidance.primary === 'retry' || guidance.secondary === 'retry')
     ? { text: manualContinuationText(t), primary: 'open', secondary: 'dismiss' }
     : guidance
+}
+
+/** Whether Retry is offered for this failure: the rule the resume toast and the status bar use. */
+export function resumeFailureRetryable(failure: GuidedFailure): boolean {
+  const guidance = resumeFailureGuidance(failure)
+  return (
+    resumeFailureSelectable(failure) &&
+    (guidance.primary === 'retry' || guidance.secondary === 'retry')
+  )
 }
 
 function manualContinuationText(t: Translate = translate): string {

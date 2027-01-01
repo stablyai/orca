@@ -2,17 +2,18 @@
 import { createRequire } from 'node:module'
 import type * as pty from 'node-pty'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
+import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 
-const requireFromMain = createRequire(__filename)
+declare const __ORCA_BUN_AOT__: boolean | undefined
 const MAX_OUTPUT_CHARS = 64 * 1024
 // ConPTY may place rows by cursor moves rather than line feeds.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that introduces a cursor move.
 const CURSOR_POSITION = /\u001b\[\d*(?:;\d*)?[Hf]/g
 
-export type WslConsole = Pick<pty.IPty, 'onData' | 'onExit' | 'kill'>
-export type SpawnWslConsole = (args: string[]) => WslConsole | Promise<WslConsole>
+type WslConsole = Pick<pty.IPty, 'onData' | 'onExit' | 'kill'>
+type SpawnWslConsole = (args: string[]) => WslConsole | Promise<WslConsole>
 
 type WslConsolePtyBackend = (
   file: string,
@@ -27,20 +28,28 @@ export function registerWslConsolePtyBackend(backend: WslConsolePtyBackend): voi
   registeredPtyBackend = backend
 }
 
-const spawnWslConsole: SpawnWslConsole = (args) => {
+const spawnWslConsole: SpawnWslConsole = async (args) => {
   const options = {
     name: 'xterm',
     cols: 512,
     rows: 50,
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd: await resolveWslInteropSpawnCwdAsync(),
     env: process.env
   }
   if (registeredPtyBackend) {
     return registeredPtyBackend(windowsSystem32Binary('wsl.exe'), args, options)
   }
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('WSL console fallback requires a registered PTY backend in Bun AOT runtime')
+  }
+  const requireFromMain = createRequire(__filename)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node-pty's installed package implements the declared spawn contract.
   const nodePty = requireFromMain('node-pty') as typeof pty
-  return nodePty.spawn(windowsSystem32Binary('wsl.exe'), args, options)
+  const binary = windowsSystem32Binary('wsl.exe')
+  return spawnWithSystemConptyFallback(
+    (useConptyDll) => nodePty.spawn(binary, args, { ...options, useConptyDll }),
+    binary
+  )
 }
 
 // Non-quiet output: a localized header, then one name per row; the default carries a localized suffix.
@@ -52,7 +61,7 @@ function consoleText(output: string): string {
 }
 
 /** Registered names among the console's rows; anything else the console painted is ignored. */
-export function parseConsoleWslDistros(output: string, registered: readonly string[]): string[] {
+function parseConsoleWslDistros(output: string, registered: readonly string[]): string[] {
   const byKey = new Map(registered.map((distro) => [distro.toLowerCase(), distro]))
   const found = new Set<string>()
   for (const line of consoleText(output).split(/\r?\n|\r/)) {
@@ -68,7 +77,7 @@ export function parseConsoleWslDistros(output: string, registered: readonly stri
  * Only a painted registered name counts. A blank console may itself have lost the output, and the
  * "none running" text is localized, so on these hosts "nothing runs" stays unverifiable (#35509).
  */
-export function consoleRunningVerdict(
+function consoleRunningVerdict(
   output: string,
   exitCode: number,
   registered: readonly string[]

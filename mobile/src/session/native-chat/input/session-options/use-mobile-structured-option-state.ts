@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
-import { projectRuntimePermission } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { projectRuntimePermission } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useMobileStructuredSelectionController } from './use-mobile-structured-selection-controller'
-import type { AgentSessionRewindSupport } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionOptionsResult } from '../../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
+import type { AgentSessionRewindSupport } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import {
+  clearInFlightSessionOptions,
+  readInFlightSessionOptions,
+  useRereadOnOptionStampChange
+} from './mobile-session-options-read-cache'
 import { forgetMobileCreatedStructuredSession } from '../../agent-session/mobile-created-structured-sessions'
-import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
-import { BoundedMap } from '../../../../../../src/shared/collections/bounded-map'
+import { createStructuredAgentSessionOptionsReadOwner } from '#shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { usesInstalledAgentModelCatalog } from '../../../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { structuredAgentSessionFirstFrameOptionState } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-first-frame'
+import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { usesInstalledAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { structuredAgentSessionFirstFrameOptionState } from '#shared/agent-session/options/view/structured-agent-session-first-frame'
 import type { HostModelCatalogCache } from './use-mobile-host-model-catalog-upgrade'
-import { structuredAgentSessionReportsAtFence } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-runtime-reports'
+import { structuredAgentSessionReportsAtFence } from '#shared/agent-session/options/reconciliation/structured-agent-session-runtime-reports'
 
 // Matches the transcripts this view retains per chat.
 const MAX_RETAINED_CHAT_READERS = 32
@@ -36,6 +39,7 @@ export function useMobileStructuredOptionState(args: {
   sessionId: string | null
   turnId: string | null
   unloadedTurnRevisions: number | undefined
+  onOptionError?: (message: string) => void
 }) {
   const {
     agent,
@@ -126,13 +130,18 @@ export function useMobileStructuredOptionState(args: {
     activeOptionRecordRef,
     updateOptionState,
     receiveCatalog,
-    invalidate: reread
+    invalidate: rawReread
   } = reader
+  const reread = useCallback(() => {
+    clearInFlightSessionOptions(client, sessionId)
+    rawReread()
+  }, [client, rawReread, sessionId])
   const { controller, clientGeneration } = useMobileStructuredSelectionController({
     agent,
     client,
     sessionId,
-    onRevalidate: reread
+    onRevalidate: reread,
+    onSaveFailed: args.onOptionError
   })
   const contextKey = JSON.stringify([agent, sessionId, newLaunch, worktree, fence, connected])
   const contextRef = useRef({ key: contextKey, client })
@@ -151,7 +160,7 @@ export function useMobileStructuredOptionState(args: {
             conversationSupport: {
               sessionId: support.sessionId,
               fence: support.fence,
-              commands: support.result.conversationCommands ?? [],
+              commands: support.result.conversationCommands,
               compactInstructions: support.result.compactInstructions === true,
               forkSupport: support.result.forkSupport,
               contextUsage: support.result.contextUsage,
@@ -184,6 +193,20 @@ export function useMobileStructuredOptionState(args: {
           },
     [support]
   )
+  const eligible =
+    !!client &&
+    !!sessionId &&
+    enabled &&
+    !!optionCatalog &&
+    (!providerStarting || !newLaunch || !!sendSelection)
+  const attachmentKey = `${clientGeneration}:${agent ?? ''}:${contextKey}`
+  // Retire any pending in-flight read when leaving a chat or changing any reader attachment boundary.
+  useEffect(() => {
+    if (!enabled || !attachmentKey) {
+      return
+    }
+    return () => clearInFlightSessionOptions(client, sessionId)
+  }, [client, sessionId, enabled, attachmentKey])
   useEffect(
     () =>
       reader.attach({
@@ -193,12 +216,7 @@ export function useMobileStructuredOptionState(args: {
         fence,
         seed: firstFrame,
         controller,
-        eligible:
-          !!client &&
-          !!sessionId &&
-          enabled &&
-          !!optionCatalog &&
-          (!providerStarting || !newLaunch || !!sendSelection),
+        eligible,
         optionCatalog,
         newLaunch,
         coherentCatalog,
@@ -208,9 +226,8 @@ export function useMobileStructuredOptionState(args: {
           if (!client || !sessionId) {
             throw new Error('Options reader is not attached')
           }
-          return callAgentSession<AgentSessionOptionsResult>(client, 'agentSession.options', {
-            sessionId
-          })
+          const lease = `${fence ?? ''}:${newLaunch ? 1 : 0}:${coherentCatalog ? 1 : 0}:${attachmentKey}`
+          return readInFlightSessionOptions(client, sessionId, lease)
         },
         accepted: () => {
           if (sessionId) {
@@ -226,27 +243,20 @@ export function useMobileStructuredOptionState(args: {
       controller,
       contextKey,
       clientGeneration,
+      attachmentKey,
       enabled,
       optionCatalog,
       fence,
       newLaunch,
       coherentCatalog,
-      providerStarting,
-      sendSelection,
+      eligible,
       isCurrentContext
     ]
   )
   // A turn or host status change rereads within the same lease, as on desktop; it is not a new context.
   // So does a turn row leaving the loaded window, whose context facts only the host's answer still holds.
   const contextRefresh = conversationSupport?.contextUsage ? (unloadedTurnRevisions ?? 0) : 0
-  const readStamp = JSON.stringify([optionStamp, turnId, contextRefresh])
-  const seenReadStamp = useRef(readStamp)
-  useEffect(() => {
-    if (seenReadStamp.current !== readStamp) {
-      seenReadStamp.current = readStamp
-      reread()
-    }
-  }, [readStamp, reread])
+  useRereadOnOptionStampChange(chatKey, newLaunch, optionStamp, turnId, contextRefresh, reread)
 
   return {
     projectRuntimeReports,

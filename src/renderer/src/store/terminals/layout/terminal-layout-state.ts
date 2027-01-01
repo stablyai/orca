@@ -1,12 +1,13 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { terminalLayoutEqual } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-equality'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalLayoutEqual } from '#shared/workspace-layout/terminal-topology/terminal-layout-equality'
 import {
   normalizeTerminalLayoutPtyOwnership,
   resolveTerminalLayoutPtyOwnershipTransfers
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+} from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+import type { TerminalSlice } from '../terminal-state'
 import {
   resolvePrimaryLayoutPtyId,
   uniquePtyIds,
@@ -14,10 +15,11 @@ import {
 } from '../pty/terminal-pty-identities'
 import { transferNormalizedTerminalLayoutPtyOwnership } from '../hydration/workspace-terminal-hydration-patch'
 import { recordChatPaneInLayoutOwner } from './terminal-chat-pane-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalLayoutActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TerminalSlice,
   | 'replaceTerminalLayoutPanePtyId'
@@ -64,24 +66,32 @@ export function createTerminalLayoutActions(
         }
       })
     },
-    // Why: pane mount/unmount re-asserts the same booleans; bailing like setTabLayout keeps map subscribers asleep.
+    // Why: pane mount/unmount re-asserts the same booleans; false is stored as absence so unmounting a closed tab adds no key.
     setTabPaneExpanded: (tabId, expanded) => {
       set((s) =>
-        s.expandedPaneByTabId[tabId] === expanded
+        (s.expandedPaneByTabId[tabId] ?? false) === expanded
           ? s
-          : { expandedPaneByTabId: { ...s.expandedPaneByTabId, [tabId]: expanded } }
+          : {
+              expandedPaneByTabId: replaceRecordEntries<boolean>(s.expandedPaneByTabId, [
+                [tabId, expanded || null]
+              ])
+            }
       )
     },
     setTabCanExpandPane: (tabId, canExpand) => {
       set((s) =>
-        s.canExpandPaneByTabId[tabId] === canExpand
+        (s.canExpandPaneByTabId[tabId] ?? false) === canExpand
           ? s
-          : { canExpandPaneByTabId: { ...s.canExpandPaneByTabId, [tabId]: canExpand } }
+          : {
+              canExpandPaneByTabId: replaceRecordEntries<boolean>(s.canExpandPaneByTabId, [
+                [tabId, canExpand || null]
+              ])
+            }
       )
     },
     setTabLayout: (tabId, layout) => {
       let ownershipTransfers: ReturnType<typeof resolveTerminalLayoutPtyOwnershipTransfers> = []
-      const before = ORCA_LAYOUT_OWNER_IS_MAIN ? get().terminalLayoutsByTabId[tabId] : undefined
+      const before = get().terminalLayoutsByTabId[tabId]
       set((s) => {
         if (!layout) {
           if (!(tabId in s.terminalLayoutsByTabId)) {
@@ -113,9 +123,16 @@ export function createTerminalLayoutActions(
         }
       })
       transferNormalizedTerminalLayoutPtyOwnership(get(), tabId, ownershipTransfers)
-      // Switch point: the chat pane the window picks reaches main as a command, not by its save.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && layout) {
-        recordChatPaneInLayoutOwner(get(), tabId, before, get().terminalLayoutsByTabId[tabId])
+      const after = get().terminalLayoutsByTabId[tabId]
+      if (before && after && before.activeLeafId !== after.activeLeafId) {
+        const worktreeId = getTerminalTabOwnerWorktreeId(get().tabsByWorktree, tabId)
+        if (worktreeId) {
+          clearPendingFrameDrawnFollow(worktreeId)
+        }
+      }
+      // The chat pane the window picks reaches main as a command, not by its save.
+      if (layout) {
+        recordChatPaneInLayoutOwner(get(), tabId, before, after)
       }
     },
     syncPaneDetachPtyOwnership: ({

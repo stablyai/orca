@@ -1,7 +1,10 @@
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
-import { getBranchConflictKind } from '../../../git/refs/resolution/repo-branch-conflict'
-import { getSelectedReviewBranch } from '../../integrations/reviews/selected-review-branch'
-import { resolveCreateBranchName } from './runtime-worktree-create-git'
+import {
+  BranchNamespaceConflictError,
+  getBranchConflictKind
+} from '../../../git/refs/resolution/repo-branch-conflict'
+import { getSelectedReviewBranch } from '../../../workspaces/creation/selected-review-branch'
+import { resolveCreateBranchName } from '../../../workspaces/creation/worktree-create-branch'
 
 export async function resolveLegacyRemoteBranch(args: {
   request: RuntimeManagedWorktreeCreateArgs
@@ -28,11 +31,18 @@ export async function resolveLegacyRemoteBranch(args: {
     args.username,
     args.localWorktreeGitOptions
   )
-  const conflict = await getBranchConflictKind(
-    args.repo.path,
-    branch,
-    args.baseBranch,
-    args.localWorktreeGitOptions
-  )
-  return conflict === null ? branch : null
+  try {
+    const conflict = await getBranchConflictKind(
+      args.repo.path,
+      branch,
+      args.baseBranch,
+      args.localWorktreeGitOptions
+    )
+    return conflict === null ? branch : null
+  } catch (error) {
+    if (error instanceof BranchNamespaceConflictError) {
+      return null
+    }
+    throw error
+  }
 }

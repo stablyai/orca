@@ -4,12 +4,21 @@ import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-gener
 import {
   hostAccountLaunchEnvFor,
   type HostAccountLaunchEnv
-} from '../../../../shared/agent-launch/startup/host-account-launch-env'
+} from '#shared/agent-launch/startup/host-account-launch-env'
 import {
   refreshSelectedClaudeProfile,
   type HostClaudeProfileRefresh
 } from './host-claude-profile-refresh'
 import { FirstHostLaunchEnvGate } from './first-host-launch-env-gate'
+import { scopeHostAccountLaunchEnv } from './structured-agent-launch-env'
+
+function catalogAccountEnvKey(launchEnv: HostAccountLaunchEnv | null, agent: string): string {
+  return JSON.stringify(
+    Object.entries(
+      scopeHostAccountLaunchEnv(agent, hostAccountLaunchEnvFor(launchEnv, agent))
+    ).sort()
+  )
+}
 
 /** The account env a desktop pushes to a host without account services of its own (a WSL host). */
 export class HostAccountLaunchEnvState {
@@ -59,8 +68,7 @@ export class HostAccountLaunchEnvState {
       agentModelCatalogStore.expireLaunchScopes(
         (agent) =>
           previous?.wslDistro !== this.hostLaunchEnv?.wslDistro ||
-          JSON.stringify(Object.entries(hostAccountLaunchEnvFor(previous, agent)).sort()) !==
-            JSON.stringify(Object.entries(this.hostLaunchEnvFor(agent)).sort())
+          catalogAccountEnvKey(previous, agent) !== catalogAccountEnvKey(this.hostLaunchEnv, agent)
       )
       retireAtRestCommandContext()
     }
@@ -73,7 +81,7 @@ export class HostAccountLaunchEnvState {
     }
   }
 
-  /** orcad's store: starts from the last pushed env, so launches before a reconnect keep it. */
+  /** orcad's store: starts from the last pushed env, kept if no newer push lands within the wait. */
   restoreHostLaunchEnv(
     saved: HostAccountLaunchEnv | null,
     persist: (launchEnv: HostAccountLaunchEnv) => void,
@@ -91,19 +99,18 @@ export class HostAccountLaunchEnvState {
         agentModelCatalogStore.expireLaunchScopes(
           (agent) =>
             previous?.wslDistro !== this.hostLaunchEnv?.wslDistro ||
-            JSON.stringify(Object.entries(hostAccountLaunchEnvFor(previous, agent)).sort()) !==
-              JSON.stringify(Object.entries(this.hostLaunchEnvFor(agent)).sort())
+            catalogAccountEnvKey(previous, agent) !==
+              catalogAccountEnvKey(this.hostLaunchEnv, agent)
         )
         retireAtRestCommandContext()
       }
-      return
     }
     if (options.expectDesktopPush) {
       this.firstHostLaunchEnv.arm()
     }
   }
 
-  /** Before a launch for `agent` this host starts: a fresh WSL host's first account push (once,
+  /** Before a launch for `agent` this host starts: a WSL host's first account push (once,
    *  briefly), then a refresh of the selected Claude folder, as the desktop's launches do. */
   async prepareHostAgentLaunch(agent: string | null | undefined): Promise<void> {
     await this.firstHostLaunchEnv.wait()

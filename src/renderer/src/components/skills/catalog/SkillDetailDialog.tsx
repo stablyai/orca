@@ -1,5 +1,5 @@
-import { ClipboardCopy, FolderOpen, Share2, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { FolderOpen, Share2, Trash2 } from 'lucide-react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,8 +13,9 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import { sourceKindLabel } from '../presentation/skill-display-labels'
 import { skillAgentLabel } from './skill-agent-filter'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -56,6 +57,7 @@ function agentNames(
 export function SkillDetailDialog({
   skill,
   agentByRootPath,
+  sourceLabels,
   shareable,
   deletable,
   deleteDisabledReason,
@@ -67,6 +69,8 @@ export function SkillDetailDialog({
 }: {
   skill: DiscoveredSkill | null
   agentByRootPath: ReadonlyMap<string, string>
+  /** English source label → UI-language label. */
+  sourceLabels: ReadonlyMap<string, string>
   shareable: boolean
   deletable: boolean
   /** Remote deletion is supported, so disabled actions need a specific cause. */
@@ -84,18 +88,15 @@ export function SkillDetailDialog({
     return null
   }
 
-  const copyPath = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(
-      formatClipboardFilePath(skill.skillFilePath, ownerHostId)
-    )
-    toast.success(t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
-  }
-
   const agents = agentNames(skill, agentByRootPath)
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl gap-0 overflow-hidden p-0">
+      <DialogContent
+        size="flush"
+        scrollable
+        className="max-w-2xl grid-rows-[auto_minmax(5rem,1fr)_auto]"
+      >
         {/* Why: pr-10 keeps the title clear of the dialog's own close button. */}
         <DialogHeader className="space-y-1 border-b border-border py-4 pr-10 pl-5">
           <div className="flex min-w-0 items-center gap-2">
@@ -109,12 +110,12 @@ export function SkillDetailDialog({
           <DialogDescription className="text-xs">
             {sourceKindLabel(skill.sourceKind, t)}
             {' · '}
-            {skill.sourceLabel}
+            {sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="scrollbar-sleek max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
-          <p className="whitespace-pre-wrap text-sm leading-6">
+        <div className="scrollbar-sleek relative max-h-[60vh] min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+          <p className="whitespace-pre-wrap break-words text-sm leading-6">
             {skill.description ??
               t('auto.components.skills.SkillsPage.9963dff6d3', 'No description found.')}
           </p>
@@ -133,16 +134,14 @@ export function SkillDetailDialog({
               {/* Use a labelled button so its tooltip cannot cover the path itself. */}
               <span className="flex min-w-0 items-start gap-2">
                 <span className="min-w-0 flex-1 break-all font-mono">{skill.skillFilePath}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  className="-my-1 shrink-0 text-muted-foreground"
-                  onClick={() => void copyPath()}
-                >
-                  <ClipboardCopy />
-                  {t('auto.components.skills.SkillDetailDialog.copy', 'Copy')}
-                </Button>
+                <CopyTextButton
+                  showLabel
+                  text={formatClipboardFilePath(skill.skillFilePath, ownerHostId)}
+                  writeText={copyPathText}
+                  label={t('auto.components.skills.SkillDetailDialog.copy', 'Copy')}
+                  variant="ghost-muted"
+                  className="-my-1 shrink-0"
+                />
               </span>
             </DetailRow>
           </dl>

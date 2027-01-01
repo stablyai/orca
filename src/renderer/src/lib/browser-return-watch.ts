@@ -9,7 +9,8 @@ import type { AppState } from '@/store/types'
 const RETURN_PATHS = {
   github: '/github/install/callback',
   linear: '/linear/oauth/callback',
-  slack: '/slack/oauth/callback'
+  slack: '/slack/oauth/callback',
+  discord: '/discord/connect/callback'
 } as const
 
 /** The connector's return URL for `source`, from any URL the connector itself serves. */
@@ -37,7 +38,7 @@ function landedPages(state: AppState, returnUrl: string): Set<string> {
 }
 
 /** Calls `onReturn` whenever a page in Orca's browser arrives at `returnUrl`; returns the stop. */
-export function watchBrowserReturn(returnUrl: string, onReturn: () => void): () => void {
+function watchBrowserReturn(returnUrl: string, onReturn: () => void): () => void {
   // Pages already there (an old tab) are not a return.
   let landed = landedPages(useAppStore.getState(), returnUrl)
   return useAppStore.subscribe((state, previous) => {

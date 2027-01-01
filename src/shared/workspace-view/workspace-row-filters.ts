@@ -78,6 +78,15 @@ export function isSleepingSweepExempt(
   return alwaysShowDefaultBranchWorkspace !== false && isMainWorktree
 }
 
+export function sweepsSleepingMainWorktrees(
+  filters: Pick<WorkspaceRowFilters, 'hideSleepingWorkspaces' | 'alwaysShowDefaultBranchWorkspace'>
+): boolean {
+  return (
+    filters.hideSleepingWorkspaces &&
+    !isSleepingSweepExempt(true, filters.alwaysShowDefaultBranchWorkspace)
+  )
+}
+
 const KIND_READERS: Record<
   WorkspaceKind,
   <Row>(read: WorkspaceRowFactReader<Row>, row: Row) => boolean
@@ -187,29 +196,34 @@ export function activeWorkspaceRowFilterKeys(
   return WORKSPACE_ROW_FILTER_KEYS.filter((key) => key in changed)
 }
 
-/** Pluralized "N filter(s)" for an options trigger's tooltip and accessibility label. */
-export function formatActiveFilterLabel(count: number): string {
-  return `${count} ${count === 1 ? 'filter' : 'filters'}`
-}
-
 /** An effective restriction without a listed project still needs a way to clear it. */
 export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,
-  knownRepoIds: readonly string[],
+  listedProjects: readonly { repoIds: readonly string[] }[],
   isProjectHidden: (repoId: string) => boolean
-): { activeFilterCount: number; projectFilterCount: number; selectedRepoCount: number } {
+): {
+  activeFilterCount: number
+  projectFilterCount: number
+  selectedProjectCount: number
+  /** The project picker can't clear it: it lists one project or less, or none of the selected ones. */
+  showClearProjectFilter: boolean
+} {
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
       // Disabling the exemption narrows only an active sleeping sweep.
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )
-  const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
+  const selectedProjectCount = listedProjects.filter(({ repoIds }) =>
+    repoIds.some((id) => filters.filterRepoIds.includes(id))
+  ).length
   const projectFilterCount =
-    selectedRepoCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
+    selectedProjectCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
   return {
     activeFilterCount: counted.length + projectFilterCount,
     projectFilterCount,
-    selectedRepoCount
+    selectedProjectCount,
+    showClearProjectFilter:
+      projectFilterCount > 0 && (listedProjects.length <= 1 || selectedProjectCount === 0)
   }
 }

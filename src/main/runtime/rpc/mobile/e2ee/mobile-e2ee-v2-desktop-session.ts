@@ -6,25 +6,29 @@ import {
   type MobileE2EEV2Cipher,
   type MobileE2EEV2Hello,
   type MobileE2EEV2Ready
-} from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
+} from '#shared/remote-runtime/e2ee/mobile-e2ee-v2-contract'
 import {
   openMobileE2EEV2Frame,
   sealMobileE2EEV2Frame
-} from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
-import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
-import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
+} from '#shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
+import { deriveSharedKey } from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
+import { deriveMobileE2EEV2KeySchedule } from '#shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 import {
   decodeNodeCanonicalBase64,
   openNodeAes256Gcm,
   sealNodeAes256Gcm
-} from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import {
+  REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES,
+  REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
 
 const TEXT_DECODER = new TextDecoder()
 
-const MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES = 82
-export const MAX_MOBILE_E2EE_V2_TEXT_FRAME_BASE64_CHARACTERS =
-  Math.ceil((REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES + MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES) / 3) * 4
+const MAX_MOBILE_E2EE_V2_TEXT_FRAME_BASE64_CHARACTERS =
+  Math.ceil(
+    (REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES + REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES) / 3
+  ) * 4
 
 export type DesktopMobileE2EEV2Context = {
   transport: MobileE2EETransport

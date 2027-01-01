@@ -4,12 +4,12 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
 import { WorkspaceAttachmentOrigins } from '../review/WorkspaceAttachmentOrigins'
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
-} from './worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import { getWorkspaceAttachmentSourceLabel } from '../review/workspace-attachment-source-label'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -92,22 +92,17 @@ export function WorktreeLinkedItemRow({
           </Tooltip>
         ) : null}
         {item.url ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('workspace.links.openItem', 'Open {{label}}', { label })}
-                onClick={(event) =>
-                  openAppHttpLink(item.url ?? '', { worktreeId: workspace?.id, event })
-                }
-              >
-                <ExternalLink className="size-3" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t('workspace.links.open', 'Open link')}</TooltipContent>
-          </Tooltip>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('workspace.links.openItem', 'Open {{label}}', { label })}
+            onClick={(event) =>
+              openAppHttpLink(item.url ?? '', { worktreeId: workspace?.id, event })
+            }
+          >
+            <ExternalLink className="size-3" />
+          </Button>
         ) : null}
         <Tooltip>
           <TooltipTrigger asChild>

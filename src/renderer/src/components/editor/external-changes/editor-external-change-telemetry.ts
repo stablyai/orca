@@ -6,18 +6,13 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 type ConflictSurface = 'edit' | 'unstaged-diff'
 type ConflictTransport = 'local' | 'ssh' | 'runtime'
 
-export type ExternalChangeConflictAction =
-  | 'reload'
-  | 'keep'
-  | 'compare'
-  | 'undo_reload'
-  | 'save_overwrite'
+type ExternalChangeConflictAction = 'reload' | 'keep' | 'compare' | 'undo_reload' | 'save_overwrite'
 
 function conflictSurface(file: Pick<OpenFile, 'mode'>): ConflictSurface {
   return file.mode === 'edit' ? 'edit' : 'unstaged-diff'
 }
 
-export function conflictTransport(
+function conflictTransport(
   connectionId: string | undefined,
   runtimeEnvironmentId: string | null | undefined
 ): ConflictTransport {

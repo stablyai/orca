@@ -120,35 +120,3 @@ export function WorkerDockHeadActions({
     </div>
   )
 }
-
-/** Header above the running list: muted "Running" label (no rule line) when open questions sit above
- *  it, or the bordered bulk-actions strip when only workers are shown. */
-export function WorkerDockPanelHeader({
-  hasQuestions,
-  bulk,
-  actions
-}: {
-  hasQuestions: boolean
-  bulk: boolean
-  actions: Parameters<typeof WorkerDockHeadActions>[0]
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  if (hasQuestions) {
-    return (
-      <div className="flex items-center justify-between px-4 pt-2 pb-1">
-        <span className="text-2xs leading-4 font-medium text-muted-foreground">
-          {t('components.native-chat.workerDock.runningSection', 'Running')}
-        </span>
-        {bulk ? <WorkerDockHeadActions {...actions} /> : null}
-      </div>
-    )
-  }
-  if (!bulk) {
-    return null
-  }
-  return (
-    <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
-      <WorkerDockHeadActions {...actions} />
-    </div>
-  )
-}

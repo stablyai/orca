@@ -13,6 +13,8 @@ export type LocalBaseBranchLocalOnlyCommits = {
   commits: number
   localOid: string
   remoteOid: string
+  /** `refs/remotes/<remote>/<branch>`, which Sync rechecks still points at `remoteOid`. Older hosts omit it. */
+  remoteTrackingRef?: string
 }
 
 export type LocalBaseRefUpdateSuggestion = {
@@ -21,7 +23,7 @@ export type LocalBaseRefUpdateSuggestion = {
   behind: number
 }
 
-export type WorktreeBaseStatusKind = 'checking' | 'current' | 'drift' | 'base_changed' | 'unknown'
+type WorktreeBaseStatusKind = 'checking' | 'current' | 'drift' | 'base_changed' | 'unknown'
 
 export type WorktreeBaseStatusEvent = {
   repoId: string

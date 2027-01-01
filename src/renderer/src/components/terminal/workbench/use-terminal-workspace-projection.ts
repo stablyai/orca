@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { useAppStore } from '../../../store/index'
-import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import { setForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+import {
+  showsWorkspaceCreateControl,
+  windowUsesUnifiedSidebar
+} from '@/lib/sidebar-section-visibility'
+import { useWindowSupportsWorkspaceHeader } from '@/lib/workspace/ownership/window-ownership-client'
+import { useWorkspaceListRegionPresent } from '../../app-rail/workspace-list-region-presence'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { hasFeatureInteraction } from '#shared/feature-education/interactions/feature-interactions'
+import { selectHasPromptedAgent } from '@/store/onboarding/prompted-agent-gate'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { setForegroundTerminalTabIds } from '@/store/terminals/parking/foreground-terminal-tabs'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useTerminalProviderSnapshotCapability } from '../provider-snapshots/use-terminal-provider-snapshot-capability'
-import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '../workspace-mounting/split-group-mount'
+import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '@/store/terminals/mounting/split-group-mount'
 import { useContextualTour } from '../../contextual-tours/use-contextual-tour'
 import { findFocusedSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import type { TerminalWorkspaceStoreController } from './use-terminal-workspace-store-bindings'
@@ -21,9 +29,9 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     activeTabId,
     activeTabType,
     activeView,
+    activeWorktreeBrowserTabs,
     activeWorktreeId,
     activityTerminalPortals,
-    browserTabsByWorktree,
     ensureWorktreeRootGroup,
     groupsByWorktree,
     hydrationSucceeded,
@@ -69,9 +77,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   }, [activeWorktreeId, ensureWorktreeRootGroup])
 
   const worktreeFiles = useWorktreeFiles(openFiles, renderedActiveWorktreeId)
-  const worktreeBrowserTabs = renderedActiveWorktreeId
-    ? (browserTabsByWorktree[renderedActiveWorktreeId] ?? [])
-    : []
+  const worktreeBrowserTabs = activeWorktreeBrowserTabs ?? []
   // Before host layout arrives, paired clients may own browser pages absent on host; include them so they remain closable.
   const worktreeClientHostedBrowserRows = useClientHostedBrowserRows(renderedActiveWorktreeId ?? '')
   const getEffectiveLayoutForWorktree = useCallback(
@@ -82,45 +88,73 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   const effectiveActiveLayout = renderedActiveWorktreeId
     ? getEffectiveLayoutForWorktree(renderedActiveWorktreeId)
     : undefined
-  const activeWorktreeBrowserTabIdsKey = renderedActiveWorktreeId
-    ? (browserTabsByWorktree[renderedActiveWorktreeId] ?? []).map((tab) => tab.id).join(',')
-    : ''
-  const activeContextualTourId = useAppStore((state) => state.activeContextualTourId)
-  const hasSplitTerminalPane = useAppStore((state) =>
-    hasFeatureInteraction(state.featureInteractions, 'terminal-pane-split')
+  const activeWorktreeBrowserTabIdsKey = worktreeBrowserTabs.map((tab) => tab.id).join(',')
+  const activeContextualTourId = useAppStoreKey('activeContextualTourId')
+  const hasSplitTerminalPane = useAppStoreKey('featureInteractions', (featureInteractions) =>
+    hasFeatureInteraction(featureInteractions, 'terminal-pane-split')
   )
-  // After a split the owed tip points into the sidebar; don't watch the page for it while it's closed.
-  const nextTourTipReachable = useAppStore(
-    (state) =>
-      state.sidebarOpen ||
-      (!hasFeatureInteraction(state.featureInteractions, 'terminal-pane-split') &&
-        !hasFeatureInteraction(state.featureInteractions, 'tab-splits'))
+  const unifiedSidebar = useAppStoreKey('settings', (settings) =>
+    windowUsesUnifiedSidebar(settings?.experimentalUnifiedSidebar)
   )
-  const splitLandingGroupIds = useAppStore((state) => state.splitLandingGroupIds)
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const splitLandingGroupIds = useAppStoreKey('splitLandingGroupIds')
   const focusesSplitLanding = Boolean(
     findFocusedSplitLandingGroup(
       { groupsByWorktree, activeGroupIdByWorktree, splitLandingGroupIds },
       activeWorktreeId
     )
   )
-  const hasSplitTab = useAppStore((state) =>
-    hasFeatureInteraction(state.featureInteractions, 'tab-splits')
+  const hasSplitTab = useAppStoreKey('featureInteractions', (featureInteractions) =>
+    hasFeatureInteraction(featureInteractions, 'tab-splits')
   )
 
+  const supportsHeader = useWindowSupportsWorkspaceHeader()
+  const showsCreateControl = useAppStoreFields(
+    ['settings', 'orcaProfileAuthStatus', 'sidebarBody', 'appRailIntroStage'],
+    (state) => showsWorkspaceCreateControl(state, supportsHeader)
+  )
+  const nextTourTipReachable =
+    (sidebarOpen && showsCreateControl && !unifiedSidebar) ||
+    (!hasSplitTerminalPane && !hasSplitTab)
+  const showsAgentSurface = Boolean(
+    activeWorktreeId &&
+    activeView === 'terminal' &&
+    workspaceSessionReady &&
+    (activeTabType === 'agent-session' ||
+      (activeTabType === 'terminal' && Boolean(activeTabId)) ||
+      // Splitting a chat focuses the new pane's landing; the tour continues there.
+      focusesSplitLanding)
+  )
+  const listPresent = useWorkspaceListRegionPresent()
+  const hasPromptedAgent = useAppStoreFields(
+    ['agentStatusByPaneKey', 'settings'],
+    selectHasPromptedAgent
+  )
+  const startPageShown = useAppStoreFields(['activeView', 'startPages'], selectStartPageShown)
+  const sidebarTourEnabled =
+    unifiedSidebar &&
+    sidebarOpen &&
+    showsCreateControl &&
+    (startPageShown || (showsAgentSurface && hasPromptedAgent))
+  // Whichever lesson starts first leaves the other for a later launch.
+  const startedTours = useAppStoreKey('contextualToursStartedThisSession')
+  const splitTourStarted = startedTours.includes('workspace-agent-sessions')
+  useContextualTour('unified-sidebar', sidebarTourEnabled && listPresent, undefined, {
+    interactionActive: unifiedSidebar && showsAgentSurface,
+    held: splitTourStarted
+  })
   useContextualTour(
     'workspace-agent-sessions',
-    Boolean(
-      activeWorktreeId &&
-      activeView === 'terminal' &&
-      workspaceSessionReady &&
-      (activeTabType === 'agent-session' ||
-        (activeTabType === 'terminal' && Boolean(activeTabId)) ||
-        // Splitting a chat focuses the new pane's landing; the tour continues there.
-        focusesSplitLanding) &&
-      nextTourTipReachable
-    ),
+    showsAgentSurface && nextTourTipReachable,
     'workspace_agent_sessions_visible',
     {
+      // Classic opens with where agents start, so only the Unified sidebar's lone split tip waits:
+      // a chat for its first prompt, which not every terminal agent reports.
+      held:
+        unifiedSidebar &&
+        ((activeTabType !== 'terminal' && !hasPromptedAgent) ||
+          startedTours.includes('unified-sidebar')),
+      deferTo: sidebarTourEnabled && !splitTourStarted ? 'unified-sidebar' : undefined,
       // Keep this interaction counted only up to the first split, as before the tour could resume.
       recordFeatureInteraction:
         !(hasSplitTerminalPane || hasSplitTab) ||

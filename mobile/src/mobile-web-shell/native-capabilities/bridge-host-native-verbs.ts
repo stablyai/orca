@@ -10,7 +10,7 @@ import {
   type BridgeNativeVerb
 } from '../bridge/native-capabilities/bridge-native-verbs'
 
-export type NativeVerbServerDeps = {
+type NativeVerbServerDeps = {
   granted: readonly string[]
   serveVerb: (verb: BridgeNativeVerb, params: unknown) => Promise<unknown>
 }

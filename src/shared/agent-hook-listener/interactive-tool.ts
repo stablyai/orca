@@ -3,6 +3,7 @@ import type { ToolSnapshot } from './listener-event'
 import { parseAgentHookJson } from './request-body'
 import { readString, toolUpdate } from './tool-input-preview'
 import { normalizeHookEventName } from './provider-event-names'
+import { markdownFirstHeading } from '../markdown/markdown-first-heading'
 import { ellipsizeCodeUnits } from '../text/surrogate-safe-text-slice'
 
 /** Clear failed-tool metadata so compact rows show the error instead of an in-flight tool. */
@@ -40,7 +41,8 @@ export function summarizeApprovalInput(toolInput: unknown): string {
 export function deriveInteractivePrompt(
   toolName: string | undefined,
   toolInput: unknown,
-  eventName?: unknown
+  eventName?: unknown,
+  approvalFacts?: { noAlways?: true }
 ): string | undefined {
   // Normalize provider casing; post-tool events must not recreate an answered card.
   const normalizedEventName = normalizeHookEventName(eventName)
@@ -60,9 +62,19 @@ export function deriveInteractivePrompt(
     }
   }
   if (eventName === 'PermissionRequest' && typeof toolName === 'string' && toolName.length > 0) {
+    const plan =
+      typeof toolInput === 'object' && toolInput && 'plan' in toolInput ? toolInput.plan : undefined
     try {
       return JSON.stringify({
-        approval: { tool: toolName, summary: summarizeApprovalInput(toolInput) }
+        approval: {
+          tool: toolName,
+          summary: summarizeApprovalInput(toolInput),
+          // The summary cuts a plan short, so its title is read from the whole plan.
+          ...(typeof plan === 'string'
+            ? { planTitle: ellipsizeCodeUnits(markdownFirstHeading(plan) ?? '', 200) }
+            : {}),
+          ...approvalFacts
+        }
       })
     } catch {
       return undefined

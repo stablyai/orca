@@ -1,7 +1,10 @@
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
+import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
-import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import {
   CodexAppServerUnsupportedError,
@@ -14,7 +17,7 @@ export {
   isCodexAppServerUnsupportedError,
   isCodexMethodNotFoundError
 } from './codex-app-server-request-error'
-import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   killCodexAppServerProcessTree,
   spawnCodexAppServerProcess,
@@ -40,16 +43,21 @@ export type CodexAppServerInvocation = {
   /** Kill unsupervised plugin trees before stdin EOF; root exit leaves children behind and blocks tree killing. */
   treeKillOnFinish?: boolean
   allowHost?: boolean
+  /** Server notifications (no id), e.g. skills/changed; server requests are not delivered. */
+  onNotification?: (method: string, params?: unknown) => void
 }
 
 type JsonRpcResponse = {
   id?: number
+  method?: unknown
+  params?: unknown
   result?: unknown
   error?: { code?: number; message?: string }
 }
 
 export type CodexAppServerRpc = {
   signal?: AbortSignal
+  readonly initializeResult?: unknown
   /** Per-call deadline within the session deadline; absent/null uses only the session deadline. */
   request: (
     method: string,
@@ -59,7 +67,6 @@ export type CodexAppServerRpc = {
   notify: (method: string, params?: Record<string, unknown>) => void
 }
 
-const STDERR_DETAIL_MAX_CHARS = 400
 const CODEX_APP_SERVER_KILL_SITE = 'codex-app-server-session'
 
 /** Runs a bounded JSONL session; the POSIX supervisor also stops its group if Orca dies. */
@@ -130,19 +137,22 @@ async function runCodexAppServerSessionOnce<T>(
   })
   // Spawn failures emit error without exit; reject requests that would otherwise hang.
   let spawnError: Error | null = null
-  child.on('error', (error) => {
-    spawnError = error
+  child.on('error', (error: Error) => {
+    spawnError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     exited = true
-    failPending(error)
+    failPending(spawnError)
   })
   // close guarantees complete stderr for classifying missing-subcommand versus transient failure.
   child.on('close', () => {
     failPending(buildEarlyExitError())
+    lifetime.abort()
   })
-  // Exit can race stdin.write(); reject RPCs on EPIPE instead of leaving an unhandled stream error.
-  child.stdin.on('error', (error) => {
-    failPending(error)
-  })
+  // During initialize, stdin can break just before the spawn error or final stderr arrives.
+  let pipeTimer: ReturnType<typeof setTimeout> | undefined
+  const onStartupPipeError = (error: Error): void => {
+    pipeTimer ??= setTimeout(() => failPending(error), 1_000)
+  }
+  child.stdin.on('error', onStartupPipeError)
 
   createProviderRecordReader({
     stdout: child.stdout,
@@ -152,6 +162,9 @@ async function runCodexAppServerSessionOnce<T>(
       }
       const message = parsed as JsonRpcResponse
       if (typeof message.id !== 'number') {
+        if (typeof message.method === 'string') {
+          invocation.onNotification?.(message.method, message.params)
+        }
         return
       }
       const waiter = pending.get(message.id)
@@ -189,17 +202,15 @@ async function runCodexAppServerSessionOnce<T>(
     failPending(error)
     rejectDeadline(error)
   }
-  const deadline =
+  const cancelDeadline =
     invocation.timeoutMs === null
       ? undefined
-      : setTimeout(
-          () =>
-            endSession(
-              new CodexAppServerTimeoutError(
-                `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
-              )
-            ),
-          invocation.timeoutMs
+      : armDeadlineAfterSpawn(child, invocation.timeoutMs, () =>
+          endSession(
+            new CodexAppServerTimeoutError(
+              `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
+            )
+          )
         )
   const onAbort = (): void => endSession(new Error('codex app-server session stopped'))
   if (invocation.signal?.aborted) {
@@ -213,12 +224,9 @@ async function runCodexAppServerSessionOnce<T>(
   }
 
   function notify(method: string, params?: Record<string, unknown>): void {
-    const payload: Record<string, unknown> = { method }
-    if (params !== undefined) {
-      payload.params = params
-    }
     try {
-      sendLine(payload)
+      // JSON.stringify leaves out undefined params.
+      sendLine({ method, params })
     } catch {
       // Notifications are fire-and-forget; a dead child fails the next request.
     }
@@ -251,12 +259,8 @@ async function runCodexAppServerSessionOnce<T>(
           )
         }, timeoutMs)
       }
-      const payload: Record<string, unknown> = { method, id }
-      if (params !== undefined) {
-        payload.params = params
-      }
       try {
-        sendLine(payload)
+        sendLine({ method, id, params })
       } catch (error) {
         pending.delete(id)
         reject(error instanceof Error ? error : new Error(String(error)))
@@ -269,7 +273,7 @@ async function runCodexAppServerSessionOnce<T>(
   }
 
   function stderrDetail(): string {
-    return managed.stderrTail().trim().slice(0, STDERR_DETAIL_MAX_CHARS)
+    return providerStderrDetail(managed.stderrTail())
   }
 
   function buildEarlyExitError(): Error {
@@ -291,12 +295,15 @@ async function runCodexAppServerSessionOnce<T>(
 
   try {
     const session = async (): Promise<T> => {
-      await requestRpc('initialize', {
+      const initializeResult = await requestRpc('initialize', {
         clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
         ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
+      }).finally(() => {
+        clearTimeout(pipeTimer)
+        child.stdin.off('error', onStartupPipeError).on('error', failPending)
       })
       notify('initialized')
-      return body({ request: requestRpc, notify, signal: lifetime.signal })
+      return body({ request: requestRpc, notify, signal: lifetime.signal, initializeResult })
     }
     // Killing the child cannot settle a callback awaiting unrelated work; race the whole callback.
     return await Promise.race([session(), deadlinePromise])
@@ -328,7 +335,7 @@ async function runCodexAppServerSessionOnce<T>(
     }
     // Ends stdin, gives a supervisor its full stop time (a direct child 1.5 s), then the tree.
     await managed.close()
-    clearTimeout(deadline)
+    cancelDeadline?.()
     invocation.signal?.removeEventListener('abort', onAbort)
   }
 }

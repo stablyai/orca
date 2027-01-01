@@ -1,5 +1,5 @@
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 /** Host-partitioned scan rows can share workspace IDs; destructive selection must preserve the row’s host. */
 
@@ -21,16 +21,6 @@ export function getSelectedDeletableWorkspaceRows(
       row.status === 'ok' &&
       selectedIdentities.has(getWorkspaceSpaceWorktreeIdentity(row)) &&
       !isWorktreeDeleting(row)
-  )
-}
-
-export function getSelectedDeletableWorkspaceIds(
-  rows: readonly WorkspaceSpaceWorktree[],
-  selectedIdentities: ReadonlySet<string>,
-  isWorktreeDeleting: (row: WorkspaceSpaceWorktree) => boolean = () => false
-): string[] {
-  return getSelectedDeletableWorkspaceRows(rows, selectedIdentities, isWorktreeDeleting).map(
-    (row) => row.worktreeId
   )
 }
 

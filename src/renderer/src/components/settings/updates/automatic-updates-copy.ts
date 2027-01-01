@@ -1,13 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
+import type { AutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 
 export function getAutomaticUpdatesSettingCopy(t: Translate = translate) {
   return {
     title: t('settings.automaticUpdates.title', 'Update behavior'),
     description: t(
       'settings.automaticUpdates.description',
-      'Choose whether Orca stays off, checks in the background, or installs eligible updates automatically.'
+      'Check for updates in the background, install eligible updates automatically or turn updates off.'
     )
   }
 }

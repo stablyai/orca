@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent } from 'react'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TaskSourceHostAvailability } from './source-selection/task-source-context-summary'
 
 const RETRY_MS = 30_000

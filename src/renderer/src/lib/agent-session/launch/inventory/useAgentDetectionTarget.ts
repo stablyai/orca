@@ -5,12 +5,14 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentDetectionTarget } from './useDetectedAgents'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import type { AppState } from '@/store/types'
+import { getLocalDetectionContextKey } from './local-detection-context-key'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
-export const AGENT_DETECTION_LOCAL_TARGET_KEY = 'local'
+const AGENT_DETECTION_LOCAL_TARGET_KEY = 'local'
 
 // Why the workspace rides along: the paired host resolves that workspace's runtime (e.g. WSL).
 function getRuntimeAgentDetectionTargetKey(environmentId: string, worktreeId: string): string {
@@ -23,7 +25,7 @@ function getLocalAgentDetectionTargetKey(worktreeId: string): string {
     : AGENT_DETECTION_LOCAL_TARGET_KEY
 }
 
-export type AgentDetectionOwnerState = Parameters<typeof getConnectionIdFromState>[0] &
+type AgentDetectionOwnerState = Parameters<typeof getConnectionIdFromState>[0] &
   WorktreeRuntimeOwnerState
 
 /** Resolve the workspace’s proven local/SSH/runtime owner, remaining undefined through hydration. Return a primitive selector key to avoid allocating targets on every store write. */
@@ -104,9 +106,59 @@ export function parseAgentDetectionTargetKey(
   return { kind: 'local' }
 }
 
+/**
+ * The target key with a local workspace's own runtime context: a WSL-runtime and a native
+ * workspace both resolve to `local`, and the shared list holds whichever context detected last.
+ */
+export function getContextualAgentDetectionTargetKeyForWorktree(
+  state: AppState,
+  worktreeId: string | null
+): string | undefined {
+  return withLocalDetectionContext(
+    getAgentDetectionTargetKeyForWorktree(state, worktreeId),
+    state,
+    worktreeId
+  )
+}
+
+/** Qualify a bare local key with the workspace's runtime context; other keys pass through. */
+function withLocalDetectionContext(
+  key: string | undefined,
+  state: AppState,
+  worktreeId: string | null
+): string | undefined {
+  if (key !== AGENT_DETECTION_LOCAL_TARGET_KEY || worktreeId === null) {
+    return key
+  }
+  const contextKey = getLocalDetectionContextKey(state, worktreeId)
+  return contextKey === null
+    ? key
+    : `${AGENT_DETECTION_LOCAL_TARGET_KEY}:${encodeURIComponent(worktreeId)}:${encodeURIComponent(contextKey)}`
+}
+
+export function agentDetectionTargetForHost(
+  executionHostId: string | undefined,
+  worktreeId?: string | null
+): AgentDetectionTarget | undefined {
+  const host = executionHostId ? parseExecutionHostId(executionHostId) : null
+  if (!host) {
+    return undefined
+  }
+  if (host.kind === 'runtime') {
+    return { kind: 'runtime', environmentId: host.environmentId, worktreeId }
+  }
+  if (host.kind === 'ssh') {
+    return { kind: 'ssh', connectionId: host.targetId }
+  }
+  return { kind: 'local', worktreeId }
+}
+
 export function useAgentDetectionTargetForWorktree(
   worktreeId: string | null
 ): AgentDetectionTarget | undefined {
-  const key = useAppStateValue((s) => getAgentDetectionTargetKeyForWorktree(s, worktreeId))
+  // A primitive key: the menu re-renders only when the workspace's target or context changes.
+  const key = useAppStateValue((s) =>
+    getContextualAgentDetectionTargetKeyForWorktree(s, worktreeId)
+  )
   return useMemo(() => parseAgentDetectionTargetKey(key), [key])
 }

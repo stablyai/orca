@@ -73,3 +73,15 @@ export function analyzeAgentChoiceArgs(
     publishedKeys: new Set(emitted.map((entry) => entry.key))
   }
 }
+
+/** The value raw args give `key` when their source text names it exactly once. */
+export function uniqueSourceArgValue(
+  agent: TuiAgent,
+  agentArgs: string,
+  key: 'model' | 'effort'
+): string | undefined {
+  const values = analyzeAgentChoiceArgs(agent, agentArgs).occurrences.filter(
+    (entry) => entry.key === key && entry.source
+  )
+  return values.length === 1 ? values[0].value : undefined
+}

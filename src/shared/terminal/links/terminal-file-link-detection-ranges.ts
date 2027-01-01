@@ -1,10 +1,22 @@
+import { PROSE_LINE_RANGE_END } from '../../file-links/file-link-location'
 import { parseExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
+import { splitPathLineHash, TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
-const LEADING_TRIM_CHARS = new Set(['(', '[', '{', '"', "'"])
+// Why: a TUI icon or Crush's inline-code padding (`\u00a0\uFE0E`) leaves a variation selector before a path, which would make `/abs/a.ts` look relative.
+const LEADING_TRIM_CHARS = new Set(['(', '[', '{', '"', "'", '\uFE0E', '\uFE0F'])
 const TRAILING_TRIM_CHARS = new Set([')', ']', '}', '"', "'", ',', ';', '.', ':'])
 
 export const ROOTED_PATH_START_PATTERN = /^(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/
+
+export const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
+// Why whole-folder shapes: `=`, `{` and `#` end a path elsewhere (`KEY=/a`, `src/{a,b}/c`, `page#/route`), so only
+// SvelteKit `[id=integer]`, TanStack `{-$locale}` and language folders (`C#`) keep them.
+export const LOCAL_PATH_FOLDER_MARK = String.raw`(?:(?<=[\\/]\[{1,2}\w+)=(?=\w+\]{1,2}[\\/])|(?<=[\\/])\{-\$\w+\}(?=[\\/.])|(?<=[\\/][CFJQ])#(?=[\\/]))`
+export const LOCAL_PATH_LOCATION = String.raw`(?::\d+(?::\d+)?(?:${PROSE_LINE_RANGE_END})?)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
+
+export const FILENAME_PATTERN =
+  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
 
 export type DetectedTerminalFileLinkRange = {
   startIndex: number
@@ -85,7 +97,7 @@ export function trimLeadingGluedCjkProse(
 ): DetectedTerminalFileLinkRange | null {
   const start = LEADING_CJK_PROSE_PATTERN.exec(range.text)?.[0].length ?? 0
   // A separator after the run means it names a folder (`文档/a.md`); cutting there would guess a root path.
-  if (start === 0 || !/[A-Za-z0-9._]/.test(range.text[start] ?? '')) {
+  if (start === 0 || !/[A-Za-z0-9._$]/.test(range.text[start] ?? '')) {
     return null
   }
   return {
@@ -145,17 +157,27 @@ export function terminalFileLinkRangesOverlap(
   return previous !== undefined && previous[1] > range.startIndex
 }
 
+// Why: roots and trailing dots (`/`, `~/`, `C:\`, `../`, `a/../`) resolve even when the text names no folder.
+export const NAMED_RELATIVE_FOLDER_PATTERN =
+  /^(?!~?[\\/]|[A-Za-z]:)(?:.*[\\/])?\.*[^.\\/][^\\/]*[\\/]$/s
+
 export function toParsedTerminalFileLink(
   range: DetectedTerminalFileLinkRange
 ): ParsedTerminalFileLink | null {
-  const parsed = parseExplicitFileLinkTarget(range.text)
+  const lineHash = splitPathLineHash(range.text)
+  const target = lineHash?.pathText ?? range.text
+  const parsed = parseExplicitFileLinkTarget(target, {
+    allowRelativeDirectoryPath: lineHash?.line == null && NAMED_RELATIVE_FOLDER_PATTERN.test(target)
+  })
   if (!parsed) {
     return null
   }
+  // Why: a line-less fragment (`#L0`, overflow) must not hide a valid `:10` suffix.
+  const location = lineHash?.line == null ? parsed : lineHash
   return {
     pathText: parsed.pathText,
-    line: parsed.line,
-    column: parsed.column,
+    line: location.line,
+    column: location.column,
     startIndex: range.startIndex,
     endIndex: range.endIndex,
     displayText: range.text

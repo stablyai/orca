@@ -1,12 +1,19 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CreateHostedReviewComposer } from './CreateHostedReviewComposer'
+import { hostedReviewCreateFailureMessage } from '../provider-actions/hosted-review-create-failure-copy'
 
 // The right sidebar's minimum width, so the narrowest layout is the one reviewed.
 const NARROWEST_SIDEBAR_WIDTH = 220
 
 type Phase = 'generating' | 'generating-before-create' | 'creating' | 'done'
 
-function ComposerState({ phase }: { phase: Phase }): React.JSX.Element {
+function ComposerState({
+  phase,
+  createError = null
+}: {
+  phase: Phase
+  createError?: string | null
+}): React.JSX.Element {
   const generating = phase === 'generating' || phase === 'generating-before-create'
   const filled = phase === 'creating' || phase === 'done'
   return (
@@ -38,7 +45,7 @@ function ComposerState({ phase }: { phase: Phase }): React.JSX.Element {
       generating={generating}
       generateDisabled={phase === 'creating'}
       generateError={null}
-      createError={null}
+      createError={createError}
       // Generate-before-create holds isCreating through generation, like the source-control flow.
       isCreating={phase === 'generating-before-create' || phase === 'creating'}
       primaryAction={{ disabled: phase === 'creating', title: 'Create PR' }}
@@ -69,4 +76,18 @@ export const creating = defineFixture({
 export const done = defineFixture({
   width: NARROWEST_SIDEBAR_WIDTH,
   render: () => <ComposerState phase="done" />
+})
+
+const LONG_BASE =
+  'release_billing_reconciliation_worker_ledger_snapshot_exports_2024_q3_hotfix_customer_invoices_backfill_rollup_staging'
+
+// A create failure quoting a long base branch name wraps inside the sidebar.
+export const longBaseBranchError = defineFixture({
+  width: NARROWEST_SIDEBAR_WIDTH,
+  render: () => (
+    <ComposerState
+      phase="done"
+      createError={hostedReviewCreateFailureMessage('base_not_on_remote', 'github', LONG_BASE)}
+    />
+  )
 })

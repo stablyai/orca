@@ -1,7 +1,7 @@
 import {
   classifyGitCommand,
   findGitSubcommandIndex
-} from '../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-command-classification'
 import { beginGitRefMutation } from '../refs/git-ref-change-signal'
 
 const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints/'

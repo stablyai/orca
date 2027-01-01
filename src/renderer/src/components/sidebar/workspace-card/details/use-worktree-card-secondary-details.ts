@@ -1,10 +1,12 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import React, { useCallback } from 'react'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
+import { matchesWorkspaceReferenceUrl } from '@/lib/workspace/references/workspace-reference-details'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
   getWorkspaceAttachments,
@@ -14,16 +16,16 @@ import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
-import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
+import { useUnarchivedAgentRows } from '../../threads/unified/unarchived-agent-rows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
-import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
+import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { useAppStore } from '@/store'
+import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -72,17 +74,21 @@ export function useWorktreeCardSecondaryDetails({
   const metaReview = showPR ? hoverReview : null
   const metaAutomationProvenance = showAutomation ? worktree.automationProvenance : null
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
-  const botsEnabled = useAppStore(selectBotsEnabled)
+  const showBotOwner = useAppStoreFields(
+    ['settings', 'orcaProfileAuthStatus', 'hideBotCreatedWorkspaces'],
+    ({ hideBotCreatedWorkspaces, ...state }) =>
+      // Bot workspaces list under Projects when the filter is off or the Bots section is hidden.
+      selectBotsEnabled(state) && (hideBotCreatedWorkspaces === false || !selectBotsListed(state))
+  )
   const metaBot = useWorktreeBot(
     worktree,
-    showBot && botsEnabled && settings?.botsEnabled !== false
+    showBot && showBotOwner && settings?.botsEnabled !== false
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
-  const inlineAgentRows = useWorktreeAgentRows(
+  const inlineAgentRows = useUnarchivedAgentRows(
     worktree.id,
-    newCardStyle || showInlineAgentList,
-    worktree.hostId
+    useWorktreeAgentRows(worktree.id, newCardStyle || showInlineAgentList, worktree.hostId)
   )
   const canFoldInV2 =
     newCardStyleV2 &&
@@ -132,13 +138,14 @@ export function useWorktreeCardSecondaryDetails({
       if (!repo || !review?.url || review.provider !== 'github') {
         return
       }
+      const [url] = review.url.split('#')
       const item: GitHubWorkItem = {
-        id: review.url,
+        id: url,
         type: 'pr',
         number: review.number,
         title: review.title,
         state: review.state ?? 'open',
-        url: review.url,
+        url,
         labels: [],
         updatedAt: 'updatedAt' in review ? review.updatedAt : new Date().toISOString(),
         author: null,
@@ -180,7 +187,7 @@ export function useWorktreeCardSecondaryDetails({
           ...(item.provider === 'github' &&
           hoverReview?.provider === 'github' &&
           hoverReview.number === item.number &&
-          (!item.url || item.url === hoverReview.url)
+          matchesWorkspaceReferenceUrl(item, hoverReview.url)
             ? { suppressedGitHubPR: item.number }
             : {})
         }

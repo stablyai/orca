@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import type { BotItemNoteEntry } from '../../../../../../shared/bots/bot-item-note'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { projectStructuredAgentStartItem } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-start-projection'
+import type { BotItemNoteEntry } from '#shared/bots/items/bot-item-note'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { projectStructuredAgentStartItem } from '#shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import {
@@ -11,7 +11,7 @@ import {
   type NativeChatTranscriptRowContext
 } from '../rows/NativeChatTranscriptRow'
 import { NativeChatWorkersContext } from '../../native-chat-workers-context'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import { NATIVE_CHAT_ROW_GAP_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 
 const at = Date.parse('2026-11-20T15:14:00Z')
@@ -146,7 +146,6 @@ const context: NativeChatTranscriptRowContext = {
   expandedTurnIds: new Set(),
   onToggleExpandedTurn: () => {},
   onScrollMessageToTop: () => {},
-  readerAtEnd: () => true,
   onRevealDiff: () => {}
 }
 

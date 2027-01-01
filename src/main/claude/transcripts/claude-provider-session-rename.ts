@@ -1,12 +1,12 @@
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { appendFile, open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   wslGatedReaddir,
   wslGatedStat
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { loadClaudeAgentSdk } from '../claude-stream-json-connection'
+import { loadClaudeAgentSdk } from '../claude-agent-sdk-loader'
 
 export async function renameClaudeTranscript(
   home: string,
@@ -56,7 +56,7 @@ export async function renameClaudeTranscript(
 }
 
 /** Starts on a fresh line, so a crash-torn last line can't swallow the title. */
-export async function appendTranscriptEntries(
+async function appendTranscriptEntries(
   path: string,
   entries: readonly SessionStoreEntry[]
 ): Promise<void> {

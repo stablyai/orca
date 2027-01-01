@@ -27,7 +27,7 @@ import {
   PaletteHintPill,
   PaletteToolOptionButton
 } from './palette-controls'
-import { usePaletteTopOffset } from './use-palette-top-offset'
+import { usePaletteTopOffset, type MeasurePaletteEdgeClearance } from './use-palette-top-offset'
 import { useHoldAltSeeThrough } from './use-hold-alt-see-through'
 import { useGrabLabelAvoidArea } from './use-grab-label-avoid-area'
 import { focusAnnotateButtonNear, isEditableFocus, useToolLabelsFit } from './palette-focus-and-fit'
@@ -150,6 +150,7 @@ export function BrowserAnnotateToolPalette({
   const [findBarMinTop, setFindBarMinTop] = useState(PALETTE_EDGE_INSET_PX)
   const [bottomInset, setBottomInset] = useState(PALETTE_BOTTOM_INSET_PX)
   const [hintHeight, setHintHeight] = useState(PALETTE_HINT_LINE_PX)
+  const measureEdgeClearanceRef = useRef<MeasurePaletteEdgeClearance | null>(null)
   const { left, top, canMove, dragging, snapping, shownPosition, hintPlacement, gripProps } =
     usePaletteDrag({
       bounds,
@@ -158,23 +159,23 @@ export function BrowserAnnotateToolPalette({
       minTop: findBarMinTop,
       bottomInset,
       onPositionChange: setAnnotatePalettePosition,
-      hintHeight
+      hintHeight,
+      measureEdgeClearanceRef
     })
   const placed = left !== null
   const popupSide: 'top' | 'bottom' = shownPosition.y >= 0.5 ? 'top' : 'bottom'
   const seeThrough = useHoldAltSeeThrough(pageId)
-  usePaletteTopOffset(bounds, paletteRef, labelProbeRef, placed, setFindBarMinTop, setBottomInset)
+  usePaletteTopOffset(
+    bounds,
+    paletteRef,
+    labelProbeRef,
+    placed,
+    setFindBarMinTop,
+    setBottomInset,
+    measureEdgeClearanceRef
+  )
 
   const options: ToolOption[] = [
-    {
-      tool: 'copy',
-      key: 'G',
-      icon: Crosshair,
-      label: t('browser.toolbar.grab', 'Grab'),
-      tooltip: showKeyHints
-        ? t('browser.annotatePalette.grabTooltip', "Grab: copy an element's context (G)")
-        : t('browser.annotatePalette.grabTooltipNoKey', "Grab: copy an element's context")
-    },
     {
       tool: 'annotate',
       key: 'A',
@@ -183,6 +184,15 @@ export function BrowserAnnotateToolPalette({
       tooltip: showKeyHints
         ? t('browser.annotatePalette.annotateTooltip', 'Annotate: comment on an element (A)')
         : t('browser.annotatePalette.annotateTooltipNoKey', 'Annotate: comment on an element')
+    },
+    {
+      tool: 'copy',
+      key: 'G',
+      icon: Crosshair,
+      label: t('browser.toolbar.grab', 'Grab'),
+      tooltip: showKeyHints
+        ? t('browser.annotatePalette.grabTooltip', "Grab: copy an element's context (G)")
+        : t('browser.annotatePalette.grabTooltipNoKey', "Grab: copy an element's context")
     },
     {
       tool: 'draw',
@@ -231,7 +241,13 @@ export function BrowserAnnotateToolPalette({
       return
     }
     const focused = document.activeElement
-    if (focused instanceof HTMLElement && isEditableFocus(focused)) {
+    // Keep focus only when typing inside this page's annotate surface (comment draft or Draw text input),
+    // not when focus stayed in another pane's input after clicking the toolbar button.
+    if (
+      focused instanceof HTMLElement &&
+      isEditableFocus(focused) &&
+      boundsRef.current?.contains(focused)
+    ) {
       return
     }
     // The palette moving focus itself must not open that tool's tooltip: an open tooltip takes the next Esc,
@@ -239,7 +255,7 @@ export function BrowserAnnotateToolPalette({
     focusingToolRef.current = true
     toolRefs.current.get(activeTool)?.focus({ preventScroll: true })
     focusingToolRef.current = false
-  }, [activeTool, placed])
+  }, [activeTool, boundsRef, placed])
 
   useLayoutEffect(() => {
     const palette = paletteRef.current

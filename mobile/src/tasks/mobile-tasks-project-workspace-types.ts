@@ -4,14 +4,17 @@ import type {
   GitHubWorkItem,
   GitLabWorkItem,
   GitLabTodo,
-  GitPushTarget,
   SetupDecision
 } from './mobile-tasks-provider-detail-types'
 import type { LinearMobileIssue as LinearIssue } from './providers/linear/linear-mobile-issue-read'
 import type { WorkspaceAgentChoice } from '../new-workspace/creation/workspace-agent-selection'
+import type { ComposerHostedBase } from '../new-workspace/source-selection/composer-source-base-resolve'
 import type { SparsePreset } from '../../../src/shared/worktree/create-types'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
 import type { JiraIssue } from '../../../src/shared/jira/jira-types'
+import type { MergeHead } from './hosted-review/merge-head'
+import type { TaskSection } from './task-list/task-streams'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
 export type TaskItem =
   | {
@@ -47,6 +50,7 @@ export type TaskItem =
       title: string
       subtitle: string
       status: string
+      statusBeforeEdit?: string
       updatedAt: string
       source: LinearIssue
     }
@@ -68,43 +72,19 @@ export type HostedReviewItem =
   | Extract<TaskItem, { provider: 'github' }>
   | Extract<TaskItem, { provider: 'gitlab' }>
 
-export type PendingHostedMerge = {
+/** A merge keeps the head it was started on, so a push read while its sheets are up is not merged unseen. */
+export type HostedMergeStart = MergeHead & { item: HostedReviewItem }
+
+export type PendingHostedMerge = HostedMergeStart & {
+  method: HostedReviewMergeMethod
+}
+
+export type PendingHostedStateChange = {
   item: HostedReviewItem
-  method: HostedReviewMergeMethod
+  nextState: 'open' | 'opened' | 'closed'
 }
 
-export type PendingProjectGitHubMerge = {
-  row: GitHubProjectRow
-  method: HostedReviewMergeMethod
-}
-
-export type PendingHostedStateChange =
-  | {
-      source: 'task'
-      item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>
-      nextState: 'open' | 'opened' | 'closed'
-    }
-  | {
-      source: 'project'
-      row: GitHubProjectRow
-      nextState: 'open' | 'closed'
-    }
-
-export type SetupPrompt = {
-  item: ActionableTaskItem
-  repoIdOverride?: string
-  agentOverride?: WorkspaceAgentChoice
-  workspaceNameOverride?: string
-  noteOverride?: string
-  baseBranchOverride?: string
-  branchNameOverride?: string
-  sparseCheckoutOverride?: { directories: string[]; presetId?: string }
-  repoName: string
-  command: string
-  source: string | null | undefined
-}
-
-export type WorkspaceCreateArgs = {
+export type TaskWorkspaceCreateRequest = {
   item: ActionableTaskItem
   repoIdOverride?: string
   setupOverride?: Exclude<SetupDecision, 'inherit'>
@@ -114,19 +94,28 @@ export type WorkspaceCreateArgs = {
   baseBranchOverride?: string
   branchNameOverride?: string
   sparseCheckoutOverride?: { directories: string[]; presetId?: string }
-  /** The PR/MR start point whose setup was shown, so approval doesn't resolve it again. */
-  hostedStartPoint?: HostedStartPoint
 }
 
-export type HostedStartPoint = { baseBranch: string; pushTarget?: GitPushTarget }
+export type SetupPrompt = {
+  request: TaskWorkspaceCreateRequest
+  repoName: string
+  command: string
+  source: string | null | undefined
+}
 
-export type OrcaYamlTrustPrompt = WorkspaceCreateArgs &
-  OrcaHookTrustPrompt & {
-    /** The workspace exists; only its skipped setup is under review. Opening it ends the review. */
-    created?: { worktreeId: string; open: (notice?: CreatedWorkspaceWarning) => void }
-    /** An approval is saving or running; the drawer stays busy and ignores other choices. */
-    approving?: true
+export type OrcaYamlTrustPrompt = OrcaHookTrustPrompt & {
+  request: TaskWorkspaceCreateRequest
+  /** The PR/MR start point whose setup was shown, so approval doesn't resolve it again. */
+  hostedStartPoint?: ComposerHostedBase
+  /** The workspace exists; only its skipped setup is under review. Opening it ends the review. */
+  created?: {
+    worktreeId: string
+    executionHost?: ExecutionHostId
+    open: (notice?: CreatedWorkspaceWarning) => void
   }
+  /** An approval is saving or running; the drawer stays busy and ignores other choices. */
+  approving?: true
+}
 
 export type WorkspaceCreateDraft = {
   item: ActionableTaskItem
@@ -159,5 +148,5 @@ export type ProjectRepoNotInOrcaPrompt = {
 }
 
 export type TaskListEntry =
-  | { type: 'section'; key: string; label: string; color: string }
-  | { type: 'item'; key: string; item: TaskItem }
+  | { type: 'section'; key: string; label: string; count?: number }
+  | { type: 'item'; key: string; item: TaskItem; section?: TaskSection }

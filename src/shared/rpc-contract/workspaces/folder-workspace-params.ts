@@ -5,7 +5,12 @@ import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspac
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../workspace-attachments/workspace-linked-item-source-context'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalFiniteNumber,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import {
   DiffCommentDeliverySnapshotSchema,
   DiffCommentSchema
@@ -42,9 +47,9 @@ export function assertFolderWorkspaceStartup(
   }
 }
 
-export const FolderWorkspaceLinkedTask = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())
+const FolderWorkspaceLinkedTask = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())
 
-export function assertLinkedTaskSourceContextMatch(
+function assertLinkedTaskSourceContextMatch(
   value: {
     linkedTask?: z.infer<typeof FolderWorkspaceLinkedTask>
     linkedTaskSourceContext?: z.infer<typeof TaskSourceContextSchema> | null
@@ -68,6 +73,7 @@ export const FolderWorkspaceCreate = lazyZodSchema(() =>
     .object({
       ...FolderWorkspaceHookCreateShape,
       projectGroupId: requiredString('Missing project group id'),
+      clientWriteId: ClientWriteId.optional(),
       name: OptionalString,
       folderPath: OptionalString.nullable().optional(),
       connectionId: OptionalString.nullable().optional(),
@@ -127,7 +133,12 @@ export const FolderWorkspaceDelete = lazyZodSchema(() =>
   FolderWorkspaceSelector.extend({
     requireUniqueId: RequireUniqueId,
     runHooks: z.boolean().optional(),
-    allowFailedArchiveHook: z.boolean().optional()
+    approvedArchiveHash: z.string().max(128).optional(),
+    allowFailedArchiveHook: z.boolean().optional(),
+    // This delete is part of deleting that group: refuse while a worker, unsaved text or WSL project move holds any of the group. Older hosts check one workspace.
+    deletingGroupId: z.string().optional(),
+    // The caller runs inside the target: reply once every refusal passed, then stop it and forget the row.
+    replyBeforeCallerStop: z.boolean().optional()
   })
 )
 

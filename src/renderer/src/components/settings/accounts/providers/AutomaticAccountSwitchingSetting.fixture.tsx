@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../../shared/agent-accounts/managed-account-types'
-import { indexAccountUsageObservations } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ProviderAccountOrder } from '../../../../../../shared/agent-accounts/provider-account-order'
+} from '#shared/agent-accounts/managed-account-types'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
+import { SettingsSection } from '../../section-layout/SettingsSection'
 import { SettingsSectionStack } from '../../section-layout/SettingsSectionStack'
 import { renderClaudeAccountsSection } from '../claude/accounts-pane-claude-section'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
@@ -92,7 +93,6 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
     localAccountRuntimeSentenceLabel: 'this device',
     isRemoteAccountScope: false,
     remoteServerName: null,
-    remoteAccountScopeNotice: null,
     accountRuntime: { runtime: 'host', label: 'This device' },
     accountRuntimeSentenceLabel: 'this device',
     accountRuntimeUnavailable: false,
@@ -135,21 +135,29 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
   return (
     <div className="settings-view-shell bg-background p-8 text-foreground">
       <div className="mx-auto max-w-[720px]">
-        <SettingsSectionStack
-          sections={[
-            <AutomaticAccountSwitchingSetting
-              key="automatic-switch"
-              label="Switch accounts automatically"
-              switching={{
-                enabled,
-                save: async (on) => {
-                  setEnabled(on)
-                }
-              }}
-            />,
-            renderClaudeAccountsSection(model)
-          ]}
-        />
+        <SettingsSection
+          id="accounts"
+          title="AI provider accounts"
+          description="Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them."
+          forceVisible
+        >
+          <SettingsSectionStack
+            sections={[
+              <AutomaticAccountSwitchingSetting
+                rotates={() => true}
+                key="automatic-switch"
+                label="Switch accounts automatically"
+                switching={{
+                  enabled,
+                  save: async (on) => {
+                    setEnabled(on)
+                  }
+                }}
+              />,
+              renderClaudeAccountsSection(model)
+            ]}
+          />
+        </SettingsSection>
       </div>
     </div>
   )
@@ -162,7 +170,7 @@ export const switchOff720 = defineFixture({
 
 export const switchOn720 = defineFixture({
   width: 720,
-  render: () => <AccountsSwitchFixture initialEnabled={true} />
+  render: () => <AccountsSwitchFixture initialEnabled />
 })
 
 export const switchOff1024 = defineFixture({
@@ -172,5 +180,5 @@ export const switchOff1024 = defineFixture({
 
 export const switchOn1024 = defineFixture({
   width: 1024,
-  render: () => <AccountsSwitchFixture initialEnabled={true} />
+  render: () => <AccountsSwitchFixture initialEnabled />
 })

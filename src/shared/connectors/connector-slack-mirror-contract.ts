@@ -1,5 +1,5 @@
 // The Slack mirror routes (`slack.mirror`): the owner's Orca-typed messages posted into the chat's
-// Slack thread under their name. Mirror of cloud/packages/connector-contract's slack-mirror messages.
+// Slack thread under their name. Not in cloud/packages/connector-contract.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { CONNECTOR_PATHS, type ConnectorConversation } from './connector-cloud-contract'
@@ -51,13 +51,6 @@ export type SlackMirrorFileBody = {
   file: { name: string; data: string }
 }
 
-export type SlackMirrorUpdateBody = {
-  v: 1
-  clientMessageId: string
-  conversation: ConnectorConversation
-  text: string
-}
-
 export type SlackMirrorDeleteBody = {
   v: 1
   clientMessageId: string
@@ -84,8 +77,6 @@ export const SLACK_MIRROR_ERRORS = [
   // Any other refusal from Slack.
   'slack_refused'
 ] as const
-export type SlackMirrorError = (typeof SLACK_MIRROR_ERRORS)[number]
-
 /** GET `…/mirror/status`: what the chat's Slack menu says of the thread, cached by the cloud. */
 export const SlackMirrorStatus = lazyZodSchema(() =>
   z.object({

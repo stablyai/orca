@@ -1,12 +1,17 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
-import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 
-export type GitHubPRReviewerQueryState = {
+type GitHubPRReviewerQueryState = {
   query: string
   isTooLarge: boolean
 }
 
-export const GITHUB_PR_REVIEWER_QUERY_MAX_BYTES = 2 * 1024
+const GITHUB_PR_REVIEWER_QUERY_MAX_BYTES = 2 * 1024
 
 function isGitHubPRReviewerQueryTooLarge(
   query: string,
@@ -34,21 +39,21 @@ export function filterGitHubPRReviewerCandidates({
     return []
   }
 
-  const query = queryState.query
+  const query = toComposedSearchQuery(foldSearchText(queryState.query))
   return [...candidates]
     .filter((user) => {
-      const login = user.login.toLowerCase()
+      const login = foldSearchText(user.login)
       return (
-        query.length === 0 ||
-        login.includes(query) ||
-        (user.name ?? '').toLowerCase().includes(query)
+        query.lower.length === 0 ||
+        includesComposedSearchText(login, query) ||
+        includesComposedSearchText(foldSearchText((user.name ?? '').toLowerCase()), query)
       )
     })
     .sort((a, b) => {
-      const aLogin = a.login.toLowerCase()
-      const bLogin = b.login.toLowerCase()
-      const aStarts = aLogin.startsWith(query)
-      const bStarts = bLogin.startsWith(query)
+      const aLogin = foldSearchText(a.login)
+      const bLogin = foldSearchText(b.login)
+      const aStarts = aLogin.startsWith(query.lower)
+      const bStarts = bLogin.startsWith(query.lower)
       if (aStarts !== bStarts) {
         return aStarts ? -1 : 1
       }

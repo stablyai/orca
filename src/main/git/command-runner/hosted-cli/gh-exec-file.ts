@@ -2,6 +2,7 @@ import {
   classifyGhRateLimitBucket,
   createGhRateLimitBlockedError,
   getGhRateLimitBlockedUntilMs,
+  ghRateLimitRoute,
   ghRateLimitScopeKey,
   isGhPrimaryRateLimitStderr,
   isGhLocalOnlyCommand,
@@ -10,14 +11,16 @@ import {
   type GhRateLimitBucket
 } from './gh-rate-limit-breaker'
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
-import { resolveCommand, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
+import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
+import { noteDefaultWslCliUsed } from './default-wsl-cli-use'
 import {
   canFallBackToHostGitHubCli,
   isHostCommandMissing,
   resolveHostGitHubCli
 } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
+import { withWslCliDistroSlot } from './wsl-cli-distro-gate'
 import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
 import type { GitExecOptions } from '../git-exec-options'
@@ -45,6 +48,8 @@ export type GhExecOptions = Omit<GitExecOptions, 'cwd' | 'stdin'> & {
   cwd?: string
   wslDistro?: string
   idempotent?: boolean
+  /** A one-shot read can disable retries without jumping ahead of other WSL reads. */
+  wslUrgent?: boolean
   // Pin API/repo shorthand to its host, including GHES, and scope rate-limit state there.
   host?: string
   /** Per-project account binding; the runner resolves and injects a child-only token. */
@@ -54,7 +59,15 @@ export type GhExecOptions = Omit<GitExecOptions, 'cwd' | 'stdin'> & {
 function nonInteractiveGhEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
     ...env,
-    GH_PROMPT_DISABLED: env.GH_PROMPT_DISABLED ?? '1',
+    GH_PROMPT_DISABLED: '1',
+    GH_NO_UPDATE_NOTIFIER: '1',
+    GH_NO_EXTENSION_UPDATE_NOTIFIER: '1',
+    GH_SPINNER_DISABLED: '1',
+    GH_PAGER: '',
+    NO_COLOR: '1',
+    CLICOLOR_FORCE: '0',
+    GH_FORCE_TTY: '',
+    GH_DEBUG: '',
     // Why: gh 2.91-2.92 detach `gh send-telemetry` without a console, so its tzutil child flashes a window on Windows.
     GH_TELEMETRY: env.GH_TELEMETRY ?? 'false'
   }
@@ -91,7 +104,8 @@ function assertGhRateLimitScopeAvailable(
   const blockedUntilMs = getGhRateLimitBlockedUntilMs(
     bucket,
     Date.now(),
-    ghRateLimitScope(args, options, resolved)
+    ghRateLimitScope(args, options, resolved),
+    ghRateLimitRoute(args)
   )
   if (blockedUntilMs !== null) {
     throw createGhRateLimitBlockedError(bucket, blockedUntilMs)
@@ -121,7 +135,9 @@ export async function ghExecFileWithScopeAsync(
     options = { ...options, host: options.ghAccount.host.trim().toLowerCase() }
   }
   args = applyGhHostToArgs(args, options.host)
-  let resolved = resolveCommand('gh', args, options.cwd, options.wslDistro)
+  let resolved = await resolveCommandAsync('gh', args, options.cwd, options.wslDistro, {
+    env: options.env
+  })
   // Skip blocked API buckets; exempt reset probes and local token reads, and isolate host/runtime quotas.
   const rateLimitBucket = classifyGhRateLimitBucket(args)
   const rateLimitExempt = isGhRateLimitProbe(args) || isGhLocalOnlyCommand(args)
@@ -190,29 +206,37 @@ export async function ghExecFileWithScopeAsync(
       if (availability) {
         await availability
       }
-      // gh holds no mutation fence, so a lost worker ends its lifetime as a termination does.
-      const reportChildEnded = lifetime?.capture()
-      // gh may be a shim chain; terminate the whole tree so descendants cannot outlive the deadline.
-      const { stdout, stderr } = await execFileCaptureToTermination(
-        resolved.binary,
-        resolved.args,
-        {
-          cwd: resolved.cwd,
-          encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
-          maxBuffer: options.maxBuffer,
-          timeout: timeoutMs,
-          // WSLENV is not extended, so wsl.exe-routed gh keeps the distro's proxy like WSL terminals.
-          env: nonInteractiveGhEnv(withConfiguredProxyEnv(boundEnv ?? options.env)),
-          signal: options.signal,
-          stdin: options.stdin,
-          onChildTerminated: reportChildEnded,
-          workerLossEndsLifetime: true,
-          onDeadlineKill: () => logHostedCliDeadlineKill('gh', resolved.binary, args, timeoutMs)
-        },
-        resolved.termination
+      const command = resolved
+      const { stdout, stderr } = await withWslCliDistroSlot(
+        command,
+        { signal: options.signal, timeoutMs, urgent: options.wslUrgent ?? !idempotent },
+        (remainingMs) =>
+          // gh may be a shim chain; terminate the whole tree so descendants cannot outlive the deadline.
+          execFileCaptureToTermination(
+            command.binary,
+            command.args,
+            {
+              cwd: command.cwd,
+              encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
+              maxBuffer: options.maxBuffer,
+              timeout: remainingMs,
+              // WSLENV is not extended, so wsl.exe-routed gh keeps the distro's proxy like WSL terminals.
+              env: nonInteractiveGhEnv(withConfiguredProxyEnv(boundEnv ?? options.env)),
+              signal: options.signal,
+              stdin: options.stdin,
+              // gh holds no mutation fence, so a lost worker ends its lifetime as a termination does.
+              onChildTerminated: lifetime?.capture(),
+              workerLossEndsLifetime: true,
+              onDeadlineKill: () => logHostedCliDeadlineKill('gh', command.binary, args, timeoutMs)
+            },
+            command.termination
+          )
       )
       if (lifetime) {
         await lifetime.waitPending(options.signal)
+      }
+      if (attemptedDefaultWslFallback && resolved.wsl) {
+        noteDefaultWslCliUsed('gh')
       }
       GhExecutableAbsenceBatch.recordSuccess(resolved, boundEnv ?? options.env ?? process.env)
       return {
@@ -252,7 +276,8 @@ export async function ghExecFileWithScopeAsync(
       }
       const { stderr } = extractExecError(err)
       if (isGhPrimaryRateLimitStderr(stderr)) {
-        notifyGhPrimaryRateLimit(rateLimitBucket, ghRateLimitScope(args, options, resolved))
+        const scope = ghRateLimitScope(args, options, resolved)
+        notifyGhPrimaryRateLimit(rateLimitBucket, scope, ghRateLimitRoute(args))
       }
       if (
         process.platform === 'win32' &&

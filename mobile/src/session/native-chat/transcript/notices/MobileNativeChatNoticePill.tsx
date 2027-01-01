@@ -10,6 +10,7 @@ export function MobileNativeChatNoticePill({
   label,
   Icon,
   TrailingIcon,
+  accessibilityLabel,
   accessibilityHint,
   onPress,
   primary = false,
@@ -19,6 +20,8 @@ export function MobileNativeChatNoticePill({
   label: string
   Icon?: typeof Play
   TrailingIcon?: typeof Play
+  /** What a screen reader says when the visible label alone is ambiguous, as one Open among several. */
+  accessibilityLabel?: string
   accessibilityHint?: string
   onPress: () => void
   primary?: boolean
@@ -31,6 +34,7 @@ export function MobileNativeChatNoticePill({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={disabled ? { disabled } : undefined}
       disabled={disabled}
@@ -46,10 +50,10 @@ export function MobileNativeChatNoticePill({
         pressed && pressedStyle
       ]}
     >
-      {Icon ? <Icon size={14} color={primary ? colors.bgBase : colors.textSecondary} /> : null}
+      {Icon ? <Icon size={14} color={primary ? colors.onAccent : colors.textSecondary} /> : null}
       <Text style={[chatStyles.retryPillLabel, primary && styles.primaryLabel]}>{label}</Text>
       {TrailingIcon ? (
-        <TrailingIcon size={14} color={primary ? colors.bgBase : colors.textSecondary} />
+        <TrailingIcon size={14} color={primary ? colors.onAccent : colors.textSecondary} />
       ) : null}
     </Pressable>
   )
@@ -61,7 +65,7 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.xs
   },
-  primary: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  primaryLabel: { color: colors.bgBase },
+  primary: { backgroundColor: colors.accentBlue, borderColor: colors.textPrimary },
+  primaryLabel: { color: colors.onAccent },
   disabled: { opacity: 0.4 }
 }))

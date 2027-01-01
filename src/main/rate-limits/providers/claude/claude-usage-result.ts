@@ -1,7 +1,10 @@
+import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+
+export { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE }
 
 export function abortedClaudeRateLimitResult(): ProviderRateLimits {
   return {
@@ -44,4 +47,13 @@ export function claudeUsageUnavailable(): ProviderRateLimits {
     failureKind: 'usage-unavailable',
     attemptedSources: []
   })
+}
+
+/** The reading for a Claude setup whose billing has no usage windows to show. */
+export function isClaudeNonSubscriptionUsage(limits: ProviderRateLimits): boolean {
+  return (
+    limits.provider === 'claude' &&
+    limits.usageMetadata?.failureKind === 'usage-unavailable' &&
+    limits.error === CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE
+  )
 }

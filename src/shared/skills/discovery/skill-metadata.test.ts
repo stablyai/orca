@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeSkillMarkdown } from './skill-metadata'
+import { declaredSkillMetadata, summarizeSkillMarkdown } from './skill-metadata'
 
 function skillDescription(quotedDescription: string): string | null {
   return summarizeSkillMarkdown(
@@ -14,9 +14,9 @@ describe('skill frontmatter', () => {
     )
   })
 
-  it('reads the doubled apostrophe inside a single-quoted description', () => {
-    expect(skillDescription("'Routes to that format''s skill.'")).toBe(
-      "Routes to that format's skill."
+  it('reads the \\x, \\u and \\t escapes PyYAML writes for non-ASCII text', () => {
+    expect(skillDescription('"R\\xE9sum\\xE9 helper \\u2014 tabs\\there \\U0001F600"')).toBe(
+      'Résumé helper — tabs\there 😀'
     )
   })
 
@@ -36,20 +36,48 @@ describe('skill frontmatter', () => {
     }
   })
 
-  it('ends a wrapped plain description at an inline comment but keeps # inside quotes', () => {
+  it('rejects a mismatched quoted key', () => {
+    expect(
+      declaredSkillMetadata(
+        ['---', `"name': misquoted`, 'description: Build docs', '---'].join('\n')
+      )
+    ).toBeNull()
     expect(
       summarizeSkillMarkdown(
+        ['---', `"name': misquoted`, 'description: Build docs', '---'].join('\n')
+      )
+    ).toEqual({ name: null, description: 'Build docs' })
+  })
+
+  it('does not read an indented nested mapping with a quoted key as a top-level description', () => {
+    expect(
+      declaredSkillMetadata(
+        ['---', 'name: nested-mapping', 'description:', '  "detail": text', '---'].join('\n')
+      )
+    ).toBeNull()
+  })
+
+  it('keeps an https URL in a description intact', () => {
+    expect(
+      declaredSkillMetadata(
+        ['---', 'name: url-inline', 'description: Read https://example.com/docs first', '---'].join(
+          '\n'
+        )
+      )
+    ).toEqual({ name: 'url-inline', description: 'Read https://example.com/docs first' })
+    expect(
+      declaredSkillMetadata(
         [
           '---',
-          'description: Show a chart inline',
-          '  as an HTML page. # internal note',
-          'name: wrapped',
+          'name: url-next-line',
+          'description:',
+          '  See https://example.com/docs for details',
           '---'
         ].join('\n')
       )
-    ).toEqual({ name: 'wrapped', description: 'Show a chart inline as an HTML page.' })
-    expect(skillDescription('"Show a chart inline\n  for issue #12 # not a comment"')).toBe(
-      'Show a chart inline for issue #12 # not a comment'
-    )
+    ).toEqual({
+      name: 'url-next-line',
+      description: 'See https://example.com/docs for details'
+    })
   })
 })

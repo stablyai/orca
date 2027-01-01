@@ -2,13 +2,14 @@ import { defineMethod } from '../../../core'
 import {
   remoteRpcContentBudget,
   remoteRpcResultExceedsContentBudget
-} from '../../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+} from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { toRemoteGitDiffReply } from '#shared/git/diff/git-diff-symlink-reply'
 import {
   GitBranchDiff,
   GitCommitDiff,
   GitBlame,
   GitDiff
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 
 // Only WebSocket callers set clientKind; local/in-process diffs retain uncapped fidelity.
 function remoteDiffContentBudget(
@@ -23,22 +24,28 @@ export const GIT_DIFF_METHODS = [
     name: 'git.diff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitDiff,
-    handler: async (params, { runtime, clientKind, requestId }) =>
-      runtime.getRuntimeGitDiff(
+    handler: async (params, { runtime, clientKind, requestId }) => {
+      const diff = await runtime.getRuntimeGitDiff(
         params.worktree,
         params.filePath,
         params.staged,
         params.compareAgainstHead,
         remoteDiffContentBudget(clientKind, requestId),
         params.oldPath,
-        params.encoding
+        { ...params.encoding, stagedInSubmodule: params.stagedInSubmodule },
+        params.wakeWslDistro === true
       )
+      // Mobile diffs are never editable, so they need no wrapping.
+      return clientKind === 'runtime' ? toRemoteGitDiffReply(diff) : diff
+    }
   }),
   defineMethod({
     name: 'git.branchDiff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBranchDiff,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.getRuntimeGitBranchDiff(
@@ -47,13 +54,15 @@ export const GIT_DIFF_METHODS = [
         params.filePath,
         params.oldPath,
         remoteDiffContentBudget(clientKind, requestId),
-        params.encoding
+        params.encoding,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
     name: 'git.commitDiff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitCommitDiff,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.getRuntimeGitCommitDiff(
@@ -65,13 +74,15 @@ export const GIT_DIFF_METHODS = [
           oldPath: params.oldPath
         },
         remoteDiffContentBudget(clientKind, requestId),
-        params.encoding
+        params.encoding,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
     name: 'git.blame',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBlame,
     handler: async (params, { runtime, clientKind, requestId }) => {
       const result = await runtime.getRuntimeGitBlame(

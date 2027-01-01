@@ -1,6 +1,6 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const VOICE_SETTING_ANCHORS = {
@@ -21,18 +21,15 @@ export const getOpenaiTranscriptionSearchEntry = createLocalizedCatalog(
       'auto.components.settings.voice.pane.search.dcc7846641',
       'Configure the OpenAI API key used for cloud speech-to-text models.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.3d8b853963', 'speech'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.04c25a6fb0', 'openai'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.2d206de105', 'api key'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.f6e0dfa61c', 'cloud'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.322d457a0d',
-        'transcription'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.3d8b853963', 'speech'],
+      ['auto.components.settings.voice.pane.search.10d45a9fce', 'stt'],
+      ['auto.components.settings.voice.pane.search.04c25a6fb0', 'openai'],
+      ['auto.components.settings.voice.pane.search.2d206de105', 'api key'],
+      ['auto.components.settings.voice.pane.search.f6e0dfa61c', 'cloud'],
+      ['auto.components.settings.voice.pane.search.322d457a0d', 'transcription']
+    ])
   })
 )
 
@@ -43,19 +40,13 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.698376a38d',
       'Master toggle for voice dictation features.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.3d8b853963', 'speech'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.e360027a65',
-        'microphone'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.3d8b853963', 'speech'],
+      ['auto.components.settings.voice.pane.search.e360027a65', 'microphone'],
+      ['auto.components.settings.voice.pane.search.10d45a9fce', 'stt']
+    ])
   },
   {
     title: translate('auto.components.settings.voice.pane.search.shortcutTitle', 'Shortcut'),
@@ -63,17 +54,11 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.shortcutDescription',
       'The key that starts dictation.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.shortcutKeyword',
-        'keyboard'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.shortcutKeyword', 'keyboard']
+    ])
   },
   {
     targetSectionId: VOICE_SETTING_ANCHORS.mode,
@@ -82,20 +67,14 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.748b33e531',
       'Toggle or hold-to-talk dictation behavior.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.d86f5600da', 'mode'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.6fa48bcd41', 'toggle'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.064a9bd94a', 'hold'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.931b1a9e53',
-        'push to talk'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.d86f5600da', 'mode'],
+      ['auto.components.settings.voice.pane.search.6fa48bcd41', 'toggle'],
+      ['auto.components.settings.voice.pane.search.064a9bd94a', 'hold'],
+      ['auto.components.settings.voice.pane.search.931b1a9e53', 'push to talk']
+    ])
   },
   {
     title: translate('auto.components.settings.voice.pane.search.microphoneTitle', 'Microphone'),
@@ -103,24 +82,15 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.microphoneDescription',
       'Choose which input device voice dictation uses.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.e360027a65',
-        'microphone'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.micInput', 'input'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.micDevice', 'device'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.micAirpods', 'airpods'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.micDefault',
-        'system default'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.e360027a65', 'microphone'],
+      ['auto.components.settings.voice.pane.search.micInput', 'input'],
+      ['auto.components.settings.voice.pane.search.micDevice', 'device'],
+      ['auto.components.settings.voice.pane.search.micAirpods', 'airpods'],
+      ['auto.components.settings.voice.pane.search.micDefault', 'system default']
+    ])
   },
   {
     targetSectionId: VOICE_SETTING_ANCHORS.language,
@@ -129,18 +99,12 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.dictationLanguageDescription',
       'Tell the speech model which language you speak.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.dictationLanguageKeyword',
-        'language'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.dictationLanguageKeyword', 'language'],
+      ['auto.components.settings.voice.pane.search.10d45a9fce', 'stt']
+    ])
   },
   {
     title: translate('auto.components.settings.voice.pane.search.vocabularyTitle', 'Vocabulary'),
@@ -148,17 +112,11 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.vocabularyDescription',
       'Names and code terms dictation spells your way, for you or for one repo.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.vocabularyKeyword',
-        'dictionary'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.vocabularyKeyword', 'dictionary']
+    ])
   },
   {
     title: translate(
@@ -169,39 +127,24 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.fillerWordsDescription',
       'Drop “um”, “uh” and similar sounds from dictated text.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.fillerWordsKeyword',
-        'filler words'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.fillerWordsKeyword', 'filler words']
+    ])
   },
   {
     title: translate('components.settings.voice.cleanup.label', 'AI cleanup'),
     description: translate(
       'auto.components.settings.voice.pane.search.cleanupDescription',
-      'Fix punctuation, numbers and spoken corrections with your agent before text lands.'
+      'Let your agent fix punctuation, numbers and spoken corrections before insertion.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.cleanupKeyword',
-        'correction word'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.cleanupScratchKeyword',
-        'scratch that'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.cleanupKeyword', 'correction word'],
+      ['auto.components.settings.voice.pane.search.cleanupScratchKeyword', 'scratch that']
+    ])
   },
   {
     title: translate(
@@ -212,17 +155,11 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.silenceStopDescription',
       'Choose how long dictation keeps listening when you stop talking.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.silenceStopKeyword',
-        'silence'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.silenceStopKeyword', 'silence']
+    ])
   },
   {
     title: translate(
@@ -233,18 +170,12 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.modelUnloadDescription',
       'Choose when the on-device speech model is unloaded from memory.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.080202facb', 'model'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.modelUnloadKeyword',
-        'unload'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.modelMemoryKeyword',
-        'memory'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.080202facb', 'model'],
+      ['auto.components.settings.voice.pane.search.modelUnloadKeyword', 'unload'],
+      ['auto.components.settings.voice.pane.search.modelMemoryKeyword', 'memory']
+    ])
   },
   {
     title: translate('auto.components.settings.VoicePane.speechGpuLabel', 'Use GPU'),
@@ -252,17 +183,11 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'components.settings.voice.gpu.description',
       'Turn off if dictation freezes your computer.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.089d31a45b',
-        'dictation'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.gpuKeyword',
-        'graphics card'
-      )
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+      ['auto.components.settings.voice.pane.search.gpuKeyword', 'graphics card']
+    ])
   },
   getOpenaiTranscriptionSearchEntry(),
   {
@@ -271,18 +196,15 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       'auto.components.settings.voice.pane.search.56defcd6c3',
       'Select a local or cloud speech-to-text model to use for dictation.'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.080202facb', 'model'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.3d8b853963', 'speech'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.10d45a9fce', 'stt'),
-      ...translateSearchKeyword(
-        'auto.components.settings.voice.pane.search.b9dee49cd7',
-        'download'
-      ),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.04c25a6fb0', 'openai'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.2d206de105', 'api key'),
-      ...translateSearchKeyword('auto.components.settings.voice.pane.search.f6e0dfa61c', 'cloud')
-    ]
+    keywords: searchKeywords([
+      ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+      ['auto.components.settings.voice.pane.search.080202facb', 'model'],
+      ['auto.components.settings.voice.pane.search.3d8b853963', 'speech'],
+      ['auto.components.settings.voice.pane.search.10d45a9fce', 'stt'],
+      ['auto.components.settings.voice.pane.search.b9dee49cd7', 'download'],
+      ['auto.components.settings.voice.pane.search.04c25a6fb0', 'openai'],
+      ['auto.components.settings.voice.pane.search.2d206de105', 'api key'],
+      ['auto.components.settings.voice.pane.search.f6e0dfa61c', 'cloud']
+    ])
   }
 ])

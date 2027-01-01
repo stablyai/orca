@@ -1,6 +1,8 @@
+import { escapeTablePipes, formatMarkdownTable } from './adf-markdown-table'
 import { escapeMarkdownLinkDestination } from './adf-media-destination'
+import { isAdfInlineNode } from './adf-nodes'
+import { renderTaskList } from './adf-task-list'
 import { renderAdfInline } from './adf-text-marks'
-import { markdownTable } from 'markdown-table'
 
 type JiraAdfRecord = Record<string, unknown>
 
@@ -14,6 +16,8 @@ export type JiraAdfMediaAttrs = {
   url?: string
   alt?: string
   type?: string
+  /** Set when `id` is the attachment's own id: the page that serves its file. */
+  href?: string
 }
 
 /** Returns markdown for a media node (usually `![alt](src)`), or null to fall back. */
@@ -53,7 +57,8 @@ function mediaAttrsFromRecord(record: JiraAdfRecord): JiraAdfMediaAttrs {
     id: asString(attrs.id) || undefined,
     url: asString(attrs.url) || undefined,
     alt: asString(attrs.alt) || asString(attrs.name) || undefined,
-    type: asString(attrs.type) || undefined
+    type: asString(attrs.type) || undefined,
+    href: asString(attrs.href) || undefined
   }
 }
 
@@ -104,7 +109,10 @@ function renderMediaMarkdown(
     }
     return `![${escapeMarkdownAlt(attrs.alt?.trim() || 'Image')}](${safeUrl})`
   }
-  return unresolvedMediaPlaceholder(attrs)
+  const href = escapeMarkdownLinkDestination(attrs.href ?? '')
+  return href
+    ? `[${escapeMarkdownAlt(attrs.alt || 'Image')}](${href})`
+    : unresolvedMediaPlaceholder(attrs)
 }
 
 function renderInline(
@@ -129,9 +137,21 @@ function joinBlocks(blocks: MarkdownBlock[]): string {
 }
 
 function renderBlocks(content: unknown, options?: AdfToMarkdownOptions): MarkdownBlock[] {
-  return asArray(content)
-    .map((node) => renderBlock(node, options))
-    .filter((block) => block.text.length > 0)
+  const blocks: MarkdownBlock[] = []
+  let delimiter: '.' | ')' = '.'
+  let bullet: '-' | '+' = '-'
+  for (const node of asArray(content)) {
+    const block = renderBlock(node, options, delimiter, bullet)
+    if (!block.text) {
+      continue
+    }
+    blocks.push(block)
+    // Blank lines alone don't separate lists with the same Markdown marker.
+    const type = asRecord(node).type
+    bullet = type === 'bulletList' && bullet === '-' ? '+' : '-'
+    delimiter = type === 'orderedList' && delimiter === '.' ? ')' : '.'
+  }
+  return blocks
 }
 
 function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOptions): string {
@@ -152,7 +172,10 @@ function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOp
       return
     }
 
-    if (block.kind !== 'list' && !block.text.startsWith('```')) {
+    // Markdown reads a numbered list right under text as more text unless it starts at 1.
+    const needsBlankLine =
+      block.kind === 'list' ? /^(?!1\.)\d/.test(block.text) : !block.text.startsWith('```')
+    if (needsBlankLine) {
       lines.push('')
     }
     blockLines.forEach((line) => {
@@ -165,14 +188,17 @@ function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOp
 
 function renderList(
   record: JiraAdfRecord,
-  ordered: boolean,
+  marker: '-' | '+' | '.' | ')',
   options?: AdfToMarkdownOptions
 ): string {
+  const ordered = marker === '.' || marker === ')'
   const order = asRecord(record.attrs).order
   const start =
     ordered && typeof order === 'number' && Number.isInteger(order) && order >= 0 ? order : 1
   return asArray(record.content)
-    .map((item, index) => renderListItem(item, ordered ? `${start + index}. ` : '- ', options))
+    .map((item, index) =>
+      renderListItem(item, ordered ? `${start + index}${marker} ` : `${marker} `, options)
+    )
     .join('\n')
 }
 
@@ -187,19 +213,6 @@ function renderCodeBlock(record: JiraAdfRecord): MarkdownBlock {
   const fence = '`'.repeat(longest + 1)
   const language = asString(asRecord(record.attrs).language).replace(/[\r\n`]/g, '')
   return { kind: 'block', text: `${fence}${language}\n${text}\n${fence}` }
-}
-
-function escapeTablePipes(value: string): string {
-  const result: string[] = []
-  let slashes = 0
-  for (const char of value) {
-    if (char === '|' && slashes % 2 === 0) {
-      result.push('\\')
-    }
-    result.push(char)
-    slashes = char === '\\' ? slashes + 1 : 0
-  }
-  return result.join('')
 }
 
 function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): string | null {
@@ -225,7 +238,7 @@ function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): str
       rows.push(cells)
     }
   }
-  return rows.length ? markdownTable(rows, { alignDelimiters: false }) : ''
+  return rows.length ? formatMarkdownTable(rows) : ''
 }
 
 function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
@@ -239,7 +252,12 @@ function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions)
   }
 }
 
-function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlock {
+function renderBlock(
+  node: unknown,
+  options?: AdfToMarkdownOptions,
+  delimiter: '.' | ')' = '.',
+  bullet: '-' | '+' = '-'
+): MarkdownBlock {
   if (typeof node === 'string') {
     return { kind: 'block', text: node }
   }
@@ -266,13 +284,17 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
     }
   }
   if (type === 'bulletList') {
-    return { kind: 'list', text: renderList(record, false, options) }
+    return { kind: 'list', text: renderList(record, bullet, options) }
   }
   if (type === 'orderedList') {
-    return { kind: 'list', text: renderList(record, true, options) }
+    return { kind: 'list', text: renderList(record, delimiter, options) }
   }
   if (type === 'listItem') {
     return { kind: 'list', text: renderListItem(record, '- ', options) }
+  }
+  if (type === 'taskList') {
+    const renderItem = (item: unknown, prefix: string) => renderListItem(item, prefix, options)
+    return { kind: 'list', text: renderTaskList(record, renderItem) }
   }
   if (type === 'codeBlock') {
     return renderCodeBlock(record)
@@ -310,6 +332,11 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
   }
   if (type === 'media' || type === 'mediaInline') {
     return { kind: 'block', text: renderMediaMarkdown(record, options) }
+  }
+  const children = asArray(record.content)
+  // Why: decisionItem, caption and other inline containers hold text runs with no paragraph.
+  if (children.length > 0 && children.every(isAdfInlineNode)) {
+    return { kind: 'block', text: renderInline(children, options) }
   }
 
   return {

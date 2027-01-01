@@ -1,4 +1,4 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 
 /** Bare-shell OMP can run inside a Pi-kind pane; every approval-aware extension needs runtime detection. */
 export function getPiOmpRuntimeDetectionSourceLines(configuredHookPath: string): string[] {
@@ -49,6 +49,8 @@ export function getPiAgentStatusRuntimeDetectionSourceLines(kind: PiAgentKind): 
     ...getPiOmpRuntimeDetectionSourceLines(`/hook/${kind}`),
     '',
     'function resolveHookPath(ompRuntime: boolean): string {',
+    '  const customPath = process.env.ORCA_CUSTOM_HOOK_PATH',
+    "  if (customPath && customPath.startsWith('/hook/custom/pi/')) return customPath",
     '  // Bare-shell OMP may run inside a configured Pi pane.',
     "  if (ompRuntime) return '/hook/omp'",
     '  return CONFIGURED_HOOK_PATH',

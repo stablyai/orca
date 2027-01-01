@@ -1,5 +1,7 @@
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../../transport/rpc/rpc-operation-contract'
+import { connectionHostSettingsRead } from '../../../query/host-settings-query'
 import { settingsMember, settingsField } from '../../../settings/mobile-settings-projection'
 
 // Missing reports let the caller tell an older host's absence from a reported value.
@@ -19,22 +21,62 @@ function reportedBooleanSettingReader<Variant extends string>(
   }
 }
 
-export const nativeChatQueueFollowUpsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.native-chat-follow-up-behavior-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: reportedBooleanSettingReader('nativeChatQueueFollowUps', 'follow-up-behavior')
-  })
+export const botQueueFollowUpsRead = connectionHostSettingsRead(
+  bindDeferredRpcOperation(
+    defineRpcOperation({
+      name: 'settings.bot-follow-up-behavior-or-skip',
+      method: 'settings.get',
+      acceptance: 'success-result-or-skip',
+      barrier: 'after-caller-barrier',
+      read: (raw: unknown) => {
+        const settings = raw == null ? undefined : settingsMember(raw)
+        const value = settings == null ? undefined : settingsField(settings, 'botFollowUps')
+        return {
+          compatible: true as const,
+          variant: 'bot-follow-up-behavior' as const,
+          value: value === 'queue' || value === 'steer' ? value === 'queue' : null,
+          salvage: { droppedPaths: [], droppedCount: 0 }
+        }
+      }
+    })
+  )
 )
 
-export const nativeChatCiResultLinesRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.native-chat-ci-result-lines-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: reportedBooleanSettingReader('nativeChatCiResultLines', 'ci-result-lines')
-  })
+function reportedSwitchRead<Variant extends string>(
+  name: string,
+  key: keyof GlobalSettings,
+  variant: Variant
+) {
+  return connectionHostSettingsRead(
+    bindDeferredRpcOperation(
+      defineRpcOperation({
+        name,
+        method: 'settings.get',
+        acceptance: 'success-result-or-skip',
+        barrier: 'after-caller-barrier',
+        read: reportedBooleanSettingReader(key, variant)
+      })
+    )
+  )
+}
+
+export const nativeChatQueueFollowUpsRead = reportedSwitchRead(
+  'settings.native-chat-follow-up-behavior-or-skip',
+  'nativeChatQueueFollowUps',
+  'follow-up-behavior'
+)
+export const nativeChatCiResultLinesRead = reportedSwitchRead(
+  'settings.native-chat-ci-result-lines-or-skip',
+  'nativeChatCiResultLines',
+  'ci-result-lines'
+)
+export const nativeChatBareGitHubReferencesRead = reportedSwitchRead(
+  'settings.native-chat-bare-github-references-or-skip',
+  'nativeChatLinkBareGitHubReferences',
+  'bare-github-references'
+)
+export const nativeChatTurnDiffsRead = reportedSwitchRead(
+  'settings.native-chat-turn-diffs-or-skip',
+  'nativeChatTurnDiffSummary',
+  'turn-diffs'
 )

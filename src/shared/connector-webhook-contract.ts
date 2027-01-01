@@ -3,9 +3,9 @@
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { WEBHOOK_CALL_ID_PATTERN, WEBHOOK_HOOK_ID_PATTERN } from './connector-webhook-id-pattern'
 
-export const WEBHOOK_HOOK_ID_PATTERN = /^wh_[A-Za-z0-9]{16}$/
-export const WEBHOOK_CALL_ID_PATTERN = /^call_[A-Za-z0-9]{20}$/
+export { WEBHOOK_CALL_ID_PATTERN, WEBHOOK_HOOK_ID_PATTERN }
 
 const RULE_ID_PREFIX = 'wh-'
 const ACTOR_ID_PREFIX = 'webhook:'
@@ -78,7 +78,7 @@ export const WEBHOOK_FILTER_LIMITS = {
 } as const
 
 export const WEBHOOK_WHERE_OPS = ['=', '!=', 'in', 'contains', 'exists', '!exists'] as const
-export type WebhookWhereOp = (typeof WEBHOOK_WHERE_OPS)[number]
+type WebhookWhereOp = (typeof WEBHOOK_WHERE_OPS)[number]
 export type WebhookWhere = { path: string; op: WebhookWhereOp; values?: string[] }
 export type WebhookFilters = {
   where?: WebhookWhere[]
@@ -101,7 +101,7 @@ export type ConnectorWebhookTrigger = WebhookFilters & {
 }
 
 /** On a trigger delivery from a hook. */
-export const WebhookCallFields = lazyZodSchema(() =>
+const WebhookCallFields = lazyZodSchema(() =>
   z.object({
     callId: z.string().regex(WEBHOOK_CALL_ID_PATTERN),
     /** The hook's lifecycle generation at admission; this machine refuses one below its own. */
@@ -111,7 +111,7 @@ export const WebhookCallFields = lazyZodSchema(() =>
     sample: z.literal(true).optional()
   })
 )
-export type WebhookCallFields = z.infer<typeof WebhookCallFields>
+type WebhookCallFields = z.infer<typeof WebhookCallFields>
 
 export const WEBHOOK_NOTICE_CONDITIONS = ['refusal_burst', 'cap_reached'] as const
 export type WebhookNoticeCondition = (typeof WEBHOOK_NOTICE_CONDITIONS)[number]

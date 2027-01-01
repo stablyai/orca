@@ -1,6 +1,5 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
@@ -10,15 +9,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getIndexedAllWorktrees,
   getIndexedWorktreeById,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { compareWorktreeDisplayName } from '../../../../../shared/worktree/display-name-order'
-import '@/components/sidebar/workspace-card/activity/worktree-card-empty-inputs'
+import { compareWorktreeDisplayName } from '#shared/worktree/display-name-order'
 import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
-import { getCyclicProjectedWorktreeLineageIds } from '../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import { getCyclicProjectedWorktreeLineageIds } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import {
   clampWorktreeParentPickerIndex,
   filterWorktreeParentCandidates
@@ -31,12 +30,12 @@ import {
 import {
   sharesWorktreeLineageBoundary,
   type WorktreeLineageBoundary
-} from '../../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/worktree/lineage/resolved-worktree-lineage'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { isCrossStoreCreateParent } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-candidates'
@@ -44,7 +43,7 @@ import { ParentMachineBadge } from '@/components/sidebar/workspace-actions/paren
 import {
   getWorktreeHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type {
   ComposerParentWorktreePickerProps,
   ParentWorktreeCandidateListProps
@@ -74,9 +73,6 @@ function ComposerParentWorktreePickerImpl({
   const baseId = useId()
   const labelId = externalLabelId ?? `${baseId}label`
   const valueId = `${baseId}value`
-
-  // Subscribe so translate() refreshes on language changes.
-  useTranslation()
 
   // Archived parents cannot produce sidebar nesting, so do not promise it with a retained name.
   const parentName = useAppStore((s) => {
@@ -200,8 +196,8 @@ function ParentWorktreeCandidateList({
   const t = useTranslate()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repoMap = useRepoMap()
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
-  const workspaceLineageByChildKey = useAppStore((s) => s.workspaceLineageByChildKey)
+  const worktreeLineageById = useAppStoreKey('worktreeLineageById')
+  const workspaceLineageByChildKey = useAppStoreKey('workspaceLineageByChildKey')
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const optionIdPrefix = `${useId()}option`
@@ -262,6 +258,16 @@ function ParentWorktreeCandidateList({
   )
   const activeIndex = clampWorktreeParentPickerIndex(highlightedIndex, filtered.length + 1)
 
+  const getItemKey = useCallback(
+    (index: number) =>
+      index === 0
+        ? NO_PARENT_ROW_KEY
+        : filtered[index - 1]
+          ? getWorktreeHostIdentity(filtered[index - 1])
+          : index,
+    [filtered]
+  )
+
   // Virtualize None at index 0; external rows would shift geometry and make scrollToIndex land short.
   const virtualizer = useVirtualizer({
     count: filtered.length + 1,
@@ -272,12 +278,7 @@ function ParentWorktreeCandidateList({
     paddingEnd: LIST_PADDING,
     scrollPaddingStart: LIST_PADDING,
     scrollPaddingEnd: LIST_PADDING,
-    getItemKey: (index) =>
-      index === 0
-        ? NO_PARENT_ROW_KEY
-        : filtered[index - 1]
-          ? getWorktreeHostIdentity(filtered[index - 1])
-          : index,
+    getItemKey,
     // Seed the viewport until the popover measures next frame to avoid blank first paint.
     initialRect: { width: 0, height: LIST_MAX_HEIGHT }
   })

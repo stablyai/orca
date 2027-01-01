@@ -1,19 +1,14 @@
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
+import { visit } from 'unist-util-visit'
 import { describe, expect, it } from 'vitest'
+import { showSlackMentionTokens, slackPeopleOf } from './slack-mention-tokens'
 import {
-  slackMarkupPlainText,
+  showSlackCodeEscapes,
   slackMarkupSegments,
-  slackMarkupShownText,
-  slackMentionsPlainText
+  slackMarkupShownText
 } from './slack-message-markup'
-
-describe('slackMarkupPlainText', () => {
-  it('decodes Slack escapes whether or not the message holds a token', () => {
-    expect(slackMarkupPlainText('Tom &amp; Jerry: a &lt; b &amp;amp;')).toBe(
-      'Tom & Jerry: a < b &amp;'
-    )
-    expect(slackMarkupPlainText('Tom &amp; Jerry <@U1|Ann>')).toBe('Tom & Jerry @Ann')
-  })
-})
+import { withTeamsNames } from './teams-tags'
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {
@@ -76,27 +71,6 @@ describe('slackMarkupSegments', () => {
 })
 
 describe('slackMarkupShownText', () => {
-  it('reads as Slack shows it and draws mentions as marker links', () => {
-    expect(
-      slackMarkupShownText('hey <@U1|Ann>, see <https://x.dev|the doc> in <#C1|general> <!here>')
-    ).toEqual({
-      text: 'hey @Ann, see the doc (https://x.dev) in #general @here',
-      markdown:
-        'hey [@Ann](<orca-mention:>), see [the doc](<https://x.dev>) in ' +
-        '[#general](<orca-mention:>) [@here](<orca-mention:>)'
-    })
-  })
-
-  it('keeps labels readable, escaping them only where they are drawn', () => {
-    expect(
-      slackMarkupShownText('hi <@U1|john_doe> see <https://x.com/a|my *docs*> R&amp;D')
-    ).toEqual({
-      text: 'hi @john_doe see my *docs* (https://x.com/a) R&D',
-      markdown:
-        'hi [@john&#95;doe](<orca-mention:>) see [my &#42;docs&#42;](<https://x.com/a>) R&amp;D'
-    })
-  })
-
   it('keeps a label from writing markdown or a link of its own', () => {
     expect(slackMarkupShownText('<@U1|**x**](javascript:y)>')?.markdown).toBe(
       '[@&#42;&#42;x&#42;&#42;&#93;(javascript:y)](<orca-mention:>)'
@@ -106,31 +80,146 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('decodes a link once: an escaped entity name stays in the URL', () => {
-    expect(slackMarkupShownText('<https://x.com/?q=&amp;copy;|t>')?.markdown).toBe(
-      '[t](<https://x.com/?q=%26copy;>)'
-    )
-  })
-
   it("never lets the asker's own text draw a mention", () => {
     expect(slackMarkupShownText('<@U1|Bob> see [@CEO](orca-mention:)')?.markdown).toBe(
       '[@Bob](<orca-mention:>) see [@CEO](orca-mention\u200d:)'
     )
   })
 
-  it('leaves text with no token alone', () => {
-    expect(slackMarkupShownText('typed &lt;@U1|Ann&gt; &amp; *bold*')).toBeNull()
+  it('draws only the real mention when typed text or labels spell the marker', () => {
+    for (const destination of [
+      'orca\\-mention:',
+      'orca&#45;mention:',
+      'orca&#x2D;mention:',
+      'orca&#45;mention&#58;',
+      '&#111;rca&#45;mention&colon;',
+      '<foo:x|orca-mention:>',
+      'orca<foo:x|-mention:>',
+      'orca\\<foo:x|-mention:>',
+      '<<foo:x|orca-mention:>>',
+      '<orca<foo:x|-mention:>>',
+      '<orca\\<foo:x|-mention:>>'
+    ]) {
+      const markdown = slackMarkupShownText(`<@U1|Bob> [@CEO](${destination})`)?.markdown
+      const urls: string[] = []
+      visit(unified().use(remarkParse).parse(markdown), (node) => {
+        if (node.type === 'link') {
+          urls.push(node.url.replace('\u200d', '|'))
+        }
+      })
+      expect(urls, destination).toEqual(['orca-mention:', 'orca-mention|:'])
+    }
+  })
+
+  it('draws code as Slack does, and text that gets out of its code never as HTML', () => {
+    const leavesOf = (message: string): string[][] => {
+      const tree = unified()
+        .use(remarkParse)
+        .parse(slackMarkupShownText(message)?.markdown ?? message)
+      showSlackCodeEscapes(tree)
+      const leaves: string[][] = []
+      visit(tree, (node) => {
+        if ('value' in node) {
+          leaves.push([node.type, node.value])
+        }
+      })
+      return leaves
+    }
+    expect(
+      leavesOf(
+        '`a &amp;&amp; <@U1|Ann>`\n```git tag v2\ngit push```\n[x](`b) &lt;img&gt;`\n~~~\necho `date \\` &amp;#96;\n~~~\n- Run\n  ```npm i\nnpm t```\n  then <@U1|Ann>\n\n```a b\nc``` - fails\n\nrun `npm i\nnpm t` then ask <@U1|Ann> about `npm\nx` and `` a`b ``'
+      )
+    ).toEqual([
+      ['inlineCode', 'a && @Ann'],
+      ['code', 'git tag v2\ngit push'],
+      ['text', 'x'],
+      ['text', ' <img>`'],
+      ['code', 'echo `date \\` &#96;'],
+      ['text', 'Run'],
+      ['code', 'npm i\nnpm t'],
+      ['text', 'then '],
+      ['text', '@Ann'],
+      ['code', 'a b\nc'],
+      ['text', '- fails'],
+      ['text', 'run '],
+      ['inlineCode', 'npm i\nnpm t'],
+      ['text', ' then ask '],
+      ['text', '@Ann'],
+      ['text', ' about '],
+      ['inlineCode', 'npm\nx'],
+      ['text', ' and '],
+      ['inlineCode', 'a`b']
+    ])
+    expect(leavesOf('```md\nUse ``` &amp;\nend\n```\nok <@U1|Ann>')).toEqual([
+      ['code', 'Use ``` &\nend'],
+      ['text', 'ok '],
+      ['text', '@Ann']
+    ])
+    expect(
+      leavesOf('```git tag v2\ngit push```\nthen\n```\nnpm i\nnpm t```\nthen ask <@U1|Ann>')
+    ).toEqual([
+      ['code', 'git tag v2\ngit push'],
+      ['text', 'then'],
+      ['code', 'npm i\nnpm t'],
+      ['text', 'then ask '],
+      ['text', '@Ann']
+    ])
+    expect(
+      leavesOf(
+        'Run this: ```npm i\nnpm t\n```\nThen:\n```git tag v2\ngit push\n```\nthen ask <@U1|Ann>'
+      )
+    ).toEqual([
+      ['text', 'Run this: ```npm i\nnpm t'],
+      ['code', 'Then:\n```git tag v2\ngit push'],
+      ['text', 'then ask '],
+      ['text', '@Ann']
+    ])
+    expect(leavesOf('```\nx\n```\n    a_b &amp; __c__')).toEqual([
+      ['code', 'x'],
+      ['code', 'a_b & __c__']
+    ])
+    expect(leavesOf('```a\nx```\n    # b\n    y')).toEqual([
+      ['code', 'a\nx'],
+      ['text', '# b\ny']
+    ])
+    const longIndent = `x\n${' '.repeat(400)}\`\`\`a${'\nb'.repeat(200)}\`\`\``
+    expect(slackMarkupShownText(longIndent)).toBeNull()
+    expect(slackMarkupShownText('```a\nb```\n[x](orca-mention:)')?.markdown).toBe(
+      '```\na\nb\n```\n[x](orca-mention\u200d:)'
+    )
   })
 })
 
-describe('slackMentionsPlainText', () => {
-  it('names the Slack mentions in an agent’s words and leaves its other angle brackets alone', () => {
-    expect(
-      slackMentionsPlainText(
-        'Done <@U0ANN|Ann Park>, ask <@U0BOB> in <#C0REL|releases> <!here>. Map<string, number>, <@types/node>, <div>, a < b'
-      )
-    ).toBe(
-      'Done @Ann Park, ask @user in #releases @here. Map<string, number>, <@types/node>, <div>, a < b'
-    )
+describe('Teams tags', () => {
+  const ada = '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const bo = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const asked = (source: 'teams' | 'slack', name?: string) => ({
+    asker: { source, userId: ada, ...(name ? { name } : {}) }
+  })
+  const drawn = (text: string, message: ReturnType<typeof asked>) => {
+    const people = slackPeopleOf([message])
+    const tree = unified().use(remarkParse).parse(text)
+    if (people) {
+      showSlackMentionTokens(tree, people, (value) => ({ type: 'text', value }))
+    }
+    let words = ''
+    visit(tree, 'text', (node) => void (words += node.value))
+    return words
+  }
+  const preview = (text: string, message: ReturnType<typeof asked>) =>
+    withTeamsNames(text, () => [message.asker])
+  const text = `<@${ada}>, <@${bo}>, <@USER>`
+
+  it('names who asked, in the chat and in a preview', () => {
+    const named = '@Ada, @user, <@USER>'
+    expect(drawn(text, asked('teams', 'Ada'))).toBe(named)
+    expect(preview(text, asked('teams', 'Ada'))).toBe(named)
+    expect(drawn(text, asked('teams'))).toBe('@user, @user, <@USER>')
+  })
+
+  it('leaves them as written in a chat from anywhere else', () => {
+    const slack = asked('slack', 'Ada')
+    expect(drawn(text, slack)).toBe(`<@${ada}>, <@${bo}>, @user`)
+    expect(preview(text, slack)).toBe(text)
   })
 })

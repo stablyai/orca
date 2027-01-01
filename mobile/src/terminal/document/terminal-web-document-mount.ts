@@ -1,9 +1,18 @@
 import { Terminal } from '@xterm/xterm'
+import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { TerminalDocumentTerminal } from './document-terminal-shape'
-import type { TerminalDocumentStart, TerminalViewportChange } from './document-host-seams'
-import { TERMINAL_DOCUMENT_MARKUP } from '../terminal-webview-html/document-markup'
+import {
+  shouldSkipWebglRenderer,
+  type TerminalDocumentStart,
+  type TerminalViewportChange
+} from './document-host-seams'
+import { subscribeMobileUiLanguage, translate } from '../../i18n/mobile-i18n'
+import {
+  localizeTerminalSelectionMenu,
+  TERMINAL_DOCUMENT_MARKUP
+} from '../terminal-webview-html/document-markup'
 import { TERMINAL_DOCUMENT_ELEMENT_STYLE } from '../terminal-webview-html/document-style'
 import { scopeStyleToHost } from '../../style-scoping/document-style-scoping'
 import {
@@ -11,21 +20,26 @@ import {
   XTERM_ENGINE_CSS
 } from './terminal-webview-engine-css.generated'
 import terminalNerdFontUrl from '../../../assets/fonts/SymbolsNerdFontMono-Regular.woff2'
-import jetBrainsMonoLatinUrl from '../../../assets/fonts/JetBrainsMono-Latin.woff2'
-import jetBrainsMonoLatinExtUrl from '../../../assets/fonts/JetBrainsMono-LatinExt.woff2'
-import firaCodeLatinUrl from '../../../assets/fonts/FiraCode-Latin.woff2'
-import firaCodeLatinExtUrl from '../../../assets/fonts/FiraCode-LatinExt.woff2'
-import geistMonoLatinUrl from '../../../assets/fonts/GeistMono-Latin.woff2'
-import geistMonoLatinExtUrl from '../../../assets/fonts/GeistMono-LatinExt.woff2'
-import { terminalBundledFontCss, terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
+import { terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
+import { terminalPageFontCss } from '../fonts/terminal-page-font-css'
 import { createTerminalDocument } from './create-terminal-document'
+import { registerTerminalRedraw } from './terminal-canvas-redraw'
+import {
+  terminalTextZoom,
+  unzoomTerminalText,
+  unzoomedTerminalTextStyle
+} from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
+import type { TerminalScreenRows } from '../webview/terminal-webview-contract'
+import { readTerminalQuestion } from '#shared/terminal/input/terminal-question'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 // Mount the native document factory with page-owned seams and fresh scope so overlapping terminals cannot share state.
 
 export type TerminalWebDocument = {
   send: (command: TerminalWebViewCommand & { id: number }) => void
   notifyViewport: () => void
+  screenRows: () => TerminalScreenRows | null
   dispose: () => void
 }
 
@@ -44,37 +58,25 @@ function ensureDocumentStyle() {
   const prefix = `.${HOST_CLASS}`
   const engine = scopeStyleToHost(XTERM_ENGINE_CSS, prefix)
   const elements = scopeStyleToHost(TERMINAL_DOCUMENT_ELEMENT_STYLE, prefix)
-  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${bundledFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}`
+  style.textContent = `${terminalNerdFontCss(terminalNerdFontUrl)}\n${TERMINAL_SYMBOLS_FONT_CSS}\n${terminalPageFontCss()}\n${engine}\n${elements}\n${hostFrameStyle(prefix)}\n${unzoomedTerminalTextStyle(prefix)}`
   document.head.appendChild(style)
-}
-
-// Browsers fetch a face only once text uses it, so the unpicked fonts cost nothing.
-function bundledFontCss() {
-  return [
-    terminalBundledFontCss('jetbrains-mono', {
-      latin: jetBrainsMonoLatinUrl,
-      latinExt: jetBrainsMonoLatinExtUrl
-    }),
-    terminalBundledFontCss('fira-code', { latin: firaCodeLatinUrl, latinExt: firaCodeLatinExtUrl }),
-    terminalBundledFontCss('geist-mono', {
-      latin: geistMonoLatinUrl,
-      latinExt: geistMonoLatinExtUrl
-    })
-  ].join('\n')
 }
 
 // Use the terminal host as overlay containing block; fixed positioning would include the app header.
 function hostFrameStyle(prefix: string) {
-  return `${prefix} { position: relative; }
+  return `${prefix} { position: relative; -webkit-text-size-adjust: 100%; }
 ${prefix} #selection-overlay, ${prefix} #scroll-indicator { position: absolute; }`
 }
 
 // Null WebGL addon selects the existing DOM fallback; log it because rendering is slower.
 function createPageWebglAddon(onFallback: (reason: string) => void) {
+  if (shouldSkipWebglRenderer()) {
+    return null
+  }
   try {
     return new WebglAddon()
   } catch (error) {
-    onFallback(error instanceof Error ? error.message : String(error))
+    onFallback(errorMessage(error))
     return null
   }
 }
@@ -88,19 +90,60 @@ export function mountTerminalWebDocument(
   ensureDocumentStyle()
   host.classList.add(HOST_CLASS)
   host.innerHTML = TERMINAL_DOCUMENT_MARKUP
+  const applyLocalizedLabels = () => {
+    localizeTerminalSelectionMenu(host)
+    const inputLabel = translate('session.terminal.inputLabel', 'Terminal input')
+    Terminal.strings.promptLabel = inputLabel
+    host
+      .querySelector<HTMLTextAreaElement>('textarea.xterm-helper-textarea')
+      ?.setAttribute('aria-label', inputLabel)
+  }
+  applyLocalizedLabels()
   const viewport = pageViewport(host)
   const started = startDocumentOrGiveTheHostBack(host, receive, start, viewport)
+  const unsubscribeLanguage = subscribeMobileUiLanguage(applyLocalizedLabels)
 
   return {
     send: (command) => {
       started.send(command)
     },
     notifyViewport: viewport.notify,
+    screenRows: () => serializeScreen(started.shownTerminal()),
     dispose: () => {
+      unsubscribeLanguage()
       started.stop()
       host.innerHTML = ''
       host.classList.remove(HOST_CLASS)
     }
+  }
+}
+
+const HIDE_CURSOR = '\u001b[?25l'
+
+function questionOnScreen({ buffer: { active }, rows }: TerminalDocumentTerminal) {
+  const screen = Array.from(
+    { length: rows },
+    (_row, at) => active.getLine(active.baseY + at)?.translateToString(true) ?? ''
+  )
+  const readable = active.viewportY === active.baseY && screen.some((row) => row.trim() !== '')
+  return { type: 'question', asks: readTerminalQuestion(screen), readable }
+}
+
+/** The rows on screen in their colours, without the modes that would make a repaint of them take input. */
+function serializeScreen(term: TerminalDocumentTerminal | null): TerminalScreenRows | null {
+  if (!term) {
+    return null
+  }
+  const addon = new SerializeAddon()
+  term.loadAddon(addon)
+  try {
+    const data = addon.serialize({ scrollback: 0, excludeModes: true })
+    return data ? { cols: term.cols, rows: term.rows, data: `${data}${HIDE_CURSOR}` } : null
+  } catch {
+    // Read while its screen closes, so a failure must not stop that.
+    return null
+  } finally {
+    addon.dispose()
   }
 }
 
@@ -122,18 +165,25 @@ function startDocumentOrGiveTheHostBack(
 
 type PageViewport = ReturnType<typeof pageViewport>
 
-// Keep the last real box across display:none; showing the same size is visibility, not resize. Use client rects over rounded RN offsets.
+// Keep the last real box across display:none; showing the same size is visibility, not resize.
+// The layout size, not the client rect's: that one shrinks with the session card behind the tabs panel.
 function pageViewport(host: HTMLElement) {
   // RN layout may precede mount; seed from the current host box.
-  const seed = host.getBoundingClientRect()
-  let laidOut = { width: seed.width, height: seed.height }
+  let laidOut = { width: host.offsetWidth, height: host.offsetHeight }
   let onChange: ((change: TerminalViewportChange) => void) | null = null
   return {
     rect: () => {
       const box = host.getBoundingClientRect()
-      const hidden = box.width <= 0
-      const size = hidden ? laidOut : box
-      return { left: box.left, top: box.top, width: size.width, height: size.height, hidden }
+      const { offsetWidth: width, offsetHeight: height } = host
+      const hidden = width <= 0
+      return {
+        left: box.left,
+        top: box.top,
+        ...(hidden ? laidOut : { width, height }),
+        // offsetWidth is rounded, so a difference under a pixel is no transform.
+        scale: hidden || Math.abs(box.width - width) < 1 ? 1 : box.width / width,
+        hidden
+      }
     },
     observe: (change: (change: TerminalViewportChange) => void) => {
       onChange = change
@@ -142,7 +192,7 @@ function pageViewport(host: HTMLElement) {
       }
     },
     notify: () => {
-      const { width, height } = host.getBoundingClientRect()
+      const { offsetWidth: width, offsetHeight: height } = host
       if (width <= 0) {
         return
       }
@@ -202,8 +252,17 @@ function startPageDocument(
 
     observeViewport: viewport.observe,
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
-    createTerminal: (options) => new Terminal(options) as unknown as TerminalDocumentTerminal,
+    createTerminal: (options) => {
+      Terminal.strings.promptLabel = translate('session.terminal.inputLabel', 'Terminal input')
+      const term = unzoomTerminalText(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
+        new Terminal(options) as unknown as TerminalDocumentTerminal,
+        terminalTextZoom(host.ownerDocument)
+      )
+      registerTerminalRedraw(host, term)
+      term.onRender?.(() => receive(questionOnScreen(term)))
+      return term
+    },
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>

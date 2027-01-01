@@ -4,18 +4,20 @@ import {
   webSessionIntentOwnerKey,
   type WebSessionIntentOwner
 } from '../identity/web-session-intent-owner'
-import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../store/types'
 
-export type WebSessionFocusIntent = {
+type WebSessionFocusIntent = {
   hostTabId: string
   leafId?: string
   expectedCurrentLocalTabId?: string | null
   /** With the tab: the intent yields if the viewer picked another pane in it meanwhile. */
   expectedCurrentLocalLeafId?: string | null
+  /** When the intent was recorded (main-owned frame path), used to expire stale intents. */
+  recordedAt?: number
 }
 
-export const MAX_WEB_SESSION_FOCUS_INTENTS = 512
+const MAX_WEB_SESSION_FOCUS_INTENTS = 512
 
 const pendingFocusByOwnerAndWorktree = new Map<string, WebSessionFocusIntent>()
 
@@ -145,7 +147,8 @@ export function recordWebSessionFocusIntent(
     hostTabId: trimmed,
     ...(trimmedLeafId ? { leafId: trimmedLeafId } : {}),
     ...(expectedCurrentLocalTabId !== undefined ? { expectedCurrentLocalTabId } : {}),
-    ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {})
+    ...(expectedCurrentLocalLeafId !== undefined ? { expectedCurrentLocalLeafId } : {}),
+    recordedAt: Date.now()
   })
   while (pendingFocusByOwnerAndWorktree.size > MAX_WEB_SESSION_FOCUS_INTENTS) {
     const oldest = pendingFocusByOwnerAndWorktree.keys().next()

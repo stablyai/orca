@@ -1,15 +1,23 @@
+import { translate, type Translate } from '../../i18n/mobile-i18n'
+
 export function summarizeChecklist(
   checkedLabels: readonly string[],
   total: number,
-  allLabel: string
+  allLabel: string,
+  t: Translate = translate
 ): string {
   if (checkedLabels.length >= total) {
     return allLabel
   }
   if (checkedLabels.length === 0) {
-    return 'None'
+    return t('hostScreen.workspaceOptionControls.none', 'None')
   }
-  return checkedLabels.length === 1 ? checkedLabels[0] : `${checkedLabels.length} of ${total}`
+  return checkedLabels.length === 1
+    ? checkedLabels[0]
+    : t('hostScreen.workspaceOptionControls.selectedCount', '{{count}} of {{total}}', {
+        count: checkedLabels.length,
+        total
+      })
 }
 
 export function choiceLabel<Id extends string>(

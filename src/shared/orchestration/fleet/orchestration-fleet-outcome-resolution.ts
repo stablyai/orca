@@ -1,6 +1,6 @@
 /** Share outcome precedence across worker-list/show and fleet; separate ladders disagreed on pre-v3 rows. */
 
-export type FleetAttemptOutcome =
+type FleetAttemptOutcome =
   | 'in_progress'
   | 'succeeded'
   | 'failed'
@@ -10,7 +10,7 @@ export type FleetAttemptOutcome =
 /** `stopped`: someone asked for the stop, so it is no failure even though the stop fails the Dispatch. */
 export type FleetWorkerOutcome = FleetAttemptOutcome | 'stopped'
 
-export type FleetSettlementSubject = {
+type FleetSettlementSubject = {
   /** `unsupervised` from the list query's COALESCE, `null` from the attention-fact query. */
   workerState?: string | null
   dispatchStatus?: string | null
@@ -19,7 +19,7 @@ export type FleetSettlementSubject = {
 const SETTLED_DISPATCH_STATUSES = new Set(['completed', 'failed', 'circuit_broken'])
 
 /** No `worker_dispatches` row exists for this Dispatch. */
-export function isUnsupervisedWorker(workerState: string | null | undefined): boolean {
+function isUnsupervisedWorker(workerState: string | null | undefined): boolean {
   return workerState == null || workerState === 'unsupervised'
 }
 
@@ -51,7 +51,11 @@ export function resolveFleetWorkerOutcome(args: {
   if (workerState === 'succeeded') {
     return 'succeeded'
   }
-  if (workerState === 'failed' || dispatchStatus === 'failed') {
+  if (
+    workerState === 'failed' ||
+    dispatchStatus === 'failed' ||
+    dispatchStatus === 'circuit_broken'
+  ) {
     return 'failed'
   }
   // Completed comes from accepted success or Task completion; without a worker row it is the whole settlement, including pre-v3 dispatches.

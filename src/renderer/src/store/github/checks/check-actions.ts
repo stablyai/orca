@@ -1,23 +1,14 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
-import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
-import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/check-run-details-log-normalization'
-import { translate } from '@/i18n/i18n'
-import {
-  GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE,
-  isGitHubCheckDetailsTimeout
-} from '../../../../../shared/github/checks/check-details-deadline'
+import { normalizeCheckRunDetails } from '@/lib/source-control/checks/check-run-details-normalization'
 import { syncPRChecksStatus } from './github-checks'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { checkRunDetailsReadError } from './check-run-details-read-error'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
@@ -38,8 +29,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createCheckActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchPRChecks' | 'fetchPRCheckDetails'> => ({
   fetchPRChecks: async (
     repoPath,
@@ -61,27 +52,27 @@ export const createCheckActions = (
       getGitHubSourceTarget(get(), repo, options?.sourceContext)
     )
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prChecksCacheSuffix(prNumber, prRepo, headSha),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: prChecksCacheSuffix(prNumber, prRepo, headSha),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const legacyCacheKey = headSha
-      ? sourceScopedRepoCacheKey(
+      ? sourceScopedRepoCacheKey({
           repoPath,
           repoId,
-          prChecksCacheSuffix(prNumber, prRepo),
-          requestSettings,
-          repo?.connectionId,
-          repo?.executionHostId,
-          options?.sourceContext,
-          repo !== undefined
-        )
+          suffix: prChecksCacheSuffix(prNumber, prRepo),
+          settings: requestSettings,
+          connectionId: repo?.connectionId,
+          executionHostId: repo?.executionHostId,
+          sourceContext: options?.sourceContext,
+          hasRepoOwner: repo !== undefined
+        })
       : cacheKey
     const inflightKey = cacheKey
     const cached = get().checksCache[cacheKey] ?? get().checksCache[legacyCacheKey]
@@ -90,19 +81,19 @@ export const createCheckActions = (
     const noCache = force || Boolean(options?.noCache)
     const syncLegacyChecks = (checks: PRCheckDetail[], observedHead: string | undefined) =>
       !checkContract.complete && checkContract.current()
-        ? syncPRChecksStatus(
-            get(),
+        ? syncPRChecksStatus({
+            state: get(),
             repoPath,
             repoId,
             branch,
             checks,
-            observedHead,
+            headSha: observedHead,
             prRepo,
-            requestSettings,
-            repo?.connectionId,
-            repo?.executionHostId,
-            repo !== undefined
-          )
+            settings: requestSettings,
+            connectionId: repo?.connectionId,
+            executionHostId: repo?.executionHostId,
+            hasRepoOwner: repo !== undefined
+          })
         : null
     if (
       !force &&
@@ -168,7 +159,7 @@ export const createCheckActions = (
       )
       reply =
         requestContext.target.kind === 'environment'
-          ? callRuntimeRpc<PRCheckDetail[]>(
+          ? callRuntimeRpc(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.prChecks',
               {
@@ -179,7 +170,9 @@ export const createCheckActions = (
                 noCache,
                 ...(userRefresh ? { userRefresh: true } : {}),
                 // A timer tick is budgeted background work the host paces by its own cadence.
-                ...(options?.background && !noCache ? { reason: 'swr' } : {})
+                ...(options?.background && !noCache ? { reason: 'swr' } : {}),
+                // Refresh or a check action may start the host's stopped WSL distro; polls never.
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               },
               { timeoutMs: 30_000 }
             )
@@ -260,7 +253,7 @@ export const createCheckActions = (
       const rawDetails =
         requestTarget.kind === 'environment'
           ? await withGitHubCheckDetailsTimeout((signal) =>
-              callRuntimeRpc<PRCheckRunDetails | null>(
+              callRuntimeRpc(
                 { kind: 'environment', environmentId: requestTarget.environmentId },
                 'github.prCheckDetails',
                 {
@@ -269,7 +262,8 @@ export const createCheckActions = (
                   workflowRunId: args.workflowRunId,
                   checkName: args.checkName,
                   url: args.url,
-                  prRepo: args.prRepo ?? null
+                  prRepo: args.prRepo ?? null,
+                  ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
                 },
                 { timeoutMs: 30_000, signal }
               )
@@ -284,30 +278,13 @@ export const createCheckActions = (
                 url: args.url,
                 prRepo: args.prRepo ?? null,
                 ...hostedReviewOwnerIpcArgs(options),
-                sourceContext: options?.sourceContext
+                sourceContext: options?.sourceContext,
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
             )
-      return normalizeCheckRunDetailsLogTails(rawDetails)
+      return normalizeCheckRunDetails(rawDetails)
     } catch (error) {
-      const timeoutMessage = translate(
-        'auto.runtime.githubCheckDetailsTimeout.timedOut',
-        GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE
-      )
-      if (
-        isGitHubCheckDetailsTimeout(error) ||
-        (error instanceof Error && error.message === timeoutMessage)
-      ) {
-        throw new Error(timeoutMessage)
-      }
-      if (error instanceof Error && error.name === 'AbortError') {
-        throw createRuntimeRpcAbortError()
-      }
-      throw new Error(
-        translate(
-          'auto.store.slices.editor.checkRunDetailsLoadFailed',
-          'Failed to load check details.'
-        )
-      )
+      throw checkRunDetailsReadError(error)
     }
   }
 })

@@ -4,14 +4,11 @@ import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { GoogleAccountView } from '../../../../../shared/google/google-connect-types'
-import {
-  botOtherAskers,
-  googleWhoCanAskWarning
-} from '../../../../../shared/google/google-who-can-ask-warning'
-import { BotPictureRowFold } from '../BotPictureRowFold'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
+import type { Bot } from '#shared/bot-types'
+import type { GoogleAccountView } from '#shared/google/google-connect-types'
+import { botOtherAskers, googleWhoCanAskWarning } from '#shared/google/google-who-can-ask-warning'
+import { BotPictureRowFold } from '../avatars/BotPictureRowFold'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
 import { googleSignInChoices } from './google-account-readiness'
 import { toggleGoogleAccount, withGoogleAccount } from './google-account-choice'
 import { useGoogleHost } from './google-connect-client'
@@ -39,7 +36,7 @@ export function GoogleAccountPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const view = useGoogleHost(botTarget(bot))
-  const signIn = useGoogleSignIn(botTarget(bot), bot, signInMemoryKey)
+  const signIn = useGoogleSignIn(botTarget(bot), signInMemoryKey)
   const accounts = view.status === 'ready' ? view.google.accounts : []
   const warning = googleWhoCanAskWarning(bot.name, botOtherAskers(bot))
   // A sign-in from here (another account, or a reconnect) ticks the account it signed in.
@@ -92,7 +89,7 @@ export function GoogleAccountPicker({
   )
 }
 
-export function GoogleAccountPickerRow({
+function GoogleAccountPickerRow({
   account,
   on,
   onToggle,

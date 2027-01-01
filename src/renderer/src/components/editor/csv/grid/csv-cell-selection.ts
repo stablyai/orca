@@ -21,9 +21,27 @@ export function remapCsvSelectionAfterColumnMove(
     }
     return column
   }
+  const nextAnchor = moved(selection.anchor.column)
+  const nextFocus = moved(selection.focus.column)
+  const { firstColumn, lastColumn } = csvSelectionBounds(selection)
+  const columnSpan = lastColumn - firstColumn
+  // Clear rather than expand or shrink the rectangle if the move splits or drops a selected column.
+  if (Math.abs(nextAnchor - nextFocus) !== columnSpan) {
+    return null
+  }
+  let minMoved = nextAnchor
+  let maxMoved = nextAnchor
+  for (let column = firstColumn; column <= lastColumn; column += 1) {
+    const mapped = moved(column)
+    minMoved = Math.min(minMoved, mapped)
+    maxMoved = Math.max(maxMoved, mapped)
+  }
+  if (maxMoved - minMoved !== columnSpan) {
+    return null
+  }
   return {
-    anchor: { ...selection.anchor, column: moved(selection.anchor.column) },
-    focus: { ...selection.focus, column: moved(selection.focus.column) }
+    anchor: { ...selection.anchor, column: nextAnchor },
+    focus: { ...selection.focus, column: nextFocus }
   }
 }
 

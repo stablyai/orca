@@ -1,8 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../../shared/shell/launch/windows-environment-expansion'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   loadWindowsNativeRegistry,
   WINDOWS_REG_EXPAND_SZ,
@@ -18,11 +19,11 @@ import {
 const HOST_NAME = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/
 const MAX_MANIFEST_BYTES = 1024 * 1024
 
-export function isValidNativeHostName(name: string): boolean {
+function isValidNativeHostName(name: string): boolean {
   return HOST_NAME.test(name)
 }
 
-export type NativeHostManifest = {
+type NativeHostManifest = {
   name: string
   path: string
   allowedOrigins: { host: string; path: RegExp }[]
@@ -48,10 +49,10 @@ function originPattern(entry: unknown): { host: string; path: RegExp } | null {
 }
 
 /** Chrome's manifest checks; any bad field makes the whole file unusable. */
-export function parseNativeHostManifest(text: string): NativeHostManifest | null {
+function parseNativeHostManifest(text: string): NativeHostManifest | null {
   let parsed: unknown
   try {
-    parsed = JSON.parse(text)
+    parsed = parseJsonWithoutByteOrderMark(text)
   } catch {
     return null
   }
@@ -83,16 +84,13 @@ export function parseNativeHostManifest(text: string): NativeHostManifest | null
   }
 }
 
-export function nativeHostManifestAllows(
-  manifest: NativeHostManifest,
-  extensionId: string
-): boolean {
+function nativeHostManifestAllows(manifest: NativeHostManifest, extensionId: string): boolean {
   return manifest.allowedOrigins.some(
     (pattern) => pattern.host === extensionId && pattern.path.test('/')
   )
 }
 
-export type NativeHostLookupDeps = {
+type NativeHostLookupDeps = {
   platform: NodeJS.Platform
   sources: NativeHostManifestSource[]
   /** Null when missing or unreadable. */
@@ -102,7 +100,7 @@ export type NativeHostLookupDeps = {
   readRegistryDefault: (root: 'HKCU' | 'HKLM', key: string) => string | null
 }
 
-export type NativeHostResolution =
+type NativeHostResolution =
   | { ok: true; program: string; manifestPath: string }
   | { ok: false; error: string }
 

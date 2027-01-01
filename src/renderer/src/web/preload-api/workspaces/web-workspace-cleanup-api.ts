@@ -1,5 +1,7 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { WorkspaceCleanupScanStreamFrame } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
+import type { WorkspaceCleanupScanStreamFrame } from '#shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
 import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupCandidate,
@@ -8,11 +10,11 @@ import {
   type WorkspaceCleanupScanError,
   type WorkspaceCleanupScanProgress,
   type WorkspaceCleanupScanResult
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { applyWorkspaceCleanupDismissArgs } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { applyWorkspaceCleanupDismissArgs } from '#shared/workspace-cleanup/workspace-cleanup-ui-state'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   callEnvironmentEnvelope,
@@ -24,6 +26,7 @@ import {
   requireActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SCAN_STREAM_METHOD = 'workspaceCleanup.scanStream'
 // Broad scans across large fleets can take minutes; unary fallback has no progress ticks.
@@ -45,13 +48,9 @@ function stampScanResultOwner<
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isWorkspaceCleanupScanResult(value: unknown): value is WorkspaceCleanupScanResult {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.scannedAt === 'number' &&
     Array.isArray(value.candidates) &&
     Array.isArray(value.errors)
@@ -60,7 +59,7 @@ function isWorkspaceCleanupScanResult(value: unknown): value is WorkspaceCleanup
 
 function isWorkspaceCleanupScanProgress(value: unknown): value is WorkspaceCleanupScanProgress {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.scanId === 'string' &&
     typeof value.scannedWorktreeCount === 'number' &&
     typeof value.totalWorktreeCount === 'number' &&
@@ -69,7 +68,7 @@ function isWorkspaceCleanupScanProgress(value: unknown): value is WorkspaceClean
 }
 
 function readScanStreamFrame(result: unknown): WorkspaceCleanupScanStreamFrame | null {
-  if (!isRecord(result)) {
+  if (!isPlainRecord(result)) {
     return null
   }
   if (result.kind === 'progress' && isWorkspaceCleanupScanProgress(result.progress)) {
@@ -85,16 +84,14 @@ function toScanError(error: unknown): Error {
   if (error instanceof Error) {
     return error
   }
-  if (isRecord(error) && typeof error.message === 'string' && error.message.length > 0) {
+  if (isPlainRecord(error) && typeof error.message === 'string' && error.message.length > 0) {
     return new Error(error.message)
   }
   return new Error(String(error))
 }
 
 function isUnsupportedStreamError(error: unknown): boolean {
-  return (
-    hasRuntimeRpcErrorCode(error, 'method_not_found') || hasRuntimeRpcErrorCode(error, 'forbidden')
-  )
+  return isMethodMissing(error, HOSTS_BEFORE.v1_4_285) || hasRuntimeRpcErrorCode(error, 'forbidden')
 }
 
 function buildScanRpcParams(
@@ -104,6 +101,7 @@ function buildScanRpcParams(
   const worktreeIds = requestedIds?.slice(0, WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
   return {
     ...(worktreeIds !== undefined ? { worktreeIds } : {}),
+    ...(args?.catalogPassId ? { catalogPassId: args.catalogPassId } : {}),
     ...(args?.skipGitWorktreeIds !== undefined
       ? { skipGitWorktreeIds: args.skipGitWorktreeIds }
       : {}),
@@ -126,7 +124,14 @@ function scanPairedHost(
 ): Promise<WorkspaceCleanupScanResult> {
   const environment = requireActiveEnvironment()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
-    return Promise.reject(new Error('The paired Orca server is disconnected.'))
+    return Promise.reject(
+      new Error(
+        translate(
+          'components.workspace.cleanup.scan.pairedServerDisconnected',
+          'The paired Orca server is disconnected.'
+        )
+      )
+    )
   }
   const hostId = toRuntimeExecutionHostId(environment.id)
   const scanId = args?.scanId ?? createNonSecureContextUuid()
@@ -185,7 +190,7 @@ function scanPairedHost(
                 fallingBackToUnary = true
                 // Keep the scan registered while the unary request runs so cancelScan still stops waiting.
                 closeStream()
-                void callEnvironmentEnvelope<WorkspaceCleanupScanResult>(
+                void callEnvironmentEnvelope(
                   environment.id,
                   'workspaceCleanup.scan',
                   rpcParams,
@@ -215,7 +220,14 @@ function scanPairedHost(
           },
           onClose: () => {
             if (!fallingBackToUnary) {
-              fail(new Error('Workspace cleanup scan stream closed'))
+              fail(
+                new Error(
+                  translate(
+                    'components.workspace.cleanup.scan.pairedScanStreamClosed',
+                    'Workspace cleanup scan stream closed'
+                  )
+                )
+              )
             }
           }
         },
@@ -276,7 +288,8 @@ export function createWorkspaceCleanupApi(): NonNullable<Partial<PreloadApi>['wo
     beginRemovalSnapshotPruneBatch: undefined,
     recordRemovalSnapshotPrune: undefined,
     finishRemovalSnapshotPruneBatch: undefined,
-    // Paired server run-finished notices arrive on the runtime client-event stream.
-    onRunFinished: () => noopUnsubscribe
+    // A paired server's notices arrive on the runtime client-event stream.
+    onRunFinished: () => noopUnsubscribe,
+    onCodexHistorySizeChanged: () => noopUnsubscribe
   }
 }

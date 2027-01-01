@@ -12,13 +12,28 @@ import {
   getProjectGroupSubtreeIds,
   normalizeProjectGroupName
 } from '../../../shared/project/groups/project-groups'
+import {
+  applyHookSettingsChange,
+  hasHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getNextRootProjectOrder } from '../../../shared/sidebar-list/sections/root-project-order'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../shared/repository/repo-host-identity'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { removeWorkspaceSessionOwnersEverywhere } from '../restoring-sessions/session-owner-removal'
+import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { assertWslMoveProjectGroupsDeletable } from '../moving-wsl-projects/quiescence/wsl-move-project-group-fence'
+import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-loading/folder-workspace-to-worktree-migration'
 
 export type ProjectGroupMutationOperations = {
-  state: PersistedState
-  scheduleSave: (domains: ProfileSaveDomains) => void
+  runtime: { readonly state: PersistedState }
+  scheduleSave: (
+    domains: ProfileSaveDomains,
+    options?: { preservesRoutingCatalog?: boolean }
+  ) => void
   removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
 }
@@ -32,11 +47,14 @@ export class ProjectGroupPersistenceOperations {
   constructor(private readonly operations: ProjectGroupMutationOperations) {}
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
-  private scheduleSave(domains: ProfileSaveDomains): void {
-    this.operations.scheduleSave(domains)
+  private scheduleSave(
+    domains: ProfileSaveDomains,
+    options?: { preservesRoutingCatalog?: boolean }
+  ): void {
+    this.operations.scheduleSave(domains, options)
   }
 
   private removeWorkspaceLineageForRemovedFolder(folderWorkspaceId: string): void {
@@ -101,7 +119,8 @@ export class ProjectGroupPersistenceOperations {
       return null
     }
     this.applyGroupUpdate(group, updates)
-    this.scheduleSave(['projectGroups'])
+    // Group updates never change id, connectionId, or executionHostId.
+    this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     return group
   }
 
@@ -116,7 +135,7 @@ export class ProjectGroupPersistenceOperations {
       return group
     })
     if (updated.length > 0) {
-      this.scheduleSave(['projectGroups'])
+      this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     }
     return updated
   }
@@ -145,7 +164,7 @@ export class ProjectGroupPersistenceOperations {
       moved.push(group)
     }
     if (moved.length > 0) {
-      this.scheduleSave(['projectGroups'])
+      this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     }
     return moved
   }
@@ -174,15 +193,18 @@ export class ProjectGroupPersistenceOperations {
     if (updates.hookSettings !== undefined) {
       group.hookSettings = updates.hookSettings
     }
+    if (!hasHookSettingsChange(group.hookSettings, updates)) {
+      group.hookSettings = applyHookSettingsChange(group.hookSettings, updates)
+    }
     group.updatedAt = Date.now()
   }
 
   deleteProjectGroup(groupId: string): boolean {
-    const before = this.state.projectGroups?.length ?? 0
-    const deletedGroupIds = getProjectGroupSubtreeIds(this.state.projectGroups ?? [], groupId)
-    this.state.projectGroups = (this.state.projectGroups ?? []).filter(
-      (group) => !deletedGroupIds.has(group.id)
-    )
+    const existingGroups = this.state.projectGroups ?? []
+    const before = existingGroups.length
+    const deletedGroupIds = getProjectGroupSubtreeIds(existingGroups, groupId)
+    assertWslMoveProjectGroupsDeletable(this.state, deletedGroupIds)
+    this.state.projectGroups = existingGroups.filter((group) => !deletedGroupIds.has(group.id))
     if ((this.state.projectGroups?.length ?? 0) === before) {
       return false
     }
@@ -192,23 +214,58 @@ export class ProjectGroupPersistenceOperations {
         ? { ...repo, projectGroupId: null }
         : repo
     )
+    const repoByHostIdentity = new Map(
+      this.state.repos.map((repo) => [getRepoHostIdentity(repo), repo])
+    )
     const removedFolderWorkspaceKeys = new Set<string>()
+    const retainedFolderWorkspaces: NonNullable<PersistedState['folderWorkspaces']> = []
+    let migratedProjectWorkspaces = false
     for (const workspace of this.state.folderWorkspaces ?? []) {
-      if (deletedGroupIds.has(workspace.projectGroupId)) {
+      if (!deletedGroupIds.has(workspace.projectGroupId)) {
+        retainedFolderWorkspaces.push(workspace)
+        continue
+      }
+      if (workspace.projectId) {
+        const workspaceHostId = getFolderWorkspaceHostId(workspace, existingGroups)
+        const matchingSetups = (this.state.projectHostSetups ?? []).filter(
+          (entry) => entry.projectId === workspace.projectId
+        )
+        const setup = matchingSetups.find((entry) =>
+          repoByHostIdentity.has(getRepoHostIdentityForParts(entry.repoId, workspaceHostId))
+        )
+        const anchorRepo = setup
+          ? repoByHostIdentity.get(getRepoHostIdentityForParts(setup.repoId, workspaceHostId))
+          : undefined
+        // A moved folder's chats stay keyed `folder:<id>`, where its record finds them.
+        if (anchorRepo && !keepsWslMovedFolderSessions(workspace)) {
+          migrateFolderWorkspaceToWorktreeMeta({
+            state: this.state,
+            workspace,
+            anchorRepo,
+            projectId: workspace.projectId,
+            setupId: setup?.id
+          })
+          migratedProjectWorkspaces = true
+          continue
+        }
+        retainedFolderWorkspaces.push({ ...workspace, projectGroupId: '' })
+        continue
+      }
+      // A moved folder loses its local row only; its chats and the host's live copy stay.
+      if (!keepsWslMovedFolderSessions(workspace)) {
         removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
         this.removeWorkspaceLineageForRemovedFolder(workspace.id)
       }
     }
     // Remove all partition copies or folder layouts could resurrect on load.
     removeWorkspaceSessionOwnersEverywhere(this.state, removedFolderWorkspaceKeys)
-    this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
-      (workspace) => !deletedGroupIds.has(workspace.projectGroupId)
-    )
+    this.state.folderWorkspaces = retainedFolderWorkspaces
     this.pruneMobileClientTabSelections((worktreeId) => removedFolderWorkspaceKeys.has(worktreeId))
     this.scheduleSave([
       'projectGroups',
       'repos',
       'folderWorkspaces',
+      ...(migratedProjectWorkspaces ? (['worktreeMeta', 'worktreeLineageById'] as const) : []),
       'workspaceLineageByChildKey',
       'crossStoreLineageByChildKey',
       ...WORKSPACE_SESSION_DOMAINS,

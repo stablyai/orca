@@ -1,33 +1,45 @@
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
 import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
 import { createSessionOutputPipeline, createSessionShellReady } from './session-output-pipeline'
 import { SessionProducerPause, type StreamStallHandler } from './session-producer-pause'
-import { SessionFocusReport } from './session-focus-report'
 import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
 import { SessionProcessInspection } from './session-process-inspection'
+import type { HandoverSessionRecord } from './session-handover-state'
+import {
+  detachSessionResourcesForHandover,
+  disposeSessionResources,
+  exportSessionHandoverRecord,
+  handleSessionSubprocessExit,
+  type SessionTeardownContext
+} from './session-exit-teardown'
 import type { SessionOptions } from './session-options'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { WslShellExitMarkerScanner } from './session-wsl-shell-exit-marker'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
-import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import type { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
 
 import type {
   SessionState,
   ShellReadyState,
   TakePendingOutputResult
 } from '../protocol/daemon-rpc-contract'
+import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
-  readonly incarnationId = randomUUID()
+  readonly incarnationId: string
+  inputHistoryIncomplete: boolean
   readonly terminalHandle: string | null
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
+  readonly ownerBackend?: SessionOptions['ownerBackend']
   private _state: SessionState = 'running'
   private _exitCode: number | null = null
   exitCause: TerminalExitCause | undefined
@@ -40,15 +52,19 @@ export class Session extends SessionProcessInspection {
   private readonly termination: SessionTerminationController
   readonly startupIngress: PtyStartupIngress
   protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
-  private readonly focusReport = new SessionFocusReport()
+  private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
     super(opts.subprocess)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
+    this.inputHistoryIncomplete = opts.incarnationId !== undefined
+    this.incarnationId = opts.incarnationId ?? randomUUID()
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
     this.wslDistro = opts.wslDistro ?? null
+    this.wslShellExit = this.wslDistro ? new WslShellExitMarkerScanner() : null
+    this.ownerBackend = opts.ownerBackend
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
     const canSuspend = () =>
@@ -72,6 +88,15 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
+        // Only the startup command has been written. Under a login wrapper the shell names its own PID.
+        const shellPid = this.shellIsRootChild ? this.shellReady.startupShellPid : this.pid
+        if (this.launchAgent && this.inputWrites === 1 && shellPid) {
+          this.launchNote.observeStartupOutput(
+            this.subprocess.rustPtyMeta?.getForegroundProcessGroup(),
+            shellPid
+          )
+        }
+        this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
         }
@@ -89,57 +114,47 @@ export class Session extends SessionProcessInspection {
   get state(): SessionState {
     return this._state
   }
-
   get shellState(): ShellReadyState {
     return this.shellReady.state
   }
-
   get historySeedShellPosition(): string | undefined {
     return this.output.historySeedShellPosition
   }
-
   get historySeeded(): boolean | undefined {
     return this.output.historySeeded
   }
-
   get exitCode(): number | null {
     return this._exitCode
   }
-
   get isAlive(): boolean {
     return this._state !== 'exited'
   }
-
   get hasAttachedClients(): boolean {
     return this.output.hasAttachedClients
   }
-
   get physicalCompletion(): Promise<void> {
     return this.termination.physicalCompletion
   }
-
   get isTerminating(): boolean {
     return this.termination.isTerminating
   }
-
-  /** Claim termination before async teardown; false means exited or already claimed. */
-  beginTermination(): boolean {
-    return this.termination.beginTermination()
-  }
-
+  beginTermination = (): boolean => this.termination.beginTermination()
   get pid(): number {
     return this.subprocess.pid
   }
 
-  write(data: string): void {
+  write(data: string): void | false {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+      if (this.launchAgent) {
+        this.launchNote.beforeInput()
+      }
       this.output.noteActivity()
       this.recoveryBarrier.forgetIdlePromptOnInput()
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
       this.shellReady.observeTypedInput(data)
       this.producerPause.noteInput(data)
-      this.writeInput(data)
+      return this.writeInput(data)
     }
   }
 
@@ -161,17 +176,14 @@ export class Session extends SessionProcessInspection {
     }
   }
 
-  resize(cols: number, rows: number): void {
-    if (this._state === 'exited' || this._disposed) {
-      return
-    }
-    const next = normalizeResizePtySize(cols, rows)
+  resize(cols: number, rows: number, cell?: PtyCellSize): void {
+    const next = this.isAlive && !this._disposed && normalizeResizePtySize(cols, rows)
     if (!next) {
       return
     }
     this.repaintNudge.retire()
     this.output.resize(next.cols, next.rows)
-    this.subprocess.resize(next.cols, next.rows)
+    this.subprocess.resize(next.cols, next.rows, cell)
   }
 
   /** Apply PTY backpressure with separate lost-resume and stream-stall protection. */
@@ -183,26 +195,12 @@ export class Session extends SessionProcessInspection {
 
   resumeProducer = (source?: 'stream'): void => this.producerPause.resumeClient(source)
   setHandoverPaused = (paused: boolean): void => this.producerPause.setHandoverPaused(paused)
-
-  /** Signal the root only after its descendant snapshot has completed. */
-  signalTerminationRoot(): void {
-    this.termination.signalTerminationRoot()
-  }
-
-  /** Arm escalation after a coordinator begins snapshot-first teardown. */
-  scheduleForceDisposeFallback(): void {
-    this.termination.scheduleForceDisposeFallback()
-  }
-
-  forceKillAndWaitForExit(timeoutMs?: number, idleGuard?: PosixIdlePtyGuard): Promise<void> {
-    return this.termination.forceKillAndWaitForExit(timeoutMs, idleGuard)
-  }
-
+  signalTerminationRoot = (): void => this.termination.signalTerminationRoot()
+  scheduleForceDisposeFallback = (): void => this.termination.scheduleForceDisposeFallback()
+  forceKillAndWaitForExit = (timeoutMs?: number, idleGuard?: PosixIdlePtyGuard): Promise<void> =>
+    this.termination.forceKillAndWaitForExit(timeoutMs, idleGuard)
   cancelTermination = (): void => this.termination.cancelTermination()
-
-  signal(sig: string): void {
-    this.termination.signal(sig)
-  }
+  signal = (sig: string): void => this.termination.signal(sig)
 
   attachClient(client: Omit<AttachedClient, 'token'>): symbol {
     const firstViewer = !this.output.hasAttachedClients
@@ -225,43 +223,41 @@ export class Session extends SessionProcessInspection {
     this.producerPause.release({ resume: true, reason: 'released' })
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     this.startupIngress.snapshotBarrier()
     return this.output.getSnapshot(opts)
   }
-
   getVisibleProjection() {
     this.startupIngress.snapshotBarrier()
     return this.output.getVisibleProjection()
   }
-
   getPartialEscapeTailAnsi = (): string => this.output.getPartialEscapeTailAnsi()
   getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
-
-  takePendingOutput(
+  takePendingOutput = (
     includeSnapshot: boolean,
-    opts: { teardownSnapshot?: boolean } = {}
-  ): TakePendingOutputResult | null {
-    if (this._disposed) {
-      return null
-    }
-    const heldBytes =
-      includeSnapshot && opts.teardownSnapshot === true ? this.prepareForFinalSnapshot() : ''
-    return this.output.takePendingOutput(includeSnapshot, heldBytes, () => this.getSnapshot())
-  }
-
+    opts: { teardownSnapshot?: boolean; overflowTail?: boolean } = {}
+  ): TakePendingOutputResult | null =>
+    this._disposed
+      ? null
+      : this.output.takePendingOutput(
+          includeSnapshot,
+          includeSnapshot && opts.teardownSnapshot === true ? this.prepareForFinalSnapshot() : '',
+          (besideBytes) => this.getSnapshot({ besideBytes }),
+          opts.overflowTail
+        )
   getCwd = (): string | null => this.output.getCwd()
   getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()
-
-  async settleShellOwnershipConfirmation(): Promise<void> {
+  settleShellOwnershipConfirmation = async (): Promise<void> => {
     await this.recoveryBarrier.awaitProofSettled()
-    // Snapshot only after the drained prompt is parsed into the model.
     await this.output.flushParsedWrites()
   }
-
-  clearScrollback = (): void =>
-    this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
-
+  clearScrollback = (): void => {
+    const sentCtrlL = this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+    // A running program keeps diffing against the frame the clear erased; an idle prompt needs no redraw.
+    if (!sentCtrlL && this.recoveryBarrier.commandActivity !== 'idle') {
+      this.requestRepaint()
+    }
+  }
   resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
 
@@ -273,47 +269,37 @@ export class Session extends SessionProcessInspection {
     return held
   }
 
-  dispose(): void {
-    if (this._disposed) {
-      return
-    }
-
-    // Capture termination intent before flipping the state to exited.
-    this.drainStartupOutput()
-    const wasTerminating = this.termination.isTerminating && this._state !== 'exited'
-    const clientsToNotify = wasTerminating ? this.output.snapshotClients() : []
-    if (wasTerminating) {
-      this.termination.forceKillDuringDispose().catch(() => {})
-      this._exitCode = -1
-      this.termination.clearTerminating()
-    }
-
-    this.#teardownSubprocess()
-    this._state = 'exited'
-
-    this.output.clearClients()
-    this.shellReady.clearPendingWrites()
-    this.recoveryBarrier.dispose()
-    this.output.disposeEmulator()
-
-    for (const client of clientsToNotify) {
-      client.onExit(-1, this.incarnationId)
+  private teardownContext(): SessionTeardownContext {
+    return {
+      incarnationId: this.incarnationId,
+      getState: () => this._state,
+      setState: (s) => (this._state = s),
+      setExitCode: (code) => (this._exitCode = code),
+      setExitCause: (cause) => (this.exitCause = cause),
+      isDisposed: () => this._disposed,
+      drainStartupOutput: () => this.drainStartupOutput(),
+      wslShellReportedStatus: () => this.wslShellExit?.reportedStatus,
+      teardownSubprocess: () => this.#teardownSubprocess(),
+      onSessionExit: this.onSessionExit,
+      initialOutput: this.initialOutput,
+      output: this.output,
+      producerPause: this.producerPause,
+      shellReady: this.shellReady,
+      termination: this.termination,
+      recoveryBarrier: this.recoveryBarrier
     }
   }
 
-  /** Free an exited child’s handle without signalling its PID, which may have been reused. */
+  dispose = (): void => disposeSessionResources(this.teardownContext())
   disposeSubprocess(): void {
     this.#teardownSubprocess()
     this._state = 'exited'
   }
-
-  /** Wait for physical child exit before final shutdown disposal; callers must check isAlive first. */
   async forceKillAndDisposeSubprocess(): Promise<void> {
     await this.forceKillAndWaitForExit()
     this.dispose()
   }
 
-  /** The caller owns state changes after capturing pre-teardown termination intent. */
   #teardownSubprocess(): void {
     if (this._disposed) {
       return
@@ -327,46 +313,46 @@ export class Session extends SessionProcessInspection {
   }
 
   private drainStartupOutput(): void {
+    this.focusReport.finishGain()
     this.shellReady.releaseDeviceAttributes()
     this.shellReady.releaseHeldBytes()
     this.startupIngress.drainAndClose()
-    // Drain before notifying exits or disposing the attached output plane.
     this.recoveryBarrier.flushPending()
   }
 
   private handleSubprocessExit(code: number, cause?: TerminalExitCause): void {
-    // Preserve operator-close intent even when process exit beats the control reply.
-    if (this.termination.isTerminating) {
-      cause = { kind: 'operator_close' }
+    handleSessionSubprocessExit(this.teardownContext(), code, cause)
+  }
+
+  exportHandoverRecord = (): Promise<HandoverSessionRecord | null> => {
+    // A checkpoint omits unclassified bytes and queued launches. Leave them with the live owner.
+    if (
+      this.shellReady.hasQueuedInput ||
+      this.shellReady.hasHeldOutput ||
+      this.startupIngress.hasHeldOutput ||
+      this.recoveryBarrier.hasHeldOutput
+    ) {
+      return Promise.resolve(null)
     }
-    this.termination.markPhysicalExit()
+    return exportSessionHandoverRecord(
+      this,
+      this.subprocess.rustPtyMeta,
+      this._disposed,
+      this.output
+    )
+  }
+
+  detachForHandover = (): void => {
+    this.focusReport.finishGain()
     if (this._disposed) {
       return
     }
-
-    this.drainStartupOutput()
-    cause = this.initialOutput.resolveExit(code, cause, this.incarnationId)
-    this.exitCause = cause
-    this._exitCode = code
-    this._state = 'exited'
-    this.termination.clearTerminating()
-    // The child is reaped; clear pause timers without resuming its handle.
-    this.producerPause.release({ resume: false, reason: 'exited' })
-
-    this.termination.cancelForceKillFallback()
-    this.shellReady.clearReadyTimer()
-    this.shellReady.clearFlushGate()
-
-    // Free the native fd before GC without marking Session disposed, which would skip its reaper.
-    this.termination.disposeSubprocessHandle()
-
-    this.output.broadcastExit(code, this.incarnationId, cause)
-
-    // Let the host release the emulator and remove the exited session from its map.
-    this.onSessionExit?.(code)
-    if (!this._disposed) {
-      this.output.noteSessionExited()
-    }
+    this._disposed = true
+    detachSessionResourcesForHandover({
+      markDisposed: () => {},
+      ...this.teardownContext(),
+      detachSubprocess: () => this.subprocess.detachWithoutKilling?.()
+    })
   }
 
   closeStartupQueryAuthority = (): number => this.startupIngress.closeQueryAuthority()

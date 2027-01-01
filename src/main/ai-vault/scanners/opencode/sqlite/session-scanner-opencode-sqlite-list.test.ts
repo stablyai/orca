@@ -1,86 +1,101 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import SyncDatabase from '../../../../sqlite/sync-database'
-import { splitOpenCodeSqliteCandidate } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import {
-  copyOpenCodeSessionsToV2,
-  writeOpenCodeSqliteDatabase
-} from './session-scanner-opencode-sqlite-fixture'
 import { listOpenCodeSqliteSessions } from './session-scanner-opencode-sqlite-list'
 
-// No zcode2 scanner exists to take session_v2 rows, so a ZCode store keeps listing them (#52576).
-test('zcode list keeps sessions copied into session_v2 and ignores opencode migration kv', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'oc-v1v2-'))
-  try {
-    const dbPath = join(dir, 'db.sqlite')
-    writeOpenCodeSqliteDatabase(dbPath, [
-      { id: 'ses_kept', turns: [{ role: 'user', parts: ['hi'] }] },
-      { id: 'ses_migrated', turns: [{ role: 'user', parts: ['hi'] }] }
-    ])
-    copyOpenCodeSessionsToV2(dbPath, ['ses_migrated'])
-    const db = new SyncDatabase(dbPath)
-    db.exec(
-      'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT, time_created INTEGER, time_updated INTEGER)'
-    )
-    db.prepare("INSERT INTO kv VALUES ('migration.v1-v2', ?, ?, ?)").run(
-      JSON.stringify({ phase: 'completed' }),
-      Number.MAX_SAFE_INTEGER,
-      Number.MAX_SAFE_INTEGER
-    )
-    db.close()
+type TestSessionRow = {
+  id: string
+  parentId: string | null
+  taskType: string | null
+  timeUpdated: number
+  timeArchived?: number
+}
 
-    const candidates = await listOpenCodeSqliteSessions({
-      dbPaths: [dbPath],
-      limit: 100,
-      issues: [],
-      agent: 'zcode'
-    })
-    const ids = candidates.map(
-      (candidate) => splitOpenCodeSqliteCandidate(candidate.file.path, 'zcode')?.sessionId
-    )
-    expect(ids.sort()).toEqual(['ses_kept', 'ses_migrated'])
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+let root: string
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-opencode-list-'))
 })
 
-// A deleted v2 row must not resurrect from its imported v1 copy, but sessions OpenCode 1.x writes
-// after the import live only in the v1 table and must stay listed.
-test('opencode list hides only the v1 rows that predate a completed v2 import', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'oc-v1-migrated-'))
-  const listedIds = async (): Promise<string[]> =>
-    (await listOpenCodeSqliteSessions({ dbPaths: [dbPath], limit: 10, issues: [] })).map(
-      (candidate) => splitOpenCodeSqliteCandidate(candidate.file.path)?.sessionId ?? ''
-    )
-  const dbPath = join(dir, 'opencode.db')
-  try {
-    writeOpenCodeSqliteDatabase(dbPath, [
-      { id: 'ses_imported', turns: [{ role: 'user', parts: ['a'] }] },
-      { id: 'ses_after_import', turns: [{ role: 'user', parts: ['b'] }] }
-    ])
-    const db = new SyncDatabase(dbPath)
-    db.exec("UPDATE session SET time_created = 1000, time_updated = 1000 WHERE id = 'ses_imported'")
-    db.exec(
-      "UPDATE session SET time_created = 3000, time_updated = 3000 WHERE id = 'ses_after_import'"
-    )
-    db.exec(
-      'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT, time_created INTEGER, time_updated INTEGER)'
-    )
-    db.exec("INSERT INTO kv VALUES ('migration.v1-v2', 'not-json', 2000, 2000)")
-    db.close()
+afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-    expect(await listedIds()).toEqual(['ses_after_import', 'ses_imported'])
-
-    const db2 = new SyncDatabase(dbPath)
-    db2
-      .prepare("UPDATE kv SET value = ? WHERE key = 'migration.v1-v2'")
-      .run(JSON.stringify({ phase: 'completed' }))
-    db2.close()
-
-    expect(await listedIds()).toEqual(['ses_after_import'])
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
+const zcodeRows: TestSessionRow[] = [
+  { id: 'regular', parentId: null, taskType: null, timeUpdated: 100 },
+  { id: 'fork', parentId: 'regular', taskType: 'fork', timeUpdated: 200 },
+  { id: 'subagent', parentId: 'regular', taskType: 'subagent', timeUpdated: 300 },
+  { id: 'child-without-task-type', parentId: 'regular', taskType: null, timeUpdated: 400 },
+  {
+    id: 'archived-fork',
+    parentId: 'regular',
+    taskType: 'fork',
+    timeUpdated: 500,
+    timeArchived: 500
   }
+]
+
+function writeStore(dbPath: string, rows: readonly TestSessionRow[], withTaskType: boolean): void {
+  const db = new SyncDatabase(dbPath)
+  try {
+    db.exec(
+      `CREATE TABLE session (
+         id TEXT PRIMARY KEY, parent_id TEXT, ${withTaskType ? 'task_type TEXT,' : ''}
+         time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, time_archived INTEGER
+       )`
+    )
+    const taskTypeColumn = withTaskType ? ', task_type' : ''
+    const taskTypeMark = withTaskType ? ', ?' : ''
+    const insert = db.prepare(
+      `INSERT INTO session (id, parent_id${taskTypeColumn}, time_created, time_updated, time_archived)
+       VALUES (?, ?${taskTypeMark}, ?, ?, ?)`
+    )
+    for (const row of rows) {
+      const times = [row.timeUpdated, row.timeUpdated, row.timeArchived ?? null]
+      const values = withTaskType
+        ? [row.id, row.parentId, row.taskType, ...times]
+        : [row.id, row.parentId, ...times]
+      insert.run(...values)
+    }
+  } finally {
+    db.close()
+  }
+}
+
+async function listedSessionIds(agent: 'zcode' | 'opencode', dbPath: string): Promise<string[]> {
+  const issues: AiVaultScanIssue[] = []
+  const candidates = await listOpenCodeSqliteSessions({
+    dbPaths: [dbPath],
+    limit: 100,
+    issues,
+    agent
+  })
+  expect(issues).toEqual([])
+  return candidates.map((candidate) => {
+    const parsed = splitOpenCodeSqliteCandidate(candidate.file.path, agent)
+    if (!parsed) {
+      throw new Error(`unexpected candidate path: ${candidate.file.path}`)
+    }
+    return parsed.sessionId
+  })
+}
+
+it('lists ZCode user forks while subagents and archived forks stay hidden', async () => {
+  const dbPath = join(root, 'db.sqlite')
+  writeStore(dbPath, zcodeRows, true)
+  await expect(listedSessionIds('zcode', dbPath)).resolves.toEqual(['fork', 'regular'])
+})
+
+it('keeps hiding every child row for OpenCode stores with a task_type column', async () => {
+  const dbPath = join(root, 'opencode.db')
+  writeStore(dbPath, zcodeRows, true)
+  await expect(listedSessionIds('opencode', dbPath)).resolves.toEqual(['regular'])
+})
+
+it('keeps hiding child rows for ZCode stores without a task_type column', async () => {
+  const dbPath = join(root, 'db.sqlite')
+  writeStore(dbPath, zcodeRows, false)
+  await expect(listedSessionIds('zcode', dbPath)).resolves.toEqual(['regular'])
 })

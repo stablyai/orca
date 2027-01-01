@@ -4,12 +4,13 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   SkillPackageFileSchema,
   computeSkillPackageDigest,
+  rejectSkillPackagePathCollisions,
   validateSkillPackageName,
   validateSkillPackagePath,
   type SkillPackageFile
 } from './skill-package-manifest'
 
-export const SKILL_BUNDLE_SCHEMA_VERSION = 1 as const
+const SKILL_BUNDLE_SCHEMA_VERSION = 1 as const
 export const AGENT_PLUGIN_SCHEMA_V1 =
   'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json' as const
 export const ORCA_SKILL_BUNDLE_MANIFEST_PATH = 'dev.orca.skill-sharing/manifest.json'
@@ -29,7 +30,7 @@ const AgentPluginAuthorSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const AgentPluginManifestV1Schema = lazyZodSchema(() =>
+const AgentPluginManifestV1Schema = lazyZodSchema(() =>
   z
     .object({
       $schema: z.literal(AGENT_PLUGIN_SCHEMA_V1),
@@ -62,7 +63,7 @@ export const SkillBundleEntrySchema = lazyZodSchema(() =>
 
 export type SkillBundleEntry = z.infer<typeof SkillBundleEntrySchema>
 
-export const SkillBundleManifestV1Schema = lazyZodSchema(() =>
+const SkillBundleManifestV1Schema = lazyZodSchema(() =>
   z
     .object({
       schemaVersion: z.literal(SKILL_BUNDLE_SCHEMA_VERSION),
@@ -81,19 +82,17 @@ export type SkillBundleManifestV1 = z.infer<typeof SkillBundleManifestV1Schema>
 
 function validateSkillFiles(files: readonly SkillPackageFile[]): void {
   let previousPath: string | null = null
-  const foldedPaths = new Set<string>()
   for (const file of files) {
     validateSkillPackagePath(file.path)
     if (previousPath !== null && file.path <= previousPath) {
       throw new Error('skill-bundle-manifest-path-order')
     }
     previousPath = file.path
-    const foldedPath = file.path.toLocaleLowerCase('en-US')
-    if (foldedPaths.has(foldedPath)) {
-      throw new Error('skill-bundle-case-collision')
-    }
-    foldedPaths.add(foldedPath)
   }
+  rejectSkillPackagePathCollisions(
+    files.map((file) => file.path),
+    'skill-bundle'
+  )
   if (!files.some((file) => file.path === 'SKILL.md')) {
     throw new Error('skill-package-skill-markdown-required')
   }

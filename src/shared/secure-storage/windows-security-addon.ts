@@ -6,14 +6,31 @@ import { pathToFileURL } from 'node:url'
 import type * as WindowsSecurityModule from '@orca/windows-security'
 import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/orcad-distribution/orcad-artifacts'
 import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
+import { installSiblingDir } from '../runtime/install-sibling-require'
+import { errorMessage } from '../errors/error-message'
 
 export type WindowsSecurityAddon = typeof WindowsSecurityModule
 /** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
 export type RawWindowsSecurityBinding = Omit<
   WindowsSecurityAddon,
-  'hasNativeExport' | 'compareAndWriteGenericCredential'
+  | 'hasNativeExport'
+  | 'compareAndWriteGenericCredential'
+  | 'driveConnectionsAsync'
+  | 'processResourcesAsync'
+  | 'dpapiUnprotectData'
+  | 'dpapiProtectData'
 > &
-  Partial<Pick<WindowsSecurityAddon, 'hasNativeExport' | 'compareAndWriteGenericCredential'>>
+  Partial<
+    Pick<
+      WindowsSecurityAddon,
+      | 'hasNativeExport'
+      | 'compareAndWriteGenericCredential'
+      | 'driveConnectionsAsync'
+      | 'processResourcesAsync'
+      | 'dpapiUnprotectData'
+      | 'dpapiProtectData'
+    >
+  >
 
 /** The addon (every path namespaced, async writes ordered per path) and the token's user SID. */
 export type WindowsSecurity = {
@@ -29,19 +46,24 @@ export const WINDOWS_FILE_READ_EXECUTE = 0x1200a9
 
 const compiledExecutable = isBunCompiledExecutable()
 const nativeLookupDirectory = compiledExecutable
-  ? dirname(process.execPath)
+  ? installSiblingDir(dirname(process.execPath))
   : basename(__dirname) === 'secure-storage' &&
       (basename(__filename) === 'windows-security-addon.ts' ||
         basename(__filename) === 'windows-security-addon.js')
     ? join(__dirname, '..')
     : __dirname
-const requireFromHere = createRequire(
-  compiledExecutable
-    ? join(nativeLookupDirectory, 'package.json')
-    : nativeLookupDirectory === __dirname
-      ? __filename
-      : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
-)
+let cachedRequireFromHere: NodeRequire | undefined
+
+function getRequireFromHere(): NodeRequire {
+  cachedRequireFromHere ??= createRequire(
+    compiledExecutable
+      ? join(nativeLookupDirectory, 'package.json')
+      : nativeLookupDirectory === __dirname
+        ? __filename
+        : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
+  )
+  return cachedRequireFromHere
+}
 
 let loaded: WindowsSecurity | { error: string } | null = null
 
@@ -72,20 +94,21 @@ async function loadOnceAsync(): Promise<WindowsSecurity | { error: string }> {
   if (process.platform !== 'win32') {
     return { error: `unsupported on ${process.platform}` }
   }
+  const req = getRequireFromHere()
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
     ...(compiledExecutable
       ? []
       : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
-    () => trustedPackagePathAsync(requireFromHere.resolve('@orca/windows-security'), appRoots())
+    () => trustedPackagePathAsync(req.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
     try {
       const modulePath = await candidate()
-      return { ...prepare(requireFromHere(modulePath)), modulePath }
+      return { ...prepare(req(modulePath)), modulePath }
     } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error))
+      failures.push(errorMessage(error))
     }
   }
   return { error: failures.join('; ') }
@@ -108,21 +131,22 @@ function loadOnce(): WindowsSecurity | { error: string } {
   if (process.platform !== 'win32') {
     return { error: `unsupported on ${process.platform}` }
   }
+  const req = getRequireFromHere()
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
     ...(compiledExecutable
       ? []
       : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
-    () => trustedPackagePath(requireFromHere.resolve('@orca/windows-security'), appRoots())
+    () => trustedPackagePath(req.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
     try {
       // Reading the SID is also what makes the package load its deferred .node binary.
       const modulePath = candidate()
-      return { ...prepare(requireFromHere(modulePath)), modulePath }
+      return { ...prepare(req(modulePath)), modulePath }
     } catch (error) {
-      failures.push(error instanceof Error ? error.message : String(error))
+      failures.push(errorMessage(error))
     }
   }
   return { error: failures.join('; ') }
@@ -201,9 +225,45 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
       clearStdHandleInheritance: () => raw.clearStdHandleInheritance(),
       spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
         raw.spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
+      spawnDetachedAppIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
+        raw.spawnDetachedAppIsolated(file, commandLine, cwd, environmentBlock, onExit),
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
+      driveConnectionsAsync: async (letters) => {
+        if (typeof raw.driveConnectionsAsync !== 'function') {
+          throw new Error('driveConnectionsAsync is unavailable in windows-security')
+        }
+        return raw.driveConnectionsAsync(letters)
+      },
+      processResourcesAsync: async () => {
+        if (typeof raw.processResourcesAsync !== 'function') {
+          throw new Error('processResourcesAsync is unavailable in windows-security')
+        }
+        return raw.processResourcesAsync()
+      },
+      // hasNativeExport catches a stale PACKAGE binary too: index.js always defines the forwarder,
+      // so a plain typeof check would pass and the native call would throw a bare TypeError instead.
+      dpapiUnprotectData: (blob) => {
+        if (
+          typeof raw.dpapiUnprotectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiUnprotectData') === false
+        ) {
+          throw new Error(
+            'dpapiUnprotectData is unavailable in windows-security; rebuild the addon'
+          )
+        }
+        return raw.dpapiUnprotectData(blob)
+      },
+      dpapiProtectData: (data) => {
+        if (
+          typeof raw.dpapiProtectData !== 'function' ||
+          raw.hasNativeExport?.('dpapiProtectData') === false
+        ) {
+          throw new Error('dpapiProtectData is unavailable in windows-security; rebuild the addon')
+        }
+        return raw.dpapiProtectData(data)
+      },
       // Staged orcad binaries are loaded directly (.node) without index.js's hasNativeExport wrapper.
       hasNativeExport: (name) =>
         typeof raw.hasNativeExport === 'function'

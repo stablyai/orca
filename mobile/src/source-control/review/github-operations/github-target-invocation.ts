@@ -1,18 +1,41 @@
 import * as z from 'zod'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { readConnectionStatusProbe } from '../../../transport/connection/runtime-status-probe'
-import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
-import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../../../src/shared/github/work-items/work-item-target'
+import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
+import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '#shared/github/work-items/work-item-target'
 
 export const GITHUB_CONNECTION_CHANGED = 'The Orca server connection changed. Try again.'
 export const GITHUB_TARGET_CHECK_TIMED_OUT = 'Timed out confirming the executing Orca server.'
 // The paired desktop relays to the executing server; when only it lacks the check, it is the one to update.
 export const GITHUB_DESKTOP_UPDATE_REQUIRED =
   'Update Orca desktop to edit this item or load its repository options.'
+
+export function localizeGitHubTargetError(message: string, t: Translate): string | null {
+  switch (message) {
+    case GITHUB_CONNECTION_CHANGED:
+      return t(
+        'sourceControl.reviewErrors.connectionChanged',
+        'The Orca server connection changed. Try again.'
+      )
+    case GITHUB_TARGET_CHECK_TIMED_OUT:
+      return t(
+        'sourceControl.reviewErrors.targetCheckTimedOut',
+        'Timed out confirming the executing Orca server.'
+      )
+    case GITHUB_DESKTOP_UPDATE_REQUIRED:
+      return t(
+        'sourceControl.reviewErrors.desktopUpdateRequired',
+        'Update Orca desktop to edit this item or load its repository options.'
+      )
+    default:
+      return null
+  }
+}
 const authorityStatusSchema = z.looseObject({
   runtimeId: z.string().optional(),
   hostDescriptor: z.looseObject({ installationId: z.string() }).optional(),

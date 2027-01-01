@@ -1,8 +1,10 @@
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useWorkspacePaneExpansion } from '../expanded-tab-group'
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { useShallow } from '@/store/shallow'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
 import {
   createTabGroupItemSelectors,
@@ -12,13 +14,11 @@ import { useTabGroupTabCloseCommands } from './useTabGroupTabCloseCommands'
 import { useTabGroupCloseScopeCommands } from './useTabGroupCloseScopeCommands'
 import { useTabGroupActivationCommands } from './useTabGroupActivationCommands'
 import { useTabGroupCreationCommands } from './useTabGroupCreationCommands'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_BROWSER_TABS: readonly BrowserWorkspace[] = []
 const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
-const EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID: NonNullable<
-  ReturnType<typeof useAppStore.getState>['terminalLayoutsByTabId']
-> = {}
 
 export function useTabGroupWorkspaceModel({
   groupId,
@@ -27,10 +27,12 @@ export function useTabGroupWorkspaceModel({
   groupId: string
   worktreeId: string
 }) {
-  const { selectGroupTabs, selectEditorItems } = useMemo(
-    () => createTabGroupItemSelectors(worktreeId, groupId),
-    [worktreeId, groupId]
-  )
+  const {
+    selectGroupTabs,
+    selectEditorItems,
+    selectExpandedPaneByTabId,
+    selectTerminalLayoutsByTabId
+  } = useMemo(() => createTabGroupItemSelectors(worktreeId, groupId), [worktreeId, groupId])
   const worktreeState = useAppStore(
     useShallow((state) => ({
       // Why: reuse stable EMPTY_* fallbacks; fresh `?? []` arrays break Zustand v5 snapshot identity and cause an infinite render loop.
@@ -38,19 +40,19 @@ export function useTabGroupWorkspaceModel({
       groupTabs: selectGroupTabs(state),
       terminalTabs: state.tabsByWorktree[worktreeId] ?? EMPTY_TERMINAL_TABS,
       browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
-      expandedPaneByTabId: state.expandedPaneByTabId,
-      terminalLayoutsByTabId: state.terminalLayoutsByTabId ?? EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID,
+      expandedPaneByTabId: selectExpandedPaneByTabId(state),
+      terminalLayoutsByTabId: selectTerminalLayoutsByTabId(state),
       generatedTabTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
       mobileEmulatorEnabled: state.settings?.mobileEmulatorEnabled !== false
     }))
   )
   const editorItems = useAppStore(selectEditorItems)
 
-  const focusGroup = useAppStore((state) => state.focusGroup)
-  const makePreviewFilePermanent = useAppStore((state) => state.makePreviewFilePermanent)
-  const pinFile = useAppStore((state) => state.pinFile)
-  const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
-  const setTabColor = useAppStore((state) => state.setTabColor)
+  const focusGroup = appStoreActions.focusGroup
+  const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
+  const pinFile = appStoreActions.pinFile
+  const setTabCustomTitle = appStoreActions.setTabCustomTitle
+  const setTabColor = appStoreActions.setTabColor
 
   const {
     group,
@@ -80,6 +82,26 @@ export function useTabGroupWorkspaceModel({
     activateAgentSession
   } = useTabGroupActivationCommands({ groupId, worktreeId, groupTabs, worktreeState })
 
+  const terminalId = activeTab?.contentType === 'terminal' ? activeTab.entityId : undefined
+  const canExpandTerminal = useAppStoreEntry('canExpandPaneByTabId', terminalId ?? null)
+  const splitTerminal = terminalId && canExpandTerminal
+  const workspacePaneId = activeTab?.contentType === 'agent-session' ? activeTab.id : terminalId
+  const workspaceExpansion = useWorkspacePaneExpansion(worktreeId, workspacePaneId)
+  const expandedId = workspaceExpansion?.expanded && !splitTerminal ? workspacePaneId : undefined
+  const expandedPaneByTabId = useMemo(
+    () =>
+      expandedId
+        ? { ...worktreeState.expandedPaneByTabId, [expandedId]: true }
+        : worktreeState.expandedPaneByTabId,
+    [expandedId, worktreeState.expandedPaneByTabId]
+  )
+  const paneExpansion = splitTerminal
+    ? {
+        expanded: expandedPaneByTabId[terminalId] === true,
+        toggle: () => toggleTerminalPaneExpand(terminalId)
+      }
+    : workspaceExpansion
+
   const creationCommands = useTabGroupCreationCommands({ groupId, worktreeId, worktreeState })
 
   return {
@@ -91,7 +113,9 @@ export function useTabGroupWorkspaceModel({
     terminalTabs,
     tabBarOrder,
     groupTabs,
-    expandedPaneByTabId: worktreeState.expandedPaneByTabId,
+    expandedPaneByTabId,
+    workspacePaneExpanded: workspaceExpansion?.expanded === true,
+    paneExpansion,
     commands: {
       focusGroup: () => {
         focusGroup(worktreeId, groupId)
@@ -111,7 +135,13 @@ export function useTabGroupWorkspaceModel({
       pinFile,
       setTabColor,
       setTabCustomTitle,
-      toggleTerminalPaneExpand
+      togglePaneExpand: (visibleId: string) => {
+        if (!splitTerminal && workspaceExpansion && visibleId === workspacePaneId) {
+          workspaceExpansion.toggle()
+        } else {
+          toggleTerminalPaneExpand(visibleId)
+        }
+      }
     }
   }
 }

@@ -1,8 +1,8 @@
 import { ClaudeTaskInvocations } from './claude-task-invocations'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   record,
   taskAliasId,
@@ -13,6 +13,7 @@ import {
   claudeBackgroundTaskPatchChange,
   claudeBackgroundTaskToolUseId,
   canonicalClaudeBackgroundTaskId,
+  claudeMonitorRowOwnedBySelection,
   finalizeClaudeBackgroundTaskRow,
   newClaudeBackgroundTaskRow,
   newClaudeBackgroundTaskRowFromNotification,
@@ -27,7 +28,8 @@ import {
 } from './claude-background-task-memory'
 import {
   ClaudeBackgroundTaskRowWriter,
-  createClaudeBackgroundTaskTurnOpener
+  createClaudeBackgroundTaskTurnOpener,
+  wakeClaudeTaskNotification
 } from './claude-background-task-row-writer'
 import { observeClaudeBackgroundTaskStart } from './claude-background-task-start'
 import { observeOwnedClaudeBackgroundTaskRoster } from './claude-background-task-roster'
@@ -35,6 +37,10 @@ import { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
 import { ClaudeOverflowTerminalRows } from './claude-overflow-terminal-rows'
 
 const MAX_TASK_ROWS = 64
+
+/** An unverifiable row settled without its ending, which may still arrive. */
+const awaitsClaudeTaskEnding = ({ block }: ClaudeBackgroundTaskRow): boolean =>
+  block.state === 'unverifiable' || !isSettledBackgroundTaskState(block.state)
 
 export type ClaudeBackgroundTaskRowsDeps = {
   sink: StructuredAgentSessionEventSink
@@ -44,7 +50,8 @@ export type ClaudeBackgroundTaskRowsDeps = {
   taskInvocations?: ClaudeTaskInvocations
   rosteredByEarlierRun?: (taskId: string) => boolean
   /** Reopen provider-resumed turns before journaling output so the session reports working. */
-  openOutputTurn?: (frame: Record<string, unknown>, observedAt: number) => void
+  openOutputTurn?: (frame: Record<string, unknown>, observedAt: number, origin?: string) => void
+  resolveTaskNotificationOrigin?: (taskId: string, toolUseId?: string) => string | undefined
   /** The turn a row written now belongs to: the open one, else the conversation. */
   turnScope: () => AgentJournalTurnScope
   onPersistenceFailure?: (error: Error) => void
@@ -54,8 +61,7 @@ export type ClaudeBackgroundTaskRowsDeps = {
 }
 
 export class ClaudeBackgroundTaskRows {
-  /** Read and seeded only by a kept agent's reattach (its saved rows), besides this class. */
-  readonly rows = new Map<string, ClaudeBackgroundTaskRow>()
+  private readonly rows = new Map<string, ClaudeBackgroundTaskRow>()
   private readonly writer: ClaudeBackgroundTaskRowWriter
   private readonly openTurn: ReturnType<typeof createClaudeBackgroundTaskTurnOpener>
   private readonly overflowTerminalRows: ClaudeOverflowTerminalRows
@@ -67,7 +73,11 @@ export class ClaudeBackgroundTaskRows {
   constructor(private readonly deps: ClaudeBackgroundTaskRowsDeps) {
     this.taskInvocations = deps.taskInvocations ?? new ClaudeTaskInvocations()
     this.now = deps.now ?? (() => Date.now())
-    this.openTurn = createClaudeBackgroundTaskTurnOpener(deps.openOutputTurn, this.taskInvocations)
+    this.openTurn = createClaudeBackgroundTaskTurnOpener(
+      deps.openOutputTurn,
+      this.taskInvocations,
+      deps.resolveTaskNotificationOrigin
+    )
     this.writer = new ClaudeBackgroundTaskRowWriter(
       deps.sink,
       deps.turnScope,
@@ -95,21 +105,15 @@ export class ClaudeBackgroundTaskRows {
     this.taskInvocations.observe(message)
     this.journaling = { frame: message, observedAt }
     // Claude wakes the lead for any task the lead launched, rowless subagents included; open that turn at the notification, once per frame.
-    const toolUseId =
-      message.subtype === 'task_notification' ? taskAliasId(message.tool_use_id) : undefined
-    const frameId = typeof message.uuid === 'string' ? message.uuid : undefined
-    if (
-      message.type === 'system' &&
-      toolUseId &&
-      this.deps.isForwardedParentTool(toolUseId) &&
-      !(frameId && this.wakeFrames.has(frameId))
-    ) {
-      if (frameId) {
-        this.wakeFrames.set(frameId, true)
-      }
-      const id = canonicalClaudeBackgroundTaskId(message, this.ids)
-      this.openTurn(this.journaling, true, id)()
-    }
+    wakeClaudeTaskNotification({
+      message,
+      ids: this.ids,
+      invocations: this.taskInvocations,
+      wakeFrames: this.wakeFrames,
+      isForwardedParentTool: this.deps.isForwardedParentTool,
+      open: (id, origin) => this.openTurn(this.journaling, true, id, undefined, origin)(),
+      resolveOrigin: this.deps.resolveTaskNotificationOrigin
+    })
     try {
       return this.observeFrame(message)
     } finally {
@@ -145,6 +149,7 @@ export class ClaudeBackgroundTaskRows {
           }
         }
       })
+      this.loseContact(this.taskInvocations.unlistedBy(message))
       return true
     }
     if (
@@ -159,11 +164,13 @@ export class ClaudeBackgroundTaskRows {
     }
     const selected = this.taskInvocations.selection(message, id)
     // A Monitor never opens a row, but one an earlier app opened still settles.
-    if (selected?.invocation.excluded || (selected?.invocation.monitor && !this.rows.has(id))) {
+    const dropMonitor =
+      selected?.invocation.monitor && !claudeMonitorRowOwnedBySelection(this.rows.get(id), selected)
+    if (selected?.replayed || selected?.invocation.excluded || dropMonitor) {
       return true
     }
     if (selected?.current === false) {
-      if (message.subtype !== 'task_notification') {
+      if (message.subtype !== 'task_notification' || this.taskInvocations.rostered(id, selected)) {
         return true
       }
       const generation = this.ledgers.generations.next(id)
@@ -182,10 +189,9 @@ export class ClaudeBackgroundTaskRows {
       this.ledgers.rememberForeign(id, 'roster')
       return true
     }
-    if (message.subtype === 'task_notification') {
-      return this.observeNotification(id, message)
-    }
-    return this.observePatch(id, message)
+    return message.subtype === 'task_notification'
+      ? this.observeNotification(id, message)
+      : this.observePatch(id, message)
   }
 
   private observeStart(id: string, message: Record<string, unknown>, roster = false): boolean {
@@ -208,6 +214,28 @@ export class ClaudeBackgroundTaskRows {
       refresh: (id) => this.write(id),
       maxRows: MAX_TASK_ROWS
     })
+  }
+
+  /** Saved rows of a kept agent. `openIds` is every task still open or just ended, when known. */
+  adoptKept(saved: readonly ClaudeBackgroundTaskRow[], openIds?: ReadonlySet<string>): void {
+    for (const row of saved) {
+      if (!this.rows.has(row.block.taskId)) {
+        this.rows.set(row.block.taskId, row)
+      }
+    }
+    if (openIds) {
+      this.loseContact([...this.rows.keys()].filter((id) => !openIds.has(id)))
+    }
+  }
+
+  /** Commands that ended without saying how; a late terminal frame still supplies the outcome. */
+  private loseContact(ids: readonly string[]): void {
+    for (const id of ids) {
+      const block = this.rows.get(id)?.block
+      if (block?.kind === 'command' && !isSettledBackgroundTaskState(block.state)) {
+        this.revise(id, { state: 'unverifiable' })
+      }
+    }
   }
 
   settleSession(): void {
@@ -253,8 +281,15 @@ export class ClaudeBackgroundTaskRows {
     if (!row) {
       return this.openTerminalRow(id, message)
     }
-    const wasLive = !isSettledBackgroundTaskState(row.block.state)
+    const wasLive = awaitsClaudeTaskEnding(row)
     finalizeClaudeBackgroundTaskRow(row, message, this.now())
+    if (row.block.usageLimitedAgents) {
+      // wakeClaudeTaskNotification has already opened the reply when Claude was idle.
+      const scope = this.deps.turnScope()
+      if (scope.kind === 'turn') {
+        row.block.usageLimitTurnItemId = scope.turnItemId
+      }
+    }
     this.write(id, wasLive)
     return true
   }
@@ -285,7 +320,7 @@ export class ClaudeBackgroundTaskRows {
       return false
     }
     const row = this.rows.get(id)
-    if (row && isSettledBackgroundTaskState(row.block.state)) {
+    if (row && !awaitsClaudeTaskEnding(row)) {
       return true
     }
     const patch = record(message.patch)
@@ -310,17 +345,16 @@ export class ClaudeBackgroundTaskRows {
     if (!row) {
       return
     }
-    const wasLive = !isSettledBackgroundTaskState(row.block.state)
+    const wasLive = awaitsClaudeTaskEnding(row)
     reviseClaudeBackgroundTaskRow(row, change, this.now())
     this.write(id, wasLive, lifecycle)
   }
 
   private write(id: string, openOutputTurn = true, lifecycle = false): void {
     const row = this.rows.get(id)
-    if (!row) {
-      return
+    if (row) {
+      this.writeRow(id, row, openOutputTurn, lifecycle)
     }
-    this.writeRow(id, row, openOutputTurn, lifecycle)
   }
 
   private writeRow(

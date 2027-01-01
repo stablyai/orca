@@ -1,50 +1,80 @@
-import { useEffect } from 'react'
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { readListedHostBots, subscribeHostBots } from '../bots/core/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
+import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useRouteShown } from '../navigation/route-shown'
+import { visibleSessionTerminals } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import { useMobileSessionTerminalSubscriptionFoundation } from '../terminal/session/streaming/use-mobile-session-terminal-subscription-foundation'
+import Constants from 'expo-constants'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
-import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
+import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
+import { noteExplicitTerminalOpen } from '../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import { botItemsPageKey, useBotItemsPageInFront } from '../bots/items/bot-items-page-host'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
 import {
   useWorkspaceExecutionHost,
   workspaceRouteHref
 } from '../navigation/workspace-execution-host'
-import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
+import { holdsTerminalChat } from './native-chat/transcript/persistence/mobile-native-chat-transcript-cache'
 import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
 import { useMobileNativeChatSendError } from './native-chat/composer/delivery/use-mobile-native-chat-send-error'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
 import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
-import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
 
 export function useMobileSessionNativeChatDictation(
-  scope: MobileSessionFeedbackCapabilitiesModel,
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'diffNotes'
+    | 'sheets'
+    | 'dictationSettings'
+    | 'connectionRefs'
+    | 'panes'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'hostFeatures'
+    | 'feedback'
+  >,
+  paneTerminalHandles: readonly string[],
   sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
   itemLink?: MobileSessionItemLink
 ) {
-  const {
-    hostId,
-    worktreeId,
-    client,
-    pairedHostClient,
-    connState,
-    agentSessionHostSupport,
-    activeHandle,
-    activeSessionTabId,
-    diffComments,
-    diffCommentsRef,
-    deviceTokenRef,
-    activeHandleRef,
-    activeSessionTab,
-    showToast,
-    resetLiveInputFocus
-  } = scope
+  const { hostId, worktreeId } = scope.route
+  const { client, pairedHostClient, connState } = scope.connection
+  const { agentSessionHostSupport } = scope.hostFeatures
+  const { activeHandle, activeSessionTabId } = scope.tabState
+  const { diffComments, diffCommentsRef } = scope.diffNotes
+  const { deviceTokenRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTab } = scope.selection
+  const { showToast } = scope.feedback
+  const { resetLiveInputFocus } = scope.liveInput
+  const handleSelectTerminalView = useCallback((tabId: string) => {
+    const t = scope.tabState.sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const fb =
+      tabId === scope.tabState.activeSessionTabIdRef.current ? activeHandleRef.current : null
+    const h = t?.type === 'terminal' && typeof t.terminal === 'string' ? t.terminal : fb
+    if (h) {
+      noteExplicitTerminalOpen({ ...scope, nativeChat, subscriptions }, h, { intent: 'user' })
+    }
+  }, [])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,
     showToast
   })
-  const nativeChatTranscriptIsLocalReadable = useMobileNativeChatReadability(client, worktreeId)
+  const nativeChatReadability = useMobileNativeChatReadability(client, worktreeId)
+  // Rows held here were read once, so their chat draws before the computer says it can still be.
+  const nativeChatTranscriptIsLocalReadable =
+    nativeChatReadability ?? holdsTerminalChat(hostId, worktreeId, activeSessionTab)
   const {
     ready: nativeChatInputLeaseReady,
     readyRef: nativeChatInputLeaseReadyRef,
@@ -55,7 +85,18 @@ export function useMobileSessionNativeChatDictation(
     activeHandle,
     connected: connState === 'connected'
   })
+  const runtimeProbe = client ? readRuntimeStatusProbe(client) : null
+  const executionHost = useWorkspaceExecutionHost()
+  const botHost = scope.route.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  const botChat = useSyncExternalStore(
+    subscribeHostBots,
+    () =>
+      botHost !== null &&
+      readListedHostBots(botHost).some((bot) => botHomeWorktreeId(bot) === worktreeId),
+    () => false
+  )
   const nativeChatController = useMobileNativeChatController({
+    botChat,
     itemLink,
     client,
     pairedHostClient,
@@ -69,6 +110,10 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport,
+    hostCapabilities: runtimeProbe?.capabilities ?? null,
+    hostAppVersion: runtimeProbe?.appVersion ?? null,
+    clientAppVersion: Constants.expoConfig?.version ?? null,
+    onSelectTerminalView: handleSelectTerminalView,
     onSendError: nativeChatSendError.show,
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear
@@ -87,14 +132,27 @@ export function useMobileSessionNativeChatDictation(
     surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat])
   })
 
-  const executionHost = useWorkspaceExecutionHost()
   const paneKey = sessionTabPaneKey(activeSessionTab)
   // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
   const itemsInFront = useBotItemsPageInFront(
-    botItemsPageKey(hostId, worktreeId, executionHost, scope.botItemsPageSlot)
+    botItemsPageKey(hostId, worktreeId, executionHost, scope.sheets.botItemsPageSlot)
   )
-  const sessionDictation = useMobileScreenDictation(
-    scope,
+  const dictationControls = useMobileScreenDictation(
+    {
+      hostId,
+      worktreeId,
+      router: scope.route.router,
+      client,
+      connState,
+      activeHandle,
+      activeHandleRef,
+      dictationRouteContextRef: scope.liveInput.dictationRouteContextRef,
+      flushPendingLiveInputBeforeExternalSend:
+        scope.liveInput.flushPendingLiveInputBeforeExternalSend,
+      canSend: scope.liveInput.canSend,
+      showToast,
+      ...scope.dictationSettings
+    },
     nativeChatController,
     sendLiveTerminalInput,
     {
@@ -113,9 +171,10 @@ export function useMobileSessionNativeChatDictation(
   useEffect(() => {
     diffCommentsRef.current = diffComments
   }, [diffComments])
-  return {
+  const nativeChat = {
     nativeChatScopeKey,
     nativeChatSendError,
+    nativeChatReadability,
     nativeChatTranscriptIsLocalReadable,
     nativeChatInputLeaseReady,
     nativeChatInputLeaseReadyRef,
@@ -127,10 +186,27 @@ export function useMobileSessionNativeChatDictation(
     getSendCompletionGeneration,
     toggleTabChatView,
     showNativeChat,
-    showNativeChatRef,
-    ...sessionDictation
+    showNativeChatRef
   }
+  const routeShown = useRouteShown()
+  const visibleTerminalHandles = visibleSessionTerminals(paneTerminalHandles, {
+    showNativeChat,
+    activeHandle,
+    routeShown
+  })
+  const { visibleTerminalHandlesRef, routeShownRef } = scope.panes
+  // The one writer of both refs per commit.
+  useLayoutEffect(() => {
+    routeShownRef.current = routeShown
+    visibleTerminalHandlesRef.current = visibleTerminalHandles
+  })
+  const subscriptions = useMobileSessionTerminalSubscriptionFoundation({
+    route: scope.route,
+    terminalState: scope.terminalState,
+    panes: scope.panes,
+    streams: scope.streams,
+    selection: scope.selection,
+    nativeChat
+  })
+  return { nativeChat, dictationControls, visiblePanes: { visibleTerminalHandles }, subscriptions }
 }
-
-export type MobileSessionNativeChatDictationModel = MobileSessionFeedbackCapabilitiesModel &
-  ReturnType<typeof useMobileSessionNativeChatDictation>

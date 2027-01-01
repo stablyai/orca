@@ -27,6 +27,10 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   emptyPullRequestDetailsWithDetail: '{{label}} returned an empty details. CLI output: {{detail}}',
   emptyJiraSummary: '{{label}} returned an empty summary.',
   emptyJiraSummaryWithDetail: '{{label}} returned an empty summary. CLI output: {{detail}}',
+  agentAccountPrepareFailed:
+    'Failed to prepare the selected agent account for commit message generation.',
+  branchNameEmptyAfterSanitization: 'Generated branch name was empty after sanitization.',
+  dictationReturnedNoText: '{{agent}} returned no text.',
   commitMessageUnparseable: 'Generated commit message could not be parsed.',
   pullRequestDetailsUnparseable: 'Generated pull request details could not be parsed.',
   jiraSummaryEmptyAfterSanitization: 'Generated summary was empty after sanitization.',
@@ -41,6 +45,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   commandTemplateEmptyBranchName: 'Command template is empty for branch names.',
   commandTemplateEmptyChatName: 'Command template is empty for chat names.',
   commandTemplateEmptyDictationCleanup: 'Command template is empty for dictation cleanup.',
+  claudeCliCannotRunToolFree: 'Claude Code needs an update.',
   sourceControlAgentUnsupported:
     'Choose a supported Source Control AI agent for this action in Settings -> Git -> Source Control AI. Supported agents: {{agents}}, or Custom command.',
   chatNameAgentUnsupported:
@@ -62,7 +67,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
     'Agent "{{agent}}" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.',
   noModelForAgent: 'No model is available for {{label}}.',
   planCustomCommandEmpty:
-    'Custom command is empty. Add one in Settings → Git → AI Commit Messages.',
+    'Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.',
   planAgentUnsupported: 'Agent "{{agent}}" does not support AI commit messages.',
   planModelUnavailable: 'Model "{{model}}" is not available for {{label}}.',
   planModelWithoutThinking: 'Model "{{model}}" does not support a thinking effort level.',
@@ -76,7 +81,7 @@ type TemplateSlots<S extends string> = S extends `${string}{{${infer Slot}}}${in
   ? Slot | TemplateSlots<Rest>
   : never
 
-export type TextGenerationFailureValues<C extends TextGenerationFailureCode> = Record<
+type TextGenerationFailureValues<C extends TextGenerationFailureCode> = Record<
   TemplateSlots<(typeof TEXT_GENERATION_FAILURE_COPY)[C]>,
   string | number
 >

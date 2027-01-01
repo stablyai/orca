@@ -6,6 +6,7 @@ import { NoticeCloseButton } from '../ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export type StarNagMode = 'gh' | 'web'
 
@@ -32,8 +33,7 @@ export function StarNagCardBody({
       return
     }
     onSetVisible(false)
-    // Do not block closing on persistence; failure only risks prompting at the same threshold next launch.
-    void window.api.starNag.dismiss()
+    void window.api.starNag.dismiss().catch(() => onSetVisible(true))
   }, [busy, onSetVisible])
 
   const handleLater = (): void => {
@@ -41,13 +41,13 @@ export function StarNagCardBody({
       return
     }
     onSetVisible(false)
-    void window.api.starNag.later()
+    void window.api.starNag.later().catch(() => onSetVisible(true))
   }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       // Why: menus, dialogs and the chat composer consume Escape with preventDefault but still bubble here.
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isImeOwnedKeyboardEvent(event)) {
         handleClose()
       }
     }

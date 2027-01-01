@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type {
   BridgeHostFileVerb,
   BridgeNativeVerb
@@ -17,6 +17,9 @@ import { createNativeSpeechServer } from './speech/native-speech'
 import { nativeSpeechDeviceEngine } from './speech/native-speech-device'
 import { serveNativeClipboardVerb } from './clipboard/native-clipboard'
 import { serveNativeAnnounceVerb } from './accessibility/native-accessibility-announce'
+import { serveNativeAlertVerb } from './alert/native-alert-verb'
+import { BRIDGE_ALERT_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-alert-verb'
+import { BRIDGE_APP_VERB } from '../mobile-web-shell/bridge/app-page/bridge-app-page-names'
 import { serveNativeLinkOpenVerb } from './external-links/native-link-open-verb'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
@@ -33,11 +36,19 @@ export type NativeDeviceVerb = Exclude<
 export function useNativeDeviceVerbs(
   sessionId: string | null,
   // The page's own computer: its shared agents and direct pairings are the ones the page reads.
-  hostId: string
+  hostId: string,
+  reportsSkippedMedia: boolean
 ): (verb: NativeDeviceVerb, params: unknown) => Promise<unknown> {
+  const reportsSkippedMediaRef = useRef(reportsSkippedMedia)
+  useLayoutEffect(() => {
+    reportsSkippedMediaRef.current = reportsSkippedMedia
+  }, [reportsSkippedMedia])
   const registry = useMediaHandleRegistry({ sessionId, discard: discardStagedMedia })
   const serveMedia = useMemo(
-    () => createNativeMediaVerbServer(nativeMediaDeviceDeps(registry)),
+    () =>
+      createNativeMediaVerbServer(
+        nativeMediaDeviceDeps(registry, () => reportsSkippedMediaRef.current)
+      ),
     [registry]
   )
   // A new session is a new document; close any mic its predecessor left open.
@@ -67,6 +78,12 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.link.open') {
         return serveNativeLinkOpenVerb(params)
+      }
+      if (verb === BRIDGE_ALERT_VERB) {
+        return serveNativeAlertVerb(params)
+      }
+      if (verb === BRIDGE_APP_VERB) {
+        return Promise.reject(new Error('only an app page may ask the app to act'))
       }
       if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
         return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })

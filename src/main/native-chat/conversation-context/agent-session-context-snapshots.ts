@@ -1,15 +1,20 @@
+import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
 import { createHash, randomUUID } from 'node:crypto'
 import { readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import {
+  renameFileWithWindowsRetryAsync,
+  retryWindowsFileOperationAsync
+} from '#shared/file-write/windows-retry-file-operations'
 import {
   ensureOwnedTempStagingRoot,
   getOwnedTempStagingRoot
 } from '../../filesystem/owned-temp-staging-root'
 
 const claims = new Map<string, object>()
+const preparing = new Map<string, object>()
 const publications = new Map<string, Promise<void>>()
 const sweeps = new Map<string, Promise<void>>()
 const lastSweepAt = new Map<string, number>()
@@ -20,7 +25,7 @@ const publishedAt = new Map<string, number>()
 
 // Temp isn't emptied everywhere (Windows never), and a hand-off can carry every byte of huge outputs.
 const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
-const SNAPSHOT_FOLDER_MAX_BYTES = 1024 * 1024 * 1024
+export const SNAPSHOT_FOLDER_MAX_BYTES = 1024 * 1024 * 1024
 // The size cap never takes a hand-off this fresh, which its agent may be reading now.
 const SNAPSHOT_MIN_AGE_MS = 60 * 60 * 1000
 // Hand-offs sweep at most this often, so repeated ones don't rescan an unchanged folder each time.
@@ -31,27 +36,89 @@ export function agentSessionContextSnapshotRoot(stateDirectory: string): string 
   return getOwnedTempStagingRoot(tmpdir(), `orca-handoff-${profile}`)
 }
 
+export function agentSessionContextSnapshotPath(stateDirectory: string, sessionId: string): string {
+  const name = createHash('sha256').update(sessionId).digest('hex')
+  return join(agentSessionContextSnapshotRoot(stateDirectory), `${name}.txt`)
+}
+
+/** Removes a forgotten chat's hand-off snapshot and invalidates any in-flight publication. */
+export async function removeAgentSessionContextSnapshot(
+  stateDirectory: string,
+  sessionId: string
+): Promise<void> {
+  const path = agentSessionContextSnapshotPath(stateDirectory, sessionId)
+  claims.delete(path)
+  preparing.delete(path)
+  await runKeyedSerializedOperation(publications, path, async () => {
+    publishedAt.delete(path)
+    await rm(path, { force: true, maxRetries: 3 })
+  })
+}
+
 /** One snapshot per chat, replaced on each hand-off and swept by age and folder size. Parts stream to disk in order. */
 export async function writeAgentSessionContextSnapshot(
   stateDirectory: string,
   sessionId: string,
   text: string | AsyncIterable<string>
 ): Promise<string> {
+  const result = await stageAgentSessionContextSnapshot(stateDirectory, sessionId, text)
+  if (result.status !== 'current' || !result.transcriptPath) {
+    throw new Error('Chat context snapshot was not written')
+  }
+  return result.transcriptPath
+}
+
+/** Only the host owns the publication claim, even when a reader writes the private part file. */
+export async function stageAgentSessionContextSnapshot(
+  stateDirectory: string,
+  sessionId: string,
+  stage:
+    | string
+    | AsyncIterable<string>
+    | ((temporary: string, spillPath: string) => Promise<AgentSessionContinuationContext>)
+): Promise<AgentSessionContinuationContext> {
   const root = agentSessionContextSnapshotRoot(stateDirectory)
-  const name = createHash('sha256').update(sessionId).digest('hex')
-  const path = join(root, `${name}.txt`)
+  const path = agentSessionContextSnapshotPath(stateDirectory, sessionId)
   const temporary = `${path}.${randomUUID()}.part`
   const claim = {}
   staging.add(temporary)
-  claims.set(path, claim)
+  // A failed or stale reader must not cancel an automatic capture already being written.
+  if (typeof stage === 'function') {
+    preparing.set(path, claim)
+  } else {
+    preparing.delete(path)
+    claims.set(path, claim)
+  }
   const isCurrent = () => claims.get(path) === claim
+  let result: AgentSessionContinuationContext
   let published = false
   try {
     try {
       if (!(await ensureOwnedTempStagingRoot(root))) {
         throw new Error('Chat context snapshot folder is not private')
       }
-      await writeFile(temporary, text, { flag: 'wx', mode: 0o600 })
+      if (typeof stage === 'function') {
+        // One reusable spill beside the snapshot lets the host clean up even if its reader exits.
+        const spillPath = `${temporary}.spill.part`
+        staging.add(spillPath)
+        try {
+          result = await stage(temporary, spillPath)
+        } finally {
+          await retryWindowsFileOperationAsync(() => rm(spillPath, { force: true })).catch(
+            () => undefined
+          )
+          staging.delete(spillPath)
+        }
+        if (result.status !== 'current' || !result.transcriptPath) {
+          return result
+        }
+        if (preparing.get(path) === claim) {
+          claims.set(path, claim)
+        }
+      } else {
+        await writeFile(temporary, stage, { flag: 'wx', mode: 0o600 })
+        result = { status: 'current' }
+      }
       // Staging can finish out of order; only publication holds the shared path queue.
       published = await runKeyedSerializedOperation(publications, path, async () => {
         if (!(await renameFileWithWindowsRetryAsync(temporary, path, isCurrent))) {
@@ -65,7 +132,9 @@ export async function writeAgentSessionContextSnapshot(
         return true
       })
     } finally {
-      await rm(temporary, { force: true }).catch(() => undefined)
+      await retryWindowsFileOperationAsync(() => rm(temporary, { force: true })).catch(
+        () => undefined
+      )
       staging.delete(temporary)
     }
     // Cleanup can yield to a newer capture after this attempt's rename completed.
@@ -78,8 +147,11 @@ export async function writeAgentSessionContextSnapshot(
     if (lastSweep === undefined || Date.now() - lastSweep >= SNAPSHOT_SWEEP_INTERVAL_MS) {
       void sweepAgentSessionContextSnapshots(root)
     }
-    return path
+    return { ...result, transcriptPath: path }
   } finally {
+    if (preparing.get(path) === claim) {
+      preparing.delete(path)
+    }
     if (isCurrent()) {
       claims.delete(path)
     }
@@ -91,7 +163,7 @@ export async function writeAgentSessionContextSnapshot(
  * cap, so deleted chats' and workspaces' hand-offs can't pile up. Runs off the hand-off, at most
  * hourly from hand-offs; never fails one.
  */
-export function sweepAgentSessionContextSnapshots(root: string): Promise<void> {
+function sweepAgentSessionContextSnapshots(root: string): Promise<void> {
   const running = sweeps.get(root)
   if (running) {
     return running

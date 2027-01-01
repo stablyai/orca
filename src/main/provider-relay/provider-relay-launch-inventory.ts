@@ -1,6 +1,6 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { serveKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
@@ -14,7 +14,10 @@ export {
   providerRelayListedIdleStopped
 } from './provider-relay-instance-listing'
 export { providerRelayChatsIdleStoppedThisRun } from './provider-relay-listing-cleanup'
-export { lookupProviderRelayInstance } from './provider-relay-targeted-lookup'
+export {
+  invalidateProviderRelayLookup,
+  lookupProviderRelayInstance
+} from './provider-relay-targeted-lookup'
 import {
   providerRelayRunAskCurrent,
   providerRelayRunAskUnfenced,
@@ -22,12 +25,16 @@ import {
 } from './provider-relay-run-verdicts'
 export {
   beginProviderRelayRunAsk,
+  fenceOlderProviderRelayRunPlacements,
   forgetIdleProviderRelayRunVerdict,
   forgetProviderRelayRunVerdict,
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
   providerRelayRunAskCurrent,
-  providerRelayRunUnknown
+  providerRelayRunAskProvenGone,
+  providerRelayRunUnknown,
+  type ProviderRelayRunGoneProof,
+  type ProviderRelayRunUnknownRequirement
 } from './provider-relay-run-verdicts'
 
 import { providerRelayAgentShared } from './provider-relay-shared-agents'
@@ -64,6 +71,7 @@ const placedAsks = new Map<string, number>()
 let listing: Promise<void> | null = null
 let firstListing: Promise<void> | null = null
 let launchListed = false
+let listedClientNonces = new WeakMap<DaemonClient, string>()
 /** After a daemon didn't answer the launch pass, it is asked again no sooner than this. */
 let retryAt = 0
 const RETRY_AFTER_MS = 30_000
@@ -110,7 +118,8 @@ export async function placeKeptProviderRelay(
 /** Linux only (where identity probes read it back); elsewhere the start time proves identity. */
 export function keptProviderRelaySpawnToken(chatKey: string): string | null {
   const relay = listed.get(chatKey)
-  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+  return relay &&
+    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)
     ? (spawnTokens.get(chatKey) ?? null)
     : null
 }
@@ -128,7 +137,16 @@ async function listOne(client: DaemonClient): Promise<boolean> {
   const listing = await listProviderRelayInstance(client, identity.launchNonce)
   // An agent this start keeps carries a tool grant: its front is served from now on.
   serveKeptToolGrants(listing?.values() ?? [])
+  if (listing !== null) {
+    listedClientNonces.set(client, identity.launchNonce)
+  }
   return listing !== null
+}
+
+/** A daemon kept only for its chats stops once they end; nothing else lists it while the app runs. */
+export async function listRetainedDaemonRelays(clients: readonly DaemonClient[]): Promise<void> {
+  const retained = clients.filter((client) => client.getDaemonIdentity()?.retainedForChats)
+  await Promise.all(retained.map(listOne))
 }
 
 /**
@@ -165,6 +183,27 @@ export function keptProviderRelay(chatKey: string): KeptProviderRelay | undefine
   return listed.get(chatKey)
 }
 
+/** True once every current daemon start has answered the relay listing. */
+export async function areKeptProviderRelaysListed(
+  clients: readonly DaemonClient[]
+): Promise<boolean> {
+  await listKeptProviderRelays(() => Promise.resolve([...clients]))
+  if (!launchListed) {
+    return false
+  }
+  const unlisted = clients.filter((client) => {
+    const id = client.getDaemonIdentity()
+    return !id || (id.providerRelay && listedClientNonces.get(client) !== id.launchNonce)
+  })
+  if (unlisted.length > 0 && (await Promise.all(unlisted.map(listOne))).includes(false)) {
+    return false
+  }
+  return clients.every((client) => {
+    const id = client.getDaemonIdentity()
+    return id !== null && (!id.providerRelay || listedClientNonces.get(client) === id.launchNonce)
+  })
+}
+
 export function rememberKeptProviderRelay(chatKey: string, relay: KeptProviderRelay): void {
   listed.set(chatKey, relay)
   placedAsks.delete(chatKey)
@@ -188,7 +227,8 @@ export function forgetKeptProviderRelay(chatKey: string, relay: KeptProviderRela
 /** The pid of the chat's attachable kept agent, until this app reattaches it. */
 export function keptRunningProviderRelayPid(chatKey: string): number | null {
   const relay = keptProviderRelay(chatKey)
-  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+  return relay &&
+    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)
     ? relay.info.pid
     : null
 }
@@ -210,6 +250,8 @@ export function providerRelayKeptFromLastRun(chatKey: string): boolean {
   return (
     reattachedFromLastRun.has(chatKey) ||
     providerRelayRunUnknown(chatKey) ||
-    (relay !== undefined && keptProviderRelayOutstanding(relay.info))
+    (relay !== undefined &&
+      (keptProviderRelayOutstanding(relay.info) ||
+        keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)))
   )
 }

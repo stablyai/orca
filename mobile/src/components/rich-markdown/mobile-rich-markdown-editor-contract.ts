@@ -29,10 +29,13 @@ export type MobileRichMarkdownFormatState = {
 
 export type MobileRichMarkdownEditorProps = {
   content: string
+  /** Text that opens like `content`, so an editor holding it keeps its undo history and images. */
+  savedFrom?: string
   editable: boolean
   onChange: (content: string) => void
   onFormatStateChange?: (state: MobileRichMarkdownFormatState) => void
   onOpenLink: (url: string) => void
+  onOpenFile?: (pathText: string, anchor?: string) => void
 }
 
 /** How a host delivers a command into whatever surface renders the editor document. */

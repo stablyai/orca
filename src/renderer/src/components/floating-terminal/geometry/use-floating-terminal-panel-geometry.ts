@@ -4,6 +4,7 @@ import {
   clampFloatingTerminalBounds,
   getMaximizedFloatingTerminalBounds,
   persistFloatingTerminalPanelBounds,
+  preserveClampedCommittedAxes,
   resolveFloatingTerminalPanelBounds,
   shouldReconcileFloatingTerminalPanelBounds,
   type FloatingTerminalPanelBounds,
@@ -21,11 +22,9 @@ type FloatingTerminalPanelGeometryInput = Pick<
   | 'maximized'
   | 'stagedBoundsRef'
   | 'lastPersistedBoundsRef'
-  | 'setMarkdownCwd'
 > &
   Pick<FloatingTerminalPanelStoreState, 'floatingTerminalCwd' | 'setFloatingWorkspacePath'> & {
     needsTerminalCwd: boolean
-    needsMarkdownCwd: boolean
   }
 
 export function useFloatingTerminalPanelGeometry({
@@ -36,10 +35,8 @@ export function useFloatingTerminalPanelGeometry({
   stagedBoundsRef,
   lastPersistedBoundsRef,
   setFloatingWorkspacePath,
-  setMarkdownCwd,
   floatingTerminalCwd,
-  needsTerminalCwd,
-  needsMarkdownCwd
+  needsTerminalCwd
 }: FloatingTerminalPanelGeometryInput) {
   const persistUserBounds = useCallback(
     (nextBounds: FloatingTerminalPanelCommittedBounds): void => {
@@ -75,9 +72,13 @@ export function useFloatingTerminalPanelGeometry({
       if (!anchoredBounds) {
         return
       }
-      committedBoundsRef.current = anchoredBounds
+      const nextCommitted =
+        boundsSourceRef.current === 'user'
+          ? preserveClampedCommittedAxes(committedBoundsRef.current, clampedBounds, anchoredBounds)
+          : anchoredBounds
+      committedBoundsRef.current = nextCommitted
       boundsSourceRef.current = 'user'
-      persistUserBounds(anchoredBounds)
+      persistUserBounds(nextCommitted)
     },
     [boundsSourceRef, committedBoundsRef, persistUserBounds, setBounds, stagedBoundsRef]
   )
@@ -110,8 +111,6 @@ export function useFloatingTerminalPanelGeometry({
   const latestCwdSettingRef = useRef<string>(floatingTerminalCwd)
   const loadedCwdSettingRef = useRef<string | undefined>(undefined)
   const inFlightCwdSettingRef = useRef<string | undefined>(undefined)
-  const markdownCwdLoadedRef = useRef(false)
-  const markdownCwdInFlightRef = useRef(false)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -151,20 +150,6 @@ export function useFloatingTerminalPanelGeometry({
       }
     })
   }, [floatingTerminalCwd, needsTerminalCwd, setFloatingWorkspacePath])
-
-  useEffect(() => {
-    if (!needsMarkdownCwd || markdownCwdLoadedRef.current || markdownCwdInFlightRef.current) {
-      return
-    }
-    markdownCwdInFlightRef.current = true
-    void window.api.app.getFloatingMarkdownDirectory().then((nextMarkdownCwd) => {
-      markdownCwdInFlightRef.current = false
-      if (mountedRef.current) {
-        markdownCwdLoadedRef.current = true
-        setMarkdownCwd(nextMarkdownCwd)
-      }
-    })
-  }, [needsMarkdownCwd, setMarkdownCwd])
 
   return { previewUserBounds, commitUserBounds }
 }

@@ -1,23 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
-import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 
-type FieldState = { mode: SmartNameMode; crossRepoPrompt?: unknown }
+type FieldState = {
+  mode: SmartNameMode
+  setMode: (mode: SmartNameMode) => void
+  crossRepoPrompt?: unknown
+}
+
+function isTextField(element: Element | null): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  )
+}
 
 export function useSmartWorkspaceFieldFocusControls({
   props,
   state
 }: {
-  props: Pick<SmartWorkspaceNameFieldProps, 'selectedSource' | 'inputRef'> & { disabled: boolean }
+  props: Pick<
+    SmartWorkspaceNameFieldProps,
+    'selectedSource' | 'inputRef' | 'githubNumberChoice'
+  > & {
+    disabled: boolean
+    /** Where typing goes on after a pick; the pill itself without it. */
+    focusAfterPick?: () => void
+  }
   state: FieldState
 }) {
-  const { disabled, selectedSource, inputRef } = props
-  const { mode, crossRepoPrompt } = state
+  const { disabled, selectedSource, inputRef, focusAfterPick, githubNumberChoice } = props
+  const { mode, setMode, crossRepoPrompt } = state
   const [open, setOpen] = useState(false)
+  // The composer dialog opens focused on the name input, unless a source pill replaces it or a
+  // disconnected project leaves it disabled (focus() on a disabled input does nothing).
+  const nameInputFocusRing = useOpeningFocusRing(selectedSource === null && !disabled)
   const [emojiCommandValue, setEmojiCommandValue] = useState('')
   const [emojiCursor, setEmojiCursor] = useState<number | null>(null)
+  const fieldRef = useRef<HTMLDivElement | null>(null)
   const localInputRef = useRef<HTMLInputElement | null>(null)
   const focusedSelectedSourceKeyRef = useRef<string | null>(null)
+  const focusToKeepOnAutoSelectRef = useRef<Element | null>(null)
   const tabsListRef = useRef<HTMLDivElement | null>(null)
   const localInputFocusFrameRef = useRef<number | null>(null)
   const deferSourcePopoverUntilInteractionRef = useRef(true)
@@ -42,10 +68,25 @@ export function useSmartWorkspaceFieldFocusControls({
         return
       }
       focusedSelectedSourceKeyRef.current = selectedSourceFocusKey
+      const focusToKeep = focusToKeepOnAutoSelectRef.current
+      focusToKeepOnAutoSelectRef.current = null
+      // Why: a background auto-select must not pull focus from a control the user moved to.
+      if (focusToKeep !== null && focusToKeep === document.activeElement) {
+        return
+      }
+      if (focusAfterPick) {
+        focusAfterPick()
+        return
+      }
       // Why: input unmounts after row acceptance; focus the pill so the next Enter advances.
       node.focus({ preventScroll: true })
     },
-    [focusedSelectedSourceKeyRef, selectedSourceFocusKey]
+    [
+      focusAfterPick,
+      focusToKeepOnAutoSelectRef,
+      focusedSelectedSourceKeyRef,
+      selectedSourceFocusKey
+    ]
   )
   const cancelLocalInputFocusFrame = useCallback((): void => {
     if (localInputFocusFrameRef.current === null) {
@@ -54,15 +95,38 @@ export function useSmartWorkspaceFieldFocusControls({
     cancelAnimationFrame(localInputFocusFrameRef.current)
     localInputFocusFrameRef.current = null
   }, [localInputFocusFrameRef])
-  const markSourcePopoverUserEngaged = useCallback((): void => {
-    deferSourcePopoverUntilInteractionRef.current = false
-  }, [deferSourcePopoverUntilInteractionRef])
-  const tryOpenSourcePopover = useCallback((): void => {
-    if (disabled || mode === 'text' || deferSourcePopoverUntilInteractionRef.current) {
+  const openSourcePopover = useCallback(
+    (nextMode = mode): void => {
+      if (!disabled && nextMode !== 'text') {
+        deferSourcePopoverUntilInteractionRef.current = false
+        setOpen(true)
+      }
+    },
+    [disabled, mode]
+  )
+  const onScreen = useAppStateViewActive()
+  const askInSourceList = useEffectEvent((): void => {
+    // The Linear or Branches tab would hide the question behind its own filters.
+    setMode('smart')
+    openSourcePopover('smart')
+    // Pressing Create dropped focus; typing that went on in another field keeps it.
+    if (!isTextField(document.activeElement)) {
+      localInputRef.current?.focus({ preventScroll: true })
+    }
+  })
+  useEffect(() => {
+    if (!githubNumberChoice) {
       return
     }
-    setOpen(true)
-  }, [deferSourcePopoverUntilInteractionRef, disabled, mode, setOpen])
+    // A start page the user left asks when they come back, not over the next screen.
+    if (!onScreen) {
+      setOpen(false)
+      return
+    }
+    // An open list closes in a timer after the click on Create, so the question opens after that.
+    const timer = setTimeout(() => askInSourceList(), 0)
+    return () => clearTimeout(timer)
+  }, [githubNumberChoice, onScreen])
   const handleSourcePopoverOpenChange = useCallback(
     (next: boolean): void => {
       if (disabled || selectedSource) {
@@ -100,17 +164,19 @@ export function useSmartWorkspaceFieldFocusControls({
   return {
     open,
     setOpen,
+    nameInputFocusRing,
     emojiCommandValue,
     setEmojiCommandValue,
     emojiCursor,
     setEmojiCursor,
+    fieldRef,
     localInputRef,
     tabsListRef,
     localInputFocusFrameRef,
+    focusToKeepOnAutoSelectRef,
     setSelectedSourceNode,
     cancelLocalInputFocusFrame,
-    markSourcePopoverUserEngaged,
-    tryOpenSourcePopover,
+    openSourcePopover,
     handleSourcePopoverOpenChange,
     handleEmojiPickerOpenChange,
     setInputNode

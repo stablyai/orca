@@ -3,7 +3,7 @@ import {
   isPlainSchemaObject,
   normalizeMcpToolsListResult,
   normalizeMcpToolsListResultAsync
-} from './mcp-array-items-schema'
+} from './mcp-antigravity-schema'
 
 const TOP_LEVEL_ID_RE = /(?:^|[{,])\s*"id"\s*:\s*(?:"((?:\\.|[^"\\])*)"|(-?\d+))(?=\s*[,}])/g
 

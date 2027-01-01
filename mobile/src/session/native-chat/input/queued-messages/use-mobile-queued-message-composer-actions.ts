@@ -1,8 +1,15 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type {
-  AgentSessionQueuedMessage,
-  AgentSessionQueuedMessageMoveResult
-} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import { translate } from '../../../../i18n/mobile-i18n'
+
+export function queuedAlreadySentMessage(inComposer: boolean): string {
+  return inComposer
+    ? translate(
+        'chat.queuedMessages.alreadySentInComposer',
+        'Already sent — your text is still in the composer.'
+      )
+    : translate('chat.queuedMessages.alreadySent', 'This message was already sent.')
+}
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
 
@@ -50,7 +57,7 @@ export function useMobileQueuedMessageComposerActions(args: {
         source: messages,
         messages: remaining.map((message, index) => ({ ...message, position: positions[index]! }))
       })
-      const result = await mutate<AgentSessionQueuedMessageMoveResult>(
+      const result = await mutate(
         'agentSession.queuedMessageMove',
         'agentSession.queuedMessageMove',
         {
@@ -67,7 +74,12 @@ export function useMobileQueuedMessageComposerActions(args: {
       if (!accepted) {
         setPreview((held) => (held?.scope === sessionKey && held.source === messages ? null : held))
         if (result.status === 'accepted' && currentScope.current === sessionKey) {
-          args.onSendError('This queue changed. Try moving the message again.')
+          args.onSendError(
+            translate(
+              'chat.queuedMessages.queueChangedMove',
+              'This queue changed. Try moving the message again.'
+            )
+          )
         }
       }
       return accepted

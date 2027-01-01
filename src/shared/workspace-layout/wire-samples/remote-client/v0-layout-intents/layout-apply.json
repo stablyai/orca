@@ -1,0 +1,72 @@
+[
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "moveTab",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-term-1",
+        "toGroupId": "group-1",
+        "index": 0
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "splitGroup",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-editor-1",
+        "besideGroupId": "group-1",
+        "direction": "right"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "setTabProps",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-term-1",
+        "color": "#3b82f6",
+        "isPinned": true
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "openEditorTab",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-editor-1",
+        "fileId": "/Users/dev/orca/README.md",
+        "contentType": "editor",
+        "file": {
+          "filePath": "/Users/dev/orca/README.md",
+          "relativePath": "README.md",
+          "language": "markdown"
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "openBrowserTab",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-browser-1",
+        "browserTabId": "browser-1",
+        "pageId": "page-1",
+        "clientHost": {
+          "browserHostClientId": "desktop-client-1",
+          "desktopOnly": true,
+          "savedAt": 1700000003000
+        }
+      }
+    }
+  }
+]

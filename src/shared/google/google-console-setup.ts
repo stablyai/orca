@@ -7,7 +7,7 @@ import {
   type GoogleServiceChoice
 } from './google-scopes'
 
-export const GOOGLE_CONSOLE_ORIGIN = 'https://console.cloud.google.com'
+const GOOGLE_CONSOLE_ORIGIN = 'https://console.cloud.google.com'
 
 /** `links`: Personal only; Google keeps Publish greyed until Branding has a home page, a privacy link and their domain. */
 export type GoogleConsoleStep = 'project' | 'apis' | 'branding' | 'links' | 'publish' | 'client'
@@ -20,7 +20,7 @@ export const GOOGLE_PERSONAL_APP_LINKS = {
 } as const
 
 /** The APIs to turn on for these choices; the People API (name lookup) always comes first. */
-export function googleConsoleApiIds(choices: readonly GoogleServiceChoice[]): string[] {
+function googleConsoleApiIds(choices: readonly GoogleServiceChoice[]): string[] {
   return [
     GOOGLE_SERVICE_INFO.contacts.api,
     ...googleChoices(choices).flatMap((choice) =>
@@ -40,7 +40,7 @@ function consoleUrl(path: string, params: Record<string, string | undefined>): s
 }
 
 /** Where a console link points: the project once Orca has read its id. */
-export type GoogleConsoleTarget = {
+type GoogleConsoleTarget = {
   projectId?: string
 }
 
@@ -85,100 +85,6 @@ export function googleConsoleStepUrl(
     case 'client':
       return consoleUrl('/auth/clients/create', params)
   }
-}
-
-/** What one page address says about the steps; nothing is ever read from the page itself. */
-export type GoogleConsoleAddress = {
-  projectId: string | null
-  page:
-    | 'project-create'
-    | 'enable-flow'
-    /** Anywhere else under /apis once the enable flow has moved on. */
-    | 'apis'
-    | 'branding-wizard'
-    | 'branding-overview'
-    | 'audience'
-    | 'client-create'
-    /** Google refused to sign in inside this browser. */
-    | 'sign-in-refused'
-    | 'other'
-}
-
-const PROJECT_ID = /^[a-z][a-z0-9-]{4,61}[a-z0-9]$/
-
-export function readGoogleConsoleAddress(address: string): GoogleConsoleAddress {
-  let url: URL
-  try {
-    url = new URL(address)
-  } catch {
-    return { projectId: null, page: 'other' }
-  }
-  const project = url.searchParams.get('project')
-  const projectId = project && PROJECT_ID.test(project) ? project : null
-  if (url.hostname === 'accounts.google.com') {
-    const refused =
-      url.pathname.includes('/signin/rejected') || url.search.includes('disallowed_useragent')
-    return { projectId: null, page: refused ? 'sign-in-refused' : 'other' }
-  }
-  if (url.origin !== GOOGLE_CONSOLE_ORIGIN) {
-    return { projectId: null, page: 'other' }
-  }
-  const path = url.pathname.replace(/\/+$/, '')
-  const page: GoogleConsoleAddress['page'] =
-    path === '/projectcreate'
-      ? 'project-create'
-      : path === '/apis/enableflow'
-        ? 'enable-flow'
-        : path.startsWith('/apis/')
-          ? 'apis'
-          : path.startsWith('/auth/overview/create') || path.startsWith('/auth/branding')
-            ? 'branding-wizard'
-            : path === '/auth/overview'
-              ? 'branding-overview'
-              : path === '/auth/audience'
-                ? 'audience'
-                : path === '/auth/clients/create'
-                  ? 'client-create'
-                  : 'other'
-  return { projectId, page }
-}
-
-/** What the browser has shown so far: the steps it ticked and the project it named. */
-export type GoogleConsoleProgress = {
-  done: GoogleConsoleStep[]
-  projectId: string | null
-  /** Pages seen, so a step ticks only when its own page moved on. */
-  seen: GoogleConsoleAddress['page'][]
-}
-
-export const GOOGLE_CONSOLE_START: GoogleConsoleProgress = { done: [], projectId: null, seen: [] }
-
-function tick(done: readonly GoogleConsoleStep[], step: GoogleConsoleStep): GoogleConsoleStep[] {
-  return done.includes(step) ? [...done] : [...done, step]
-}
-
-/**
- * Folds one page address into the progress. A step ticks when the address shows its page finished:
- * a project id after the create page, the enable flow moving on, the sign-in screen's overview
- * after its wizard. The app key ticks only from its download, never from an address.
- */
-export function advanceGoogleConsole(
-  progress: GoogleConsoleProgress,
-  address: string
-): GoogleConsoleProgress {
-  const { page, projectId } = readGoogleConsoleAddress(address)
-  const seen = progress.seen.includes(page) ? progress.seen : [...progress.seen, page]
-  let done = progress.done
-  if (projectId && page !== 'project-create' && seen.includes('project-create')) {
-    done = tick(done, 'project')
-  }
-  if (page === 'apis' && seen.includes('enable-flow')) {
-    done = tick(done, 'apis')
-  }
-  if (page === 'branding-overview' && seen.includes('branding-wizard')) {
-    done = tick(done, 'branding')
-  }
-  return { done, projectId: projectId ?? progress.projectId, seen }
 }
 
 /** The file name Share with teammates saves. */

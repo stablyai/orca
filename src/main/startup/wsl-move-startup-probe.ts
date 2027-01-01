@@ -1,0 +1,95 @@
+import { hasDirectoryEntriesOrError, hasWslMoveJournalFiles } from './wsl-move-journal-probe'
+import { join } from 'node:path'
+import type { Store } from '../persistence/loading-store/store'
+
+const WSL_MOVE_SLEPT_SPOOL_DIR_NAME = 'wsl-move-slept-scrollback'
+// Matches WSL_MOVE_STARTUP_REWRITE_WAIT_MS so probing + recovery share one bounded startup wait.
+const WSL_MOVE_STARTUP_WAIT_MS = 5_000
+
+/** Resolves true as soon as any probe returns true; false only once every probe returns false. */
+function anyProbePositive(probes: readonly Promise<boolean>[]): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let remaining = probes.length
+    if (remaining === 0) {
+      resolve(false)
+      return
+    }
+    let settled = false
+    for (const probe of probes) {
+      void probe.then(
+        (positive) => {
+          if (settled) {
+            return
+          }
+          if (positive) {
+            settled = true
+            resolve(true)
+            return
+          }
+          remaining -= 1
+          if (remaining === 0) {
+            settled = true
+            resolve(false)
+          }
+        },
+        () => {
+          if (!settled) {
+            settled = true
+            resolve(true)
+          }
+        }
+      )
+    }
+  })
+}
+
+/** True when WSL move startup has retained rows, journals, or slept spools to process. */
+export async function hasWslMoveStartupWork(userDataPath: string, store: Store): Promise<boolean> {
+  if (
+    store.getRepos().some((repo) => Boolean(repo.orcadRetained)) ||
+    store.getFolderWorkspaces().some((workspace) => Boolean(workspace.orcadRetained))
+  ) {
+    return true
+  }
+  return anyProbePositive([
+    hasWslMoveJournalFiles(userDataPath),
+    hasDirectoryEntriesOrError(join(userDataPath, WSL_MOVE_SLEPT_SPOOL_DIR_NAME))
+  ])
+}
+
+/** Starts WSL move startup inside one bounded startup wait; skips loading when proven empty. */
+export async function startWslMoveStartupIfNeeded(
+  userDataPath: string,
+  store: Store
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let timedOut = false
+  const deadline = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true
+      resolve('timeout')
+    }, WSL_MOVE_STARTUP_WAIT_MS)
+    timer.unref?.()
+  })
+  const runRecovery = (): Promise<void> =>
+    import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup')
+      .then(({ startWslMoveStartupInMain }) => startWslMoveStartupInMain(userDataPath, store))
+      .catch((error: unknown) => {
+        console.warn('[wsl-move] Startup recovery failed:', error)
+      })
+  try {
+    const probeOutcome = await Promise.race([hasWslMoveStartupWork(userDataPath, store), deadline])
+    if (probeOutcome === false) {
+      return
+    }
+    const recovery = runRecovery()
+    if (timedOut || probeOutcome === 'timeout') {
+      // Probe outlasted the startup budget: enter fenced recovery behind the window without hanging boot.
+      void recovery
+      return
+    }
+    await Promise.race([recovery, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}

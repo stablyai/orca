@@ -54,7 +54,7 @@ export function useNativeChatBotLinkJump({
           return
         }
         consumeBotLinkItem(linkTarget)
-        if (result === 'missing' || result === 'failed') {
+        if (result === 'missing' || result === 'failed' || result === 'budget-exhausted') {
           releaseHistory()
           scrollToBottom()
           toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))

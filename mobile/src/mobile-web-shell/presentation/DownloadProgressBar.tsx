@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { downloadFraction, type DownloadProgressFeed } from './download-progress-feed'
 
@@ -43,18 +43,21 @@ export function DownloadProgressBar({
   receivedBytes,
   totalBytes,
   accessibilityLabel,
-  testID
+  testID,
+  wide = false
 }: {
   feed: DownloadProgressFeed
   receivedBytes: number
   totalBytes: number
   accessibilityLabel: string
   testID?: string
+  /** Fills its row instead of standing alone in the middle of a screen. */
+  wide?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const [fill] = useState(() => new Animated.Value(feed.current()))
   // Default unread motion preference to allowed; read via ref so its delayed commit cannot resubscribe mid-download.
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const reducedMotionRef = useRef(reducedMotion)
   useEffect(() => {
     reducedMotionRef.current = reducedMotion
@@ -101,7 +104,7 @@ export function DownloadProgressBar({
   }, [feed, fill])
   return (
     <View
-      style={styles.track}
+      style={[styles.track, wide && styles.wide]}
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={{
@@ -122,8 +125,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 4,
     borderRadius: 2,
     overflow: 'hidden',
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
+  wide: { width: '100%' },
   fill: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.textSecondary,

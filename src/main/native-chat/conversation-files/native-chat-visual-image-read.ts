@@ -8,15 +8,22 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type {
   AgentSessionReadVisualImageResult,
   AgentSessionVisualImageReadError
-} from '../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
-import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from '../../../shared/native-chat/visuals/native-chat-visual-images'
-import { detectBrowserImageMimeType } from '../../../shared/file-content/image-file-signature'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-visual-params'
+import {
+  isLocalNativeChatVisualImagePath,
+  NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
+  stripNativeChatVisualImageQuery
+} from '#shared/native-chat/visuals/native-chat-visual-image-source'
+import { detectBrowserImageMimeType } from '#shared/file-content/image-file-signature'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import {
   isDescendantOrEqualExact,
   isENOENT
 } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { readLocalFilePrefix } from '../../filesystem/local-file-io/local-regular-file-read'
+import {
+  readLocalFilePrefix,
+  readFileHandleBytes
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from './native-chat-visual-file-read'
@@ -42,6 +49,9 @@ function pathFor(folder: string, src: string): string | null {
       return null
     }
   }
+  if (src.length === 0) {
+    return null
+  }
   if (/^[A-Za-z]:[\\/]/.test(src)) {
     // Inside a script string a Windows path's backslashes arrive escaped.
     return process.platform === 'win32' ? src.replaceAll('\\\\', '\\') : null
@@ -52,15 +62,31 @@ function pathFor(folder: string, src: string): string | null {
   return join(folder, src)
 }
 
-/** Paths the page's text may mean, most literal first: as an attribute it may escape `&`, as a URL percent-encode. */
-function candidatePaths(folder: string, src: string): string[] {
-  const spellings = [src, src.replaceAll('&amp;', '&')]
-  try {
-    spellings.push(decodeURIComponent(src))
-  } catch {
-    // Not percent-encoded.
+/** Only older clients need the `&amp;` fallback for attributes they didn't decode. */
+export function nativeChatVisualImageSpellings(src: string, literalAmpersands = true): string[] {
+  const bare = stripNativeChatVisualImageQuery(src)
+  const out: string[] = []
+  for (const item of bare && bare !== src ? [src, bare] : [src]) {
+    out.push(item)
+    if (!literalAmpersands) {
+      out.push(item.replaceAll('&amp;', '&'))
+    }
+    try {
+      out.push(decodeURIComponent(item))
+    } catch {
+      // Not percent-encoded.
+    }
   }
-  const paths = spellings.map((spelling) => pathFor(folder, spelling))
+  return [...new Set(out)].filter(
+    (value) => !value.includes('\0') && isLocalNativeChatVisualImagePath(value)
+  )
+}
+
+/** Try literal, percent-decoded and query/fragment-stripped paths in order. */
+function candidatePaths({ folder, src, literalAmpersands }: ImageReadArgs): string[] {
+  const paths = nativeChatVisualImageSpellings(src, literalAmpersands === true).map((spelling) =>
+    pathFor(folder, spelling)
+  )
   return [...new Set(paths)].filter((path): path is string => path !== null && !path.includes('\0'))
 }
 
@@ -72,16 +98,14 @@ async function authorizedPath(
   scratchOnly: boolean
 ): Promise<string> {
   // A folder swapped for a link could lead anywhere, a network share included.
-  const inFolder =
-    isDescendantOrEqualExact(resolve(path), folder) &&
-    (await Promise.all([lstat(folder), lstat(dirname(folder))]).then(
-      (owned) => !owned.some((stats) => stats.isSymbolicLink()),
-      () => false
-    ))
-  if (inFolder) {
-    const real = await realpath(path)
-    if (isDescendantOrEqualExact(real, await realpath(folder))) {
-      return real
+  if (isDescendantOrEqualExact(resolve(path), resolve(folder))) {
+    // Let missing scratch folders surface ENOENT as not_found rather than a scratchOnly denial.
+    const owned = await Promise.all([lstat(folder), lstat(dirname(folder))])
+    if (!owned.some((stats) => stats.isSymbolicLink())) {
+      const real = await realpath(path)
+      if (isDescendantOrEqualExact(real, await realpath(folder))) {
+        return real
+      }
     }
   }
   if (scratchOnly) {
@@ -90,22 +114,10 @@ async function authorizedPath(
   return resolveLocalFileRequestPath(path, { kind: 'chat-image' }, store)
 }
 
-async function readWindow(handle: FileHandle, offset: number, length: number): Promise<Buffer> {
-  const buffer = Buffer.alloc(length)
-  let filled = 0
-  while (filled < length) {
-    const { bytesRead } = await handle.read(buffer, filled, length - filled, offset + filled)
-    if (bytesRead === 0) {
-      break
-    }
-    filled += bytesRead
-  }
-  return buffer.subarray(0, filled)
-}
-
 type ImageReadArgs = {
   folder: string
   src: string
+  literalAmpersands?: true
   store: RuntimeStore
   knownRevision?: string
   offset?: number
@@ -153,7 +165,7 @@ async function readOpened(
       throw new ImageRefusal('not_found')
     }
     const length = Math.min(size - offset, args.windowBytes ?? Infinity)
-    const bytes = await readWindow(handle, offset, length)
+    const bytes = await readFileHandleBytes(handle, offset, length)
     if ((await fileRevision(handle)).revision === revision) {
       return {
         ok: true,
@@ -197,7 +209,7 @@ export async function readNativeChatVisualImageFile(
   args: ImageReadArgs
 ): Promise<AgentSessionReadVisualImageResult> {
   try {
-    for (const path of candidatePaths(args.folder, args.src)) {
+    for (const path of candidatePaths(args)) {
       const read = await readCandidate(path, args)
       if (read) {
         return read

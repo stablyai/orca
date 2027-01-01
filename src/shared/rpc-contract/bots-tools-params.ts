@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_TOOL_NAME_PATTERN, BotToolInputSchema } from '../bot-tools'
-import { OptionalString } from './rpc-param-primitives'
+import { ClientWriteId, OptionalString } from './rpc-param-primitives'
 
 // Absent botId: the bot whose chat ran the command.
 const Target = { botId: OptionalString, callerSessionId: OptionalString }
@@ -20,12 +20,20 @@ const BotToolPasteAdd = lazyZodSchema(() =>
     ...Target,
     // An MCP server's URL, or the command line that starts it.
     source: z.string().trim().min(1, 'Paste a URL or the command that starts the server').max(4096),
-    name: ToolName.optional()
+    name: ToolName.optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
 export const BotToolAdd = lazyZodSchema(() =>
-  z.union([BotToolPasteAdd, z.strictObject({ ...Target, config: BotToolInputSchema })])
+  z.union([
+    BotToolPasteAdd,
+    z.strictObject({
+      ...Target,
+      config: BotToolInputSchema,
+      clientWriteId: ClientWriteId.optional()
+    })
+  ])
 )
 export const BotToolUpdate = lazyZodSchema(() =>
   z.strictObject({
@@ -59,7 +67,9 @@ export const BotToolSignInStart = lazyZodSchema(() =>
   z.object({
     ...Target,
     name: ToolName,
-    mode: z.enum(['routed', 'paste'])
+    mode: z.enum(['routed', 'paste']),
+    /** A loopback port on the calling client: its browser returns there and it relays the query. */
+    callerLoopbackPort: z.number().int().min(1024).max(65_535).optional()
   })
 )
 const SignInFlow = { callerSessionId: OptionalString, flowId: z.string().min(1).max(64) }
@@ -79,5 +89,3 @@ export const BotToolSignInFinish = lazyZodSchema(() =>
 )
 
 export type BotToolsTargetParams = z.infer<typeof BotToolsList>
-export type BotToolAddParams = z.infer<typeof BotToolAdd>
-export type BotToolTargetParams = z.infer<typeof BotToolTarget>

@@ -1,5 +1,7 @@
-import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { resolve } from 'node:path'
+import type { EnvironmentDoctorCheck } from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   check,
   PROBE_TIMEOUT_MS,
@@ -24,7 +26,11 @@ export async function checkSetup(
   }
 ): Promise<EnvironmentDoctorCheck[]> {
   const yaml = await context.readRepoFile('orca.yaml')
-  const script = yaml ? parseOrcaYaml(yaml)?.scripts.setup?.trim() : undefined
+  const hooks = yaml ? parseOrcaYamlFile(yaml) : null
+  if (hooks === undefined) {
+    return [check('setup', 'setup.script', 'warn', 'orca.yaml could not be parsed.')]
+  }
+  const script = hooks?.scripts.setup?.trim()
   if (!script) {
     return [
       context.impliesInstall
@@ -44,7 +50,7 @@ export async function checkSetup(
       .catch((error: unknown): EnvironmentDoctorCommandResult => ({
         code: null,
         stdout: '',
-        stderr: error instanceof Error ? error.message : String(error),
+        stderr: errorMessage(error),
         timedOut: false
       }))
     if (result.code === 0) {
@@ -82,11 +88,7 @@ async function setupRunnerExists(root: string, deps: EnvironmentDoctorDeps): Pro
   const result = await runSafely(
     deps,
     'git',
-    [
-      'rev-parse',
-      '--path-format=absolute',
-      ...SETUP_RUNNER_NAMES.flatMap((name) => ['--git-path', name])
-    ],
+    ['rev-parse', ...SETUP_RUNNER_NAMES.flatMap((name) => ['--git-path', name])],
     { cwd: root, timeoutMs: PROBE_TIMEOUT_MS }
   )
   if (result.code !== 0) {
@@ -96,6 +98,7 @@ async function setupRunnerExists(root: string, deps: EnvironmentDoctorDeps): Pro
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
+    .map((line) => resolve(root, line))
   for (const path of paths) {
     if (await deps.exists(path)) {
       return true

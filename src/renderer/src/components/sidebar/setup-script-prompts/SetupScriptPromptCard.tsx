@@ -1,25 +1,24 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreEntry } from '@/store/use-app-store-keys'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
-  buildImportedHookSettings,
   formatCandidateProvenance,
   formatCandidateSource,
   getDetectedSetupPreviewContent,
-  isSetupScriptPromptDismissed,
   isSilentSetupScriptPromptState
 } from '@/runtime/repo-hooks/setup-script-prompt'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { SetupScriptImportCandidate } from '../../../../../shared/workspace-setup/setup-script-imports'
-import { buildSetupScriptPromptActionTelemetry } from '../../../../../shared/workspace-setup/setup-script-telemetry'
+import { buildSetupScriptPromptActionTelemetry } from '#shared/telemetry/setup-script-telemetry'
 import { showSavedInProjectSettingsToast } from './SetupScriptPromptToast'
 import { openSetupScriptSettings } from './open-setup-script-settings'
 import { trackSetupScriptPromptExposure } from './setup-script-prompt-exposure-telemetry'
 import {
   findSetupScriptPromptRepo,
+  hasSecondWorktreeForRepo,
   isSharedSetupIgnored,
   markSetupScriptPromptSaved,
   type SetupScriptDraftEdit,
@@ -27,6 +26,8 @@ import {
 } from './setup-script-prompt-render-state'
 import { useSetupScriptPromptRevalidation } from './useSetupScriptPromptRevalidation'
 import { useSetupScriptPromptInspection } from './useSetupScriptPromptInspection'
+import { useSetupScriptPromptDismissal } from './useSetupScriptPromptDismissal'
+import { invalidateCachedSetupScriptPromptState } from './setup-script-prompt-inspection-cache'
 import { useRenderedSetupScriptPromptState } from './useRenderedSetupScriptPromptState'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,6 +36,7 @@ import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const SetupScriptPromptCardShell = lazy(() =>
   import('./SetupScriptPromptCardShell').then((module) => ({
@@ -45,18 +47,13 @@ const SetupScriptPromptCardShell = lazy(() =>
 function SetupScriptPromptCard(): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
-  const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorktree = useWorktreeById(activeWorktreeId)
-  const settings = useAppStore((s) => s.settings)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const setSettingsSearchQuery = useAppStore((s) => s.setSettingsSearchQuery)
-  const dismissedRepoIds = useAppStore((s) => s.setupScriptPromptDismissedRepoIds)
-  const dismissSetupScriptPrompt = useAppStore((s) => s.dismissSetupScriptPrompt)
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const repos = useAppStoreKey('repos')
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const activeWorktree = useWorktreeById(useAppStoreKey('activeWorktreeId'))
+  const settings = useAppStoreKey('settings')
+  const { updateRepo, openSettingsPage, openSettingsTarget, setSettingsSearchQuery } =
+    appStoreActions
   const [promptState, setPromptState] = useState<SetupScriptPromptState | null>(null)
   const [setupDraftEdit, setSetupDraftEdit] = useState<SetupScriptDraftEdit | null>(null)
   const [importingRepoHostIdentity, setImportingRepoHostIdentity] = useState<string | null>(null)
@@ -69,15 +66,25 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepoId, activeWorktree, repos, settings]
   )
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
-  const isDismissed = activeRepoHostIdentity
-    ? isSetupScriptPromptDismissed(activeRepoHostIdentity, dismissedRepoIds)
-    : false
+  const { dismissed, recipeSourceIdentity } = useSetupScriptPromptDismissal(activeRepo)
+  const activeWorktrees = useAppStoreEntry(
+    'worktreesByRepo',
+    dismissed ? null : (activeRepo?.id ?? null)
+  )
+  const hasSecondWorktree = useMemo(
+    () => activeRepo && hasSecondWorktreeForRepo(activeWorktrees, activeRepo),
+    [activeWorktrees, activeRepo]
+  )
   const editedSetupDraft =
     setupDraftEdit?.repoHostIdentity === activeRepoHostIdentity ? setupDraftEdit.draft : null
 
+  const waitingForWorktree = !hasSecondWorktree && editedSetupDraft === null
+  const isSuppressed = dismissed || !activeRepo || waitingForWorktree
+
   useSetupScriptPromptInspection({
     activeRepo,
-    isDismissed,
+    isDismissed: dismissed,
+    waitingForWorktree,
     sidebarOpen,
     settings,
     inspectionRetryKey,
@@ -112,7 +119,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
 
   useSetupScriptPromptRevalidation({
     activeRepo,
-    isDismissed,
+    isDismissed: isSuppressed,
     sidebarOpen,
     promptState,
     requestRevalidation: handleRetryInspection
@@ -123,7 +130,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       !sidebarOpen ||
       !activeRepo ||
       !isGitRepoKind(activeRepo) ||
-      isDismissed ||
+      isSuppressed ||
       promptState?.repoId !== activeRepo.id ||
       promptState.repoHostIdentity !== activeRepoHostIdentity ||
       promptState.status !== 'ok' ||
@@ -138,7 +145,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       promptState,
       trackedPromptKeys: trackedPromptKeysRef.current
     })
-  }, [activeRepo, activeRepoHostIdentity, isDismissed, promptState, sidebarOpen])
+  }, [activeRepo, activeRepoHostIdentity, isSuppressed, promptState, sidebarOpen])
 
   const handleConfigure = useCallback(() => {
     if (!activeRepo) {
@@ -179,9 +186,12 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
           })
         )
       }
-      dismissSetupScriptPrompt(activeRepoHostIdentity)
+      appStoreActions.dismissSetupScriptPrompt(activeRepoHostIdentity)
+      if (recipeSourceIdentity) {
+        appStoreActions.dismissSetupScriptPrompt(recipeSourceIdentity)
+      }
     }
-  }, [activeRepo, activeRepoHostIdentity, dismissSetupScriptPrompt, promptState])
+  }, [activeRepo, activeRepoHostIdentity, promptState, recipeSourceIdentity])
 
   const saveSetupCandidate = useCallback(
     async (input: {
@@ -201,10 +211,10 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
         async () => {
           try {
             const importedRepoId = activeRepo.id
-            const nextSettings = buildImportedHookSettings(activeRepo, candidate, hasSharedHooks)
+            const { setup, archive, devcontainerCommands } = candidate
             const didUpdate = await updateRepo(
               activeRepo.id,
-              { hookSettings: nextSettings },
+              { importedSetup: { setup, archive, devcontainerCommands, hasSharedHooks } },
               { hostId: importedHostId }
             )
             if (!didUpdate) {
@@ -242,6 +252,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
                 editedBeforeSave
               })
             )
+            invalidateCachedSetupScriptPromptState(importedRepoHostIdentity)
             if (actionPrefix === 'save_detected_setup') {
               if (mountedRef.current) {
                 setPromptState((current) =>
@@ -316,18 +327,17 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     const editedBeforeSave =
       isPackageManagerCandidate && setupDraft.trim() !== promptState.candidate.setup.trim()
     const candidate = isPackageManagerCandidate
-      ? {
-          ...promptState.candidate,
-          setup: setupDraft.trim()
-        }
+      ? { ...promptState.candidate, setup: setupDraft.trim() }
       : promptState.candidate
     if (!candidate.setup) {
-      toast.error(
-        translate(
-          'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
-          'Setup script cannot be empty'
+      if (!isPackageManagerCandidate) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
+            'Setup script cannot be empty'
+          )
         )
-      )
+      }
       return
     }
     if (actionPrefix === 'save_detected_setup') {
@@ -354,7 +364,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     !activeRepo ||
     !activeRepoHostIdentity ||
     !isGitRepoKind(activeRepo) ||
-    isDismissed
+    isSuppressed
   const renderedPromptState = useRenderedSetupScriptPromptState({
     promptState,
     activeRepoId: activeRepo?.id ?? null,

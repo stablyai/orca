@@ -1,5 +1,6 @@
 import { handleDragMove, repositionOverlay, stopEdgeScroll } from '../selection/selection-overlay'
 import { cancelSelect } from '../selection/selection-mode'
+import { resetDocumentPredictiveEcho } from '../engine/predictive-echo'
 import { applyXtermSelection } from '../selection/selection-range'
 import { notify } from '../host-bridge/host-notify'
 import { getMouseTrackingMode, isSafeSgrMouseCoordinate } from './mouse-input-encoding'
@@ -21,7 +22,7 @@ export type TerminalMouseGesture = {
   dismissedSelection: boolean
 }
 
-export function buildMouseButtonReport(
+function buildMouseButtonReport(
   scope: TerminalDocumentScope,
   kind: string,
   clientX: number,
@@ -69,12 +70,12 @@ export function buildMouseButtonReport(
   )
 }
 
-export function mouseReportCellKey(scope: TerminalDocumentScope, clientX: number, clientY: number) {
+function mouseReportCellKey(scope: TerminalDocumentScope, clientX: number, clientY: number) {
   const cell = viewportToMouseReportCell(scope, clientX, clientY)
   return cell ? cell.col + ',' + cell.row : null
 }
 
-export function abandonMouseGesture(scope: TerminalDocumentScope) {
+function abandonMouseGesture(scope: TerminalDocumentScope) {
   const gesture = scope.mouseGesture
   scope.mouseGesture = null
   if (!gesture) {
@@ -94,7 +95,7 @@ export function abandonMouseGesture(scope: TerminalDocumentScope) {
   }
 }
 
-export function beginMouseDrag(scope: TerminalDocumentScope, gesture: TerminalMouseGesture) {
+function beginMouseDrag(scope: TerminalDocumentScope, gesture: TerminalMouseGesture) {
   gesture.moved = true
   // Without proven encoding, select locally instead of sending guessed mouse bytes.
   if (getMouseTrackingMode(scope) !== 'none' && scope.mouseEncodingKnown) {
@@ -114,7 +115,8 @@ export function beginMouseDrag(scope: TerminalDocumentScope, gesture: TerminalMo
   // Mouse selects character anchors; reuse handle-drag edge scrolling without touch’s word seeding.
   gesture.mode = 'selecting'
   scope.selMode = 'select'
-  scope.sel = { anchor: anchor, focus: anchor, activeHandle: 'end' }
+  resetDocumentPredictiveEcho(scope)
+  scope.sel = { anchor, focus: anchor, activeHandle: 'end' }
   scope.selectionOverlay!.classList.add('active')
   notify(scope, { type: 'set-select-mode', enabled: true })
   applyXtermSelection(scope)

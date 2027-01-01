@@ -1,13 +1,12 @@
 import type {
-  AgentStatusCacheIdentity,
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload,
   MigrationUnsupportedPtyEntry
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentInterruptInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import type { AgentQuestionAnsweredInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
-import type { ComputerAwakeStatus } from '../../../shared/app-lifecycle/computer-awake-mode'
-import type { AgentListVerdictUpdate } from '../../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentInterruptInferenceRequest } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
+import type { AgentQuestionAnsweredInferenceRequest } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
+import type { ComputerAwakeStatus } from '#shared/app-lifecycle/computer-awake-mode'
+import type { AgentListVerdictUpdate } from '#shared/agent-status/presentation/agent-list-status'
 
 export type AgentStatusApi = {
   /** Listen for agent status updates forwarded from native hook receivers. */
@@ -15,7 +14,7 @@ export type AgentStatusApi = {
   /** Listen for main-process cleanup that evicted cached hook status. */
   onClear: (callback: (data: AgentStatusClearIpcPayload) => void) => () => void
   /** Read after hydration so startup hook replays can attach to restored tabs. */
-  getSnapshot: () => Promise<AgentStatusIpcPayload[]>
+  getSnapshot: (paneKeys?: readonly string[]) => Promise<AgentStatusIpcPayload[]>
   inferInterrupt: (request: AgentInterruptInferenceRequest) => Promise<boolean>
   /** The CLI emits no answer hook, so the renderer reports the submit keystroke. */
   inferQuestionAnswered: (request: AgentQuestionAnsweredInferenceRequest) => Promise<boolean>
@@ -38,9 +37,6 @@ export type AgentStatusApi = {
   getMigrationUnsupportedSnapshot: () => Promise<MigrationUnsupportedPtyEntry[]>
   /** Drop a paneKey from the main-process hook cache and on-disk last-status file. Fire-and-forget. */
   drop: (paneKey: string) => void
-  /** Evict a previously-cleared status only when its identity still matches the main-process cache. */
-  dropPersisted: (identity: AgentStatusCacheIdentity) => void
-  dropPersistedBatch?: (identities: readonly AgentStatusCacheIdentity[]) => void
   /** Proven process exit also clears per-pane caches that a user dismissal retains. */
   reconcileEndedProcess: (paneKey: string) => void
   /** Drop every cached hook status under one terminal tab prefix. Fire-and-forget. */
@@ -52,9 +48,13 @@ export type AgentStatusApi = {
   transferPaneAuthority: (args: { fromPaneKey: string; toPaneKey: string; ptyId?: string }) => void
   /** The Agents list's verdicts or their changes, for worktree.ps to show paired clients. Fire-and-forget. */
   publishListVerdicts?: (update: AgentListVerdictUpdate | null) => void
+  /** Emitted when a new desktop backend incarnation becomes ready so the renderer re-pulls status. */
+  onBackendReady?: (callback: (incarnation: string) => void) => () => void
 }
 
 export type AgentAwakeApi = {
   getStatus: () => Promise<ComputerAwakeStatus>
+  /** True where staying awake keeps the screen on whatever `keepScreenOn` says (Modern Standby). */
+  needsScreenOn: () => Promise<boolean>
   onChanged: (callback: (status: ComputerAwakeStatus) => void) => () => void
 }

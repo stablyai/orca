@@ -6,12 +6,16 @@ import type { HostClientAcquisition } from './host-client-acquisition-registry'
 import type { ForceReconnect } from './rpc-client-context-contract'
 import { useRpcClientContext } from './client-context'
 
-export function useHostClient(hostId: string | undefined): {
+export function useHostClient(
+  hostId: string | undefined,
+  options?: { passive?: boolean }
+): {
   client: RpcClient | null
   clientId: string | null
   state: ConnectionState
 } {
   const ctx = useRpcClientContext()
+  const passive = options?.passive === true
   const [, force] = useState(0)
   const [state, setState] = useState<ConnectionState>(() =>
     hostId ? (ctx.getKnownState(hostId) ?? 'connecting') : 'disconnected'
@@ -43,7 +47,7 @@ export function useHostClient(hostId: string | undefined): {
         force((n) => n + 1)
       }
     })
-    const initial = ctx.acquire(hostId, acquisitionRef.current)
+    const initial = ctx.acquire(hostId, acquisitionRef.current, undefined, passive)
     clientRef.current = initial
     setState(ctx.getKnownState(hostId) ?? 'connecting')
     if (initial) {
@@ -56,7 +60,7 @@ export function useHostClient(hostId: string | undefined): {
       clientRef.current = null
       clientHostIdRef.current = undefined
     }
-  }, [ctx, hostId])
+  }, [ctx, hostId, passive])
 
   const bound = clientHostIdRef.current === hostId
   const boundClient = bound ? clientRef.current : null
@@ -86,6 +90,12 @@ export function useDisconnectHostClient(): (hostId: string) => void {
 
 export function useForceReconnect(): ForceReconnect {
   return useRpcClientContext().forceReconnect
+}
+
+/** Retry for a refused pairing, which can be a passing one (#5200); null where a redial can't clear it. */
+export function useRetryRefusedPairing(hostId: string): (() => void) | null {
+  const { forceReconnect, redialsRefused } = useRpcClientContext()
+  return hostId && redialsRefused ? () => void forceReconnect(hostId) : null
 }
 
 export function usePrimeHosts(): (hosts: HostProfile[]) => void {

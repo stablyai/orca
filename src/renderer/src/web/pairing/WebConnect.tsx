@@ -1,4 +1,5 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Cable, Loader2, Server, ShieldAlert, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,23 +12,40 @@ import {
   readStoredWebRuntimeEnvironment,
   saveStoredWebRuntimeEnvironment
 } from './web-runtime-environment'
-import { parseWebPairingInput } from './web-pairing'
+import type { HostAccessLinkErrorKind } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
+import { pairingInputProblem, parseWebPairingInput } from './web-pairing'
 import { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { useTranslate } from '@/i18n/use-translate'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
 import { webSessionPairingGuidance } from './web-pairing-security-guidance'
 
 type WebConnectProps = {
   initialPairingInput: string | null
+  /** Set when the page was opened with a pairing link that can't be read. */
+  pairingLinkProblem: HostAccessLinkErrorKind | null
   /** The link points at a different server than the saved one; wait for the user to connect. */
   confirmReplacingSavedServer?: boolean
+  canKeepSavedServer: boolean
   onConnected: () => void
+}
+
+function describePairingProblem(problem: HostAccessLinkErrorKind, t: Translate): string {
+  return problem === 'invalid-input'
+    ? t(
+        'auto.web.WebConnect.invalidPairingInput',
+        'Enter a valid Orca pairing URL or pairing code.'
+      )
+    : translateHostAccessLinkError(problem, t)
 }
 
 export default function WebConnect({
   initialPairingInput,
+  pairingLinkProblem,
   confirmReplacingSavedServer = false,
+  canKeepSavedServer,
   onConnected
 }: WebConnectProps): React.JSX.Element {
   const t = useTranslate()
@@ -36,17 +54,27 @@ export default function WebConnect({
     (!confirmReplacingSavedServer && existingEnvironment?.name) || 'Orca Server'
   )
   const [pairingCode, setPairingCode] = useState(initialPairingInput ?? '')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState(
+    pairingLinkProblem && describePairingProblem(pairingLinkProblem, t)
+  )
   const [connecting, setConnecting] = useState(false)
-  const parsedOffer = useMemo(() => parseWebPairingInput(pairingCode), [pairingCode])
+  const cleanedPairingCode = cleanPastedPairingCode(pairingCode)
+  const parsedOffer = useMemo(() => parseWebPairingInput(cleanedPairingCode), [cleanedPairingCode])
   const autoConnectAttempted = useRef(false)
+  const pendingClient = useRef<WebRuntimeClient | null>(null)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)
   const replacedEnvironment = confirmReplacingSavedServer ? existingEnvironment : null
+
+  const stopConnecting = (): void => {
+    pendingClient.current?.close()
+    pendingClient.current = null
+    setConnecting(false)
+  }
 
   const connect = async (): Promise<void> => {
     setError(null)
     if (!parsedOffer) {
-      setError('Enter a valid Orca pairing URL or pairing code.')
+      setError(describePairingProblem(pairingInputProblem(cleanedPairingCode), t))
       return
     }
     if (parsedOffer.scope === 'mobile') {
@@ -60,7 +88,10 @@ export default function WebConnect({
     }
     if (isMixedContentWebSocket(parsedOffer.endpoint)) {
       setError(
-        'This HTTPS page cannot connect to a plain ws:// Orca server. Open the web client over HTTP or pair with a wss:// endpoint.'
+        t(
+          'auto.web.WebConnect.mixedContentWebSocket',
+          'This HTTPS page cannot connect to a plain ws:// Orca server. Open the web client over HTTP or pair with a wss:// endpoint.'
+        )
       )
       return
     }
@@ -71,8 +102,13 @@ export default function WebConnect({
       previousEnvironment: existingEnvironment
     })
     const client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsedOffer))
+    pendingClient.current = client
     try {
-      const response = await client.call('status.get', undefined, { timeoutMs: 15_000 })
+      const response = await client.call('status.get', undefined, { totalTimeoutMs: 15_000 })
+      // A reply can arrive after Keep or Clear has dismissed this attempt.
+      if (pendingClient.current !== client) {
+        return
+      }
       if (!response.ok) {
         throw new Error(response.error.message)
       }
@@ -94,15 +130,17 @@ export default function WebConnect({
       })
       onConnected()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (pendingClient.current === client) {
+        setError(errorMessage(err))
+      }
     } finally {
-      client.close()
-      setConnecting(false)
+      if (pendingClient.current === client) {
+        stopConnecting()
+      }
     }
   }
 
-  // Why: a deep-linked offer that reaches this screen either has mobile scope
-  // or unknown legacy scope; run the same connect path to reject/probe it.
+  // Check deep links here before replacing a saved server, unless confirmation is required.
   const autoConnect = useEffectEvent(() => void connect())
   useEffect(() => {
     if (
@@ -117,7 +155,13 @@ export default function WebConnect({
     autoConnect()
   }, [confirmReplacingSavedServer, initialPairingInput, parsedOffer])
 
+  const keep = (): void => {
+    stopConnecting()
+    onConnected()
+  }
+
   const clear = (): void => {
+    stopConnecting()
     clearStoredWebRuntimeEnvironment()
     setPairingCode('')
     setError(null)
@@ -162,7 +206,10 @@ export default function WebConnect({
           <Input
             id="web-runtime-pairing-code"
             value={pairingCode}
-            onChange={(event) => setPairingCode(event.target.value)}
+            onChange={(event) => {
+              setPairingCode(event.target.value)
+              setError(null)
+            }}
             placeholder={t('auto.web.WebConnect.27393856e4', 'orca://pair?code=...')}
             autoComplete="off"
             spellCheck={false}
@@ -205,8 +252,8 @@ export default function WebConnect({
         )}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-          {replacedEnvironment ? (
-            <Button type="button" variant="outline" onClick={onConnected}>
+          {existingEnvironment && canKeepSavedServer ? (
+            <Button type="button" variant="outline" onClick={keep}>
               {t('auto.web.WebConnect.keepSavedServer', 'Keep saved server')}
             </Button>
           ) : (
@@ -218,7 +265,7 @@ export default function WebConnect({
           <Button
             type="button"
             onClick={() => void connect()}
-            disabled={connecting || !parsedOffer}
+            disabled={connecting || !pairingCode.trim()}
             className="gap-2"
           >
             {connecting ? (
@@ -226,7 +273,8 @@ export default function WebConnect({
             ) : (
               <Cable size={15} aria-hidden />
             )}
-            {t('auto.web.WebConnect.b411ec0069', 'Connect')}
+            {/* Page translation replaces bare text nodes, which crashes the icon swap beside them. */}
+            <span>{t('auto.web.WebConnect.b411ec0069', 'Connect')}</span>
           </Button>
         </div>
       </div>

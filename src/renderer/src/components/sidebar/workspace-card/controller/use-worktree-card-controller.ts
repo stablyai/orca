@@ -1,6 +1,9 @@
-import { useCallback } from 'react'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { CardThreads } from '../../threads/unified/unified-threads-store'
+import { useCallback, useState } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
@@ -14,19 +17,27 @@ import { useWorktreeCardSecondaryDetails } from '../details/use-worktree-card-se
 import { useWorktreeCardWorkspaceActions } from './use-worktree-card-workspace-actions'
 import { useAutoNameFailure } from '../identity/use-auto-name-failure'
 
-export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
+export function useWorktreeCardController(
+  props: ResolvedWorktreeCardProps & {
+    /** A standalone preview has no visible row metadata to refresh before the pointer settles. */
+    previewDetailsWanted?: boolean
+  }
+) {
   const { worktree, repo, compactLine, renameRowKey } = props
+  const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
+  const effectiveIsActive = isWindowMarker ? false : props.isActive
+  const effectiveIsActiveSurface = isWindowMarker ? false : props.isActiveSurface
   const foundation = useWorktreeCardFoundation({ worktree, repo, compactLine, renameRowKey })
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo,
-    settings: foundation.settings,
     hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
   const linked = useWorktreeCardLinkedDetails({
     worktree,
+    lineTask: props.lineTask,
     newCardStyle: foundation.newCardStyle,
     deleteState: foundation.deleteState,
     branch: review.branch,
@@ -53,7 +64,15 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const shouldRefreshHostedReview =
     foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR
   const detailsHoverControl = useWorktreeCardDetailsHoverControl()
-  const hoverDetailsOpen = detailsHoverControl.hoverOpen
+  // Counted: a card's PR and Linear icon hovers each read reference details while open.
+  const [openReferenceHovers, setOpenReferenceHovers] = useState(0)
+  const reportReferenceHoverOpen = useCallback(
+    (open: boolean) => setOpenReferenceHovers((count) => Math.max(0, count + (open ? 1 : -1))),
+    []
+  )
+  const { previewDetailsWanted } = props
+  const hoverDetailsOpen =
+    previewDetailsWanted ?? (detailsHoverControl.detailsWanted || openReferenceHovers > 0)
   const { closeHover } = detailsHoverControl
   const { setTitleRenaming: setFoundationTitleRenaming } = foundation
   // The details hover stays mounted (held shut) while renaming; close it so it can't reopen when the rename ends.
@@ -94,13 +113,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     linkedGiteaPR: review.linkedGiteaPR,
     branch: review.branch,
     fetchHostedReviewForBranch: foundation.fetchHostedReviewForBranch,
-    shouldRefreshHostedReview,
-    newCardStyle: foundation.newCardStyle,
+    shouldRefreshHostedReview: previewDetailsWanted === undefined && shouldRefreshHostedReview,
+    newCardStyle: previewDetailsWanted !== undefined || foundation.newCardStyle,
     hoverDetailsOpen,
-    showIssue,
+    showIssue: previewDetailsWanted ?? showIssue,
     issueCacheKey: review.issueCacheKey,
     fetchIssue: foundation.fetchIssue,
-    showLinearIssue,
+    showLinearIssue: previewDetailsWanted ?? showLinearIssue,
     linearSourceContext: review.linearSourceContext,
     linearWorkspaceId: review.linearWorkspaceId,
     fetchLinearIssue: foundation.fetchLinearIssue
@@ -110,8 +129,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     worktree,
     repo,
     affiliateListMode: props.affiliateListMode,
+    isWindowMarker,
     onSelectionGesture: props.onSelectionGesture,
-    isActive: props.isActive,
+    isActive: effectiveIsActive,
     activationRowKey: props.activationRowKey,
     onActivate: props.onActivate,
     onWorktreeCardClick: props.onWorktreeCardClick,
@@ -119,20 +139,24 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     isDeleting: linked.isDeleting,
     isSshDisconnected: foundation.isSshDisconnected,
     updateWorktreeMeta: foundation.updateWorktreeMeta,
-    setWorkspaceUnreadByUser: foundation.setWorkspaceUnreadByUser,
-    openModal: foundation.openModal
+    setWorkspaceUnreadByUser: foundation.setWorkspaceUnreadByUser
   })
 
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
   const showDeleteQuickAction =
     !props.affiliateListMode &&
+    (!isThreadHomeWorktree(worktree) || review.isThread) &&
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
-      isMainWorktree: worktree.isMainWorktree
+      isMainWorktree: worktree.isMainWorktree,
+      isRuntimeUnreachable:
+        foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable,
+      isRenaming: foundation.titleRenaming
     })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,
+    compactLine,
     lineageChildCount: props.lineageChildCount,
     lineageCollapsed: props.lineageCollapsed,
     onLineageToggle: props.onLineageToggle,
@@ -183,11 +207,14 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 
   return {
     ...props,
+    isActive: effectiveIsActive,
+    isActiveSurface: effectiveIsActiveSurface,
     ...foundation,
     ...review,
     ...linked,
     setTitleRenaming,
     detailsHoverControl,
+    reportReferenceHoverOpen,
     autoNameFailure,
     referenceDetails,
     reviewChecks,
@@ -208,4 +235,16 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   }
 }
 
-export type WorktreeCardController = ReturnType<typeof useWorktreeCardController>
+export type WorktreeCardController = ReturnType<typeof useWorktreeCardController> & {
+  /** Unified sidebar only: rows this card draws under its agents. */
+  threadRows?: CardThreads
+  /** Unified sidebar only: this card is one tab of an unnamed thread, `among` how many. Agent rows
+   *  beside it speak for the workspace. */
+  tab?: {
+    tab: Tab
+    among: number
+    minimalList: boolean
+    besideAgents?: boolean
+    inSharedFolder?: boolean
+  }
+}

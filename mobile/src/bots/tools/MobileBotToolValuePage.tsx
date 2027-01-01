@@ -1,6 +1,6 @@
 // One of Edit tool's values on a page of its own, as sheets can't open over the bot's drawer: the
 // server's name, URL or executable, an argument, or a header or variable with its masked value.
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { View } from 'react-native'
 import { ListRow } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
@@ -9,9 +9,9 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 
-export type ToolValueField = {
+type ToolValueField = {
   label: string
   placeholder?: string
   /** A header or variable value: masked until shown, and a saved one never reaches the phone. */
@@ -21,7 +21,7 @@ export type ToolValueField = {
   maxLength?: number
 }
 
-export type ToolValueProblem = { text: string; fix?: { label: string; values: string[] } }
+type ToolValueProblem = { text: string; fix?: { label: string; values: string[] } }
 
 export function MobileBotToolValuePage(props: {
   title: string
@@ -30,16 +30,25 @@ export function MobileBotToolValuePage(props: {
   /** Why these values can't be kept; Done stays off while there is one. */
   problem?: (values: string[]) => ToolValueProblem | null
   remove?: { label: string; onPress: () => void }
+  busy?: boolean
   onCancel: () => void
+  onUnsavedChange?: (unsaved: boolean) => void
   onDone: (values: string[]) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [values, setValues] = useState(props.initial)
   const [shown, setShown] = useState(false)
+  const { onUnsavedChange } = props
+  const changed = values.some((value, index) => value !== props.initial[index])
+  useLayoutEffect(() => {
+    onUnsavedChange?.(changed)
+    return () => onUnsavedChange?.(false)
+  }, [changed, onUnsavedChange])
   const fields = props.fields(values)
   const problem = props.problem?.(values) ?? null
   const ready =
+    !props.busy &&
     problem === null &&
     fields.every(
       // A secret may be only spaces; a name may not.
@@ -54,8 +63,19 @@ export function MobileBotToolValuePage(props: {
     <>
       <SheetHeader
         title={props.title}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
-        trailing={{ label: t('common.done', 'Done'), onPress: done, disabled: !ready }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel,
+          disabled: props.busy
+        }}
+        trailing={{
+          label: t('common.done', 'Done'),
+          symbol: 'check',
+          onPress: done,
+          disabled: !ready,
+          busy: props.busy
+        }}
       />
       <View style={styles.fields}>
         {fields.map((field, index) => (
@@ -69,6 +89,8 @@ export function MobileBotToolValuePage(props: {
             secureTextEntry={field.secret && !shown}
             keyboardType={field.url ? 'url' : undefined}
             maxLength={field.maxLength}
+            // Typing after Done would be dropped when the save lands and the page closes.
+            editable={!props.busy}
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="off"

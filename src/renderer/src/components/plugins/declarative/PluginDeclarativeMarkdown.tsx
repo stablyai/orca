@@ -3,7 +3,7 @@ import type { Components } from 'react-markdown'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
-import { isPluginDeclarativeImagePath } from '../../../../../shared/plugins/declarative/plugin-declarative-content-props'
+import { isPluginDeclarativeImagePath } from '#shared/plugins/declarative/plugin-declarative-content-props'
 import {
   pluginDeclarativeGestureId,
   useGestureTrackRef
@@ -27,9 +27,8 @@ function MarkdownLink({ href, children }: { href?: string; children?: React.Reac
     <button
       type="button"
       role="link"
-      title={href}
       className="cursor-pointer text-primary underline underline-offset-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-      onClick={() => openLink?.(href, gestureId)}
+      onClick={(event) => openLink?.(href, gestureId, event)}
     >
       {children}
     </button>
@@ -65,7 +64,7 @@ export function PluginDeclarativeMarkdown({ content }: { content: string }): Rea
           variant="document"
           extension={PLUGIN_MARKDOWN}
           renderMermaid={false}
-          unknownHtmlAsText
+          htmlAsText="unknown"
         />
       </div>
     </MarkdownGestureContext.Provider>

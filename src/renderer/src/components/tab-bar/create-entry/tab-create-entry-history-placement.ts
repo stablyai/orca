@@ -1,7 +1,7 @@
 // Place history with matching URL entries, otherwise below file matches and above creation/search fallbacks.
 
 import { dropUrlEntriesCoveredByHistoryRows } from './open-tab-entry-dedupe'
-import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
 import {
   isActiveEntryOption,
   type ActiveEntryOption,
@@ -18,7 +18,7 @@ function isTypedUrlOption(option: TabEntryOption): boolean {
 // Prefer workspace files over navigating away to remembered pages, including fuzzy file matches.
 function isFileOption(option: TabEntryOption): boolean {
   const { kind } = option.classification
-  return kind === 'existing-file' || kind === 'absolute-file' || kind === 'html-file-url'
+  return kind === 'existing-file' || kind === 'absolute-file' || kind === 'file-url'
 }
 
 function historyInsertIndex(

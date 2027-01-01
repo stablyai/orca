@@ -2,19 +2,18 @@
 // it has, again on the host's settings notice (sent on every run change), a reconnect or the foreground.
 import { useEffect, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import type {
-  GoogleSetupAction,
-  GoogleSetupBlocker
-} from '../../../../../../src/shared/google/google-setup-blocker'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRun
-} from '../../../../../../src/shared/google/google-setup-run'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import type { GoogleSetupAction, GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
+import {
+  googleSetupAnswerCopy,
+  type GoogleSetupCard,
+  type GoogleSetupRun
+} from '#shared/google/google-setup-run'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { googleSetupAnswer, googleSetupRead } from './mobile-bot-card-operations'
+import { createListenerSet } from '#shared/collections/listener-set'
 
-export type MobileGoogleSetup = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null }
+type MobileGoogleSetup = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null }
 
 type Reading = { run: GoogleSetupRun | null; blocker?: unknown }
 
@@ -94,7 +93,7 @@ function knownBlocker(blocker: unknown): GoogleSetupBlocker | null {
 
 // By `hostKey` and bot id.
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 const keyOf = (hostKey: string, botId: string): string => `${hostKey}\u0000${botId}`
 
@@ -118,9 +117,7 @@ function apply(key: string, entry: Entry, ticket: number, reading: Reading): voi
     return
   }
   entry.setup = setup
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function read(key: string): void {
@@ -195,11 +192,6 @@ function attach(key: string, client: RpcClient, botId: string): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 /** The bot's setup run and where it's stuck; null until read. A card from a run this phone hasn't
  *  seen (a setup started since) reads again. */
 export function useMobileGoogleSetup(
@@ -211,7 +203,7 @@ export function useMobileGoogleSetup(
   const key = hostKey ? keyOf(hostKey, botId) : null
   useEffect(() => (client && key ? attach(key, client, botId) : undefined), [client, key, botId])
   const setup = useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => (key ? entries.get(key)?.setup : null) ?? null
   )
   const loaded = setup !== null
@@ -232,13 +224,21 @@ export async function answerMobileGoogleSetup(
   hostKey: string,
   botId: string,
   card: GoogleSetupCard,
-  values: string[]
+  values: string[],
+  source: GoogleSetupRun | string
 ): Promise<void> {
   const key = keyOf(hostKey, botId)
   const entry = entries.get(key)
   const ticket = entry ? ++entry.asked : 0
   const reading = googleSetupAnswer.interpret(
-    await googleSetupAnswer.request(client, { botId, card, values })
+    await googleSetupAnswer.request(client, {
+      botId,
+      card,
+      values,
+      // Sign-in completes for this run even if its card was reissued during OAuth.
+      runId: typeof source === 'string' ? source : source.id,
+      copy: typeof source === 'string' ? undefined : googleSetupAnswerCopy(source, card, values)
+    })
   )
   if (entry) {
     apply(key, entry, ticket, reading)

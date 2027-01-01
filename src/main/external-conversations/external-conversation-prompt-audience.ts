@@ -1,14 +1,15 @@
 // Who raised a bot chat's prompt, read from the journal message that opened its turn, so every prompt
 // of one turn gets one answer across watches, restarts and later deliveries that join it.
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   CONNECTOR_PROMPT_LIMITS,
   type ConnectorPromptAudience
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { isConversationReport } from './external-conversation-turn-opener'
+} from '#shared/connectors/connector-cloud-contract'
+import { fitsConnectorId } from './external-conversation-wire-id'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { opensConversationReport } from './external-conversation-turn-opener'
 
 /**
  * 'conversation' only when the turn's opening message is this conversation's own delivery, as it was
@@ -28,7 +29,7 @@ export function promptRaisedBy(
   if (from && from.source === link.source && from.externalId === link.externalId) {
     return 'conversation'
   }
-  return link.bot?.kind === 'bot' && isConversationReport(body) ? 'conversation' : 'orca'
+  return link.bot?.kind === 'bot' && opensConversationReport(body, link) ? 'conversation' : 'orca'
 }
 
 /** Who woke the turn: the first sender of the mail that opened it, by name. */
@@ -41,9 +42,6 @@ function wokenBy(opener: AgentJournalRenderItem | null): string | undefined {
   return name ? [...name].slice(0, CONNECTOR_PROMPT_LIMITS.maxWokenByChars).join('') : undefined
 }
 
-const fitsId = (id: string): boolean =>
-  id.length > 0 && id.length <= CONNECTOR_PROMPT_LIMITS.maxOpaqueIdLength
-
 export function promptAudience(
   link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'sessionId'>,
   prompt: Pick<PendingPrompt, 'promptId'>,
@@ -51,10 +49,10 @@ export function promptAudience(
 ): ConnectorPromptAudience {
   const raisedBy = promptRaisedBy(link, opener)
   const woken = raisedBy === 'orca' ? wokenBy(opener) : undefined
-  const open = fitsId(link.sessionId)
+  const open = fitsConnectorId(link.sessionId)
     ? {
         sessionId: link.sessionId,
-        ...(fitsId(prompt.promptId) ? { itemId: prompt.promptId } : {})
+        ...(fitsConnectorId(prompt.promptId) ? { itemId: prompt.promptId } : {})
       }
     : undefined
   return { raisedBy, ...(woken ? { wokenBy: woken } : {}), ...(open ? { open } : {}) }

@@ -1,20 +1,25 @@
-import { ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { CircleCheck } from 'lucide-react-native'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { threadDiffLines } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { threadDiffLines } from '#shared/github/comments/pr-comment-diff-hunk'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
+import { MotionView } from '../../../../components/motion/css-transition'
+import { useCommentBarDock } from './use-comment-bar-dock'
 import { isResolvableComment } from './pr-comment-actions'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { PrMarkdown } from '../PrMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
+import { useOwnPostsInView } from './use-own-posts-in-view'
+import { postsOnTheirWay } from './use-pending-pr-posts'
 import { PrCommentAvatar } from './PrCommentAvatar'
-import { PrMiniButton } from '../PrMiniButton'
+import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PrThreadCode } from './PrThreadCode'
 import {
   PR_COMMENT_AVATAR,
@@ -55,7 +60,8 @@ export function PrThreadScreen({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const keyboardHeight = useKeyboardOcclusion()
+  const { barRef, barStyle, listEnd } = useCommentBarDock(bottomInset)
+  const { scrollRef, pendingRowRef } = useOwnPostsInView()
   if (!thread) {
     return (
       <ScreenFrame
@@ -73,11 +79,14 @@ export function PrThreadScreen({
     )
   }
   const root = getPRCommentGroupRoot(thread)
+  const hunk = root.side === 'LEFT' ? root.originalDiffHunk : root.diffHunk
   const replies = thread.kind === 'thread' ? thread.replies : []
   const messages = [root, ...replies]
+  const sending = postsOnTheirWay(actions?.pendingPosts ?? [], root.id, replies)
   const location = prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
+  const resolveBusy = Boolean(canResolve && root.threadId && actions.isResolveBusy(root.threadId))
   return (
     <ScreenFrame
       title={
@@ -100,27 +109,23 @@ export function PrThreadScreen({
       backLabel={backLabel ?? t('pullRequest.screens.backToComments', 'Back to comments')}
       trailing={
         canResolve ? (
-          <PrMiniButton
-            label={
+          <NavBarButton
+            icon={resolveBusy ? ResolvingIcon : CircleCheck}
+            active={root.isResolved === true}
+            accessibilityLabel={
               root.isResolved
                 ? t('pullRequest.commentCard.unresolve', 'Unresolve')
                 : t('pullRequest.commentCard.resolve', 'Resolve')
             }
             onPress={() => void actions.toggleResolve(root)}
-            busy={root.threadId ? actions.isResolveBusy(root.threadId) : false}
+            disabled={resolveBusy}
+            busy={resolveBusy}
           />
         ) : undefined
       }
       footer={
-        actions && thread.kind === 'thread' ? (
-          <View
-            style={[
-              styles.composerBar,
-              keyboardHeight > 0
-                ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
-                : { paddingBottom: Math.max(bottomInset, spacing.md) }
-            ]}
-          >
+        actions && actions.provider !== 'gitlab' && thread.kind === 'thread' ? (
+          <MotionView ref={barRef} style={[styles.composerBar, barStyle]}>
             <PRCommentComposer
               placeholder={t('pullRequest.screens.replyPlaceholder', 'Reply…')}
               submitLabel={t('pullRequest.commentCard.reply', 'Reply')}
@@ -130,12 +135,13 @@ export function PrThreadScreen({
               autoFocus={focusReply}
               inline
             />
-          </View>
+          </MotionView>
         ) : null
       }
     >
       <ScrollView
-        contentContainerStyle={styles.content}
+        ref={scrollRef}
+        contentContainerStyle={[styles.content, listEnd]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
@@ -151,31 +157,81 @@ export function PrThreadScreen({
             }
           />
         ) : null}
-        {root.diffHunk && root.line ? (
-          <PrThreadCode lines={threadDiffLines(root.diffHunk, root.line, root.startLine)} />
+        {hunk && root.line ? (
+          <PrThreadCode
+            lines={threadDiffLines(
+              hunk,
+              root.line,
+              root.startLine,
+              root.side,
+              root.removedLinesBeforeStart
+            )}
+          />
         ) : null}
         {messages.map((comment) => (
-          <View key={comment.id} style={styles.message}>
-            <View style={styles.head}>
-              <PrCommentAvatar login={comment.author} size={PR_COMMENT_AVATAR} />
-              <View style={styles.byline}>
-                <Text style={styles.author} numberOfLines={1}>
-                  {prCommentAuthorName(comment.author)}
-                </Text>
-                <Text style={styles.time} numberOfLines={1}>
-                  {commentRelativeTime(comment.createdAt, now, t)}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.body}>
-              <PrMarkdown content={comment.body} url={comment.url} />
-            </View>
+          <ThreadMessage
+            key={comment.id}
+            author={comment.author}
+            time={commentRelativeTime(comment.createdAt, now, t)}
+            body={comment.body}
+            imageUrls={comment.bodyImageUrls}
+            url={comment.url}
+          />
+        ))}
+        {sending.map((post) => (
+          <View key={post.id} ref={pendingRowRef}>
+            <ArrivalFade animate>
+              <ThreadMessage
+                author={t('session.queuedMessageCardRow.you', 'You')}
+                time={t('session.useDiffReviewSendActions.sending', 'Sending…')}
+                body={post.body}
+                url={root.url}
+              />
+            </ArrivalFade>
           </View>
         ))}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
     </ScreenFrame>
   )
+}
+
+function ThreadMessage({
+  author,
+  time,
+  body,
+  imageUrls,
+  url
+}: {
+  author: string
+  time: string
+  body: string
+  imageUrls?: Record<string, string>
+  url: string | undefined
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.message}>
+      <View style={styles.head}>
+        <PrCommentAvatar login={author} size={PR_COMMENT_AVATAR} />
+        <View style={styles.byline}>
+          <Text style={styles.author} numberOfLines={1}>
+            {prCommentAuthorName(author)}
+          </Text>
+          <Text style={styles.time} numberOfLines={1}>
+            {time}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.body}>
+        <PrMarkdown content={body} imageUrls={imageUrls} url={url} />
+      </View>
+    </View>
+  )
+}
+
+function ResolvingIcon({ color }: { color?: string }) {
+  return <ActivityIndicator size="small" color={color} />
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

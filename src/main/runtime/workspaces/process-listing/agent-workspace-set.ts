@@ -1,13 +1,13 @@
 // A shared agent's workspaces on this host: its home and every workspace its lineage nests under it
 // (its workers' worktrees and theirs), by the same parent rules that name a `worktree.ps` row's bot.
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow,
   worktreeWorkspaceKey,
   type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botHomeLookup } from './runtime-worktree-ps-summaries'
 
@@ -18,20 +18,23 @@ export type AgentWorkspaceSet = {
   repoIds: ReadonlySet<string>
   /** The project groups its repos and folders sit in. */
   groupIds: ReadonlySet<string>
+  /** The one its Home sits in. */
+  homeGroupId?: string
 }
 
 /** Null when the bot is not on this host. */
 export function collectAgentWorkspaceSet(
   store: RuntimeStore | null,
   worktrees: readonly Worktree[],
-  botId: string
+  botId: string,
+  ownInstallationId?: string
 ): AgentWorkspaceSet | null {
-  const bot = store?.getBots?.().find((entry) => entry.id === botId)
+  const bot = store?.getBots().find((entry) => entry.id === botId)
   if (!bot) {
     return null
   }
   const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
-  const homeOf = botHomeLookup(store, worktrees)
+  const homeOf = botHomeLookup(store, worktrees, ownInstallationId)
   const keys = new Set<WorkspaceKey>([homeKey])
   const repoIds = new Set<string>()
   const groupIds = new Set<string>()
@@ -42,7 +45,7 @@ export function collectAgentWorkspaceSet(
       repoIds.add(worktree.repoId)
     }
   }
-  for (const folder of store?.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store?.getFolderWorkspaces() ?? []) {
     const key = folderWorkspaceKey(folder.id)
     if (homeOf(key, folderWorkspaceToWorktree(folder)) === homeKey) {
       keys.add(key)
@@ -50,13 +53,12 @@ export function collectAgentWorkspaceSet(
     }
   }
   for (const repo of store?.getRepos() ?? []) {
-    if (repoIds.has(repo.id)) {
-      if (repo.projectGroupId) {
-        groupIds.add(repo.projectGroupId)
-      }
+    if (repoIds.has(repo.id) && repo.projectGroupId) {
+      groupIds.add(repo.projectGroupId)
     }
   }
-  return { homeKey, keys, repoIds, groupIds }
+  const homeGroupId = store?.getFolderWorkspace?.(bot.folderWorkspaceId)?.projectGroupId
+  return { homeKey, keys, repoIds, groupIds, homeGroupId }
 }
 
 /** Whether `id` (a row id, a bare worktree id or a workspace key) is one of the agent's workspaces. */
@@ -75,7 +77,7 @@ export function collectAgentWorkerWorkspaces(
 ): Map<string, AgentWorkerWorkspace[]> {
   const named = new Set(botIds)
   const botByHome = new Map(
-    (store?.getBots?.() ?? []).flatMap((bot) =>
+    (store?.getBots() ?? []).flatMap((bot) =>
       named.has(bot.id) ? [[folderWorkspaceKey(bot.folderWorkspaceId), bot.id] as const] : []
     )
   )
@@ -84,10 +86,10 @@ export function collectAgentWorkerWorkspaces(
     return byBot
   }
   const homeOf = botHomeLookup(store, worktrees)
-  const lineage = store?.getAllWorkspaceLineage?.() ?? {}
+  const lineage = store?.getAllWorkspaceLineage() ?? {}
   const rows = [
     ...worktrees.map((row) => [worktreeWorkspaceKey(row.id), row] as const),
-    ...(store?.getFolderWorkspaces?.() ?? []).map(
+    ...(store?.getFolderWorkspaces() ?? []).map(
       (folder) => [folderWorkspaceKey(folder.id), folderWorkspaceToWorktree(folder)] as const
     )
   ]
@@ -95,7 +97,7 @@ export function collectAgentWorkerWorkspaces(
     const home = homeOf(key, row)
     const botId = home && home !== key ? botByHome.get(home) : undefined
     if (botId) {
-      const taskId = lineage[key]?.taskId
+      const taskId = lineage[key]?.taskId ?? row.orchestrationProvenance?.taskId
       byBot.set(botId, [...(byBot.get(botId) ?? []), { key, ...(taskId ? { taskId } : {}) }])
     }
   }

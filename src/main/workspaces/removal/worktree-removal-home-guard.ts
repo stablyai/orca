@@ -2,10 +2,10 @@
 
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath, toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
 
-export type PathOps = typeof posix
+type PathOps = typeof posix
 
 export type WorktreeRemovalHomeAuthority =
   /** os.homedir() is authoritative only for this machine. */

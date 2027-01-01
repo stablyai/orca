@@ -1,8 +1,8 @@
 // Re-enter headers or an environment value for an unreadable server, saving via mcpServers.update.
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Plus } from 'lucide-react-native'
-import type { BotToolDetails, BotToolInput } from '../../../src/shared/bot-tools'
-import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import type { BotToolDetails, BotToolInput } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'
@@ -17,25 +17,37 @@ import {
   canSaveRecoveryHeaders,
   headerPrefixFor,
   initialRecoveryHeaders,
+  MAX_RECOVERY_HEADER_VALUE_LENGTH,
   MAX_RECOVERY_HEADERS,
   recoveryHeaderError,
   type RecoveryHeader
 } from './mcp-secret-recovery'
 
-export { buildRecoveredSecretConfig }
-
 function HttpRecoveryHeadersEditor(props: {
   server: PhoneMcpServer
   details: BotToolDetails
+  saving?: boolean
   onClose: () => void
   onSave: (config: BotToolInput) => void
+  onUnsavedChange: (unsaved: boolean) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [headers, setHeaders] = useState<RecoveryHeader[]>(() =>
     initialRecoveryHeaders(props.server, props.details)
   )
+  const [startKeys] = useState(() => headers.map((header) => header.key))
   const [editing, setEditing] = useState<{ index: number | null } | null>(null)
+  const [editingUnsaved, setEditingUnsaved] = useState(false)
+  const { onUnsavedChange } = props
+  const unsaved =
+    editingUnsaved ||
+    headers.length !== startKeys.length ||
+    headers.some((header, index) => header.key !== startKeys[index] || header.value !== '')
+  useLayoutEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [onUnsavedChange, unsaved])
 
   useBackClaim(() => {
     if (editing !== null) {
@@ -59,6 +71,7 @@ function HttpRecoveryHeadersEditor(props: {
     const row = index === null ? null : headers[index]
     return (
       <MobileBotToolValuePage
+        onUnsavedChange={setEditingUnsaved}
         title={t('mcpServers.header', 'Header')}
         initial={[row?.key ?? '', row?.value ?? '']}
         fields={([currentKey]) => [
@@ -72,11 +85,17 @@ function HttpRecoveryHeadersEditor(props: {
             placeholder: headerPlaceholder(currentKey),
             secret: true,
             required: true,
-            maxLength: 4096
+            maxLength: MAX_RECOVERY_HEADER_VALUE_LENGTH
           }
         ]}
         problem={([currentKey, currentValue]) => {
-          const error = recoveryHeaderError(headers, index, currentKey, currentValue)
+          const error = recoveryHeaderError(
+            headers,
+            index,
+            currentKey,
+            currentValue,
+            headerPrefixFor(props.server, currentKey)
+          )
           if (error === 'duplicate') {
             return {
               text: t(
@@ -125,7 +144,7 @@ function HttpRecoveryHeadersEditor(props: {
     )
   }
 
-  const canSave = canSaveRecoveryHeaders(headers)
+  const canSave = canSaveRecoveryHeaders(headers) && !props.saving
   const save = () => {
     if (!canSave) {
       return
@@ -143,8 +162,19 @@ function HttpRecoveryHeadersEditor(props: {
     <>
       <SheetHeader
         title={t('mcpServers.headers', 'Headers')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose }}
-        trailing={{ label: t('common.save', 'Save'), onPress: save, disabled: !canSave }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose,
+          disabled: props.saving
+        }}
+        trailing={{
+          label: t('common.save', 'Save'),
+          symbol: 'check',
+          onPress: save,
+          disabled: !canSave,
+          busy: props.saving
+        }}
       />
       <SettingsNote>
         {t(
@@ -168,6 +198,7 @@ function HttpRecoveryHeadersEditor(props: {
             }
             value={header.value ? '••••••' : t('mcpServers.headerEmpty', 'Empty')}
             navigates
+            disabled={props.saving}
             onPress={() => setEditing({ index })}
           />
         ))}
@@ -176,6 +207,7 @@ function HttpRecoveryHeadersEditor(props: {
             key="add"
             title={t('mcpServers.addHeader', 'Add header')}
             leading={<Plus size={18} color={colors.textMuted} />}
+            disabled={props.saving}
             onPress={() => setEditing({ index: null })}
           />
         ) : null}
@@ -188,26 +220,41 @@ export function MobileMcpSecretSheet(props: {
   server: PhoneMcpServer
   details: BotToolDetails | null
   initialKey: string | null
+  saving?: boolean
   onClose: () => void
   onSave: (config: BotToolInput) => void
 }) {
   const t = useMobileTranslation()
   const detailsServer = props.details?.server
   const isHttp = detailsServer !== undefined && 'url' in detailsServer
+  const [unsaved, setUnsaved] = useState(false)
+  const handleClose = () => {
+    if (!props.saving) {
+      props.onClose()
+    }
+  }
   return (
-    <BottomDrawer visible={props.initialKey !== null} onClose={props.onClose}>
+    <BottomDrawer
+      visible={props.initialKey !== null}
+      dismissible={!props.saving && !unsaved}
+      onClose={handleClose}
+    >
       {props.initialKey !== null && props.details ? (
         isHttp ? (
           <HttpRecoveryHeadersEditor
             server={props.server}
             details={props.details}
-            onClose={props.onClose}
+            saving={props.saving}
+            onClose={handleClose}
             onSave={props.onSave}
+            onUnsavedChange={setUnsaved}
           />
         ) : (
           <MobileBotToolValuePage
             title={t('mcpServers.envVar', 'Environment variable')}
             initial={[props.initialKey, '']}
+            busy={props.saving}
+            onUnsavedChange={setUnsaved}
             fields={() => [
               {
                 label: t('mcpServers.envName', 'Name'),
@@ -218,10 +265,10 @@ export function MobileMcpSecretSheet(props: {
                 label: t('mcpServers.envValue', 'Value'),
                 secret: true,
                 required: true,
-                maxLength: 4096
+                maxLength: MAX_RECOVERY_HEADER_VALUE_LENGTH
               }
             ]}
-            onCancel={props.onClose}
+            onCancel={handleClose}
             onDone={([key, value]) => {
               if (!props.details) {
                 return

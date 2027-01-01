@@ -1,13 +1,18 @@
 import { structuredLaunchRequestedOptions } from '../../../native-chat/input/session-options/native-chat-session-option-defaults'
 import {
+  commitStructuredAgentSessionOption,
   commitStructuredAgentSessionOptionValues,
   type StructuredAgentSessionOptionState
 } from '../structured-agent-session-options'
 import {
   structuredAgentSessionOptionSnapshot,
-  structuredAgentSessionDescribedModel
+  structuredAgentSessionDescribedModel,
+  structuredAgentSessionDisplayCatalog
 } from './structured-agent-session-option-snapshot'
-import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
+import {
+  remembersInteractiveChatPicks,
+  type SessionOptionDescriptor
+} from '../../../native-chat/input/native-chat-session-options'
 import {
   cloneStructuredAgentSessionOptionRecord,
   createStructuredAgentSessionOptionRecord,
@@ -15,6 +20,8 @@ import {
   structuredAgentSessionOwnValue
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { antigravityCarriedLevel } from '../catalog-providers/agent-session-option-catalog-antigravity'
+import { catalogEffortLevels } from '../reconciliation/structured-agent-session-effective-effort'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
  *  Display provenance stays separate from accepted input while catalog labels load. */
@@ -29,11 +36,13 @@ export function structuredAgentSessionOptionView(
     explicit = undefined
   }
   const requested = structuredLaunchRequestedOptions({ explicit, seed, held })
-  // Only a requested model replaces the shown selection; a permission mode alone overlays it.
+  // Only a requested model replaces the shown selection; other requested choices overlay it.
   if (requested?.model !== undefined) {
-    return commitStructuredAgentSessionOptionValues(
-      { ...state, record: createStructuredAgentSessionOptionRecord(state.record.agent) },
-      requested
+    return withCarriedEffort(
+      commitStructuredAgentSessionOptionValues(
+        { ...state, record: createStructuredAgentSessionOptionRecord(state.record.agent) },
+        requested
+      )
     )
   }
   const {
@@ -41,7 +50,12 @@ export function structuredAgentSessionOptionView(
     interactionMode,
     ...heldSelection
   } = held
-  const modelView = modelOptionView(state, seed, heldSelection)
+  const {
+    [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _requestedPermission,
+    interactionMode: _requestedInteractionMode,
+    ...requestedSelection
+  } = requested ?? {}
+  const modelView = modelOptionView(state, seed, { ...requestedSelection, ...heldSelection })
   const requestedMode = interactionMode ?? requested?.interactionMode
   const view =
     requestedMode === undefined
@@ -56,13 +70,83 @@ export function structuredAgentSessionOptionView(
     requested?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
     seed?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
     null
-  return view.permissionMode === permissionMode ? view : { ...view, permissionMode }
+  return withCarriedEffort(
+    view.permissionMode === permissionMode ? view : { ...view, permissionMode }
+  )
+}
+
+/** agy opens a model at a level of its own choosing. An unstarted chat with a model and no level
+ *  holds the settings' level as agy carries it to that model, so it is shown and sent as the chat's
+ *  own, however the model was set. */
+function withCarriedEffort(
+  view: StructuredAgentSessionOptionState
+): StructuredAgentSessionOptionState {
+  if (
+    view.record.agent !== 'antigravity' ||
+    !notStarted(view) ||
+    view.record.values.effort !== undefined
+  ) {
+    return view
+  }
+  const model = structuredAgentSessionModelId(view.record, 'own')
+  const catalog = structuredAgentSessionDisplayCatalog(view)
+  const settings = catalog?.models
+    .find((entry) => entry.isDefault)
+    ?.options.find((option) => option.id === 'effort')?.kind
+  if (
+    !model ||
+    !catalog?.defaultModelIsCliDefault ||
+    settings?.type !== 'select' ||
+    !settings.defaultIsCliDefault
+  ) {
+    return view
+  }
+  const effort = antigravityCarriedLevel(
+    settings.defaultValue,
+    catalogEffortLevels(structuredAgentSessionDescribedModel(view, model)?.options ?? []) ?? []
+  )
+  // Held as the model is, so a send that carries only picks carries both or neither.
+  return effort
+    ? commitStructuredAgentSessionOption(
+        { ...view, record: cloneStructuredAgentSessionOptionRecord(view.record) },
+        'effort',
+        effort,
+        view.acceptedInputSources?.model === 'picked' ? 'picked' : 'seeded'
+      )
+    : view
+}
+
+// A Cursor CLI id sets thinking on or off. Only the picker may replace it with the listed model.
+function cursorPickerView(
+  view: StructuredAgentSessionOptionState
+): StructuredAgentSessionOptionState {
+  const { cursorPicker, catalog, acceptedInputSources: accepted } = view
+  if (
+    !cursorPicker ||
+    !catalog ||
+    accepted?.model !== 'saved' ||
+    view.record.values.model?.value !== cursorPicker.id
+  ) {
+    return view
+  }
+  const { id, model, effort, fastMode } = cursorPicker
+  return modelOptionView(
+    { ...view, catalog: { ...catalog, models: catalog.models.filter((row) => row.id !== id) } },
+    undefined,
+    {
+      model,
+      ...(effort && accepted.effort !== 'picked' && view.record.values.effort?.value !== effort
+        ? { effort }
+        : {}),
+      ...(fastMode && !accepted.fastMode ? { fastMode } : {})
+    }
+  )
 }
 
 export function structuredAgentSessionShownSnapshot(
   state: StructuredAgentSessionOptionState
 ): SessionOptionDescriptor[] {
-  const view = structuredAgentSessionOptionView(state, undefined, {})
+  const view = cursorPickerView(structuredAgentSessionOptionView(state, undefined, {}))
   const snapshot = structuredAgentSessionOptionSnapshot(view)
   const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
   const model = modelOption?.kind.currentValue
@@ -70,6 +154,10 @@ export function structuredAgentSessionShownSnapshot(
   if (
     view.record.values.effort !== undefined ||
     descriptor?.valueSource === 'reported' ||
+    // An unstarted Antigravity chat with no model runs its settings' model at their level.
+    (view.record.agent === 'antigravity' &&
+      notStarted(view) &&
+      descriptor?.valueSource === 'default') ||
     typeof model !== 'string' ||
     descriptor?.kind.type !== 'select'
   ) {
@@ -81,8 +169,9 @@ export function structuredAgentSessionShownSnapshot(
   const fallback =
     declaration !== undefined
       ? declaration
-      : view.record.agent === 'codex' &&
-          view.verifiedModelIds?.includes(model) &&
+      : // Cursor lists each model's own default, which a saved list keeps without the declaration.
+        (view.record.agent === 'cursor' ||
+            (view.record.agent === 'codex' && view.verifiedModelIds?.includes(model))) &&
           effort?.type === 'select' &&
           effort.defaultIsCliDefault
         ? effort.defaultValue
@@ -109,6 +198,12 @@ export function structuredAgentSessionShownSnapshot(
   )
 }
 
+/** The host's answer says so; before it, only a view that opened the chat as new. An older host's
+ *  answer omits the flag, so its chats count as started. */
+function notStarted(view: StructuredAgentSessionOptionState): boolean {
+  return view.optionsAnswerPresent ? view.sessionNeverStarted === true : view.newChat === true
+}
+
 function modelOptionView(
   state: StructuredAgentSessionOptionState,
   seed: Readonly<Record<string, string>> | undefined,
@@ -125,7 +220,17 @@ function modelOptionView(
     record: cloneStructuredAgentSessionOptionRecord(state.record)
   }
   if (unconfirmedSeed) {
-    view = commitStructuredAgentSessionOptionValues(view, seed, 'seeded')
+    let initial = seed
+    if (
+      remembersInteractiveChatPicks(state.record.agent) &&
+      seed.model &&
+      held.model &&
+      held.model !== seed.model
+    ) {
+      const { effort: _effort, ...rest } = seed
+      initial = rest
+    }
+    view = commitStructuredAgentSessionOptionValues(view, initial, 'seeded')
   }
   return commitStructuredAgentSessionOptionValues(view, held)
 }
@@ -165,13 +270,22 @@ export function structuredAgentSessionSendSelection(
     : undefined
 }
 
+const MESSAGE_SELECTION_OPTION_IDS = [
+  'model',
+  'effort',
+  'ultracode',
+  'fastMode',
+  'serviceTier',
+  'interactionMode'
+] as const
+
 /** Exact capture uses accepted origins; absent metadata keeps the older host contract. */
 export function structuredAgentSessionMessageSelection(
   view: StructuredAgentSessionOptionState
 ): Record<string, string> {
   const selection: Record<string, string> = {}
   const snapshot = structuredAgentSessionOptionSnapshot(view)
-  for (const id of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
+  for (const id of MESSAGE_SELECTION_OPTION_IDS) {
     const descriptor = snapshot.find((entry) => entry.id === id)
     if (view.acceptedInputSources !== undefined) {
       if (!view.acceptedInputSources[id]) {
@@ -199,5 +313,37 @@ export function structuredAgentSessionMessageSelection(
       selection[id] = String(value)
     }
   }
+  const selector = view.savedModelSelector
+  if (
+    selector &&
+    selection.model &&
+    selection.effort &&
+    view.acceptedInputSources?.model === 'saved' &&
+    view.acceptedInputSources.effort === 'saved' &&
+    selector.startsWith(`${selection.model}#`)
+  ) {
+    if (selector === `${selection.model}#${selection.effort}`) {
+      delete selection.effort
+    }
+    selection.model = selector
+  }
   return selection
+}
+
+/** Send authoritative `selection` only once host options or a settled launch base is known. */
+export function structuredAgentSessionMessageSendControl(
+  view: StructuredAgentSessionOptionState,
+  hasLaunchBase: boolean
+): { selection?: Record<string, string>; options?: Record<string, string> } {
+  const selection = structuredAgentSessionMessageSelection(view)
+  if (view.optionsAnswerPresent === true ? !view.acceptedInputsStale : hasLaunchBase) {
+    return { selection }
+  }
+  const picked: Record<string, string> = {}
+  for (const id of MESSAGE_SELECTION_OPTION_IDS) {
+    if (view.acceptedInputSources?.[id] === 'picked' && selection[id] !== undefined) {
+      picked[id] = selection[id]
+    }
+  }
+  return Object.keys(picked).length > 0 ? { options: picked } : {}
 }

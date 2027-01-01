@@ -3,15 +3,16 @@ import {
   type ParsedFileLinkLocation as ParsedExplicitFileLinkTarget
 } from './file-link-location'
 import {
+  isPosixPathRoot,
   joinAbsolutePath,
+  joinNormalizedAbsolutePath,
   normalizeAbsolutePath,
-  resolveTildePath
+  parseWindowsDriveRelativePath,
+  resolveTildePath,
+  resolveWindowsDriveRelativePath
 } from './file-link-path-normalization'
 
-export type ResolvedExplicitFileLinkTarget = Pick<
-  ParsedExplicitFileLinkTarget,
-  'line' | 'column'
-> & {
+type ResolvedExplicitFileLinkTarget = Pick<ParsedExplicitFileLinkTarget, 'line' | 'column'> & {
   absolutePath: string
 }
 
@@ -61,6 +62,18 @@ export function resolveExplicitFileLinkTargetPath(
 ): string | null {
   if (/^~[\\/]/.test(pathText)) {
     return resolveTildePath(pathText, cwd, homePath)
+  }
+  const driveRelative = parseWindowsDriveRelativePath(pathText)
+  if (driveRelative) {
+    const normalizedCwd = normalizeAbsolutePath(cwd)
+    if (!normalizedCwd) {
+      return null
+    }
+    // Colons are valid filename characters on POSIX and WSL guests, so `a:b.txt` stays relative there.
+    if (isPosixPathRoot(normalizedCwd)) {
+      return joinNormalizedAbsolutePath(normalizedCwd, pathText)
+    }
+    return resolveWindowsDriveRelativePath(driveRelative, normalizedCwd)
   }
   return normalizeAbsolutePath(pathText)?.normalized ?? joinAbsolutePath(cwd, pathText)
 }

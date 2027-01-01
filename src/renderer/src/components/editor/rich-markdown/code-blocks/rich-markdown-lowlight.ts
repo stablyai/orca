@@ -1,61 +1,80 @@
-import { getChangedRanges, getExtensionField } from '@tiptap/core'
-import { CodeBlock } from '@tiptap/extension-code-block'
-import CodeBlockLowlight, {
-  type CodeBlockLowlightOptions
-} from '@tiptap/extension-code-block-lowlight'
+import { getExtensionField } from '@tiptap/core'
+import { CodeBlock, type CodeBlockOptions } from '@tiptap/extension-code-block'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { createLowlight } from 'lowlight'
-import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
+import { Plugin, PluginKey, type PluginView, type Transaction } from '@tiptap/pm/state'
+import { Mapping, StepMap } from '@tiptap/pm/transform'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { isMarkdownCarouselLanguage } from '#shared/markdown/markdown-carousel'
+import {
+  isChromiumAccessibilityActive,
+  subscribeChromiumAccessibility
+} from '@/lib/markdown/chromium-accessibility-state'
+import {
+  highlightMarkdownCodeSpans,
+  MAX_DOM_SPAN_HIGHLIGHT_LENGTH,
+  normalizeMarkdownHighlightLanguage,
+  supportsMarkdownCodeCssHighlights
+} from '@/lib/markdown/markdown-code-highlight'
+import {
+  createMarkdownCodeCssHighlightController,
+  findScrollContainer,
+  type HighlightableCodeBlockTarget
+} from '@/lib/markdown/markdown-code-css-highlights'
+import {
+  isPierreHighlightsReady,
+  subscribePierreHighlightsReady
+} from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { getChangedRangesOrBounds } from '../clipboard/rich-markdown-bulk-edit'
 
-type Lowlight = ReturnType<typeof createLowlight>
-type HighlightNode = ReturnType<Lowlight['highlight']>['children'][number]
+type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
+  defaultLanguage: string | null | undefined
+  /** Code highlighted in one update, which is synchronous; blocks past it stay plain. */
+  maxHighlightedCode: number
+}
+
+type HighlightOptions = Pick<RichMarkdownCodeBlockOptions, 'defaultLanguage' | 'maxHighlightedCode'>
+
 type CodeBlockAt = { node: ProseMirrorNode; pos: number }
 type DocumentRange = { from: number; to: number }
-type HighlightSpan = { text: string; classes: string[] }
 
-function parseHighlightNodes(nodes: HighlightNode[], classes: string[] = []): HighlightSpan[] {
-  return nodes.flatMap((node) => {
-    if (node.type === 'text') {
-      return [{ text: node.value, classes }]
-    }
-    if (node.type !== 'element') {
+function highlightBlocks(
+  blocks: CodeBlockAt[],
+  { defaultLanguage, maxHighlightedCode }: HighlightOptions
+): Decoration[] {
+  let remaining = maxHighlightedCode
+  return blocks.flatMap((block) => {
+    const size = block.node.content.size
+    if (size > MAX_DOM_SPAN_HIGHLIGHT_LENGTH || size > remaining) {
       return []
     }
-
-    const className = node.properties.className
-    const ownClasses = Array.isArray(className)
-      ? className.map(String)
-      : typeof className === 'string'
-        ? [className]
-        : []
-    return parseHighlightNodes(node.children, [...classes, ...ownClasses])
+    const decorations = highlightBlock(block, defaultLanguage)
+    if (decorations.length > 0) {
+      remaining -= size
+    }
+    return decorations
   })
 }
 
 function highlightBlock(
   block: CodeBlockAt,
-  lowlight: Lowlight,
-  languages: ReadonlySet<string>,
   defaultLanguage: string | null | undefined
 ): Decoration[] {
   const language = (block.node.attrs.language as string | null | undefined) || defaultLanguage
-  // Why: unlabeled and carousel fences stay plain, matching preview and avoiding highlightAuto cost.
+  // Why: unlabeled and carousel fences stay plain, matching preview.
   if (!language || isMarkdownCarouselLanguage(language)) {
     return []
   }
-  const highlighted =
-    languages.has(language) || lowlight.registered(language)
-      ? lowlight.highlight(language, block.node.textContent)
-      : lowlight.highlightAuto(block.node.textContent)
+  const spans = highlightMarkdownCodeSpans(language, block.node.textContent)
+  if (!spans) {
+    return []
+  }
   const decorations: Decoration[] = []
   let from = block.pos + 1
 
-  for (const span of parseHighlightNodes(highlighted.children)) {
+  for (const span of spans) {
     const to = from + span.text.length
-    if (span.classes.length > 0) {
-      decorations.push(Decoration.inline(from, to, { class: span.classes.join(' ') }))
+    if (span.style) {
+      decorations.push(Decoration.inline(from, to, { class: 'orca-hl', style: span.style }))
     }
     from = to
   }
@@ -88,149 +107,286 @@ function findCodeBlocksNearRanges(
       const node = $position.node(depth)
       if (node.type.name === name) {
         blocks.set($position.before(depth), node)
-        break
       }
-    }
-    if ($position.nodeBefore?.type.name === name) {
-      blocks.set($position.pos - $position.nodeBefore.nodeSize, $position.nodeBefore)
-    }
-    if ($position.nodeAfter?.type.name === name) {
-      blocks.set($position.pos, $position.nodeAfter)
     }
   }
 
   for (const range of ranges) {
     const from = Math.max(0, Math.min(doc.content.size, range.from))
     const to = Math.max(from, Math.min(doc.content.size, range.to))
-    if (from < to) {
-      doc.nodesBetween(from, to, (node, pos) => {
-        if (node.type.name === name) {
-          blocks.set(pos, node)
-          return false
-        }
-        return true
-      })
-    }
     addResolvedBlocks(from)
     if (to !== from) {
       addResolvedBlocks(to)
     }
+    doc.nodesBetween(from, to, (node, pos) => {
+      if (node.type.name === name) {
+        blocks.set(pos, node)
+        return false
+      }
+      return true
+    })
   }
-  return [...blocks].map(([pos, node]) => ({ node, pos }))
+
+  return Array.from(blocks, ([pos, node]) => ({ pos, node }))
 }
 
 function createDecorations(
   doc: ProseMirrorNode,
   name: string,
-  lowlight: Lowlight,
-  languages: ReadonlySet<string>,
-  defaultLanguage: string | null | undefined
+  options: HighlightOptions
 ): DecorationSet {
-  return DecorationSet.create(
-    doc,
-    findAllCodeBlocks(doc, name).flatMap((block) =>
-      highlightBlock(block, lowlight, languages, defaultLanguage)
-    )
-  )
+  return DecorationSet.create(doc, highlightBlocks(findAllCodeBlocks(doc, name), options))
 }
 
 function updateDecorations(
   transaction: Transaction,
   decorationSet: DecorationSet,
   name: string,
-  lowlight: Lowlight,
-  languages: ReadonlySet<string>,
-  defaultLanguage: string | null | undefined
+  options: HighlightOptions,
+  pluginKey: PluginKey<DecorationSet>
 ): DecorationSet {
+  if (transaction.getMeta(pluginKey)) {
+    return createDecorations(transaction.doc, name, options)
+  }
   if (!transaction.docChanged) {
     return decorationSet
   }
 
-  const changes = getChangedRanges(transaction)
-  if (changes.length === 0) {
-    // Why: attribute-only steps can change a code language without exposing a mapped range.
-    return createDecorations(transaction.doc, name, lowlight, languages, defaultLanguage)
+  const changedRanges = getChangedRangesOrBounds(transaction)
+  if (changedRanges.length === 0) {
+    return createDecorations(transaction.doc, name, options)
   }
 
   const oldBlocks = findCodeBlocksNearRanges(
     transaction.before,
     name,
-    changes.map((change) => change.oldRange)
+    changedRanges.map((range) => range.oldRange)
   )
-  const staleDecorations = new Set<Decoration>()
-  for (const block of oldBlocks) {
-    for (const decoration of decorationSet.find(block.pos, block.pos + block.node.nodeSize)) {
-      staleDecorations.add(decoration)
-    }
-  }
-  const unchanged =
-    staleDecorations.size > 0 ? decorationSet.remove([...staleDecorations]) : decorationSet
-  // Why: mapped decorations stay valid outside code blocks touched by the transaction.
-  const next = unchanged.map(transaction.mapping, transaction.doc)
-
   const newBlocks = findCodeBlocksNearRanges(
     transaction.doc,
     name,
-    changes.map((change) => change.newRange)
+    changedRanges.map((range) => range.newRange)
   )
-  return next.add(
-    transaction.doc,
-    newBlocks.flatMap((block) => highlightBlock(block, lowlight, languages, defaultLanguage))
+  if (oldBlocks.length === 0 && newBlocks.length === 0) {
+    return decorationSet.map(transaction.mapping, transaction.doc)
+  }
+
+  // Mapping over replaced code drops its old colors in one pass; DecorationSet.remove is quadratic.
+  // Skip fully deleted blocks: the transaction drops their colors, and a step for each is quadratic.
+  const survivingBlocks = oldBlocks.filter(
+    ({ node, pos }) =>
+      transaction.mapping.map(pos, 1) < transaction.mapping.map(pos + node.nodeSize, -1)
+  )
+  const mapping = new Mapping(
+    survivingBlocks.map(({ node, pos }) => new StepMap([pos, node.nodeSize, node.nodeSize]))
+  )
+  mapping.appendMapping(transaction.mapping)
+  const cleaned = decorationSet.map(mapping, transaction.doc)
+
+  return cleaned.add(transaction.doc, highlightBlocks(newBlocks, options))
+}
+
+function resolveCodeBlockContentElement(nodeDom: Node | null): HTMLElement | null {
+  if (!(nodeDom instanceof HTMLElement)) {
+    return null
+  }
+  // Skip ReactNodeView chrome (<select>, copy button, Mermaid/carousel previews) so text offsets match node.textContent.
+  return (
+    nodeDom.querySelector<HTMLElement>('[data-node-view-content-react]') ??
+    nodeDom.querySelector<HTMLElement>('pre[data-node-view-content]') ??
+    nodeDom.querySelector<HTMLElement>('code') ??
+    nodeDom
   )
 }
 
-function createRichMarkdownLowlightPlugin({
+// Cap the ProseMirror inline-decoration fallback when CSS.highlights is unavailable.
+const FALLBACK_MAX_HIGHLIGHTED_CODE = 8_192
+// Every span slows opening and typing: in a 555 KB note, 64 KB of colored code adds about 0.1 s to opening, 256 KB 0.7 s or more.
+const ACCESSIBILITY_MAX_HIGHLIGHTED_CODE = 65_536
+
+/** Recreates the highlight view when accessibility switches between CSS.highlights and span decorations. */
+function restartWhenAccessibilityChanges(
+  key: PluginKey<DecorationSet>,
+  createView: (editorView: EditorView) => PluginView
+): (editorView: EditorView) => PluginView {
+  return (editorView) => {
+    let current = createView(editorView)
+    const unsubscribe = subscribeChromiumAccessibility(() => {
+      current.destroy?.()
+      editorView.dispatch(editorView.state.tr.setMeta(key, true))
+      current = createView(editorView)
+    })
+    return {
+      update: (view, prevState) => current.update?.(view, prevState),
+      destroy: () => {
+        unsubscribe()
+        current.destroy?.()
+      }
+    }
+  }
+}
+
+function createRichMarkdownHighlightPlugin({
   name,
-  lowlight,
-  defaultLanguage
-}: {
-  name: string
-  lowlight: Lowlight
-  defaultLanguage: string | null | undefined
-}): Plugin<DecorationSet> {
-  const languages = new Set(lowlight.listLanguages())
-  const key = new PluginKey<DecorationSet>('richMarkdownLowlight')
-  const plugin = new Plugin<DecorationSet>({
+  ...options
+}: HighlightOptions & { name: string }): Plugin<DecorationSet> {
+  const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
+  let initializedWithHighlights = false
+  const fallbackOptions = (): HighlightOptions => ({
+    ...options,
+    maxHighlightedCode: Math.min(
+      options.maxHighlightedCode,
+      isChromiumAccessibilityActive()
+        ? ACCESSIBILITY_MAX_HIGHLIGHTED_CODE
+        : FALLBACK_MAX_HIGHLIGHTED_CODE
+    )
+  })
+  return new Plugin<DecorationSet>({
     key,
     state: {
-      init: (_, { doc }) => createDecorations(doc, name, lowlight, languages, defaultLanguage),
-      apply: (transaction, decorationSet) =>
-        updateDecorations(transaction, decorationSet, name, lowlight, languages, defaultLanguage)
+      init: (_, { doc }) => {
+        if (supportsMarkdownCodeCssHighlights()) {
+          return DecorationSet.empty
+        }
+        initializedWithHighlights = isPierreHighlightsReady()
+        return createDecorations(doc, name, fallbackOptions())
+      },
+      apply: (transaction, decorationSet) => {
+        if (supportsMarkdownCodeCssHighlights()) {
+          return DecorationSet.empty
+        }
+        if (transaction.getMeta(key)) {
+          initializedWithHighlights = isPierreHighlightsReady()
+        }
+        return updateDecorations(transaction, decorationSet, name, fallbackOptions(), key)
+      }
     },
+    view: restartWhenAccessibilityChanges(key, (editorView) => {
+      if (supportsMarkdownCodeCssHighlights()) {
+        let missedDomOnSync = false
+        const controller = createMarkdownCodeCssHighlightController({
+          getBlocks: () => {
+            if (editorView.isDestroyed) {
+              return []
+            }
+            const blocks = findAllCodeBlocks(editorView.state.doc, name)
+            const targets: HighlightableCodeBlockTarget[] = []
+            let remaining = options.maxHighlightedCode
+            missedDomOnSync = false
+            for (let i = 0; i < blocks.length; i += 1) {
+              const block = blocks[i]!
+              const rawLanguage =
+                (block.node.attrs.language as string | null | undefined) || options.defaultLanguage
+              const language = normalizeMarkdownHighlightLanguage(rawLanguage)
+              if (!language) {
+                continue
+              }
+              if (block.node.content.size > remaining) {
+                continue
+              }
+              const element = resolveCodeBlockContentElement(editorView.nodeDOM(block.pos))
+              if (!element) {
+                missedDomOnSync = true
+                continue
+              }
+              remaining -= block.node.content.size
+              targets.push({
+                element,
+                language,
+                readCode: () => block.node.textContent
+              })
+            }
+            return targets
+          },
+          getScrollRoot: () => findScrollContainer(editorView.dom),
+          getObservedElement: () => editorView.dom
+        })
+        controller.syncNow(true)
+        // ReactNodeView portals mount asynchronously after initial view creation.
+        controller.scheduleSync(false)
+        return {
+          update: (view, prevState) => {
+            if (view.state.doc !== prevState.doc) {
+              controller.syncNow(false)
+              if (missedDomOnSync) {
+                controller.scheduleSync(false)
+              }
+            } else {
+              // Search/annotation transactions can split code text nodes even when selection also changes.
+              controller.scheduleSync(false)
+            }
+          },
+          destroy: () => controller.destroy()
+        }
+      }
+      const refresh = (): void => {
+        if (!editorView.isDestroyed && findAllCodeBlocks(editorView.state.doc, name).length > 0) {
+          editorView.dispatch(editorView.state.tr.setMeta(key, true))
+        }
+      }
+      if (!initializedWithHighlights && isPierreHighlightsReady()) {
+        queueMicrotask(refresh)
+        return {}
+      }
+      const unsubscribe = subscribePierreHighlightsReady(refresh)
+      return { destroy: unsubscribe }
+    }),
     props: {
       decorations: (state) => key.getState(state)
     }
   })
-  return plugin
 }
 
 // CommonMark lets a fence sit up to three spaces in, e.g. a list item's 4-space fence; Tiptap's parser drops those.
-// Backticks only: marked 17 strips the fence indent from code text only for ``` fences, so ~~~ text would shift.
-const INDENTED_FENCE_START = /^ {1,3}(?=```)/
+// Marked 17 strips the fence indent from code text for ``` fences, but not for ~~~ fences, so dedent ~~~ lines here.
+const INDENTED_FENCE_START = /^( {1,3})(```|~~~)/
 
-export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightOptions>({
+function normalizeIndentedFenceToken<T extends { raw?: string; text?: string }>(token: T): T {
+  const match = token.raw ? INDENTED_FENCE_START.exec(token.raw) : null
+  if (!match || !token.raw) {
+    return token
+  }
+  const [, indent, fence] = match
+  const raw = token.raw.slice(indent.length)
+  if (fence !== '~~~' || typeof token.text !== 'string' || token.text.length === 0) {
+    return { ...token, raw }
+  }
+  const lineIndent = new RegExp(`^ {1,${indent.length}}`, 'gm')
+  return { ...token, raw, text: token.text.replace(lineIndent, '') }
+}
+
+const BACKTICK_CLOSER_LINE = /^ {0,3}(`{3,})(?!`)[`~]*[ \t]*$/gm
+const TILDE_CLOSER_LINE = /^ {0,3}(~{3,})(?!~)[`~]*[ \t]*$/gm
+
+// Why: the fence must outgrow every code line that could close it, or the block ends early on reopen.
+function chooseFence(text: string, language: string, minLength: number): string {
+  const fenceChar = language.includes('`') ? '~' : '`'
+  const innerPattern = fenceChar === '~' ? TILDE_CLOSER_LINE : BACKTICK_CLOSER_LINE
+  let length = minLength
+  for (const match of text.matchAll(innerPattern)) {
+    length = Math.max(length, match[1].length + 1)
+  }
+  return fenceChar.repeat(length)
+}
+
+export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBlockOptions>({
   parseMarkdown(token, helpers) {
-    const raw = token.raw?.replace(INDENTED_FENCE_START, '')
-    return CodeBlock.config.parseMarkdown?.({ ...token, raw }, helpers) ?? []
+    return (
+      CodeBlock.config.parseMarkdown?.call(this, normalizeIndentedFenceToken(token), helpers) ?? []
+    )
   },
-  renderMarkdown(node, helpers, context) {
+  renderMarkdown(node, helpers) {
     const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
-    if (!isMarkdownCarouselLanguage(language)) {
-      return CodeBlock.config.renderMarkdown?.(node, helpers, context) ?? ''
-    }
-
     const text = node.content ? helpers.renderChildren(node.content) : ''
-    const fenceChar = language.includes('`') ? '~' : '`'
-    const innerPattern = fenceChar === '~' ? /^ {0,3}(~{4,})/gm : /^ {0,3}(`{4,})/gm
-    let length = 4
-    for (const match of text.matchAll(innerPattern)) {
-      length = Math.max(length, match[1].length + 1)
-    }
-    const fence = fenceChar.repeat(length)
+    const fence = chooseFence(text, language, isMarkdownCarouselLanguage(language) ? 4 : 3)
     return [`${fence}${language}`, text, fence].join('\n')
   },
   addOptions() {
-    return { ...CodeBlockLowlight.options }
+    return {
+      ...CodeBlock.options,
+      defaultLanguage: null,
+      maxHighlightedCode: Infinity
+    }
   },
   addKeyboardShortcuts() {
     // Why: Tiptap's Mod-Alt-c conflicts with Orca keybindings (editor.copyContext, fileExplorer.copyPath) and AltGr+C.
@@ -248,10 +404,10 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<CodeBlockLowlightO
     >(CodeBlock, 'addProseMirrorPlugins', this)
     return [
       ...(basePlugins?.() ?? []),
-      createRichMarkdownLowlightPlugin({
+      createRichMarkdownHighlightPlugin({
         name: this.name,
-        lowlight: this.options.lowlight as Lowlight,
-        defaultLanguage: this.options.defaultLanguage
+        defaultLanguage: this.options.defaultLanguage,
+        maxHighlightedCode: this.options.maxHighlightedCode
       })
     ]
   }

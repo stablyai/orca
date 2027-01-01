@@ -1,5 +1,6 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktreeHostId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -20,16 +21,16 @@ type WorkspaceRow = {
   removalRecorded?: true
 }
 
-export type PluginEditorWorkspace = {
+type PluginEditorWorkspace = {
   worktreeId: string
   relativePath: string
   filePath: string
-  /** Set when no workspace held the file, so its folder was added as this project. */
+  /** Set when no project held the file, so its folder was added as this new one. */
   addedRepoId?: string
 }
 
 /** Folder workspaces as rows keyed like the tabs they hold, on their own host. */
-export function folderWorkspaceRows(
+function folderWorkspaceRows(
   folderWorkspaces:
     | readonly Pick<
         FolderWorkspace,
@@ -58,12 +59,14 @@ export function findWorkspaceShowingFile(
     if (!local || worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
       continue
     }
+    const fold = { foldUnicode: worktreeHostFoldsUnicodeSpellings(worktree.id, worktree.path) }
     for (const filePath of paths) {
-      const relativePath = toWorktreeRelativePath(filePath, worktree.path)
+      const relativePath = toWorktreeRelativePath(filePath, worktree.path, fold)
       if (!relativePath) {
         continue
       }
-      const depth = worktree.path.length
+      // Why: NFC and NFD spellings of one folder differ in length, so rank by the folded spelling.
+      const depth = (fold.foldUnicode ? worktree.path.normalize('NFC') : worktree.path).length
       const active = worktree.id === activeWorktreeId
       // Prefer the deepest folder, then the workspace already on screen.
       if (!best || depth > best.depth || (depth === best.depth && active && !best.active)) {
@@ -99,7 +102,12 @@ export async function showWorkspaceForFile(
         (row) =>
           (row.hostId === undefined || row.hostId === LOCAL_EXECUTION_HOST_ID) &&
           isWorktreeRetiredByRemoval(row) &&
-          paths.some((path) => toWorktreeRelativePath(path, row.path) !== null)
+          paths.some(
+            (path) =>
+              toWorktreeRelativePath(path, row.path, {
+                foldUnicode: worktreeHostFoldsUnicodeSpellings(row.id, row.path)
+              }) !== null
+          )
       )
     ) {
       return 'removing'
@@ -113,13 +121,20 @@ export async function showWorkspaceForFile(
   let addedRepoId: string | undefined
   if (!found) {
     const state = useAppStore.getState()
+    let created = false
     // Why local: plugin open resolves paths on the Orca that runs it, which is this one.
-    const repo = await state.addRepoPath(fallbackFolder, 'folder', { runtimeEnvironmentId: null })
+    const repo = await state.addRepoPath(fallbackFolder, 'folder', {
+      runtimeEnvironmentId: null,
+      onProjectCreated: () => {
+        created = true
+      }
+    })
     if (!repo) {
       return null
     }
     await useAppStore.getState().fetchWorktrees(repo.id)
-    addedRepoId = repo.id
+    // A registered project whose workspace is archived or not listed yet comes back as it was.
+    addedRepoId = created ? repo.id : undefined
     found = find()
   }
   if (!found || found === 'removing') {

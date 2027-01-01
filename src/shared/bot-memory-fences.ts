@@ -1,6 +1,7 @@
 // Code fences in MEMORY.md: a line inside one reads as code, never as a fact, whatever it looks like.
 
-export const BOT_MEMORY_FENCE = /^\s*(`{3,}|~{3,})/
+// A backtick fence's info string has no backtick (CommonMark), so ```x``` is an inline span.
+export const BOT_MEMORY_FENCE = /^\s*(`{3,}(?![^`]*`)|~{3,})/
 
 /** For each place between lines (0: above the first, `lines.length`: below the last), the line
  *  opening the code fence that place is in, or -1: a line put there in a fence reads as code. */

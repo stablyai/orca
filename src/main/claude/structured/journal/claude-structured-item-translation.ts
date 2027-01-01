@@ -1,17 +1,19 @@
+import type { NativeChatToolMetadata } from '#shared/native-chat/tools/native-chat-tool-identity'
 import type {
-  AgentJournalItemBody,
-  AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+  AgentJournalMessageItem,
+  AgentJournalToolCallItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { NativeChatBlock, NativeChatEditPatch } from '#shared/native-chat/native-chat-types'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { isClaudeInjectedUserMessage } from './claude-internal-message-content'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
+  claudeToolReferenceName,
   claudeToolResultText,
   claudeToolResultFailed
-} from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
+} from '#shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 
 export type ClaudeMessageEnvelope = {
   sessionId: string
@@ -144,7 +146,8 @@ function resultText(value: unknown): string {
         return [entry]
       }
       const part = claudeRecord(entry)
-      return part?.type === 'text' && typeof part.text === 'string' ? [part.text] : []
+      const text = part?.type === 'text' ? part.text : claudeToolReferenceName(part)
+      return typeof text === 'string' ? [text] : []
     })
     .join('\n')
 }
@@ -185,14 +188,19 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
-}): AgentJournalItemBody {
+  /** How a command ended, beside its output. */
+  outcome?: Pick<NativeChatToolMetadata, 'exitCode' | 'durationMs'>
+  editPatch?: NativeChatEditPatch | null
+}): AgentJournalToolCallItem {
   return {
     kind: 'tool-call',
     name: input.tool.name,
     input: input.tool.input,
     callId: input.tool.id,
     state: input.result ? (input.result.failed ? 'failed' : 'completed') : 'running',
-    ...(input.result ? { output: journalPayload(input.result.output) } : {})
+    ...(input.result ? { output: journalPayload(input.result.output) } : {}),
+    ...(input.editPatch ? { editPatch: input.editPatch } : {}),
+    ...input.outcome
   }
 }
 

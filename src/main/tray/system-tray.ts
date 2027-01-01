@@ -1,11 +1,14 @@
-import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
+import { Menu, Tray, nativeTheme, screen, type NativeImage } from 'electron'
+import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
 import { translateMain } from '../i18n/main-i18n'
-import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
+import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
+import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
 import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
-import { MacMenuBarTray, waitForMacMenuBarRetirement, type TrayMenuItem } from './mac-menu-bar-tray'
+import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray'
+import { isWindowlessLaunch } from '../window/activation/foreground-activation-policy'
 
 import type { MenuBarQACommand } from './mac-menu-bar-protocol'
 import {
@@ -55,6 +58,7 @@ let attentionActive = false
 let devIndicator: { label: string | null } | null = null
 
 let nativeThemeUpdatedListener: (() => void) | null = null
+let displayMetricsListener: (() => void) | null = null
 
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
@@ -64,8 +68,15 @@ function baseTooltip(): string {
   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
 }
 
-// Downscale the app image for Windows' 16px notification-area slot.
-const TRAY_ICON_SIZE = 16
+// Windows shows only the 1x image, in a slot of 16px times the primary display's scale.
+function trayIconSize(): number {
+  return process.platform === 'linux' ? 32 : Math.round(16 * screen.getPrimaryDisplay().scaleFactor)
+}
+
+function createAppTrayImage(appIcon: unknown): NativeImage {
+  const size = trayIconSize()
+  return createAppIconImage(appIcon).resize({ width: size, height: size })
+}
 
 function applyTrayImage(): void {
   if (!tray || tray.isDestroyed() || !baseTrayImage) {
@@ -149,20 +160,55 @@ function stopWatchingMacAppearance(): void {
   nativeThemeUpdatedListener = null
 }
 
-// Tray/menu listeners lack IPC promise guards; contain action failures rather than throw fatally into main.
-function safeMenuAction(action: () => void): () => void {
-  return () => {
-    try {
-      action()
-    } catch (error) {
-      console.error('[system-tray] menu action failed', error)
+function watchWindowsDisplayScale(): void {
+  if (displayMetricsListener) {
+    return
+  }
+  displayMetricsListener = () => {
+    if (trayOptions && baseTrayImage && baseTrayImage.getSize().width !== trayIconSize()) {
+      baseTrayImage = createAppTrayImage(trayOptions.appIcon)
+      applyTrayImage()
     }
+  }
+  screen.on('display-metrics-changed', displayMetricsListener)
+}
+
+function stopWatchingWindowsDisplayScale(): void {
+  if (!displayMetricsListener) {
+    return
+  }
+  screen.removeListener('display-metrics-changed', displayMetricsListener)
+  displayMetricsListener = null
+}
+
+/** A hidden launch on the user's own profile keeps its icon: Open there is a way back to its window (#31409). */
+function isHiddenAutomationLaunch(opts: SystemTrayOptions): boolean {
+  return (
+    isWindowlessLaunch() &&
+    (opts.isDevInstance || Boolean(process.env.ORCA_E2E_USER_DATA_DIR)) &&
+    process.env.ORCA_E2E_MENU_BAR !== '1'
+  )
+}
+
+/** Create at most one tray per desktop process. */
+export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
+  if (isHiddenAutomationLaunch(opts)) {
+    return null
+  }
+  try {
+    return createSystemTrayForPlatform(opts)
+  } catch (error) {
+    if (process.platform !== 'linux') {
+      throw error
+    }
+    console.warn('[system-tray] Linux tray creation failed', error)
+    void destroySystemTray()
+    return null
   }
 }
 
-/** Create at most one Windows/macOS tray; Linux has none. */
-export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
-  if (process.platform !== 'win32' && process.platform !== 'darwin') {
+function createSystemTrayForPlatform(opts: SystemTrayOptions): SystemTray | null {
+  if (!['win32', 'darwin', 'linux'].includes(process.platform)) {
     return null
   }
   if (process.platform === 'darwin') {
@@ -186,10 +232,7 @@ export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
       baseTrayImage = stampMacDevBadge(baseTrayImage)
     }
   } else {
-    baseTrayImage = createAppIconImage(opts.appIcon).resize({
-      width: TRAY_ICON_SIZE,
-      height: TRAY_ICON_SIZE
-    })
+    baseTrayImage = createAppTrayImage(opts.appIcon)
   }
 
   // The helper owns NSStatusItem so AppKit scene deadlocks cannot freeze main.
@@ -210,22 +253,26 @@ export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
   applyTrayImage()
   trayOptions = opts
   setTrayMenu(opts)
-  if (process.platform === 'win32') {
+  if (process.platform !== 'darwin') {
     tray.setToolTip(baseTooltip())
+    if (process.platform === 'win32') {
+      watchWindowsDisplayScale()
+    }
   } else {
     watchMacAppearance()
+    void pendingUpdaterSetupRegistration()?.then(rebuildSystemTrayMenu)
   }
   return tray
 }
 
 function createNativeTray(image: NativeImage, opts: SystemTrayOptions): Tray {
-  if (process.platform !== 'win32') {
+  if (process.platform === 'darwin') {
     // Tagged before creation, which can itself hit the AppKit deadlock.
     reportMenuBarHost(inProcessMenuBarHost())
   }
   const nativeTray = new Tray(image)
-  if (process.platform === 'win32') {
-    // Windows left-click restores the app; macOS uses its attached menu.
+  if (process.platform !== 'darwin') {
+    // Left-click restores on Windows; on Linux, activation depends on the desktop environment.
     nativeTray.on(
       'click',
       safeMenuAction(() => opts.onOpen())
@@ -254,60 +301,12 @@ function replaceFailedHelperTray(failed: MacMenuBarTray, reason: 'fallback' | 'o
 }
 
 function setTrayMenu(opts: SystemTrayOptions): void {
-  const menu = buildTrayMenu(opts)
+  const menu = buildTrayMenu(opts, devIndicator ? baseTooltip() : null)
   if (tray instanceof MacMenuBarTray) {
     tray.setMenu(menu)
   } else {
     tray?.setContextMenu(Menu.buildFromTemplate(menu))
   }
-}
-
-function buildTrayMenu(opts: SystemTrayOptions): TrayMenuItem[] {
-  return [
-    ...(devIndicator
-      ? ([
-          // Label dev trays by worktree/branch to distinguish concurrent instances.
-          { label: baseTooltip(), enabled: false },
-          { type: 'separator' }
-        ] satisfies TrayMenuItem[])
-      : []),
-    {
-      id: 'open',
-      label: translateMain('tray.openOrca', 'Open Orca'),
-      click: safeMenuAction(() => opts.onOpen())
-    },
-    { type: 'separator' },
-    // Share app-menu translation keys so tray labels cannot drift.
-    ...(process.platform === 'darwin'
-      ? ([
-          {
-            id: 'settings',
-            label: translateMain('menu.settings', 'Settings'),
-            click: safeMenuAction(() => opts.onOpenSettings())
-          },
-          {
-            id: 'updates',
-            label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-            click: safeMenuAction(() => opts.onCheckForUpdates())
-          },
-          { type: 'separator' }
-        ] satisfies TrayMenuItem[])
-      : []),
-    ...(opts.onQuitAndStopAllSessions
-      ? ([
-          {
-            id: 'quit-completely',
-            ...quitAndStopAllSessionsMenuText(),
-            click: safeMenuAction(opts.onQuitAndStopAllSessions)
-          }
-        ] satisfies TrayMenuItem[])
-      : []),
-    {
-      id: 'quit',
-      label: translateMain('tray.quit', 'Quit'),
-      click: safeMenuAction(() => opts.onQuit())
-    }
-  ]
 }
 
 /** Refreshes translated labels without recreating the tray or its actions. */
@@ -347,9 +346,17 @@ export function setTrayAttention(active: boolean): void {
   scheduleTrayImage()
 }
 
+/** Linux only: elsewhere the dot means the main window is hidden, which focusing another window leaves true. */
+export function clearTrayAttentionOnFocus(): void {
+  if (process.platform === 'linux') {
+    setTrayAttention(false)
+  }
+}
+
 export function destroySystemTray(): Promise<void> {
   stopWatchingMacAppearance()
-  if (tray) {
+  stopWatchingWindowsDisplayScale()
+  if (tray && process.platform === 'darwin') {
     reportMenuBarHost(null)
     markMacIconShown(false)
   }
@@ -360,11 +367,20 @@ export function destroySystemTray(): Promise<void> {
   trayOptions = null
   baseTrayImage = null
   // Notification/visibility flow owns attention; preserve its dot across menu-bar icon hide/show.
-  return waitForMacMenuBarRetirement()
+  return process.platform === 'darwin' ? waitForMacMenuBarRetirement() : Promise.resolve()
 }
 
 export function inspectSystemTrayForQA(command: MenuBarQACommand): Promise<unknown> {
   return tray instanceof MacMenuBarTray
     ? tray.inspectForQA(command)
     : Promise.reject(new Error('Native menu bar helper unavailable'))
+}
+
+export async function canHideToSystemTray(): Promise<boolean> {
+  const currentTray = tray
+  if (!currentTray || currentTray.isDestroyed()) {
+    return false
+  }
+  const available = process.platform !== 'linux' || (await isLinuxTrayHostRegistered())
+  return available && tray === currentTray && !currentTray.isDestroyed()
 }

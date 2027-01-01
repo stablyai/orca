@@ -73,10 +73,11 @@ export function useTerminalDockKeys({ activeHandle, sendInput }: UseTerminalDock
       return false
     }
     const typed = appendedCharacter(previous, next)
-    if (typed === null) {
+    // No combo encodes é, ж or Ctrl+1: let it through as text and keep the modifier for the next key.
+    if (typed === null || !terminalDockKeyInput(typed, modifiers)) {
       return false
     }
-    writeTerminalLiveInputText(field, previous)
+    writeTerminalLiveInputText(field, previous, { start: previous.length, end: previous.length })
     sendKey(typed)
     return true
   }
