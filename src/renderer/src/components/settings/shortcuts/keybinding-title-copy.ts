@@ -80,6 +80,10 @@ const STATIC_TITLE_COPY = {
   'tab.reopenClosed': () => translate('keybindings.title.tabReopenClosed', 'Reopen closed tab'),
   'tab.moveLeft': () => translate('keybindings.title.tabMoveLeft', 'Move active tab left'),
   'tab.moveRight': () => translate('keybindings.title.tabMoveRight', 'Move active tab right'),
+  'tab.focusNextPane': () =>
+    translate('keybindings.title.tabFocusNextPane', 'Focus next pane (all types)'),
+  'tab.focusPreviousPane': () =>
+    translate('keybindings.title.tabFocusPreviousPane', 'Focus previous pane (all types)'),
   'tab.nextSameType': () => translate('keybindings.title.tabNextSameType', 'Next tab (same type)'),
   'tab.previousSameType': () =>
     translate('keybindings.title.tabPreviousSameType', 'Previous tab (same type)'),
@@ -151,6 +155,9 @@ const STATIC_TITLE_COPY = {
   'terminal.expandPane': () =>
     translate('keybindings.title.terminalExpandPane', 'Expand / collapse pane'),
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
+  'chat.moveEarlier': () =>
+    translate('keybindings.title.chatMoveEarlier', 'Move chat before previous pane'),
+  'chat.moveLater': () => translate('keybindings.title.chatMoveLater', 'Move chat after next pane'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
   'chat.increaseEffort': () =>
     translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),

@@ -2818,7 +2818,6 @@
       "cba0fafda5": "活动页面保持打开状态，重试列表或切换视图",
       "1468601e7b": "工作区列表出现错误",
       "bdc71dddc9": "活动工作区保持打开状态，重试列表或切换视图",
-      "c1cf0b0e4a": "折叠窗格",
       "8504ddf267": "应用仍在运行，请重试工作区界面，或通过菜单报告崩溃详情",
       "df1d56bf87": "工作区界面遇到错误",
       "9e0b441a91": "切换右侧边栏",
@@ -6072,7 +6071,6 @@
             "inputClosedRestart": "重新启动"
           },
           "TerminalPane": {
-            "ac112e9036": "删除标题",
             "f984ab2a30": "删除窗格标题：{{value0}}",
             "cc5a2dc706": "编辑窗格标题：{{value0}}",
             "7dbbfcbecc": "窗格标题"
@@ -30408,7 +30406,11 @@
         "hostRestarted": "上传附件期间主机已重新启动。",
         "overLimit": "“{{fileName}}”大小为 {{fileSize}}，超过了 {{limit}} 的聊天附件上限"
       }
-    }
+    },
+    "moveLeft": "将聊天移到左侧",
+    "moveRight": "将聊天移到右侧",
+    "moveUp": "将聊天移到上方",
+    "moveDown": "将聊天移到下方"
   },
   "quitAndStopAllSessions": {
     "title": "完全退出",
@@ -30444,6 +30446,8 @@
       "tabReopenClosed": "重新打开已关闭的标签页",
       "tabMoveLeft": "将活动标签页左移",
       "tabMoveRight": "将活动标签页右移",
+      "tabFocusNextPane": "聚焦下一个窗格（所有类型）",
+      "tabFocusPreviousPane": "聚焦上一个窗格（所有类型）",
       "tabNextSameType": "下一个标签页（同类型）",
       "tabPreviousSameType": "上一个标签页（同类型）",
       "tabNextAllTypes": "下一个标签页（所有类型）",
@@ -30534,7 +30538,9 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "chatMoveEarlier": "将聊天移到上一个窗格之前",
+      "chatMoveLater": "将聊天移到下一个窗格之后"
     },
     "group": {
       "global": "全局",
