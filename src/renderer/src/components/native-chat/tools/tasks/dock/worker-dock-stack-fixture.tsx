@@ -3,7 +3,7 @@ import { NativeChatThreadGoalBanner } from '../../../session/goals/NativeChatThr
 import { NativeChatFindBar } from '../../../viewport/find/NativeChatFindBar'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { WorkerDockRowView } from './WorkerDockRow'
-import type { NativeChatComposerNotice } from '../../../composer/controls/native-chat-composer-notice'
+import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 import { NativeChatComposerField } from '../../../composer/editor/NativeChatComposerField'
 
 // Dev-only: the worker tray, goal banner and find bar the dock stack fixtures share.
