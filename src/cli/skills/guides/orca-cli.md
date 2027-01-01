@@ -117,7 +117,7 @@ ORCA terminal close --terminal <handle> --json
 
 ## Usage limits
 
-`ORCA usage --json` reports the usage limits of each provider's active account on this host. Each `result.providers[]` entry has `windows[]` with `kind`, `remainingPercent`, `resetsAt`, `expectedRemainingPercent` and `pace` (`under_pace`, `on_pace` or `over_pace`; null when the reset time is unknown or has passed). An `error` beside windows means they hold the last reading, so check `updatedAt`. A provider whose first read is still running is left out. Read it before starting costly workers when the user asked you to stay within their limits.
+`ORCA usage --json` reports the usage limits of each provider's active account on this host. Each `result.providers[]` entry has `windows[]` with `kind`, `remainingPercent`, `resetsAt`, `expectedRemainingPercent` and `pace` (`under_pace`, `on_pace` or `over_pace`; null when the reset time or window length is unknown, or the reset has passed). An `error` beside windows means they hold the last reading, so check `updatedAt`. A provider whose first read is still running is left out. Read it before starting costly workers when the user asked you to stay within their limits.
 
 <!-- host-capability: artifact-publishing -->
 
