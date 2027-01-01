@@ -88,9 +88,10 @@ function findEligibleCustomEditors(
     content !== undefined &&
     !content.loadError &&
     content.csvPreview === undefined &&
-    activeFile.conflict === undefined
-  // Read-only tabs keep raw source, as for every other rich view.
-  const textEligible = contentReady && !textBlocked && content.isBinary !== true
+    activeFile.conflict?.kind !== 'conflict-placeholder'
+  // Read-only tabs and conflicted text keep raw source, as for every other rich view.
+  const textEligible =
+    contentReady && !textBlocked && content.isBinary !== true && activeFile.conflict === undefined
   // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
   const bytesEligible = contentReady && content.byteSource !== undefined
   return editors.filter((editor) => (editor.contentKind === 'bytes' ? bytesEligible : textEligible))
@@ -104,6 +105,14 @@ const canRenderInlineMarkdown = (file: OpenFile, content: FileContent | undefine
   isLoadedText(content) &&
   file.conflict?.kind !== 'conflict-placeholder' &&
   file.conflict?.conflictStatus !== 'unresolved'
+
+/** Conflict markers break every rich view, so these tabs show the colored source until the conflict ends. */
+const showsConflictSource = (file: OpenFile, language: string): boolean =>
+  file.mode === 'edit' &&
+  file.conflict?.conflictStatus === 'unresolved' &&
+  (language === 'markdown' ||
+    file.conflict.conflictKind === 'both_modified' ||
+    file.conflict.conflictKind === 'both_added')
 
 function readInlineMarkdownRenderState(
   content: string,
@@ -210,17 +219,23 @@ export function getEditorPanelRenderModel({
     mode: activeFile.mode,
     diffSource: activeFile.diffSource
   }
+  const sourceOnly = !notebookOverTextLimit && showsConflictSource(activeFile, viewerLanguage)
   const markdownViewModes = getMarkdownViewModes(viewTarget)
   const hasViewModeToggle = markdownViewModes.length > 0
-  const defaultMarkdownViewMode = getDefaultMarkdownViewMode(viewTarget, markdownDefaultViewMode)
-  const storedMarkdownViewMode = notebookOverTextLimit ? undefined : markdownViewMode[activeFile.id]
+  const defaultMarkdownViewMode = sourceOnly
+    ? 'source'
+    : getDefaultMarkdownViewMode(viewTarget, markdownDefaultViewMode)
+  const storedMarkdownViewMode =
+    notebookOverTextLimit || sourceOnly ? undefined : markdownViewMode[activeFile.id]
   const mdViewMode: MarkdownViewMode =
     hasViewModeToggle &&
     storedMarkdownViewMode !== undefined &&
     markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
-  const editorToggleModes = getEditorToggleModes(viewTarget)
+  const editorToggleModes = getEditorToggleModes(viewTarget).filter(
+    (mode) => !sourceOnly || mode !== 'rich'
+  )
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
   const availableEditorToggleModes =

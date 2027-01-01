@@ -3,24 +3,24 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { SquareTerminal, X } from 'lucide-react'
+import { PaneActionButton, PaneSplitButton } from '@/components/pane-header/PaneActionButton'
+import {
+  PaneHeaderEndButtons,
+  type PaneEndActions
+} from '@/components/pane-header/PaneExpandAndClose'
+import { Eraser, SquareTerminal } from 'lucide-react'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  canCloseTerminalPane,
-  terminalPaneCloseLabel
-} from '../layout/close/terminal-pane-close-affordance'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHeaderDropSurface'
 import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
-import { TerminalPaneSplitButton } from './TerminalPaneSplitButton'
 import { PaneHandOffButton } from '../../pane-header/PaneHandOffButton'
 import {
   PaneHeaderButtons,
@@ -32,7 +32,7 @@ import {
   type HideablePaneHeaderButton
 } from '#shared/workspace-layout/pane-header-buttons'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
-import { usePaneHeaderTabSources } from './use-pane-header-title'
+import { usePaneHeaderTabSources } from '@/components/tab-bar/terminal-tabs/use-pane-header-title'
 import {
   SESSION_RESTORED_BANNER_TEXT,
   SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
@@ -111,7 +111,7 @@ type TerminalPaneHeaderOverlayProps = {
   onPaneTitleContextMenu: (event: React.MouseEvent<HTMLElement>, paneId: number) => void
   onStartRename: (paneId: number, prefill?: string) => void
   onRemoveTitle: (paneId: number) => void
-  onClosePane: (paneId: number) => void
+  paneEndActions: (paneId: number) => PaneEndActions
   onRenameValueChange: (value: string) => void
   onRenameSubmit: () => void
   onRenameCancel: () => void
@@ -153,7 +153,7 @@ export default function TerminalPaneHeaderOverlay({
   onPaneTitleContextMenu,
   onStartRename,
   onRemoveTitle,
-  onClosePane,
+  paneEndActions,
   onRenameValueChange,
   onRenameSubmit,
   onRenameCancel,
@@ -172,16 +172,11 @@ export default function TerminalPaneHeaderOverlay({
     const title = paneTitles[pane.id]
     const isEditing = renamingPaneId === pane.id
     const overlayRect = paneTitleOverlayRects[pane.id]
-    const isActivePane = activePaneId === pane.id
+    const isActivePane = showAlwaysOnHeaders && activePaneId === pane.id
     const chatHeader = chatPaneHeader?.paneId === pane.id ? chatPaneHeader : null
     const isChromeless = showAlwaysOnHeaders && !title && !isEditing && !hasPaneHeader
     const showHeader =
       overlayRect && (showAlwaysOnHeaders || hasPaneHeader || Boolean(title) || isEditing)
-    const closeLabel = terminalPaneCloseLabel(paneCount, t)
-    // Titled split panes use X to clear titles; titled single panes still need a close control.
-    const showCloseButton =
-      showAlwaysOnHeaders &&
-      (paneCount > 1 ? !title : canCloseTerminalPane({ paneCount, showSplitButton, isTabPinned }))
     if (!showHeader || !overlayRect) {
       return null
     }
@@ -297,9 +292,12 @@ export default function TerminalPaneHeaderOverlay({
               )}
               {showAlwaysOnHeaders && !(isActivePane && canShowTerminal) && chips}
             </div>
-            {/* Actions belong to the active tab; visible inactive groups show titles only. */}
-            {showAlwaysOnHeaders ? (
-              <PaneHeaderButtons surface={surface} available={available}>
+            {showAlwaysOnHeaders || hasPaneHeader ? (
+              <PaneHeaderButtons
+                surface={surface}
+                available={available}
+                splitSide={overlayRect.splitSide}
+              >
                 {shownButtons.includes('hand_off') ? (
                   <PaneHandOffButton
                     surface={surface}
@@ -336,61 +334,30 @@ export default function TerminalPaneHeaderOverlay({
                     paneKey={makePaneKey(tabId, pane.leafId)}
                   />
                 ) : null}
-                {shownButtons.includes('split') ? (
-                  <TerminalPaneSplitButton
-                    isActivePane={isActivePane}
-                    side={overlayRect.splitSide}
-                    onSplit={(direction) => onSplitPane(pane, direction)}
+                {title ? (
+                  <PaneActionButton
+                    icon={<Eraser />}
+                    label={t(
+                      'auto.components.terminal.pane.TerminalPane.f984ab2a30',
+                      'Remove pane title: {{value0}}',
+                      { value0: title }
+                    )}
+                    run={() => {
+                      onRemoveTitle(pane.id)
+                      focusPanePreservingOverlays(pane)
+                    }}
                   />
                 ) : null}
-                {title ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="pane-title-close"
-                        size="icon-xs"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onRemoveTitle(pane.id)
-                          focusPanePreservingOverlays(pane)
-                        }}
-                        aria-label={t(
-                          'auto.components.terminal.pane.TerminalPane.f984ab2a30',
-                          'Remove pane title: {{value0}}',
-                          { value0: title }
-                        )}
-                      >
-                        <X className="size-3" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      {t('auto.components.terminal.pane.TerminalPane.ac112e9036', 'Remove title')}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : null}
-                {showCloseButton ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="pane-title-close"
-                        size="icon-xs"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onClosePane(pane.id)
-                        }}
-                        aria-label={closeLabel}
-                      >
-                        <X className="size-3" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      {closeLabel}
-                    </TooltipContent>
-                  </Tooltip>
-                ) : null}
                 {canShowTerminal && isActivePane ? <NativeChatSettingsButton /> : null}
+                {shownButtons.includes('split') ? (
+                  <PaneSplitButton
+                    tourTarget={isActivePane ? 'terminal-pane-split-target' : undefined}
+                    side={overlayRect.splitSide}
+                    onSplitRight={() => onSplitPane(pane, 'vertical')}
+                    onSplitDown={() => onSplitPane(pane, 'horizontal')}
+                  />
+                ) : null}
+                <PaneHeaderEndButtons {...paneEndActions(pane.id)} />
               </PaneHeaderButtons>
             ) : null}
           </>

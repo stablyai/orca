@@ -5,7 +5,7 @@ import type { PluginStartupState } from '../startup/plugin-startup/plugin-startu
 import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
-import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
+import type { DesktopAccountBrowsers } from '../orcad/orcad-orca-account'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -52,7 +52,7 @@ export type BackendCoreHost = {
   elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
   pluginShortcuts?: BackendBootstrap['pluginShortcuts']
   relayNetwork?: () => RelayNetwork | undefined
-  openBrowser?: OpenAccountBrowser
+  browsers?: DesktopAccountBrowsers
   hasSavedTabWindows?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
@@ -83,6 +83,7 @@ export type BackendCoreHost = {
   }
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
+  onPersistenceFailure?(error: Error): void
   runQuitHandlers(): void
   onProgress?(stage: string): void
   exposeRuntime?(

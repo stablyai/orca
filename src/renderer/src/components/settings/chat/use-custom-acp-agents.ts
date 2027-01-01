@@ -39,9 +39,26 @@ function upsertCustomAcpAgent(
   return exists ? current.map((item) => (item.id === saved.id ? saved : item)) : [...current, saved]
 }
 
+/** Takes the new version's launch and icon, and keeps what may have been edited while it downloaded. */
+function applyRegistryUpdate(
+  current: CustomAcpAgentConfig,
+  updated: CustomAcpAgentConfig
+): CustomAcpAgentConfig {
+  const { name, env, fullAccessArgs, permissionModes, loginCommand } = current
+  return {
+    ...updated,
+    name,
+    env: { ...updated.env, ...env },
+    fullAccessArgs,
+    permissionModes,
+    loginCommand
+  }
+}
+
 type AcpMutationTarget = {
   ownerKey: string
-  fallbackAgents: CustomAcpAgentConfig[]
+  /** Null until this host's list was read: saving replaces the whole list. */
+  loadedAgents: CustomAcpAgentConfig[] | null
   update: (value: CustomAcpAgentConfig[]) => Promise<boolean>
   hostLabel: string
   environmentId: string | null
@@ -126,7 +143,7 @@ export function useCustomAcpAgentsController({
 
   const currentMutationTarget = (): AcpMutationTarget => ({
     ownerKey,
-    fallbackAgents: agents,
+    loadedAgents: setting.state === 'ready' ? setting.value : null,
     update,
     hostLabel,
     environmentId,
@@ -141,10 +158,10 @@ export function useCustomAcpAgentsController({
   ): Promise<void> => {
     const previous = writeChainByOwnerRef.current.get(dest.ownerKey) ?? Promise.resolve()
     const run = previous.then(async () => {
-      const current = agentsByOwnerRef.current.get(dest.ownerKey) ?? dest.fallbackAgents
-      const next = mutate(current)
-      const saved = await dest.update(next)
-      if (!saved) {
+      const current =
+        dest.loadedAgents && (agentsByOwnerRef.current.get(dest.ownerKey) ?? dest.loadedAgents)
+      const next = current && mutate(current)
+      if (!next || !(await dest.update(next))) {
         throw new Error(getHostSettingUpdateFailedMessage(dest.hostLabel, t))
       }
       agentsByOwnerRef.current.set(dest.ownerKey, next)
@@ -182,21 +199,35 @@ export function useCustomAcpAgentsController({
   }
 
   const updateRegistryAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {
-    if (!agent.registry || updatingId) {
+    const { registry } = agent
+    if (!registry || updatingId) {
       return
     }
     const capturedTarget = hostScope.target
     const capturedDest = currentMutationTarget()
     setUpdatingId(agent.id)
     await installAcpRegistryAgent(capturedTarget, {
-      registryId: agent.registry.id,
-      distribution: agent.registry.distribution,
+      registryId: registry.id,
+      distribution: registry.distribution,
       ...(agent.env ? { env: agent.env } : {})
     })
       .then(async (result) => {
-        await enqueueOwnerMutation(capturedDest, (current) =>
-          upsertCustomAcpAgent(current, result.agent)
-        )
+        let updated = false
+        await enqueueOwnerMutation(capturedDest, (current) => {
+          const item = current.find(({ id }) => id === result.agent.id)
+          if (!item) {
+            // Removed while it downloaded: drop the files too, as Remove does.
+            void removeAcpRegistryRuntime(capturedTarget, registry.id).catch(() => undefined)
+          }
+          if (!item?.registry) {
+            return current
+          }
+          updated = true
+          return upsertCustomAcpAgent(current, applyRegistryUpdate(item, result.agent))
+        })
+        if (!updated) {
+          return
+        }
         toast.success(
           t('settings.chat.acpRegistry.updatedToast', 'Updated {{name}} to v{{version}}.', {
             name: result.agent.name,
@@ -205,6 +236,11 @@ export function useCustomAcpAgentsController({
         )
       })
       .catch((error: unknown) => {
+        // Removing it deletes the download's folder, so that failure is expected.
+        const known = agentsByOwnerRef.current.get(capturedDest.ownerKey)
+        if (known && !known.some(({ id }) => id === agent.id)) {
+          return
+        }
         toast.error(
           error instanceof Error
             ? error.message

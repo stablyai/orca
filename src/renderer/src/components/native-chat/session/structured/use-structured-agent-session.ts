@@ -207,6 +207,7 @@ export function useStructuredAgentSession(
       hasOlder: transportEnabled && state.hasOlder,
       loadingOlder: transportEnabled && loadingOlder,
       olderHistoryGeneration,
+      transcriptGeneration: state.transcriptGeneration ?? 0,
       loadOlder
     }
   })
@@ -276,6 +277,7 @@ export function useStructuredAgentSession(
     journalItems: transcript.transcriptItems,
     /** The live tail's rows, while an older window may show instead. */
     liveJournalItems: transportState.journalItems,
+    liveSubmissions: transportState.submissions,
     /** The host's latest `/clear`, which may sit past the loaded rows. */
     contextFloor,
     /** The options read's word on whether this chat's agent forks; absent until it answers. */

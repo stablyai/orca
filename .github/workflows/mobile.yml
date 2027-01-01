@@ -94,6 +94,7 @@ on:
       # Rerun the only Fastfile-loading checks for release-workflow/Fastfile edits.
       - '.github/workflows/mobile.yml'
       - 'config/mobile-ci.vitest.config.mjs'
+      - 'config/scripts/mobile-web/check-entry/check-phone-shared-packages.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
       - 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
@@ -344,6 +345,11 @@ jobs:
         id: production-types
         background: true
         run: node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --compiler=bun --bun-threads=2 --project=mobile/tsconfig.json
+
+      # The root install above hides a missing package from the typecheck; release builds do not have it.
+      - name: Check that the phone finds the packages src/shared imports
+        working-directory: .
+        run: node config/scripts/mobile-web/check-entry/check-phone-shared-packages.mjs
 
       # Check mobile import cycles after Expo deps install; pre-install pr.yml cannot load its tsconfig.
       - name: Lint mobile imports with mobile dependencies installed
