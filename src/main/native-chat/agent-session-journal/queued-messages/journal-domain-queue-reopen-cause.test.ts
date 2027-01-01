@@ -8,7 +8,8 @@ import { runJournalTransaction } from '../database/journal-database'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
-import { queuePauseHolding } from './queued-message-pause'
+import { applyJournalDomainContextCommand } from '../context-epochs/journal-domain-context-command'
+import { queuePauseHolding, queuePauseHoldingInContext } from './queued-message-pause'
 import type { JournalQueueReopenCause, JournalReopenFloor } from './queued-message-pause-marks'
 
 const MAIL: AgentMessageSource = {
@@ -107,4 +108,24 @@ describe('the restart pause boundary', () => {
     setHead({ reopened: 0, held: 9, released: 0 })
     expect(restartedSince()).toBeUndefined()
   })
+})
+
+it('keeps an event queued after a clear held when rewind restates that clear', () => {
+  const write = (operation: Parameters<typeof applyJournalDomainContextCommand>[2]) =>
+    runJournalTransaction(db, () => applyJournalDomainContextCommand(db, target, operation, 1))
+  const clear = write({
+    kind: 'context-clear',
+    boundary: { operationId: 'clear-1', afterFence: 1, clearedAt: 1 }
+  })
+  db.prepare('UPDATE journal_chat_state SET last_sequence=20, queue_reopened_sequence=20').run()
+  const rewind = write({ kind: 'context-rewind', floor: clear.cursor, fence: 1, items: [] })
+  const context = readJournalDomainQueuePauseContext(db, target, null, [])
+  const pause = queuePauseHoldingInContext(context, {
+    state: 'waiting',
+    holdReason: null,
+    unattended: true,
+    queuedAt: { epoch: 'e', sequence: clear.physicalCursor.sequence + 1 }
+  })
+  expect(rewind.clear?.sequence).toBeGreaterThan(clear.physicalCursor.sequence + 1)
+  expect(pause?.reason).toBe('restarted')
 })

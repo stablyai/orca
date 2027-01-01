@@ -1,5 +1,3 @@
-// An event still waiting in a bot's chat when that chat closes must run and answer once, and must never
-// swallow later events of its subject. Real reset, automation service, store and chat host.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -63,12 +61,10 @@ vi.mock('electron', () => ({
     decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
   }
 }))
-
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-home-reset-events-'))
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 })
-
 afterEach(async () => {
   setStructuredAgentSessionHost(null)
   await closeTestStores()
@@ -76,7 +72,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
   rmSync(testState.dir, { recursive: true, force: true })
 })
-
 async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?: true) {
   let limited: Awaited<ReturnType<typeof manualPickChat>> | null = null
   let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>
@@ -237,8 +232,7 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
         continue
       }
       answered.add(clientMessageId)
-      const who = body.automationRun?.runId ?? 'mail'
-      const text = `${who} in ${sessionId === OLD_HOME ? 'old' : 'new'} Home`
+      const text = `${body.automationRun?.runId ?? 'mail'} in ${sessionId === OLD_HOME ? 'old' : 'new'} Home`
       await finishTurn(sessionId, clientMessageId, `answer-${answered.size}`, text)
     }
   }
@@ -256,7 +250,6 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
       await rig.host.conversationCommand(QUEUED_RIG_CALLER, { envelope, ...fields })
     ).toMatchObject({ ok: true })
   }
-
   return {
     rig,
     limited,
@@ -273,8 +266,7 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
     failNextHome: () => (homeCanOpen = false),
     passTo: (offset: number) => limited!.pass(offset, reading(0, NOW + offset)),
     comment: async (): Promise<AutomationRun> => {
-      events += 1
-      const key = `comment-${events}`
+      const key = `comment-${++events}`
       const taken = () =>
         store.listAutomationRuns(automation.id).find((run) => runHasEvent(run, key))
       const launched = service.runForEvent(automation.id, {
@@ -326,7 +318,6 @@ it('an event waiting at a limit answers once from the new Home after a reset', a
     [second.id, `${second.id} in new Home`]
   ])
 })
-
 it.each(['the limited account', 'a hand-picked account with room'] as const)(
   'with automatic resume off, two events of one subject at a limit on %s each get a run and an answer',
   async (account) => {
@@ -412,6 +403,7 @@ it.each([
 it.each([
   { case: 'fresh chat', restart: false, stillLimited: false, continueOn: true },
   { case: 'quit before the clear', restart: 'before', stillLimited: false, continueOn: true },
+  { case: 'quit before the first claim', restart: 'saved', stillLimited: false, continueOn: true },
   { case: 'restart right after clear', restart: 'after', stillLimited: false, continueOn: true },
   { case: 'still limited, auto-continue on', restart: false, stillLimited: true, continueOn: true },
   {
@@ -429,7 +421,7 @@ it.each([
     let draftId: string | undefined
     const cardState = async (id: string) =>
       (await (await home.oldJournal()).queuedMessages.get(id))?.state
-    if (restart === 'before') {
+    if (restart === 'before' || restart === 'saved') {
       await home.limited!.queueAgent('agent mail', mailNotice())
       second = await home.comment()
       draftId = hostTestOperationId()
@@ -440,17 +432,24 @@ it.each([
         unattended: false,
         deliveryMode: 'queue'
       })
-      await home.limited!.rest()
-      await home.restart()
-      await home.show(OLD_HOME)
+      if (restart === 'before') {
+        await home.limited!.rest()
+        await home.restart()
+        await home.show(OLD_HOME)
+      }
+    }
+    if (restart === 'saved') {
+      home.rig.host.queued.drain.dispose()
     }
     const cardId = automationRunOperationId(first, 'run-message')
     const before = home.rig.dispatch.mock.calls.length
     const releaseStart = restart === 'after' ? home.rig.holdNextStart() : null
     await home.clearChat()
     const clearSeq = (await (await home.rig.host.journalReads(OLD_HOME)).contextFloor())!.sequence
-    if (restart === 'after') {
+    if (releaseStart) {
       await eventually(async () => expect(await cardState(cardId)).toBe('dispatched'))
+    }
+    if (restart === 'after' || restart === 'saved') {
       await home.restart()
       releaseStart?.()
       await home.show(OLD_HOME)
@@ -463,8 +462,7 @@ it.each([
     expect(sentSub!.submittedSequence!).toBeGreaterThan(clearSeq)
     if (!stillLimited) {
       await home.finish(second ?? first)
-      const ran = dispatches()
-      expect(ran.map(([c]) => c.body.automationRun?.runId ?? 'mail')).toEqual(
+      expect(dispatches().map(([c]) => c.body.automationRun?.runId ?? 'mail')).toEqual(
         second ? [first.id, 'mail', second.id] : [first.id]
       )
       expect(home.delivered()).toEqual([
@@ -477,7 +475,7 @@ it.each([
       for (const minute of [1, 2, 3, 4]) {
         expect(await home.passTo(3_600_000 + minute * 60_000)).toEqual([])
       }
-      expect(dispatches()).toHaveLength(ran.length)
+      expect(dispatches()).toHaveLength(second ? 3 : 1)
       return
     }
     await home.finishTurn(OLD_HOME, sentId, 'fresh-limit', { resetsAt: NOW + 2 * 3_600_000 })

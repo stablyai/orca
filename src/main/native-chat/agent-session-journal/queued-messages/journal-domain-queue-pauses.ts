@@ -130,6 +130,9 @@ export function readJournalDomainQueuePauseContext(
     {
       epoch: target.epoch,
       marks,
+      clearDivider: marks.cleared
+        ? new JournalSqlStatusContext(new JournalSqlScope(db, ...prefix)).contextFloor()
+        : 0,
       ...accepted,
       mailHeldSequence: Number(head.queue_mail_held_sequence ?? 0),
       ...(head.queue_lost_held_json

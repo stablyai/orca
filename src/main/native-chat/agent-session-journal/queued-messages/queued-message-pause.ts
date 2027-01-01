@@ -99,6 +99,7 @@ export const pausesAtUsageLimit = (pauses: readonly DerivedQueuePause[]): boolea
 export type QueuePauseFacts = {
   epoch: string
   marks: JournalQueuePauseMarks
+  clearDivider?: number
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   mailHeldSequence?: number
@@ -121,6 +122,7 @@ export type QueuePauseFacts = {
 export type QueuePauseContext = QueuePauseFacts & {
   pauses: readonly DerivedQueuePause[]
   clearMembers: ReadonlySet<string>
+  closed: number
 }
 
 /** Boundaries are independent of row revisions; exact clear membership is prepared only when changed. */
@@ -171,7 +173,7 @@ export function createQueuePauseContext(
   if (lost > 0) {
     pauses.push({ reason: 'restarted', since: { epoch, sequence: lost }, lostConversation: true })
   }
-  return { ...input, pauses, clearMembers }
+  return { ...input, pauses, clearMembers, closed }
 }
 
 const roomPause = (input: QueuePauseFacts, waits: boolean): Pick<DerivedQueuePause, 'room'> =>
@@ -196,9 +198,14 @@ function contextPauseHolds(
   if (pause.reason === 'cleared') {
     return context.clearMembers.has(card.messageId ?? '') && heldSince(pause, card, context)
   }
-  return (
-    queuedBefore(pause, card) && (pause.reason !== 'restarted' || heldSince(pause, card, context))
-  )
+  if (pause.reason !== 'restarted') {
+    return queuedBefore(pause, card)
+  }
+  const cleared =
+    card.unattended &&
+    card.queuedAt?.epoch === context.epoch &&
+    Math.max(card.queuedAt.sequence, context.closed) < (context.clearDivider ?? 0)
+  return !cleared && queuedBefore(pause, card) && heldSince(pause, card, context)
 }
 
 /** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
@@ -233,11 +240,7 @@ function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseF
   const accepted =
     pause.lostConversation || card.unattended === false
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
-      : // What Orca queued itself goes on in the fresh chat a clear leaves, past an earlier restart.
-        Math.max(
-          input.latestAcceptedTurnSequence,
-          card.unattended && pause.reason === 'restarted' ? (input.marks.cleared?.sequence ?? 0) : 0
-        )
+      : input.latestAcceptedTurnSequence
   return pause.since!.sequence > Math.max(accepted, input.marks.resumedSequence)
 }
 

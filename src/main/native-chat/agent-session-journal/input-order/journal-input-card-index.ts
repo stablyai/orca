@@ -73,6 +73,7 @@ export class JournalInputCardIndex {
     }
     const marks = state.queuePauseMarks
     const failedAt = this.journalInputOrder(state).newestTurn.failure()
+    const clearDivider = marks.cleared ? state.queries.latestContextClearSequence(state) : 0
     const reopenFloor = this.facts.floor
     const key = [
       state.latestAcceptedTurnSequence,
@@ -83,6 +84,7 @@ export class JournalInputCardIndex {
       marks.heldSequence,
       marks.restartReleasedSequence,
       marks.cleared?.sequence,
+      clearDivider,
       marks.cleared?.lifted,
       failedAt,
       reopenFloor?.epoch,
@@ -101,6 +103,7 @@ export class JournalInputCardIndex {
         {
           epoch: state.epoch,
           marks,
+          clearDivider,
           latestAcceptedTurnSequence: state.latestAcceptedTurnSequence,
           latestPersonAcceptedTurnSequence:
             this.journalInputOrder(state).latestPersonAcceptedSequence(),
