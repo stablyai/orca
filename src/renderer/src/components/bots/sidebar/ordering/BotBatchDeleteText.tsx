@@ -10,7 +10,7 @@ import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import { botAgentNames } from '../../core/bot-presentation'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
-import { selectBotComputerLabel } from '../../hosts/use-bot-host-label'
+import { selectBotComputerLabel } from '@/components/bots/hosts/use-bot-host-label'
 
 type Translate = ReturnType<typeof useTranslate>
 
