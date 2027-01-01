@@ -10,6 +10,7 @@ import { createListenerSet } from '#shared/collections/listener-set'
 import { errorMessage } from '#shared/errors/error-message'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { MissingProgramRun } from './missing-program-sign-in'
 
 type Addition = {
@@ -52,8 +53,8 @@ export async function trackAccountAddition<T>(
   additions.set(provider, addition)
   listeners.notify()
   // A search or another page of Settings only hides the box; leaving Settings ends the fetch.
-  const stopWatching = useAppStore.subscribe(({ activeView }) => {
-    if (activeView !== 'settings') {
+  const stopWatching = subscribeAppStoreKeys(['activeView'], () => {
+    if (useAppStore.getState().activeView !== 'settings') {
       stopFetchingProgram(provider)
     }
   })
