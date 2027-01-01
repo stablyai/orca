@@ -43,6 +43,12 @@ const skillPart = (selector: string, args?: string) => ({
   selector,
   ...(args ? { arguments: args } : {})
 })
+const inputParts = (sent: Record<string, unknown>): Record<string, unknown>[] =>
+  Array.isArray(sent.input)
+    ? sent.input.filter(
+        (part): part is Record<string, unknown> => typeof part === 'object' && part !== null
+      )
+    : []
 
 function createSkillHarness() {
   const opened = { session: { sessionId: 'muse-s1', approvalMode: 'onRequest' }, viewCursor: '1' }
@@ -193,7 +199,7 @@ describe('Muse MSP fresh-start skill dispatch', () => {
       for (const text of ['/review', '/review   \n  ']) {
         const sent = await h.sendOk(text)
         expect(sent).toMatchObject({ displayText: text, input: [skillPart('review')] })
-        expect('arguments' in (sent.input as Record<string, unknown>[])[0]!).toBe(false)
+        expect('arguments' in inputParts(sent)[0]!).toBe(false)
       }
 
       await acquireAndOpen(realStdio)
@@ -327,7 +333,7 @@ describe('Muse MSP fresh-start skill dispatch', () => {
       for (const [body, prependedContext] of plain) {
         const sent = await h.sendOk(body, prependedContext ? { prependedContext } : undefined)
         expect(sent.displayText).toBeUndefined()
-        expect((sent.input as { type: string }[]).some((p) => p.type === 'skill')).toBe(false)
+        expect(inputParts(sent).some((p) => p.type === 'skill')).toBe(false)
       }
       const skills: [AgentJournalMessageItem, string, string][] = [
         [msg('/review via cli', { typedBy: { by: 'agent' } }), '/review via cli', 'via cli'],
@@ -362,7 +368,12 @@ describe('Muse MSP fresh-start skill dispatch', () => {
           admitFreshInput: async (eq) => eq('ask', false, ++attempt === 1 ? next : undefined)
         })
       }
-      for (const [initial, next, ctx, expected] of [
+      const rebuildPlain: [
+        AgentJournalMessageItem,
+        AgentJournalMessageItem,
+        AgentSessionPrependedContext | undefined,
+        unknown[]
+      ][] = [
         [orig, withCtx, undefined, [txt('/deploy context'), txt('/review fix')]],
         [
           msg('/review ctx own'),
@@ -370,20 +381,17 @@ describe('Muse MSP fresh-start skill dispatch', () => {
           { textChars: 12 },
           [txt('/review ctx'), txt('own')]
         ]
-      ] as [
-        AgentJournalMessageItem,
-        AgentJournalMessageItem,
-        AgentSessionPrependedContext | undefined,
-        unknown[]
-      ][]) {
+      ]
+      for (const [initial, next, ctx, expected] of rebuildPlain) {
         const sent = await rebuild(initial, next, ctx)
         expect(sent.displayText).toBeUndefined()
         expect(sent.input).toEqual(expected)
       }
-      for (const [initial, ctx] of [
+      const rebuildSkill: [AgentJournalMessageItem, AgentSessionPrependedContext][] = [
         [withCtx, { blocks: 1 }],
         [msg('ctx: /review fix'), { textChars: 5 }]
-      ] as [AgentJournalMessageItem, AgentSessionPrependedContext][]) {
+      ]
+      for (const [initial, ctx] of rebuildSkill) {
         expect(await rebuild(initial, orig, ctx)).toMatchObject({
           displayText: '/review fix',
           input: [skillPart('review', 'fix')]
