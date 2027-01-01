@@ -14113,6 +14113,7 @@
           "pathGroup": "手机访问此电脑的方式",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "手机可通过蜂窝网络或任意 Wi‑Fi 连接，仅 Relay 需要登录",
+          "signedInDescription": "手机可通过蜂窝网络或任意 Wi‑Fi 连接",
           "relayUnavailable": "此版本不支持 Orca Relay，请使用局域网",
           "signInAgain": "重新登录",
           "localTitle": "局域网",
@@ -14152,9 +14153,6 @@
           "howToUseDescription": "点击可复制提示词，用于已安装 Linear 技能的关联工作树。",
           "manageConnectionHint": "可在此查看已连接的 Linear 工作区和 API 密钥：",
           "manageConnectionLink": "集成"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay 目前处于测试阶段"
         },
         "EditorFontFamilySetting": {
           "description": "适用于编辑器、差异视图和 Markdown 代码。留空以使用终端字体。",
@@ -18043,7 +18041,7 @@
           "65b3f2e8bc": "生成…",
           "27735e5f4e": "配对二维码",
           "010dddcf27": "复制配对码",
-          "4c1df4eba7": "无法扫描？",
+          "pasteOnPhone": "在 Orca Mobile 中轻点“粘贴配对码”。",
           "85067b9e06": "刷新网络接口",
           "dfd2aa9d5d": "网络",
           "3960f5c339": "第 2 步(共 2 步)",
@@ -18070,12 +18068,11 @@
           "d0b52871ce": "你的手机已配对",
           "051978a785": "你的手机已配对",
           "pairingQrError": "无法将此配对码呈现为二维码，请改为将其复制到 Orca Mobile",
-          "directAddressDisclosure": "本地连接",
           "directAddressHint": "选择更快的附近 Wi-Fi 或 Tailscale 连接。外出时仍可使用 Relay。",
           "noRelayCode": "没有可用的配对码",
           "noPairingCode": "没有可用的配对码",
           "qrSignInRequired": "登录以创建 Relay 配对码",
-          "qrRenderFailed": "无法渲染二维码 — 请复制下方代码",
+          "qrRenderFailed": "无法渲染二维码，请改为复制配对码",
           "qrGeneratePrompt": "生成配对码以继续",
           "pairingCodeReady": "配对码已就绪",
           "pairThisMac": "配对此 Mac",

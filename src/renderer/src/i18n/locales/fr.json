@@ -15094,6 +15094,7 @@
           "pathGroup": "Comment le téléphone joint cet ordinateur",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Le téléphone peut être en données mobiles ou sur n'importe quel Wi‑Fi. Connexion requise uniquement pour Relay.",
+          "signedInDescription": "Le téléphone peut être en données mobiles ou sur n'importe quel Wi‑Fi.",
           "relayUnavailable": "Orca Relay n'est pas disponible dans ce build. Utilisez le LAN.",
           "signIn": "Se connecter pour Relay",
           "signInAgain": "Se reconnecter",
@@ -15135,9 +15136,6 @@
           "howToUseDescription": "Cliquez pour copier un prompt destiné à un worktree lié avec le skill Linear installé.",
           "manageConnectionHint": "Consultez les espaces de travail Linear connectés et les clés d'API dans",
           "manageConnectionLink": "Intégrations"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay est en bêta."
         },
         "EditorFontFamilySetting": {
           "description": "S’applique aux éditeurs, aux diffs et au code Markdown. Laissez vide pour utiliser la police du terminal.",
@@ -19113,7 +19111,7 @@
           "65b3f2e8bc": "Génération…",
           "27735e5f4e": "QR d'appairage",
           "010dddcf27": "Copier le code d'appairage",
-          "4c1df4eba7": "Impossible de scanner ?",
+          "pasteOnPhone": "Dans Orca Mobile, touchez « Coller le code ».",
           "85067b9e06": "Actualiser les interfaces réseau",
           "dfd2aa9d5d": "Réseau",
           "3960f5c339": "Étape 2 sur 2",
@@ -19143,13 +19141,12 @@
           "noRelayCode": "Aucun code d'appairage disponible",
           "noPairingCode": "Aucun code d'appairage disponible",
           "qrSignInRequired": "Connectez-vous pour créer un code d'appairage Relay",
-          "qrRenderFailed": "Impossible d'afficher le code QR — copiez le code ci-dessous",
+          "qrRenderFailed": "Impossible d'afficher le code QR. Copiez plutôt le code d'appairage.",
           "qrGeneratePrompt": "Générez un code d'appairage pour continuer",
           "pairingCodeReady": "Code d'appairage prêt",
           "pairThisMac": "Appairez ce Mac.",
           "pairThisPc": "Appairez ce PC.",
           "pairThisComputer": "Appairez cet ordinateur.",
-          "directAddressDisclosure": "Connexion locale",
           "directAddressHint": "Choisissez une connexion de proximité plus rapide via Wi-Fi ou Tailscale. Relay fonctionne toujours quand vous êtes loin.",
           "androidHelp": {
             "guide": "Guide d'installation"
