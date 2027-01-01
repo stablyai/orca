@@ -139,4 +139,5 @@ export type TopLevelView =
   | 'skills'
   | 'plugins'
   | 'artifacts'
+  | 'botBoard'
   | 'mobile'

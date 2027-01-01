@@ -24,7 +24,7 @@ function trackPointerInGap(
   }
 }
 
-export function useBotRowCardPlacement() {
+export function useBotRowCardPlacement(side: 'left' | 'right' = 'left') {
   const triggerNode = useRef<HTMLElement | null>(null)
   const cardNode = useRef<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -80,7 +80,9 @@ export function useBotRowCardPlacement() {
       }
       // A fast move can report its destination as the leave coordinate.
       const box = row.getBoundingClientRect()
-      const exit = { x: box.left, y: Math.max(box.top, Math.min(box.bottom, event.clientY)) }
+      const shown = cardNode.current?.getBoundingClientRect()
+      const x = shown && shown.left > box.left ? box.right : box.left
+      const exit = { x, y: Math.max(box.top, Math.min(box.bottom, event.clientY)) }
       let pointer: Point | null = { x: event.clientX, y: event.clientY }
       let held = false
       const hold = (): boolean => {
@@ -129,7 +131,7 @@ export function useBotRowCardPlacement() {
       onPointerDownOutside: settle,
       onEscapeKeyDown: settle,
       style: { maxWidth },
-      side: 'left' as const,
+      side,
       align: 'start' as const,
       sideOffset,
       collisionPadding: PANEL_GAP

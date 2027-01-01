@@ -8,6 +8,7 @@ const MAIN_WINDOW_APP_VIEWS = [
   'automations',
   'skills',
   'artifacts',
+  'botBoard',
   'mobile',
   'plugins',
   'activity',

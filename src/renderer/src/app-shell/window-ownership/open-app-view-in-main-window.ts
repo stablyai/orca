@@ -48,6 +48,9 @@ function applyMainWindowViewRequest(
     case 'artifacts':
       store.openArtifactsPage()
       return
+    case 'botBoard':
+      store.openBotBoardPage()
+      return
     case 'mobile':
       store.openMobilePage()
       return

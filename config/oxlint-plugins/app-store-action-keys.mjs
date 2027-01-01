@@ -34,6 +34,7 @@ const ACTION_KEY_LIST = [
   'clearSleepingAgentSessionsByPaneKey clearSleepingAgentSessionsByWorktree clearTabLaunchAgent',
   'clearTabPtyId clearTransientAgentStatuses clearUntitled clearWorktreeDeleteState',
   'closeActivityPage closeAgentSendPopoverTargetMode closeAllFiles closeArtifactsPage',
+  'closeBotBoardPage openBotBoardPage',
   'closeAutomationsPage closeBrowserPage closeBrowserTab closeEmptyGroup closeFile',
   'closeMobilePage closeModal closeOtherTabs closePluginsPage closeSettingsPage closeSkillsPage',
   'closeSpacePage closeTab closeTabsToLeft closeTabsToRight closeTaskPage closeUnifiedTab',

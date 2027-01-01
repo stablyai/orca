@@ -164,6 +164,23 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         activeView: state.previousViewBeforeArtifacts,
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'artifacts')
       })),
+    openBotBoardPage: () => {
+      if (!isMainWindow()) {
+        routeAppViewToMainWindow({ view: 'botBoard' })
+        return
+      }
+      get().recordViewVisit('botBoard')
+      set((state) => ({
+        activeView: 'botBoard',
+        previousViewBeforeBotBoard:
+          state.activeView === 'botBoard' ? state.previousViewBeforeBotBoard : state.activeView
+      }))
+    },
+    closeBotBoardPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeBotBoard,
+        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'botBoard')
+      })),
     openMobilePage: () => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'mobile' })

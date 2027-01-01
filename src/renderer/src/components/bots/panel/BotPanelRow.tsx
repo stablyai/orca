@@ -31,14 +31,16 @@ import { useBotRowCardPlacement } from '../sidebar/rows/use-bot-row-card-placeme
 type BotRowHoverCardProps = {
   card: React.ReactNode | ((controls: { close: () => void }) => React.ReactNode)
   children: React.ReactElement
+  /** Where the card opens; it takes the other side without room there. */
+  side?: 'left' | 'right'
 }
 
 export function BotRowHoverCard(props: BotRowHoverCardProps): React.JSX.Element {
   return props.card ? <BotRowPreview {...props} /> : props.children
 }
 
-function BotRowPreview({ card, children }: BotRowHoverCardProps): React.JSX.Element {
-  const placement = useBotRowCardPlacement()
+function BotRowPreview({ card, children, side }: BotRowHoverCardProps): React.JSX.Element {
+  const placement = useBotRowCardPlacement(side)
   return (
     <HoverCard openDelay={400} closeDelay={80} {...placement.root}>
       <HoverCardTrigger asChild {...placement.trigger}>
