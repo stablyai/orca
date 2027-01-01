@@ -96,7 +96,7 @@ it('uses saved local unarchived rows only when requested and falls back to Git o
     import('./hydrate-local-pty-registry'),
     import('./pty-registry')
   ])
-  await fastHydrate(store, undefined, { trustSavedLocalWorktrees: true })
+  await fastHydrate(store, undefined, true)
   expect(harness.gitListedRepoIds).toEqual(['missing', 'archived', 'archived-co', 'shared'])
   expect(fastRegistry.listRegisteredPtys().map((pty) => pty.ptyId)).toEqual(expectedRegistered)
   for (const pty of fastRegistry.listRegisteredPtys()) {
