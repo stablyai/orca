@@ -7,10 +7,11 @@ import { botWishMailId } from '#shared/bots/wishes/bot-wish-mail-id'
 import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botChatMailReachNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
+import { deciderForBot } from '../team-share/name-for-bot'
 import { teammateOf } from '../turns/bot-turn-audience'
 import type { StoredWish } from './bot-wish-store'
 
-const nameOf = (name: string | null): string => (name && inlineUntrusted(name, 120)) || 'Your owner'
+const nameOf = (by: string | null): string => inlineUntrusted(deciderForBot(by, 'Your owner'), 120)
 const spoken = (words: string): string =>
   `Tell them here in one short message, in the language you speak with them: "${words}"`
 

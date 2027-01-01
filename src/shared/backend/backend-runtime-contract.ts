@@ -368,7 +368,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
     z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
-    z.object({ op: z.literal('bunAotRuntime'), path: z.string().nullable(), held: z.boolean() }),
+    z.object({
+      op: z.literal('bunAotRuntime'),
+      path: z.string().nullable(),
+      held: z.boolean(),
+      proven: z.boolean().optional()
+    }),
     z.object({
       op: z.literal('mobile'),
       action: z.discriminatedUnion('kind', [

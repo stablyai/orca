@@ -14,7 +14,7 @@ import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-h
 import {
   botMemoryHistoryAuthor,
   botMemoryHistoryKind,
-  botMemoryHistoryLine,
+  botMemoryHistoryRows,
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
 } from '#shared/bots/soul-memory/bot-memory-history-copy'
@@ -65,11 +65,6 @@ function dayLabel(
   return new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(at)
 }
 
-const rowOf = (kind: 'old' | 'new', entry: BotMemoryHistoryView['change']['added'][number]) => ({
-  kind,
-  text: botMemoryHistoryLine(entry)
-})
-
 function HistoryRow(props: {
   row: BotMemoryHistoryView
   open: boolean
@@ -113,12 +108,7 @@ function HistoryRow(props: {
       />
       {props.open ? (
         <View style={styles.opened}>
-          <MobileBotChangedLines
-            rows={[
-              ...row.change.removed.map((entry) => rowOf('old', entry)),
-              ...row.change.added.map((entry) => rowOf('new', entry))
-            ]}
-          />
+          <MobileBotChangedLines rows={botMemoryHistoryRows(row.change)} />
           {row.undoable ? (
             <View style={styles.undo}>
               <MobileBotTextButton

@@ -5,7 +5,7 @@ import type { BotAgent } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botItemTitleInTurn } from '../chats/bot-active-work'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
-import { isMailByPerson, itemUidsInMail, mailItemUids } from './bot-item-report-fact'
+import { isMailToActOn, itemUidsInMail, mailItemUids } from './bot-item-report-fact'
 
 /** Read at most: those with a worker or reminder behind them are told apart only afterwards. */
 const READ = 48
@@ -37,7 +37,7 @@ export const readStoppedItem =
   async (said) => {
     const { botItems } = runtime.parts.bots
     const db = runtime.parts.orchestration.getOrchestrationDb()
-    if (isMailByPerson(db, turn.from)) {
+    if (isMailToActOn(db, turn.from)) {
       return { next: null, again: [] }
     }
     const scope = { botId: turn.botId, ...botItemListScope(turn.access) }

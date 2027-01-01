@@ -25412,7 +25412,10 @@
       "modeLatestStatus": "Último estado (recomendado)",
       "modeFullTranscript": "Transcripción completa",
       "modeFullCost": "Más lento y consume más de tu plan o créditos de API.",
-      "startSessionSentence": "Iniciar sesión nueva"
+      "startSessionSentence": "Iniciar sesión nueva",
+      "sentShort": "Contexto enviado a {{agent}}",
+      "openWorkspaceNamed": "Abrir {{workspace}}",
+      "openWorkspace": "Abrir"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -29120,7 +29123,8 @@
         "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo.",
         "laterTitle": "Prueba la vista Hilos cuando quieras"
       }
-    }
+    },
+    "agentElsewhere": "en {{workspace}}"
   },
   "rendererRecovery": {
     "restart": "Reiniciar Orca",
@@ -29817,6 +29821,11 @@
       "loading": "Cargando cambios del submódulo…",
       "empty": "No hay cambios en el submódulo",
       "loadFailed": "No se pudieron cargar los cambios del submódulo"
+    },
+    "detachedHead": {
+      "sidebarLabel": "HEAD desacoplado @ {{head}}",
+      "label": "HEAD desacoplado · {{head}}",
+      "tooltip": "HEAD desacoplado en {{head}}"
     },
     "branchPicker": {
       "switch": "Cambiar de rama: {{branch}}",
@@ -37298,6 +37307,42 @@
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
       "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
+    },
+    "wish": {
+      "you": "ti",
+      "working": "{{name}} está trabajando en ello",
+      "saving": "Orca aún no puede saber si esto se guardó",
+      "approvedBy": "Aprobado por {{name}}",
+      "declinedBy": "Rechazado por {{name}}",
+      "both": "Ambas, {{bot}} las combina",
+      "unchangedLines": "Mostrar líneas sin cambios: {{count}}",
+      "soul": "Alma",
+      "memory": "Memoria",
+      "listConflict": "Conflicto en {{file}}: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "¿Hacer este cambio?",
+      "askChange": "¿Cambiar esta línea?",
+      "askRemember": "¿Recordar esto?",
+      "askForget": "¿Olvidar esto?",
+      "askAdd": "¿Agregar esta línea?",
+      "askRemove": "¿Quitar esta línea?",
+      "somebody": "alguien",
+      "approve": "Aprobar",
+      "decline": "Rechazar",
+      "wantedBy": "Solicitado por {{name}}",
+      "there": "Esto ya está guardado.",
+      "close": "Cerrar",
+      "unread": "{{file}} no se puede leer ahora.",
+      "lineGone": "Desde entonces, esta línea se ha modificado o eliminado.",
+      "askGone": "¿Qué se debe hacer?",
+      "todayFor": "{{file}} hoy, aprobado para {{name}}",
+      "conflict": "La sugerencia de {{name}} entra en conflicto con el cambio más reciente de {{other}}.",
+      "original": "Línea original",
+      "askConflict": "¿Cuál debe quedar?",
+      "theirs": "La versión de {{name}}",
+      "wordsGo": "Se quita «{{words}}» de {{name}}.",
+      "today": "La línea de hoy",
+      "declines": "Se rechaza la petición de {{name}}."
     }
   },
   "plugins": {
@@ -37529,6 +37574,15 @@
     "loading": "Cargando…",
     "choose": "Elegir…",
     "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticDefaultHelp": "Actualiza Claude Code. Selecciona de nuevo para añadir más.",
+    "autoHelpLabel": "Acerca de las actualizaciones automáticas de las CLI de agentes",
+    "autoHelpTitle": "Qué abarca «Actualización automática»",
+    "autoHelpScope": "Se ejecuta entre sesiones en macOS y Linux, incluidos los servidores emparejados.",
+    "autoHelpDefaultLabel": "De forma predeterminada",
+    "autoHelpDefaultBody": "Instalaciones nativas de Claude Code.",
+    "autoHelpExplicitLabel": "Después de seleccionar «Actualización automática»",
+    "autoHelpExplicitBody": "También incluye instalaciones verificadas de OpenCode 2, paquetes de app de Claude Code en macOS, así como Codex instalado con npm en ~/.local en equipos Mac con chip de Apple.",
+    "autoHelpManualNote": "Las demás CLI, las demás instalaciones con gestores de paquetes y las instalaciones en Windows se actualizan manualmente.",
     "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",
