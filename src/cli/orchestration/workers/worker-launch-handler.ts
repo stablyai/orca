@@ -8,6 +8,7 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
+import { AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -39,8 +40,18 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const serviceTier = getPresentNonBlankStringFlag(flags, 'service-tier')
+    if (model || effort || serviceTier) {
       const status = await client.call('status.get')
+      if (
+        serviceTier &&
+        !status.result.capabilities?.includes(AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'Update or restart Orca to use --service-tier.'
+        )
+      }
       if (
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
@@ -89,6 +100,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
+      serviceTier,
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),

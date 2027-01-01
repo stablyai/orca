@@ -85,7 +85,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   const prepared = await prepareLocalWorkerStart({
     params: resumeDropWarning
       ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
-      : launchParams,
+      : { ...launchParams, worktree: existingWorktree },
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported,

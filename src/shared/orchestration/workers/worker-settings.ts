@@ -34,6 +34,15 @@ export function workerSelection(
   return selection.model || selection.effort ? selection : undefined
 }
 
+export function workerServiceTier(startOptions: unknown): string | undefined {
+  if (!isPlainRecord(startOptions) || !isPlainRecord(startOptions.launch)) {
+    return undefined
+  }
+  const { effective } = startOptions.launch
+  const tier = isPlainRecord(effective) ? effective.serviceTier : undefined
+  return typeof tier === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(tier) ? tier : undefined
+}
+
 export function workerSettings(startOptions: unknown): WorkerSettings | undefined {
   if (!isPlainRecord(startOptions)) {
     return undefined

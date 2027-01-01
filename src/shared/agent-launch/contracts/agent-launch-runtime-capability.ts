@@ -91,6 +91,7 @@ export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-
 // The host checks an Antigravity effort against its own listing; older hosts drop levels outside the built-in list.
 export const AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY =
   'agent.launch.antigravity-listed-effort.v1' as const
+export const AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY = 'agent.launch.service-tier.v1' as const
 
 // Host-advertised: customCliAgent.launch runs Settings → Agents custom CLI agents in a terminal.
 export const AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY = 'agent.launch.custom-cli.v1' as const
@@ -122,6 +123,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PLAIN_SESSION_ID_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
