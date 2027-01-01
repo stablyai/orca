@@ -48,6 +48,8 @@ export type BotItemWriteResult = {
   advice?: BotItemWriteOutcome['advice']
   /** Whether Orca posts the question in the Slack thread, or the assistant asks it there. */
   slackQuestion?: string
+  /** Another bot's item whose chat is stopped at a usage limit: that it waits, and until when. */
+  waits?: string
   /** A sentence for the owner, once per person. */
   intro?: string
 }

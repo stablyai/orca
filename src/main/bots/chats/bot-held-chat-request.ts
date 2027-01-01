@@ -1,12 +1,14 @@
 // A request bound for a chat whose last turn stopped at a usage limit queues there, and the sender is
 // told why it waits. After any other failure the request runs as the chat's next turn.
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
-import { chatHoldsAgentMail } from './bot-chat-mail-hold'
+import { chatHoldsAgentMail, heldChatContinuesAt } from './bot-chat-mail-hold'
 import { botRequestSentNext, type BotRequestRecord } from '../requests/bot-request-view'
 
-/** A chat a usage-limited turn holds; `home` when it is the bot's Home Chat. */
-export type HeldChat = { chat: string; home: boolean }
+/** A chat a usage-limited turn holds; `home` when it is the bot's Home Chat, `continuesAt` when Orca
+ *  continues it by itself. */
+export type HeldChat = { chat: string; home: boolean; continuesAt?: number }
 
 /** The chat a request goes to, when a usage-limited turn holds it; null when none does. */
 export async function failureHeldChat(
@@ -14,7 +16,19 @@ export async function failureHeldChat(
   chat: string | null,
   home: boolean
 ): Promise<HeldChat | null> {
-  return chat && (await chatHoldsAgentMail(runtime, chat)) ? { chat, home } : null
+  return chat && (await chatHoldsAgentMail(runtime, chat))
+    ? { chat, home, continuesAt: await heldChatContinuesAt(runtime, chat) }
+    : null
+}
+
+/** That a request waits in a bot's held chat, and what it waits for. */
+export function heldChatWaits(bot: string, held: HeldChat): string {
+  const chat = held.home ? 'Home chat' : `chat ${held.chat}`
+  const until =
+    held.continuesAt === undefined
+      ? `If it still waits once the workspace is awake and quota is available, ${bot}'s owner may need to continue the chat.`
+      : `Orca continues it at ${formatUsageLimitResetClock(held.continuesAt)}, then delivers this.`
+  return `${bot}'s ${chat} stopped at its usage limit, so this is queued there and has not started. ${until}`
 }
 
 /** The sender's next step: when a usage limit holds the chat, that the request waits and what
@@ -35,8 +49,7 @@ export function heldChatSentNext(
       ? `${waits} Nothing comes back.`
       : `${waits} Tell the asker in one line that it is waiting on that.`
   }
-  const chat = held.home ? 'Home chat' : `chat ${held.chat}`
-  const waits = `${bot}'s ${chat} stopped at its usage limit, so this is queued there and has not started. If it still waits once the workspace is awake and quota is available, ${bot}'s owner may need to continue the chat.`
+  const waits = heldChatWaits(bot, held)
   return record.purpose === 'status'
     ? `${waits} Nothing comes back.`
     : `${waits} Its answer comes back as usual once it runs. Tell the asker in one line that it is waiting on that.`

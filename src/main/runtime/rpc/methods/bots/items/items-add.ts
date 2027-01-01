@@ -13,6 +13,7 @@ import {
   uniqueBotItemLinks,
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
+import { failureHeldChat, heldChatWaits } from '../../../../../bots/chats/bot-held-chat-request'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
@@ -91,6 +92,7 @@ export async function addItem(
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
   try {
+    const held = await failureHeldChat(runtime, sent.landed, sent.landed === target.chatSessionId)
     const chatId = runtime.parts.bots.botItems.chatRootOf(sent.landed)
     const title = runtime.parts.bots.botItems.chatTitleOf(chatId)
     const actsForAccounts = botItemPeopleOfChat(runtime, chatId)
@@ -111,7 +113,8 @@ export async function addItem(
       },
       writer.actor
     )
-    return await writeResult(context, outcome, writer)
+    const result = await writeResult(context, outcome, writer)
+    return held ? { ...result, waits: heldChatWaits(target.name, held) } : result
   } finally {
     sent.nudge()
   }

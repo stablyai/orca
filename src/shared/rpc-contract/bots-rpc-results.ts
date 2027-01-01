@@ -117,6 +117,8 @@ type BotItemWriteAnswer = {
   otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
+  /** Absent from older hosts. */
+  waits?: string
   intro?: string
 }
 
