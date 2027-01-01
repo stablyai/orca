@@ -19,6 +19,11 @@ import {
 } from '@/components/sidebar/workspace-card/identity/child-workspaces-toggle-target'
 import { requestTerminalTabRename } from '@/lib/workspace/tabs/terminal-tab-rename-request'
 import { useAppStore } from '@/store/index'
+import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { openNextBotNeed } from '@/components/bots/items/opening/bot-item-open'
 import {
   leaveRailPageForWorkspaces,
   showWorkspaceListThen
@@ -111,6 +116,49 @@ export function createAppCommandHandlers(
       : false
 
   return new Map<KeybindingActionId, () => boolean>([
+    [
+      'botItem.nextNeedsYou',
+      () => {
+        const store = useAppStore.getState()
+        if (
+          !rightSidebarRevealable ||
+          !workspaceChromeActive ||
+          floatingWorkspaceFocused ||
+          store.activeModal !== 'none' ||
+          !readBotsEnabled() ||
+          hasVisibleOverlay()
+        ) {
+          return false
+        }
+        const bot = findBotByWorkspace(
+          readBots(),
+          activeWorktreeId,
+          store.activeWorkspaceExecutionHostId ?? undefined
+        )
+        return bot ? claim('botItem.nextNeedsYou', () => openNextBotNeed(bot)) : false
+      }
+    ],
+    [
+      'botItem.focusChat',
+      () => {
+        const store = useAppStore.getState()
+        const target = input?.target ?? document.activeElement
+        if (
+          !(target instanceof Element) ||
+          !target.closest('[data-bot-home-panel], [data-bot-item-pane]') ||
+          store.activeModal !== 'none' ||
+          hasVisibleOverlay()
+        ) {
+          return false
+        }
+        const chat = selectFocusedChatTab(store, activeWorktreeId)
+        return chat
+          ? claim('botItem.focusChat', () =>
+              requestNativeChatComposerFocus(chat.id, { revealDraft: true })
+            )
+          : false
+      }
+    ],
     [
       'worktree.history.back',
       () => {

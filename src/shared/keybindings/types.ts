@@ -139,6 +139,11 @@ export type KeybindingActionId =
   | 'botItem.back'
   | 'botItem.previous'
   | 'botItem.next'
+  | 'botItem.nextNeedsYou'
+  | 'botItem.focusChat'
+  | 'botItem.done'
+  | 'botItem.snooze'
+  | 'botItem.cancel'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>

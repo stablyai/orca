@@ -6,7 +6,8 @@ import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
 import { revealFocusBelowBotPanelHeader } from '../../panel/BotPanelStickyHeader'
 import { focusFellToNothing } from '../../needs-you/use-needs-you-focus'
 import { survivingRow } from './bot-item-row-picks'
-import { focusBotItemRow } from './bot-item-row-tab-stops'
+import type { BotItemGroupId } from '#shared/bots/bot-item-groups'
+import { focusBotItemRow, stepAcrossBotItemGroups } from './bot-item-row-tab-stops'
 
 type HeldRowControl = { control: HTMLElement; uid: string; at: number }
 
@@ -153,12 +154,13 @@ export function useBotItemRowFocusRecovery(
   return { onFocus, onBlur }
 }
 
-/** Returns focus to the search box when a focused search group empties and drops focus to the page. */
-export function useEmptySearchGroupFocus(
+/** When a focused group disappears, resume in search or in the nearest open group. */
+export function useEmptyGroupFocus(
   section: React.RefObject<HTMLElement | null>,
   list: React.RefObject<HTMLDivElement | null>,
   searching: boolean,
-  present: boolean
+  present: boolean,
+  id: BotItemGroupId
 ): void {
   const prevSection = useRef<HTMLElement | null>(null)
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
@@ -166,16 +168,25 @@ export function useEmptySearchGroupFocus(
     const prev = prevSection.current
     prevSection.current = section.current
     if (
-      searching &&
       !present &&
       prev?.contains(focusedAtRender) &&
       !focusedAtRender?.isConnected &&
       focusFellToNothing()
     ) {
-      list.current
-        ?.closest('[data-bot-items-scroller]')
-        ?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
-        ?.focus({ preventScroll: true })
+      const panel = list.current?.closest<HTMLElement>('[data-bot-items-scroller]')
+      if (!panel) {
+        return
+      }
+      if (searching) {
+        panel
+          .querySelector<HTMLInputElement>('[data-bot-items-search-input]')
+          ?.focus({ preventScroll: true })
+      } else if (
+        !stepAcrossBotItemGroups(panel, id, 1) &&
+        !stepAcrossBotItemGroups(panel, id, -1)
+      ) {
+        panel.focus({ preventScroll: true })
+      }
     }
-  }, [searching, present, focusedAtRender, section, list])
+  }, [searching, present, focusedAtRender, section, list, id])
 }

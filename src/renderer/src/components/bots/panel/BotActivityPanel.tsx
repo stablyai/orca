@@ -71,7 +71,7 @@ import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { BotItemOwnerCheck, checkMovedItemOwner } from '../items/bot-item-owner-check'
 import { BotItemPane } from '../items/BotItemPane'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
+import { usePendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
@@ -244,8 +244,11 @@ function BotActivityTab({
         : null,
     [entries, shownPick.kind, bot.shareViewer, ownerFallback]
   )
+  const pendingOpen = usePendingBotItemOpenRequest(bot)
   const walk = useBotItemWalk(walkList, botRefKey(bot), {
-    skipColdRestore: hasPendingBotItemOpenRequest(bot)
+    skipColdRestore: pendingOpen !== null,
+    // A jump can find no item. Don't reveal a previous session selection while it reads.
+    startAtList: pendingOpen?.nextNeedsYou
   })
   const openUid = walk.uid
   // Given to another bot while it's open, the item stays up as that bot's. A teammate reads only this one.
@@ -270,12 +273,7 @@ function BotActivityTab({
     (hostDown === 'offline' || hostDown === 'full')
   )
   useColdRestoreReconnect(bot.hostId, walk, coldOffline)
-  useMarkBotItemsOpened(
-    bot,
-    read,
-    items.landed,
-    walk.uid === null && !hasPendingBotItemOpenRequest(bot)
-  )
+  useMarkBotItemsOpened(bot, read, items.landed, walk.uid === null && !pendingOpen)
   const openItem = useItemChatFollow(openUid, (uid) => {
     setReturnTo(null)
     walk.open(uid)
@@ -288,7 +286,28 @@ function BotActivityTab({
     setReturnTo(null)
     walk.close()
   }
-  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow), showList)
+  const nextNeedsYou = (): void => {
+    const needs = walkList.groups.needs_you
+    if (offline || isHeld || !shownRead.landed || !needs.length) {
+      return
+    }
+    const current = needs.findIndex((item) => item.uid === openUid)
+    openListed(needs[current + 1] ?? needs[0]!)
+    // A pane already open behind the chat won't mount again to take focus.
+    if (openUid) {
+      document
+        .querySelector<HTMLElement>('[data-right-sidebar-panel-column] [data-bot-item-pane]')
+        ?.focus({ preventScroll: true })
+    }
+  }
+  const waitingForItems =
+    !offline && !shownRead.landed && shownRead.state !== 'failed' && !shownRead.refreshFailed
+  useBotItemOpenRequest(
+    bot,
+    (uid, _owner, follow) => openItem(uid, follow),
+    showList,
+    waitingForItems ? null : nextNeedsYou
+  )
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))

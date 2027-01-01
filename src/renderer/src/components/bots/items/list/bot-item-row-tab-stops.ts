@@ -1,5 +1,7 @@
-// Where Tab stops inside an item row, for a long group that moves Tab on to the next row.
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+// Keyboard focus within an item row and between the panel's open groups.
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '#shared/bots/bot-item-groups'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { revealFocusBelowBotPanelHeader } from '../../panel/BotPanelStickyHeader'
 import { isPlainSearchKey } from './bot-item-search-keys'
 
@@ -44,16 +46,33 @@ export function focusBotItemRow(
   row: HTMLElement,
   edge: BotItemRowEdge | undefined,
   disabled: boolean,
-  quiet: boolean,
-  reveal = false
+  quiet: boolean
 ): void {
   const control = rowFocusControl(row, edge, disabled)
   if (quiet && control) {
     revealFocusBelowBotPanelHeader(control, row)
   }
   control?.focus({ preventScroll: quiet })
-  if (reveal && !quiet && control) {
+  if (!quiet && control) {
     revealFocusBelowBotPanelHeader(control, row)
+  }
+}
+
+/** The snooze dialog outlives its menu, and a quick write can move the row before the dialog closes. */
+export function captureBotItemRowFocus(row: HTMLElement | null): () => void {
+  const panel = row?.closest<HTMLElement>('[data-bot-items-scroller]')
+  const rows = [...(panel?.querySelectorAll<HTMLElement>('[data-bot-item]') ?? [])]
+  const index = row ? rows.indexOf(row) : -1
+  const candidates = [row, rows[index + 1], rows[index - 1]]
+  return () => {
+    const target = candidates.find(
+      (node) => node?.isConnected && !node.closest('[inert], fieldset[disabled]')
+    )
+    if (target) {
+      focusBotItemRow(target, undefined, false, false)
+    } else {
+      panel?.focus({ preventScroll: true })
+    }
   }
 }
 
@@ -105,43 +124,94 @@ export function registerBotItemGroupFocus(
   }
 }
 
-/** Moves search focus to the adjacent open group in DOM order (or first if `from` is null), or back to the search input. */
-export function stepAcrossSearchGroups(
-  panel: HTMLElement | null,
+// The unfiltered Needs you section mixes item titles with Orca's own asks. Never arrow onto an approval action.
+function stepThroughNeeds(
+  group: HTMLElement,
   from: HTMLElement | null,
+  direction: 1 | -1
+): boolean {
+  const rows = [...group.querySelectorAll<HTMLElement>('[data-need-key]')]
+  const start = from ? rows.indexOf(from) + direction : direction > 0 ? 0 : rows.length - 1
+  for (let i = start; i >= 0 && i < rows.length; i += direction) {
+    const row = rows[i]!
+    const control = row.querySelector<HTMLElement>(
+      '[data-bot-item-open], [role="listitem"] > button'
+    )
+    if (control && !control.matches(':disabled') && !control.closest('[inert]')) {
+      control.focus()
+      revealFocusBelowBotPanelHeader(control, row)
+      return true
+    }
+  }
+  return false
+}
+
+export function handleBotNeedsKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
+  const dir = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (
+    !dir ||
+    !isPlainSearchKey(event) ||
+    !(event.target instanceof Element) ||
+    isEditableTarget(event.target)
+  ) {
+    return
+  }
+  const row = event.target.closest<HTMLElement>('[data-need-key]')
+  const group = event.currentTarget
+  if (row && group.contains(row)) {
+    event.preventDefault()
+    if (!stepThroughNeeds(group, row, dir)) {
+      stepAcrossBotItemGroups(group.closest('[data-bot-items-scroller]'), 'needs_you', dir)
+    }
+  }
+}
+
+/** Steps between open groups in display order, or from/to the search input. */
+export function stepAcrossBotItemGroups(
+  panel: HTMLElement | null,
+  from: BotItemGroupId | null,
   direction: 1 | -1
 ): boolean {
   if (!panel) {
     return false
   }
-  const groups = [...panel.querySelectorAll<HTMLElement>('[data-bot-item-group]')]
-  const start = from ? groups.indexOf(from) + direction : direction > 0 ? 0 : groups.length - 1
-  for (let i = start; i >= 0 && i < groups.length; i += direction) {
-    if (groupFocusers.get(groups[i]!)?.(direction > 0 ? 'first' : 'last')) {
+  const order = direction > 0 ? BOT_ITEM_GROUP_IDS : BOT_ITEM_GROUP_IDS.toReversed()
+  for (const id of order.slice(from ? order.indexOf(from) + 1 : 0)) {
+    const group = panel.querySelector<HTMLElement>(`[data-bot-item-group="${id}"]`)
+    if (!group || group.closest('[inert]')) {
+      continue
+    }
+    const focus = groupFocusers.get(group)
+    if (
+      focus
+        ? focus(direction > 0 ? 'first' : 'last')
+        : id === 'needs_you' && stepThroughNeeds(group, null, direction)
+    ) {
       return true
     }
   }
   if (direction < 0) {
-    panel
-      .querySelector<HTMLInputElement>('[data-bot-items-search-input]')
-      ?.focus({ preventScroll: true })
-    return true
+    const search = panel.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
+    if (search && !search.closest('[inert]')) {
+      search.focus({ preventScroll: true })
+      return true
+    }
   }
   return false
 }
 
-/** Handles Tab, grid arrows (ArrowUp/ArrowDown/Home/End), and cross-group search arrows. */
+/** A windowed group also handles Tab and Home/End. */
 export function handleBotItemRowsKeyDown(
   event: React.KeyboardEvent<HTMLDivElement>,
   ctx: {
+    groupId: BotItemGroupId
     all: boolean
     disabled: boolean
-    searchArrows: boolean
     items: readonly BotItem[]
     setTarget: (target: { uid: string; at: number; edge?: BotItemRowEdge }) => void
   }
 ): void {
-  const { all, disabled, searchArrows, items, setTarget } = ctx
+  const { all, disabled, items, setTarget } = ctx
   if (!all && plainTab(event)) {
     const next = disabled ? null : rowTabTarget(event, items)
     if (next) {
@@ -151,7 +221,7 @@ export function handleBotItemRowsKeyDown(
     return
   }
   if (
-    (!searchArrows && all) ||
+    isEditableTarget(event.target) ||
     !isPlainSearchKey(event) ||
     !(event.target instanceof Element) ||
     !event.currentTarget.contains(event.target)
@@ -167,14 +237,13 @@ export function handleBotItemRowsKeyDown(
   if (dir !== 0) {
     const nextIndex = at + dir
     const item = items[nextIndex]
+    event.preventDefault()
     if (item) {
-      event.preventDefault()
       setTarget({ uid: item.uid, at: nextIndex })
-    } else if (searchArrows) {
-      event.preventDefault()
-      stepAcrossSearchGroups(
+    } else {
+      stepAcrossBotItemGroups(
         event.currentTarget.closest('[data-bot-items-scroller]'),
-        event.currentTarget,
+        ctx.groupId,
         dir
       )
     }

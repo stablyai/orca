@@ -23,8 +23,9 @@ import { seedBotItemView } from '../use-bot-item-view'
 
 export type BotItemOpenRequest = {
   bot: string
-  /** Null asks for the list, closing whatever item is open over it. */
+  /** Without a uid, show the list unless the panel should pick the next Needs you item. */
   uid: string | null
+  nextNeedsYou?: boolean
   ownerBotId?: string
   follow?: ItemChatFollow
 }
@@ -43,6 +44,10 @@ function askPanel(next: BotItemOpenRequest): void {
 /** The open bot page's panel shows its Items list, where Needs you leads. */
 export function openBotItemList(bot: BotRef): void {
   askPanel({ bot: botRefKey(bot), uid: null })
+}
+
+export function openNextBotNeed(bot: BotRef): void {
+  askPanel({ bot: botRefKey(bot), uid: null, nextNeedsYou: true })
 }
 
 export function openBotItem(
@@ -192,22 +197,40 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
   }
 }
 
-/** Takes the ask for `bot`, once: hands an item's uid to `open`, or shows the list. */
+/** A null nextNeedsYou delays the jump until the panel has read its own items. */
 export function useBotItemOpenRequest(
   bot: BotRef,
   open: (uid: string, ownerBotId?: string, follow?: ItemChatFollow) => void,
-  showList?: () => void
+  showList?: () => void,
+  nextNeedsYou?: (() => void) | null
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
+      // A cold panel needs its own first read. Later input supersedes the jump.
+      if (pending.nextNeedsYou && nextNeedsYou === null) {
+        const cancel = (event: KeyboardEvent | PointerEvent): void => {
+          if (!(event instanceof KeyboardEvent && event.repeat)) {
+            declineBotItemOpenRequest(pending)
+          }
+        }
+        window.addEventListener('pointerdown', cancel, true)
+        window.addEventListener('keydown', cancel, true)
+        return () => {
+          window.removeEventListener('pointerdown', cancel, true)
+          window.removeEventListener('keydown', cancel, true)
+        }
+      }
       request = null
       listeners.notify()
-      if (pending.uid === null) {
+      if (pending.nextNeedsYou) {
+        nextNeedsYou?.()
+      } else if (pending.uid === null) {
         showList?.()
       } else {
         open(pending.uid, pending.ownerBotId, pending.follow)
       }
     }
-  }, [pending, open, showList])
+    return undefined
+  }, [pending, open, showList, nextNeedsYou])
 }

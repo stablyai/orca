@@ -1,7 +1,20 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
-import { memo, useId } from 'react'
+import { memo, useId, useRef } from 'react'
 import { Check, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import {
+  createKeyboardDoubleTapReader,
+  type KeyboardDoubleTapReader
+} from '@/hooks/app-commands/keyboard-double-tap-reader'
+import { useAppStore } from '@/store'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
@@ -24,6 +37,7 @@ import { BotRowHoverCard } from '../../panel/BotPanelRow'
 import { BotSearchMarkedText } from '../../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
+import { captureBotItemRowFocus } from './bot-item-row-tab-stops'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from '../status/BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
@@ -140,6 +154,20 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
 
 export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
 
+const rowActions = ['botItem.done', 'botItem.snooze', 'botItem.cancel'] as const
+
+function RowActionTip({ label, action }: { label: string; action: (typeof rowActions)[number] }) {
+  const shortcut = useShortcutKeyComboDetails(action)[0]
+  return (
+    <TooltipContent side="top" sideOffset={4}>
+      <span className="flex items-center gap-2">
+        {label}
+        {shortcut ? <ShortcutKeyCombo {...shortcut} size="compact" /> : null}
+      </span>
+    </TooltipContent>
+  )
+}
+
 function BotItemRowView({
   bot,
   item,
@@ -189,9 +217,56 @@ function BotItemRowView({
     HTMLDivElement,
     HTMLButtonElement
   >()
+  const taps = useRef<KeyboardDoubleTapReader | null>(null)
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const target = event.target
+    if (
+      closed ||
+      event.defaultPrevented ||
+      isImeOwnedKeyboardEvent(event) ||
+      textInputOwnsComposition(event.nativeEvent) ||
+      !(target instanceof HTMLElement) ||
+      !event.currentTarget.contains(target) ||
+      isEditableTarget(target) ||
+      target.closest('[inert], fieldset[disabled], :disabled')
+    ) {
+      return
+    }
+    if (taps.current === null) {
+      taps.current = createKeyboardDoubleTapReader()
+    }
+    const tap = taps.current.readKeyDown(event.nativeEvent)
+    const input = tap ? { doubleTapModifier: tap.modifier } : event.nativeEvent
+    const { keybindings, activeModal } = useAppStore.getState()
+    const platform = getShortcutPlatform()
+    const action = rowActions.find((id) =>
+      keybindingMatchesAction(id, input, platform, keybindings)
+    )
+    if (
+      !action ||
+      (action === 'botItem.done' && asksOwner) ||
+      activeModal !== 'none' ||
+      hasVisibleOverlay()
+    ) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.repeat) {
+      return
+    }
+    if (action === 'botItem.snooze') {
+      menu.onOpenChange(true)
+    } else {
+      onAction(item, { kind: action === 'botItem.done' ? 'done' : 'cancel' })
+    }
+  }
   return (
     <div
       ref={rowRef}
+      onKeyDown={onKeyDown}
+      onKeyUp={(event) => taps.current?.readKeyUp(event.nativeEvent)}
+      onBlur={() => taps.current?.reset()}
       role={listItem ? 'listitem' : undefined}
       data-bot-item={item.number}
       className={cn(
@@ -320,9 +395,7 @@ function BotItemRowView({
                   <Check className="size-3.5" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {doneLabel}
-              </TooltipContent>
+              <RowActionTip label={doneLabel} action="botItem.done" />
             </Tooltip>
           )}
           <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
@@ -339,12 +412,15 @@ function BotItemRowView({
                   </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {snoozeLabel}
-              </TooltipContent>
+              <RowActionTip label={snoozeLabel} action="botItem.snooze" />
             </Tooltip>
             <DropdownMenuContent align="end" {...menu.contentProps}>
-              <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} inSubmenu={false} />
+              <BotItemSnoozeMenuItems
+                items={[item]}
+                snoozing={snoozing}
+                inSubmenu={false}
+                captureFocus={() => captureBotItemRowFocus(rowRef.current)}
+              />
             </DropdownMenuContent>
           </DropdownMenu>
           <Tooltip>
@@ -359,9 +435,7 @@ function BotItemRowView({
                 <X className="size-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {cancelLabel}
-            </TooltipContent>
+            <RowActionTip label={cancelLabel} action="botItem.cancel" />
           </Tooltip>
         </span>
       )}
