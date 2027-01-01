@@ -28,7 +28,7 @@ export async function handOverTextsOfClosingWindows(
     return
   }
   const unsavedTextTo = [MAIN_WINDOW_KEY, ...windows.listRegisteredWindowKeys()].find(
-    (key) => windows.isLive(key) && !closingKeys.includes(key) && !state.closingWindows.has(key)
+    (key) => windows.isReady(key) && !closingKeys.includes(key) && !state.closingWindows.has(key)
   )
   if (unsavedTextTo === undefined) {
     return
