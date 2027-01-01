@@ -4,6 +4,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '#shared/agent-session/identity/orca-session-address'
+import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
 const CREATOR_SESSION = '11111111-1111-4111-8111-111111111111'
@@ -146,6 +147,35 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       )
     ).rejects.toMatchObject({ code: 'dispatch_inactive' })
     expect(db.dispatches.getDispatchContextById(second.dispatch.id)?.progress_note).toBeNull()
+  })
+
+  it('briefs a worker to note each finished step, but not a legacy remote worker whose notes are refused', async () => {
+    const { db, ctx } = harness.setup()
+    const task = db.tasks.createTask({ spec: 'Work in steps' })
+    const { preamble } = (await harness.call(
+      'orchestration.dispatch',
+      { task: task.id, to: WORKER_HANDLE, from: 'term_coord', dryRun: true },
+      ctx
+    )) as { preamble: string }
+    expect(preamble).toContain(
+      'After each step you finish, use task-update --note to say in one sentence where the work is now and what you will do next.'
+    )
+    expect(preamble).toContain(
+      `orchestration task-update --from ${WORKER_HANDLE} --note '<where the work is now, and what is next>'`
+    )
+    expect(preamble).toContain('Do not mail it progress unless\nthe task asks.')
+    expect(preamble).not.toMatch(/needs no progress|Optional passive progress/)
+
+    const legacyRemote = buildDispatchPreamble({
+      taskId: task.id,
+      dispatchId: 'ctx_remote',
+      taskSpec: task.spec,
+      coordinatorHandle: 'Run home (relayed by Orca)',
+      workerHandle: WORKER_HANDLE,
+      subWorkersInOwnRun: true
+    })
+    expect(legacyRemote).not.toContain('task-update')
+    expect(legacyRemote).toContain('Do not mail it progress unless\nthe task asks.')
   })
 
   describe('caller authority and senderPaneKey hardening', () => {

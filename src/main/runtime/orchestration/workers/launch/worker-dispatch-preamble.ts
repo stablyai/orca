@@ -126,6 +126,23 @@ function checkLines({
 `
 }
 
+/** Notes wake no one; mail does. A legacy remote worker has no Dispatch row here, so its notes are refused. */
+function progressInstructions(
+  cli: string,
+  { workerHandle, subWorkersInOwnRun }: PreambleParams
+): { rule: string; recipe: string } {
+  if (subWorkersInOwnRun) {
+    return { rule: '', recipe: '' }
+  }
+  return {
+    rule: 'After each step you finish, use task-update --note to say in one sentence where the work is now and what you will do next. ',
+    recipe: `  # After each step, before worker_done. This wakes no one:
+  ${cli} orchestration task-update --from ${workerHandle} --note '<where the work is now, and what is next>'
+
+`
+  }
+}
+
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
@@ -137,6 +154,7 @@ export function buildDispatchPreamble(params: PreambleParams): string {
       : agentOrcaCli({ ...params, cliCommand })
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
+  const progress = progressInstructions(cli, params)
   const postDoneInstructions = buildPostWorkerDoneInstructions({
     cli,
     workerKind: params.workerKind ?? 'prompt-returning-agent',
@@ -148,9 +166,9 @@ export function buildDispatchPreamble(params: PreambleParams): string {
 ${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
-below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
+below: ask, report a blocker, and finish with one worker_done. Do not mail it progress unless
 the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
-Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
+${progress.rule}${AGENT_MAIL_ANSWER_RULE}
 Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
 Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
@@ -165,7 +183,7 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # coordinator cannot see or answer it.
   ${cli} orchestration ask --from ${params.workerHandle} --question '<your question>'
 
-  # Blocked, and the coordinator must act before you can continue:
+${progress.recipe}  # Blocked, and the coordinator must act before you can continue:
   ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject 'Blocked: <reason>' --body '<details>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
 
   # Finish: send exactly once. --body is three sentences: what you did, what
@@ -176,8 +194,6 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
-
-  # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note '<status>'
 \`\`\`
 
 ${postDoneInstructions}`
