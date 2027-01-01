@@ -127,6 +127,22 @@ function findPendingOffer(
   return { pending, needsRotation }
 }
 
+/** Whether the code to show again is still that code: unscanned, in date, same token, same connection mode. */
+function isStillUnscannedOffer(
+  registry: DeviceRegistry | null,
+  deviceId: string,
+  token: string
+): boolean {
+  const device = registry?.getDevice(deviceId)
+  return (
+    device != null &&
+    device.lastSeenAt === 0 &&
+    !isExpiredPairingOffer(device, Date.now()) &&
+    registry?.matchesDeviceToken(deviceId, token) === true &&
+    registry?.getMobilePairingConnectionMode(deviceId) === 'automatic'
+  )
+}
+
 export async function mintAutomaticMobilePairingOffer(
   host: AutomaticMobilePairingHost,
   args: AutomaticMobilePairingArgs,
@@ -169,14 +185,8 @@ export async function mintAutomaticMobilePairingOffer(
     return relayMintFailed(relayFailure)
   }
   const currentRegistry = host.getDeviceRegistry()
-  const pendingDevice = reusingPending ? currentRegistry?.getDevice(candidateDeviceId) : null
   const pendingStillReusable =
-    !reusingPending ||
-    (pendingDevice != null &&
-      pendingDevice.lastSeenAt === 0 &&
-      !isExpiredPairingOffer(pendingDevice, Date.now()) &&
-      currentRegistry?.matchesDeviceToken(candidateDeviceId, pendingToken!) === true &&
-      currentRegistry?.getMobilePairingConnectionMode(candidateDeviceId) === 'automatic')
+    pendingToken === null || isStillUnscannedOffer(currentRegistry, candidateDeviceId, pendingToken)
   if (
     !host.isGenerationCurrent(generation) ||
     relayProvider !== host.getRelayProvider() ||
