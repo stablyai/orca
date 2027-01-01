@@ -231,7 +231,10 @@ export async function closeUnreconciledBrowserTab(
   if (!closeResult.closed) {
     throw new Error('The paired runtime did not close the unreconciled browser tab.')
   }
-  if (context.frameDrawn && isFrameDrawnServerWorkspace(environmentId, args.worktreeId)) {
+  if (
+    (context.frameDrawn || context.releaseDrawn) &&
+    isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
+  ) {
     // The hold ends after the frame without the tab, so the closed placeholder never redraws.
     await new Promise<void>((resolve) =>
       afterLayoutFrame(closeResult.frameSeq, resolve, environmentId)

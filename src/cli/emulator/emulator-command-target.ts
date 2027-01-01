@@ -8,7 +8,7 @@ import {
 } from '../workspace-selection/caller-host-worktree-selection'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 
-export type EmulatorCliTarget = {
+type EmulatorCliTarget = {
   worktree?: string
   device?: string
   emulator?: string // Orca id from list

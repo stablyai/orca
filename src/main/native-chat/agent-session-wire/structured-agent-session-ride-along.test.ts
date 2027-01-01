@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
@@ -13,15 +13,38 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  automationResultNoteBody,
+  automationResultNoteClientMessageId,
+  automationResultNoteOf,
+  makeAutomationResultNote
+} from '#shared/bots/automations/bot-automation-result-note'
 import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
+import type { NativeChatImageRefBlock } from '#shared/native-chat/native-chat-types'
 import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
 import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
+import { createCodexDispatchEchoes } from '../../codex/structured/turns/codex-structured-dispatch-echo'
+import { codexTurnParams } from '../../codex/structured/turns/codex-structured-message-options'
+import { createCodexTurnOpenWaits } from '../../codex/structured/turns/codex-structured-turn-open-wait'
+import { acpDispatchPrompt } from '../../acp/turns/acp-prompt-content'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
+import { dispatchClaudeTurn } from '../../claude/structured/dispatch/claude-structured-dispatch'
+import { claudeDispatchMessageContent } from '../../claude/structured/dispatch/claude-structured-dispatch-content'
+import { dispatchPiRpcMessage } from '../../pi/rpc/rpc-message-dispatch'
+import { dispatchZcodeTurn } from '../../zcode/structured/turns/zcode-structured-turn-dispatch'
+import { beginSubmissionHandover } from './delivery/structured-agent-session-handover'
+import { dispatchedBody } from './delivery/structured-agent-session-handover-dispatch'
 import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
+import {
+  installConnectorPostNotes,
+  notePostsInChat
+} from '../../external-conversations/connector-post-note'
+import { setStructuredAgentSessionHost } from './host/structured-agent-session-registry'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
 
@@ -88,6 +111,8 @@ function chat() {
   return {
     rows,
     edit: () => files.set(MEMORY, `${OLD}${ADDED}\n`),
+    editSoul: (soul = 'Be loud.') => files.set(join(FOLDER, 'SOUL.md'), soul),
+    compacted: () => turnContext.compacted?.('s1'),
     /** What the agent is sent; `taken: false`, the send was refused before the agent took it. */
     send: async (
       body: AgentJournalMessageItem,
@@ -108,7 +133,7 @@ function chat() {
       if (taken) {
         await ride.taken(1)
       }
-      return { blocks: outgoing.blocks, id: sent.clientMessageId }
+      return { blocks: outgoing.blocks, id: sent.clientMessageId, outgoing }
     }
   }
 }
@@ -136,7 +161,325 @@ it('a refused send leaves the change for the next send', async () => {
   expect(text((await bot.send(MAIL, 'agent')).blocks)).toContain(ADDED)
 })
 
+const codexParams = (
+  runningVersion: string | null,
+  { outgoing }: { outgoing: AgentJournalMessageItem }
+) =>
+  codexTurnParams(
+    {
+      threadId: 'thread',
+      options: new Map(),
+      dispatchEchoes: createCodexDispatchEchoes(),
+      connection: { request: async () => ({}) },
+      turnOpenWaits: createCodexTurnOpenWaits(),
+      launchedCli: { runningVersion }
+    },
+    outgoing
+  )
+
+// Otherwise a bot goes on under standing instructions its owner has replaced.
+it('gives Codex a changed SOUL.md above the message, anew after each compaction', async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 10, 9), toFake: ['Date'] })
+  const bot = chat()
+  bot.edit()
+  bot.editSoul()
+  const changed = codexParams('0.175.0', await bot.send(words('Hello')))
+  expect(changed.additionalContext?.orca_soul).toEqual({
+    kind: 'application',
+    value: expect.stringMatching(/Be loud\.\n\n\[Sent 2026-11-09T00:00:00\.000Z\]$/)
+  })
+  expect(JSON.stringify(changed.input)).not.toContain('Be loud.')
+  expect(JSON.stringify(changed.input)).toContain(ADDED)
+  expect(JSON.stringify(changed.input)).toContain('Hello')
+  expect(codexParams('0.175.0', await bot.send(words('Again')))).toEqual({
+    input: [{ type: 'text', text: 'Again' }]
+  })
+
+  bot.compacted()
+  vi.setSystemTime(Date.UTC(2026, 10, 10))
+  const after = codexParams('0.175.0', await bot.send(words('More')))
+  expect(after.additionalContext?.orca_soul?.value).toContain('Be loud.')
+  expect(after.additionalContext).not.toEqual(changed.additionalContext)
+})
+
+it.each(['0.174.0', null])('Codex %s is told a changed SOUL.md in the message', async (version) => {
+  const bot = chat()
+  bot.editSoul()
+  const { additionalContext, input } = codexParams(version, await bot.send(words('Hello')))
+  expect(additionalContext).toBeUndefined()
+  expect(JSON.stringify(input)).toContain('Be loud.')
+})
+
+// Otherwise the replaced instructions, still above the message, win over it.
+it('points Codex to the message for a SOUL.md too long to go above it', async () => {
+  const bot = chat()
+  bot.editSoul(`Be loud.\n${'x'.repeat(40_000)}`)
+  const { additionalContext, input } = codexParams('0.175.0', await bot.send(words('Hello')))
+  expect(JSON.stringify(input)).toContain('Be loud.')
+  expect(additionalContext?.orca_soul?.kind).toBe('application')
+  expect(additionalContext?.orca_soul?.value).toContain('the newest one is in the message')
+})
+
+// Dispatch compares by identity, so a copy counts as a changed message.
+it.each([
+  ['claude', claudeDispatchMessageContent, [{ type: 'text', text: 'See:\nthem: /plan now' }]],
+  [
+    'codex',
+    async (outgoing: AgentJournalMessageItem) => codexParams('0.175.0', { outgoing }),
+    {
+      input: [
+        { type: 'text', text: 'See:' },
+        { type: 'text', text: 'them: /plan now' }
+      ]
+    }
+  ],
+  [
+    'antigravity',
+    (outgoing: AgentJournalMessageItem) =>
+      acpDispatchPrompt(outgoing, {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        connection: { initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }) },
+        cwd: '/'
+      }),
+    [
+      { type: 'text', text: 'See:\n' },
+      { type: 'text', text: 'them: /\u200bplan now' }
+    ]
+  ]
+])('hands %s the message itself when nothing rides along', async (_agent, build, prompt) => {
+  const body: AgentJournalMessageItem = {
+    ...words('See:'),
+    blocks: [
+      { type: 'text', text: 'See:' },
+      { type: 'text', text: 'them: /plan now' }
+    ],
+    quoted: [[5, 20]]
+  }
+  const dispatched = dispatchedBody(body, (await chat().send(body)).outgoing)
+  expect(dispatched.body).toBe(body)
+  expect(await build(dispatched.body)).toEqual(prompt)
+})
+
 afterEach(() => vi.useRealTimers())
+
+type Dispatch = AgentSessionHandoverContext['adapter']['dispatch']
+type DispatchInput = Parameters<Dispatch>[0]
+
+/** A bot's chat on a real journal, which `restart` closes and opens again. */
+async function chatOnDisk() {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-own-post-'))
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'dm' }))
+  const { sessionId } = record
+  const open = async () =>
+    AgentSessionJournal.open({
+      database: await openTestAgentSessionDatabase(directory),
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      }
+    })
+  let journal = await open()
+  const close = async () => {
+    await journal.close()
+    await closeTestAgentSessionDatabase(directory)
+  }
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await close()
+    await rm(directory, { recursive: true, force: true })
+  })
+  const store = { getConversation: () => ({ ...record, currentFence: 1 }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: noting a post reads only these members.
+  setStructuredAgentSessionHost({
+    deps: { store },
+    conversation: async () => ({ journal })
+  } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat is given, so only the bots are read.
+  installConnectorPostNotes({ getBots: () => [{ id: 'bot-1', name: 'Nora' }] } as never)
+  return {
+    result: (result: string, resultWithPages?: string) =>
+      journal.appendItem(
+        { provider: 'orca', clientMessageId: automationResultNoteClientMessageId('run-1') },
+        automationResultNoteBody(
+          makeAutomationResultNote({
+            automationId: 'a1',
+            automationName: 'Nightly',
+            botName: 'Nora',
+            runId: 'run-1',
+            trigger: 'schedule',
+            outcome: 'finished',
+            result,
+            resultWithPages,
+            at: 1
+          })
+        ),
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      ),
+    /** Hands `body` over as the host does; returns the words the provider's dispatch was given. */
+    handOver: async (body: AgentJournalMessageItem, dispatch: Dispatch) => {
+      const sent = submission('user')
+      const { clientMessageId } = sent
+      await journal.appendSubmission({
+        clientMessageId,
+        fence: 1,
+        payloadFingerprint: sent.payloadFingerprint,
+        origin: 'client',
+        source: { kind: 'user' },
+        handoverRecorded: true,
+        body
+      })
+      const given: string[] = []
+      const handover = await beginSubmissionHandover(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: without host hooks the handover reads only these members.
+        {
+          sessionId,
+          journal,
+          fence: 1,
+          record: () => record,
+          readWork: async () => ({ activeTurn: null, working: false }),
+          adapter: {
+            dispatch: (input: DispatchInput) => {
+              given.push(text(input.body.blocks))
+              return dispatch(input)
+            }
+          }
+        } as unknown as AgentSessionHandoverContext,
+        sent,
+        () => true,
+        () => false
+      )
+      await handover?.run((resolve) => resolve())
+      return {
+        given: given.join(),
+        state: (await journal.reads.submission(clientMessageId))?.dispatchState
+      }
+    },
+    restart: async () => {
+      await close()
+      journal = await open()
+    },
+    note: (...texts: string[]) =>
+      notePostsInChat(
+        'telegram',
+        { sessionId, bot: { kind: 'bot', botId: 'bot-1' } },
+        texts.map((said, at) => ({ id: said, botId: 'bot-1', text: said, at, from: 'home' }))
+      ),
+    /** The results as a client draws them, pages and all. */
+    drawn: async () => {
+      const { items } = await journal.reads.automationResultNotes()
+      return items.map(({ body }) => automationResultNoteOf(body)?.resultWithPages)
+    },
+    /** The posts whose row may say that the bot read them. */
+    saidRead: async () => {
+      const { items } = await journal.reads.automationResultNotes()
+      const notes = items.flatMap(({ body }) =>
+        body.kind === 'status' ? (automationResultNoteOf(body) ?? []) : []
+      )
+      return notes.filter((note) => note.readWith && !note.untold).map((note) => note.result)
+    },
+    /** The posts the agent is told of with the person's `answer`. */
+    told: async (answer: string) => {
+      const body = words(answer)
+      const ride = structuredAgentSessionRideAlong({ sessionId, journal }, submission('user'), body)
+      await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+      return text(ride.outgoing(body).blocks).match(/Post \d+\?/g) ?? []
+    }
+  }
+}
+
+it('tells the bot its own first message once, also when Orca restarts around the answer', async () => {
+  const bot = await chatOnDisk()
+  await bot.note('Post 1?')
+  await bot.restart()
+  // The same post can be handed over again, as when it is remembered for a topic too.
+  await bot.note('Post 1?')
+  expect(await bot.told('Yes')).toEqual(['Post 1?'])
+  await bot.restart()
+  await bot.note('Post 1?')
+  expect(await bot.told('Thanks')).toEqual([])
+})
+
+it('tells the bot the 5 newest of its own messages, and never the older ones later', async () => {
+  const bot = await chatOnDisk()
+  await bot.note(...Array.from({ length: 40 }, (_, index) => `Post ${index + 1}?`))
+  const newest = ['Post 36?', 'Post 37?', 'Post 38?', 'Post 39?', 'Post 40?']
+  expect(await bot.told('Yes')).toEqual(newest)
+  await bot.restart()
+  expect(await bot.told('And thanks')).toEqual([])
+  expect(await bot.saidRead()).toEqual(newest)
+})
+
+const missing = { type: 'image-ref' as const, path: join(tmpdir(), 'orca-missing', 'shot.png') }
+const REFUSALS: [string, NativeChatImageRefBlock, Dispatch][] = [
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before the session is read.
+  ['claude', missing, (input) => dispatchClaudeTurn({} as never, input)],
+  [
+    'pi',
+    missing,
+    (input) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before any other member is read.
+      const session = { shrinksImages: true } as never
+      return dispatchPiRpcMessage(session, input, { warn: () => {}, error: () => {} }, () => true)
+    }
+  ],
+  [
+    'zcode',
+    missing,
+    (dispatch) => {
+      const lane = { openTurnId: null, translator: { forgetSend: () => {} } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before any other member is read.
+      return dispatchZcodeTurn({ dispatch, lane } as never)
+    }
+  ],
+  [
+    // ACP names a missing file in words instead; it refuses a picture it has no file for.
+    'antigravity',
+    { type: 'image-ref', url: 'https://example.com/shot.png' },
+    async (input) => {
+      const prompt = await acpDispatchPrompt(input.body, {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        connection: { initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }) },
+        cwd: '/'
+      })
+      return Array.isArray(prompt) ? { state: 'admitted' } : { state: 'rejected', ...prompt }
+    }
+  ]
+]
+const takes: Dispatch = async ({ clientMessageId }) => ({
+  state: 'accepted',
+  providerIdentity: { provider: 'orca', clientMessageId: `taken:${clientMessageId}` }
+})
+
+// Otherwise the result is lost: it counts as read by an agent that never got it.
+it.each(REFUSALS)(
+  'gives %s a result again after it refused the picture',
+  async (_agent, picture, refuse) => {
+    const bot = await chatOnDisk()
+    await bot.result('Build is green')
+    const answer = words('Look')
+    const refused = await bot.handOver({ ...answer, blocks: [...answer.blocks, picture] }, refuse)
+    expect(refused).toEqual({ given: expect.stringContaining('Build is green'), state: 'rejected' })
+    expect((await bot.handOver(words('And now?'), takes)).given).toContain('Build is green')
+    expect(await bot.handOver(words('Thanks'), takes)).toEqual({
+      given: 'Thanks',
+      state: 'accepted'
+    })
+  }
+)
+
+it("keeps a result's page after the agent read its words, which never name it", async () => {
+  const bot = await chatOnDisk()
+  const page = 'Build is green\n\n::orca-visual{file="report.html"}'
+  await bot.result('Build is green', page)
+  const { given } = await bot.handOver(words('And now?'), takes)
+  expect(given).toContain('Build is green')
+  expect(given).not.toContain('orca-visual')
+  await bot.restart()
+  expect(await bot.drawn()).toEqual([page])
+})
 
 it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {
   const LIMIT = "You've hit your session limit · resets 6:13pm (Asia/Singapore)"

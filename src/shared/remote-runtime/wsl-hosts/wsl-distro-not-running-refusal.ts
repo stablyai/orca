@@ -1,7 +1,7 @@
 // A background read refused so it would not boot a stopped WSL distro. The text is the contract:
 // it reaches the renderer through IPC and remote clients as a plain `runtime_error` message.
 
-import { wslSetVersion2Command } from './wsl-host-failure-copy'
+import { wslSetVersion2Command } from './wsl-set-version-command'
 
 /** `retryStartsIt`: false where the surface's Retry is itself background and can't start it. */
 export function wslDistroStoppedMessage(distro: string, retryStartsIt = true): string {

@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   RuntimeSshAccessLinkRequestSchema,
@@ -15,7 +14,7 @@ export function registerRuntimeSshAccessHandlers(
     getUserDataPath: () => string
     invalidateTransport: (environmentId: string) => void | Promise<void>
   },
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('runtimeEnvironments:linkSshAccess', async (event, input: unknown) => {
     const args = RuntimeSshAccessLinkRequestSchema.parse(input)

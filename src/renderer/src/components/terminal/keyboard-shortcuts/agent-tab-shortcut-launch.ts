@@ -3,24 +3,25 @@ import { botNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
 import { toast } from 'sonner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readBots, readBotHostListed } from '@/lib/bot-catalog-snapshot'
+import { readRegisteredAgentPermissionModes } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { isBotAgent } from '../../../../../shared/bot-types'
-import { botLaunchSeedOptions } from '../../../../../shared/bots/chats/bot-launch'
+import { isBotAgent } from '#shared/bot-types'
+import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/work/workspace-agent-resolution'
+} from '#shared/bots/work/workspace-agent-resolution'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { useAppStore } from '../../../store/index'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   captureAgentTabLaunchContext,
   type AgentTabLaunchContext
@@ -28,7 +29,7 @@ import {
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
 /** New Agent for a team Member: a side chat with the bot, or why there is none here. False for others. */
-export function startsMemberSideChat(workspaceId: string, agent: TuiAgent | null): boolean {
+export function startsMemberSideChat(workspaceId: string, agent: string | null): boolean {
   const reason = workspaceMemberReason(useAppStore.getState(), workspaceId)
   const bot = reason && resolveWorkspaceAgent(readBots(), workspaceId)?.agent
   const chosen = agent ?? (bot ? bot.agent : null)
@@ -51,13 +52,19 @@ export function botOfHome(worktreeId: string) {
 }
 
 /** A bot home's saved model, effort and access for a new chat with `agent` there. */
-export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+export function botChatDefaults(worktreeId: string, agent: string) {
   const bot = isBotAgent(agent) ? botOfHome(worktreeId) : undefined
   if (!bot || !readBotHostListed(bot.hostId)) {
     return undefined
   }
   const options = bot.agent === agent ? botLaunchSeedOptions(bot.launch) : undefined
-  const permission = bot.permissionMode && newChatPermissionMode(agent, bot.permissionMode)
+  const permission =
+    bot.permissionMode &&
+    newChatPermissionMode(
+      agent,
+      bot.permissionMode,
+      readRegisteredAgentPermissionModes(agent, bot.hostId)
+    )
   return permission ? { ...options, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : options
 }
 

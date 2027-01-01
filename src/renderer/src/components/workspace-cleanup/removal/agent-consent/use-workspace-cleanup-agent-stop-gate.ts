@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useAppStore } from '@/store'
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorkspaceCleanupAgentEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-agent-evidence'
 import { withWorkspaceCleanupAgentStopApproval } from './workspace-cleanup-agent-stop-approval'
 
@@ -10,7 +10,7 @@ export type WorkspaceCleanupAgentStopRequest = {
   unverifiedCandidate: WorkspaceCleanupCandidate | null
 }
 
-export type WorkspaceCleanupAgentStopGate = {
+type WorkspaceCleanupAgentStopGate = {
   request: WorkspaceCleanupAgentStopRequest | null
   /** Read live agents at delete time; return approved candidates or show/refresh stop confirmation for unapproved agents. */
   approve: (

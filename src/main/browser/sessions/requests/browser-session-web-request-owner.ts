@@ -20,7 +20,7 @@ type Listeners = {
   onErrorOccurred: (details: Electron.OnErrorOccurredListenerDetails) => void
 }
 
-export type BrowserSessionWebRequestEvent = keyof Listeners
+type BrowserSessionWebRequestEvent = keyof Listeners
 
 type Filter = Electron.WebRequestFilter | undefined
 type Installers = {

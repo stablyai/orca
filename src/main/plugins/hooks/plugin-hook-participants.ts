@@ -18,14 +18,14 @@ import { PLUGIN_WORKER_READY_TIMEOUT_MS } from '../../../shared/plugins/workers/
 import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
 
 /** The event path's context (enabled, approved, not being removed; worker start; logs). */
-export type PluginHookHostContext = Pick<
+type PluginHookHostContext = Pick<
   PluginEventDeliveryContext,
   'plugins' | 'isRuntimeApproved' | 'ensureWorker' | 'logWarning'
 > & { isEnabled: () => boolean }
 
 /** Plugins Orca waits on for `event`: installed ones by key (stable on every platform), then
  *  development folders in the order they were added. */
-export function pluginHookParticipants(
+function pluginHookParticipants(
   event: PluginHookName,
   context: Pick<PluginHookHostContext, 'plugins' | 'isRuntimeApproved'>
 ): ValidDiscoveredPlugin[] {

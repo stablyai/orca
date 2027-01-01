@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
+import { Dimensions, Keyboard, type KeyboardEvent, type KeyboardMetrics } from 'react-native'
+import {
+  lastKeyboardMove,
+  type KeyboardMove
+} from '../../../modules/orca-mobile-web-shell/src/keyboard-motion'
 import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
-export type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
-
-const CLOSED: SoftKeyboardState = { height: 0, visible: false }
+const IOS_KEYBOARD_MOTION_MS = 250
+export type KeyboardMotion = { ms: number; passedMs: number; startedAt?: number }
+let androidMove: KeyboardMove | null = null
 
 // iOS frames are window-relative, and a resized iPad window can leave some or all of the keyboard outside it.
 function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetrics): number {
@@ -19,21 +23,27 @@ function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetr
   return Math.max(0, Math.min(window.height, screenY + height) - Math.max(0, screenY))
 }
 
-// Use iOS will-events to animate with the keyboard, Android did-events where will-events do not exist. Share one subscription for height and visibility.
-export function useSoftKeyboard(): SoftKeyboardState {
-  const [keyboard, setKeyboard] = useState<SoftKeyboardState>(CLOSED)
+// Android's events come as the keyboard starts to move, and leave the duration out.
+function motionMsOf(event: KeyboardEvent): number {
+  if (hostOs() === 'ios') {
+    return event.duration
+  }
+  androidMove = lastKeyboardMove()
+  return keyboardMotionMs()
+}
 
+// Use iOS will-events to animate with the keyboard, Android did-events where will-events do not exist.
+export function useKeyboardOcclusion(): number {
+  const [height, setHeight] = useState(0)
   useEffect(
     () =>
-      // Keep visibility independent of height: a reported zero-height keyboard must still suppress terminal refits.
       subscribeSoftKeyboard(
-        (height) => setKeyboard({ height: Math.max(0, height), visible: true }),
-        () => setKeyboard(CLOSED)
+        (next) => setHeight(Math.max(0, next)),
+        () => setHeight(0)
       ),
     []
   )
-
-  return keyboard
+  return height
 }
 
 /**
@@ -87,15 +97,16 @@ function observeSoftKeyboard(): void {
   // App-lifetime observation preserves explicit hide even between subscriber mounts.
   Keyboard.addListener(showEvent, (event) => {
     hiding = false
-    reportHeight(keyboardWindowOverlap(event.endCoordinates), event.duration)
+    reportHeight(keyboardWindowOverlap(event.endCoordinates), motionMsOf(event))
   })
   Keyboard.addListener(hideEvent, (event) => {
+    const duration = motionMsOf(event)
     hiding = true
     // A sheet mounting between iOS willHide and didHide would otherwise seed from stale metrics.
     reportedHeight = 0
     pending = null
     for (const subscriber of subscribers) {
-      subscriber.onHide(event.duration)
+      subscriber.onHide(duration)
     }
   })
   if (hostOs() === 'ios') {
@@ -153,6 +164,21 @@ export function measuredSoftKeyboardHeight(): number | null {
   return Keyboard.metrics()?.height ?? 0
 }
 
-export function useKeyboardOcclusion(): number {
-  return useSoftKeyboard().height
+/** How long the keyboard still takes to reach the height last reported. */
+export function keyboardMotionMs(): number {
+  return hostOs() === 'ios'
+    ? IOS_KEYBOARD_MOTION_MS
+    : androidMove === null
+      ? 0
+      : Math.max(0, androidMove.startedAt + androidMove.ms - Date.now())
+}
+
+/** What the app draws starts with the keys; only the page can be told late, and joins them part-way. */
+export function keyboardMotion(_riding?: KeyboardMotion): KeyboardMotion {
+  return { ms: keyboardMotionMs(), passedMs: 0 }
+}
+
+/** The move to the height last reported, for the page to join it where it is; undefined on iOS. */
+export function keyboardMove(): KeyboardMove | undefined {
+  return androidMove ?? undefined
 }

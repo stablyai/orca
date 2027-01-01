@@ -6,8 +6,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { BOT_NAME_MAX_LENGTH, type Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { BOT_EDIT_HINT } from '../avatars/bot-edit-hint'
 import { getWorktreeTitleRenameCommit } from '../../sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 
@@ -29,9 +29,15 @@ export function BotNameInlineEdit({
   const cancelled = useRef(false)
   // Enter and Escape leave the field from the keyboard, so focus goes back to the name.
   const refocus = useRef(false)
+  // Snapshot the name at edit start so an untouched draft cannot overwrite another window's rename.
+  const openingNameRef = useRef('')
 
   const save = async (): Promise<void> => {
     if (value === null || saving || cancelled.current) {
+      return
+    }
+    if (value.trim() === openingNameRef.current.trim()) {
+      setValue(null)
       return
     }
     const commit = getWorktreeTitleRenameCommit(bot.name, value)
@@ -61,6 +67,7 @@ export function BotNameInlineEdit({
         type="button"
         onClick={() => {
           cancelled.current = false
+          openingNameRef.current = bot.name
           setValue(bot.name)
         }}
         aria-label={t('bots.settingsView.rename', 'Rename {{name}}', { name: bot.name })}

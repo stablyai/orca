@@ -7,11 +7,8 @@ import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-t
 import {
   agentSessionHostStatusBody,
   type AgentSessionHostStatusPresentation
-} from '../../../../shared/agent-session/view/agent-session-host-status-rows'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
+} from '#shared/agent-session/view/agent-session-host-status-rows'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { AcpDialect } from '../../acp-dialects/acp-dialect'
 import { acpSessionNotRestoredRow, type acpReopenTakeover } from './acp-session-reopen-failure'
 import { acpAgentName } from '../acp-structured-agent-definitions'

@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
-import type { RpcMethodName } from '../../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 
 function openingRead<Method extends RpcMethodName, Schema extends z.ZodType>(
   method: Method,
@@ -25,10 +25,17 @@ const partyLocationResult = z.object({
         sessionId: z.string().min(1),
         worktreeId: z.string().min(1)
       }),
-      z.object({ kind: z.literal('terminal'), handle: z.string().min(1) })
+      z.object({
+        kind: z.literal('terminal'),
+        handle: z.string().min(1),
+        environmentId: z.string().min(1).optional(),
+        peerFingerprint: z.string().min(1).optional()
+      })
     ])
     .nullable(),
-  lost: z.enum(['chat', 'terminal']).optional()
+  lost: z.enum(['chat', 'terminal']).optional(),
+  pairedServer: z.string().min(1).optional(),
+  pairedServerFingerprint: z.string().min(1).optional()
 })
 export const structuredOpenLocation = openingRead(
   'orchestration.partyLocation',

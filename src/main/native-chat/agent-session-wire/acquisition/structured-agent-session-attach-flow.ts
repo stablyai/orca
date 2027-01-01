@@ -15,11 +15,11 @@ import type * as Provider from '../providers/structured-agent-session-adapter'
 import type {
   AgentSessionAttachResult,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentChatPermissionChoice as Permission } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-session/agent-session-wire'
+import { agentSessionLeaseAdmitsWriter } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentChatPermissionChoice as Permission } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   admitAttachOrRefuse,
   attachJournal,

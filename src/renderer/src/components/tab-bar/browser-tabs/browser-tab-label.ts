@@ -1,5 +1,5 @@
-import { getBrowserDisplayTitle } from '../../../../../shared/browser/browser-display-title'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'

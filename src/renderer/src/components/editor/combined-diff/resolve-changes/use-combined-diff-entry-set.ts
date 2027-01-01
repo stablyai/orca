@@ -1,7 +1,7 @@
 import React from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffFileTreeMode } from './combined-diff-section-identity'
 import {
@@ -12,7 +12,13 @@ import {
   shouldAutoReloadCombinedDiffFromGitStatus
 } from './combined-diff-entries'
 import { getRetainedResolvedSnapshotEntries } from './combined-diff-git-status-signature'
-import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import { hasUnsavedEdit, holdsDiffReview } from '../load-sections/combined-diff-section-load-state'
+import {
+  followSectionFiles,
+  getListedSnapshotRows,
+  type ListedSnapshotRow
+} from './follow-section-files'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { CombinedDiffViewSeed } from '../remember-view/combined-diff-view-seed'
 
 // Stable empty arrays prevent selector invalidation on unchanged reads.
@@ -41,6 +47,7 @@ export function useCombinedDiffEntrySet({
   gitStatusEntries,
   liveBranchEntries,
   sectionsRef,
+  shownSnapshot,
   viewSeed,
   viewSeedConsumed
 }: {
@@ -48,6 +55,8 @@ export function useCombinedDiffEntrySet({
   gitStatusEntries: GitStatusEntry[]
   liveBranchEntries: GitBranchChangeEntry[]
   sectionsRef: React.RefObject<DiffSection[]>
+  /** The opened list that this viewer's sections were built for. */
+  shownSnapshot: OpenFile['uncommittedEntriesSnapshot']
   viewSeed: CombinedDiffViewSeed
   /** Set once restore has built this viewer's sections; from then on drafts come from them. */
   viewSeedConsumed: boolean
@@ -66,12 +75,23 @@ export function useCombinedDiffEntrySet({
     () => file.uncommittedEntriesSnapshot?.filter((e) => e.conflictStatus !== 'unresolved'),
     [file.uncommittedEntriesSnapshot]
   )
+  const statusHostId = useAppStoreEntry('gitStatusHostByWorktree', file.worktreeId)
+  const isStatusComplete = !useAppStoreEntry('gitStatusHugeByWorktree', file.worktreeId)
+  const ownerHostId =
+    file.operationProvenance?.generation.route.executionHostId ?? file.sourceControlOwnerHostId
+  const isOwnStatus = ownerHostId !== undefined && ownerHostId === statusHostId
+  // Clicking View all again starts a new list.
+  const continuesShownList = shownSnapshot === file.uncommittedEntriesSnapshot
   // Consult current load state only when Git status changes; row loads must not rebuild the snapshot list.
   const uncommittedEntries = React.useMemo(
     () =>
       resolveUncommittedEntries(sectionsRef.current, {
         areaFilter: file.combinedAreaFilter,
         gitStatusEntries,
+        isOwnStatus,
+        isStatusComplete,
+        continuesShownList,
+        seedListedRows: viewSeed.listedRows,
         seedUnsavedEntries:
           viewSeedConsumed || viewSeed.unsavedEntries.length === 0 ? null : viewSeed.unsavedEntries,
         snapshotEntries
@@ -80,6 +100,9 @@ export function useCombinedDiffEntrySet({
       snapshotEntries,
       gitStatusEntries,
       file.combinedAreaFilter,
+      continuesShownList,
+      isOwnStatus,
+      isStatusComplete,
       sectionsRef,
       viewSeed,
       viewSeedConsumed
@@ -187,23 +210,41 @@ function resolveUncommittedEntries(
   liveSections: readonly DiffSection[],
   {
     areaFilter,
+    continuesShownList,
     gitStatusEntries,
+    isOwnStatus,
+    isStatusComplete,
+    seedListedRows,
     seedUnsavedEntries,
     snapshotEntries
   }: {
     areaFilter: OpenFile['combinedAreaFilter']
+    continuesShownList: boolean
     gitStatusEntries: GitStatusEntry[]
+    isOwnStatus: boolean
+    isStatusComplete: boolean
+    seedListedRows: ListedSnapshotRow[]
     seedUnsavedEntries: GitStatusEntry[] | null
     snapshotEntries: GitStatusEntry[] | undefined
   }
 ): GitStatusEntry[] {
   const unsavedEntries =
     seedUnsavedEntries ?? getRetainedResolvedSnapshotEntries(liveSections.filter(hasUnsavedEdit))
+  const isMounted = liveSections.length > 0
+  const listedRows = continuesShownList ? getListedSnapshotRows(liveSections, holdsDiffReview) : []
+  const rows = isMounted ? listedRows : seedListedRows
   const resolved = snapshotEntries
     ? resolveCombinedUncommittedSnapshotEntries(
-        snapshotEntries,
+        followSectionFiles(snapshotEntries, {
+          areaFilter,
+          liveEntries: gitStatusEntries,
+          listedRows: rows,
+          isOwnStatus,
+          isStatusComplete,
+          isMounted
+        }),
         unsavedEntries.length > 0 ? [...gitStatusEntries, ...unsavedEntries] : gitStatusEntries,
-        getRetainedResolvedSnapshotEntries(liveSections)
+        isMounted ? getRetainedResolvedSnapshotEntries(liveSections) : rows.map((row) => row.entry)
       )
     : getCombinedUncommittedEntries(gitStatusEntries, areaFilter)
   return appendMissingUncommittedEntries(resolved, unsavedEntries)

@@ -1,6 +1,6 @@
 import { getPRConflictSummary } from '../../pull-requests/conflicts/conflict-summary'
 import type { ghRepoExecOptions } from '../../repositories/github-repository-identity'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import { hydrateGitHubPRStack } from '../../pull-requests/stacks/github-pr-stack'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import type { GitHubRepositoryMergeMetadata } from './../detect/repository-merge-metadata-cache'

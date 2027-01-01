@@ -20,7 +20,7 @@ export type TrackedClaudeBackgroundTask = {
   totalTokens?: number
 }
 
-export function claudeBackgroundTaskDetail(
+function claudeBackgroundTaskDetail(
   id: string,
   task: TrackedClaudeBackgroundTask
 ): AgentSessionBackgroundTask {

@@ -75,6 +75,7 @@ export function createTabParts(
     ptyHost,
     sessions,
     agents,
+    bots,
     browser,
     layout,
     chatHost: later.chatHost,
@@ -132,7 +133,8 @@ export function createTabParts(
     chats: later.chats,
     commands: later.commands,
     workers: later.workers,
-    usageLimits: later.usageLimits
+    usageLimits: later.usageLimits,
+    threads: later.threads
   })
   const chats = new ChatTabsPart({
     mainSurfaces,

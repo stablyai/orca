@@ -8,7 +8,7 @@ import { hasRuntimeBrowserEngineSessionTab } from '../../browser/installation/ru
 import { applyBrowserSessionTabSelection } from '../../browser/tabs/browser-session-tab-selection-snapshot'
 import { windowOwns } from '../person/person-workspace-target'
 
-export type CreatedBrowserTabSelectionHost = {
+type CreatedBrowserTabSelectionHost = {
   getClientPage(pageId: string): RuntimeBrowserClientPage | undefined
   hasOffscreenBrowser(): boolean
   isListedPopup(pageId: string): boolean

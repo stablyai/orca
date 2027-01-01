@@ -8,7 +8,9 @@ import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { getClaudeCliLoginState } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -18,6 +20,13 @@ import {
   createCodexAccountActionRunner,
   createRetryTarget
 } from './accounts-pane-account-actions'
+import { useRequestedRead } from './claude/accounts-pane-claude-section'
+import { cliLoginHint } from './cli-login-hint'
+import { readingShowsLogin } from './account-provider'
+import {
+  buildCodexStatusSwitchGroups,
+  getCodexStatusSelection
+} from '../../status-bar/accounts/status-bar-codex-accounts'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
 
 const mocks = vi.hoisted(() => ({
@@ -352,4 +361,250 @@ describe('stale sign-in retry toasts', () => {
       unmountPane()
     }
   })
+
+  it('keeps saved and fallback WSL distro spelling in status bar groups when no accounts remain', () => {
+    const hostTarget = { runtime: 'host' as const, wslDistro: null }
+    const savedOnly = buildCodexStatusSwitchGroups(
+      {
+        accounts: [],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null } }
+      },
+      hostTarget
+    ).find((group) => group.key === 'wsl:ubuntu')
+    expect(savedOnly?.label).toBe('WSL Ubuntu')
+    expect(savedOnly?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const fallbackOnly = buildCodexStatusSwitchGroups(
+      { accounts: [], activeAccountId: null, activeAccountIdsByRuntime: { host: null, wsl: {} } },
+      hostTarget,
+      { includeFallbackWsl: true, fallbackWslDistro: 'Ubuntu' }
+    ).find((group) => group.key === 'wsl:ubuntu')
+    expect(fallbackOnly?.label).toBe('WSL Ubuntu')
+    expect(fallbackOnly?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const unnamedTarget = buildCodexStatusSwitchGroups(
+      {
+        accounts: [],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null } }
+      },
+      { runtime: 'wsl', wslDistro: null }
+    ).find((group) => group.key === 'wsl:ubuntu')
+    expect(unnamedTarget?.label).toBe('WSL Ubuntu')
+    expect(unnamedTarget?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const defaultKey = buildCodexStatusSwitchGroups(
+      {
+        accounts: [],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { __default__: null } }
+      },
+      hostTarget
+    ).find((group) => group.key === 'wsl:__default__')
+    expect(defaultKey?.label).toBe('WSL default')
+    expect(defaultKey?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: null })
+  })
+
+  it('prompts for restart when clearing a WSL distro conflict to System default', async () => {
+    const accounts: CodexRateLimitAccountsState['accounts'] = [
+      {
+        id: 'a',
+        email: 'a@example.invalid',
+        managedHomeRuntime: 'wsl',
+        wslDistro: 'Ubuntu',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      },
+      {
+        id: 'b',
+        email: 'b@example.invalid',
+        managedHomeRuntime: 'wsl',
+        wslDistro: 'ubuntu',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      }
+    ]
+    const before: CodexRateLimitAccountsState = {
+      accounts,
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'a', ubuntu: 'b' } }
+    }
+    const after: CodexRateLimitAccountsState = {
+      accounts,
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null, ubuntu: null } }
+    }
+    const runner = createCodexAccountActionRunner({
+      settings: getDefaultSettings('/tmp'),
+      accountOwner: { kind: 'local' },
+      accountRuntime: { runtime: 'wsl', wslDistro: 'UBUNTU', label: 'WSL UBUNTU' },
+      isRemoteAccountScope: false,
+      fetchSettings: vi.fn(() => Promise.resolve()),
+      recordFeatureInteraction: vi.fn(),
+      isCurrentAccountOwner: () => true,
+      codexAccounts: before,
+      setCodexAccounts: vi.fn(),
+      setCodexAccountsLoaded: vi.fn(),
+      setCodexAction: vi.fn()
+    })
+
+    await runner('select:system', () => Promise.resolve(after), {
+      runtime: 'wsl',
+      wslDistro: 'UBUNTU'
+    })
+
+    expect(mocks.markRestart).toHaveBeenCalledTimes(1)
+    expect(mocks.markRestart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nextAccountId: null,
+        clearsEveryWslDistro: true,
+        target: { runtime: 'wsl', wslDistro: 'UBUNTU' }
+      })
+    )
+    expect(mocks.markRestart.mock.calls[0]?.[0]).not.toHaveProperty('previousAccountId')
+    expect(getCodexStatusSelection(before, { runtime: 'wsl', wslDistro: 'UBUNTU' })).toBeUndefined()
+    expect(getCodexStatusSelection(after, { runtime: 'wsl', wslDistro: 'UBUNTU' })).toBeNull()
+  })
 })
+
+// Losing this either buries a broken provider under More providers or lists ones nobody uses.
+describe('readingShowsLogin', () => {
+  const read = (over: Partial<ProviderRateLimits>): ProviderRateLimits => ({
+    provider: 'grok',
+    session: null,
+    weekly: null,
+    updatedAt: 1_700_000_000_000,
+    error: null,
+    status: 'unavailable',
+    ...over
+  })
+  const week = { usedPercent: 0, windowMinutes: 10_080, resetsAt: null, resetDescription: null }
+
+  it.each([
+    ['no read yet', null, false],
+    ['first read running', read({ status: 'fetching', updatedAt: 0 }), false],
+    ['signed out, by text', read({ error: 'Not signed in to Grok — run grok login' }), false],
+    [
+      'no key saved',
+      read({ provider: 'deepseek', usageMetadata: { failureKind: 'missing-credentials' } }),
+      false
+    ],
+    [
+      'skipped without a key',
+      read({ provider: 'opencode-go', usageMetadata: { apiKeyBilling: true } }),
+      false
+    ],
+    ['usage turned off', read({ status: 'idle' }), false],
+    ['numbers', read({ status: 'ok', weekly: week }), true],
+    [
+      'network error',
+      read({ status: 'error', error: 'offline', usageMetadata: { failureKind: 'network' } }),
+      true
+    ],
+    [
+      'expired login',
+      read({ status: 'error', error: 'expired', usageMetadata: { failureKind: 'stale-token' } }),
+      true
+    ],
+    [
+      'signed in without a usage number',
+      read({ error: 'Grok did not report a usage percentage for this account' }),
+      true
+    ]
+  ])('%s', (_name, limits, expected) => {
+    expect(readingShowsLogin(limits)).toBe(expected)
+  })
+})
+
+// A wrong answer hides the way back to a login, or offers a sign-in to someone already signed in.
+describe('getClaudeCliLoginState', () => {
+  const read = (over: Partial<ProviderRateLimits>): ProviderRateLimits => ({
+    provider: 'claude',
+    session: null,
+    weekly: null,
+    updatedAt: 1_700_000_000_000,
+    error: null,
+    status: 'error',
+    ...over
+  })
+  const apiKey = read({
+    error: 'No subscription plan — API key billing',
+    usageMetadata: { failureKind: 'usage-unavailable', apiKeyBilling: true }
+  })
+  const ranOut = read({
+    error: 'Sign in again to use this account.',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
+  const none = read({
+    status: 'unavailable',
+    error: 'No subscription plan — API key billing',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
+
+  it.each([
+    ['API key', apiKey, 'present'],
+    ['login that ran out', ranOut, 'expired'],
+    ['no login', none, 'missing']
+  ])('keeps its answer while a refresh runs: %s', (_name, reading, expected) => {
+    const state = (r: ProviderRateLimits) =>
+      getClaudeCliLoginState({ runtime: 'host', reading: r, needsRead: true })
+    expect(state(reading)).toBe(expected)
+    expect(state({ ...reading, status: 'fetching' })).toBe(expected)
+  })
+
+  it('claims neither a login nor its absence before the first read, unless an address is known', () => {
+    const args = { runtime: 'host', reading: null, needsRead: true } as const
+    expect(getClaudeCliLoginState(args)).toBe('unread')
+    expect(getClaudeCliLoginState({ ...args, email: 'sam@example.test' })).toBe('present')
+    expect(getClaudeCliLoginState({ ...args, systemDefaultNeedsSignIn: 'missing' })).toBe('missing')
+    // A host with usage turned off never reads, so waiting for one would never end.
+    const off = read({ status: 'unavailable', updatedAt: 0 })
+    expect(getClaudeCliLoginState({ ...args, hostReading: off })).toBe('present')
+  })
+})
+
+describe('cliLoginHint', () => {
+  const t = (_key: string, text: string, values?: Record<string, unknown>) =>
+    text.replace('{{host}}', String(values?.host))
+  const model: Parameters<typeof cliLoginHint>[1] = {
+    accountRuntime: { runtime: 'wsl', wslDistro: 'Ubuntu', label: 'WSL Ubuntu' },
+    accountRuntimeSentenceLabel: 'WSL Ubuntu',
+    isRemoteAccountScope: false,
+    claudeAccounts: { accounts: [], activeAccountId: null },
+    codexAccounts: { accounts: [], activeAccountId: null }
+  }
+
+  it('does not claim a login is unsaved where that is unknown', () => {
+    expect(cliLoginHint('codex', model, false, t)).toBe('Login on WSL Ubuntu')
+    const here: typeof model = {
+      ...model,
+      accountRuntime: { runtime: 'host', label: 'This device' }
+    }
+    expect(cliLoginHint('claude', here, 'unread', t)).toBe("This machine's login")
+    expect(cliLoginHint('claude', here, false, t)).toBe("This machine's login, not saved in Orca")
+  })
+})
+
+// Waiting for an answer that never comes hides an existing login for good.
+it.each(['ends without an answer', 'fails'])(
+  'stops waiting when the requested read %s',
+  async (how) => {
+    const { promise, resolve, reject } = createDeferred<void>()
+    const read = vi.fn(() => promise)
+    let waits: boolean | undefined
+    const Probe = () => {
+      waits = useRequestedRead(true, read)
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(createElement(Probe)))
+    expect(waits).toBe(true)
+    await act(async () => (how === 'fails' ? reject(new Error('offline')) : resolve()))
+    expect(waits).toBe(false)
+    expect(read).toHaveBeenCalledTimes(1)
+    await act(async () => root.unmount())
+  }
+)

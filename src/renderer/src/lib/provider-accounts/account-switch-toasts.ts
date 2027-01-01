@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { joinSentences } from '../../../../shared/text/sentence-joining'
-import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
-import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
-import type { AgentHeldForUnsentTextEvent } from '../../../../shared/agent-accounts/usage-limited-switch'
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { joinSentences } from '#shared/text/sentence-joining'
+import { INLINE_ACTION_CLASS_NAMES, TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
+import type { ClaudeHostRunningSessionsMove } from '#shared/agent-accounts/managed-account-types'
+import type { AgentHeldForUnsentTextEvent } from '#shared/agent-accounts/usage-limited-switch'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { useAppStore } from '@/store/index'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
@@ -237,17 +237,18 @@ export function announceHeldAccountSessions(args: {
       : translate('accounts.claude.switchSessions.restartNowOther', 'Restart {{count}}', {
           count: heldCount
         })
+  const showReview = review && otherNotMoved > 0
   toast.success(title, {
     id: toastId,
     // Keep the action reachable until acted on, dismissed, or replaced by a later switch.
     duration: Number.POSITIVE_INFINITY,
     description,
-    classNames: INLINE_ACTION_CLASS_NAMES,
+    classNames: showReview ? TRAILING_ACTIONS_CLASS_NAMES : INLINE_ACTION_CLASS_NAMES,
     action: {
       label: actionLabel,
       onClick: args.onRestartNow
     },
-    ...(review && otherNotMoved > 0
+    ...(showReview
       ? {
           cancel: {
             label: translate('accounts.claude.switchSessions.review', 'Review'),

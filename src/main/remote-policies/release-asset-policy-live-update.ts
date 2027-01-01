@@ -14,7 +14,7 @@ const FETCH_TIMEOUT_MS = 30_000
 
 export type ReleaseAssetPolicyChannel = 'next' | 'stable'
 
-export type ReleaseAssetPolicyParse<P> = { ok: true; policy: P } | { ok: false; error: string }
+type ReleaseAssetPolicyParse<P> = { ok: true; policy: P } | { ok: false; error: string }
 
 /** A JSON policy fetched from a GitHub release asset or raw repo URL, shared or channel-specific. */
 export type ReleaseAssetPolicySpec<P extends { revision: number }> = {
@@ -48,7 +48,7 @@ export function releaseAssetPolicyChannelForAppVersion(
 }
 
 // A fixed CDN/release-asset URL: no API rate limit, and stable can be switched apart from prereleases.
-export function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
+function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
   spec: ReleaseAssetPolicySpec<P>,
   channel: ReleaseAssetPolicyChannel
 ): string {

@@ -52,6 +52,47 @@ describe('CSV text mutations', () => {
       expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows[1]).toEqual(untouched)
     }
   )
+  it.each([';', '\t'])(
+    'keeps prices intact after filling a blank row with delimiter %j',
+    (delimiter) => {
+      const source = 'Item;Price, EUR\n\nTea;1,50\nMilk;3\n'.replaceAll(';', delimiter)
+      const path = 'prices.csv'
+      const result = mutateCsvTextDocument(
+        parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+        { kind: 'cells', edits: [{ row: 1, column: 0, value: 'Drinks' }] }
+      )
+      expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+        ['Item', 'Price, EUR'],
+        ['Drinks'],
+        ['Tea', '1,50'],
+        ['Milk', '3']
+      ])
+    }
+  )
+  it('keeps prices in their cells after removing a comma from a product name', () => {
+    const source = 'Item;Price, EUR\r\nTea, green;1,50\r\nCoffee;2,75\r\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 1, column: 0, value: 'Tea' }] }
+    )
+    expect(result).toBe('Item;"Price, EUR"\r\nTea;1,50\r\nCoffee;2,75\r\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows[2]).toEqual(['Coffee', '2,75'])
+  })
+  it('keeps tab-separated prices together after adding a decimal comma to the last price', () => {
+    const source = 'Item\tPrice, EUR\r\nTea\t1,50\r\nCoffee\t2\r\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 2, column: 1, value: '2,75' }] }
+    )
+    expect(result).toBe('Item\t"Price, EUR"\r\nTea\t1,50\r\nCoffee\t2,75\r\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+      ['Item', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
   it('keeps tab-separated prices together after adding a comma to a heading', () => {
     const source = 'Item\tPrice\r\nTea\t1,50\r\nCoffee\t2,75\r\n'
     const edit = (path: string): string =>
@@ -65,6 +106,19 @@ describe('CSV text mutations', () => {
       ['Item', 'Price, EUR'],
       ['Tea', '1,50'],
       ['Coffee', '2,75']
+    ])
+  })
+  it('keeps tab-separated rows intact when clearing a heading leaves a leading tab', () => {
+    const source = 'Item\tPrice, EUR\r\nTea\t12\r\nCoffee\t25\r\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 0, column: 0, value: '' }] }
+    )
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+      ['', 'Price, EUR'],
+      ['Tea', '12'],
+      ['Coffee', '25']
     ])
   })
   it('keeps a comma CSV with one data row intact after editing a heading with tabs', () => {
@@ -93,6 +147,25 @@ describe('CSV text mutations', () => {
       'Paris;Lyon;Nice'
     ])
   })
+  it.each<[string, CsvTableMutation]>([
+    [
+      'Item;Price, EUR;Stock\r\nTea;1,50;90\r\nCoffee;2,75;65',
+      { kind: 'delete-columns', columns: [2] }
+    ],
+    ['Item;Price, EUR\r\nTea;1,50\r\nSugar;8\r\nCoffee;2,75', { kind: 'delete-rows', rows: [2] }]
+  ])(
+    'keeps prices together when a deletion leaves one comma per record in %s',
+    (source, mutation) => {
+      const path = 'prices.csv'
+      const document = parseCsvTextDocument(source, detectCsvDelimiter(path, source), path)
+      const result = mutateCsvTextDocument(document, mutation)
+      expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+        ['Item', 'Price, EUR'],
+        ['Tea', '1,50'],
+        ['Coffee', '2,75']
+      ])
+    }
+  )
   it('quotes a remaining ambiguous column so reopening Auto does not split its values', () => {
     const document = parseCsvTextDocument('name;label,other\na;b,x', ',')
     const result = mutateCsvTextDocument(document, { kind: 'delete-columns', columns: [1] })

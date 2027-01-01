@@ -4,6 +4,7 @@ import type { DesktopPairingNotification } from '../../../../shared/remote-runti
 import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
   ORCAD_IDLE_STOP_CLOSE_REASON,
+  ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON,
   ORCAD_STOPPING_CLOSE_CODE,
   ORCAD_STOPPING_CLOSE_REASON
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
@@ -20,6 +21,7 @@ import type {
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
+import type { UnpairedDeviceAuthNotice } from '../mobile/unpaired-device-auth-throttle'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { AccountPhone, DeviceOrcaAccount, PairedDeviceTypist } from './pairing/device-entry'
 import type { DeviceRegistry } from './pairing/device-registry'
@@ -77,12 +79,16 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     }
   }
 
-  /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012. */
-  fenceForIdleStop(): void {
+  /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012.
+   *  Only the reason tells that no terminal is left: older desktops redial after a 1012. */
+  fenceForIdleStop(terminalsGone: boolean): void {
     const clean = this.parts.admission.fenceForIdleStop()
+    const idleReason = terminalsGone
+      ? ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON
+      : ORCAD_IDLE_STOP_CLOSE_REASON
     this.parts.sockets.current?.closeAllConnections(
       clean ? ORCAD_IDLE_STOP_CLOSE_CODE : ORCAD_STOPPING_CLOSE_CODE,
-      clean ? ORCAD_IDLE_STOP_CLOSE_REASON : ORCAD_STOPPING_CLOSE_REASON
+      clean ? idleReason : ORCAD_STOPPING_CLOSE_REASON
     )
   }
 
@@ -148,7 +154,7 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     this.parts.credentials.setOnPushUnregisterQueued(callback)
   }
 
-  setOnUnpairedDeviceAuthFailure(callback: (() => void) | null): void {
+  setOnUnpairedDeviceAuthFailure(callback: UnpairedDeviceAuthNotice | null): void {
     this.parts.sockets.setOnUnpairedDeviceAuthFailure(callback)
   }
 
@@ -275,7 +281,11 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
   /** Each bot's teammates with a share device on it: who already accepted its share. */
   reachedAccounts(): ReadonlyMap<string, ReadonlySet<string>> {
     const reached = new Map<string, Set<string>>()
-    for (const device of this.getBotShareDevices()?.list() ?? []) {
+    const store = this.getBotShareDevices()
+    for (const device of store?.list() ?? []) {
+      if (store?.lookupDeviceKey(device.deviceId).kind !== 'found') {
+        continue
+      }
       const accounts = reached.get(device.botId) ?? new Set<string>()
       reached.set(device.botId, accounts.add(device.accountId))
     }

@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type * as FolderLink from '../../workspaces/catalog/imported-folder-project-link'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { rekeyAgentSessionRecordWorkspaces } from '../../runtime/agent-session/records/agent-session-workspace-rekey'
 
 const { chatHost, ipcHandlers } = vi.hoisted(() => {

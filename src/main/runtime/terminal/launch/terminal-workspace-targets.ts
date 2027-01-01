@@ -29,7 +29,7 @@ type LaunchOptions = {
   reopensPane?: boolean
 }
 
-export type TerminalWorkspaceTargetSources = {
+type TerminalWorkspaceTargetSources = {
   getStore(): RuntimeStore | null
   selection: RuntimeWorkspaceSelection
   folderToWorktree(folder: FolderWorkspace): ResolvedWorktree

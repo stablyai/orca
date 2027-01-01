@@ -1,7 +1,7 @@
 import type {
   BackgroundTaskCopyId,
   BackgroundTaskSay
-} from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-copy'
+} from '#shared/agent-status/presentation/background-tasks/background-task-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export function mobileBackgroundTaskSay(t: Translate): BackgroundTaskSay {

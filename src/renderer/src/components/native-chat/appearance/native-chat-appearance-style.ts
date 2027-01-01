@@ -52,8 +52,9 @@ export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
 export function nativeChatTranscriptOuterClass(inSheet = false): string {
   // The end keeps room for the worker chip floating over it (0 without one).
+  // A sheet's end fits the loading line (top-1 and one line of text), so showing it adds no height.
   return inSheet
-    ? 'overflow-x-clip px-4 pt-4 pb-6'
+    ? 'overflow-x-clip px-4 pt-4 [--native-chat-end-room:max(--spacing(6),--spacing(1)_+_var(--chat-line-height))] pb-(--native-chat-end-room)'
     : 'native-chat-transcript-inset overflow-x-clip pt-10'
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
@@ -99,7 +100,7 @@ export function usesNativeChatSystemFont(
   return !appFont || appFont.toLowerCase() === DEFAULT_APP_FONT_FAMILY.toLowerCase()
 }
 
-export type NativeChatAppearanceStyleSettings = Partial<GlobalSettings> & {
+type NativeChatAppearanceStyleSettings = Partial<GlobalSettings> & {
   readonly windowNativeChatFontSize?: number | null
 }
 
@@ -147,7 +148,7 @@ export function selectNativeChatAppearanceSettings(
 }
 
 /** Body text mix: 88% at 100; 50 and 150 keep their earlier ends. */
-export function nativeChatContrastMix(contrast: number, light: boolean): number {
+function nativeChatContrastMix(contrast: number, light: boolean): number {
   const value = Number.isFinite(contrast) ? Math.min(150, Math.max(50, contrast)) : 100
   const lowest = light ? 64 : 56
   return value < 100 ? 88 - ((100 - value) * (88 - lowest)) / 50 : 88 + ((value - 100) * 12) / 50

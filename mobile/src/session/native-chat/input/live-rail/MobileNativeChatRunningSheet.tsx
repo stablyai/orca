@@ -16,7 +16,7 @@ import { MobileNativeChatWorkflowRows } from './MobileNativeChatWorkflowRows'
 import { ElapsedTime, SheetClock } from './mobile-native-chat-running-sheet-clock'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
-import { backgroundTaskRowStopId } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
+import { backgroundTaskRowStopId } from '#shared/agent-status/presentation/background-tasks/background-task-roster'
 import {
   liveRailClock,
   liveRailTaskName,
@@ -412,7 +412,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   stopAll: {
     marginTop: spacing.xl,
     minHeight: 50,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.sheetGroup,

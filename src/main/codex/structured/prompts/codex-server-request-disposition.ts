@@ -13,14 +13,14 @@ import {
 } from './codex-prompt-registry'
 import { codexReadOnlyAnswer } from './codex-structured-read-only'
 
-export const CODEX_PERMISSIONS_APPROVAL_METHOD = 'item/permissions/requestApproval'
-export const CODEX_DYNAMIC_TOOL_CALL_METHOD = 'item/tool/call'
-export const CODEX_AUTH_TOKEN_REFRESH_METHOD = 'account/chatgptAuthTokens/refresh'
-export const CODEX_ATTESTATION_METHOD = 'attestation/generate'
-export const CODEX_LEGACY_APPLY_PATCH_APPROVAL_METHOD = 'applyPatchApproval'
-export const CODEX_LEGACY_EXEC_APPROVAL_METHOD = 'execCommandApproval'
+const CODEX_PERMISSIONS_APPROVAL_METHOD = 'item/permissions/requestApproval'
+const CODEX_DYNAMIC_TOOL_CALL_METHOD = 'item/tool/call'
+const CODEX_AUTH_TOKEN_REFRESH_METHOD = 'account/chatgptAuthTokens/refresh'
+const CODEX_ATTESTATION_METHOD = 'attestation/generate'
+const CODEX_LEGACY_APPLY_PATCH_APPROVAL_METHOD = 'applyPatchApproval'
+const CODEX_LEGACY_EXEC_APPROVAL_METHOD = 'execCommandApproval'
 
-export type CodexServerRequestDisposition =
+type CodexServerRequestDisposition =
   | { kind: 'prompt'; prompt: CodexPendingPrompt }
   | { kind: 'responded'; method: string }
 

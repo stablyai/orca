@@ -46,12 +46,14 @@ import {
   useMobileNativeChatDictationFailed
 } from './dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
+import { useMobileNativeChatComposerRail } from './field/use-mobile-native-chat-composer-rail'
 import { useMobileNativeChatSteerChordPreview } from './field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
 import type { MobileNativeChatComposerProps as Props } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { useKeyboardLeaving } from '../../../platform/keyboard/keyboard-leaving'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -93,6 +95,7 @@ export function MobileNativeChatComposer({
   onMicPressIn,
   onMicPressOut,
   disabled = false,
+  fieldLocked = false,
   readOnly = false,
   offline = false,
   sendDisabled = false,
@@ -116,7 +119,10 @@ export function MobileNativeChatComposer({
   const groupRef = useRef<HostInstance>(null)
   // This composer's ✕, which its own held mic may be released over.
   const cancelRef = useRef<HostInstance>(null)
-  const { focused, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
+  const { focused: holdsFocus, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
+  const keyboardLeaving = useKeyboardLeaving()
+  // The box folds with the keyboard, not when the field lets go of the focus after it.
+  const focused = holdsFocus && !keyboardLeaving
   const pickerState = useMobileNativeChatPickerPresentation(
     sessionOptions?.controller.optionPickerRequest
   )
@@ -173,6 +179,7 @@ export function MobileNativeChatComposer({
     roomMentions,
     mentionBots,
     onNeedFiles,
+    focused,
     fileReference,
     skillDiscovery,
     onNeedSkills,
@@ -182,7 +189,7 @@ export function MobileNativeChatComposer({
     focusField: () => fieldRef.current?.focus()
   })
   const suggestions = readOnly ? [] : menu.rows
-  const editable = !readOnly && !editSession?.locked
+  const editable = !readOnly && !fieldLocked && !editSession?.locked
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey,
     value,
@@ -279,6 +286,7 @@ export function MobileNativeChatComposer({
     pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
+  const rail = useMobileNativeChatComposerRail(focused && !editSession)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
@@ -311,7 +319,13 @@ export function MobileNativeChatComposer({
         {orca.usageSheet}
         {goal.strip}
         {readOnly ? null : (
-          <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
+          <MobileNativeChatEdgeTabs
+            {...{ value, fieldRef, hidden, editSession }}
+            onChangeText={(text) => {
+              onChangeText(text)
+              menu.placeCaret(text.length)
+            }}
+          />
         )}
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View
@@ -375,10 +389,12 @@ export function MobileNativeChatComposer({
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
+                  field={{ focused, ref: fieldRef }}
                   disabled={disabled || offline}
                   menu={menu}
                   plan={modes.plan}
                   onGoal={modes.onGoal}
+                  rail={rail.add}
                 />
                 {collapsed ? null : (
                   <MobileNativeChatComposerModeRow
@@ -403,7 +419,7 @@ export function MobileNativeChatComposer({
               ) : (
                 <MobileNativeChatComposerSendSlot
                   {...{ value, draftScopeKey, attachmentCount, followUp, canSend, sending, stop }}
-                  {...{ mic, micLive, sendDisabled, steerChord, steerHead: headChord }}
+                  {...{ mic, micLive, sendDisabled, steerChord, steerHead: headChord, rail }}
                   attaching={isAttaching || filesUploading || micLive}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
                   onWidth={collapse.onSlotWidth}

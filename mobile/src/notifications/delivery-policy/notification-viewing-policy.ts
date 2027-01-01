@@ -1,6 +1,6 @@
 import { AppState } from 'react-native'
-import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
-import { toRuntimeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 type ViewedWorkspace =
   | { worktreeId: string; executionHost?: string }

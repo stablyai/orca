@@ -28,7 +28,7 @@ function replayPointerMove(cell: HTMLElement, pointer: PointerEvent, clientY: nu
 }
 
 // Scroll only once the pointer is past the pane (over the sticky header or outside the viewport), so clicks and drags on an edge line never scroll.
-export function getIpynbSelectionScroll(
+function getIpynbSelectionScroll(
   pane: { top: number; bottom: number },
   clientY: number,
   frameDeltaMs: number

@@ -1,5 +1,5 @@
 import type { RuntimeHostDescriptor } from '#shared/remote-runtime/host-status/runtime-host-descriptor'
-import { botSharedWithAccount } from '../../../../bots/team-share/bot-share-access'
+import { shareDeviceGranted } from '../../../../bots/team-share/bot-share-access'
 import { teamSharingOn } from '../../../../bots/team-share/team-sharing-switch'
 import {
   ensureHostInstanceIdentity,
@@ -16,6 +16,7 @@ import {
   type PairingIdentityInitialization,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
+import { setThisComputerKey } from '../../../../phone-account-access/this-computer-key'
 import { BotShareDeviceStore } from './bot-share-device-store'
 import { isPairedRemoteClientDevice } from './device-entry'
 import { DeviceRegistry } from './device-registry'
@@ -94,6 +95,7 @@ export class HostPairingIdentity {
     this.registry = identity.ok ? identity.deviceRegistry : null
     this.shareDevices = identity.ok ? identity.botShareDevices : null
     this.keypair = identity.ok ? identity.e2eeKeypair : null
+    setThisComputerKey(this.publicKeyB64)
     this.failure = identity.ok ? null : identity.failure
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
@@ -149,7 +151,7 @@ export class HostPairingIdentity {
         // Off, no teammate's device signs in or acts; its row stays stored.
         (device) =>
           teamSharingOn() &&
-          botSharedWithAccount(runtime.parts.bots.records.list(), device) &&
+          shareDeviceGranted(runtime.parts.bots.records.list(), device) &&
           !runtime.parts.bots.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
       ),
       e2eeKeypair

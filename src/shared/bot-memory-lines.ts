@@ -17,7 +17,7 @@ export type BotMemoryFact = {
   source: string | null
 }
 
-export const BOT_MEMORY_SOURCE_SEPARATOR = ' · from: '
+const BOT_MEMORY_SOURCE_SEPARATOR = ' · from: '
 
 const FACT_LINE = /^(\s*[-*]\s+)(.*)$/
 /** The how-to line a new bot's MEMORY.md starts with (bot-home.ts), not a fact. */
@@ -230,6 +230,23 @@ export function onlyBotMemoryFactsChanged(before: string, after: string): boolea
   }
   const [a, b] = [others(before), others(after)]
   return a.length === b.length && a.every((line, index) => line === b[index])
+}
+
+/** Whether the lines `known` (loaded once) shares with the file stand there unchanged and in the same
+ *  order, blank lines aside: a `BotMemoryChange` can't say a moved, repeated or redated line. */
+export function botMemoryLinesInPlace(known: string, loaded: string, file: string): boolean {
+  const shared = (text: string, other: string): string => {
+    const { lines } = splitLines(text)
+    const keys = lineKeys(lines)
+    const otherKeys = botMemoryFactKeys(other)
+    return lines
+      .filter((raw, index) => raw.trim() !== '' && (!keys[index] || otherKeys.has(keys[index])))
+      .map((raw) => `${raw.trimEnd()}\n`)
+      .join('')
+  }
+  // Lines past the loaded ones were not given, or were pushed there by new ones.
+  const held = shared(known, file)
+  return held.startsWith(shared(loaded, known)) && shared(file, known).startsWith(held)
 }
 
 /** The facts `after` has that `before` hasn't, and the reverse. */

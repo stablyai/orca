@@ -1,10 +1,11 @@
 import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { translate } from '@/i18n/i18n'
 
 export function useBranchStartPointActions(
@@ -19,7 +20,7 @@ export function useBranchStartPointActions(
   >
 ) {
   const { setProjectError, setSelectedProjectGroupId } = groups.initialTargetState
-  const { isProjectGroupTarget } = groups.runtimeTargetSelection
+  const { isProjectGroupTarget, selectedRepo } = groups.runtimeTargetSelection
   const { setNote } = groups.sourceContextState
   const {
     baseBranch,
@@ -37,7 +38,7 @@ export function useBranchStartPointActions(
   } = groups.workspaceIdentityState
   const { branchAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
     groups.asyncComposerState
-  const { handleRepoChange } = groups.targetChangeActions
+  const { handleHostRepoChange } = groups.targetChangeActions
 
   const showProjectRequiredError = useCallback((): void => {
     setProjectError(
@@ -175,13 +176,19 @@ export function useBranchStartPointActions(
   )
 
   const selectAddedProjectRepo = useCallback(
-    (nextRepoId: string): void => {
+    (nextRepoId: string, hostId?: ExecutionHostId): void => {
       setSelectedProjectGroupId(null)
       setProjectError(null)
-      // A group already holds its first project's id, so the same id can still be a new target.
-      handleRepoChange(nextRepoId, { forceResetStartFrom: isProjectGroupTarget })
+      // A group, or a project whose host is gone, holds a repo id that can still be a new target.
+      handleHostRepoChange(nextRepoId, hostId, isProjectGroupTarget || !selectedRepo)
     },
-    [handleRepoChange, isProjectGroupTarget, setProjectError, setSelectedProjectGroupId]
+    [
+      handleHostRepoChange,
+      isProjectGroupTarget,
+      selectedRepo,
+      setProjectError,
+      setSelectedProjectGroupId
+    ]
   )
 
   return {

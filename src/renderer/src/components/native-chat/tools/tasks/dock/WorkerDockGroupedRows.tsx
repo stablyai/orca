@@ -5,7 +5,7 @@ import { WorkerDockRow, type WorkerDockOpenState, type WorkerDockRowView } from 
 import { workerDockRowDetailAnnouncement } from './WorkerDockRowDetail'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import type { WorkerDockIdentity } from './worker-dock-groups'
-import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockElsewhereEntry } from '#shared/orchestration/dock/worker-dock'
 import { WorkerDockElsewhereRow } from './WorkerDockElsewhereRows'
 import { cn } from '@/lib/class-names'
 import { useWorkerDockListMotion } from './use-worker-dock-list-motion'

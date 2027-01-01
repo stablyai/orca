@@ -4,9 +4,9 @@ import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-o
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type {
   ActivityEvent,
   ActivityLiveAgentSnapshot,
@@ -70,7 +70,7 @@ export type CachedActivityEventsResult = {
   hasAliasedOrDuplicatePaneKey: boolean
 }
 
-export type LiveSlotIndexHost = {
+type LiveSlotIndexHost = {
   live: Map<string, LivePaneCacheSlot>
   liveByTabId: Map<string, Set<string>>
 }

@@ -47,7 +47,7 @@ export function withHostTurnEnd(
   const request = state.latestRequest
   const quiet =
     outcome === 'failure'
-      ? quietEnd?.('failure', usageLimited) === true
+      ? quietEnd?.('failure', usageLimited) === true || state.repeatedMailRefusal === true
       : request?.kind === 'turn' &&
         request.outcome === 'success' &&
         (state.quietAnswer === true || quietEnd?.('success') === true)

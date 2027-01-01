@@ -11,7 +11,7 @@ import {
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
+import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 
 /** One choice in the card's group: a radio (or a check for pick-several), its title and hint. */
 export function MobileNativeChatAskOptionRow({
@@ -66,7 +66,7 @@ export function MobileNativeChatAskOptionRow({
         >
           {selected ? (
             multi ? (
-              <Check size={14} color={colors.bgBase} strokeWidth={3} />
+              <Check size={14} color={colors.onAccent} strokeWidth={3} />
             ) : (
               <View style={styles.dot} />
             )
@@ -111,12 +111,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   markRound: { borderRadius: radii.pill },
   markSquare: { borderRadius: radii.mark },
   markOn: { borderColor: colors.textPrimary },
-  markSquareOn: { backgroundColor: colors.textPrimary },
+  markSquareOn: { backgroundColor: colors.accentBlue },
   dot: {
     width: DOT_SIZE,
     height: DOT_SIZE,
     borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
+    backgroundColor: colors.accentBlue
   },
   titleLine: {
     flexDirection: 'row',
@@ -125,7 +125,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     columnGap: spacing.xsm,
     rowGap: spacing.xxs
   },
-  title: { flexShrink: 1 },
+  title: { flexShrink: 1, minWidth: 0 },
   badge: {
     ...type.badge,
     overflow: 'hidden',

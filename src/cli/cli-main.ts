@@ -1,6 +1,11 @@
 // General Orca CLI dispatcher, lazy-loaded by `src/cli/index.ts` so lightweight subcommands like
 // `orca mcp stdio-bridge` never import command specs, host selectors, or environment stores.
 import {
+  BOT_GH_COMMAND,
+  BOT_GIT_CREDENTIAL_COMMAND
+} from '#shared/bots/connectors/bot-github-stand-in-env'
+import type { AskSignIn } from './bot-github/bot-gh'
+import {
   findCommandSpec,
   isCommandGroup,
   normalizeCommandPositionals,
@@ -48,7 +53,7 @@ import { CLI_GLOBAL_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '#shared/cli/cli-argume
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
 
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
@@ -81,6 +86,10 @@ export async function runCliMain(
   if (argv[0] === 'agent-teams-tmux') {
     configureExecutable?.(['agent-teams-tmux'])
     await runAgentTeamsTmuxShim(argv.slice(1))
+    return
+  }
+  if (argv[0] === BOT_GH_COMMAND || argv[0] === BOT_GIT_CREDENTIAL_COMMAND) {
+    await runBotGitHub(argv)
     return
   }
   if (argv[0] === 'claude-teams') {
@@ -306,6 +315,25 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
     })
   } catch (error) {
     reportCliError(error, false, { commandPath: ['claude-teams'] })
+    process.exitCode = 1
+  }
+}
+
+/** `gh` and git's credential helper in a bot's chat; their arguments are gh's and git's own. */
+async function runBotGitHub(argv: string[]): Promise<void> {
+  try {
+    const client = await loadLocalRuntimeClient()
+    const ask: AskSignIn = async (botToken, repository) =>
+      (await client.call('bots.github.signIn', { botToken, repository })).result
+    if (argv[0] === BOT_GH_COMMAND) {
+      const { runBotGh } = await import('./bot-github/bot-gh.js')
+      process.exitCode = await runBotGh(argv.slice(1), ask)
+    } else {
+      const { runBotGitCredential } = await import('./bot-github/bot-git-credential.js')
+      await runBotGitCredential(argv[1] ?? '', ask)
+    }
+  } catch (error) {
+    reportCliError(error, false, { commandPath: [argv[0] ?? ''] })
     process.exitCode = 1
   }
 }

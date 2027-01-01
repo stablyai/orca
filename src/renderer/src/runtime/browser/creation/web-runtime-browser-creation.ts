@@ -1,7 +1,7 @@
 import { translate } from '../../../i18n/i18n'
 import { assertPairedRuntimeBrowserFrameOwnerAvailable } from '../../../lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useAppStore } from '../../../store/index'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
@@ -26,6 +26,7 @@ import {
   finishWebRuntimeBrowserCreationFailure,
   prepareWebRuntimeBrowserCreationFailure
 } from './web-runtime-browser-creation-failure'
+import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../../../store/slices/browser/tabs/paired-browser-tab-creator'
@@ -34,9 +35,10 @@ import {
   awaitFrameDrawnTargetGroup,
   captureFrameDrawnTargetGroup,
   frameDrawnCreatePlace,
-  settleFrameDrawnBrowserCreate
+  settleFrameDrawnBrowserCreate,
+  waitForLayoutFrame
 } from './web-runtime-browser-frame-drawn-create'
-import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
 import {
   assertCurrentNavigationRequest,
   finishCreatedBrowserNavigation,
@@ -151,6 +153,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
     let adoptedByFrame = false
+    if (!context.frameDrawn && context.releaseDrawn) {
+      // Use the mirror unless the server took over this workspace with the create's frame.
+      await waitForLayoutFrame(created.frameSeq, environmentId)
+      context.frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
+    }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
       if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {

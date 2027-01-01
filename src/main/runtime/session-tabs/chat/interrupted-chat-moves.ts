@@ -7,7 +7,7 @@ import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-
 import type { StructuredSessionLocations } from './structured-session-locations'
 import type { WorkspaceChatRecords } from './workspace-chat-records'
 
-export type InterruptedChatMovesHost = {
+type InterruptedChatMovesHost = {
   readonly locations: Pick<StructuredSessionLocations, 'resolve'>
   readonly records: Pick<WorkspaceChatRecords, 'moveChat' | 'workspaceOf'>
   /** Whether a tab could be moved there: an archived workspace takes none. */

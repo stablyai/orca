@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { useLiveRuntimePaneTitles } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { getPaneForegroundAgentsByTabId } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import {
   getTerminalTabActivityFlags,

@@ -86,12 +86,12 @@ type PartSources = {
 }
 
 /** Every field of the model and of the side data. A new part of a loaded layout fails here. */
-export type LayoutSource = {
+type LayoutSource = {
   [Part in keyof LoadedWorkspaceLayout]: PartSources[Part]
 }[keyof LoadedWorkspaceLayout]
 
 /** from names the writer; via only selects/validates. orFrom permits a second holder, but each record belongs to exactly one. */
-export type DiskFieldWritten =
+type DiskFieldWritten =
   | { from: LayoutSource; orFrom?: LayoutSource; via?: readonly LayoutSource[] }
   | 'unwritten'
   /** A map of per-workspace lists: only which keys it holds is compared. */
@@ -310,7 +310,7 @@ function sessionFields(): Record<string, DiskFieldWritten> {
   return fields
 }
 
-export const DISK_TABLES = {
+const DISK_TABLES = {
   row: ROW,
   terminalEntry: TERMINAL_ENTRY,
   entry: CONTENT_ENTRY,

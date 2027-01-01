@@ -10,7 +10,7 @@ import {
   getFittedPanZoomView,
   panView,
   zoomViewAt
-} from '../../../../../shared/document-preview/pan-zoom-view'
+} from '#shared/document-preview/pan-zoom-view'
 
 export type PanZoomCursor = 'zoom-in' | 'zoom-out' | 'grab' | 'grabbing'
 
@@ -92,26 +92,58 @@ export function fittedPanZoomView(geometry: PanZoomGeometry): PanZoomView {
   return settleView(getFittedPanZoomView(geometry.content), geometry)
 }
 
+export function panManualView(
+  current: PanZoomView | null,
+  delta: PanZoomPoint,
+  geometry: PanZoomGeometry
+): PanZoomView | null {
+  const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
+  const next = panView(
+    from,
+    delta,
+    geometry.fitScale * from.zoom,
+    geometry.content,
+    geometry.contain ? geometry.viewport : null,
+    geometry.insets
+  )
+  if (
+    current === null &&
+    next.zoom === from.zoom &&
+    next.center.x === from.center.x &&
+    next.center.y === from.center.y
+  ) {
+    return null
+  }
+  return next
+}
+
 /** Wheel pans and pinch (Ctrl+wheel) zooms at the cursor; with `metaZooms`, ⌘+wheel zooms too. */
 export function usePanZoomWheel(
   canvas: HTMLDivElement | null,
   geometry: PanZoomGeometry | null,
   setManualView: React.Dispatch<React.SetStateAction<PanZoomView | null>>,
-  metaZooms = false
+  metaZooms = false,
+  passWheelThrough = false
 ): void {
   useEffect(() => {
     if (!canvas || !geometry) {
       return
     }
     const onWheel = (event: WheelEvent): void => {
-      event.preventDefault()
-      const fitted = fittedPanZoomView(geometry)
       // Pinch arrives as Ctrl+wheel.
-      if (event.ctrlKey || (metaZooms && event.metaKey)) {
+      const zooms = event.ctrlKey || (metaZooms && event.metaKey)
+      if (passWheelThrough && !zooms) {
+        return
+      }
+      event.preventDefault()
+      if (zooms) {
+        if (event.deltaY === 0) {
+          return
+        }
         const rect = canvas.getBoundingClientRect()
         const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top }
         setManualView((current) => {
-          const from = current ? settleView(current, geometry) : fitted
+          const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
           return zoomViewAt({
             ...geometry,
             view: from,
@@ -126,20 +158,10 @@ export function usePanZoomWheel(
       const deltaX = getWheelDeltaPixels(event.deltaX, event.deltaMode)
       const deltaY = getWheelDeltaPixels(event.deltaY, event.deltaMode)
       const delta = sideways ? { x: -deltaY, y: 0 } : { x: -deltaX, y: -deltaY }
-      setManualView((current) => {
-        const from = current ? settleView(current, geometry) : fitted
-        return panView(
-          from,
-          delta,
-          geometry.fitScale * from.zoom,
-          geometry.content,
-          geometry.contain ? geometry.viewport : null,
-          geometry.insets
-        )
-      })
+      setManualView((current) => panManualView(current, delta, geometry))
     }
     // Non-passive so pinch can cancel browser zoom.
     canvas.addEventListener('wheel', onWheel, { passive: false })
     return () => canvas.removeEventListener('wheel', onWheel)
-  }, [canvas, geometry, metaZooms, setManualView])
+  }, [canvas, geometry, metaZooms, passWheelThrough, setManualView])
 }

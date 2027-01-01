@@ -33,13 +33,16 @@ import { recordedAutomationChatNames } from '../automations/bot-chat-automation-
 import type { BotChatInputs } from '../chat-tree/bot-chat-tree-base'
 
 /** The chats and panes whose Dispatches are the bot's workers. */
-export type BotWorkerCreators = { orcaSessionIds: string[]; paneKeys: string[] }
+type BotWorkerCreators = { orcaSessionIds: string[]; paneKeys: string[] }
 
 export type BotActivityHost = {
   bots: () => readonly Bot[]
   externalConversations: (folderWorkspaceId: string) => readonly ExternalConversationLink[]
   /** The workspace's chat tabs. */
-  chatTabs: (workspaceId: string) => Promise<readonly { sessionId: string; title: string }[]>
+  chatTabs: (
+    workspaceId: string,
+    groupId?: string
+  ) => Promise<readonly { sessionId: string; title: string }[]>
   statusRows: () => readonly AgentStatusIpcPayload[]
   /** Each pane's Dispatch, which hook status rows never carry. */
   orchestrationByPaneKey?: () =>
@@ -68,7 +71,7 @@ export type BotActivityHost = {
   automationChats?: (inputs: BotChatInputs) => ReadonlyMap<string, string>
 }
 
-export function activityStatus(row: AgentStatusIpcPayload | undefined): BotActivityStatus | null {
+function activityStatus(row: AgentStatusIpcPayload | undefined): BotActivityStatus | null {
   return row
     ? {
         state: row.state,
@@ -256,7 +259,8 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     externalConversations: (folderWorkspaceId) =>
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
-    chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
+    chatTabs: async (workspaceId, groupId) =>
+      runtime.parts.chats.listChatSessionTabs(workspaceId, groupId),
     statusRows: () => runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
     orchestrationByPaneKey: () => runtime.parts.bots.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),

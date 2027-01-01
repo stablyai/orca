@@ -8,7 +8,7 @@ import type { createRuntimeAgentProjections } from '../construction/runtime-agen
 import { warmBundledMobileWebBundle } from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import type { WindowGraphAuthority } from './window-graph-authority'
 
-export type WindowGraphSyncRepliesHost = {
+type WindowGraphSyncRepliesHost = {
   readonly authority: WindowGraphAuthority
   readonly projections: Pick<
     ReturnType<typeof createRuntimeAgentProjections>,

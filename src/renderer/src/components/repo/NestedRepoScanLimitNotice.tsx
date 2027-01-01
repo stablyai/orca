@@ -1,6 +1,6 @@
 import { CircleHelp } from 'lucide-react'
 import { useState } from 'react'
-import type { NestedRepoScanResult } from '../../../../shared/project/groups/project-group-types'
+import type { NestedRepoScanResult } from '#shared/project/groups/project-group-types'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -34,10 +34,7 @@ function repositoriesLabel(count: number, t: Translate = translate): string {
   )
 }
 
-export function nestedRepoScanLimitText(
-  scan: NestedRepoScanResult,
-  t: Translate = translate
-): string {
+function nestedRepoScanLimitText(scan: NestedRepoScanResult, t: Translate = translate): string {
   const depth = folderLevelsLabel(scan.maxDepth, t)
   const repos = repositoriesLabel(scan.maxRepos, t)
   return scan.timeoutMs === null

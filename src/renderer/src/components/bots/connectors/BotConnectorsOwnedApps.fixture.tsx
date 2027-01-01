@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotOwnTool } from '../../../../../shared/bot-tools'
+import type { BotOwnTool } from '#shared/bot-tools'
 import { base, clickWhenShown, named, Panel, settle, stub } from './bot-connectors-host-fixture'
 
 // Apps Orca signs in to itself, in the Connectors list and Add to <bot>.

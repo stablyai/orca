@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   useCallback,
   useEffect,
@@ -17,7 +17,7 @@ import {
   acceptBrowserPageWorkspaceFileDragOver,
   resolveBrowserPageWorkspaceFileDrop
 } from './browser-page-workspace-file-drop'
-import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
 import { resolveBrowserAddressBarSubmission } from './browser-address-bar-navigation'
 import { navigateBrowserPageToUrl } from './navigate-browser-page-url'
 import type { BrowserDownloadState } from './browser-download-progress'

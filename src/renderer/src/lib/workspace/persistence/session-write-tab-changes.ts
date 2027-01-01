@@ -1,10 +1,10 @@
 import type { AppState } from '../../../store/types'
-import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
-import { areInlineFavicons } from '../../../../../shared/browser/browser-favicon-url'
+import { isDecorativeAgentTitleFrameChange } from '#shared/agent-status/title/agent-decorative-title-signature'
+import { areInlineFavicons } from '#shared/browser/browser-favicon-url'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-projection'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type {

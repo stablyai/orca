@@ -9,12 +9,8 @@ import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { wslBridgeHoldProjectRoots } from './wsl-bridge-hold-project-roots'
-import {
-  resetWslBridgeOfflineForTests,
-  wslBridgeOffline,
-  type WslBridgeOfflineRoot
-} from './wsl-bridge-offline'
+import { execTimeout } from '../../ssh/remote-exec/exec-timeout.test-support'
+import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
 import {
@@ -25,8 +21,10 @@ import {
   noteWslHostSetupError,
   noteWslMoveOpenWork,
   noteWslMoveOpenWorkGone,
+  noteWslMovesRead,
   noteWslMoveStopped,
   wslBridgeHoldReasons,
+  type WslBridgeProjectRoots,
   type WslHostSetupAttempt
 } from './wsl-host-setup-failures'
 import type {
@@ -37,7 +35,8 @@ import type {
   WslMoveBlocker,
   WslMoveBlockerAction,
   WslMoveBlockerKind,
-  WslMoveRefusal
+  WslMoveRefusal,
+  WslMoveResult
 } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslDriveUncConversionBlocker,
@@ -45,8 +44,16 @@ import type {
 } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import { notingGivenBack, notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
 import { noteDriveConversionResult } from '../../ipc/wsl/wsl-drive-conversion-refused-hold'
-import { holdingForOpenWork, noteUserMoveResult } from '../../ipc/wsl/wsl-move-user-failed-hold'
-import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
+import {
+  holdingForOpenWork,
+  noteUserMoveResult,
+  notingUserMove,
+  notingUsersStart
+} from '../../ipc/wsl/wsl-move-user-failed-hold'
+import {
+  holdOnlineForStoppedMoves,
+  noteSavedStoppedMoves
+} from '../../ipc/wsl/wsl-move-stopped-hold-online'
 import {
   fakePorts,
   ready
@@ -60,17 +67,28 @@ import {
 } from '../filesystem/wsl-mapped-drive-last-known'
 import { lastKnownWslMappedDrives } from '../filesystem/wsl-mapped-drive-last-known-read'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
-import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
+import { WslOrcadConnectionSupersededError } from '../orcad/connection/wsl-orcad-connection-errors'
 import type * as RegistryId from '../discovery/wsl-distro-registry-id'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import type * as FailuresFile from './wsl-host-setup-failures-file'
+import {
+  computer,
+  DAY,
+  leaving,
+  moved,
+  oneOfTwo,
+  rootsOf,
+  moveIn,
+  NOTHING_NEW,
+  NOW,
+  phone,
+  REPO
+} from './wsl-bridge-offline.test-support'
 import {
   noteWslMoveAutoMoveAtLaunch,
   resetWslMoveAutoMoveForTests
 } from './wsl-move-auto-move-policy'
 
-const DAY = 24 * 60 * 60_000
-const NOW = 400 * DAY
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 let userData: string
 let projects: string[] = []
@@ -132,18 +150,10 @@ afterEach(() => {
   rmSync(userData, { recursive: true, force: true })
 })
 
-const computer = { deviceId: 'computer', scope: 'runtime', pairedAt: 0, lastSeenAt: 0 }
-const phone = (lastSeenAt: number) => ({
-  deviceId: 'phone',
-  scope: 'mobile',
-  parentDeviceId: 'computer',
-  pairedAt: 0,
-  lastSeenAt
-})
-
 async function launch(
   percent = 100,
-  roots: () => readonly WslBridgeOfflineRoot[] = () => projects
+  // The results below name the one project there is, or none.
+  roots: WslBridgeProjectRoots = (except = []) => (except.length > 0 ? [] : projects)
 ): Promise<void> {
   await lastLaunchSaved()
   const hostSetupFailed = loadWslHostSetupFailures(userData, roots)
@@ -157,6 +167,19 @@ async function launch(
       hostSetupFailed
     }
   )
+}
+
+/** A move took all of them, or found that an earlier one had. */
+function movedOut(distro: string, result: WslMoveResult = moved('m')): void {
+  const all = projects
+  projects = all.filter((path) => !path.includes(distro))
+  notingLeftBehind(distro, result)
+  projects = all
+}
+
+const nextLaunch = async () => {
+  await launch()
+  return wslBridgeOfflineState()
 }
 
 // Such a phone holds Orca's own moves, so offline projects would stay offline.
@@ -199,24 +222,19 @@ it.skipIf(noFileModes).each([
 
 const ADD = { adding: true }
 const NO_NODE = new Error('could not download Node')
-const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo'
-
 it('comes back online for the run and the next launch once a host fails to set up', async () => {
   projects = [REPO]
   wsl.running = ['Ubuntu']
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
   // A saved host an update broke: not ready since this launch.
   await noteWslHostSetupError('Ubuntu', NO_NODE, {})
   expect(wslBridgeOfflineState()).toBe('setup_hold')
 
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
   await noteWslHostSetUp('ubuntu')
   expect(wslBridgeOffline()).toBe(false)
 
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 it('comes back online only once the next launch would know, or the disk is stuck', async () => {
@@ -259,6 +277,7 @@ it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
   ['a removed host', ['Ubuntu'], NO_NODE, { ...ADD, stillWanted: () => false }, [REPO]],
   ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), ADD, [REPO]],
   ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), ADD, [REPO]],
+  ['a set-up the computer slept through', ['Ubuntu'], await execTimeout(DAY / 24), ADD, [REPO]],
   ['a distro without bridge projects', ['Ubuntu'], NO_NODE, ADD, []]
 ])('stays offline after %s', async (_name, running, error, attempt, roots) => {
   projects = roots
@@ -266,8 +285,7 @@ it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
   await launch()
   await noteWslHostSetupError('Ubuntu', error, attempt)
   expect(wslBridgeOfflineState()).toBe('on')
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 it('drops a failure still being checked when the host comes up, and later lost connections', async () => {
@@ -277,22 +295,10 @@ it('drops a failure still being checked when the host comes up, and later lost c
   await Promise.all([noteWslHostSetupError('Ubuntu', NO_NODE, ADD), noteWslHostSetUp('Ubuntu')])
   await noteWslHostSetupError('Ubuntu', NO_NODE, {})
   expect(wslBridgeOfflineState()).toBe('on')
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 const savedFailures = () => readFileSync(join(userData, 'wsl-host-setup-failures.json'), 'utf8')
-
-const moveIn = (state: WslMoveOrchestratorState) =>
-  new Map([['ubuntu', { distro: 'Ubuntu', state, attempts: 0, appVersion: '1', updatedAt: NOW }]])
-
-const NOTHING_NEW: WslMoveRefusal = { outcome: 'refused', code: 'wsl_move_nothing_new' }
-const moved = (migrationId: string) =>
-  ({ outcome: 'moved', migrationId, phase: 'retained', reloadRequired: true }) as const
-const leaving = (reason: string): WslMoveRefusal => ({
-  ...NOTHING_NEW,
-  refused: [{ kind: 'repo', id: 'r', reason }]
-})
 
 // The move never takes such a project, so offline it would stay unusable for good.
 it('stays online for a project a move left behind, until none is left', async () => {
@@ -303,33 +309,26 @@ it('stays online for a project a move left behind, until none is left', async ()
   expect(await wslBridgeHoldReasons()).toEqual(['left_mixed_locations'])
   // Neither a host that comes up nor a result for picked projects says nothing is left.
   await noteWslHostSetUp('Ubuntu')
-  notingLeftBehind('Ubuntu', NOTHING_NEW, false)
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  expect(await nextLaunch()).toBe('setup_hold')
 
   notingLeftBehind('Ubuntu', leaving('folder-not-in-distro'))
   await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual([]))
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 // A move keeps its local rows, so the bridge would never go offline again.
 it("ends every hold once the user's own moves or a removal leave no project", async () => {
   const repo = (id: string) => ({ id, path: `${REPO}-${id}`, displayName: id, badgeColor: '#000' })
   let repos = ['a', 'b', 'c'].map((id) => ({ ...repo(id), addedAt: 0 }))
-  const roots = () =>
-    wslBridgeHoldProjectRoots({
-      getRepos: () => repos,
-      getFolderWorkspaces: () => [],
-      getAllWorktreeMeta: () => ({})
-    })
+  const roots = rootsOf(() => repos)
   const parked = moveIn({ kind: 'parked', reason: 'manifest-too-large' })
   const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
   const userMoves = (id: string, supersedesMigrationId?: string) => {
     const extra = supersedesMigrationId ? { supersedesMigrationId } : {}
     seedWslMoveCutover(userData, wslMoveCutoverFixture(id, 'retained', extra, { repoIds: [id] }))
-    notingLeftBehind('Ubuntu', moved(id), false)
+    notingLeftBehind('Ubuntu', moved(id))
   }
   loadWslMoveFence(userData)
   await launch(100, roots)
@@ -395,7 +394,7 @@ it('stays online while Windows has not said where a project drive leads', async 
   projects = ['W:\\home\\u\\repo']
   await launch()
   await noteWslMoveStopped('Ubuntu', 'stuck')
-  notingLeftBehind('Ubuntu', moved('a'), false)
+  notingLeftBehind('Ubuntu', moved('a'))
   await noteWslMoveOpenWork('Ubuntu', ['stuck'])
   await noteWslMoveOpenWorkGone('Ubuntu')
   expect(savedFailures()).toContain('move:ubuntu')
@@ -428,13 +427,11 @@ it('stays online for a project the host already holds, also after an earlier hol
   await vi.waitFor(async () =>
     expect(await wslBridgeHoldReasons()).toEqual(['stuck', 'left_held_by_host'])
   )
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
 
-  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  movedOut('Ubuntu', NOTHING_NEW)
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 // Automatic steps wait for as long as these can't be read.
@@ -452,38 +449,43 @@ it.each([
   holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).load()
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   await vi.waitFor(() => expect(savedFailures()).toContain('move_state_'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
 
   writeFileSync(path, JSON.stringify({ version: 1, distros: {} }))
   holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).load()
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 // Orca parked it, not the user, and nothing moves it by itself.
 it('stays online after a damaged file of moves, until the user declines', async () => {
   projects = [REPO]
   wsl.registered = ['Ubuntu']
-  writeFileSync(join(userData, 'wsl-move-orchestrator.json'), 'damaged')
+  const path = join(userData, 'wsl-move-orchestrator.json')
+  writeFileSync(path, 'damaged')
   await launch()
+  const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  // Set aside, and Orca quit before it listed the distros: the empty file left says nothing.
+  moves.load()
+  await vi.waitFor(() => expect(savedFailures()).toContain('unreadable'))
+  await noteSavedStoppedMoves(userData)
+  expect(await nextLaunch()).toBe('setup_hold')
+  // Nor does no file, when that one couldn't be written.
+  rmSync(path)
+  await noteSavedStoppedMoves(userData)
+  expect(await nextLaunch()).toBe('setup_hold')
+  writeFileSync(path, 'damaged')
   const orchestrator = new WslMoveOrchestrator(
-    fakePorts({
-      ...holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)),
-      listKnownDistros: async () => ['Ubuntu']
-    })
+    fakePorts({ ...moves, listKnownDistros: async () => ['Ubuntu'] })
   )
   await orchestrator.trigger('Ubuntu', 'connect')
   await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual(['move_state_lost']))
   await vi.waitFor(() => expect(savedFailures()).not.toContain('unreadable'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
 
   await orchestrator.userAction('Ubuntu', 'decline')
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
   orchestrator.dispose()
 })
 
@@ -492,22 +494,19 @@ it('stays online for a move Orca stopped trying, until one finishes', async () =
   projects = [REPO]
   const store = createWslMoveOrchestratorStore(userData)
   store.save(moveIn({ kind: 'parked', reason: 'manifest-too-large' }))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
   // Stopped by an older build: heard when the saved moves load.
   const moves = holdOnlineForStoppedMoves(store)
   moves.load()
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   await noteWslHostSetUp('Ubuntu')
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
 
-  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  movedOut('Ubuntu', NOTHING_NEW)
   await vi.waitFor(() =>
     expect(readFileSync(join(userData, 'wsl-host-setup-failures.json'), 'utf8')).toBe('{}')
   )
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 it.each<WslMoveOrchestratorState>([
@@ -520,7 +519,8 @@ it.each<WslMoveOrchestratorState>([
   projects = [REPO]
   await launch()
   holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).save(moveIn(state))
-  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+  // The state follows a real file write, which took over a second on a loaded machine.
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'), 5_000)
 })
 
 it.each<WslMoveOrchestratorState>([
@@ -559,9 +559,8 @@ it('holds for open work until the move finishes, and for unreadable Git until a 
   await reasons('blocked_process_running')
   // The move starts, but nothing says yet that it gets through.
   moves.save(moveIn({ kind: 'moving' }))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
-  notingLeftBehind('Ubuntu', moved('a'))
+  expect(await nextLaunch()).toBe('setup_hold')
+  movedOut('Ubuntu')
   await reasons()
 
   const refused = ['git-unreadable', 'mixed-locations'].map((reason) => ({
@@ -571,7 +570,7 @@ it('holds for open work until the move finishes, and for unreadable Git until a 
   }))
   notingLeftBehind('Ubuntu', { ...NOTHING_NEW, refused })
   await reasons('left_mixed_locations', 'left_git_unreadable')
-  notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
+  notingLeftBehind('Ubuntu', oneOfTwo)
   notingLeftBehind('Ubuntu', ready('Ubuntu'))
   await reasons('left_mixed_locations')
   notingLeftBehind('Ubuntu', { ...NOTHING_NEW, refused: refused.slice(0, 1) })
@@ -601,8 +600,7 @@ it.each<Partial<WslMoveOrchestratorRecord>>([
     const check = { ...ready('Ubuntu'), blockers }
     expect(await holdingForOpenWork('Ubuntu', check, record)).toHaveProperty('usableUntilRestart')
     expect(wslBridgeOfflineState()).toBe('setup_hold')
-    await launch()
-    expect(wslBridgeOfflineState()).toBe('on')
+    expect(await nextLaunch()).toBe('on')
 
     // Found by Orca's own check, before the user answered.
     moves.save(new Map([[key, own]]))
@@ -611,23 +609,20 @@ it.each<Partial<WslMoveOrchestratorRecord>>([
     moves.save(new Map([[key, record]]))
     await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
     expect(wslBridgeOfflineState()).toBe('setup_hold')
-    await launch()
-    expect(wslBridgeOfflineState()).toBe('on')
+    expect(await nextLaunch()).toBe('on')
 
     const reason = 'wsl_move_window_unavailable'
     moves.save(moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason, waits: 30 }))
     await vi.waitFor(() => expect(savedFailures()).toContain('window_unavailable'))
     moves.save(new Map([[key, record]]))
     await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-    await launch()
-    expect(wslBridgeOfflineState()).toBe('on')
+    expect(await nextLaunch()).toBe('on')
 
     // A move that fails for good leaves the user no way to bring the projects back.
     moves.save(moveIn({ kind: 'parked', reason: 'manifest-too-large' }))
     moves.save(moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason, waits: 30 }))
     moves.save(new Map([[key, record]]))
-    await launch()
-    expect(wslBridgeOfflineState()).toBe('setup_hold')
+    expect(await nextLaunch()).toBe('setup_hold')
   }
 )
 
@@ -667,30 +662,29 @@ it('stays online after a damaged file of failures, until each distro has a new r
     throw new Error('projects unreadable')
   })
   expect(await unlisted()).toBe(true)
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
-  notingLeftBehind('Ubuntu', NOTHING_NEW)
+  expect(await nextLaunch()).toBe('setup_hold')
+  // Only some of its projects.
+  notingLeftBehind('Ubuntu', { ...oneOfTwo, refused: leaving('saved-state-blocked').refused ?? [] })
+  await vi.waitFor(() => expect(savedFailures()).toContain('left:ubuntu'))
+  await lastLaunchSaved()
+  expect(savedFailures()).not.toContain('known')
+  movedOut('Ubuntu', NOTHING_NEW)
   await vi.waitFor(() => expect(savedFailures()).toContain('"known":["ubuntu"]'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
 
   // A host that comes up doesn't say whether its move got through.
   await noteWslHostSetUp('Debian')
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
-  notingLeftBehind('Debian', NOTHING_NEW)
+  expect(await nextLaunch()).toBe('setup_hold')
+  movedOut('Debian', NOTHING_NEW)
   await vi.waitFor(() => expect(savedFailures()).toContain('"known":["ubuntu","debian"]'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 
   // Installed again: it never had a result.
   wsl.registered.push('Removed')
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
-  notingLeftBehind('Removed', NOTHING_NEW)
+  expect(await nextLaunch()).toBe('setup_hold')
+  movedOut('Removed', NOTHING_NEW)
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })
 
 // The user answered this distro, so Orca never tries it and nothing else tells of the failure.
@@ -706,9 +700,10 @@ it("stays online after the user's own move failed, until one leaves nothing", as
   fail('wsl_move_already_in_flight')
   fail('wsl_move_scope_changed')
   fail('wsl_move_distro_unverified')
-  // A brief failure of the host, or WSL 1.
-  fail('wsl_move_host_unavailable', 'no_answer')
-  fail('wsl_move_host_unavailable', 'contact_lost')
+  // A host that ends by itself or needs the user, one lost with its distro, or WSL 1.
+  fail('wsl_move_host_unavailable', 'install_locked')
+  wsl.running = []
+  await fail('wsl_move_host_unavailable', 'no_answer')
   fail('wsl_move_host_unavailable', 'distro_unsupported')
   await noteWslMoveStopped('Debian', 'stuck')
   expect(await wslBridgeHoldReasons()).toEqual([])
@@ -716,30 +711,157 @@ it("stays online after the user's own move failed, until one leaves nothing", as
 
   // Too large to move: Move can't even be clicked. Only a check of the whole distro ends it.
   failCheck('wsl_move_export_incomplete')
-  // As does a host that couldn't be set up, once a check reaches it.
-  fail('wsl_move_host_unavailable', 'disk')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', oneOfTwo)
+  expect(await nextLaunch()).toBe('setup_hold')
   notingLeftBehind('Ubuntu', ready('Ubuntu'))
   await vi.waitFor(() => expect(savedFailures()).not.toContain('ubuntu'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 
   // Also refused after the terminals were paused, which a check doesn't try.
   fail('wsl_move_manifest_too_large')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   notingLeftBehind('Ubuntu', ready('Ubuntu'))
   expect(await wslBridgeHoldReasons()).toEqual(['user_move_failed'])
-  notingLeftBehind('Ubuntu', moved('a'), false)
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', moved('a'))
+  expect(await nextLaunch()).toBe('setup_hold')
 
-  notingLeftBehind('Ubuntu', moved('b'))
+  movedOut('Ubuntu')
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  expect(await nextLaunch()).toBe('on')
+})
+
+// Orca never tries a distro after Not now, so nothing else tells of a check that only throws.
+it.each<[string, Error, string[], boolean, boolean?]>([
+  ['a dropped call', new Error('connection lost'), ['Ubuntu'], true],
+  ['a dropped call, after Move', new Error('connection lost'), ['Ubuntu'], true, true],
+  ['a silent window, not started', new Error('wsl_move_window_unavailable'), [], true],
+  ['a distro left stopped', new Error('connection lost'), [], false],
+  ['a connect the user ended', new WslOrcadConnectionSupersededError('x'), ['Ubuntu'], false]
+])("after the user's try throws: %s", async (_name, error, running, holds, started = false) => {
+  projects = [REPO]
+  wsl.running = running
   await launch()
+  const check = (stillWanted: () => boolean) =>
+    notingUserMove('Ubuntu', started, () => Promise.reject(error), stillWanted)
+  await expect(check(() => false)).rejects.toBe(error)
+  // Withdrawn while it was asked whether the distro runs.
+  let asked = 0
+  await expect(check(() => asked++ === 0)).rejects.toBe(error)
   expect(wslBridgeOfflineState()).toBe('on')
+  // Back before the dialog shows the error.
+  await expect(check(() => true)).rejects.toBe(error)
+  expect(wslBridgeOfflineState()).toBe(holds ? 'setup_hold' : 'on')
+  expect(await nextLaunch()).toBe(holds ? 'setup_hold' : 'on')
+
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  expect(await nextLaunch()).toBe(started ? 'setup_hold' : 'on')
+  movedOut('Ubuntu')
+  expect(await nextLaunch()).toBe('on')
+})
+
+it.each<[NonNullable<WslMoveRefusal['hostFailure']>, boolean]>([
+  ['contact_lost', false],
+  ['no_answer', true],
+  ['disk', false],
+  ['disk', true]
+])('stays online after %s, until a check passes; after Move: %s', async (hostFailure, started) => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  const code = 'wsl_move_host_unavailable'
+  await notingUserMove('Ubuntu', started, async () => ({ outcome: 'refused', code, hostFailure }))
+  // Back before the dialog shows the refusal.
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
+  // Together too large: it says nothing of the projects left for a later move.
+  notingLeftBehind('Ubuntu', { ...ready('Ubuntu'), later: [{ kind: 'repo', id: 'r2' }] })
+  expect(await nextLaunch()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  expect(await nextLaunch()).toBe(started ? 'setup_hold' : 'on')
+  movedOut('Ubuntu')
+  expect(await nextLaunch()).toBe('on')
+})
+
+// Read only with the orchestrator, a restored agent's start could be refused first, for good.
+it.each<[string, Partial<WslMoveOrchestratorRecord>, boolean]>([
+  ['parked', { state: { kind: 'parked', reason: 'manifest-too-large' } }, true],
+  ['failed twice a day apart', { failing: { tries: 2, since: NOW - DAY, last: NOW } }, true],
+  ['failed twice within a day', { failing: { tries: 2, since: NOW - DAY + 1, last: NOW } }, false]
+])('knows at launch of a move that an older build saved as %s', async (_name, saved, holds) => {
+  projects = [REPO]
+  const [[key, record]] = moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason: 'x', retries: 1 })
+  createWslMoveOrchestratorStore(userData).save(new Map([[key, { ...record, ...saved }]]))
+  expect(await nextLaunch()).toBe('on')
+  await noteSavedStoppedMoves(userData)
+  await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toHaveLength(holds ? 1 : 0))
+  expect(await nextLaunch()).toBe(holds ? 'setup_hold' : 'on')
+})
+
+it('ends the hold for a move that keeps failing only once a check passed', async () => {
+  projects = [REPO]
+  await launch()
+  const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const [[key, record]] = moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason: 'x' })
+  type Failing = Pick<NonNullable<WslMoveOrchestratorRecord['failing']>, 'checks' | 'passed'>
+  const save = (tries: number, state = record.state, more: Failing = {}) =>
+    moves.save(
+      new Map([
+        [key, { ...record, state, failing: { tries, since: NOW - DAY, last: NOW, ...more } }]
+      ])
+    )
+  save(2, record.state, { checks: true })
+  await vi.waitFor(() => expect(savedFailures()).toContain('checks_keep_failing'))
+  // Not now alone proves nothing, nor does a host that only answered.
+  save(2, { kind: 'parked', reason: 'not-now' })
+  save(0, { kind: 'parked', reason: 'not-now' })
+  expect(await nextLaunch()).toBe('setup_hold')
+  save(0, { kind: 'parked', reason: 'not-now' }, { passed: 'check' })
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+
+  // A check doesn't end what a failed move or start left, nor does a record read again.
+  save(0, { kind: 'parked', reason: 'attempts-exhausted' })
+  save(2)
+  await noteWslMovesRead(new Set(['Ubuntu']))
+  await noteWslMovesRead(new Set())
+  save(0, record.state, { passed: 'check' })
+  await lastLaunchSaved()
+  expect(await wslBridgeHoldReasons()).toEqual(['attempts_exhausted', 'keeps_failing'])
+})
+
+it("ignores a user's check that fails after a newer one passed", async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  const { promise, reject } = Promise.withResolvers<WslMoveRefusal>()
+  const older = notingUserMove('Ubuntu', false, () => promise)
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await lastLaunchSaved()
+  reject(new Error('connection lost'))
+  await expect(older).rejects.toThrow('connection lost')
+  expect(await wslBridgeHoldReasons()).toEqual([])
+})
+
+// Its terminals may already sleep on this computer, whatever a check said meanwhile.
+it.each<[string, boolean, boolean, string[]]>([
+  ['after a check passed', true, true, ['user_move_failed']],
+  ['after the user removed the host while it ran', true, false, ['user_move_failed']],
+  ['once the user withdrew it before it went on', false, false, []]
+])("a user's move that fails %s", async (_name, goesOn, wanted, reasons) => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  let isWanted = true
+  const start = notingUsersStart(async (_distro, stillWanted) => {
+    if (goesOn) {
+      stillWanted()
+    }
+    notingLeftBehind('Ubuntu', ready('Ubuntu'))
+    isWanted = wanted
+    throw new Error('wsl_move_window_unavailable')
+  })
+  await expect(start('Ubuntu', () => isWanted, {}, 'user')).rejects.toThrow()
+  expect(await wslBridgeHoldReasons()).toEqual(reasons)
 })
 
 // No move takes such a project, and its drive path can't be opened: offline it would be lost.
@@ -773,19 +895,16 @@ it('stays online for a drive project refused for good, until it is converted or 
   // Neither a finished move nor a check that stopped earlier says it can be converted now.
   notingLeftBehind('Ubuntu', NOTHING_NEW)
   refuse({ kind: 'drive-mounts-unreadable' })
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
 
   projects = ['C:\\app', REPO]
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 
   // Two refusals at once keep both paths.
   const other = drive.replace('app', 'other')
   await Promise.all([other, `${other}2`].map((p) => noteWslDriveConversion('Ubuntu', [p], true)))
   projects = [other]
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
   // One that passes at the same moment doesn't take the other's refusal along.
   await noteWslDriveConversion('Ubuntu', [drive, `${other}2`], false)
   await Promise.all([
@@ -793,12 +912,9 @@ it('stays online for a drive project refused for good, until it is converted or 
     noteWslDriveConversion('Ubuntu', [drive], true)
   ])
   projects = [drive]
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  expect(await nextLaunch()).toBe('setup_hold')
 
-  projects = [drive]
   answer({ outcome: 'confirm-worktree-links', paths: [] })
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('on')
+  expect(await nextLaunch()).toBe('on')
 })

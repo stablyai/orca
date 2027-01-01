@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { GitHubDescriptionEdit } from '../../../../shared/work-items/issue-mutation-types'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import { GitHubDescriptionNotSentError } from './github-work-item-edit-mutations'
 import { useUnsentGitHubText } from './use-unsent-github-text'
 

@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { getEnvironmentStorePath } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
 import { watchFileAcrossReplacement } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 

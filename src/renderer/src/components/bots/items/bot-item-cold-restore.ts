@@ -10,8 +10,8 @@ import {
 import { onBotHostCameBack, useBotHostLinkReadFailed } from '@/lib/bot-host-link-read'
 import { isBotHostAway } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

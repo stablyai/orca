@@ -28,8 +28,7 @@ import { parseTranscriptLine } from './antigravity-child-transcript-codec'
 import {
   clearSettledStopAllFences,
   haltSwarmForServerRestart,
-  syncAntigravitySwarmMembers,
-  type SubagentKillWatch
+  syncAntigravitySwarmMembers
 } from './antigravity-swarm-kill-reconciliation'
 import type { CachedFileStat } from '../transcripts/antigravity-racy-stat'
 
@@ -37,6 +36,8 @@ export type ParentDirectiveQueue = {
   items: ParentTranscriptDirective[]
   index: number
   endOffset?: number
+  caughtUpAt?: number
+  unavailable?: boolean
 }
 
 export type SwarmSyncState = {
@@ -51,10 +52,11 @@ export type DirectiveApplyContext = {
   roster: AntigravityChildRoster
   pendingInvokeLabels: PendingInvokeLabel[]
   pendingWakes?: Map<number, string>
-  killWatch?: SubagentKillWatch
   readParentStopAllWatermark?: () => Promise<number | null | undefined>
   isDisposed: () => boolean
   isPaused: () => boolean
+  now?: () => number
+  onBackgroundCommandsStopped?: (stoppedAt: number) => void
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
   pollChildTranscript: (child: TrackedAntigravityChild) => Promise<boolean>
 }
@@ -169,6 +171,10 @@ export async function applyAntigravityParentDirective(
     }
     return
   }
+  if (directive.kind === 'stop-commands') {
+    ctx.onBackgroundCommandsStopped?.(directive.stoppedAt)
+    return
+  }
   const serverRestart = directive.kind === 'server-restart'
   if (serverRestart && noticeTime === undefined) {
     await haltSwarmForServerRestart(ctx, directive.endOffset)
@@ -223,6 +229,8 @@ export async function pollAntigravityParentTranscript(
     clearSettledStopAllFences(ctx.roster, drainedOffset)
   }
   const prevOffset = tail.offset
+  const caughtUpAt = queue.caughtUpAt
+  const startedAt = ctx.now?.() ?? Date.now()
   const { lines, lineEndOffsets, status } = await readAppendedLinesResult(
     transcriptPath,
     tail,
@@ -233,12 +241,24 @@ export async function pollAntigravityParentTranscript(
   if (ctx.isDisposed()) {
     return
   }
+  queue.unavailable = status !== 'observed'
   const truncated = status === 'observed' && tail.offset < prevOffset
+  // An undated line can only prove a stop for work that predates a clean read.
+  queue.caughtUpAt =
+    status === 'observed' && tail.offset >= tail.size && !tail.remainder.length
+      ? startedAt
+      : undefined
   const directives: ParentTranscriptDirective[] = []
   for (let index = 0; index < lines.length; index += 1) {
     const entry = parseTranscriptLine(lines[index])
     if (entry) {
-      directives.push(...parseParentTranscriptEntry(entry, lineEndOffsets?.[index]))
+      directives.push(
+        ...parseParentTranscriptEntry(
+          entry,
+          lineEndOffsets?.[index],
+          truncated ? undefined : caughtUpAt
+        )
+      )
     }
   }
   if (directives.length === 0) {

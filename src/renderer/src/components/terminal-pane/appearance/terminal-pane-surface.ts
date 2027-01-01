@@ -1,8 +1,8 @@
-import { HEX_COLOR_RE } from '../../../../../shared/color/color-validation'
-import { hexToRgb, luminance, type Rgba } from '../../../../../shared/color/rgba-contrast'
+import { HEX_COLOR_RE } from '#shared/color/color-validation'
+import { hexToRgb, luminance, type Rgba } from '#shared/color/rgba-contrast'
 
-export const TERMINAL_PANE_SURFACE_TOKEN = '--terminal-pane-surface'
-export const TERMINAL_PANE_SCHEME_ATTRIBUTE = 'data-terminal-pane-scheme'
+const TERMINAL_PANE_SURFACE_TOKEN = '--terminal-pane-surface'
+const TERMINAL_PANE_SCHEME_ATTRIBUTE = 'data-terminal-pane-scheme'
 
 // Why these bounds: tab labels keep the app's --foreground/--muted-foreground, which only clear AA over a surface
 // about as dark (or light) as the app's own background. Mid-tone terminals keep the strip on --background.
@@ -35,7 +35,7 @@ function parseOpaqueRgb(background: string): Rgba | null {
 }
 
 /** The scheme an opaque terminal background can stand in for, or null when the strip must keep --background. */
-export function terminalPaneSurfaceScheme(background: string): 'dark' | 'light' | null {
+function terminalPaneSurfaceScheme(background: string): 'dark' | 'light' | null {
   // Why opaque colors only: a translucent background (terminal opacity < 1) composites differently on the strip's
   // docked backing, and its readability depends on what shows through.
   const rgb = parseOpaqueRgb(background)

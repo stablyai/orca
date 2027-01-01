@@ -10,7 +10,7 @@ import { useResumingSessions } from './use-resuming-sessions'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 const NO_PROVIDERS: (string | undefined)[] = []

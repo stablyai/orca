@@ -4,9 +4,9 @@ import { getActiveWebEnvironmentOrNull } from '../../../web/runtime/client/web-a
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import {
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
