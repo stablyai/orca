@@ -7,6 +7,7 @@ const ORCAS_OWN: readonly (readonly [readonly string[], readonly string[]])[] = 
   [['botAnswer', 'requestId'], ['aboutRequest']],
   [['botRequestNotice'], ['aboutRequest']],
   [['botItems'], ['itemOwner', 'ownerSourced', 'images', 'askedInConversation', 'isFor']],
+  [['botWish'], ['askedInConversation', 'isFor']],
   [['workerSettings'], []],
   [
     ['sideChatHandover', 'botId', 'reason'],

@@ -12,6 +12,7 @@ import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { groupRows, sortRows } from '#shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
 import { useCollapsedGroups } from '../collapsed-groups'
+import { useSortOverride, type SortOverride } from './sort-override'
 import {
   ACTION_COLUMN_WIDTH,
   resizeColumns,
@@ -27,14 +28,11 @@ import type {
   GitHubProjectField,
   GitHubProjectFieldMutationValue,
   GitHubProjectRow,
-  GitHubProjectSortDirection,
   GitHubProjectTable
 } from '#shared/github/projects/project-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
-
-type SortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
 
 const PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS =
   '[background:color-mix(in_srgb,var(--background)_95%,var(--muted))]'
@@ -84,10 +82,7 @@ export default function ProjectViewList({
   // Include the project id so colliding view ids cannot share view-local preferences.
   const scopeKey = `${table.project.id}:${table.selectedView.id}`
   const { collapsed, toggleGroup } = useCollapsedGroups(scopeKey)
-  const [sortOverrideByScope, setSortOverrideByScope] = useState<
-    Readonly<Record<string, SortOverride | null | undefined>>
-  >({})
-  const sortOverride = sortOverrideByScope[scopeKey] ?? null
+  const { sortOverride, setSortOverride } = useSortOverride(scopeKey)
   const availableFields = useMemo(
     () => getAvailableColumns(table.selectedView),
     [table.selectedView]
@@ -177,30 +172,22 @@ export default function ProjectViewList({
   }, [effectiveTable])
 
   const handleSortClick = (fieldId: string): void => {
-    setSortOverrideByScope((prev) => {
-      const current = prev[scopeKey] ?? null
-      const next: SortOverride | null =
-        !current || current.fieldId !== fieldId
-          ? { fieldId, direction: 'ASC' }
-          : current.direction === 'ASC'
-            ? { fieldId, direction: 'DESC' }
-            : null
-      return { ...prev, [scopeKey]: next }
-    })
+    if (sortOverride?.fieldId !== fieldId) {
+      setSortOverride({ fieldId, direction: 'ASC' })
+    } else {
+      setSortOverride(sortOverride.direction === 'ASC' ? { fieldId, direction: 'DESC' } : null)
+    }
   }
 
   if (table.rows.length === 0) {
     return <ProjectItemsEmptyState table={table} />
   }
 
-  const activeSort: SortOverride | null = sortOverride
-    ? sortOverride
-    : effectiveTable.selectedView.sortByFields[0]
-      ? {
-          fieldId: effectiveTable.selectedView.sortByFields[0].field.id,
-          direction: effectiveTable.selectedView.sortByFields[0].direction
-        }
-      : null
+  // Read from the sorted table so a saved sort on a removed column does not hide the real one.
+  const firstSort = effectiveTable.selectedView.sortByFields[0]
+  const activeSort: SortOverride | null = firstSort
+    ? { fieldId: firstSort.field.id, direction: firstSort.direction }
+    : null
 
   return (
     <div
