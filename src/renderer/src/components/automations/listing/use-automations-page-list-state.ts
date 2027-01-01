@@ -25,7 +25,7 @@ import { buildAutomationListViewItems, sortAutomationListViewItems } from './aut
 import { usePausedBots } from '@/lib/bot-catalog'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { automationListBotHost, withPausedBots } from './automation-list-bot-host'
-import { automationListRowKey, unscopedAutomationListRows } from './automation-list-row-identity'
+import { unscopedAutomationListRows } from './automation-list-row-identity'
 import { useAutomationHostCatalog } from '../hosts/use-automation-host-catalog'
 import { useAutomationListSearch } from './use-automation-list-search'
 import { useScopedExternalAutomations } from '../external/use-scoped-external-automations'
@@ -120,19 +120,14 @@ export function useAutomationsPageListState({
     (selectedExternalKey === null && visibleRows.length === 0
       ? (externalAutomationEntries[0] ?? null)
       : null)
-  const selectedRowCandidates = selectedId
-    ? visibleRows.filter((row) => row.automation.id === selectedId)
-    : []
   const selectedRow =
     selectedExternalKey === null && selectedExternal === null
       ? selectedId
         ? (visibleRows.find(
             (row) => row.key === selectedRowKey && row.automation.id === selectedId
           ) ??
-          (selectedRowCandidates.length === 1 &&
-          (selectedRowKey === null || selectedRowKey === automationListRowKey(null, selectedId))
-            ? selectedRowCandidates[0]
-            : null))
+          visibleRows.find((row) => row.automation.id === selectedId) ??
+          null)
         : (visibleRows[0] ?? null)
       : null
   const selected = selectedRow?.automation ?? null
