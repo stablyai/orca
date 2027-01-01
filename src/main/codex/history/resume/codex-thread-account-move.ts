@@ -20,16 +20,15 @@ import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 import { installCodexHistoryBases } from './codex-rollout-history-bases'
 
 async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
-  const backup = join(
-    dirname(targetPath),
-    `.${basename(targetPath)}.replacing-${randomBytes(4).toString('hex')}`
-  )
+  const backupSuffix = `.replacing-${randomBytes(4).toString('hex')}`
+  const backup = join(dirname(targetPath), `.${basename(targetPath)}${backupSuffix}`)
   await rename(targetPath, backup)
   try {
     await install()
   } catch (error) {
     await rename(backup, targetPath).catch((restoreError: unknown) => {
-      startSpan('codex.threadMove.restore', { attributes: { keptAs: basename(backup) } }).fail(
+      // Without the file's own name, which a person can have chosen.
+      startSpan('codex.threadMove.restore', { attributes: { keptAs: backupSuffix } }).fail(
         errnoCodeOrUnknown(restoreError)
       )
     })
