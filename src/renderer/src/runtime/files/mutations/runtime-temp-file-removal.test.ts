@@ -243,20 +243,19 @@ it('drops a cancelled file from the results but keeps a failure that lands after
 
 it('commits nothing when the cancel lands while the commit waits on a status probe', async () => {
   let probing = false
-  const { requests, results } = await importDrop([droppedFile('clip.bin')], (request, cancel) => {
-    if (request.startsWith('upload')) {
-      probing = true
-      void getRuntimeEnvironmentStatus('server')
-    } else if (probing && request.startsWith('status.get')) {
-      probing = false
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          cancel(0)
-          resolve()
-        })
-      })
+  const { requests, results } = await importDrop(
+    [droppedFile('clip.bin')],
+    async (request, cancel) => {
+      if (request.startsWith('upload')) {
+        probing = true
+        void getRuntimeEnvironmentStatus('server')
+      } else if (probing && request.startsWith('status.get')) {
+        probing = false
+        await new Promise((resolve) => setTimeout(resolve))
+        cancel(0)
+      }
     }
-  })
+  )
   expect(requests.filter((request) => request.startsWith('files.commitUpload'))).toEqual([])
   expect(requests.at(-1)).toContain('files.delete .orca-upload-')
   expect(results).toEqual([])
