@@ -51,6 +51,8 @@ function scopeAnnouncedChildUpdate(
 export class AcpChildSessions {
   /** ACP has no message end; a child's text closes at the next message on its channel, or when it ends. */
   private readonly openText = new Map<string, ProviderTimelineTextItem>()
+  /** Each child's latest text item on either channel, so a switch starts a new anonymous message. */
+  private readonly latestText = new Map<string, string>()
   /** The current run's latest message: its reply if the run completes before more tool work. */
   private readonly replies = new Map<string, { item: string; text: string; final: boolean }>()
   /** Children that have not reported an ending, which a user's Stop also ends. */
@@ -116,6 +118,7 @@ export class AcpChildSessions {
 
   dispose(): void {
     this.openText.clear()
+    this.latestText.clear()
     this.replies.clear()
     this.running.clear()
     this.executing.clear()
@@ -346,6 +349,7 @@ export class AcpChildSessions {
   }
 
   private settle(id: string): ProviderTimelineEvent[] {
+    this.latestText.delete(id)
     this.running.delete(id)
     this.executing.delete(id)
     this.openChildTools.delete(id)
@@ -418,9 +422,18 @@ export class AcpChildSessions {
       const open = this.openText.get(slot)
       events = [
         ...(open === undefined || textKey(open) === textKey(item) ? [] : this.closeText(slot)),
-        { type: 'text.delta', item, channel, text: update.content.text }
+        {
+          type: 'text.delta',
+          item,
+          channel,
+          text: update.content.text,
+          ...('stream' in item && this.latestText.get(producer.agentId) !== textKey(item)
+            ? { startsMessage: true as const }
+            : {})
+        }
       ]
       this.openText.set(slot, item)
+      this.latestText.set(producer.agentId, textKey(item))
       if (channel === 'assistant') {
         this.recordReply(producer.agentId, textKey(item), update.content.text)
       }
