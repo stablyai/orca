@@ -31,7 +31,7 @@ import { notifyWatchedWorktreeCatalogChanged } from '../../../workspaces/catalog
 import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
 import { scanWorktreesStartingWslDistro } from './wsl-distro-starting-scan'
 
-export const DETECTED_WORKTREE_PROVIDER_TIMEOUT_MS = 30_000
+const DETECTED_WORKTREE_PROVIDER_TIMEOUT_MS = 30_000
 
 export function registerDetectedWorktreeHandlers(
   context: WorktreeIpcContext,

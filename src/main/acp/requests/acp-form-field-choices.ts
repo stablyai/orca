@@ -20,7 +20,10 @@ export const propertySchema = lazyZodSchema(() =>
     description: z.string().optional(),
     format: z.string().optional(),
     default: z.unknown().optional(),
-    minLength: z.number().optional(),
+    minLength: z.number().nullish(),
+    maxLength: z.number().nullish(),
+    minItems: z.number().nullish(),
+    maxItems: z.number().nullish(),
     enum: z.array(z.string()).optional(),
     oneOf: z.array(choiceSchema).optional(),
     items: z

@@ -15,7 +15,7 @@ import { botOfSession } from '../chats/bot-session-tabs'
 
 type BotWorker = { bot: Bot; taskId: string; working: boolean; actsFor: BotRequestAsker[] }
 
-function workerOf(
+export function workerOf(
   bots: Pick<RuntimeBotsPart, 'records'>,
   db: OrchestrationDb,
   dispatch: DispatchContextRow | undefined

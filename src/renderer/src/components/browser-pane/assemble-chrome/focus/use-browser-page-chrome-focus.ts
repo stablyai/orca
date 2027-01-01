@@ -46,7 +46,8 @@ export function useBrowserPageChromeFocus({
   /** A phone is driving the page; the desktop keyboard must not reach it. */
   inputLocked?: boolean
 }): {
-  focusAddressBarNow: (selection?: BrowserAddressBarSelection) => boolean
+  /** For a loading page: takes the bar back, but leaves one that still has focus alone. */
+  focusAddressBarNow: () => boolean
   focusGuestNow: () => boolean
   /** Retry against delayed focus theft; a supplied selection resumes an edit instead of selecting all. */
   startAddressBarFocusGrab: (selection?: BrowserAddressBarSelection) => () => void
@@ -84,6 +85,12 @@ export function useBrowserPageChromeFocus({
       return document.activeElement === input
     },
     [addressBarInputRef, guestFocus]
+  )
+
+  const reclaimAddressBarFocus = useCallback(
+    // Why: selecting a bar that kept focus would let the next key replace what was typed.
+    () => document.activeElement === addressBarInputRef.current || focusAddressBarNow(),
+    [addressBarInputRef, focusAddressBarNow]
   )
 
   const focusGuestNow = useCallback(() => {
@@ -337,5 +344,10 @@ export function useBrowserPageChromeFocus({
     }
   }, [dragPassthroughActive, inputLocked, isActive, startGuestFocusRetry])
 
-  return { focusAddressBarNow, focusGuestNow, startAddressBarFocusGrab, keepAddressBarFocusRef }
+  return {
+    focusAddressBarNow: reclaimAddressBarFocus,
+    focusGuestNow,
+    startAddressBarFocusGrab,
+    keepAddressBarFocusRef
+  }
 }

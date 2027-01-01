@@ -15,7 +15,7 @@ import {
   runWslDistroAsHost,
   type WslHostOffer
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
-import { moveWslHostOfferProject } from '../../../wsl-move/wsl-host-offer-move'
+import { moveWslHostOfferProject } from '../../../wsl-move/start-move/wsl-host-offer-move'
 import { WslHostSetupFailureButtons } from '../../../wsl-move/WslHostSetupFailureButtons'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'

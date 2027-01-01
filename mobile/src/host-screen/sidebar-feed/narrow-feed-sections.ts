@@ -106,9 +106,12 @@ export function narrowFeedSections(
     while (groups.length > 0 && (groups.at(-1)?.depth ?? -1) >= depth) {
       groups.pop()
     }
+    const canonicalKey = section.collapseKey ?? section.key
+    const isAllLane = canonicalKey === 'all' || canonicalKey.startsWith('all:host:')
     const matchedByTitle =
       inMatchedAncestor() ||
-      includesComposedSearchText(foldSearchText(section.title.toLowerCase()), searchQuery)
+      (!isAllLane &&
+        includesComposedSearchText(foldSearchText(section.title.toLowerCase()), searchQuery))
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(

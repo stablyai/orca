@@ -5,13 +5,12 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 const CONTINUATION_TOAST_DURATION_MS = 8_000
 
 type AgentSessionContinuationToastProps = {
-  agent: TuiAgent
+  agent: string
   agentLabel: string
   workspaceName: string
   executionHostId?: ExecutionHostId
@@ -100,7 +99,7 @@ export function showAgentSessionContinuationToast({
   workspaceName,
   executionHostId
 }: {
-  agent: TuiAgent
+  agent: string
   agentLabel: string
   workspaceId: string
   workspaceName: string

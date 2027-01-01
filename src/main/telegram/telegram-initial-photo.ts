@@ -15,7 +15,7 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/
 const pendingPhotos = new Map<string, { jpeg: Uint8Array; account?: string | null }>()
 
 /** Decodes and validates a bounded `.JPG` base64 payload; returns undefined if absent or invalid. */
-export function decodeInitialTelegramJpeg(base64?: string): Uint8Array | undefined {
+function decodeInitialTelegramJpeg(base64?: string): Uint8Array | undefined {
   if (!base64 || base64.length % 4 !== 0 || !BASE64_PATTERN.test(base64)) {
     return undefined
   }
@@ -71,7 +71,7 @@ export async function wasConnected(
 }
 
 /** Uploads the initial photo once if Telegram has none; never overwrites and never throws. */
-export async function applyInitialTelegramProfilePhoto(params: {
+async function applyInitialTelegramProfilePhoto(params: {
   api: Pick<TelegramBotApiClient, 'getUserProfilePhotos' | 'setMyProfilePhoto'>
   telegramUserId: number
   photoJpeg: Uint8Array

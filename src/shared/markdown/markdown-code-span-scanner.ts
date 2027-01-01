@@ -143,8 +143,11 @@ function countTableCells(line: string): number {
   return count
 }
 
-/** Index backtick runs once so each lookup binary-searches instead of rescanning the remaining document. */
-export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpanScanner {
+/** Index backtick runs once. Link labels can reuse the same block and cell boundaries. */
+export function createMarkdownCodeSpanScanner(
+  content: string,
+  blockStarts?: Set<number>
+): MarkdownCodeSpanScanner {
   const starts: number[] = []
   const lengths: number[] = []
   // marked pairs backticks only within one leaf block, excluding blank lines, fences and new blocks.
@@ -152,7 +155,7 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
   const escaped: boolean[] = []
   const runsByLength = new Map<number, number[]>()
 
-  scanInlineBlocks(content, (runStart, runLength, lineStart, lastBlockStart) => {
+  scanInlineBlocks(content, blockStarts, (runStart, runLength, lineStart, lastBlockStart) => {
     const runsOfLength = runsByLength.get(runLength)
     if (runsOfLength) {
       runsOfLength.push(starts.length)
@@ -256,6 +259,7 @@ export function lastMarkdownInlineBlockStart(content: string): number {
 
 function scanInlineBlocks(
   content: string,
+  blockStarts?: Set<number>,
   visitRun?: (start: number, length: number, lineStart: number, blockStart: number) => void
 ): number {
   const readLine = inlineBlockReader(Boolean(visitRun))
@@ -321,6 +325,9 @@ function scanInlineBlocks(
       quote !== null && (endsWithLine || quote.depth > previousQuoteDepth || opensLeafBlock)
     if (isBoundary || previousWasBoundary || startsLeafBlock) {
       lastBlockStart = !visitRun && quote ? lineEnd - quote.rest.length : lineStart
+      if (!isBoundary) {
+        blockStarts?.add(lastBlockStart)
+      }
     }
     previousWasBoundary = isBoundary || endsWithLine
     previousQuoteDepth = quoteDepth
@@ -332,6 +339,7 @@ function scanInlineBlocks(
     while (index < lineEnd) {
       if (insideTableCells && content[index] === '|' && !isEscapedAt(content, index, lineStart)) {
         lastBlockStart = index + 1
+        blockStarts?.add(lastBlockStart)
       }
       if (!visitRun || content[index] !== '`') {
         index += 1

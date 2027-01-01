@@ -65,6 +65,7 @@ export function wslMoveQuiesceRefusal(
     detail: quiesced.detail ? `${quiesced.reason}: ${quiesced.detail}` : quiesced.reason,
     pauseReason: quiescePauseReason(quiesced),
     ...(quiesced.liveTerminal ? { liveTerminal: quiesced.liveTerminal } : {}),
+    ...(quiesced.terminalStopCause ? { terminalStopCause: quiesced.terminalStopCause } : {}),
     ...(quiesced.missingWorkspaceReason
       ? { missingWorkspaceReason: quiesced.missingWorkspaceReason }
       : {}),

@@ -118,6 +118,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       agentInventory = false,
       hostReadMarks = false,
       includeEmptyChats = false,
+      includeAgentObservation = false,
       seesAgent
     }: {
       /** For a viewer who sees these agents alone, and no terminal (`agentsSeenBy`). */
@@ -129,6 +130,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
       includeEmptyChats?: boolean
+      includeAgentObservation?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -169,6 +171,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
+      includeAgentObservation,
       chatHost: includeEmptyChats && viewer === 'owner' ? getStructuredAgentSessionHost() : null,
       orchestrationByPaneKey: orchestration,
       getSummary: draft.getSummary,
