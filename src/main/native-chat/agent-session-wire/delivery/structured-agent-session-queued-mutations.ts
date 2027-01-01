@@ -26,6 +26,7 @@ import {
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
+import { stopFailedRefusal } from '../operations/structured-agent-session-stop-acceptance'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -94,7 +95,13 @@ type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string 
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  {
+    envelope,
+    ...fields
+  }: QueuedAction & {
+    expectedBodyFingerprint?: string
+    interruptTurnId?: string
+  }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -175,7 +182,8 @@ export async function sendQueuedStructuredAgentMessage(
         picksApply,
         work,
         journal: ctx.journal,
-        submissionId: operationId
+        submissionId: operationId,
+        interruptTurnId: fields.interruptTurnId
       })
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
@@ -262,8 +270,20 @@ export async function sendQueuedStructuredAgentMessage(
   }
   const result = await mutateQueued(context, caller, envelope, plan)
   // Outside the lane, once the card is marked: the turn's end is written on that lane.
-  queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
-  return result
+  const { sessionId } = envelope
+  const interrupted = queuedPick.interruptTurnForPick(
+    context,
+    sessionId,
+    result.ok ? interruptTurnId : null,
+    fields.interruptTurnId ? true : undefined
+  )
+  // Only a person who asked to interrupt waits for the answer; the card stays first either way.
+  return !fields.interruptTurnId || (await interrupted)
+    ? result
+    : {
+        ok: false,
+        refusal: stopFailedRefusal({ agent: context.deps.store.getRecord(sessionId)?.provider })
+      }
 }
 
 /** Discard with no text in the reply; published removal is the client’s outcome. */

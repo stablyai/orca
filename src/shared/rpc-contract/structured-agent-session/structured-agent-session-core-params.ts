@@ -221,6 +221,8 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
 /** Older clients and host-initiated sends only identify the card. */
 export const QueuedMessageSendParams = lazyZodSchema(() =>
   QueuedMessageActionParams.extend({
+    /** End this turn, if it still runs, and make this message the next input. */
+    interruptTurnId: Identifier('Invalid turn id').optional(),
     expectedBodyFingerprint: z
       .string()
       .regex(/^[0-9a-f]{64}$/)

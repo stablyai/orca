@@ -102,6 +102,7 @@ export function NativeChatComposerField({
   isWorking,
   hasDraft = false,
   alternateSend,
+  interruptsForMessage = false,
   isStopping = false,
   escapeStopArmed = false,
   afterStop,
@@ -127,6 +128,7 @@ export function NativeChatComposerField({
   onDictationHoldStart,
   onDictationHoldEnd,
   onSend,
+  onInterruptSend,
   steerPreview = null,
   steerInterrupts,
   onSteerPreview,
@@ -242,6 +244,7 @@ export function NativeChatComposerField({
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
   const dictationHoldEnd = useLatestHandler(onDictationHoldEnd)
   const send = useLatestHandler(onSend)
+  const interruptSend = useLatestHandler(onInterruptSend ?? noop)
   const runSteerPreview = useLatestHandler(onSteerPreview ?? noop)
   const stop = useLatestHandler(onStop ?? noop)
   const exitGoalMode = useLatestHandler(goalMode?.exit ?? noop)
@@ -454,6 +457,7 @@ export function NativeChatComposerField({
                   onDictationHoldStart={dictationHoldStart}
                   onDictationHoldEnd={dictationHoldEnd}
                   onSend={send}
+                  onInterruptSend={interruptsForMessage ? interruptSend : undefined}
                   steerPreview={steerPreview}
                   steerInterrupts={steerInterrupts}
                   onSteerPreview={runSteerPreview}

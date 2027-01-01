@@ -71,7 +71,8 @@ export function useStructuredNativeChatSubmitReveal(
         ...queuedMessages,
         steer: async () => undefined,
         resume: async () => false,
-        steerHead: undefined
+        steerHead: undefined,
+        interruptWith: undefined
       }
     }
     const { steerHead } = queuedMessages

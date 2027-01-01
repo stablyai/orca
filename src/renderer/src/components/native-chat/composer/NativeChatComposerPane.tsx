@@ -464,6 +464,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onAttach={fileDrops.pickAttachments}
             {...{ onSend: sendDraft, steerPreview: steerChord.preview }}
             onSteerPreview={steerChord.runPreview}
+            onInterruptSend={() => sendDraft({ interrupt: true })}
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}

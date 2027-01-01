@@ -83,6 +83,8 @@ export type StructuredAgentSessionSendRequest = Pick<
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true
+  /** End the running turn for this message: it is held as a card, which then goes next. */
+  interrupt?: true
 }
 
 export type StructuredAgentSessionReservedSend = {

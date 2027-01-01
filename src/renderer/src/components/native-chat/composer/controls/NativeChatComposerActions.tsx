@@ -28,6 +28,8 @@ import type { NativeChatHarnessSwitchControl } from '../../session/options/struc
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
+import { NativeChatDraftStopButton } from './NativeChatDraftStopButton'
+import { NativeChatInterruptSendButton } from './NativeChatInterruptSendButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
@@ -62,6 +64,8 @@ export type NativeChatComposerActionsProps = {
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
   onSend: () => void
+  /** Ends the running turn and sends the draft next; absent where that is not possible. */
+  onInterruptSend?: () => void
   /** Cmd/Ctrl is held: Send names, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
   /** Sending into the running turn cancels it first: mid-turn steer previews read Interrupt & send. */
@@ -105,6 +109,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onDictationHoldStart,
   onDictationHoldEnd,
   onSend,
+  onInterruptSend,
   steerPreview = null,
   steerInterrupts = false,
   onSteerPreview,
@@ -358,6 +363,22 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     { id: 'dictation', priority: 2, content: dictation },
     ...(draftNotSaved
       ? [{ id: 'draft', priority: 1, content: <NativeChatComposerDraftNotSavedIcon shown /> }]
+      : []),
+    ...(isWorking && hasDraft && onStop && !editSession
+      ? [
+          {
+            id: 'stop',
+            content: <NativeChatDraftStopButton stopping={isStopping} onStop={onStop} />
+          }
+        ]
+      : []),
+    ...(onInterruptSend
+      ? [
+          {
+            id: 'interrupt-send',
+            content: <NativeChatInterruptSendButton onPress={onInterruptSend} />
+          }
+        ]
       : []),
     ...(editSession
       ? [

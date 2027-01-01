@@ -57,6 +57,8 @@ export type NativeChatComposerFieldProps = {
   hasDraft?: boolean
   /** While the agent works: what Cmd/Ctrl+Enter would do instead of a plain send, when it differs. */
   alternateSend?: NativeChatFollowUpBehavior
+  /** Interrupt & send is offered beside Send for this draft. */
+  interruptsForMessage?: boolean
   /** This client's Stop request is in flight: the Stop control is disabled and says so. */
   isStopping?: boolean
   /** Escape was pressed once: a toast says a second press stops the turn. */
@@ -87,6 +89,7 @@ export type NativeChatComposerFieldProps = {
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
   onSend: () => void
+  onInterruptSend?: () => void
   /** Held Cmd/Ctrl: Send shows, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
   steerInterrupts?: boolean

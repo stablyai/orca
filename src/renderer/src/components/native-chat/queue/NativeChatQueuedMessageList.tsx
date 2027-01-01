@@ -306,6 +306,13 @@ export function NativeChatQueuedMessageList({
                           : undefined
                       }
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
+                      onInterrupt={
+                        controller.interruptWith &&
+                        (() =>
+                          refocusAfter(
+                            controller.interruptWith?.(card.messageId) ?? Promise.resolve()
+                          ))
+                      }
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}
                       onEdit={
                         controller.editCapable

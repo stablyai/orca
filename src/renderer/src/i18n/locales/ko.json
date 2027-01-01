@@ -23415,6 +23415,7 @@
         "steerHint": "에이전트가 작업하는 동안 지금 보냅니다",
         "interrupt": "중단하고 보내기",
         "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
+        "interruptFailed": "에이전트가 아직 중지되지 않았습니다. 메시지는 다음 차례에 전송됩니다.",
         "sendHint": "이 메시지를 지금 보냅니다",
         "delete": "삭제",
         "editMessage": "메시지 편집",

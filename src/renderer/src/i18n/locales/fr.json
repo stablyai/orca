@@ -24485,6 +24485,7 @@
         "steerHint": "Envoyer maintenant, pendant que l’agent continue de travailler",
         "interrupt": "Interrompre et envoyer",
         "interruptHint": "Arrêter le tour en cours de l’agent et envoyer ce message maintenant",
+        "interruptFailed": "L’agent ne s’est pas encore arrêté. Votre message sera le prochain.",
         "sendHint": "Envoyer ce message maintenant",
         "delete": "Supprimer",
         "editMessage": "Modifier le message",

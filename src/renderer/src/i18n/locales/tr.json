@@ -24818,6 +24818,7 @@
         "steerHint": "Ajan çalışmaya devam ederken şimdi gönder",
         "interrupt": "Kes ve gönder",
         "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
+        "interruptFailed": "Ajan henüz durmadı. Sıradaki mesaj sizinki.",
         "sendHint": "Bu mesajı şimdi gönder",
         "delete": "Sil",
         "moveChanged": "Bu taşımadan önce kuyruk değişti. Mesajı yeniden sürüklemeyi deneyin.",

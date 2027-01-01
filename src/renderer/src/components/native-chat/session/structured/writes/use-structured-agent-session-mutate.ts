@@ -180,7 +180,12 @@ export function useStructuredAgentSessionMutate(args: {
           result.refusal.code === 'agent_session_operation_invalid'
             ? queueBatchBlockText(message, translate)
             : undefined
-        if (batchNotice) {
+        if (fields.interruptTurnId && result.refusal.details?.reason === 'stopFailed') {
+          outcome.notice = translate(
+            'components.native-chat.queuedMessages.interruptFailed',
+            "The agent hasn't stopped yet. Your message goes next."
+          )
+        } else if (batchNotice) {
           outcome.notice = batchNotice
         } else if (
           fingerprintMethod === 'agentSession.threadGoal' &&

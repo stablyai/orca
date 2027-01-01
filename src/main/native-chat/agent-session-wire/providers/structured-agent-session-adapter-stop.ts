@@ -74,6 +74,8 @@ export type StructuredAgentSessionAdapterStop = {
     sessionId: string
     turnId: string
     fence: number
+    /** Also end the command this turn waits on, for a provider whose interrupt leaves it running. */
+    endsCommand?: true
   }): Promise<AgentSessionCancelOutcome>
   /** Wait for in-flight work or grace expiry measured from interrupt issuance. */
   awaitStoppedRequestEnd?(sessionId: string, stoppedAt: number): Promise<void>

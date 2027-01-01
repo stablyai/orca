@@ -191,6 +191,8 @@ export async function sendQueuedMessageCard(args: {
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   mutate: StructuredAgentSessionMutate | null
+  /** End the running turn so this message is the next input. */
+  interruptTurnId?: string
 }): Promise<void> {
   const { messageId } = args
   // Bind Send to the visible draft before waiting for a pending send to settle.
@@ -204,7 +206,8 @@ export async function sendQueuedMessageCard(args: {
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
     await args.mutate?.('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
       messageId,
-      ...reviewed
+      ...reviewed,
+      ...(args.interruptTurnId ? { interruptTurnId: args.interruptTurnId } : {})
     })
   }
 }
