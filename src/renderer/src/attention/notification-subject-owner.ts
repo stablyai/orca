@@ -109,6 +109,50 @@ function remoteWorkspaceNotificationOwner(
     : null
 }
 
+/** The subject's tab, and the PTY that pane runs: the one it named, else the one its layout or tab shows. */
+function findSubjectTerminal(
+  state: SubjectOwnerState,
+  workspaceId: string,
+  subject: TerminalNotificationBinding
+): { notificationTab: Tab | undefined; ptyId: string | null | undefined } {
+  const pane = subject.paneKey ? parsePaneKey(subject.paneKey) : null
+  const notificationTab = state.unifiedTabsByWorktree?.[workspaceId]?.find(
+    (candidate) =>
+      candidate.contentType === 'terminal' &&
+      (candidate.entityId === pane?.tabId || candidate.id === pane?.tabId)
+  )
+  const terminalTab = state.tabsByWorktree?.[workspaceId]?.find((tab) => tab.id === pane?.tabId)
+  const layout = pane ? state.terminalLayoutsByTabId?.[pane.tabId] : undefined
+  const tabPtys = pane ? state.ptyIdsByTabId?.[pane.tabId] : undefined
+  const ptyId =
+    subject.ptyId ??
+    (pane ? layout?.ptyIdsByLeafId?.[pane.leafId] : null) ??
+    (tabPtys?.length === 1 ? tabPtys[0] : null) ??
+    terminalTab?.ptyId
+  return { notificationTab, ptyId }
+}
+
+/** The workspace's owner when it runs behind the PTY's transport, else the transport's own machine. */
+function ownerBehindTransport(
+  state: SubjectOwnerState,
+  workspaceId: string,
+  transportHost: ExecutionHostId
+): NotificationWorkspaceOwner | null {
+  const isRuntime = transportHost.startsWith('runtime:')
+  const transportOwner = isRuntime
+    ? explicitControllerOwner(transportHost)
+    : routeForOwner({ hostId: transportHost })
+  const workspaceOwner = resolveNotificationTabOwner(state, {
+    worktreeId: workspaceId,
+    executionHostId: transportHost
+  })
+  return workspaceOwner &&
+    workspaceOwner.runtimeEnvironmentId === transportOwner?.runtimeEnvironmentId &&
+    (isRuntime || workspaceOwner.executionHostId === transportOwner?.executionHostId)
+    ? workspaceOwner
+    : transportOwner
+}
+
 type TerminalNotificationOwnerOptions = {
   /** Allow unbound/foreign remote terminals to fall back to the workspace's remote host for notification muting. */
   allowRemoteWorkspaceFallback?: boolean
@@ -124,20 +168,7 @@ export function resolveTerminalNotificationOwner(
   if (subject.workspaceOwner) {
     return subject.workspaceOwner
   }
-  const pane = subject.paneKey ? parsePaneKey(subject.paneKey) : null
-  const notificationTab = state.unifiedTabsByWorktree?.[workspaceId]?.find(
-    (candidate) =>
-      candidate.contentType === 'terminal' &&
-      (candidate.entityId === pane?.tabId || candidate.id === pane?.tabId)
-  )
-  const terminalTab = state.tabsByWorktree?.[workspaceId]?.find((tab) => tab.id === pane?.tabId)
-  const layout = pane ? state.terminalLayoutsByTabId?.[pane.tabId] : undefined
-  const tabPtys = pane ? state.ptyIdsByTabId?.[pane.tabId] : undefined
-  const ptyId =
-    subject.ptyId ??
-    (pane ? layout?.ptyIdsByLeafId?.[pane.leafId] : null) ??
-    (tabPtys?.length === 1 ? tabPtys[0] : null) ??
-    terminalTab?.ptyId
+  const { notificationTab, ptyId } = findSubjectTerminal(state, workspaceId, subject)
   if (ptyId) {
     const binding = resolveTerminalTabPtyOwnership(
       {
@@ -170,19 +201,7 @@ export function resolveTerminalNotificationOwner(
       return null
     }
     // A currently bound, unprefixed PTY belongs to this client's IPC transport.
-    const transportOwner = transportHost?.startsWith('runtime:')
-      ? explicitControllerOwner(transportHost)
-      : routeForOwner({ hostId: transportHost ?? 'local' })
-    const workspaceOwner = resolveNotificationTabOwner(state, {
-      worktreeId: workspaceId,
-      executionHostId: transportHost ?? 'local'
-    })
-    return workspaceOwner &&
-      workspaceOwner.runtimeEnvironmentId === transportOwner?.runtimeEnvironmentId &&
-      (transportHost?.startsWith('runtime:') ||
-        workspaceOwner.executionHostId === transportOwner?.executionHostId)
-      ? workspaceOwner
-      : transportOwner
+    return ownerBehindTransport(state, workspaceId, transportHost ?? 'local')
   }
   const tabOwner = notificationTab ? resolveNotificationTabOwner(state, notificationTab) : null
   return (
