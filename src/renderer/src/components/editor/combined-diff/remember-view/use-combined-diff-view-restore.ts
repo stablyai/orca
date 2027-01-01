@@ -150,15 +150,16 @@ export function useCombinedDiffViewRestore({
   } | null>(null)
   useLayoutEffect(() => {
     const initializedEntryState = initializedEntryStateRef.current
+    const previousView =
+      initializedEntryState?.viewStateKey === viewStateKey ? initializedEntryState : null
+    const sameSource =
+      previousView && previousView.ownerKey === ownerKey && previousView.sourceKey === sourceKey
     // Fresh live arrays can change submodule admission without changing the cache signature.
     if (
-      initializedEntryState?.viewStateKey === viewStateKey &&
-      initializedEntryState.ownerKey === ownerKey &&
-      initializedEntryState.sourceKey === sourceKey &&
-      initializedEntryState.entrySet.entrySignature === entrySignature &&
-      initializedEntryState.entrySet.hasUncommittedEntriesSnapshot ===
-        hasUncommittedEntriesSnapshot &&
-      (!shouldAutoReloadFromGitStatus || initializedEntryState.entrySet.entries === entries)
+      sameSource &&
+      previousView.entrySet.entrySignature === entrySignature &&
+      previousView.entrySet.hasUncommittedEntriesSnapshot === hasUncommittedEntriesSnapshot &&
+      (!shouldAutoReloadFromGitStatus || previousView.entrySet.entries === entries)
     ) {
       return
     }
@@ -168,14 +169,8 @@ export function useCombinedDiffViewRestore({
       sourceKey,
       entrySet
     }
-    let requiresFreshSections =
-      initializedEntryState?.viewStateKey === viewStateKey &&
-      (initializedEntryState.ownerKey !== ownerKey || initializedEntryState.sourceKey !== sourceKey)
-    if (
-      initializedEntryState?.viewStateKey === viewStateKey &&
-      !requiresFreshSections &&
-      initializedEntryState.entrySet.hasUncommittedEntriesSnapshot
-    ) {
+    let requiresFreshSections = previousView !== null && !sameSource
+    if (sameSource && previousView.entrySet.hasUncommittedEntriesSnapshot) {
       const expanded = extendSnapshotSections(entrySet, sectionsRef.current)
       if (expanded) {
         sectionsRef.current = expanded
@@ -184,15 +179,13 @@ export function useCombinedDiffViewRestore({
       }
     }
     if (
-      initializedEntryState?.viewStateKey === viewStateKey &&
-      initializedEntryState.ownerKey === ownerKey &&
-      initializedEntryState.sourceKey === sourceKey &&
-      initializedEntryState.entrySet.shouldAutoReloadFromGitStatus &&
+      sameSource &&
+      previousView.entrySet.shouldAutoReloadFromGitStatus &&
       shouldAutoReloadFromGitStatus
     ) {
       const retained = retainCombinedDiffEntryMetadata({
         entrySet,
-        previousEntrySet: initializedEntryState.entrySet,
+        previousEntrySet: previousView.entrySet,
         sections: sectionsRef.current
       })
       if (retained) {
@@ -267,9 +260,9 @@ export function useCombinedDiffViewRestore({
     latestDomScrollAnchorRef.current = scrollAnchorRef.current
     // A mount takes drafts from the remembered view; a refresh of the same file keeps its own.
     let draftSourceSections: readonly DiffSection[] = []
-    if (initializedEntryState?.viewStateKey !== viewStateKey) {
+    if (!previousView) {
       draftSourceSections = memory?.view?.sections ?? []
-    } else if (initializedEntryState.ownerKey === ownerKey) {
+    } else if (previousView.ownerKey === ownerKey) {
       draftSourceSections = sectionsRef.current
     }
     setSections(
