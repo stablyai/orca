@@ -11,6 +11,7 @@ import {
 import type { GhExecOptions } from './../github-exec-scope'
 import { isNotFoundGhError } from './../gh-error-predicates'
 import {
+  nullableNumber,
   nullableString,
   mapCheckAnnotations,
   mapWorkflowJobs,
@@ -32,6 +33,7 @@ import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
 
 const MAX_ANNOTATIONS = 20
+const MAX_ANNOTATION_PAGES = 10
 
 function failuresFirst(
   annotations: PRCheckRunDetails['annotations']
@@ -124,20 +126,45 @@ export async function getPRCheckDetails(
         checkRun?.output && typeof checkRun.output === 'object'
           ? Object.fromEntries(Object.entries(checkRun.output))
           : null
-      if (
-        !checkRunReadRefused &&
-        (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
-      ) {
+      const total =
+        checkRun?.status === 'completed' ? nullableNumber(output?.annotations_count) : null
+      if (!checkRunReadRefused && total !== 0) {
         try {
-          const fetchAnnotations = (perPage: number) =>
-            fetchMetadata(['api', `${checkRunPath}/annotations?per_page=${perPage}`])
-          const { stdout } = await fetchAnnotations(100).catch((err: unknown) => {
-            if (err instanceof Error && 'outputTruncated' in err && err.outputTruncated === true) {
-              return fetchAnnotations(MAX_ANNOTATIONS)
+          let offset = 0
+          let perPage = 100
+          const fetchAnnotations = () => {
+            // A smaller page after truncation must start at the same offset.
+            const page = offset / perPage + 1
+            return fetchMetadata([
+              'api',
+              `${checkRunPath}/annotations?per_page=${perPage}&page=${page}`
+            ])
+          }
+          for (let i = 0; i < MAX_ANNOTATION_PAGES; i++) {
+            const { stdout } = await fetchAnnotations().catch((err: unknown) => {
+              if (
+                perPage === 100 &&
+                err instanceof Error &&
+                'outputTruncated' in err &&
+                err.outputTruncated === true
+              ) {
+                perPage = 20
+                return fetchAnnotations()
+              }
+              throw err
+            })
+            const batch = mapCheckAnnotations(JSON.parse(stdout))
+            annotations = failuresFirst([...annotations, ...batch])
+            offset += batch.length
+            if (
+              batch.length < perPage ||
+              (total !== null && offset >= total) ||
+              (annotations.length === MAX_ANNOTATIONS &&
+                annotations.every((a) => a.annotationLevel === 'failure'))
+            ) {
+              break
             }
-            throw err
-          })
-          annotations = failuresFirst(mapCheckAnnotations(JSON.parse(stdout)))
+          }
         } catch (err) {
           rethrowCheckDetailsAbort(controller.signal, err)
           console.warn('getPRCheckDetails', 'annotations_failed')
