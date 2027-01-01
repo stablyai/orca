@@ -260,7 +260,7 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  // A folded album opens with its first caption, but keeps only its first item's entities.
+  // Addressing someone else depends on how the album opens.
   const opening = msg.album?.find((item) => item.caption?.trim()) ?? msg
   const text = opening.text ?? opening.caption ?? ''
   const trimmed = text.trimStart()
