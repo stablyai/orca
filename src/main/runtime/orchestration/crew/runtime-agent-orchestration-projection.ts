@@ -123,6 +123,38 @@ function terminalStatuses(
   )
 }
 
+/** The chat session a pane key stands for; undefined when it is a terminal's. */
+function chatSessionOf(paneKey: string): string | undefined {
+  const prefix = 'structured-agent-session-'
+  const tabId = parsePaneKey(paneKey)?.tabId
+  if (!tabId?.startsWith(prefix)) {
+    return undefined
+  }
+  const session = tabId.slice(prefix.length)
+  return chatPaneKey(session) === paneKey ? session : undefined
+}
+
+/** The session and every session it continues after a clear: a Dispatch may still name an old one. */
+function sessionsClearedInto(session: string, records: AgentSessionRecordReader | null): string[] {
+  const ids = new Set([session])
+  const visit = (id: string) => {
+    for (const predecessor of records?.listClearedFrom?.(id) ?? []) {
+      if (!ids.has(predecessor)) {
+        ids.add(predecessor)
+        visit(predecessor)
+      }
+    }
+  }
+  visit(session)
+  // Old record readers have no predecessor index; only their compatibility path enumerates.
+  if (records && !records.listClearedFrom) {
+    for (const record of records.listRecords()) {
+      ids.add(record.sessionId)
+    }
+  }
+  return [...ids]
+}
+
 export class RuntimeAgentOrchestrationProjection {
   constructor(private readonly deps: RuntimeAgentOrchestrationDependencies) {}
 
@@ -279,32 +311,12 @@ export class RuntimeAgentOrchestrationProjection {
         return terminal
       }
     }
-    const parsed = parsePaneKey(paneKey)
-    const prefix = 'structured-agent-session-'
-    if (!parsed?.tabId.startsWith(prefix)) {
+    const session = chatSessionOf(paneKey)
+    if (session === undefined) {
       return undefined
     }
-    const session = parsed.tabId.slice(prefix.length)
-    if (chatPaneKey(session) !== paneKey) {
-      return undefined
-    }
-    const ids = new Set([session])
-    const visit = (id: string) => {
-      for (const predecessor of scope.records?.listClearedFrom?.(id) ?? []) {
-        if (!ids.has(predecessor)) {
-          ids.add(predecessor)
-          visit(predecessor)
-        }
-      }
-    }
-    visit(session)
-    // Old record readers have no predecessor index; only their compatibility path enumerates.
-    if (scope.records && !scope.records.listClearedFrom) {
-      for (const record of scope.records.listRecords()) {
-        ids.add(record.sessionId)
-      }
-    }
-    const candidate = scope.sessionDispatches([...ids]).get(paneKey)
+    const ids = sessionsClearedInto(session, scope.records)
+    const candidate = scope.sessionDispatches(ids).get(paneKey)
     return candidate
       ? this.projectDispatch(
           candidate.dispatch,
