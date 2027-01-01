@@ -38908,6 +38908,13 @@
     "queued": "En cola",
     "readyForReview": "Pasar a revisión",
     "resolveComments": "Resolver comentarios",
-    "resolveConflicts": "Resolver conflictos"
+    "resolveConflicts": "Resolver conflictos",
+    "copyLink": "Copiar enlace",
+    "copyLinkFailed": "No se pudo copiar el enlace",
+    "editTitle": "Editar título",
+    "linkCopied": "Enlace copiado",
+    "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
+    "openedAt": "Abierto el {{date}}",
+    "refreshing": "Actualizando…"
   }
 }

@@ -38193,6 +38193,13 @@
     "queued": "已加入佇列",
     "readyForReview": "標記為可供審查",
     "resolveComments": "解決留言",
-    "resolveConflicts": "解決衝突"
+    "resolveConflicts": "解決衝突",
+    "copyLink": "複製連結",
+    "copyLinkFailed": "無法複製連結",
+    "editTitle": "編輯標題",
+    "linkCopied": "已複製連結",
+    "notLinked": "這個 {{review}} 未連結至這個工作區。",
+    "openedAt": "建立於 {{date}}",
+    "refreshing": "重新整理中…"
   }
 }

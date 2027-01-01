@@ -38185,6 +38185,13 @@
     "queued": "대기 중",
     "readyForReview": "리뷰 준비 완료로 표시",
     "resolveComments": "댓글 해결",
-    "resolveConflicts": "충돌 해결"
+    "resolveConflicts": "충돌 해결",
+    "copyLink": "링크 복사",
+    "copyLinkFailed": "링크를 복사하지 못했습니다",
+    "editTitle": "제목 수정",
+    "linkCopied": "링크를 복사했습니다",
+    "notLinked": "이 {{review}}은 이 워크스페이스에 연결되어 있지 않습니다.",
+    "openedAt": "{{date}}에 열림",
+    "refreshing": "새로고침 중…"
   }
 }
