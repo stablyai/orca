@@ -2949,7 +2949,10 @@
         "secret": "{{author}} · Gizli bilgi içerdiği için geri alınamaz",
         "undoAction": "Geri al",
         "nothingToUndo": "Geri alınacak bir şey kalmadı: O satırlar bu arada değişti.",
-        "empty": "Henüz değişiklik yok."
+        "empty": "Henüz değişiklik yok.",
+        "approved": "{{name}} onayladı, {{asker}} istedi",
+        "theOwner": "Sahibi",
+        "somebody": "biri"
       },
       "muteNotifications": "Bildirimleri sessize al",
       "muteNotificationsDescription": "Sistem bildirimi göndermeyi durdurur. Okunmamış öğe göstergeleri görünmeye devam eder.",
@@ -35521,7 +35524,7 @@
       "noMatch": "{{query}} için eşleşme yok",
       "owner": "Sahip",
       "peopleWithAccess": "Erişimi olan kişiler",
-      "accessWarningTeam": "Paylaştığınız kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahip olabilir.",
+      "accessWarningTeam": "Paylaştığınız kişiler, sizinle aynı erişim düzeyine sahip olarak ana makineyi ({{host}}) ve hesaplarınızı kullanabilir.",
       "fullAccess": "Tam erişim",
       "remove": "Kaldır",
       "removePerson": "{{name}} kişisini kaldır",
@@ -35570,7 +35573,7 @@
         "unreadable": "Orca şu anda {{agent}} ajanına ekip üzerinden kimlerin sahip olduğunu okuyamıyor.",
         "leftOutOne": "{{team}} ekibinden 1 kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
-        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri onu değiştirebilir ve şunu da kullanabilir: {{host}}."
+        "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve ana makineyi ({{host}}) de kullanabilir."
       },
       "member": "Üye"
     },
