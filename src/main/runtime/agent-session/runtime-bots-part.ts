@@ -72,7 +72,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<
     ConnectorGitHubInstallations,
-    'track' | 'ids' | 'firstAnswer'
+    'track' | 'ids' | 'firstAnswer' | 'appUser'
   > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
@@ -171,6 +171,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   readonly notifyConnectorStatusChanged = (): void => this.botChangeNotices.connectorStatusChanged()
 
   readonly notifySharedBotsChanged = (): void => this.announcements.emit({ kinds: ['bot'] })
+
+  /** A deleted bot's copies were cleaned up; these agents may still have some. */
+  readonly notifyCopiesLeft = (botId: string, copiesLeft: readonly string[]): void =>
+    this.announcements.emit({ botIds: [botId], kinds: ['chats'], copiesLeft })
 
   readonly notifyBotAccessRequestsChanged = (): void =>
     this.notifyBotsChanged({ kinds: ['access'] })
