@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { observeWorkerEnd } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
-import { sendOwedWorkerFallbackResults } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import {
+  releaseWorkerAgentFallbackMail,
+  sendOwedWorkerFallbackResults
+} from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 import {
   observeWorker,
   reconsiderWorkerRest
@@ -66,7 +69,7 @@ describe('worker fallback results across a restart', () => {
       throw new Error('database is locked')
     })
 
-  it('tells of a move cut before its result: by the new worker, or that none started', async () => {
+  it('tells of a move cut before its result: by a started worker, or that none is known to run', async () => {
     const started = await limitedWorker()
     // Orca quits while the new worker's terminal opens.
     const opening = vi.mocked(started.fixture.runtime.parts.launches.createTerminal)
@@ -77,10 +80,25 @@ describe('worker fallback results across a restart', () => {
     expect(next).not.toBe(started.first.dispatchId)
     expect(started.mail()).toEqual([])
     expect(started.restart()).toHaveBeenCalledTimes(1)
-    expect(started.mail()).toMatchObject([{ subject: 'Worker moved to fallback agent claude' }])
-    expect(started.mail()[0]?.body).toContain(`as Dispatch ${next}`)
+    // Its Dispatch is recorded before its terminal opens, so nothing shows that it runs.
+    expect(started.mail()).toMatchObject([{ subject: 'Worker could not move to a fallback agent' }])
+    expect(started.mail()[0]?.body).toContain(`Its start as Dispatch ${next} may still be running`)
     expect(started.restart()).not.toHaveBeenCalled()
     started.fixture.db.close()
+
+    const running = await limitedWorker()
+    const insert = failMail(running.fixture)
+    vi.spyOn(running.fixture.db.fallbackResults, 'update').mockImplementation(() => {
+      throw new Error('database is locked')
+    })
+    running.hitLimit()
+    await vi.waitFor(() => expect(insert).toHaveBeenCalled())
+    vi.restoreAllMocks()
+    const moved = running.fixture.db.dispatches.getDispatchContext(running.first.taskId)!.id
+    running.restart()
+    expect(running.mail()).toMatchObject([{ subject: 'Worker moved to fallback agent claude' }])
+    expect(running.mail()[0]?.body).toContain(`as Dispatch ${moved}`)
+    running.fixture.db.close()
 
     const stopping = await limitedWorker()
     const close = vi.mocked(stopping.fixture.runtime.parts.tabClose.closeTerminal)
@@ -133,9 +151,45 @@ describe('worker fallback results across a restart', () => {
     close.mockClear().mockReturnValue(new Promise(() => {}))
     hitLimit()
     await vi.waitFor(() => expect(close).toHaveBeenCalled())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // The first save of the cancellation fails.
+    vi.spyOn(fixture.db.fallbackResults, 'update').mockImplementationOnce(() => {
+      throw new Error('database is locked')
+    })
     void stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+    await vi.advanceTimersByTimeAsync(1_000)
     restart()
     expect(mail()).toEqual([])
     expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+  })
+
+  it('never advises a restart of a worker someone stopped while its helpers could not be', async () => {
+    const { fixture, first, hitLimit, mail, restart } = await limitedWorker()
+    hitLimit()
+    fixture.db.fallbackResults.save(first.dispatchId, {
+      from: 'term_worker_1',
+      fromAgent: 'codex',
+      trigger: 'usage-limit',
+      ended: false,
+      cancelled: true,
+      outcome: { kind: 'helpers', running: ['ctx_helper: unconfirmed'] }
+    })
+    restart()
+    expect(mail()).toHaveLength(1)
+    expect(mail()[0]?.body).toContain('ctx_helper: unconfirmed')
+    expect(mail()[0]?.body).not.toContain('worker-start')
+  })
+
+  it('owes no result of a move that starts after a reset dropped its mail', async () => {
+    const { fixture, hitLimit, mail, restart } = await limitedWorker()
+    hitLimit()
+    fixture.db.resets.resetMessages()
+    releaseWorkerAgentFallbackMail(fixture.runtime)
+    await vi.waitFor(() =>
+      expect(vi.mocked(fixture.runtime.parts.launches.createTerminal)).toHaveBeenCalledTimes(2)
+    )
+    expect(fixture.db.fallbackResults.list()).toEqual([])
+    restart()
+    expect(mail()).toEqual([])
   })
 })

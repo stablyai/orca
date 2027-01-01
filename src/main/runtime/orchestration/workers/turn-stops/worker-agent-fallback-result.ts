@@ -20,6 +20,12 @@ const TRIGGER_WORDS = {
   'provider-unavailable': 'found its provider busy or unreachable'
 } as const
 
+const STOPPED_FOR_GOOD =
+  'Someone stopped this worker during the move, so do not start the task again unless the user asks.'
+
+/** Start states that show no agent working on the Task yet. */
+const UNCONFIRMED_STARTS: readonly string[] = ['starting', 'start_unknown']
+
 type Notify = (handle: string, type: string) => void
 
 /** Mails the move's result and settles everything owed about that stop in one commit, so a restart
@@ -91,7 +97,7 @@ function resultMail(
         key: 'agent-fallback-helpers',
         describe: (task) => ({
           subject: notMoved,
-          body: `${worker} on task ${task}. Orca stopped it, but could not confirm its helpers stopped (${outcome.running.join('; ')}), so it started no fallback agent while they may still work in its workspace. Stop them with worker-stop --dispatch <helper>, or close the terminal of an abandoned one, then start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`
+          body: `${worker} on task ${task}. ${result.cancelled ? 'It was then stopped for good' : 'Orca stopped it'}, but Orca could not confirm its helpers stopped (${outcome.running.join('; ')}), so it started no fallback agent while they may still work in its workspace. Stop them with worker-stop --dispatch <helper>, or close the terminal of an abandoned one${result.cancelled ? `. ${STOPPED_FOR_GOOD}` : `, then start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`}`
         }),
         payload: { helpersRunning: outcome.running }
       }
@@ -110,7 +116,7 @@ function resultMail(
         key: 'agent-fallback-failed',
         describe: (task) => ({
           subject: notMoved,
-          body: `${worker} on task ${task}. ${result.ended ? 'It had ended, and Orca tried' : 'Orca stopped it'} to start the task on its fallback agents, and none is confirmed to be working on it (${refusals.join('; ')}). ${recoveryAdvice(dispatch, attempt)}`
+          body: `${worker} on task ${task}. ${result.ended ? 'It had ended, and Orca tried' : 'Orca stopped it'} to start the task on its fallback agents, and none is confirmed to be working on it (${refusals.join('; ')}). ${recoveryAdvice(dispatch, attempt, result.cancelled)}`
         }),
         payload: { refusals, ...(attempt ? { attemptedDispatchId: attempt.id } : {}) }
       }
@@ -120,8 +126,14 @@ function resultMail(
 
 function recoveryAdvice(
   dispatch: DispatchContextRow,
-  attempt: Extract<WorkerFallbackOutcome, { kind: 'failed' }>['attempt']
+  attempt: Extract<WorkerFallbackOutcome, { kind: 'failed' }>['attempt'],
+  cancelled?: true
 ): string {
+  if (cancelled) {
+    return attempt && !attempt.failed
+      ? `Its start as Dispatch ${attempt.id} may still be running: stop it with worker-stop --dispatch ${attempt.id}. ${STOPPED_FOR_GOOD}`
+      : STOPPED_FOR_GOOD
+  }
   const retry = (of: string) =>
     `Start it again with worker-start --task ${dispatch.task_id} --retry-of ${of} --agent <agent>, or tell the user.`
   if (!attempt) {
@@ -149,13 +161,15 @@ export function fallbackOutcomeAfterRestart(
   }
   const started = startedInItsPlace(db, dispatch.id)
   if (started) {
-    const { id, status, agent } = started
+    const { id, status, state, agent } = started
     const circuitBroken = status === 'circuit_broken'
-    return status === 'failed' || circuitBroken
+    const failed = status === 'failed' || circuitBroken
+    // The retry is recorded before its terminal opens, so it alone proves no start.
+    return failed || UNCONFIRMED_STARTS.includes(state)
       ? {
           kind: 'failed',
           refusals: [`${agent}: its start was cut by a restart of Orca, or failed`],
-          attempt: { id, failed: true, ...(circuitBroken ? { circuitBroken } : {}) }
+          attempt: { id, failed, ...(circuitBroken ? { circuitBroken } : {}) }
         }
       : { kind: 'moved', agent, dispatchId: id, refusals: [] }
   }
@@ -175,11 +189,11 @@ export function fallbackOutcomeAfterRestart(
 function startedInItsPlace(
   db: OrchestrationDb,
   dispatchId: string
-): { id: string; status: string; agent: string } | undefined {
-  for (const { id, status, startOptions } of db.fallbackResults.listRetries(dispatchId)) {
+): { id: string; status: string; state: string; agent: string } | undefined {
+  for (const { id, status, state, startOptions } of db.fallbackResults.listRetries(dispatchId)) {
     const move = readRecordedFallback(startOptions)?.agentFallback
     if (move?.fromDispatchId === dispatchId) {
-      return { id, status, agent: move.ran.at(-1) ?? 'its fallback agent' }
+      return { id, status, state, agent: move.ran.at(-1) ?? 'its fallback agent' }
     }
   }
   return undefined

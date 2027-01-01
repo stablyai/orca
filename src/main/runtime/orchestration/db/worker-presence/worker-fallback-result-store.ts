@@ -75,10 +75,7 @@ export class WorkerFallbackResultStore extends OrchestrationStore {
   }
 
   /** Adds to a result still owed; one a reset removed stays gone. */
-  update(
-    dispatchId: string,
-    patch: Pick<WorkerFallbackResult, 'cancelled'> | Pick<WorkerFallbackResult, 'outcome'>
-  ): void {
+  update(dispatchId: string, patch: Pick<WorkerFallbackResult, 'cancelled' | 'outcome'>): void {
     this.db
       .prepare(
         'UPDATE worker_fallback_results SET result = json_patch(result, ?) WHERE dispatch_id = ?'
@@ -116,10 +113,12 @@ export class WorkerFallbackResultStore extends OrchestrationStore {
   }
 
   /** The Dispatches started as a retry of this one, with their start options. */
-  listRetries(dispatchId: string): { id: string; status: string; startOptions: string }[] {
+  listRetries(
+    dispatchId: string
+  ): { id: string; status: string; state: string; startOptions: string }[] {
     return this.db
       .prepare(
-        `SELECT d.id, d.status, w.start_options
+        `SELECT d.id, d.status, w.state, w.start_options
            FROM dispatch_contexts d JOIN worker_dispatches w ON w.dispatch_id = d.id
           WHERE d.retry_of_dispatch_id = ?`
       )
@@ -127,6 +126,7 @@ export class WorkerFallbackResultStore extends OrchestrationStore {
       .map((row) => ({
         id: String(row.id),
         status: String(row.status),
+        state: String(row.state),
         startOptions: String(row.start_options)
       }))
   }

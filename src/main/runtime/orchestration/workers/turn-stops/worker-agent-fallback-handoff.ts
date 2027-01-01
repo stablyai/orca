@@ -39,6 +39,8 @@ export type WorkerAgentFallbackMove = {
   report: () => boolean
   /** Writes the move's own outcome mail, true once it exists; one that cannot be written now is retried. */
   deliver: (write: () => boolean) => boolean
+  /** Whether a reset dropped this move's mail, so nothing of it may be saved as owed. */
+  released?: () => boolean
 }
 
 /** The move a stop calls for, or null when it stays with the usual report. */
@@ -47,7 +49,7 @@ export function planWorkerAgentFallback(
   dispatch: DispatchContextRow,
   stop: WorkerTurnStop,
   presence?: WorkerStopPresence
-): Omit<WorkerAgentFallbackMove, 'report' | 'deliver'> | null {
+): Omit<WorkerAgentFallbackMove, 'report' | 'deliver' | 'released'> | null {
   const trigger = workerFallbackTrigger(stop)
   if (!trigger) {
     return null
@@ -201,7 +203,12 @@ export class WorkerAgentFallbackHandoffs {
     }
     // After the report's transaction: the move stops this worker and starts another.
     setImmediate(() => {
-      this.move({ ...plan, report: reportStop, deliver: deliverOnce })
+      this.move({
+        ...plan,
+        report: reportStop,
+        deliver: deliverOnce,
+        released: () => entry.released === true
+      })
         .catch((error: unknown) => {
           console.warn('[orchestration] moving a worker to its fallback agent failed', id, error)
           // The coordinator must still hear of the stop.

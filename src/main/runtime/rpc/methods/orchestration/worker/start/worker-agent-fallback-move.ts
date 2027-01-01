@@ -63,20 +63,23 @@ async function moveUnlessStopped(
     from: stop.from,
     fromAgent: move.fromAgent,
     trigger: move.trigger,
-    ended: move.ended,
-    ...(cancelled() ? { cancelled: true as const } : {})
+    ended: move.ended
   }
+  const stopAsked = () => (cancelled() ? { cancelled: true as const } : {})
   // Saved before anything changes: a restart from here on still owes the creator the result.
-  db.fallbackResults.save(dispatch.id, result)
+  if (!move.released?.()) {
+    db.fallbackResults.save(dispatch.id, { ...result, ...stopAsked() })
+  }
   const tell = (outcome: WorkerFallbackOutcome): void => {
+    const told = { outcome, ...stopAsked() }
     try {
-      db.fallbackResults.update(dispatch.id, { outcome })
+      db.fallbackResults.update(dispatch.id, told)
     } catch (error) {
       // The mail may still go out; after a restart the outcome is read from the Dispatches.
       console.warn('[orchestration] could not save a worker fallback result', dispatch.id, error)
     }
     move.deliver(() =>
-      writeWorkerFallbackResult(db, dispatch, { ...result, outcome }, (handle, type) =>
+      writeWorkerFallbackResult(db, dispatch, { ...result, ...told }, (handle, type) =>
         runtime.parts.mail.notifyMessageArrived(handle, type)
       )
     )
