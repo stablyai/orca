@@ -35214,6 +35214,7 @@
         "view": "초대 보기",
         "sharedWithYou": "{{owner}}님이 공유했습니다",
         "uses": "사용",
+        "ownChats": "{{owner}}님의 컴퓨터에서 내 채팅을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "ownWorkspace": "{{owner}}님의 컴퓨터에서 내 채팅, 터미널, 브라우저 탭을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "everyoneSeesChats": "접근 권한이 있는 모든 사람이 {{name}}의 모든 채팅을 볼 수 있습니다.",
         "pausesThere": "그 컴퓨터가 꺼져 있는 동안에는 일시 중지됩니다."
@@ -35771,6 +35772,8 @@
       "noMatch": "{{query}}와(과) 일치하는 항목 없음",
       "owner": "소유자",
       "peopleWithAccess": "액세스 권한이 있는 사람",
+      "accessWarningTeam": "공유한 사람은 {{host}} 및 내 계정에 나와 동일한 접근 권한을 가질 수 있습니다.",
+      "fullAccess": "전체 액세스",
       "remove": "제거",
       "removePerson": "{{name}} 제거",
       "resendInvite": "초대 다시 보내기",
@@ -35790,6 +35793,7 @@
       "discardTitleOne": "초대를 취소할까요?",
       "discardTitleMany": "초대 {{count}}건을 취소할까요?",
       "removeAccess": {
+        "stillTeam": "{{firstName}}은(는) 팀을 통해 {{agent}}을(를) 다시 받을 수 있습니다.",
         "title": "{{name}}의 액세스 권한을 제거할까요?",
         "body": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. 이 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다.",
         "confirm": "액세스 제거"
@@ -35809,7 +35813,17 @@
         "confirm": "액세스 부여",
         "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다."
       },
-      "teammate": "팀원"
+      "teammate": "팀원",
+      "everyone": {
+        "title": "팀 전체",
+        "tooMany": "{{team}}에 사람이 너무 많습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
+        "paused": "지금 Orca가 {{team}}에 누가 있는지 확인할 수 없어 일시 중지되었습니다.",
+        "unreadable": "지금 Orca가 팀을 통해 {{agent}}을(를) 사용하는 사람을 읽을 수 없습니다.",
+        "leftOutOne": "{{team}}의 1명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
+        "leftOutMany": "{{team}}의 {{people}}명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
+        "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다."
+      },
+      "member": "멤버"
     },
     "sharingPage": {
       "teammates": "팀원",
