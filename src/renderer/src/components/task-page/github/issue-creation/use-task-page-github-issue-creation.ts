@@ -59,7 +59,7 @@ function retainCreatedIssueInList(args: {
     repoId: args.stub.repoId,
     itemId: args.stub.id,
     queryKey: args.queryKey,
-    item: args.stub,
+    item: { ...args.stub, author: args.identityLogin },
     filter,
     createdAt: Date.now()
   })
