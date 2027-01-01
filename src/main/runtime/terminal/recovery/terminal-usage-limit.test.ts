@@ -783,36 +783,4 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
       }
     }
   })
-
-  it.each(['idle first', 'warm first'])(
-    'continues the same held turn once with %s',
-    async (scenario) => {
-      const { trigger, moves, adapter, fail } = await startOnwardMove('antigravity')
-      const warm = Promise.withResolvers<boolean>()
-      adapter.terminal!.warm = () => warm.promise
-      const row = fail('usage_limit_exceeded')
-      row.state = 'working'
-      row.workingMode = 'monitoring'
-      row.mainAgent!.failure!.message = 'Individual quota reached.'
-      vi.useFakeTimers()
-      try {
-        trigger.observe(heldEnd)
-        await vi.advanceTimersByTimeAsync(90_000)
-        expect(await trigger.awaitLimitSwitch(PANE_KEY, NOW)).toEqual({ outcome: 'unmoved' })
-      } finally {
-        vi.useRealTimers()
-      }
-      row.state = 'done'
-      row.stateStartedAt = NOW + 10
-      if (scenario === 'idle first') {
-        trigger.observe(movedToDone())
-      }
-      warm.resolve(true)
-      await warm.promise
-      const retry = trigger.awaitLimitSwitch(PANE_KEY, NOW + 10)
-      trigger.observe(movedToDone())
-      expect(await retry).toEqual({ outcome: 'moved', continued: true })
-      expect(moves).toEqual(['acc-b', 'acc-c'])
-    }
-  )
 })

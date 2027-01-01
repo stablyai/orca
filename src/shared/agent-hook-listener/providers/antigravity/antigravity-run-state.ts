@@ -1,5 +1,3 @@
-import { isAntigravityModelQuotaStop } from '../../../agent-accounts/antigravity/antigravity-quota-words'
-import { readFirstString } from '../../interactive-tool'
 import type { AntigravityChildWork } from '../../listener-event'
 import {
   isAntigravityStopCanceled,
@@ -34,13 +32,7 @@ function readAntigravityStop(
   }
   const working = { stateName: 'working', stopContinuesRun: true } as const
   if (failed) {
-    return childWork?.commands?.size &&
-      !childWork.subagentParent &&
-      !childWork.openSubagents?.size &&
-      !childWork.scheduled &&
-      isAntigravityModelQuotaStop(readFirstString(hookPayload, ['error']) ?? '')
-      ? { ...working, heldOpenBy: 'commands', outcome: 'failure' }
-      : working
+    return working
   }
   // agy ends the parent's turn with fullyIdle=false while its helpers run, or on swarm_wait while
   // parked for swarm posts; either way helpers hold the pane open.

@@ -195,112 +195,21 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
   ).toMatchObject({ state: 'done' })
   expect(state.antigravityChildWorkByPaneKey.get(nestedPane)).toBeUndefined()
 
-  // A transient error can recover while the command runs. A quota stop ends the turn.
+  // A failed busy Stop with a pending background command must not claim mainAgent done or monitoring.
   const cmdPane = 'tab-cmd:11111111-1111-4111-8111-111111111111'
   normalizeAntigravityEvent(state, 'PreToolUse', '', cmdPane, {
     conversationId: 'root-cmd',
     stepIdx: 1,
     toolCall: { name: 'run_command', args: { CommandLine: 'sleep 60' } }
   })
-  const lead = 'generating and executing: RESOURCE_EXHAUSTED (code 429): '
-  const individual =
-    'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h30m0s.'
-  const quota = lead + individual
-  const transport = 'generating and executing: transport error (ResourceExhausted, HTTP 429): '
-  const capacity = 'You have exhausted your capacity on this model. Your quota will reset after 4h.'
-  const rate = 'Quota exceeded for requests per minute.'
-  const stop = (error: string) =>
-    normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
-      conversationId: 'root-cmd',
-      fullyIdle: false,
-      terminationReason: 'ERROR',
-      error
-    })
-  for (const error of [
-    '429 rate limited',
-    `${lead}Service busy`,
-    `${lead}tool failed: ${individual}`,
-    `${lead}Quota exceeded for requests per minute.`,
-    'Error 429, Message: Requests per minute exceeded, Status: RESOURCE_EXHAUSTED',
-    'invalid tool call: "Individual quota reached."',
-    'MCP server gcp: tool failed: Quota exceeded for metric read_requests',
-    `${transport}${rate}: RESOURCE_EXHAUSTED (code 429): ${rate}`,
-    `${transport}Service busy: RESOURCE_EXHAUSTED (code 429): Service busy`,
-    `${transport}MCP server gcp: tool failed: Quota exceeded for metric read_requests`,
-    `tool failed: ${quota}`
-  ]) {
-    expect(stop(error)).toMatchObject({
-      state: 'working',
-      workingMode: undefined,
-      mainAgent: undefined
-    })
-  }
-  for (const error of [
-    ...['4h', '2h30m0s', '45m'].map(
-      (wait) => `${lead}Quota exhausted for this model. Your quota will reset after ${wait}.`
-    ),
-    quota,
-    `${transport}${capacity}: RESOURCE_EXHAUSTED (code 429): ${capacity}`,
-    `agent executor error: generating and executing: transport error (HTTP 429): ${individual}`,
-    `generating and executing: transport error (ResourceExhausted): ${capacity}`,
-    individual,
-    '5-hour third-party usage limit reached. Resets in 3h.',
-    'Weekly third-party usage limit reached. Resets in 2d.',
-    'You have exhausted your quota on this model.',
-    'Error 429, Message: You exceeded your current quota',
-    'agent executor error: generating and executing: Error 429, Message: You exceeded your current quota',
-    'RESOURCE_EXHAUSTED (code 429): Individual quota reached.'
-  ]) {
-    expect(stop(error), error).toMatchObject({
-      state: 'working',
-      workingMode: 'monitoring',
-      mainAgent: { state: 'done', outcome: 'failure' }
-    })
-  }
-  for (const event of ['PreToolUse', 'PostToolUse']) {
-    normalizeAntigravityEvent(state, event, '', cmdPane, {
-      conversationId: 'root-cmd',
-      stepIdx: 2,
-      toolCall: { name: 'schedule' }
-    })
-  }
-  expect(stop(quota)?.mainAgent).toBeUndefined()
   expect(
     normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
       conversationId: 'root-cmd',
       fullyIdle: false,
-      terminationReason: 'NO_TOOL_CALL'
+      terminationReason: 'ERROR',
+      error: '429 rate limited'
     })
-  ).toMatchObject({ state: 'working', workingMode: 'monitoring', mainAgent: { state: 'done' } })
-
-  // A helper may report after a cancelled root turn, without a live subagentParent.
-  normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
-    conversationId: 'root-cmd',
-    fullyIdle: true,
-    terminationReason: 'USER_CANCELED'
-  })
-  admitLegacyAgentStatus(
-    state,
-    'main-status-hydration',
-    {
-      paneKey: cmdPane,
-      connectionId: null,
-      providerSession: { key: 'conversation_id', id: 'root-cmd' },
-      payload: { state: 'done', prompt: '', agentType: 'antigravity', interrupted: true }
-    },
-    AGENT_STATUS_PERSISTED_HYDRATION_MODE
-  )
-  normalizeAntigravityEvent(state, 'PreToolUse', '', cmdPane, {
-    conversationId: 'kid',
-    parentConversationId: 'root-cmd',
-    toolCall: { name: 'view_file' }
-  })
-  normalizeAntigravityEvent(state, 'PreToolUse', '', cmdPane, {
-    conversationId: 'root-cmd',
-    stepIdx: 3,
-    toolCall: { name: 'run_command' }
-  })
-  expect(stop(quota)?.mainAgent).toBeUndefined()
+  ).toMatchObject({ state: 'working', workingMode: undefined, mainAgent: undefined })
 })
 
 it('drops /btw side conversations via presence locks while admitting subagents, /new, /resume, and new processes', async () => {

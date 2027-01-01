@@ -149,8 +149,8 @@ export function limitedUnderCommands(row: AgentStatusIpcPayload | null, now: num
     !row.interactivePrompt &&
     isLeadDoneUnderMonitoring(row) &&
     row.mainAgent?.outcome === 'failure' &&
-    (row.agentType === 'antigravity' ||
-      (row.agentType === 'claude' && row.claudeCommandsOnly === true))
+    row.agentType === 'claude' &&
+    row.claudeCommandsOnly === true
   const detected = eligible ? detectTerminalUsageLimit(row, now) : null
   return !!detected && detected.limit.cause !== 'prediction-denied'
 }
