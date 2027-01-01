@@ -29,7 +29,7 @@ import {
 export const TIDY_UP_TOPIC_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
 /** `memory/<name>.md` as a word of its own, with what joins it to the words before. */
 export const TIDY_UP_TOPIC_REFERENCE =
-  /(?<![\s:,;])[\s:,;]*(?<=^|[\s:,;([`"'*])memory\/([\w-]+)\.md(?=[,;]|[)\]`"'*,;:!?.]*(?:\s|$))/gm
+  /(?<![\s:,;])[\s:,;]*(?<=^|[\s([`"'*])memory\/([\w-]+)\.md(?=[,;]|[)\]`"'*,;:!?.]*(?:\s|$))/gm
 // Models bold or backtick a marker or its name; only a whole line naming a known block counts.
 const TIDY_UP_DECORATED_MARKER =
   /^[*_`]*(BEGIN|END)[*_`]*\s+[*_`]*(MEMORY\.md|REPLACED|memory\/[^\s*`]+\.md)[*_`]*$/
@@ -202,7 +202,7 @@ export function checkTidyUpDraft(
     .split('\n')
     .map((line) => (cut.has(line) ? unlinked(line) : line))
     // A date alone would read as a fact without a date, which no tidy-up may take out.
-    .filter((line) => !/^[-*\s]+\d{4}-\d{2}-\d{2}$/.test(line))
+    .filter((line) => !/^\s*(?:[-*]\s+)?\d{4}-\d{2}-\d{2}\s*$/.test(line))
     .join('\n')
   // Past a night's limit, every topic files its first line, so every pointer to one has its file;
   // the rest of the room goes to the first lines, and the others stay in MEMORY.md for the next.

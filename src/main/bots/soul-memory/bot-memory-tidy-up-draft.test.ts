@@ -176,7 +176,9 @@ describe('lines with the same words, which are one fact', () => {
   ])('all stay as they are, with no pointer to a file never made: %s', async (_case, reply) => {
     const { outcome, file, files } = await tidy(a + b + other, '', reply)
     expect(outcome).toMatchObject({ filed: [], moved: 0 })
-    expect(file.replace('- 2026-11-22 Details\n', '')).toBe(a + b + other)
+    const kept = '- 2026-11-22 Details\n'
+    expect(file.includes(kept)).toBe(reply.includes(pointer))
+    expect(file.replace(kept, '')).toBe(a + b + other)
     expect(files.size).toBe(0)
   })
 
@@ -194,7 +196,10 @@ describe('lines with the same words, which are one fact', () => {
     ['Steps: memory/release.md, memory/build.md', 'Steps, memory/build.md'],
     ['Steps: memory/build.md, memory/Build.md', 'Steps: memory/build.md'],
     ['Two reviewers (see memory/release.md).', 'Two reviewers (see).'],
-    ['See https://example.com/memory/release.md', 'See https://example.com/memory/release.md'],
+    [
+      'See https://example.com/view;memory/release.md',
+      'See https://example.com/view;memory/release.md'
+    ],
     [
       'See docs/memory/release.md, memory/release.md.bak',
       'See docs/memory/release.md, memory/release.md.bak'
