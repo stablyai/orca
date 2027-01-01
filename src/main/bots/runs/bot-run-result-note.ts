@@ -132,13 +132,31 @@ export function runtimeNoteToChat(
   runtime: OrcaRuntimeService,
   chats: ReturnType<typeof runtimeBotChats>
 ): BotRunNoteDependencies['noteToChat'] {
-  return async (bot, home, note) =>
-    writeStructuredAgentSessionOrcaNote(
-      await requireStructuredHost(runtime),
-      await chats.ensure(bot.id, home),
+  return async (bot, home, note) => {
+    const host = await requireStructuredHost(runtime)
+    const sessionId = await chats.ensure(bot.id, home)
+    await writeStructuredAgentSessionOrcaNote(
+      host,
+      sessionId,
       automationResultNoteClientMessageId(note.runId),
-      automationResultNoteBody(note)
+      automationResultNoteBody(note),
+      (cursor) => {
+        if (home !== 'owner') {
+          return
+        }
+        try {
+          runtime.parts.bots.records.homeResults.delivered(bot.id, sessionId, {
+            cursor,
+            at: note.at,
+            outcome: note.outcome
+          })
+          runtime.parts.bots.notifyBotsChanged({ kinds: ['bot'], botIds: [bot.id] })
+        } catch (error) {
+          console.warn('[bots] could not mark the delivered result unread', error)
+        }
+      }
     )
+  }
 }
 
 export function runtimeReplyInThread(

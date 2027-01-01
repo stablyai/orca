@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { neverThrowingStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type {
   AgentSessionConversationCommand,
@@ -64,6 +65,13 @@ export function runStructuredConversationCommand(
   )
 }
 
+// A committed clear can lose its report while settlement reads the live head. Keep only
+// unreported commits, scoped to this store. A retry's current cursor can cover newer cards.
+const unreportedClears = new WeakMap<
+  object,
+  Map<string, { contextId: string; cursor: AgentJournalCursor }>
+>()
+
 async function clearUnderSerialize(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
@@ -80,6 +88,7 @@ async function clearUnderSerialize(
       : null
   }
   let clear: AgentSessionConversationClear | null = null
+  const contextId = contextIdForClear(caller.callerKey, clientOperationId)
   const result = await admitAndRunAgentSessionMutation({
     store,
     adapter: context.deps.adapter,
@@ -161,10 +170,13 @@ async function clearUnderSerialize(
         if (!ctx.operationReceipt) {
           throw new Error('agent_session_clear_receipt_missing')
         }
-        await ctx.journal.write(
+        const commit = await ctx.journal.write(
           { kind: 'context-clear', boundary: providerContextBoundaryForClear(clear) },
           () => ({ receipt: ctx.operationReceipt })
         )
+        const pending = unreportedClears.get(store) ?? new Map()
+        pending.set(sessionId, { contextId, cursor: commit.cursor })
+        unreportedClears.set(store, pending)
         return { ok: true, value: completed }
       }
     }
@@ -179,7 +191,7 @@ async function clearUnderSerialize(
         { scope: 'conversation-name', sessionId, error }
       )
     }
-    reportContextCleared(context, sessionId, contextIdForClear(caller.callerKey, clientOperationId))
+    void reportContextCleared(context, sessionId, contextId)
   }
   return result.ok &&
     'runtimeFence' in result.value &&
@@ -189,23 +201,31 @@ async function clearUnderSerialize(
 }
 
 /** Reads the time the clear committed, so a replay repairs a report the first run lost to a quit. */
-function reportContextCleared(
+async function reportContextCleared(
   { deps }: StructuredAgentSessionMutationContext,
   sessionId: string,
   contextId: string
-): void {
-  const record = deps.store.getRecord(sessionId)
-  const boundary = record?.providerContextBoundary
-  // A later clear or agent switch owns the boundary now.
-  if (!record || boundary?.operationId !== contextId) {
-    return
+): Promise<void> {
+  try {
+    const record = deps.store.getRecord(sessionId)
+    const boundary = record?.providerContextBoundary
+    // A later clear or agent switch owns the boundary now.
+    if (!record || boundary?.operationId !== contextId) {
+      return
+    }
+    const pending = unreportedClears.get(deps.store)
+    const commit = pending?.get(sessionId)
+    const cursor = commit?.contextId === contextId ? commit.cursor : undefined
+    await deps.onContextCleared?.(record, boundary.clearedAt, cursor)
+    // A failed report needs its original cursor on retry. A newer clear may now own this slot.
+    if (cursor && pending && pending.get(sessionId) === commit) {
+      pending.delete(sessionId)
+    }
+  } catch (error) {
+    neverThrowingStructuredAgentSessionLogger(deps.logger).warn('Reporting a cleared chat failed', {
+      scope: 'context-cleared',
+      sessionId,
+      error
+    })
   }
-  void deps
-    .onContextCleared?.(record, boundary.clearedAt)
-    .catch((error: unknown) =>
-      neverThrowingStructuredAgentSessionLogger(deps.logger).warn(
-        'Reporting a cleared chat failed',
-        { scope: 'context-cleared', sessionId, error }
-      )
-    )
 }

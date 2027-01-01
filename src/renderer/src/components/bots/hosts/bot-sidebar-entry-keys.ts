@@ -67,6 +67,10 @@ export function getHostKeyedBotSidebarEntries(
     sharedOf ? (owner) => sharedOf(owner.hostId)?.placedAt : undefined
   ).map((entry) => ({
     ...entry,
+    home:
+      entry.kind === 'bot' && entry.bot.unreadHomeResult && !entry.home.isUnread
+        ? { ...entry.home, isUnread: true }
+        : entry.home,
     id: botSidebarEntryKey(entry.kind === 'bot' ? entry.bot : entry.group)
   }))
 }

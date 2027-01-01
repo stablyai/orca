@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '../../agent-session/journal/agent-session-journal-identity'
 import {
   BotCodeWorkSchema,
   BotQuestionsSchema,
@@ -367,7 +368,14 @@ export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
 export type BotLinear = z.infer<typeof BotLinearSchema>
 export type BotDiscordServer = z.infer<typeof BotDiscordServerSchema>
 export type BotLarkApp = z.infer<typeof BotLarkAppSchema>
-export type Bot = z.infer<typeof BotSchema>
+export type Bot = z.infer<typeof BotSchema> & {
+  /** Owner-only bots.list projection, never part of the persisted bot. */
+  unreadHomeResult?: {
+    cursor: AgentJournalCursor
+    at: number
+    outcome: 'finished' | 'couldNotFinish'
+  }
+}
 export type BotSlackLink = z.infer<typeof BotSlackLinkSchema>
 export type BotLinearLink = z.infer<typeof BotLinearLinkSchema>
 export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>

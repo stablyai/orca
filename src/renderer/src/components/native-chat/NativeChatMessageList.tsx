@@ -1,3 +1,4 @@
+import { useHomeResultRead } from './session/attention/use-home-result-read'
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { NativeChatNeedsYouIsland } from './bot-items/NativeChatNeedsYouIsland'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
@@ -146,6 +147,11 @@ export function NativeChatMessageList({
     isWorking
   })
   const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
+  useHomeResultRead(
+    scrollRef,
+    isVisible && session.readCurrent === true && !session.returnToLive && !subagentId,
+    journalItems?.at(-1)?.sequence
+  )
   useRereadWorkersOnNewRows(journalItems?.length ?? 0)
   // Pending reads cannot page, and failed ones only by hand; recovery remounts the sentinel to recheck its range.
   const showOlderHistory =

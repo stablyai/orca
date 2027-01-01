@@ -71,6 +71,15 @@ function makeChatTab(worktreeId: string, sessionId: string, overrides: Partial<T
 }
 
 describe('shared workspace-agent resolver', () => {
+  it('keeps an owner result out of the teammate Home on the same bot', () => {
+    const agent = makeAgent({
+      unreadHomeResult: { at: 1, cursor: { epoch: 'home', sequence: 2 }, outcome: 'finished' }
+    })
+    const teammate = resolveWorkspaceAgent([agent], VIEW)
+    expect(teammate?.agent.chatSessionId).toBe(MATE_HOME_SESSION)
+    expect(teammate?.agent.unreadHomeResult).toBeUndefined()
+  })
+
   it('never falls back to owner Home in K for legacy records where shares is undefined or lacks homeSessionId', () => {
     const legacyWithoutShares = makeAgent({ shares: undefined })
     const legacyShareWithoutHome = makeAgent({

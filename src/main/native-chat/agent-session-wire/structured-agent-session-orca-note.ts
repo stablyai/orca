@@ -1,5 +1,6 @@
 // A note Orca writes into a conversation: its clients show it, its agent is never sent it.
 
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
@@ -32,13 +33,21 @@ export async function writeStructuredAgentSessionOrcaNote(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   sessionId: string,
   clientMessageId: string,
-  body: AgentJournalPlainStatusItem
+  body: AgentJournalPlainStatusItem,
+  onInserted?: (cursor: AgentJournalCursor) => void
 ): Promise<void> {
   const { journal } = await host.conversation(sessionId)
-  await journal.appendItem({ provider: 'orca', clientMessageId }, body, {
-    fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
-    turnScope: AGENT_JOURNAL_THREAD_SCOPE
-  })
+  const { revision, cursor } = await journal.appendItem(
+    { provider: 'orca', clientMessageId },
+    body,
+    {
+      fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+  if (revision === 1) {
+    onInserted?.(cursor)
+  }
 }
 
 /** The reason a cut stays put, naming the model when it hit that model's own limit. */

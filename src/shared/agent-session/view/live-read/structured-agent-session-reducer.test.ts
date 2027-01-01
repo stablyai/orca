@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { automationResultNoteBody } from '../../../bots/automations/bot-automation-result-note'
+import { structuredAttentionReadObservation } from '../structured-attention-read-observation'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -8,6 +10,78 @@ import {
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
 } from './structured-agent-session-reducer'
+
+it('observes a Home result even when a status ends the same batch', () => {
+  const before = {
+    ...EMPTY_STRUCTURED_AGENT_SESSION,
+    epoch: 'home',
+    cursor: { epoch: 'home', sequence: 1 }
+  }
+  const progress: AgentJournalRenderItem = {
+    itemId: 'progress',
+    sequence: 3,
+    observedAt: 3,
+    revision: 1,
+    body: { kind: 'status', text: 'Progress' }
+  }
+  const result = {
+    ...progress,
+    itemId: 'result',
+    sequence: 2,
+    body: automationResultNoteBody({
+      automationId: 'daily',
+      automationName: 'Daily',
+      botName: 'Builder',
+      runId: 'run',
+      trigger: 'schedule',
+      outcome: 'finished',
+      result: 'Done',
+      at: 2
+    })
+  }
+  const apply = (
+    state: StructuredAgentSessionState,
+    items: AgentJournalRenderItem[],
+    sequence = 3
+  ) =>
+    reduceStructuredAgentSession(state, {
+      type: 'event',
+      event: {
+        type: 'batch',
+        sessionId: 'home',
+        batch: {
+          cursor: { epoch: 'home', sequence },
+          items,
+          submissions: [],
+          removedItemIds: []
+        }
+      }
+    })
+  const batch = apply(before, [result, progress])
+  expect(batch.lastAutomationResultId).toBe('result')
+  const observed = structuredAttentionReadObservation(batch)
+  // Bounded frames hold the prior cursor until the final part of a batch.
+  const first = apply(before, [result], 1)
+  expect(structuredAttentionReadObservation(first)).toBe(structuredAttentionReadObservation(before))
+  const covered = apply(first, [progress])
+  expect(structuredAttentionReadObservation(covered)).toBe(observed)
+  expect(
+    structuredAttentionReadObservation(
+      apply(covered, [{ ...progress, itemId: 'later', sequence: 4 }], 4)
+    )
+  ).toBe(observed)
+  expect(
+    apply(
+      { ...first, pendingAutomationResult: { itemId: 'stale', sequence: 2, epoch: 'previous' } },
+      [progress]
+    ).lastAutomationResultId
+  ).toBeUndefined()
+  expect(observed).not.toBe(structuredAttentionReadObservation(before))
+  expect(observed).toBe(structuredAttentionReadObservation(apply(before, [result])))
+  expect(structuredAttentionReadObservation(apply(before, [progress]))).toBe(
+    structuredAttentionReadObservation(before)
+  )
+})
 
 it('keeps settled sends when a page confirms a different send mid-batch', () => {
   const cursor = (sequence: number) => ({ epoch: 'e', sequence })
