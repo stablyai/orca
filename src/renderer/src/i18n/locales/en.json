@@ -36567,6 +36567,10 @@
       "copiesLeft": "Some chats may still be in {{agents}}."
     },
     "move": {
+      "cancel": "Cancel move",
+      "menu": "Move to computer",
+      "offline": "Offline",
+      "thisComputer": "This computer",
       "row": {
         "stopped": "Couldn’t move",
         "moving": "Moving to {{computer}}…",
@@ -36598,16 +36602,26 @@
         "offline": "{{name}} couldn’t move: {{computer}} didn’t answer.",
         "other": "{{name}} couldn’t move: something went wrong."
       },
-      "done": {
-        "leftOut": "Couldn’t come along: {{list}}.",
-        "left": "Changed in the last moment, so only on {{computer}}: {{list}}.",
-        "title": "{{name}} is on {{computer}} now."
-      },
       "stop": "Cancel",
       "resume": "Resume",
       "keepHere": "Keep it here",
       "details": "Details",
-      "tryAgain": "Try again"
+      "tryAgain": "Try again",
+      "ask": {
+        "tools": "{{count}} tools",
+        "comesAlong": "{{name}}’s chats, memory and automations come along.",
+        "signIn": "You’ll sign in to {{apps}} again.",
+        "agentMissing": "It can’t work there until you install {{agent}} on {{computer}}.",
+        "agentSignedOut": "It can’t work there until you sign in to {{agent}} on {{computer}}.",
+        "programs": "Its tools need programs that aren’t on {{computer}}: {{list}}.",
+        "title": "Move {{name}} to {{computer}}?",
+        "confirm": "Move"
+      },
+      "done": {
+        "leftOut": "Couldn’t come along: {{list}}.",
+        "left": "Changed in the last moment, so only on {{computer}}: {{list}}.",
+        "title": "{{name}} is on {{computer}} now."
+      }
     }
   },
   "plugins": {
