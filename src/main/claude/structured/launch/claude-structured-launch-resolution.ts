@@ -317,10 +317,8 @@ export function claudeStructuredLaunchPart(
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})
       },
-      env: withSessionMcpToolsEnv(
-        delivered.servers.length > 0 ? { ...MCP_STARTUP_WAIT_ENV, ...baseEnv } : baseEnv,
-        delivered
-      ),
+      env: withSessionMcpToolsEnv(baseEnv, delivered),
+      ...(delivered.servers.length > 0 ? { envDefaults: MCP_STARTUP_WAIT_ENV } : {}),
       configDir: launchHome,
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
