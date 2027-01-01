@@ -130,7 +130,7 @@ export function parseClaudeOAuthCredentialsJson(
         : {}),
       ...(planType ? { planType } : {}),
       signedInAs: oauth?.accountUuid
-        ? `${oauth.accountUuid}/${oauth.organizationUuid}`
+        ? [oauth.accountUuid, oauth.organizationUuid].join('/')
         : refreshTokenHash,
       ...(mcpOAuthServers ? { mcpOAuthServers } : {}),
       source
