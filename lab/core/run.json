@@ -1,1 +1,26 @@
-{ "trial": "1", "from": "", "jobs": [ { "profile": "new", "round": 3, "order": "bun main elec" }, { "profile": "large", "round": 3, "order": "elec bun main" } ] }
+{ "trial": "", "from": "53139988972", "jobs": [
+  {"profile": "new", "round": 1, "order": "elec main2 bun main"},
+  {"profile": "large", "round": 1, "order": "bun main2 elec main"},
+  {"profile": "new", "round": 2, "order": "bun elec main main2"},
+  {"profile": "large", "round": 2, "order": "elec bun main main2"},
+  {"profile": "new", "round": 3, "order": "main2 main elec bun"},
+  {"profile": "large", "round": 3, "order": "main2 main bun elec"},
+  {"profile": "new", "round": 4, "order": "main bun main2 elec"},
+  {"profile": "large", "round": 4, "order": "main elec main2 bun"},
+  {"profile": "new", "round": 5, "order": "main2 main elec bun"},
+  {"profile": "large", "round": 5, "order": "bun main main2 elec"},
+  {"profile": "new", "round": 6, "order": "elec main2 bun main"},
+  {"profile": "large", "round": 6, "order": "main elec bun main2"},
+  {"profile": "new", "round": 7, "order": "bun elec main main2"},
+  {"profile": "large", "round": 7, "order": "elec main2 main bun"},
+  {"profile": "new", "round": 8, "order": "main bun main2 elec"},
+  {"profile": "large", "round": 8, "order": "main2 bun elec main"},
+  {"profile": "new", "round": 9, "order": "main bun elec main2"},
+  {"profile": "large", "round": 9, "order": "main bun elec main2"},
+  {"profile": "new", "round": 10, "order": "bun main2 main elec"},
+  {"profile": "large", "round": 10, "order": "elec main main2 bun"},
+  {"profile": "new", "round": 11, "order": "main2 elec bun main"},
+  {"profile": "large", "round": 11, "order": "main2 elec bun main"},
+  {"profile": "new", "round": 12, "order": "elec main main2 bun"},
+  {"profile": "large", "round": 12, "order": "bun main2 main elec"}
+] }
