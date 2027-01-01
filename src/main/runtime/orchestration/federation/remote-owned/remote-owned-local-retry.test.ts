@@ -23,6 +23,7 @@ import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { OrchestrationError } from '../../orchestration-error'
 import { startRemoteOwnedWorker } from './remote-owned-start'
+import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
@@ -487,5 +488,46 @@ it('frees a Task for a retry when its abandon proves the worker failed, and stil
       status: 'failed',
       result: 'missing credentials'
     })
+  })
+})
+
+it("starts a worker ordered without GitHub in no terminal, which has the server's sign-in", async () => {
+  await withPairedServer(async (paired) => {
+    const { home, server } = paired
+    const order = { from: 'term_coord', on: 'server', worktree: 'id:repo::worktree' }
+    const create = vi.mocked(server.runtime.parts.launches.createTerminal)
+    await expect(
+      startRemoteOwnedWorker(
+        home.runtime,
+        WorkerStartParams.parse({ ...order, spec: 'work there', agent: 'amp' }),
+        { runtime: home.runtime },
+        'req_without',
+        { withoutGitHub: true }
+      )
+    ).rejects.toThrow("apart from the computer's own GitHub sign-in")
+    expect(create).not.toHaveBeenCalled()
+    await paired.startOnServer({ spec: 'a person ordered this', agent: 'codex' }, 'req_plain')
+    expect(create).toHaveBeenCalledOnce()
+  })
+})
+
+it('orders such a worker, and the workers under it, from no server too old to keep to it', async () => {
+  await withPairedServer(async (paired) => {
+    const { home, server } = paired
+    const started = await paired.startOnServer({ spec: 'its helper', agent: 'codex' }, 'req_one')
+    if (!isStartReceipt(started)) {
+      throw new Error('expected a start receipt from the server')
+    }
+    const worker = server.db.workerDispatches.getWorkerDispatch(started.dispatchId)!
+    vi.spyOn(home.db.dispatchDepth, 'liveDispatchOf').mockReturnValue(
+      server.db.dispatches.getDispatchContextById(started.dispatchId)
+    )
+    vi.spyOn(home.db.workerDispatches, 'getWorkerDispatch').mockReturnValue({
+      ...worker,
+      start_options: JSON.stringify({ withoutGitHub: true })
+    })
+    await expect(
+      gitHubOfRemoteStart(home.runtime, SERVER, 'term_coord', { orchestrationCaller: undefined })
+    ).rejects.toThrow('Update Orca on server first')
   })
 })
