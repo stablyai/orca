@@ -28915,6 +28915,11 @@
       "empty": "Aucune modification dans le sous-module",
       "loadFailed": "Impossible de charger les modifications du sous-module"
     },
+    "detachedHead": {
+      "sidebarLabel": "HEAD détachée @ {{head}}",
+      "label": "HEAD détachée · {{head}}",
+      "tooltip": "HEAD détachée sur {{head}}"
+    },
     "branchPicker": {
       "switch": "Changer de branche : {{branch}}",
       "search": "Rechercher des branches",
@@ -37524,6 +37529,15 @@
     "loading": "Chargement…",
     "choose": "Choisir…",
     "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
+    "automaticDefaultHelp": "Met à jour Claude Code. Sélectionnez à nouveau pour en ajouter d’autres.",
+    "autoHelpLabel": "À propos des mises à jour automatiques des CLI d’agents",
+    "autoHelpTitle": "Ce que couvre « Mise à jour automatique »",
+    "autoHelpScope": "S’exécute entre les sessions sous macOS et Linux, y compris sur les serveurs appairés.",
+    "autoHelpDefaultLabel": "Par défaut",
+    "autoHelpDefaultBody": "Installations natives de Claude Code.",
+    "autoHelpExplicitLabel": "Après avoir sélectionné « Mise à jour automatique »",
+    "autoHelpExplicitBody": "Inclut également les installations vérifiées d’OpenCode 2, les bundles d’application macOS de Claude Code, ainsi que Codex installé avec npm sous ~/.local sur les Mac avec puce Apple.",
+    "autoHelpManualNote": "Les autres CLI, les autres installations par gestionnaire de paquets et les installations sous Windows se mettent à jour manuellement.",
     "automaticOnceChosen": "Sélectionnez à nouveau « {{mode}} » dans les paramètres pour mettre à jour automatiquement : {{clis}}",
     "veto": "Mise à jour automatique indisponible sur {{host}}",
     "saved": "Enregistré",

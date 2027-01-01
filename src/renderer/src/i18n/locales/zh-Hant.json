@@ -28426,6 +28426,11 @@
       "empty": "子模組中沒有變更",
       "loadFailed": "無法載入子模組變更"
     },
+    "detachedHead": {
+      "sidebarLabel": "分離的 HEAD @ {{head}}",
+      "label": "分離的 HEAD · {{head}}",
+      "tooltip": "分離的 HEAD 位於 {{head}}"
+    },
     "branchPicker": {
       "switch": "切換分支：{{branch}}",
       "search": "搜尋分支",
@@ -36857,6 +36862,15 @@
     "loading": "載入中…",
     "choose": "選擇…",
     "automaticHelp": "在工作階段之間更新支援的 CLI",
+    "automaticDefaultHelp": "會更新 Claude Code。再次選取即可加入更多。",
+    "autoHelpLabel": "關於代理程式 CLI 自動更新",
+    "autoHelpTitle": "「自動更新」的適用範圍",
+    "autoHelpScope": "在 macOS 和 Linux 上於工作階段之間執行，包括已配對的伺服器。",
+    "autoHelpDefaultLabel": "預設",
+    "autoHelpDefaultBody": "原生安裝的 Claude Code。",
+    "autoHelpExplicitLabel": "選取「自動更新」後",
+    "autoHelpExplicitBody": "也包含已驗證的 OpenCode 2 安裝、macOS 上的 Claude Code 應用程式套件，以及在配備 Apple 晶片的 Mac 上透過 npm 安裝於 ~/.local 下的 Codex。",
+    "autoHelpManualNote": "其他 CLI、透過套件管理工具進行的其他安裝，以及 Windows 上的安裝需要手動更新。",
     "automaticOnceChosen": "在設定中重新選擇「{{mode}}」即可自動更新：{{clis}}",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",

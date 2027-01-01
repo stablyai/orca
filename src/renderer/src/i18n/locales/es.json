@@ -29815,6 +29815,11 @@
       "empty": "No hay cambios en el submódulo",
       "loadFailed": "No se pudieron cargar los cambios del submódulo"
     },
+    "detachedHead": {
+      "sidebarLabel": "HEAD desacoplado @ {{head}}",
+      "label": "HEAD desacoplado · {{head}}",
+      "tooltip": "HEAD desacoplado en {{head}}"
+    },
     "branchPicker": {
       "switch": "Cambiar de rama: {{branch}}",
       "search": "Buscar ramas",
@@ -37524,6 +37529,15 @@
     "loading": "Cargando…",
     "choose": "Elegir…",
     "automaticHelp": "Actualiza entre sesiones las CLI compatibles",
+    "automaticDefaultHelp": "Actualiza Claude Code. Selecciona de nuevo para añadir más.",
+    "autoHelpLabel": "Acerca de las actualizaciones automáticas de las CLI de agentes",
+    "autoHelpTitle": "Qué abarca «Actualización automática»",
+    "autoHelpScope": "Se ejecuta entre sesiones en macOS y Linux, incluidos los servidores emparejados.",
+    "autoHelpDefaultLabel": "De forma predeterminada",
+    "autoHelpDefaultBody": "Instalaciones nativas de Claude Code.",
+    "autoHelpExplicitLabel": "Después de seleccionar «Actualización automática»",
+    "autoHelpExplicitBody": "También incluye instalaciones verificadas de OpenCode 2, paquetes de app de Claude Code en macOS, así como Codex instalado con npm en ~/.local en equipos Mac con chip de Apple.",
+    "autoHelpManualNote": "Las demás CLI, las demás instalaciones con gestores de paquetes y las instalaciones en Windows se actualizan manualmente.",
     "automaticOnceChosen": "Vuelve a seleccionar «{{mode}}» en Ajustes para actualizar automáticamente: {{clis}}",
     "veto": "Actualización automática no disponible en {{host}}",
     "saved": "Guardado",
