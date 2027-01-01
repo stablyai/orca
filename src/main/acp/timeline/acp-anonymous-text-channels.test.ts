@@ -85,6 +85,31 @@ const thought = (text: string) => ({
 })
 
 describe('ACP anonymous text channel transitions', () => {
+  it('keeps whitespace-only chunks between progress updates for an open tool', () => {
+    const progress = { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'in_progress' }
+    expect(
+      runUpdates([
+        message('Before.'),
+        { sessionUpdate: 'tool_call', toolCallId: 't', title: 'Search', status: 'in_progress' },
+        message('Beam-F'),
+        progress,
+        message('iber'),
+        progress,
+        message(' '),
+        progress,
+        message('Coupling'),
+        { ...message('Separate.'), messageId: 'another' },
+        progress,
+        message('After.')
+      ]).messages
+    ).toEqual([
+      { role: 'assistant', text: 'Before.' },
+      { role: 'assistant', text: 'Beam-Fiber Coupling' },
+      { role: 'assistant', text: 'Separate.' },
+      { role: 'assistant', text: 'After.' }
+    ])
+  })
+
   it('starts a new message on each channel switch instead of concatenating', () => {
     expect(
       runUpdates([message('A1'), thought('R1'), message('A2'), thought('R2')]).messages
