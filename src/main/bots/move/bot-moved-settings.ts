@@ -2,6 +2,7 @@
 // compile until somebody has decided.
 import type { Bot } from '#shared/bot-types'
 import { BotSchema } from '#shared/bots/core/bot-record-schemas'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** `here`: about this computer, or a sign-in kept on it. `made`: the arrival makes its own.
  *  `chat` and `event`: names chats or item events, which are called otherwise there. */
@@ -81,11 +82,12 @@ const goes = (field: string) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked just above
   !['here', 'made'].includes(FIELDS[field as keyof Bot])
 
-export const movingSettings = (bot: Bot): Partial<Bot> =>
-  Object.fromEntries(Object.entries(bot).filter(([field]) => goes(field)))
-
-/** False when a newer Orca sent a setting this one doesn't know: it would be lost. */
-export const takesSettings = (sent: Partial<Bot>): boolean => Object.keys(sent).every(goes)
+/** Read as the next start would read them. */
+export const MovedSettings = lazyZodSchema(() =>
+  BotSchema.partial().transform((bot): Partial<Bot> =>
+    Object.fromEntries(Object.entries(bot).filter(([field]) => goes(field)))
+  )
+)
 
 /** The settings as they are here. `chats`: each chat's id here by its old one; `events`: what every item
  *  event's id went up by. */
@@ -107,7 +109,7 @@ export function settingsHere(
   const moved = Object.fromEntries(
     Object.entries(sent).map(([field, value]) => [
       field,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: takesSettings refused any other field
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MovedSettings has no other field
       FIELDS[field as keyof Bot] === 'event' ? eventsIn(value) : value
     ])
   )
