@@ -46,7 +46,7 @@ export type UsageLimitFallbackMoveOf =
   | { kind: 'none' }
 
 /** A sent move: its send, the agent it switches to and its fallback entry. */
-export type UsageLimitSentMove = NonNullable<UsageLimitFallbackAttempt['sentMove']>
+type UsageLimitSentMove = NonNullable<UsageLimitFallbackAttempt['sentMove']>
 
 /** Kept for the moves made lately, so a long-lived host never grows it without bound. */
 const MAX_REMEMBERED_MOVES = 500

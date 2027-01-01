@@ -14,7 +14,7 @@ import { turnPickedByPerson } from './journal-sql-turn-picked-by-person'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCarriedCard } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
 
-export type UnresponsiveAgentTrigger = Exclude<
+type UnresponsiveAgentTrigger = Exclude<
   AgentFallbackFailureTrigger,
   'usage-limit' | 'sign-in'
 >

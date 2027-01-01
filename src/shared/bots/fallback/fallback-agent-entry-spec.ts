@@ -10,7 +10,7 @@ import {
 
 export const FALLBACK_ENTRY_SYNTAX = 'agent[:model[@effort]]'
 
-export type ParsedFallbackEntries<A extends string> =
+type ParsedFallbackEntries<A extends string> =
   | { entries: FallbackAgentEntry<A>[] }
   | { error: string; unknownAgent?: string }
 

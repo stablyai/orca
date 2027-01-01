@@ -8,9 +8,9 @@ export type RunFallbackHost = {
 }
 
 /** How long a run waits for a due move before it follows the usual continue; the chat may still move later. */
-export const RUN_FALLBACK_WAIT_MS = 10 * 60_000
+const RUN_FALLBACK_WAIT_MS = 10 * 60_000
 /** A refused or postponed move changes no journal row, so a waiting run asks again this often. */
-export const RUN_FALLBACK_RECHECK_MS = 10_000
+const RUN_FALLBACK_RECHECK_MS = 10_000
 
 /** The move the usage limit that ended `turnItemId` led to; an unreadable answer is none. */
 export async function runFallbackMove(
