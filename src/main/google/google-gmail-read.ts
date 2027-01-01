@@ -37,7 +37,8 @@ import {
   ThreadListSchema,
   ThreadSchema,
   TOP_PART_ID,
-  type Message
+  type Message,
+  type Part
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
 import { gmailSenderCheck } from './google-gmail-sender-check'
@@ -141,7 +142,33 @@ async function gmailAttachmentData(
   return answer.data
 }
 
+/** Find HTML alternatives without letting bodyParts discard them in favour of text/plain. */
+function htmlBodyParts(part: Part | undefined): Part[] {
+  if (!part || part.filename) {
+    return []
+  }
+  if (part.mimeType === 'text/html') {
+    return [part]
+  }
+  return (part.parts ?? []).flatMap(htmlBodyParts)
+}
+
 /** The message's text from its body parts, any of which Gmail may store behind an attachment id. */
+export async function gmailBodyHtml(
+  api: GoogleApi,
+  message: Message
+): Promise<string | undefined> {
+  const html: string[] = []
+  for (const part of htmlBodyParts(message.payload)) {
+    const { data, attachmentId } = part.body ?? {}
+    const stored = !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
+    if (stored) {
+      html.push(Buffer.from(stored, 'base64url').toString('utf-8'))
+    }
+  }
+  return html.length > 0 ? html.join('\n') : undefined
+}
+
 export async function gmailBodyText(
   api: GoogleApi,
   message: Message,

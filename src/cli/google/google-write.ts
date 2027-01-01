@@ -110,11 +110,15 @@ async function modify(
 export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'gmail draft': async ({ flags, client, json, cwd }) => {
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
+    const htmlBody = await readTextOrFileFlag(flags, cwd, 'html-file', false)
     // An empty ref (an unset shell variable) must fail, not fall through to a brand-new draft.
     const draft = getPresentStringFlag(flags, 'draft')
     const forward = getPresentStringFlag(flags, 'forward')
     const replyTo = getPresentStringFlag(flags, 'reply-to')
-    if (body === undefined && draft === undefined) {
+    if (body !== undefined && htmlBody !== undefined) {
+      throw new RuntimeClientError('invalid_argument', 'Pass only one of --body, --body-file or --html-file.')
+    }
+    if (body === undefined && htmlBody === undefined && draft === undefined) {
       throw new RuntimeClientError('invalid_argument', 'Missing --body or --body-file')
     }
     const attachments: { name: string; data: string }[] = []
@@ -144,6 +148,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       ...(replyTo === undefined ? {} : { replyTo }),
       ...(on(flags, 'reply-all') ? { replyAll: true } : {}),
       ...(body === undefined ? {} : { body }),
+      ...(htmlBody === undefined ? {} : { html: htmlBody }),
       attachments
     }
     // A long body beside files near the cap can still overflow the request.

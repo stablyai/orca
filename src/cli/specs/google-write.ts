@@ -15,7 +15,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     path: ['gmail', 'draft'],
     summary: 'Save a mail draft: new, a reply, a forward, or a revision of one',
     usage:
-      'orca gmail draft [--to <email>] --subject <text> (--body <text> | --body-file <path|->) [--reply-to <gmail:msg:…> [--reply-all]] [--forward <gmail:msg:…>] [--draft <gmail:draft:…>] [--cc <email>] [--bcc <email>] [--attach <path>] [--account <email>] [--json]',
+      'orca gmail draft [--to <email>] --subject <text> (--body <text> | --body-file <path|-> | --html-file <path|->) [--reply-to <gmail:msg:…> [--reply-all]] [--forward <gmail:msg:…>] [--draft <gmail:draft:…>] [--cc <email>] [--bcc <email>] [--attach <path>] [--account <email>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'to',
@@ -24,6 +24,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       'subject',
       'body',
       'body-file',
+      'html-file',
       'reply-to',
       'reply-all',
       'forward',
