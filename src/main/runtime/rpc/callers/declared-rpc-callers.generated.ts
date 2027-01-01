@@ -1514,6 +1514,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'terminal.updateViewport': CALLERS_9,
   'terminal.viewClaudeAgent': CALLERS_11,
   'terminal.wait': CALLERS_9,
+  'terminal.waitForSetup': CALLERS_15,
   'terminalDaemon.limit': CALLERS_0,
   'terminalDaemon.restartSevered': CALLERS_0,
   'terminalDaemon.setLimit': CALLERS_0,
