@@ -1,12 +1,12 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   TERMINAL_FONT_WEIGHT_MAX,
   TERMINAL_FONT_WEIGHT_MIN,
   TERMINAL_FONT_WEIGHT_STEP
-} from '../../../../../shared/terminal/appearance/terminal-fonts'
-import { fontFamilyHasKnownLigatures } from '../../../../../shared/terminal/appearance/terminal-ligatures'
+} from '#shared/terminal/appearance/terminal-fonts'
+import { fontFamilyHasKnownLigatures } from '#shared/terminal/appearance/terminal-ligatures'
 import {
   EDITOR_FONT_SIZE_MAX,
   EDITOR_FONT_SIZE_MIN,
@@ -14,7 +14,7 @@ import {
   resolveEditorFontFamily,
   resolveEditorLigaturesMode,
   type EditorLigaturesMode
-} from '../../../../../shared/editor/editor-typography'
+} from '#shared/editor/editor-typography'
 import type { CodeFontSmoothing } from '@/lib/editor/appearance/code-font-smoothing'
 import { isMacUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { useTranslate } from '@/i18n/use-translate'

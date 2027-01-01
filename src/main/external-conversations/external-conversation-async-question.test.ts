@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   newestOpenStructuredAgentSessionAsyncQuestion,
   structuredAgentSessionAwaitsAnswer
-} from '../../shared/agent-session/view/structured-agent-session-async-questions'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/agent-session/view/structured-agent-session-async-questions'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { deliverLarkTopicTurn } from '../lark/lark-topic-turn'
 import type { TelegramRoutedMessage } from '../telegram/telegram-addressing'
 import { buildTelegramStartInput } from '../telegram/telegram-media'
@@ -25,6 +25,7 @@ import type { ConversationEvent, ConversationSnapshot } from './external-convers
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 import { deliverLocalMessage } from './local-connector-admission'
 
@@ -295,17 +296,18 @@ function createRig(options?: {
     }
   }
 
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
-    onAgentPaneChange: (listener) => {
-      paneListeners.add(listener)
-      return () => paneListeners.delete(listener)
-    },
-    promptsAudience: () => true
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      readHookRow: (paneKey) => (paneKey === PANE_KEY ? row : null),
+      onAgentPaneChange: (listener) => {
+        paneListeners.add(listener)
+        return () => paneListeners.delete(listener)
+      },
+      promptsAudience: () => true
+    })
+  )
 
   const events: ConversationEvent[] = []
   const cards = new ConnectorPromptCards<{ id: string }>((card) => card.id)

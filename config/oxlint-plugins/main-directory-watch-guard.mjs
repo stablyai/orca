@@ -1,7 +1,7 @@
 import { relative } from 'node:path'
 
 // macOS freezes the main process on an open directory fs.watch while its file event service restarts.
-// These never open one on macOS main: Windows or Linux only, single files, or another process.
+// Except the Google key watch, these never open one on macOS main: Windows or Linux only, single files, or another process.
 const allowed = new RegExp(
   `^src/(?:${[
     'main/filesystem/watcher-process/.*',
@@ -11,6 +11,7 @@ const allowed = new RegExp(
     'main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener', // Headless server only.
     'main/daemon/admission/host-terminal-policy-watch', // Terminal daemon process.
     'main/theme/external-palette-watcher', // Linux only.
+    'main/google/google-key-download-watch', // Opens on macOS too, but only while a setup waits for its key file.
     'main/ipc/filesystem/reads/local-log-tail', // One file.
     'main/antigravity/transcripts/antigravity-turn-retries', // One file.
     'shared/agent-hook-listener/transcripts/transcript-native-watcher' // One file on macOS.

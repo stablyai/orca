@@ -1,13 +1,22 @@
+import { mkdir } from 'node:fs/promises'
+import { customCliNamesCodexHome } from '../../../pty/host-env/custom-cli-hook-env'
+import { pinManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
+import {
+  managedDataProviderOf,
+  MANAGED_DATA_ACCOUNT_RESUME_ENV,
+  SYSTEM_DATA_ACCOUNT_RESUME_ID
+} from '#shared/agent-launch/environment/managed-data-account-resume'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { stampRuntimeSourceEnv } from '#shared/remote-runtime/host-catalog/runtime-source-env'
+import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -20,19 +29,23 @@ import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installa
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
+  codexAccountOfLaunchHome,
   codexHomePathsEqual,
   getCompatibleSelectedCodexHomePath,
   resolveCodexHomeAfterManagedAuthReadiness,
+  selectedCodexAccountId,
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedOrcaCodexHome
 } from '../../../pty/host-env/codex-home'
 import {
   bindCodexResumeDispatchValidator,
+  reattachesLivePty,
   shouldSkipCodexResumePrep
 } from '../../../pty/host-env/codex-resume'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
+import { savedCodexRestoreAccount } from './spawn-account'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
 /**
@@ -51,6 +64,70 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   )
 }
 
+async function prepareDataAccount(args: PtySpawnHostEnvArgs, baseEnv: PtySpawnHostEnv['baseEnv']) {
+  const { isRemote, preAdopted, codexSelectionTarget, resumeProviderSession } = args
+  const provider = managedDataProviderOf(args.launchAgent)
+  if (!provider || isRemote || preAdopted || codexSelectionTarget.runtime === 'wsl') {
+    return { baseEnv }
+  }
+  baseEnv ??= {}
+  if (args.attachOnlyView || (await reattachesLivePty(args))) {
+    // If the process exits after this probe, never start one on another login.
+    baseEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] = SYSTEM_DATA_ACCOUNT_RESUME_ID
+    return { baseEnv, dataAccountAttachOnly: true }
+  }
+  const dataAccountId = pinManagedDataAccount(baseEnv, provider, Boolean(resumeProviderSession))
+  return { baseEnv, dataAccountId }
+}
+
+function customCodexProfileHome(args: PtySpawnHostEnvArgs): string | null {
+  if (
+    args.isRemote ||
+    args.codexSelectionTarget.runtime !== 'host' ||
+    args.launchAgent ||
+    args.resumeProviderSession ||
+    !args.env?.CODEX_HOME ||
+    !customCliNamesCodexHome(args.env)
+  ) {
+    return null
+  }
+  return expandHomePrefix(args.env.CODEX_HOME)
+}
+
+async function prepareCustomCodexProfile(args: PtySpawnHostEnvArgs, home: string): Promise<void> {
+  if (
+    args.preAdopted ||
+    args.attachOnlyView ||
+    args.savedRestore ||
+    !args.command?.trim() ||
+    (await reattachesLivePty(args)) ||
+    (await blockedWslDistroForPath(home))
+  ) {
+    return
+  }
+  // Codex refuses an explicit home that does not exist. Leave its contents to the CLI.
+  await mkdir(home, { recursive: true, mode: 0o700 })
+}
+
+function daemonHostSessionId(args: PtySpawnHostEnvArgs): string | undefined {
+  const sessionId = args.sessionId
+  if (
+    !args.isDaemonHostSpawn ||
+    args.preAdopted ||
+    (args.emptySessionIdSkipsHostEnv && !sessionId)
+  ) {
+    return undefined
+  }
+  if (sessionId === undefined) {
+    throw new Error('Invariant violation: daemon spawn without sessionId')
+  }
+  // Session IDs reach filesystem paths; reject traversal before any writes.
+  if (!isSafePtySessionId(sessionId, getAppEnvironment().getPath('userData'))) {
+    throw new Error('Invalid PTY session id')
+  }
+  return sessionId
+}
+
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
@@ -60,6 +137,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
         providerSession: args.resumeProviderSession,
+        savedCodexAccountId: args.savedCodexAccountId,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
         launchEnv: args.env,
@@ -72,11 +150,26 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
-  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const launchEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
+  const expanded =
+    launchEnv && args.launchAgent && target.runtime !== 'wsl'
+      ? Object.fromEntries(
+          Object.entries(launchEnv).map(([name, value]) => [
+            name,
+            name.startsWith('ORCA_') ? value : expandHomePrefix(value)
+          ])
+        )
+      : launchEnv
+  const account = await prepareDataAccount(args, expanded)
+  const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-  let selectedCodexHomePath = !args.preAdopted
+  const selectedBefore = selectedCodexAccountId(deps.getSettings?.(), target)
+  const profileHome = customCodexProfileHome(args)
+  const useCodexAccount = !args.preAdopted && !profileHome
+  let selectedCodexHomePath = useCodexAccount
     ? getCompatibleSelectedCodexHomePath(
         target,
         codexResumeHome
@@ -108,6 +201,18 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
+  const codexResumeHomeSelected = Boolean(
+    codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
+  )
+  const codexLaunchAccount = !useCodexAccount
+    ? null
+    : codexAccountOfLaunchHome({
+        launchCodexHomePath: selectedCodexHomePath,
+        pinnedByResume: codexResumeHomeSelected,
+        selectedBefore,
+        target,
+        settings: deps.getSettings?.()
+      })
   const validateCodexResumeDispatch = skipResumePrep
     ? undefined
     : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
@@ -127,14 +232,13 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
   const ptySettings = hooks.settings
   const hostEnv: PtySpawnHostEnv = {
+    ...account,
     codexResumeLaunch,
     launchCommand,
-    baseEnv,
     env: baseEnv,
     selectedCodexHomePath,
-    codexResumeHomeSelected: Boolean(
-      codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
-    ),
+    codexLaunchAccount,
+    codexResumeHomeSelected,
     skipCodexHomeEnv,
     stripInheritedOrcaCodexHome:
       args.isDaemonHostSpawn &&
@@ -146,21 +250,18 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       }),
     ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {})
   }
-  const sessionId = args.sessionId
-  if (
-    !args.isDaemonHostSpawn ||
-    args.preAdopted ||
-    (args.emptySessionIdSkipsHostEnv && !sessionId)
-  ) {
-    return hostEnv
+  if (args.savedRestore && hostEnv.codexResumeHomeSelected && target.runtime !== 'wsl') {
+    codexResumeLaunch.restoredFromAccountId = savedCodexRestoreAccount(
+      args.savedCodexAccountId,
+      codexResumePreparation?.providerSession.transcriptPath
+    )
+  }
+  const sessionId = daemonHostSessionId(args)
+  if (profileHome && !isWsl && (!args.isDaemonHostSpawn || sessionId !== undefined)) {
+    await prepareCustomCodexProfile(args, profileHome)
   }
   if (sessionId === undefined) {
-    // Daemon spawns require an ID before environment preparation.
-    throw new Error('Invariant violation: daemon spawn without sessionId')
-  }
-  // Session IDs reach filesystem paths; reject traversal before any writes.
-  if (!isSafePtySessionId(sessionId, getAppEnvironment().getPath('userData'))) {
-    throw new Error('Invalid PTY session id')
+    return hostEnv
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.

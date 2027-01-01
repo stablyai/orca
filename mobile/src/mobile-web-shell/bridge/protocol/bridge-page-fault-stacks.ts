@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { normalizeCrashStack } from '../../../diagnostics/crash/crash-stack-frames'
 
-export const BRIDGE_MAX_PAGE_FAULT_STACK_CHARS = 8_000
+const BRIDGE_MAX_PAGE_FAULT_STACK_CHARS = 8_000
 
 export const pageFaultStackSchema = z
   .string()
@@ -9,7 +9,12 @@ export const pageFaultStackSchema = z
   .optional()
   .catch(undefined)
 
-export type PageFaultStacks = { stack?: string; componentStack?: string }
+export type PageFaultStacks = {
+  stack?: string
+  componentStack?: string
+  /** One row failed behind its own boundary; the page still runs. */
+  contained?: true
+}
 
 function frames(stack: unknown): string | undefined {
   // Frames only, by script name: the page's URL names its host.

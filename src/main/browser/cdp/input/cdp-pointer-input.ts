@@ -27,7 +27,7 @@ export type CdpPointerState = {
 }
 
 /** Agents and people each keep their own pointer, so an agent's press lands where the agent moved. */
-export type CdpPointerOwner = 'agent' | 'person'
+type CdpPointerOwner = 'agent' | 'person'
 
 const pointerStates = new WeakMap<WebContents, Map<CdpPointerOwner, CdpPointerState>>()
 
@@ -55,8 +55,18 @@ export function cdpPointerStateFor(
   return state
 }
 
+/** Follows a hover or click that did not come from a pointer command, so the next press or wheel goes on from there. */
+export function moveCdpPointer(
+  state: CdpPointerState,
+  { x, y }: { x?: unknown; y?: unknown }
+): void {
+  if (typeof x === 'number' && typeof y === 'number') {
+    Object.assign(state, { x, y })
+  }
+}
+
 // Chromium needs clickCount 2 on the second press to emit dblclick.
-export function trackCdpClickCount(state: CdpPointerState, button: CdpPointerButton): number {
+function trackCdpClickCount(state: CdpPointerState, button: CdpPointerButton): number {
   const now = Date.now()
   const previous = state.lastClick
   const repeated =

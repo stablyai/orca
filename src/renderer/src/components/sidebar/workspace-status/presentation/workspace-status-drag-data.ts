@@ -1,9 +1,9 @@
-import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 
-export const WORKSPACE_STATUS_DRAG_TYPE = 'application/x-orca-worktree-id'
-export const WORKSPACE_STATUS_DRAG_IDS_TYPE = 'application/x-orca-worktree-ids'
-export const WORKSPACE_STATUS_DRAG_PAYLOAD_MAX_BYTES = 16 * 1024
-export const WORKSPACE_STATUS_DRAG_ID_MAX_COUNT = 512
+const WORKSPACE_STATUS_DRAG_TYPE = 'application/x-orca-worktree-id'
+const WORKSPACE_STATUS_DRAG_IDS_TYPE = 'application/x-orca-worktree-ids'
+const WORKSPACE_STATUS_DRAG_PAYLOAD_MAX_BYTES = 16 * 1024
+const WORKSPACE_STATUS_DRAG_ID_MAX_COUNT = 512
 
 export function writeWorkspaceDragData(
   dataTransfer: DataTransfer,
@@ -21,7 +21,7 @@ export function writeWorkspaceDragData(
   dataTransfer.setData('text/plain', firstWorktreeId)
 }
 
-export function readWorkspaceDragData(dataTransfer: DataTransfer): string | null {
+function readWorkspaceDragData(dataTransfer: DataTransfer): string | null {
   const typed = readWorkspaceStatusDragPayload(dataTransfer, WORKSPACE_STATUS_DRAG_TYPE)
   return typed.status === 'ok' ? typed.value : null
 }

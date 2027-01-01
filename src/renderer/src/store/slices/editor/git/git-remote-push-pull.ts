@@ -3,7 +3,7 @@ import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-op
 import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
 import { warnPullAutostashConflict } from './git-pull-autostash-warning'
-import type { GitPullResult } from '../../../../../../shared/git/status/git-status-types'
+import type { GitPullResult } from '#shared/git/status/git-status-types'
 import {
   fetchRuntimeGit,
   pullRuntimeGit,
@@ -41,7 +41,12 @@ export function createGitRemotePushPull(
       try {
         await pushRuntimeGit(
           { target: runtimeTarget, worktreeId, worktreePath, connectionId },
-          { publish, pushTarget, forceWithLease: options.forceWithLease }
+          {
+            publish,
+            pushTarget,
+            forceWithLease: options.forceWithLease,
+            pushLease: options.pushLease
+          }
         )
         recordGitRemote(get().settings?.telemetry, operation, 'push', 'success')
       } catch (error) {

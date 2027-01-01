@@ -25,6 +25,8 @@ export type SelectionOperation = {
   model: string | null
   /** False when remembering must leave the new-chat model alone. */
   adoptsModel?: false
+  /** The effort a model settles on, shown and sent with it until the host answers. */
+  showsEffort?: string
   transmitted: boolean
   outcome?: SelectionOutcome
   request?: Promise<SelectionOutcome>
@@ -100,17 +102,17 @@ export function createStructuredSessionSelectionController(
         (remembered.get(key) ?? 0) < operation.identity
       ) {
         remembered.set(key, operation.identity)
-        const adopt = adopted <= operation.identity
-        adopted = Math.max(adopted, operation.identity)
+        const adopt = operation.adoptsModel !== false && adopted <= operation.identity
+        if (adopt) {
+          adopted = operation.identity
+        }
         try {
           remember([
             {
               modelId: model,
               optionId: operation.key,
               value,
-              ...(!adopt || operation.adoptsModel === false
-                ? { adoptModelAsLaunchDefault: false }
-                : {})
+              ...(!adopt ? { adoptModelAsLaunchDefault: false } : {})
             }
           ])
         } catch {
@@ -209,12 +211,23 @@ export function createStructuredSessionSelectionController(
       return operation
     },
     overlay(): Record<string, string> {
-      return Object.fromEntries(
+      const values = Object.fromEntries(
         currentOperations().map((op) => [
           op.key,
           op.outcome?.kind === 'accepted' ? (op.outcome.options[op.key] ?? op.value) : op.value
         ])
       )
+      if (values.model !== undefined) {
+        const model = operations.get(latest.get('model') ?? -1)
+        // An effort picked after the model wins.
+        if (
+          model?.showsEffort &&
+          model.identity > (operations.get(latest.get('effort') ?? -1)?.identity ?? 0)
+        ) {
+          values.effort = model.showsEffort
+        }
+      }
+      return values
     },
     current: (key: string) => operations.get(latest.get(key) ?? -1),
     transmit,

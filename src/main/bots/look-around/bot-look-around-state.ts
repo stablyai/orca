@@ -1,7 +1,7 @@
 // What a bot's looks found, and what the owner did with it. Pure: the store persists it.
 import type { BotTidyUpState } from '../soul-memory/bot-memory-tidy-up'
 import { randomUUID } from 'node:crypto'
-import { containsSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+import { containsSecretLike } from '#shared/crash-reporting/contains-secret-like'
 import {
   SUGGESTION_LIMITS,
   suggestionSource,
@@ -9,7 +9,7 @@ import {
   suggestionTitleKey,
   linkCarriesCredential,
   type Suggestion
-} from '../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** A dismissed title is refused this long. */

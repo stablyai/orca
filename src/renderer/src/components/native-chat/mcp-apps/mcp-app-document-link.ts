@@ -1,9 +1,9 @@
-import { MCP_APP_DOCUMENT_HANDSHAKE } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app-document'
+import { MCP_APP_DOCUMENT_HANDSHAKE } from '#shared/native-chat/mcp-apps/native-chat-mcp-app-document'
 
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const MAX_UNCONFIRMED_MESSAGES = 256
 
-export type McpAppDocumentLink = {
+type McpAppDocumentLink = {
   post: (message: unknown) => void
   /** The document has handed over its port. */
   connected: () => boolean

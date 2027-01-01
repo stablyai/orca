@@ -7,7 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { WslMoveOrchestratorUserAction } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorUserAction } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeChoiceRecorded,
   wslBridgeDistroProjects,
@@ -22,6 +22,7 @@ import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import { useWslBridgeCardHostSetup } from './wsl-bridge-host-setup'
+import { wslBridgeRemovalMoveStep, wslBridgeRemovalWhy } from './wsl-bridge-removal-copy'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 
 const EMPTY_LEGACY_IDS: readonly string[] = []
@@ -57,7 +58,8 @@ export function WslBridgeMovePromptCard({
   prompt: WslBridgeMovePrompt
 }): React.JSX.Element {
   const t = useTranslate()
-  const { distro, projects } = prompt
+  const { distro, projects, askedBefore } = prompt
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const { busy, progress } = useWslBridgeCardHostSetup(distro)
   // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
   useHoldWslSidebarAsk('wsl-move', busy)
@@ -83,7 +85,9 @@ export function WslBridgeMovePromptCard({
             })}
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
-        {t('wslMove.bridgePrompt.why', 'Git and terminals get faster and more reliable.')}
+        {askedBefore
+          ? `${wslBridgeRemovalWhy(bridgeOffline, t)} ${wslBridgeRemovalMoveStep(prompt, t)}`
+          : t('wslMove.bridgePrompt.why', 'Git and terminals get faster and more reliable.')}
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
         {t(
@@ -133,6 +137,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
   const repos = useAppStoreKey('repos')
   const folders = useAppStore(selectFolderWorkspaces)
   const statuses = useAppStoreKey('wslHostStatuses')
+  const environments = useAppStoreKey('runtimeEnvironments')
   const legacyIds = useAppStoreKey(
     'settings',
     (settings) => settings?.wslDriveLegacyGitRepoIds ?? EMPTY_LEGACY_IDS
@@ -164,6 +169,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
         folders: folders ?? [],
         settings: { wslDriveLegacyGitRepoIds: legacyIds },
         hostStatuses: Object.values(statuses),
+        environments,
         openedDistros: opened,
         now: Math.max(mountedAt, openedAt),
         mappedDrives,
@@ -177,6 +183,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
       folders,
       legacyIds,
       statuses,
+      environments,
       opened,
       mountedAt,
       openedAt,

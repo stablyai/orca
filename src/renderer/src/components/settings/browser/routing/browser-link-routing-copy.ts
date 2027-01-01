@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
-export function getBrowserLinkRoutingShortcutLabel(
+function getBrowserLinkRoutingShortcutLabel(
   platform: { isMac: boolean },
   t: Translate = translate
 ): string {

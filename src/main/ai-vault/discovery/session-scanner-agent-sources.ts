@@ -12,7 +12,9 @@ import {
   uniqueCodexSessionsDirs
 } from '../scanners/codex/session-scanner-codex-paths'
 import { isArchivedCodexRolloutName } from '../../codex/history/resume/codex-rollout-layout'
+import { parseCodexRolloutThreadId } from '../../codex/history/rollouts/codex-rollout-thread-id'
 import { codexSessionRootRank } from '../scanners/codex/codex-session-root-dedup'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
 import { resolveClineSessionsDir } from '../scanners/cline/session-scanner-cline-paths'
@@ -122,9 +124,13 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
         ...wslHomeSessionDirs('codex', wslHomeDirs),
         ...(options.additionalCodexSessionsDirs ?? [])
       ])
-      const archivedDirs = options.includeArchivedCodex
-        ? uniqueCodexSessionsDirs(liveDirs.map(codexArchivedDirForSessionsDir))
-        : []
+      const archiveHomes = options.includeArchivedCodex
+        ? liveDirs
+        : options.archivedCodexThreadIds?.length
+          ? // Orca archives only this host's own threads.
+            liveDirs.filter((dir) => !isWslUncPath(dir))
+          : []
+      const archivedDirs = uniqueCodexSessionsDirs(archiveHomes.map(codexArchivedDirForSessionsDir))
       return [...liveDirs, ...archivedDirs].sort(
         (a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0)
       )
@@ -136,6 +142,13 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
         ? isArchivedCodexRolloutName(relative(rootDir, filePath))
         : !filePath.toLowerCase().endsWith('.zst') ||
           /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
+    scanFilePredicate: (options) => {
+      const archivedByOrca = new Set(options.archivedCodexThreadIds)
+      return (filePath, rootDir) =>
+        options.includeArchivedCodex === true ||
+        !codexHomeForArchivedDir(rootDir) ||
+        archivedByOrca.has(parseCodexRolloutThreadId(filePath)?.threadId ?? '')
+    },
     // Managed account homes link their sessions folder to the shared one.
     dedupeRealRootDirs: true
   },

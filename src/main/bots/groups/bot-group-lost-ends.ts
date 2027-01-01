@@ -71,6 +71,8 @@ async function lostEnds(groups: BotGroupRuntime, seat: LostEndSeat): Promise<Los
   const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
   const reads = await host.journalReads(seat.sessionId)
   const { snapshot } = await reads.operationWindow({
+    caller: 'bot-group-lost-ends',
+    includeUnansweredHistory: true,
     latestTurns: LAST_TURNS,
     withoutToolOutput: true
   })

@@ -1,17 +1,17 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   BitbucketConnectArgs,
   BitbucketConnectResult,
   BitbucketConnectionStatus
-} from '../../../../../shared/bitbucket/bitbucket-credentials'
+} from '#shared/bitbucket/bitbucket-credentials'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { translate } from '../../../i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { IntegrationHostWritePin } from '../../rpc/environment-revisions/runtime-environment-revision'
 
 const CONNECT_TIMEOUT_MS = 30_000
@@ -59,7 +59,7 @@ async function callHost<Method extends Extract<TypedReplyMethod, `bitbucket.${st
       }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_282)) {
       throw new BitbucketCredentialsHostOutdatedError()
     }
     throw error

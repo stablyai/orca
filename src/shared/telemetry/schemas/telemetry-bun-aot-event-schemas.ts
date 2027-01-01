@@ -3,7 +3,7 @@ import { BUN_AOT_STAGED_HELPERS } from '../../runtime/bun-aot-rollout-policy'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DAEMON_ADOPTED_APP_VERSION_MATCH } from '../daemon-adoption-telemetry'
 
-export const BUN_AOT_HELPER_SWITCH_STATES = [
+const BUN_AOT_HELPER_SWITCH_STATES = [
   'on',
   'killed',
   'all_killed',
@@ -67,7 +67,9 @@ export const bunAotRuntimeLifecycleSchema = lazyZodSchema(() =>
       bytes: z.number().int().nonnegative().optional(),
       error_code: z.string().max(120).optional(),
       // Whether the crashed or hung terminal daemon was started by the app version that reports it.
-      daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional()
+      daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional(),
+      // Set when the user's Restart ended the hung daemon; absent when Orca ended it by itself.
+      ended_by_restart: z.boolean().optional()
     })
     .strict()
 )

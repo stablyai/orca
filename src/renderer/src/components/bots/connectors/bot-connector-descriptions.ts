@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { openBotConnectorsTab } from '@/lib/bots/settings/bot-settings-open'
 import type { BotConnector } from './bot-connectors'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 export type BotConnectorId = BotConnector['id']
 
@@ -22,7 +22,7 @@ export function connectorDescription(id: BotConnectorId): string {
     case 'teams':
       return translate(
         'bots.connectors.teams',
-        'Chat with the assistant from Microsoft Teams channels, threads, and direct messages.'
+        'Chat with the bot from Microsoft Teams channels, threads, and direct messages.'
       )
     case 'discord':
       return translate(

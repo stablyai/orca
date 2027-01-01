@@ -5,7 +5,7 @@ import {
   classifyRemoteChatImageUrl,
   classifyRemoteImageRefBlock,
   clearApprovedRemoteChatImageUrlsForTest
-} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+} from '#shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
 import { NativeChatImageAttachments } from './NativeChatImageAttachments'

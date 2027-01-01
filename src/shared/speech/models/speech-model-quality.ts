@@ -4,7 +4,7 @@ import { SUPPORTED_UI_LOCALES } from '../../i18n/ui-locale'
 import type { SpeechModelErrorRate, SpeechModelManifest } from '../speech-types'
 
 /** 5 = Excellent, 4 = Very good, 3 = Good, 2 = Fair, 1 = Poor. */
-export type SpeechModelQualityTier = 1 | 2 | 3 | 4 | 5
+type SpeechModelQualityTier = 1 | 2 | 3 | 4 | 5
 
 export type SpeechModelQuality =
   | { kind: 'unsupported' }

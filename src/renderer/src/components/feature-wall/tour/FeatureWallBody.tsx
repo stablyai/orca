@@ -1,14 +1,12 @@
 import type { JSX } from 'react'
-import type { FeatureWallWorkflow } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
-import type { FeatureWallOpenSourceTelemetry } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { AgentsStep } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
-import type { WorkbenchStep } from '../../../../../shared/feature-education/explore/workbench-steps'
-import type { ReviewStep } from '../../../../../shared/feature-education/explore/review-steps'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { FeatureWallWorkflow } from '#shared/feature-education/explore/feature-wall-workflows'
+import type { FeatureWallOpenSourceTelemetry } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { AgentsStep } from '#shared/feature-education/explore/agents-orchestration-steps'
+import type { WorkbenchStep } from '#shared/feature-education/explore/workbench-steps'
+import type { ReviewStep } from '#shared/feature-education/explore/review-steps'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { InstalledAgentSkillState } from '@/hooks/skills/discovery/useInstalledAgentSkills'
 import { cn } from '@/lib/class-names'
-import { PreviewMedia, RelatedFeatures } from './FeatureWallPreview'
-import { getLocalizedFeatureWallWorkflowCopy } from './feature-wall-tour-localized-copy'
 import { TasksAnimatedVisual } from '../task-storyboard/TasksAnimatedVisual'
 import { WorkspacesAnimatedVisual } from '../workspace-storyboard/WorkspacesAnimatedVisual'
 import { WorkbenchAnimatedVisual } from '../workbench-storyboard/WorkbenchAnimatedVisual'
@@ -39,9 +37,6 @@ const ONBOARDING_AGENTS_PANEL_SIZES = {
 
 type FeatureWallBodyProps = {
   selected: FeatureWallWorkflow
-  posterUrl: string | null
-  gifUrl: string | null
-  showGif: boolean
   prefersReducedMotion: boolean
   source: FeatureWallOpenSourceTelemetry
   agentsActiveStep: AgentsStep | null
@@ -58,7 +53,7 @@ export function FeatureWallBody(props: FeatureWallBodyProps): JSX.Element {
   const page = getTourPage(props)
   return (
     <div className="flex min-h-full flex-col gap-4 px-8 pb-0 pt-1">
-      {page ? <TourPage {...props} page={page} /> : <PicturePreview {...props} />}
+      {page ? <TourPage {...props} page={page} /> : null}
     </div>
   )
 }
@@ -195,27 +190,6 @@ function StickySetup(props: { width: string | undefined; children: JSX.Element }
           {props.children}
         </>
       </TourZone>
-    </div>
-  )
-}
-
-/** The workflow's recorded picture, for a workflow with no storyboard to show. */
-function PicturePreview(props: FeatureWallBodyProps): JSX.Element {
-  const { selected } = props
-  return (
-    <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <PreviewMedia
-        key={selected.id}
-        posterUrl={props.posterUrl}
-        gifUrl={props.gifUrl}
-        showGif={props.showGif}
-        workflowTitle={getLocalizedFeatureWallWorkflowCopy(selected.id).title}
-      />
-      <aside className="flex flex-col gap-5">
-        {selected.relatedTileIds.length > 0 ? (
-          <RelatedFeatures workflow={selected} source={props.source} />
-        ) : null}
-      </aside>
     </div>
   )
 }

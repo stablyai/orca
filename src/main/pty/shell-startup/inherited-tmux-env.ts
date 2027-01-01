@@ -1,4 +1,4 @@
-export const ORCA_INHERITED_TMUX_ENV = 'ORCA_INHERITED_TMUX'
+const ORCA_INHERITED_TMUX_ENV = 'ORCA_INHERITED_TMUX'
 
 /** Names the tmux pane Orca itself runs in, so hooks don't take it for a tmux started in the pane. */
 export function stampInheritedTmuxEnv(

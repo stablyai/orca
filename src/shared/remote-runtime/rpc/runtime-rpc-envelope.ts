@@ -93,6 +93,8 @@ export type RuntimeOrchestrationEnvelope = {
   orchestrationPeerRun?: RemoteOwnedPeerRun
   compatibilityInvocationId?: string
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
+  /** The chat a command a team Member may not run came from, on this host; read for that alone. */
+  memberCheckChat?: string
   /** A paired machine's own host this call is relayed to (runtime.client-relay.v1); absent runs it there. */
   executionHost?: `runtime:${string}`
   /** Nobody asked for it (a probe): the host relayed to neither wakes for it nor counts it as use. */

@@ -147,6 +147,18 @@ const CODEX_TRANSCRIPT = `/ T R A N S C R I P T / / /
 
 Browsing · ↑↓/jk scroll · ⌃t details · ↵ rewind · esc back`
 
+// Codex 0.180 splits a wide screen with a rule from top to bottom.
+const codexRule = (column: number) =>
+  Array.from({ length: 40 }, (_, row) => `\x1b[${row + 1};${column}H│`).join('')
+const codexBesideCommandCenter = (draft: string) =>
+  `\x1b[?1049h\x1b[H\x1b[2J${codexRule(37)}\x1b[1;3HCommand Center  by Project\x1b[6;3H› ○ 修复构建` +
+  `\x1b[38;41HGPT-6.1-Sol medium · ~/scratch\x1b[36;39H\x1b[1m›\x1b[22m ${draft}`
+const CODEX_COMMAND_CENTER = `${codexBesideCommandCenter('')}\x1b[36;39H›\x1b[40;3H? help · esc back\x1b[?25l`
+const CODEX_SIDE_CHAT =
+  `\x1b[?1049h${codexRule(80)}\x1b[36;1H›\x1b[38;3HGPT-6.1-Sol medium · ~/scratch` +
+  '\x1b[1;82HSide chat  ×                     +  ›\x1b[38;83HGPT-6.1-Sol medium · Agent' +
+  '\x1b[36;81H\x1b[1m›\x1b[22m \x1b[2mAsk a follow-up question\x1b[22m\x1b[36;83H'
+
 async function codexRestoredAsDone(shown: string) {
   vi.useFakeTimers()
   const screen = shown.replaceAll('\n', '\r\n')
@@ -173,7 +185,9 @@ it.each([
   { shown: 'command approval', screen: CODEX_APPROVAL },
   { shown: 'question', screen: CODEX_QUESTION },
   { shown: 'text entry', screen: CODEX_TEXT_ENTRY },
-  { shown: 'transcript', screen: CODEX_TRANSCRIPT }
+  { shown: 'transcript', screen: CODEX_TRANSCRIPT },
+  { shown: 'Command Center', screen: CODEX_COMMAND_CENTER },
+  { shown: 'side chat', screen: CODEX_SIDE_CHAT }
 ])(
   'types no mail into the $shown of a Codex restored as done, and delivers once it closes',
   async ({ screen }) => {
@@ -191,6 +205,51 @@ it.each([
     }
   }
 )
+
+it('holds mail in a wrapped Codex side chat until the main composer takes input again', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-wrapped-codex-mail-')
+  try {
+    const row = { ...codexRow(false, Date.now()), state: 'done' as const }
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: null,
+      foregroundProcess: 'python3',
+      size: { cols: 120, rows: 40 },
+      getAgentStatusSnapshotForPane: (key) => (key === PANE_KEY ? [row] : [])
+    })
+    await driveToLiveIdle(runtime)
+    runtime.parts.ingestion.onPtyData(PTY_ID, CODEX_SIDE_CHAT, 2)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
+    const message = insertDirectRunMessage(db, createBoundRun(db, 'Wrapped Codex').id, 'Ready')
+    runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(write).not.toHaveBeenCalled()
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
+
+    runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b[36;3H', 3)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  } finally {
+    db.close()
+  }
+})
+
+it('never types mail into a draft left unsent beside the Command Center', async () => {
+  const { db, runtime, write } = await codexRestoredAsDone(
+    codexBesideCommandCenter('do not deploy unless ')
+  )
+  try {
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(write).not.toHaveBeenCalled()
+
+    runtime.parts.ingestion.onPtyData(PTY_ID, codexBesideCommandCenter(''), 1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    db.close()
+  }
+})
 
 it.each([
   { shown: 'shortcut help under its composer', screen: CODEX_SHORTCUT_HELP },

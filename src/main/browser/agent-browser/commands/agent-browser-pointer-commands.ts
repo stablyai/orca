@@ -89,6 +89,9 @@ export class AgentBrowserPointerCommands {
       prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
       await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
       if (preMoveParams) {
+        if (params.modifiers) {
+          preMoveParams.modifiers = params.modifiers
+        }
         await this.executor.browserManager.control.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()
         if (params.type === 'mouseWheel') {

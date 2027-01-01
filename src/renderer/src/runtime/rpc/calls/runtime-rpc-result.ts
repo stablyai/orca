@@ -1,10 +1,11 @@
 import type {
   RuntimeRpcFailure,
   RuntimeRpcResponse
-} from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isRelayedPairingRefusal } from '../../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
-import { FILE_WRITE_REFUSED_CODE } from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { memberRefusalMessage } from './bot-member-refusal'
+import { isRelayedPairingRefusal } from '#shared/remote-runtime/relay/relayed-pairing-refusal'
+import { FILE_WRITE_REFUSED_CODE } from '#shared/file-write/file-write-disk-precondition'
 
 // Why: the CLI reads the same flattened tokens, so the matcher lives in shared and both clients use one copy.
 
@@ -23,7 +24,7 @@ export class RuntimeRpcCallError extends Error {
   readonly target?: RuntimeClientTarget
 
   constructor(response: RuntimeRpcFailure, target?: RuntimeClientTarget) {
-    super(response.error.message)
+    super(memberRefusalMessage(response.error.data) ?? response.error.message)
     this.name = 'RuntimeRpcCallError'
     this.code = response.error.code
     this.response = response

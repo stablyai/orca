@@ -1,6 +1,6 @@
-import type { LinearErrorCode } from '../../../../shared/linear/agent-access'
-import type { LinearWorkspaceCandidate } from '../../../../shared/linear/agent-result-types'
-import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
+import type { LinearErrorCode } from '#shared/linear/agent-access'
+import type { LinearWorkspaceCandidate } from '#shared/linear/agent-result-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import {
   getClients,
   getStatus,

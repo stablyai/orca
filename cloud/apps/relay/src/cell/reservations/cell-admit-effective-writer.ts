@@ -1,10 +1,10 @@
 import { DEAD_MAN_SLOT_HOLD_MS } from './cell-dead-man-trip-slot.js'
 
 // Publish raw mode so DB placement can use tripped reserve cells despite unreachable feeds. Write while switch says reserve plus one db exit write; with reserve off there are no writes.
-export const CELL_ADMIT_EFFECTIVE_REFRESH_MS = 15_000
+const CELL_ADMIT_EFFECTIVE_REFRESH_MS = 15_000
 const CELL_ADMIT_EFFECTIVE_FAILURE_LOG_MS = 60_000
 // A held dead-man asks for a trip slot this often; each ask is one short locked transaction.
-export const DEAD_MAN_SLOT_CLAIM_RETRY_MS = 30_000
+const DEAD_MAN_SLOT_CLAIM_RETRY_MS = 30_000
 // A tripped cell's db row holds its slot, so a saturated pool still refreshes it well inside the hold.
 const TRIPPED_ROW_BUSY_OVERRIDE_MS = DEAD_MAN_SLOT_HOLD_MS / 2
 

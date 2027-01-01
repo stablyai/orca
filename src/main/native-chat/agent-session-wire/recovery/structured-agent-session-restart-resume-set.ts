@@ -62,7 +62,7 @@ export type StructuredAgentSessionResumableSet = {
   superseded: AgentSessionResumeMarker[]
 }
 
-export type StructuredAgentSessionResumeSetInput = {
+type StructuredAgentSessionResumeSetInput = {
   markers: readonly AgentSessionResumeMarker[]
   getRecord: (sessionId: string) => AgentSessionRecord | null
   supportsRecord: (record: AgentSessionRecord) => boolean

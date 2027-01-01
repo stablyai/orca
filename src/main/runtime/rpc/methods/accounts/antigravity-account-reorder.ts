@@ -1,4 +1,4 @@
-import { AntigravityAccountReorderParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import { AntigravityAccountReorderParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import { defineMethod } from '../../core'
 import { withAntigravityChatBackend } from './antigravity-chat-backend'
@@ -16,8 +16,8 @@ export const antigravityAccountReorderMethod = defineMethod({
   ): Promise<RpcResultByMethod['accounts.antigravityReorder']> => {
     const service = await getAntigravityAccountService(target)
     await service.reorderAccounts(accountIds)
-    void runtime
-      .getUsageRateLimits?.()
+    void runtime.parts.host.accounts
+      .usageRateLimits()
       ?.syncAntigravityAccountsSnapshot(target)
       .catch(() => {})
     return withAntigravityChatBackend(runtime, target, await service.listAccounts())

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import type { GoogleSetupFileResult } from '../../../../../shared/google/google-setup-ipc-types'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { GoogleSetupFileResult } from '#shared/google/google-setup-ipc-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Where the key file arrives from while the key step is open. Orca's own browser needs no watch:
  *  main takes the key as that page downloads it. */
@@ -26,8 +26,6 @@ const downloadsEntries = new Set<DownloadsEntry>()
 const inFlightRuns = new Set<string>()
 let watchingDownloads = false
 let downloadsWatchToken = 0
-// A restarted wait goes on from the last file taken, so one that landed just after it still counts.
-let waitingSince = 0
 
 function extractProjectId(text: string): string | undefined {
   try {
@@ -64,13 +62,12 @@ function startSharedDownloadsWatch(): void {
   watchingDownloads = true
   const token = ++downloadsWatchToken
   void window.api.googleSetup
-    .watchDownloads(waitingSince)
+    .watchDownloads()
     .then((result) => {
       if (downloadsWatchToken !== token) {
         return
       }
       watchingDownloads = false
-      waitingSince = result.modifiedAt ?? waitingSince
       if (!result.ok && result.stopped) {
         if (uniqueRunEntries().length > 0) {
           startSharedDownloadsWatch()
@@ -122,9 +119,6 @@ function finishInFlightRun(runId: string): void {
 function subscribeDownloadsWatch(entry: DownloadsEntry): () => void {
   downloadsEntries.add(entry)
   if (!inFlightRuns.has(entry.runId)) {
-    if (!watchingDownloads) {
-      waitingSince = Date.now()
-    }
     startSharedDownloadsWatch()
   }
   return () => {

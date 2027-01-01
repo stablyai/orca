@@ -6,7 +6,7 @@ export type ScreencastSubscriberDeliveryState = {
 }
 
 // Count wasted produced frames, not wall time: 90 is ~6s at the default 15fps; idle pages never evict.
-export const BROWSER_SCREENCAST_GHOST_SUBSCRIBER_REFUSAL_LIMIT = 90
+const BROWSER_SCREENCAST_GHOST_SUBSCRIBER_REFUSAL_LIMIT = 90
 
 export const INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY: ScreencastSubscriberDeliveryState = {
   refusalStreak: 0,

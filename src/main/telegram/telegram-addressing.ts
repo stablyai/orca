@@ -1,9 +1,15 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
+import { claimedGreeting } from '../local-connectors/claim-codes'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
-import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
+import type {
+  TelegramCallbackQuery,
+  TelegramChatType,
+  TelegramMessage,
+  TelegramMessageEntity
+} from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
 export const telegramReplyAccount = (id: string): string => `telegram:${id}`
@@ -44,14 +50,21 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
+  /** The name its private topic gets from this, its first message. */
+  topicName?: string
+  /** Set for a button's label: which reply of the bot it answers. */
+  choiceNote?: string
 }
+
+/** Whether the chat has the message; `unknown` when it may, so it is never sent again. */
+export type TelegramDispatchOutcome = 'taken' | 'refused' | 'unknown'
 
 export type TelegramRoutedCallback = {
   kind: 'callback'
   botRef: TelegramBotRef
   bot: Bot
   query: TelegramCallbackQuery
-  action: 'stop' | 'prompt'
+  action: 'stop' | 'prompt' | 'choice'
   token: string
   optionIndex?: number
   senderId: string
@@ -183,6 +196,31 @@ export function getRealReply(msg: TelegramMessage) {
   return forumRoot ? undefined : r
 }
 
+function isCodeEntity({ type }: TelegramMessageEntity): boolean {
+  return type === 'code' || type === 'pre'
+}
+
+function codeCoversOffset(code: readonly TelegramMessageEntity[], at: number): boolean {
+  return code.some(({ offset, length }) => at >= offset && at < offset + length)
+}
+
+function maskCodeAtSigns(text: string, entities: readonly TelegramMessageEntity[]): string {
+  const code = entities.filter(isCodeEntity).sort((a, b) => a.offset - b.offset)
+  let masked = ''
+  let from = 0
+  for (const { offset, length } of code) {
+    const start = Math.max(from, offset)
+    const end = offset + length
+    if (end <= start) {
+      continue
+    }
+    // Punctuation preserves mention boundaries and keeps the original UTF-16 offsets.
+    masked += text.slice(from, start) + text.slice(start, end).replaceAll('@', '!')
+    from = end
+  }
+  return masked + text.slice(from)
+}
+
 export function isBotAddressed(msg: TelegramMessage, botId: string, username: string) {
   if (String(getRealReply(msg)?.from?.id ?? '') === botId) {
     return true
@@ -191,19 +229,27 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  const text = msg.text ?? msg.caption ?? ''
   const target = `@${username.toLowerCase()}`
-  const byEnt = (msg.entities ?? msg.caption_entities ?? []).some((e) => {
-    const s = text.slice(e.offset, e.offset + e.length).toLowerCase()
-    return (
-      (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
-    )
-  })
   // `/@bot` is a link path; a real mention after a slash has its own entity.
   const mentionRe = new RegExp(
     `(?:^|[^a-z0-9_/]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
   )
-  return byEnt || mentionRe.test(text.toLowerCase())
+  // Album entity offsets refer to each original caption.
+  return (msg.album ?? [msg]).some((item) => {
+    const text = item.text ?? item.caption ?? ''
+    if (!text.includes('@')) {
+      return false
+    }
+    const entities = item.entities ?? item.caption_entities ?? []
+    const byEntity = entities.some(({ type, offset, length }) => {
+      if (type !== 'mention' && type !== 'bot_command') {
+        return false
+      }
+      const value = text.slice(offset, offset + length).toLowerCase()
+      return type === 'mention' ? value === target : value.endsWith(target)
+    })
+    return byEntity || mentionRe.test(maskCodeAtSigns(text, entities).toLowerCase())
+  })
 }
 
 export function addressesOther(msg: TelegramMessage, botId: string, username: string) {
@@ -214,13 +260,23 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  const text = msg.text ?? msg.caption ?? ''
+  // Addressing someone else depends on how the album opens.
+  const opening = msg.album?.find((item) => item.caption?.trim()) ?? msg
+  const text = opening.text ?? opening.caption ?? ''
   const trimmed = text.trimStart()
+  const offset = text.length - trimmed.length
+  const entities = opening.entities ?? opening.caption_entities
+  // A person without a @username is mentioned by name.
+  const byName = entities?.find((e) => e.type === 'text_mention' && e.offset === offset)
+  if (byName) {
+    return String(byName.user?.id) !== botId
+  }
   let target = /^@(\w+)/.exec(trimmed)?.[1]
+  if (target && entities && codeCoversOffset(entities.filter(isCodeEntity), offset)) {
+    return false
+  }
   if (trimmed.startsWith('/')) {
-    const entities = msg.entities ?? msg.caption_entities
     if (entities) {
-      const offset = text.length - trimmed.length
       const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
       if (!command) {
         return false
@@ -233,11 +289,36 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   return Boolean(target && target.toLowerCase() !== username.toLowerCase())
 }
 
-export function stripMention(text: string, username: string) {
-  const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  // The lookbehind leaves a link that contains the bot name unchanged.
-  const mentionRe = new RegExp(`(^|[^a-z0-9_/])(?<!://\\S*)@${esc}(?=$|[^a-z0-9_])`, 'gi')
-  return text.replace(mentionRe, '$1').trim()
+/** Where a text names the bot to address it; inside code or a link, the name is content. */
+export function findStrippableMentions(
+  text: string,
+  username: string,
+  entities: readonly TelegramMessageEntity[] = []
+): { at: number; end: number }[] {
+  const mentionRe = new RegExp(
+    // Telegram writes the bot onto a command picked in a group: `/compact@bot`.
+    `(?:(?<![a-z0-9_/])|(?<=^\\s*/(?:new|compact)))@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
+    'gi'
+  )
+  const code = entities.filter(isCodeEntity)
+  return Array.from(text.matchAll(mentionRe), ({ 0: mention, index }) => ({
+    at: index,
+    end: index + mention.length
+  })).filter(({ at }) => !codeCoversOffset(code, at))
+}
+
+export function stripMention(
+  text: string,
+  username: string,
+  entities?: readonly TelegramMessageEntity[]
+) {
+  let out = ''
+  let from = 0
+  for (const { at, end } of findStrippableMentions(text, username, entities)) {
+    out += text.slice(from, at)
+    from = end
+  }
+  return (out + text.slice(from)).trim()
 }
 
 /** Whether a message's text says anything but the assistant's own name. */
@@ -246,12 +327,13 @@ export function hasWordsOfItsOwn(
   { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
 ): boolean {
   let text = msg.text ?? msg.caption ?? ''
-  for (const { type, user, offset, length } of msg.entities ?? msg.caption_entities ?? []) {
+  const entities = msg.entities ?? msg.caption_entities ?? []
+  for (const { type, user, offset, length } of entities) {
     if (type === 'text_mention' && String(user?.id) === telegramBotId) {
       text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length)
     }
   }
-  return Boolean(stripMention(text, botUsername))
+  return Boolean(stripMention(text, botUsername, entities))
 }
 
 export function parseTelegramCallbackDecision(
@@ -278,8 +360,9 @@ export function parseTelegramCallbackDecision(
   }
   const [prefix, token, idxRaw] = data.split(':')
   const optionIndex = Number(idxRaw)
-  return prefix === 'p' && token && Number.isInteger(optionIndex) && optionIndex >= 0
-    ? { ...base, action: 'prompt', token, optionIndex }
+  const action = prefix === 'p' ? 'prompt' : prefix === 'c' ? 'choice' : null
+  return action && token && Number.isInteger(optionIndex) && optionIndex >= 0
+    ? { ...base, action, token, optionIndex }
     : { kind: 'ignore' }
 }
 
@@ -294,7 +377,7 @@ export const telegramGreetingNotice = (
   botRef,
   chatId,
   ...(messageThreadId !== undefined ? { messageThreadId } : {}),
-  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+  text: claimedGreeting(name, botName)
 })
 
 export const telegramTurnAwayNotice = (

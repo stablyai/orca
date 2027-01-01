@@ -44,7 +44,7 @@ const envelopeSchema = lazyZodSchema(() =>
   })
 )
 
-export type ParsedAcpSubagentUpdate = {
+type ParsedAcpSubagentUpdate = {
   outerSessionId: string
   childSessionId: string
   replay: boolean

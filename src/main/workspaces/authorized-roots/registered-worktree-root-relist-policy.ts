@@ -6,9 +6,7 @@ import { isWslMovedGitProject } from '../catalog/wsl-moved-project-worktrees'
 import type { RegisteredOwner } from './registered-worktree-root-owner'
 
 /** The owner fields the policy reads; `undefined` means no owner record yet. */
-export type RelistCandidate =
-  | { dirty: boolean; listed: unknown; recovered: { size: number } }
-  | undefined
+type RelistCandidate = { dirty: boolean; listed: unknown; recovered: { size: number } } | undefined
 
 /** Ensure relists dirty/unlisted owners; explicit rebuild relists all. Recovered roots require fresh listing before retirement. */
 export function shouldRelistOwner(owner: RelistCandidate, onlyDirty: boolean): boolean {

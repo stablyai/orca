@@ -1,9 +1,6 @@
 // What every `bots.lark.*` method shares: the Feishu/Lark host to run on and its result shapes.
-import { botLarkApps, type BotLarkLink } from '../../../../../../shared/bot-types'
-import {
-  BOT_LARK_OFF,
-  type ConnectorLarkResult
-} from '../../../../../../shared/connector-bot-lark-contract'
+import { botLarkApps, type BotLarkLink } from '#shared/bot-types'
+import { BOT_LARK_OFF, type ConnectorLarkResult } from '#shared/connector-bot-lark-contract'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import {
   LarkCredentialStore,
@@ -29,8 +26,8 @@ export const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, Lark
   {
     offError: BOT_LARK_OFF,
     isEnabled: larkConnectorOn,
-    getHost: (ctx) => ctx.runtime.larkHost,
-    getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
+    getHost: (ctx) => ctx.runtime.parts.bots.larkHost,
+    getLifecycle: (ctx) => ctx.runtime.parts.bots.larkHostLifecycle,
     isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
     teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>

@@ -1,4 +1,4 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -15,9 +15,9 @@ import {
   getIndexedWorktreeById,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { compareWorktreeDisplayName } from '../../../../../shared/worktree/display-name-order'
+import { compareWorktreeDisplayName } from '#shared/worktree/display-name-order'
 import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
-import { getCyclicProjectedWorktreeLineageIds } from '../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import { getCyclicProjectedWorktreeLineageIds } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import {
   clampWorktreeParentPickerIndex,
   filterWorktreeParentCandidates
@@ -30,12 +30,12 @@ import {
 import {
   sharesWorktreeLineageBoundary,
   type WorktreeLineageBoundary
-} from '../../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/worktree/lineage/resolved-worktree-lineage'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { isCrossStoreCreateParent } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-candidates'
@@ -43,7 +43,7 @@ import { ParentMachineBadge } from '@/components/sidebar/workspace-actions/paren
 import {
   getWorktreeHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type {
   ComposerParentWorktreePickerProps,
   ParentWorktreeCandidateListProps

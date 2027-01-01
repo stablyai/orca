@@ -1,145 +1,54 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
-import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { countWords } from '#shared/text/word-count'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
-import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
-import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
-
-const SOUL_FILE = 'SOUL.md'
+import type { BotHomeFile } from './use-bot-home-file'
+import { SOUL_FILE, useSoulDraft } from './use-soul-draft'
 
 /** SOUL.md editorial document card: Read preview by default, Edit saves on blur and close. */
 export function BotSoulEditor({
   file,
+  editKey,
   label,
   onOpenAsFile,
   defaultMode
 }: {
   file: BotHomeFile & { disk: string }
+  editKey: string
   label: string
   onOpenAsFile?: () => void
   defaultMode?: 'read' | 'edit'
 }): React.JSX.Element {
   const t = useTranslate()
-  // `base` is the disk text the draft started from; disk moving away from it is someone else's write.
-  const [base, setBase] = useState(file.disk)
-  const [draft, setDraft] = useState(file.disk)
-  // The text being written, whose arrival on disk is ours, not someone else's.
-  const [saving, setSaving] = useState<string | null>(null)
+  const soul = useSoulDraft(file, editKey)
+  const { draft, state, changedOnDisk, saveDraft } = soul
   const [mode, setMode] = useState<'read' | 'edit'>(
-    defaultMode ?? (file.disk.trim() ? 'read' : 'edit')
+    defaultMode ?? (file.disk.trim() && state !== 'unsaved' ? 'read' : 'edit')
   )
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const dirty = draft !== base
-  const diskMoved = file.disk !== base && file.disk !== saving
-  if (diskMoved && !dirty) {
-    setBase(file.disk)
-    setDraft(file.disk)
-  }
-  const changedOnDisk = diskMoved && dirty
   const effectiveMode = changedOnDisk ? 'edit' : mode
-
-  // A save made while another is in flight builds on that one's text, and is needed only if the draft differs from it.
-  const over = saving ?? base
-  const unsaved = draft !== over
-  const lastWrite = useRef<Promise<BotHomeFileWrite> | null>(null)
-  const save = async (next: string, expected: string): Promise<void> => {
-    setSaving(next)
-    lastWrite.current = file.write(next, expected)
-    if ((await lastWrite.current) === 'saved') {
-      setBase(next)
-    }
-    setSaving((current) => (current === next ? null : current))
-  }
-  useSaveOnClose(unsaved && !changedOnDisk ? () => void file.write(draft, over) : null)
-  // A conflict stops the first close, so its notice can be answered; the next close goes through.
-  const conflictStoppedClose = useRef(false)
-  useEffect(() => {
-    if (!changedOnDisk) {
-      conflictStoppedClose.current = false
-    }
-  }, [changedOnDisk])
-  useSaveBeforeWindowClose(draft, async (automatic) => {
-    if (!dirty && !unsaved) {
-      return true
-    }
-    if (!changedOnDisk || saving !== null) {
-      if (unsaved) {
-        void save(draft, over)
-      }
-      if ((await lastWrite.current) !== 'changed-on-disk') {
-        return true
-      }
-    }
-    // Nobody saw this stop, so it must not let the owner's next close through.
-    if (automatic) {
-      return false
-    }
-    const stoppedBefore = conflictStoppedClose.current
-    conflictStoppedClose.current = true
-    return stoppedBefore
-  })
-  const takeTheirs = (): void => {
-    setBase(file.disk)
-    setDraft(file.disk)
-  }
 
   const enterEdit = (): void => {
     setMode('edit')
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
   const enterRead = (): void => {
-    if (unsaved && !changedOnDisk) {
-      void save(draft, over)
-    }
+    saveDraft()
     setMode('read')
   }
 
-  // Leaving would drop the draft "Keep mine" could keep, so Back and Escape ask first; dismissing stays.
-  const confirm = useConfirmationDialog()
-  useBotSettingsLeaveGuard(
-    changedOnDisk
-      ? async (gone) => {
-          let theirs = false
-          const mine = await confirm({
-            title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
-              file: SOUL_FILE
-            }),
-            description: t(
-              'bots.settingsView.soulLeaveDescription',
-              'Keep your edit or use the file as it is now before you leave.'
-            ),
-            confirmLabel: t('settings.bots.keepMine', 'Keep mine'),
-            cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
-            onCancelClicked: () => {
-              theirs = true
-            },
-            signal: gone
-          })
-          if (mine && !gone.aborted) {
-            return (await file.write(draft, file.disk)) === 'saved'
-          }
-          if (theirs) {
-            takeTheirs()
-          }
-          return theirs
-        }
-      : null
-  )
-
   const lines = draft ? draft.split('\n').length : 0
-  const words = draft.trim() ? draft.trim().split(/\s+/).length : 0
+  const words = countWords(draft)
   const openAsFileLabel = t('bots.settingsView.openAsFile', 'Open as file')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+    <div className="flex min-h-[360px] flex-1 flex-col gap-2.5">
       {changedOnDisk ? (
         <BotFileChangedNotice
           fileName={SOUL_FILE}
@@ -149,8 +58,8 @@ export function BotSoulEditor({
                 type="button"
                 size="xs"
                 variant="outline"
-                disabled={saving !== null}
-                onClick={takeTheirs}
+                disabled={state === 'saving'}
+                onClick={soul.takeTheirs}
               >
                 {t('settings.bots.useTheirs', 'Use theirs')}
               </Button>
@@ -158,8 +67,8 @@ export function BotSoulEditor({
                 type="button"
                 size="xs"
                 variant="outline"
-                disabled={saving !== null}
-                onClick={() => void save(draft, file.disk)}
+                disabled={state === 'saving'}
+                onClick={soul.keepMine}
               >
                 {t('settings.bots.keepMine', 'Keep mine')}
               </Button>
@@ -170,7 +79,7 @@ export function BotSoulEditor({
 
       <div
         className={cn(
-          'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
+          'flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
           effectiveMode === 'edit'
             ? 'border border-border bg-background focus-within:border-ring'
             : 'bg-foreground/[0.035]'
@@ -180,12 +89,12 @@ export function BotSoulEditor({
           <div className="flex min-w-0 items-center gap-2">
             <code className="truncate font-mono text-xs text-foreground/85">{SOUL_FILE}</code>
             <span className="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
-              {saving !== null ? (
+              {state === 'saving' ? (
                 <>
                   <Loader2 className="size-3 animate-spin" />
                   {t('settings.bots.saving', 'Saving…')}
                 </>
-              ) : dirty ? (
+              ) : state === 'unsaved' ? (
                 t('settings.bots.unsaved', 'Unsaved')
               ) : (
                 <>
@@ -271,18 +180,14 @@ export function BotSoulEditor({
               rows={12}
               className="min-h-0 flex-1"
               onFocus={() => void file.refresh()}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => soul.setDraft(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing && !changedOnDisk) {
                   event.stopPropagation()
                   enterRead()
                 }
               }}
-              onBlur={() => {
-                if (unsaved && !changedOnDisk) {
-                  void save(draft, over)
-                }
-              }}
+              onBlur={saveDraft}
             />
           </div>
         )}

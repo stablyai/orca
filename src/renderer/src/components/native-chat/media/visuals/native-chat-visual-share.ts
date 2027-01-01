@@ -2,19 +2,19 @@
 
 import { translate } from '@/i18n/i18n'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   artifactContentByteLength,
   type ArtifactWriteRequest
-} from '../../../../../../shared/artifacts/artifacts'
-import { getRuntimePathBasename } from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/artifacts/artifacts'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import {
   composeNativeChatVisualPage,
   readNativeChatVisualImages
-} from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+} from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 import type { PreparedArtifactRequest } from '@/components/artifacts/artifact-publish-flow'
-import { findNativeChatVisualImageRefs } from '../../../../../../shared/native-chat/visuals/native-chat-visual-images'
+import { findNativeChatVisualImageRefs } from '#shared/native-chat/visuals/native-chat-visual-images'
 import {
   nativeChatVisualImageCall,
   nativeChatVisualImageLabels

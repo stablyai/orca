@@ -3,7 +3,6 @@
 import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/items/bot-items'
-import { terminalWorkerTargetOfRef } from '../../shared/bots/items/bot-item-terminal-ref'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/items/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -23,6 +22,7 @@ import {
   botItemStatusFromCli
 } from './bot-item-cli-status'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { tryReadMetadata } from '../runtime/profile/metadata'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callBots, findBot } from './bot-client'
@@ -112,18 +112,27 @@ function files(flags: Flags, cwd: string): { files?: string[] } {
   return paths.length > 0 ? { files: paths } : {}
 }
 
-/** Keep a real bare file whose name matches a terminal handle shape from being refused by the host. */
+/** A link's full path from the caller's folder; undefined when it names no file. */
+function linkFilePath(ref: string, cwd: string): string | undefined {
+  const typed = ref.trim()
+  return /^(?:dispatch|automation|pr|https?):/i.test(typed)
+    ? undefined
+    : resolveCallerFilePath(typed.replace(/^file:/, ''), cwd)
+}
+
+/** A file goes with its full path: the host would read a relative one from the folder of the item's bot,
+ *  not from the caller's. `file:` keeps one whose name looks like a terminal handle from being refused. */
 async function linkRefArg(ref: string, cwd: string): Promise<string> {
-  const trimmed = ref.trim()
-  if (terminalWorkerTargetOfRef(trimmed) !== null) {
-    try {
-      await access(resolveCallerFilePath(trimmed, cwd))
-      return `file:${trimmed}`
-    } catch {
-      return ref
-    }
+  const path = linkFilePath(ref, cwd)
+  if (path === undefined) {
+    return ref
   }
-  return ref
+  try {
+    await access(path)
+    return `file:${path}`
+  } catch {
+    return ref
+  }
 }
 
 export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
@@ -221,11 +230,12 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(expectedVersion === undefined ? {} : { expectedVersion })
     })
   },
-  'bot item list': async ({ flags, client, json }) => {
+  'bot item list': async ({ flags, client, cwd, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const link = getOptionalStringFlag(flags, 'link')
     const result = await callBots(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
@@ -234,7 +244,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('here') ? { here: true } : {}),
       ...(flags.has('everyone') ? { everyone: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
-      ...optional('link', getOptionalStringFlag(flags, 'link')),
+      ...optional('link', link),
+      ...optional('linkPath', link && linkFilePath(link, cwd)),
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
@@ -246,6 +257,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       item: itemId(flags),
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
-    print(result, json, formatBotItemShow)
+    // `item:<n>` opens on the chat's own computer, where another computer's number is another item.
+    const localId = tryReadMetadata(client.userDataPath)?.runtimeId
+    const isHere = !client.isRemote || (!!localId && localId === result._meta?.runtimeId)
+    print(result, json, (view) => formatBotItemShow(view, Date.now(), isHere))
   }
 }

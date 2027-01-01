@@ -16,7 +16,7 @@ import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watc
 import { getLocalWatcherRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 
-export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
+type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
 /** Calls `retry` when installing may succeed again, and may call `resync` while waiting; returns a cancel. */
 export type WaitForLocalWatcherRetry = (
   retry: () => Promise<void>,

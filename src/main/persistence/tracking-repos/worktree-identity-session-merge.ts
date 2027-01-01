@@ -1,12 +1,12 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { foldRepeatedEditorFiles } from '../../../shared/workspace-session/repeated-editor-files'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { foldRepeatedEditorFiles } from '#shared/workspace-session/repeated-editor-files'
 import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-layout/tab-groups/tab-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 // Worktree-keyed lists keep the destination's rows first.
 const LIST_FIELDS = [

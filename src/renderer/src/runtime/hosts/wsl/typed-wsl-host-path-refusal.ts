@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import {
   readTypedWslHostPath,
   withoutPastedWindowsPathWrapping
-} from '../../../../../shared/file-access/typed-wsl-host-path'
+} from '#shared/file-access/typed-wsl-host-path'
 import { wslHostFolderRefusalTitle } from './add-repo-wsl-host-folder-picker'
 
 /** The path as `hostId` spells it, or as typed; quotes around a Windows path go on every host. */

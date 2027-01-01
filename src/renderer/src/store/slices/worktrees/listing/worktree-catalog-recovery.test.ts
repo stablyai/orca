@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'

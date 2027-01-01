@@ -2,6 +2,7 @@
 // send: never Orca's own message (a continue after a restart or a usage limit), an agent's, an
 // automation's or a connector delivery's.
 import type {
+  AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -55,6 +56,16 @@ function isPersonSend(sent: AgentJournalSubmission): boolean {
   )
 }
 
+/** Orca's own message, such as a continue after a restart, goes on for whoever wrote before it. */
+export function isOrcasOwnMessage(body: AgentJournalItemBody): boolean {
+  return (
+    body.kind === 'message' &&
+    // A connector's message without an asker is from a person Orca can't name.
+    body.origin !== 'connector' &&
+    !(body.typedBy ?? body.asker ?? body.from ?? body.automationRun ?? body.memorySource)
+  )
+}
+
 /** A person typed it in Orca: an automation's run or event, agent mail and deliveries are marked. */
 export function typedInOrcaByPerson(item: AgentJournalRenderItem, sends: PersonSends): boolean {
   const body = item.body
@@ -81,6 +92,13 @@ export function typedInOrcaAsStamped(item: AgentJournalRenderItem): boolean {
   )
 }
 
+/** Typed at the host's own window, by its stamp alone (`typedInOrcaAsStamped`). */
+export function typedAtHostAsStamped(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' && item.body.typedBy?.by === 'host' && typedInOrcaAsStamped(item)
+  )
+}
+
 /** The owner typed it in Orca, as the host itself saw: at its own window. A paired device's account is
  *  only what it declares, so even one matching the host's is not proof; it never makes a turn the
  *  owner's over whom its conversation acts for. No stamp, or any device, is not. */
@@ -102,8 +120,8 @@ export function typedOnAnotherDevice(item: Pick<AgentJournalRenderItem, 'body'>)
 
 /** Who typed a message in a shared agent's chat, as the host stamped it: the owner (at the host's own
  *  window, or on a paired device of their own account), or a teammate the agent is shared with (their
- *  share device's account); null for anyone else and for messages from before stamps. The one reading
- *  of a message's typist for whom it asks as. */
+ *  share device's account; on a bot with a team, one who lost it since too); null for anyone else and
+ *  for messages from before stamps. The one reading of a message's typist for whom it asks as. */
 export function botMessageTypist(
   bot: Pick<Bot, 'shares'> | null,
   typedBy: AgentJournalTypedBy | undefined
@@ -113,7 +131,8 @@ export function botMessageTypist(
     return 'owner'
   }
   const accountId = typedBy?.by === 'device' && typedBy.own !== true ? typedBy.accountId : undefined
-  return bot && accountId && botHomeOpenable(bot, { accountId })
+  const theirs = typedBy?.by === 'device' && typedBy.share === true
+  return bot && accountId && (theirs || botHomeOpenable(bot, { accountId }))
     ? botShareAskerOf(bot, accountId)
     : null
 }
