@@ -51,8 +51,9 @@ const PROSE_FOLDERS =
   'application|apps|build|config|dist|docs|feat|feature|file|files|fix|git|image|lib|logs|native|node|origin|out|packages|references|refs|routes|runtime|scripts|session|src|start|stdin|tests|text|upstream'
 const PROSE_PAIRS = String.raw`a[\\/]b|i[\\/]o|n[\\/]a|read[\\/]write|w[\\/]o`
 const LOWERCASE_NAME_WORD_SOURCE = String.raw`(?!(?:${PROSE_WORDS}|${PROSE_PAIRS})(?![\p{L}\p{N}])|(?:${PROSE_FOLDERS})[-\\/])\p{Ll}[\p{L}\p{M}\p{N}-]*`
-/** `/Users/john van smith` up to the separator after it, when an extra word is lowercase. Group 2 is the extra words. */
-export const LOWERCASE_PROFILE_NAME_SOURCE = `${/(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))(\\\\?|\/)[Uu]sers\1[^\s\\/:,;!?"'`<>)]+/.source}(?=(?: ${SPACED_PATH_WORD_SOURCE}){0,2} \\p{Ll})((?: (?:${SPACED_PATH_WORD_SOURCE}|${LOWERCASE_NAME_WORD_SOURCE})){1,3})(?=\\1)`
+/** `/Users/john van smith` up to the separator after it, when an extra word is lowercase. Group 2 is the extra words.
+ *  A folder with an equals sign or fullwidth colon may end in a secret's label, which later rules need. */
+export const LOWERCASE_PROFILE_NAME_SOURCE = `${/(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))(\\\\?|\/)[Uu]sers\1[^\s\\/:,;!?"'`<>)=\uff1a\uff1d]+/.source}(?=(?: ${SPACED_PATH_WORD_SOURCE}){0,2} \\p{Ll})((?: (?:${SPACED_PATH_WORD_SOURCE}|${LOWERCASE_NAME_WORD_SOURCE})){1,3})(?=\\1)`
 
 function unquotedPathPattern(source: string): RegExp {
   return new RegExp(`${source}${UNQUOTED_PATH_BODY_SOURCE}`, 'gu')
@@ -60,7 +61,7 @@ function unquotedPathPattern(source: string): RegExp {
 
 const LOWERCASE_PROFILE_PATH = unquotedPathPattern(LOWERCASE_PROFILE_NAME_SOURCE)
 
-const SECRET_WORD = '(?:key|token|secret|pass\\w{0,40}|pwd|bearer|authorization)'
+const SECRET_WORD = '(?:key|token|secret|pass-?\\w{0,40}|pwd|bearer|authorization)'
 const LAST_WORD = /(?<![\w-])[\w-]+\\?[:=]?$/
 const LABEL_WITHOUT_VALUE = new RegExp(
   String.raw`^(?:--[a-z][\w-]*[ \t]|(?:[\w-]*-)?bearer\s+[\w.~+/=-]|[\w-]*${SECRET_WORD}(?:\\?["'])?\s*[:=](?!\s*\[redacted[\w-]*\](?:[\s&,;]|$)))`,
@@ -69,8 +70,8 @@ const LABEL_WITHOUT_VALUE = new RegExp(
 const LAST_FIELD = /(?<![^\s&,;])[^\s&,;]*$/
 const LABEL_IN_FIELD = new RegExp(String.raw`${SECRET_WORD}[:=]|=\[redacted\]`, 'i')
 const URL_USER_AT_END = /:\/\/[^\s\\/@]*$/
-// The Korean label for a passphrase may hold a space, where a path ends.
-const SPLIT_PASSPHRASE_LABEL = /^\uc554\ud638\s\ubb38\uad6c=/
+// The Korean passphrase and the ja and ko "API key" labels may hold a space, where a path ends.
+const SPLIT_LABEL = /^(?:.?\uc554\ud638\s\ubb38\uad6c|api\s(?:\u30ad\u30fc|\ud0a4))=/i
 
 /** Whether a path ends in a secret's label, or inside its value, and the rest of it in `rest` is still to
  *  be redacted by a later rule or a second pass. Taking the label with the path would leave that readable. */
@@ -78,7 +79,7 @@ export function endsInPendingLabel(path: string, rest: string): boolean {
   const next = rest.slice(0, 80)
   return (
     LABEL_WITHOUT_VALUE.test((LAST_WORD.exec(path)?.[0] ?? '') + next) ||
-    SPLIT_PASSPHRASE_LABEL.test(path.slice(-2) + next) ||
+    SPLIT_LABEL.test(path.slice(-3) + next) ||
     (URL_USER_AT_END.test(path) && /^[^\s@]+@/.test(next)) ||
     (/^[^\s&,;]/.test(next) && LABEL_IN_FIELD.test(LAST_FIELD.exec(path)?.[0] ?? ''))
   )

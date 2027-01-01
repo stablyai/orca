@@ -349,9 +349,9 @@ it.each([
   {
     name: 'a lowercase word in the name',
     input:
-      'open /Users/mary jane/app now, C:\\Users\\mary jane\\app now, /Users/John van Smith/app now, C:\\\\Users\\\\ada de la cruz\\\\a now, /Users/mary jane/authorization: Basic abc123 x, /Users/alex dev/密码: abc123 x',
+      'open /Users/mary jane/app now, C:\\Users\\mary jane\\app now, /Users/John van Smith/app now, C:\\\\Users\\\\ada de la cruz\\\\a now, /Users/mary jane/authorization: Basic abc123 x, /Users/alex dev/密码: abc123 x, /Users/token= jane/x"shortKey9 x',
     expected:
-      'open [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] [redacted-secret] x, [redacted-path] x'
+      'open [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] [redacted-secret] x, [redacted-path] x, [redacted-path],password=[redacted] x'
   },
   {
     name: 'lowercase prose after a bare profile folder',
