@@ -86,7 +86,8 @@ export async function probeAcpModelEfforts(
     publish: () => void
   }
 ): Promise<void> {
-  const { options, list, operation, isStopped, selectedModels, deferred, publish } = probe
+  const { connection, options, list, operation, isStopped, selectedModels, deferred, publish } =
+    probe
   const { dialect } = options
   // effortChangesModel and on-demand agents probe only demanded models, never the whole catalog.
   const probesEveryModel = !dialect.effortChangesModel && dialect.probesModelEfforts === 'eager'
@@ -114,7 +115,35 @@ export async function probeAcpModelEfforts(
       continue
     }
     assertStructuredAgentResolutionCurrent(operation)
-    if (!(await learnModelEfforts(probe, id))) {
+    // A refusal settles this model; an answer about another model does not.
+    let settled = false
+    try {
+      const modelConfigId = directModelConfigId(options)
+      // After a model write the agent may still report the previous model, so it gets a second one.
+      const attempts = modelConfigId ? 1 : 2
+      for (let attempt = 0; attempt < attempts && !settled && !isStopped(); attempt++) {
+        const write = modelConfigId
+          ? { configId: modelConfigId, value: id }
+          : configModelWrite(options, id)
+        if (!write) {
+          settled = true
+          break
+        }
+        const reply = await connection.setConfigOption(write.configId, write.value)
+        if (isStopped()) {
+          break
+        }
+        assertStructuredAgentResolutionCurrent(operation)
+        options.adoptConfigOptions(reply.configOptions)
+        settled = modelConfigId
+          ? learnFromModelSelect(probe, id, reply.configOptions)
+          : learnFromModelWrite(probe, id)
+      }
+    } catch {
+      assertStructuredAgentResolutionCurrent(operation)
+      settled = true
+    }
+    if (!settled) {
       continue
     }
     // Retry a provisional menu on a healthy listing, but keep refusals bounded.
@@ -154,39 +183,31 @@ function createProbeQueue(
   }
 }
 
-/** Whether the attempt settled this model; a refusal does, an answer about another model does not. */
-async function learnModelEfforts(probe: ModelEffortProbe, id: string): Promise<boolean> {
-  const { dialect, configOptions } = probe.options
-  try {
-    const modelConfigId = dialect.effortChangesModel
-      ? undefined
-      : acpSelectByCategory(configOptions, 'model')?.id
-    return modelConfigId
-      ? await learnFromModelSelect(probe, modelConfigId, id)
-      : await learnFromModelWrite(probe, id)
-  } catch {
-    assertStructuredAgentResolutionCurrent(probe.operation)
-    return true
-  }
+/** The model select to switch directly; none where the effort changes the model. */
+function directModelConfigId({ dialect, configOptions }: AcpStructuredOptions): string | undefined {
+  return dialect.effortChangesModel ? undefined : acpSelectByCategory(configOptions, 'model')?.id
 }
 
-async function learnFromModelSelect(
-  { connection, options, list, operation, isStopped }: ModelEffortProbe,
-  modelConfigId: string,
+function configModelWrite(
+  options: AcpStructuredOptions,
   id: string
-): Promise<boolean> {
-  const reply = await connection.setConfigOption(modelConfigId, id)
-  if (isStopped()) {
-    return false
-  }
-  assertStructuredAgentResolutionCurrent(operation)
-  options.adoptConfigOptions(reply.configOptions)
+): { configId: string; value: string } | null {
+  const write = options.write('model', id)
+  return write?.method === 'config' ? write : null
+}
+
+/** Whether the answer was about this model. */
+function learnFromModelSelect(
+  { options, list }: ModelEffortProbe,
+  id: string,
+  configOptions: SessionConfigOption[]
+): boolean {
   const row = list.row(id)
-  if (!row || acpSelectByCategory(reply.configOptions, 'model')?.currentValue !== id) {
+  if (!row || acpSelectByCategory(configOptions, 'model')?.currentValue !== id) {
     return false
   }
   const { effortsKnown: _known, ...knownRow } = row
-  list.learn({ ...knownRow, efforts: readEffortMenu(options.dialect, reply.configOptions) })
+  list.learn({ ...knownRow, efforts: readEffortMenu(options.dialect, configOptions) })
   return true
 }
 
@@ -206,30 +227,15 @@ function readEffortMenu(
     : []
 }
 
-/** The agent may still report the previous model after the first write, so it gets a second one. */
-async function learnFromModelWrite(
-  { connection, options, list, operation, isStopped }: ModelEffortProbe,
-  id: string
-): Promise<boolean> {
-  for (let attempt = 0; attempt < 2 && !isStopped(); attempt++) {
-    const write = options.write('model', id)
-    if (write?.method !== 'config') {
-      return true
-    }
-    const reply = await connection.setConfigOption(write.configId, write.value)
-    if (isStopped()) {
-      return false
-    }
-    assertStructuredAgentResolutionCurrent(operation)
-    options.adoptConfigOptions(reply.configOptions)
-    const observed = options.read()
-    if (observed.current.model === id) {
-      const learned = observed.models.find((row) => row.id === id)
-      if (learned) {
-        list.learn(learned)
-      }
-      return true
-    }
+/** Whether the session now runs this model. */
+function learnFromModelWrite({ options, list }: ModelEffortProbe, id: string): boolean {
+  const observed = options.read()
+  if (observed.current.model !== id) {
+    return false
   }
-  return false
+  const learned = observed.models.find((row) => row.id === id)
+  if (learned) {
+    list.learn(learned)
+  }
+  return true
 }
