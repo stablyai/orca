@@ -123,7 +123,7 @@ async function resolveCoreAttributesCandidate(input: {
   return hostPath ? { hostPath, isExplicit: false } : null
 }
 
-export type LiveCoreAttributesSnapshot = {
+type LiveCoreAttributesSnapshot = {
   hasSnapshot: boolean
   entrySegments: string[] | null
   inExtraWorktree: boolean

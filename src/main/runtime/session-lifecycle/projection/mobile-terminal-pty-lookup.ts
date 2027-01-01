@@ -26,7 +26,7 @@ function tabPaneIndexKey(tabId: string, paneKey: string): string {
   return `${tabId}\0${paneKey}`
 }
 
-export type MobileTerminalPtySource = {
+type MobileTerminalPtySource = {
   getById: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
   listAll: () => Iterable<RuntimePtyWorktreeRecord>
 }

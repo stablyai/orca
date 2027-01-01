@@ -27,7 +27,7 @@ export const CLOSE_INTENT_FIELD_SET: ReadonlySet<string> = new Set([
   'pairedTerminalTabCloseIntentsByEnvironment'
 ])
 
-export type MarkdownFileOwnership = 'owned' | 'foreign' | 'unknown'
+type MarkdownFileOwnership = 'owned' | 'foreign' | 'unknown'
 
 function resolveEditorFileIdOwnership(
   fileId: string,
@@ -125,7 +125,7 @@ export function mergeMarkdownFrontmatterVisible(
   return merged
 }
 
-export function ownsCloseIntentForEnvironment(
+function ownsCloseIntentForEnvironment(
   ownerOf: WorkspaceOwnerLookup,
   senderWindowKey: string,
   environmentId: string,
@@ -135,7 +135,7 @@ export function ownsCloseIntentForEnvironment(
   return isOwnedBySender(ownerOf, senderWindowKey, hostId, worktreeId)
 }
 
-export function mergeCloseIntentListForEnvironment<T extends CloseIntentLike>(params: {
+function mergeCloseIntentListForEnvironment<T extends CloseIntentLike>(params: {
   readonly field: CloseIntentField
   readonly envId: string
   readonly storedList: readonly T[] | undefined
@@ -200,14 +200,23 @@ export function mergeCloseIntentListForEnvironment<T extends CloseIntentLike>(pa
   return merged
 }
 
-export function mergeCloseIntentsByEnvironment<T extends CloseIntentLike>(
-  stored: Readonly<Record<string, readonly T[]>> | undefined,
-  incoming: Readonly<Record<string, readonly T[]>> | undefined,
-  ownerOf: WorkspaceOwnerLookup,
-  senderWindowKey: string,
-  field: CloseIntentField,
+type CloseIntentMerge<T extends CloseIntentLike> = {
+  stored: Readonly<Record<string, readonly T[]>> | undefined
+  incoming: Readonly<Record<string, readonly T[]>> | undefined
+  ownerOf: WorkspaceOwnerLookup
+  senderWindowKey: string
+  field: CloseIntentField
   provenance?: CloseIntentProvenanceTracker
-): Record<string, T[]> | undefined {
+}
+
+export function mergeCloseIntentsByEnvironment<T extends CloseIntentLike>({
+  stored,
+  incoming,
+  ownerOf,
+  senderWindowKey,
+  field,
+  provenance
+}: CloseIntentMerge<T>): Record<string, T[]> | undefined {
   if (incoming === undefined) {
     if (!stored) {
       return undefined

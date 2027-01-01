@@ -17,8 +17,8 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import type { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphWorkspaceCatalog } from './git-graph-workspace-navigation'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHistoryItemRef } from '../../../../../shared/git/history/git-history-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { GitHistoryItemRef } from '#shared/git/history/git-history-types'
+import type { Worktree } from '#shared/worktree/types'
 import { cn } from '@/lib/class-names'
 
 export function useGitGraphWorkspaces(scope: ReturnType<typeof gitGraphScope>) {
@@ -148,7 +148,9 @@ export function GitGraphRefs({
       {menuRef && (
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>
           <ContextMenuItem onSelect={() => void window.api.ui.writeClipboardText(menuRef.name)}>
-            {t('gitGraph.copyBranch', 'Copy branch name')}
+            {menuRef.id.startsWith('refs/tags/')
+              ? t('common.copy', 'Copy')
+              : t('gitGraph.copyBranch', 'Copy branch name')}
           </ContextMenuItem>
           {menuRef.id !== currentRefId &&
             !workspaces.has(menuRef.id) &&

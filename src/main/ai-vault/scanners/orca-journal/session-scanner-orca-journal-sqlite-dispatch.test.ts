@@ -1,16 +1,59 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { once } from 'node:events'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { join, resolve } from 'node:path'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
+import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import {
   ORCA_JOURNAL_DISCOVERY_PAGE_SIZE,
   readOrcaJournalDiscoveryRows
 } from './session-scanner-orca-journal-sqlite-dispatch'
+import { OrcaJournalSqliteWorkerClient } from './session-scanner-orca-journal-worker'
 
 const tempDirs: string[] = []
+let workerBundleDir = ''
+let workerBundlePath = ''
+
+/** Discovery reads the clock before each page, so an armed worker stops there with its database open. */
+const PAUSE_BEFORE_PAGE = `{
+  const { parentPort, workerData } = require('node:worker_threads')
+  const now = performance.now.bind(performance)
+  performance.now = () => {
+    if (Atomics.compareExchange(workerData.pause, 0, 1, 2) === 1) {
+      parentPort.postMessage({ id: -1, paused: true })
+      Atomics.wait(workerData.pause, 0, 2)
+    }
+    return now()
+  }
+}`
+
+beforeAll(async () => {
+  const { build, stop: stopEsbuild } = await import('esbuild')
+  workerBundleDir = mkdtempSync(join(tmpdir(), 'orca-foreign-sqlite-worker-'))
+  try {
+    await build({
+      entryPoints: [resolve('src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts')],
+      outdir: workerBundleDir,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      banner: { js: PAUSE_BEFORE_PAGE },
+      logLevel: 'silent'
+    })
+  } finally {
+    await stopEsbuild()
+  }
+  workerBundlePath = join(workerBundleDir, 'foreign-sqlite-reader-entry.js')
+})
+
+afterAll(() => {
+  if (workerBundleDir) {
+    rmSync(workerBundleDir, { recursive: true, force: true })
+  }
+})
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -77,7 +120,7 @@ function seedMultiPageJournal(dbPath: string, totalChats: number): void {
 }
 
 describe('readOrcaJournalDiscoveryRows keyset paging', () => {
-  it('pages across more than 256 chats and matches an unbounded single-page scan', () => {
+  it('pages across multiple discovery pages and matches an unbounded single-page scan', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-page-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')
@@ -107,5 +150,74 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
     expect(smallSnapshots.length).toBeGreaterThan(defaultSnapshots.length)
     expect(defaultPaged.rows).toEqual(unbounded.rows)
     expect(smallPaged.rows).toEqual(unbounded.rows)
+  })
+
+  it('cooperatively closes the SQLite reader without checkpointing the WAL when an in-flight discover is aborted', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-abort-'))
+    tempDirs.push(dir)
+    const dbPath = join(dir, 'agent-session-domain.db')
+    seedMultiPageJournal(dbPath, 2)
+
+    const pause = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+    const resume = () => {
+      Atomics.store(pause, 0, 0)
+      Atomics.notify(pause, 0)
+    }
+    const paused = Promise.withResolvers<void>()
+    const writer = new Database(dbPath)
+    const workers: ReturnType<typeof spawnWorkerThread>[] = []
+    let terminateCalls = 0
+    const client = new OrcaJournalSqliteWorkerClient({
+      workerFactory: (workerData) => {
+        const worker = spawnWorkerThread(workerBundlePath, {
+          name: 'orca-foreign-sqlite-reader',
+          workerData: { ...workerData, pause }
+        })
+        worker.on('message', (message: { paused?: true }) => {
+          if (message.paused) {
+            paused.resolve()
+          }
+        })
+        const terminate = worker.terminate.bind(worker)
+        worker.terminate = () => {
+          terminateCalls += 1
+          return terminate()
+        }
+        workers.push(worker)
+        return worker
+      }
+    })
+    const exits = () =>
+      Promise.all(
+        workers.filter((worker) => worker.threadId !== -1).map((worker) => once(worker, 'exit'))
+      )
+    try {
+      writer.pragma('journal_mode = WAL')
+      writer.exec('CREATE TABLE writes(body); INSERT INTO writes VALUES(zeroblob(200000))')
+      // Bun's exit checkpoint empties a WAL whose frames are all checkpointed.
+      writer.pragma('wal_checkpoint(PASSIVE)')
+      const walSize = statSync(`${dbPath}-wal`).size
+      expect(walSize).toBeGreaterThan(200_000)
+
+      expect(await client.holdsChats(dbPath)).toBe(true)
+      const controller = new AbortController()
+      Atomics.store(pause, 0, 1)
+      const discovered = client.discover({ dbPath, issues: [], signal: controller.signal })
+      await Promise.race([paused.promise, discovered])
+      controller.abort(new Error('scan cancelled'))
+      const exited = exits()
+      resume()
+      await expect(discovered).rejects.toThrow('scan cancelled')
+      await exited
+
+      expect(workers).toHaveLength(1)
+      expect(statSync(`${dbPath}-wal`).size).toBe(walSize)
+      expect(terminateCalls).toBe(0)
+    } finally {
+      resume()
+      client.dispose()
+      await exits()
+      writer.close()
+    }
   })
 })

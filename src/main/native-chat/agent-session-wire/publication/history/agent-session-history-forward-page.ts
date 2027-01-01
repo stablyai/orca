@@ -1,6 +1,6 @@
-import type { AgentSessionHistoryResult } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSnapshot } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReadSince } from '../../../agent-session-journal/journal-store-contracts'
 import type { JournalOutcomeReadRow } from '../../../agent-session-journal/replay/journal-read-row'
 import { projectJournalBatch } from './agent-session-journal-batch'
@@ -17,7 +17,7 @@ export type JournalChangesSince =
   | Exclude<JournalReadSince, { ok: true }>
   | { ok: true; rows: JournalOutcomeReadRow[]; through: number; cursor: AgentJournalCursor }
 
-export type JournalForwardHistorySource = {
+type JournalForwardHistorySource = {
   readSince: (cursor: AgentJournalCursor, limit?: number) => JournalChangesSince
   reset: (
     reset: Extract<AgentSessionHistoryResult, { ok: false }>['reset']

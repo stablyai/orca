@@ -22,6 +22,11 @@ const COPY: Record<TaskProviderErrorCode, () => string> = {
   'linear.projectCreateFailed': () =>
     translate('taskProviders.errors.linear.projectCreateFailed', 'Linear project create failed'),
   'linear.noApiKey': () => translate('taskProviders.errors.linear.noApiKey', 'No API key stored.'),
+  'linear.changedWhileTested': () =>
+    translate(
+      'taskProviders.errors.linear.changedWhileTested',
+      'This Linear connection changed while it was being tested.'
+    ),
   'linear.workspaceAuthExpired': () =>
     translate(
       'taskProviders.errors.linear.workspaceAuthExpired',

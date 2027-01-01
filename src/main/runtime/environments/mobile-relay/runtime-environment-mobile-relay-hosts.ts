@@ -5,7 +5,6 @@ import {
   pairedRuntimeBrowserClientHostsPage
 } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { prepareRuntimeEnvironmentBrowserPlacement } from '../browser-hosting/runtime-environment-browser-placement'
 import {
   getPreferredPairingOffer,
   isWslHostRuntimeEnvironment,
@@ -17,7 +16,7 @@ import {
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { prepareManagedRuntimeRequest } from '../managed-orcad/runtime-environment-managed-tunnel'
-import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
 import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
   getWslHostService,
@@ -68,7 +67,8 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
 
 /** Relay requests use exact saved environment IDs. */
 export function createRuntimeEnvironmentMobileRelayHosts(
-  getSettingsReader?: () => RemoteServerPolicySettingsReader | null | undefined
+  getSettingsReader: () => RemoteServerPolicySettingsReader | null | undefined,
+  prepareBrowserHost?: MobileDesktopRelayHosts['prepareBrowserHost']
 ): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
   return {
@@ -183,6 +183,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
+          relayed: true,
           preparation: relayedCallPreparation({ audience: options?.audience }),
           ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
@@ -201,7 +202,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         expectedPairingRevision: host.pairingRevision,
         method,
         params,
-        settingsReader: getSettingsReader?.(),
+        settingsReader: getSettingsReader(),
         signal
       })
     },
@@ -225,14 +226,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     hostsBrowserPage: pairedRuntimeBrowserClientHostsPage,
     browserHostClientId: pairedRuntimeBrowserClientHostId,
-    prepareBrowserHost: (host, enabled) =>
-      prepareRuntimeEnvironmentBrowserPlacement(userDataPath, {
-        selector: host.environmentId,
-        expectedPairingRevision: host.pairingRevision,
-        preference: 'auto',
-        requireStatus: true,
-        enabled
-      }),
+    prepareBrowserHost,
     onEnvironmentRetired: (listener) => {
       retirementListeners.add(listener)
       return () => retirementListeners.delete(listener)

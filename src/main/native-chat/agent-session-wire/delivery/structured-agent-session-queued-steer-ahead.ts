@@ -12,7 +12,7 @@ import type { contextStructuredAgentSessionCurrentWork } from '../observations/s
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { markPickedSteer } from '../providers/structured-agent-session-dispatch-input'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import { settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
 import {
   queuedCardFit,
@@ -49,7 +49,7 @@ export async function handOverQueuedCard(
     },
     { messageId: card.messageId, expect, ...(owed && { owed }) },
     receipt,
-    () => assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
+    () => assertChatTakesSend(context, ctx.sessionId, switchesAgent)
   )
 }
 
@@ -97,7 +97,7 @@ export async function handOverSteersAheadOfSend(
       continue
     }
     try {
-      deps.assertQueuedMessageAllowed?.(ctx.sessionId, card.messageId)
+      deps.assertQueuedMessageAllowed?.(ctx.sessionId, card.messageId, card.body.typedBy)
     } catch (error) {
       if (error instanceof QueuedMessageAdmissionUnavailableError) {
         return

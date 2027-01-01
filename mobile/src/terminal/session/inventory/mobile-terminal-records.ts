@@ -1,9 +1,9 @@
 import type {
   RuntimeMobileSessionTerminalTab,
   RuntimeMobileTerminalTheme
-} from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { AgentStatusEntry } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { browserLoadErrorsEqual } from '../../../../../src/shared/browser/navigation/browser-load-failure'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { browserLoadErrorsEqual } from '#shared/browser/navigation/browser-load-failure'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileBrowserTab } from '../../../session/tabs/mobile-session-tabs'
 
@@ -20,7 +20,7 @@ export type TerminalRecord = {
   agentIdentity?: string
 }
 
-export type MobileTerminalSessionTab = Partial<
+type MobileTerminalSessionTab = Partial<
   Pick<
     RuntimeMobileSessionTerminalTab,
     'customTitle' | 'quickCommandLabel' | 'launchAgent' | 'aiVaultTitle' | 'generatedTitle'
@@ -84,7 +84,7 @@ type MobileSessionTabFields =
       isActive?: boolean
     }
 
-export function mobileTerminalThemesEqual(
+function mobileTerminalThemesEqual(
   left: RuntimeMobileTerminalTheme | null | undefined,
   right: RuntimeMobileTerminalTheme | null | undefined
 ): boolean {

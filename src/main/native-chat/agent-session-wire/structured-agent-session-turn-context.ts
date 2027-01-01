@@ -15,6 +15,8 @@ import { readJournalTurnOpenerRows } from '../agent-session-journal/items/journa
 export type StructuredAgentSessionTurnContextPlan = {
   /** Goes ahead of the person's words, before any automation results. */
   text: string
+  /** The changed standing instructions in `text` (SOUL.md, Orca's rules), and `text` without them. */
+  standing?: { text?: string; rules?: string; rest: string }
   /** A row for the turn, if any; written, like `given`, only once the agent took the turn. */
   note?: AgentJournalPlainStatusItem
   /** The row's own id, for a note the chat gets once; absent, the row is this turn's. */
@@ -41,13 +43,21 @@ export type StructuredAgentSessionUnrunContext = {
  *  or before any); absent when unread. */
 type HeldInstructions = string | null | undefined
 
+export type CompactionPrompt = {
+  context: string
+  source: 'opening' | 'opening-or-launch'
+  created: boolean
+}
+
 export type StructuredAgentSessionTurnContext = {
   /** Read at handover of a person's message; null adds nothing. */
   plan: (
     sessionId: string,
     message: AgentJournalMessageItem,
     held?: HeldInstructions,
-    clientMessageId?: string
+    clientMessageId?: string,
+    /** `agentSessionInstructionsContext` when the turn was planned. */
+    context?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** What the agent has yet to learn (a launch's leftovers, a later link, outside changes to the
    *  bot's files) for a turn `plan` doesn't ride (a worker's report, an attachment); `plan` carries
@@ -56,11 +66,15 @@ export type StructuredAgentSessionTurnContext = {
     sessionId: string,
     message: AgentJournalMessageItem,
     held?: HeldInstructions,
-    clientMessageId?: string
+    clientMessageId?: string,
+    /** `agentSessionInstructionsContext` when the turn was planned. */
+    context?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
+  /** Confirm the standing prompt only once the provider's opened handle commits. */
+  openedInstructions?: (sessionId: string, prompt: CompactionPrompt | null) => void
   /** A provider proved this input never ran after admitting it on write. */
   unrun?: (
     sessionId: string,
@@ -70,7 +84,7 @@ export type StructuredAgentSessionTurnContext = {
   providerDisconnected?: (sessionId: string) => void
   /** The provider compacted this conversation; earlier turn updates may have been summarized away.
    *  `held`: the receipts it had, for a chat this host has not started an agent for yet. */
-  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys) => void
+  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys, liveContext?: string) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
   compactionGeneration?: (sessionId: string) => number
   /** What this person's message alone needs said, such as who the bots it names are; rides with
@@ -83,6 +97,13 @@ export type StructuredAgentSessionTurnContext = {
     message: AgentJournalMessageItem,
     joins: boolean
   ) => Promise<{ text: string; given: () => void } | null>
+  /** How to answer agent mail, for mail to a chat not known to hold it in this `context`
+   *  (`agentSessionInstructionsContext`). Rides on a running turn too. Null adds nothing. */
+  mailRule?: (
+    sessionId: string,
+    message: AgentJournalMessageItem,
+    chat: { agent: string | undefined; context: string }
+  ) => { text: string; given: () => void } | null
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** Releases host-scoped background watchers and timers on runtime teardown. */
@@ -129,6 +150,7 @@ export async function readTurnEndedItems(
   since: number | null
 ): Promise<TurnEndedRows> {
   const { snapshot } = await reads.operationWindow({
+    caller: 'turn-context',
     ...(since === null ? {} : { afterSequence: since }),
     turnIds: [turnId],
     anchorsOnly: true,

@@ -21,9 +21,7 @@ import { lazyModelCatalogProbe } from '../model-catalog/lazy-model-catalog-probe
 import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-registration-types'
 
 // `muse resume` accepts a UUID or session name; `muse exec --session-id` resumes headlessly.
-export function parseMuseResumeArgs(
-  args: readonly string[]
-): StructuredAgentResumeInvocation | null {
+function parseMuseResumeArgs(args: readonly string[]): StructuredAgentResumeInvocation | null {
   if (args[0] === 'exec') {
     return resumeInvocationFromOptions(args.slice(1), {
       targetless: [],

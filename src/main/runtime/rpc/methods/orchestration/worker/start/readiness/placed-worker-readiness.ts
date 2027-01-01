@@ -1,7 +1,7 @@
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { terminalExitError } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
@@ -29,6 +29,7 @@ type PlacedWorkerReadiness = {
   workerChat: boolean
   /** False for an agent opened after its worktree was made, which no wait-for-setup wrapper holds. */
   inStartupTerminal: boolean
+  briefOnResume?: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
   reusedProcess?: AgentPromptExpectedBinding
@@ -79,7 +80,8 @@ export async function handOverWhenReady<Receipt>(
     })
     pending = hold && { blockedReason: hold }
   }
-  if (!pending) {
+  // A resume already has its pointer. A timeout leaves delivery unconfirmed, never waiting to paste.
+  if (!pending || (args.briefOnResume && !pending.blockedReason)) {
     setupEnd?.dispose()
     setupWatch?.dispose()
     try {

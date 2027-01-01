@@ -1,14 +1,14 @@
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountSummary
-} from '../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts
-} from '../../shared/settings/host-owned-settings'
-import { readPausedAccountIds } from '../../shared/settings/paused-accounts'
+} from '#shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,

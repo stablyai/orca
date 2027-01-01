@@ -1,6 +1,6 @@
 import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { nativeChatSideChatCommandToken } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { nativeChatSideChatCommandToken } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
 import { MobileNativeChatAccountUsageSheet } from '../../usage/MobileNativeChatAccountUsageSheet'
@@ -14,7 +14,7 @@ import {
   type MobileComposerStructuredCatalog
 } from '../menus/mobile-native-chat-composer-menu'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function forkNotice(outcome: 'pending' | 'working' | 'none', agent: string | null): string {
   switch (outcome) {
@@ -24,7 +24,7 @@ function forkNotice(outcome: 'pending' | 'working' | 'none', agent: string | nul
       return translate(
         'components.native-chat.fork.commandWorking',
         'Can’t fork while {{agent}} is replying. Run /fork again when it finishes.',
-        { agent: (agent ? tuiAgentDisplayName(agent) : null) ?? agent ?? 'the agent' }
+        { agent: agent ? mobileTuiAgentLabel(agent) : 'the agent' }
       )
     case 'none':
       return translate(

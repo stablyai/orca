@@ -1,12 +1,12 @@
-import { TerminalKittyKeyboardModeTracker } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalLaidOutCellBox } from '../viewport/terminal-cell-box'
 import {
   DEFAULT_TERMINAL_FONT_STYLE,
   type TerminalFontStyle
 } from '../preferences/terminal-font-style'
 import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '#shared/terminal/input/terminal-word-separator'
 import {
   createEngineTerminal,
   createEngineUnicode11Addon,
@@ -29,6 +29,7 @@ import type {
   TerminalDocumentTheme,
   TerminalDocumentWebglAddon
 } from './document-terminal-shape'
+import type { TerminalScrollAnchor } from './viewport/scroll-anchor'
 import type { TerminalMouseGesture } from './surface-input/mouse-click-drag'
 import type { TerminalTouchState } from './surface-input/surface-touch-gestures'
 import type { TerminalTouchDispatch } from './surface-input/tap-dispatch'
@@ -38,11 +39,15 @@ import type { TerminalDocumentThemeMessage } from './engine/terminal-theme'
 
 export type ReplayScrollbackChange = { offset: number; rows: number }
 
-export type TerminalDocumentState = {
+type TerminalDocumentState = {
   term: TerminalDocumentTerminal | null
   // Pan is measured in viewport pixels.
   panX: number
   panY: number
+  // Where panY keeps the newest rows of a desktop grid in view.
+  newestPanY: number
+  // A finger moved the rows away from there.
+  panMoved: boolean
   terminalGeneration: number
   termObserverDisposables: TerminalDocumentDisposable[]
   initRows: number
@@ -93,6 +98,8 @@ export type TerminalDocumentState = {
     limits: ReplayScrollbackChange[]
   }
   afterDrainCallbacks: (() => void)[]
+  // The latest init's, called once its screen is the one drawn.
+  onInitShown?: () => void
   ready: boolean
   smoothScrollOffsetY: number
   pendingNormalScrollDeltaY: number
@@ -117,8 +124,8 @@ export type TerminalDocumentState = {
   container: HTMLElement | null
   surface: HTMLElement | null
   pendingTerm: TerminalDocumentTerminal | null
-  // The anchor the pending replay will restore; null after a clear or an alternate-screen snapshot.
-  pendingReplayScrollAnchorRows: number | null
+  // The anchor the pending replay will restore; null for the newest rows.
+  pendingReplayScrollAnchor: TerminalScrollAnchor | null
   committedTerm: TerminalDocumentTerminal | null
   provisionalTerm: TerminalDocumentTerminal | null
   committedSurface: HTMLElement | null
@@ -137,6 +144,8 @@ export type TerminalDocumentState = {
   fitRetryToken: number
   hostFrame: { width: number; height: number } | null
   fitPending: string | null
+  // Runs while resized text waits, at full size, for the host's new grid.
+  resizeHoldTimer: ReturnType<typeof setTimeout> | null
   mouseGesture: TerminalMouseGesture | null
   touchDispatch: TerminalTouchDispatch
   touchGesture: TerminalTouchState
@@ -154,9 +163,9 @@ export type TerminalDocumentSelection = {
   appliedColumns?: { start: number; end: number }
 }
 
-export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
+type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
-export type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
+type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
 
 export type TerminalDocumentModes = {
   bracketedPasteMode: boolean
@@ -169,7 +178,7 @@ export type TerminalDocumentModes = {
   modifyOtherKeys: number
 }
 
-export type TerminalWriteQueueEntry = string | (() => void) | undefined
+type TerminalWriteQueueEntry = string | (() => void) | undefined
 
 // Each document needs fresh state so remounts cannot inherit prior terminal state.
 
@@ -178,6 +187,8 @@ function createTerminalDocumentState(): TerminalDocumentState {
     term: null,
     panX: 0,
     panY: 0,
+    newestPanY: 0,
+    panMoved: false,
     terminalGeneration: 0,
     termObserverDisposables: [],
     initRows: 24,
@@ -248,7 +259,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     container: null,
     surface: null,
     pendingTerm: null,
-    pendingReplayScrollAnchorRows: null,
+    pendingReplayScrollAnchor: null,
     committedTerm: null,
     provisionalTerm: null,
     committedSurface: null,
@@ -267,6 +278,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     fitRetryToken: 0,
     hostFrame: null,
     fitPending: null,
+    resizeHoldTimer: null,
     mouseGesture: null,
     touchDispatch: {
       mode: 'idle',

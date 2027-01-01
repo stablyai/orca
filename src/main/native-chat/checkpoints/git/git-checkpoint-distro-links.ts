@@ -5,7 +5,7 @@ import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { distroPathOf } from './git-checkpoint-path-containment'
 
 /** Windows can see that a Linux link is there, but can't read, make or reliably remove it, so the distro does. */
-export type DistroLink = {
+type DistroLink = {
   target: string
   mtimeMs: number
   ctimeMs: number

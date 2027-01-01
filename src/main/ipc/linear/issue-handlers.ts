@@ -1,13 +1,14 @@
+import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getIssue, searchIssues } from '../../linear/issues/linear-issue-lookups'
 import { listIssues, type LinearListFilter } from '../../linear/issues/linear-issue-listing'
 import { createIssue, updateIssue } from '../../linear/issues/linear-issue-mutations'
 import { addIssueComment, getIssueComments } from '../../linear/issues/linear-issue-comments'
 import { normalizeIdList, normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
-import { optionalParsedLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
-import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+import { optionalParsedLinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 const VALID_FILTERS = new Set<LinearListFilter>(['assigned', 'created', 'all', 'completed'])
 
@@ -192,7 +193,7 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
       }
       return addIssueComment(
         args.issueId.trim(),
-        args.body.trim(),
+        commentBodyKeepingBlockIndent(args.body),
         normalizeWorkspaceId(args.workspaceId)
       )
     }

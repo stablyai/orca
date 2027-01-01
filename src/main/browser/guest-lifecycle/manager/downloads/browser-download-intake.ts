@@ -8,7 +8,7 @@ import {
 } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import { safeOrigin } from '../../browser-event-origin'
 import type { ActiveDownload, BrowserDownloadDoneState } from './browser-active-download'
-import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { PopupOwnerContext } from '../../popups/browser-popup-ownership'
 import { confirmStandingDownload, type BrowserDownloadClaims } from './browser-download-claims'
 import {
@@ -20,6 +20,15 @@ import type { BrowserPageDownloads } from './browser-page-downloads'
 type BrowserDownloadIntakeHost = {
   readonly guestIdByPageId: Pick<ReadonlyMap<string, number>, 'get'>
   popupOwnerContext: (guestWebContentsId: number) => PopupOwnerContext | null
+}
+
+type DownloadOwner = {
+  popup: PopupOwnerContext | null
+  /** The tab an extension page or worker downloads for. */
+  adoptedTabId: string | null
+  /** The guest whose claims and remote host decide; a popup's is its opener's. */
+  guestWebContentsId: number
+  byExtension: boolean
 }
 
 /** Decides where a starting download is saved and whose it is: an agent's, an extension's or the page's. */
@@ -68,96 +77,21 @@ export class BrowserDownloadIntake {
   handleWillDownload(args: { guestWebContentsId: number; item: Electron.DownloadItem }): void {
     const { guestWebContentsId, item } = args
     const downloadId = randomUUID()
-    const requestedFilename = (() => {
-      try {
-        return this.requestedFilenames.get(item) || item.getFilename() || 'download'
-      } catch {
-        return 'download'
-      }
-    })()
-    const totalBytes = (() => {
-      try {
-        const total = item.getTotalBytes()
-        return total > 0 ? total : null
-      } catch {
-        return null
-      }
-    })()
-    const mimeType = (() => {
-      try {
-        const mime = item.getMimeType()
-        return mime || null
-      } catch {
-        return null
-      }
-    })()
-    const origin = (() => {
-      try {
-        return safeOrigin(item.getURL())
-      } catch {
-        return 'unknown'
-      }
-    })()
+    const requestedFilename = readItem(
+      () => this.requestedFilenames.get(item) || item.getFilename() || 'download',
+      'download'
+    )
+    const totalBytes = readItem(() => {
+      const total = item.getTotalBytes()
+      return total > 0 ? total : null
+    }, null)
+    const mimeType = readItem(() => item.getMimeType() || null, null)
+    const origin = readItem(() => safeOrigin(item.getURL()), 'unknown')
 
-    // Stage client-hosted downloads for the remote workspace; popups use their opener.
-    const ownerContext = this.host.popupOwnerContext(guestWebContentsId)
-    const adoptedTabId = ownerContext
-      ? null
-      : (this.unownedOwnerResolver?.(guestWebContentsId) ?? null)
-    const ownerGuestWebContentsId =
-      ownerContext?.rootGuestWebContentsId ??
-      (adoptedTabId ? this.host.guestIdByPageId.get(adoptedTabId) : null) ??
-      guestWebContentsId
-    // Extension pages and chrome.downloads start their own downloads, never the agent's click.
-    const isExtensionDownload = adoptedTabId !== null || this.claims.isExtensionDownload(item)
-    const pending = isExtensionDownload ? null : this.claims.pendingOn(ownerGuestWebContentsId)
-    const documentUrl = webContents.fromId(guestWebContentsId)?.getURL() ?? ''
-    const decision = routeBrowserClientDownload({
-      guestWebContentsId: ownerGuestWebContentsId,
-      filename: requestedFilename,
-      documentUrl,
-      agentDownload: pending?.savePath === null
-    })
-    const claim =
-      pending && decision.kind === (pending.savePath === null ? 'remote' : 'local') ? pending : null
-    if (claim) {
-      this.claims.take(ownerGuestWebContentsId)
-    }
-    const clientRoute =
-      decision.kind === 'remote' ? decision.route : takeClaimedBrowserDownloadRoute(claim?.savePath)
-    const standing =
-      !claim && decision.kind === 'local' && !isExtensionDownload && ownerContext
-        ? this.claims.standingFor({
-            browserTabId: ownerContext.browserTabId,
-            filename: requestedFilename,
-            documentUrl
-          })
-        : null
-    const destination = (() => {
-      if (clientRoute) {
-        return {
-          filename: requestedFilename,
-          savePath: clientRoute.stagingPath,
-          reservationKey: null
-        }
-      }
-      // Never fall back to local Downloads for an unresolved remote destination.
-      if (decision.kind === 'blocked') {
-        return null
-      }
-      const chosenPath = claim?.savePath ?? standing?.savePath ?? this.requestedSavePaths.get(item)
-      if (chosenPath) {
-        return { filename: path.basename(chosenPath), savePath: chosenPath, reservationKey: null }
-      }
-      try {
-        return browserDownloadDestinationReservations.reserve(requestedFilename)
-      } catch (error) {
-        console.error('[browser-download] Failed to choose download destination:', error)
-        return null
-      }
-    })()
-
-    const fallbackSavePath = destination?.savePath ?? ''
+    const owner = this.ownerOf(guestWebContentsId, item)
+    const route = this.routeDownload(guestWebContentsId, owner, requestedFilename)
+    const { claim, standing, clientRoute } = route
+    const destination = this.chooseDestination(item, requestedFilename, route)
 
     const download: ActiveDownload = {
       downloadId,
@@ -170,7 +104,7 @@ export class BrowserDownloadIntake {
       totalBytes,
       mimeType,
       item,
-      savePath: fallbackSavePath,
+      savePath: destination?.savePath ?? '',
       reservationKey: destination?.reservationKey ?? null,
       clientRoute,
       remoteDestination: undefined,
@@ -185,7 +119,7 @@ export class BrowserDownloadIntake {
     this.downloads.track(download)
     claim?.start(true)
 
-    const browserTabId = ownerContext?.browserTabId ?? adoptedTabId
+    const browserTabId = owner.popup?.browserTabId ?? owner.adoptedTabId
     if (browserTabId) {
       this.downloads.bindToTab(downloadId, browserTabId)
     } else {
@@ -193,34 +127,111 @@ export class BrowserDownloadIntake {
     }
 
     if (!destination) {
-      this.downloads.finish(
-        downloadId,
-        'failed',
-        decision.kind === 'blocked'
+      this.failUnstarted(
+        download,
+        route.decision.kind === 'blocked'
           ? 'Could not save the download to the remote workspace.'
           : 'Could not choose a Downloads file name.'
       )
-      try {
-        item.cancel()
-      } catch {
-        // Cancellation can fail after the item is finalized.
-      }
       return
     }
-
     try {
       item.setSavePath(destination.savePath)
     } catch (error) {
       console.error('[browser-download] Failed to set download destination:', error)
-      this.downloads.finish(downloadId, 'failed', 'Failed to set download destination.')
-      try {
-        item.cancel()
-      } catch {
-        // setSavePath failure can leave the item finalized.
-      }
+      this.failUnstarted(download, 'Failed to set download destination.')
       return
     }
 
+    this.followItem(download, standing)
+    if (browserTabId) {
+      this.downloads.sendStarted(downloadId)
+    }
+  }
+
+  private ownerOf(guestWebContentsId: number, item: Electron.DownloadItem): DownloadOwner {
+    const popup = this.host.popupOwnerContext(guestWebContentsId)
+    const adoptedTabId = popup ? null : (this.unownedOwnerResolver?.(guestWebContentsId) ?? null)
+    return {
+      popup,
+      adoptedTabId,
+      guestWebContentsId:
+        popup?.rootGuestWebContentsId ??
+        (adoptedTabId ? this.host.guestIdByPageId.get(adoptedTabId) : null) ??
+        guestWebContentsId,
+      // Extension pages and chrome.downloads start their own downloads, never the agent's click.
+      byExtension: adoptedTabId !== null || this.claims.isExtensionDownload(item)
+    }
+  }
+
+  /** Stages client-hosted downloads for the remote workspace, and takes the claim that fits. */
+  private routeDownload(guestWebContentsId: number, owner: DownloadOwner, filename: string) {
+    const pending = owner.byExtension ? null : this.claims.pendingOn(owner.guestWebContentsId)
+    const documentUrl = webContents.fromId(guestWebContentsId)?.getURL() ?? ''
+    const decision = routeBrowserClientDownload({
+      guestWebContentsId: owner.guestWebContentsId,
+      filename,
+      documentUrl,
+      agentDownload: pending?.savePath === null
+    })
+    const claim =
+      pending && decision.kind === (pending.savePath === null ? 'remote' : 'local') ? pending : null
+    if (claim) {
+      this.claims.take(owner.guestWebContentsId)
+    }
+    const clientRoute =
+      decision.kind === 'remote' ? decision.route : takeClaimedBrowserDownloadRoute(claim?.savePath)
+    const standing =
+      !claim && decision.kind === 'local' && !owner.byExtension && owner.popup
+        ? this.claims.standingFor({
+            browserTabId: owner.popup.browserTabId,
+            filename,
+            documentUrl
+          })
+        : null
+    return { decision, claim, clientRoute, standing }
+  }
+
+  /** Null when the file has nowhere to go. */
+  private chooseDestination(
+    item: Electron.DownloadItem,
+    filename: string,
+    { decision, claim, clientRoute, standing }: ReturnType<BrowserDownloadIntake['routeDownload']>
+  ): { filename: string; savePath: string; reservationKey: string | null } | null {
+    if (clientRoute) {
+      return { filename, savePath: clientRoute.stagingPath, reservationKey: null }
+    }
+    // Never fall back to local Downloads for an unresolved remote destination.
+    if (decision.kind === 'blocked') {
+      return null
+    }
+    const chosenPath = claim?.savePath ?? standing?.savePath ?? this.requestedSavePaths.get(item)
+    if (chosenPath) {
+      return { filename: path.basename(chosenPath), savePath: chosenPath, reservationKey: null }
+    }
+    try {
+      return browserDownloadDestinationReservations.reserve(filename)
+    } catch (error) {
+      console.error('[browser-download] Failed to choose download destination:', error)
+      return null
+    }
+  }
+
+  private failUnstarted(download: ActiveDownload, message: string): void {
+    this.downloads.finish(download.downloadId, 'failed', message)
+    try {
+      download.item.cancel()
+    } catch {
+      // The item may already be finalized.
+    }
+  }
+
+  /** Reports progress and the end of a download whose destination is set. */
+  private followItem(
+    download: ActiveDownload,
+    standing: ReturnType<BrowserDownloadClaims['standingFor']>
+  ): void {
+    const { downloadId, item } = download
     const updatedHandler = (_event: Electron.Event, state: 'progressing' | 'interrupted'): void => {
       download.receivedBytes = receivedBytesOf(download.item)
       if (stopOversizedRemoteDownload(this.downloads, download)) {
@@ -271,10 +282,15 @@ export class BrowserDownloadIntake {
     }
     item.on('updated', updatedHandler)
     item.once('done', doneHandler)
+  }
+}
 
-    if (browserTabId) {
-      this.downloads.sendStarted(downloadId)
-    }
+/** A finalized item throws on every read. */
+function readItem<T>(read: () => T, fallback: T): T {
+  try {
+    return read()
+  } catch {
+    return fallback
   }
 }
 

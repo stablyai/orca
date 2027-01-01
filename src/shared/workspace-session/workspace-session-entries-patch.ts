@@ -80,7 +80,7 @@ export function applyWorkspaceSessionEntriesPatch(
   return whole
 }
 
-export type WorkspaceSessionStoredDifferences = {
+type WorkspaceSessionStoredDifferences = {
   fields: string[]
   entries: Record<string, string[]>
 }

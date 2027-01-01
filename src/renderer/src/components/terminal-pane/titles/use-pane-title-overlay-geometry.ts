@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect } from 'react'
-import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
+import { watchDevicePixelRatio } from '@/lib/dom/device-pixel-ratio-watch'
 import {
   arePaneTitleOverlayRectsEqual,
   clearPaneTitleOverlayRects,
@@ -22,7 +22,7 @@ function readPaneBorderInsets(paneContainer: HTMLElement): PaneBorderInsets {
   }
 }
 
-/** Where the overlay layer (the root's absolute inset-0 sibling) starts: the root's box minus its flush-edge
+/** Where the overlay layer (the root's absolute sibling) starts: the root's box minus its flush-edge
  *  margins, which pull the root 1px past the layer on the left (terminal.css [data-flush-edges]). */
 function readOverlayLayerOrigin(root: HTMLElement): { left: number; top: number } {
   const rect = root.getBoundingClientRect()

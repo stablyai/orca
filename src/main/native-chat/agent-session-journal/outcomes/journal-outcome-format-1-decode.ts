@@ -52,11 +52,11 @@ export function decodeOutcomeFormat1Onto(
   }
 }
 
-const f = outcomeFormat1StoredScalars.shape
 const admittedPauseMarks = lazyZodSchema(() => z.custom<JournalReducerState['queuePauseMarks']>())
 const admittedHistoryOrigin = lazyZodSchema(() => z.custom<JournalReducerState['historyOrigin']>())
 
 function applyScalar(state: JournalReducerState, key: string, value: unknown): void {
+  const f = outcomeFormat1StoredScalars.shape
   switch (key) {
     case 'sessionId':
       state.sessionId = f.sessionId.parse(value)

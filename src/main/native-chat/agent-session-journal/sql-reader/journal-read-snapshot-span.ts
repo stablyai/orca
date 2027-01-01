@@ -1,3 +1,4 @@
+import type { JournalSqlReaderReply } from '../journal-sql-reader-protocol'
 import { startSpan } from '../../../observability/tracer'
 
 export const JOURNAL_READ_SNAPSHOT_SLOW_MS = 5_000
@@ -13,13 +14,15 @@ export type JournalReadSnapshotOwner =
 export function recordLongJournalReadSnapshot(
   owner: JournalReadSnapshotOwner,
   durationMs: number,
-  operation?: string
+  operation?: string,
+  details?: Record<string, string | number>
 ): void {
   if (!Number.isFinite(durationMs) || durationMs < JOURNAL_READ_SNAPSHOT_SLOW_MS) {
     return
   }
   startSpan('agentSession.journal-read-snapshot-slow', {
     attributes: {
+      ...details,
       kind: 'agent-session',
       'journal_read.owner': owner,
       'journal_read.duration_ms': Math.round(durationMs),
@@ -96,15 +99,34 @@ export class SlowSnapshotTimer {
   }
 }
 
-export function reportSlowReaderReply(
-  reply: { snapshotMs?: number; snapshotOwner?: 'fork-capture' },
-  operationKind?: string
-): void {
+export function reportSlowReaderReply(reply: JournalSqlReaderReply, operationKind?: string): void {
   if (reply.snapshotMs !== undefined) {
     const owner: JournalReadSnapshotOwner =
       reply.snapshotOwner === 'fork-capture' || operationKind?.startsWith('fork-')
         ? 'fork-capture'
         : 'reader-pool'
+    const result = reply.type === 'point' ? reply.result : undefined
+    if (result?.kind === 'operation-window') {
+      const { items, submissions } = result.window.snapshot
+      const now = Date.now()
+      let oldest = 0
+      for (const send of submissions) {
+        if (
+          send.dispatchState === 'pending' ||
+          (send.dispatchState === 'unknown' && !send.recovered)
+        ) {
+          oldest = Math.max(oldest, now - send.submittedAt)
+        }
+      }
+      recordLongJournalReadSnapshot(owner, reply.snapshotMs, operationKind, {
+        'journal_read.caller': result.caller ?? 'other',
+        'journal_read.reader_rows': result.readerRows,
+        'journal_read.window_sequences': result.windowSequences,
+        'journal_read.rows_returned': items.length + submissions.length,
+        'journal_read.oldest_unsettled_ms': oldest
+      })
+      return
+    }
     recordLongJournalReadSnapshot(owner, reply.snapshotMs, operationKind)
   }
 }

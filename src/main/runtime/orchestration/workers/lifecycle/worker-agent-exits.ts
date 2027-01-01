@@ -30,6 +30,10 @@ export class WorkerAgentExits {
     }
     this.retireRestoredStatus(ptyId)
     void ingestion().clearAgentTitleAtShell(ptyId)
+    // A stop asked for ends the terminal too, and its PTY exit retires the launch.
+    if (stops.length === 0 && !ptyHost.isPtyStopRequested(ptyId)) {
+      void ptyHost.daemonLaunchNotes.retireExited(ptyId)
+    }
     // Closing a terminal ends its agent before the PTY exits, and that is still the close.
     const closed =
       ptyHost.isPtyStopRequested(ptyId) && !records.ptyExitFacts.stoppedUnasked(stops, pty)

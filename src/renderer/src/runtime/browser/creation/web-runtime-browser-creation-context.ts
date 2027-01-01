@@ -1,12 +1,14 @@
+import { canHoldDesktopCreatedServerTab } from '@/store/workspace-layout/frames/frame-drawn-chat-tab-placement'
+import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   readRuntimeStatuses,
   runtimeHostStatusEntry
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
-import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { assertRuntimeManagedBrowserCreationAvailable } from '../../../lib/workspace/creation/surface-policy/client-creation-action-policy'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '../../../store/index'
 import {
   clearWebSessionFocusIntentIfMatches,
@@ -26,14 +28,14 @@ import {
   stageWebRuntimeBrowserTab
 } from './web-runtime-browser-tab-staging'
 import type { StagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
-import { expectsBrowserClientHosting } from '../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
+import { expectsBrowserClientHosting } from '#shared/browser/client-hosting/browser-client-hosting-eligibility'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
   matchesWebSessionIntentOwner
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { selectWebRuntimeSessionBrowserWorktree } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-selection'
-import type { BrowserClientHostPlacementPreference } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserClientHostPlacementPreference } from '#shared/browser/client-hosting/browser-client-host-placement'
 
 export type WebRuntimeBrowserCreationFailureInfo = {
   stage: 'prepare' | 'create' | 'materialize'
@@ -177,7 +179,13 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
       ? { focusAddressBar: args.stagedFocusAddressBar }
       : {}),
     clientHosted: context.expectsClientHosting,
-    frameDrawn: context.frameDrawn
+    // The browser itself can publish the workspace's first layout before tabCreate answers.
+    frameDrawn:
+      context.frameDrawn ||
+      (context.hostSupportsKnownPageId &&
+        canHoldDesktopCreatedServerTab(environmentId, args.worktreeId) &&
+        mirroredRuntimeEnvironmentIdForWorkspace(useAppStore.getState(), args.worktreeId) ===
+          environmentId)
   })
   context.releaseDrawn = context.staged?.releaseDrawn
   // Arm focus guard against staged state before awaiting; sampling later mistakes intervening navigation for the baseline and steals focus.

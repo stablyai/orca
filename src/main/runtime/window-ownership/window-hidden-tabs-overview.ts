@@ -6,6 +6,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -108,7 +110,8 @@ function resolveTabTitle(
 
 export type WorkspaceTabOverviewOptions = {
   readonly reportedEditorFilesForGroup?: (
-    groupId: string
+    groupId: string,
+    shownAs?: WorkspaceIdentity
   ) => Readonly<Record<string, ReportedEditorFile>> | undefined
 }
 
@@ -187,11 +190,15 @@ export function buildWorkspaceTabOverview(
 
 const EMPTY_GROUP_MAP: ReadonlyMap<string, string> = new Map()
 
-/** Tabs of split workspaces and other windows' bot claims that live outside `askingWindowKey`. */
+/**
+ * Tabs of split workspaces and other windows' bot claims that live outside `askingWindowKey`.
+ * `alsoIn` adds workspaces another window shows whole, which the tab switcher does not list.
+ */
 export function listOtherWindowTabsOf(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  askingWindowKey: string
+  askingWindowKey: string,
+  alsoIn: readonly WindowWorkspaceRef[] = []
 ): OtherWindowTabOverview[] {
   const botWindowKeys = new Set<string>()
   for (const [windowKey, claims] of state.claimsByWindow) {
@@ -199,10 +206,15 @@ export function listOtherWindowTabsOf(
       botWindowKeys.add(windowKey)
     }
   }
-  if (state.appliedGroups.size === 0 && botWindowKeys.size === 0) {
-    return []
-  }
   const workspaces = new Set<WorkspaceIdentity>(state.appliedGroups.keys())
+  const named = new Set(
+    alsoIn.map(({ hostId, workspaceKey }) => workspaceIdentityOf(hostId, workspaceKey))
+  )
+  for (const ws of named) {
+    if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== askingWindowKey) {
+      workspaces.add(ws)
+    }
+  }
   if (botWindowKeys.size > 0) {
     for (const [ws, owner] of state.applied) {
       if (botWindowKeys.has(owner) && state.claimByWorkspace.get(ws)?.startsWith('bot:')) {
@@ -217,17 +229,21 @@ export function listOtherWindowTabsOf(
     const workspaceKey = getWorktreeIdFromHostIdentity(ws)
     const readReported = ports.layout.reportedEditorFiles
     const getWindowId = ports.windows.getWindowId
-    const entries = ports.layout.readWorkspaceTabOverview?.(
-      ws,
-      readReported && getWindowId
+    const entries = ports.layout.readWorkspaceTabOverview?.(ws, {
+      isNamed: named.has(ws),
+      ...(readReported && getWindowId
         ? {
-            reportedEditorFilesForGroup: (groupId) => {
-              const windowId = getWindowId(claimedGroups.get(groupId) ?? wsOwner)
+            reportedEditorFilesForGroup: (groupId, shownAs = ws) => {
+              const windowId = getWindowId(
+                state.appliedGroups.get(shownAs)?.get(groupId) ??
+                  state.applied.get(shownAs) ??
+                  MAIN_WINDOW_KEY
+              )
               return windowId !== null ? readReported(workspaceKey, windowId) : undefined
             }
           }
-        : undefined
-    )
+        : {})
+    })
     if (entries) {
       for (const entry of entries) {
         const ownerWindowKey = claimedGroups.get(entry.groupId) ?? wsOwner

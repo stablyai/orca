@@ -7,7 +7,7 @@ import {
   parseOrcadSupervisorMessage,
   type OrcadCandidateBound,
   type OrcadSupervisorMessage
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 
 type SupervisedProcess = {
   env: NodeJS.ProcessEnv
