@@ -272,6 +272,14 @@ describe('redactLocalPaths before Chinese and Japanese text', () => {
       '改了 a.ts、b.ts、c.ts 三个文件'
     ],
     ['代码在 /Users/ada/app，登录/注册没过', '代码在 app，登录/注册没过'],
+    [
+      '代码在 /Users/ada/app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html',
+      '代码在 app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html'
+    ],
+    [
+      '/Users/ada/app：修改了src/a.ts、src/b.ts和src/c.ts',
+      'app：修改了src/a.ts、src/b.ts和src/c.ts'
+    ],
     ['レポートは（/tmp/run/report.md）承認/却下', 'レポートは（report.md）承認/却下'],
     ['请看/Users/ada/out/a.ts:12里的登录/注册', '请看a.ts:12里的登录/注册'],
     [String.raw`C:\Users\ada\a.md、\\wsl$\Ubuntu\home\ada\b.md，登录/注册`, 'a.md、b.md，登录/注册']

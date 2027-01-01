@@ -77,8 +77,9 @@ const AFTER_EXTENSION = String.raw`(?<=${FILE_NAME_END})(?:${CJK_MARK}|[\u2014\u
 const BRACKETED = String.raw`[\uff08\u3010\u3008\u300a\u300c\u300e\u2018\u201c][^\\/\uff08\uff09\u3008-\u3011\u2018\u2019\u201c\u201d]{0,256}[\uff09\u3011\u3009\u300b\u300d\u300f\u2019\u201d]`
 const NEXT_TARGET = String.raw`(?:${LOCAL_ROOT}${END}|https?:\/\/)`
 const BEFORE_NEXT_TARGET = String.raw`(?!${NEXT_TARGET})`
-// A mark in a folder name: a separator and then a file name still follow, and no file name ended before it.
-const MARK_IN_FOLDER = String.raw`(?<!${FILE_NAME_END})${CJK_MARK}(?:${BEFORE_NEXT_TARGET}[^\\/])*${BEFORE_NEXT_TARGET}[\\/](?:${BEFORE_NEXT_TARGET}[^])*?${EXTENSION}(?![\w\\/-]|\.\w)`
+const FOLDER_TEXT = String.raw`(?:${BEFORE_NEXT_TARGET}(?:${BRACKETED}|(?!${BRACKETED}|${CJK_MARK})[^\\/]))*`
+// A mark in a folder name: one per folder and none in the file name, or it is prose. A Latin word before the separator starts a relative path or a host.
+const MARK_IN_FOLDER = String.raw`(?<!${FILE_NAME_END})${CJK_MARK}${FOLDER_TEXT}(?<![A-Za-z][\w.:-]{0,255})(?:${BEFORE_NEXT_TARGET}[\\/]${FOLDER_TEXT}(?:${CJK_MARK}${FOLDER_TEXT})?)*${BEFORE_NEXT_TARGET}[\\/]${FOLDER_TEXT}(?<=${EXTENSION})(?![\w\\/-]|\.\w)`
 const ACCOUNT_PARENT = String.raw`(?:${USERS}|(?<!\$)${HOME_DIR}|User Profiles|Home Folders|${DOCS_AND_SETTINGS})`
 const IN_ACCOUNT_NAME = String.raw`(?<=(?:(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+[^\\/]{0,255}|~[A-Za-z_][A-Za-z0-9._-]{0,63}[\\/])[\\/.,;:!?]*)`
 const OWN_HOME = String.raw`^(?:${FILE_ROOT})?${HOME}`
