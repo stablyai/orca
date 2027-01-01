@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useFocusEffect } from 'expo-router'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
-export type WorkspacePlace = {
+type WorkspacePlace = {
   hostId: string
   worktreeId: string
   executionHost: ExecutionHostId | undefined
