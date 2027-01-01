@@ -57,6 +57,12 @@ it('sorts fullwidth-minus amounts before and after a currency symbol by value', 
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 3, 1])
 })
 
+it('still treats a bare currency-symbol amount beside a whole number as ambiguous', () => {
+  // Why: the sign classes must list characters, not a range that accepts extra symbols.
+  const rows = [['amount'], ['R$1.005'], ['2']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1])
+})
+
 it('sorts formatted three-decimal fullwidth-minus amounts by value', () => {
   // Why: `$－1.005` must not look as ambiguous as `$2.050` and drop the column back to text order.
   const rows = [['amount'], ['$－1.005'], ['$－2.005'], ['$−3.005']]
