@@ -9,7 +9,7 @@ const PROFILE_INTERVAL_MS = 10 * 60 * 1000
 const PROFILE_RETRY_MS = 60 * 1000
 const ANSWER_WAIT_MS = 2000
 const MAX_LOGINS = 64
-const KNOWN_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
+const KNOWN_PLAN = /^(pro|team|enterprise|free|max(_\d+x)?)$/i
 
 type LoginPlan = {
   credentialPlan?: string
@@ -38,13 +38,17 @@ async function fetchProfilePlan(
   return plan && KNOWN_PLAN.test(plan) ? plan : undefined
 }
 
-/** The credential's plan is only written at sign-in, so a lookup every ten minutes corrects it. A read waits briefly for a lookup under way. */
+export const knownClaudePlan = (loginKey: string, credentialPlan: string | undefined) =>
+  planByLogin.get(loginKey)?.profilePlan ?? credentialPlan
+
+/** The credential's plan is only written at sign-in, so a lookup every ten minutes, and on a person's refresh, corrects it. A read waits briefly for a lookup under way. */
 export async function readClaudePlanAndRefresh(
   loginKey: string,
   credentialPlan: string | undefined,
   token: string,
   account: ClaudeUsageAccount | undefined,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  explicit: boolean
 ): Promise<string | undefined> {
   let login = planByLogin.get(loginKey)
   // A credential that names another plan is newer than the last lookup.
@@ -55,15 +59,17 @@ export async function readClaudePlanAndRefresh(
     login = { credentialPlan, nextLookupAt: 0 }
     planByLogin.set(loginKey, login)
   }
-  if (login.nextLookupAt <= Date.now()) {
+  if (!login.lookup && (explicit || login.nextLookupAt <= Date.now())) {
     const entry = login
     entry.nextLookupAt = Date.now() + PROFILE_INTERVAL_MS
     entry.lookup = fetchProfilePlan(token, account, signal).then(
       (plan) => {
         entry.profilePlan = plan
+        entry.lookup = undefined
       },
       () => {
         entry.nextLookupAt = signal?.aborted ? 0 : Date.now() + PROFILE_RETRY_MS
+        entry.lookup = undefined
       }
     )
   }

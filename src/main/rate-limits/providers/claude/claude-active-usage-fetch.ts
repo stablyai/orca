@@ -8,7 +8,7 @@ import {
   type ClaudeOAuthCredentialReadResult,
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
-import { readClaudePlanAndRefresh } from './claude-oauth-profile-plan'
+import { knownClaudePlan, readClaudePlanAndRefresh } from './claude-oauth-profile-plan'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
@@ -173,6 +173,7 @@ async function readActiveClaudeRateLimits(
       ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
       : undefined
   const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
+  const loginKey = credentials.refreshTokenHash ?? dig
   const bRes = await A.admitClaudeRead({
     k: home,
     d: dig,
@@ -183,7 +184,8 @@ async function readActiveClaudeRateLimits(
     pace: options?.paceBeforeDispatch,
     shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
     run: async (s, h) => {
-      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, credentials.planType)
+      const known = knownClaudePlan(loginKey, credentials.planType)
+      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, known)
       const ok = value.status === 'ok'
       return s.aborted && !ok ? { kind: 'aborted' } : { kind: 'ok', value, cacheable: ok }
     }
@@ -203,8 +205,14 @@ async function readActiveClaudeRateLimits(
   if (usage.status !== 'ok') {
     return usage
   }
-  const loginKey = credentials.refreshTokenHash ?? dig
-  const planType = await readClaudePlanAndRefresh(loginKey, credentials.planType, tok, proxy, sig)
+  const planType = await readClaudePlanAndRefresh(
+    loginKey,
+    credentials.planType,
+    tok,
+    proxy,
+    sig,
+    exp
+  )
   return {
     ...usage,
     ...(planType ? { planType } : {}),
