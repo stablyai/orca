@@ -104,6 +104,8 @@ export function useAddAccount(
     }
   }
   const pending = Boolean(addition) || action === 'adding'
+  // Codex and a server's login show Cancel with their own sign-in link.
+  const renewingHere = provider === 'claude' && !remote && action.startsWith('reauth:')
   const disabledReason = model.wslCapabilitiesLoading
     ? t('accounts.directory.checkWsl', 'Checking WSL availability…')
     : model.accountRuntimeUnavailable
@@ -134,7 +136,7 @@ export function useAddAccount(
       />
     ) : null
   const button =
-    pending && !row ? (
+    (pending || renewingHere) && !row ? (
       <span data-cancel-sign-in="">
         <AccountRowActionButton
           className="size-8"
