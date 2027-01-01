@@ -21,10 +21,9 @@ import {
   hasActiveMaintenanceLock,
   hasCustomGitExecPath,
   hasRepoAlternates,
-  isDefaultObjectsPath,
-  resolveCommonDirPath,
   supportsGeometricMaintenance
 } from './repo-pack-repack-guards'
+import { REPACK_LAYOUT_ARGS, readRepackLayout } from './repo-pack-repack-layout'
 import {
   isMappedDriveClassificationVerified,
   isRepoPackRepackActive,
@@ -112,43 +111,12 @@ export async function repackRepoPacks(
     if (!supportsGeometricMaintenance(versionStdout.trim())) {
       return outcome('unsupported_git')
     }
-    const { stdout: repoMetaOut } = await gitExecFileAsync(
-      [
-        'rev-parse',
-        '--path-format=absolute',
-        '--git-dir',
-        '--git-common-dir',
-        '--git-path',
-        'objects',
-        '--is-shallow-repository'
-      ],
-      gitOptions
-    )
-    const [rawGitDir = '', rawCommonDir = '', rawObjectsDir = '', shallowFlag = ''] = repoMetaOut
-      .trim()
-      .split(/\r?\n/)
-    if (!rawGitDir || !rawCommonDir || !rawObjectsDir) {
-      return outcome('failed')
+    const { stdout: layoutAnswer } = await gitExecFileAsync([...REPACK_LAYOUT_ARGS], gitOptions)
+    const layout = readRepackLayout(args.repoPath, layoutAnswer)
+    if ('refusal' in layout) {
+      return outcome(layout.refusal)
     }
-    if (
-      !/^(?:true|false)$/.test(shallowFlag.trim()) ||
-      !isDefaultObjectsPath(rawCommonDir.trim(), rawObjectsDir.trim())
-    ) {
-      return outcome('protected')
-    }
-    const pinnedGitDir = rawGitDir.trim()
-    const commonDir = resolveCommonDirPath(args.repoPath, rawCommonDir.trim(), undefined)
-    const hostGitDir = resolveCommonDirPath(args.repoPath, pinnedGitDir, undefined)
-    // Reject native checkouts whose `.git` file points into a WSL UNC share or mapped WSL drive before reading store state.
-    if (
-      isWslUncPath(pinnedGitDir) ||
-      isWslUncPath(commonDir) ||
-      isWslUncPath(hostGitDir) ||
-      wslDistroForPath(commonDir) ||
-      wslDistroForPath(hostGitDir)
-    ) {
-      return outcome('protected')
-    }
+    const { pinnedGitDir, commonDir, hostGitDir } = layout
     if (
       deferred() ||
       !(await isMappedDriveClassificationVerified(commonDir)) ||
@@ -170,7 +138,7 @@ export async function repackRepoPacks(
     if (!store) {
       return outcome('deferred')
     }
-    facts.shallow = shallowFlag.trim() === 'true' || store.shallowBoundary !== undefined
+    facts.shallow = layout.isShallow || store.shallowBoundary !== undefined
     if (facts.shallow && !args.allowShallow) {
       return blocked('protected', 'shallow')
     }
