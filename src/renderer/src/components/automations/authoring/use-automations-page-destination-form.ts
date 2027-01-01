@@ -4,8 +4,12 @@ import {
   recordedAutomationRunContext,
   isSameAutomationWorkspace
 } from './automation-recorded-target'
-import { useCallback, useEffect, useMemo } from 'react'
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import {
+  getRepoExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { automationWorktreesForRepo } from '../listing/automation-list-row-identity'
 import { getAutomationCreateRepos } from './automation-create-projects'
@@ -29,12 +33,20 @@ import {
   capturedAutomationOwner,
   type AutomationCapturedOwner
 } from '../hosts/automation-captured-owner'
+import { draftEdits } from './automation-draft-model'
 import { buildAutomationRunContextForRepo } from './automation-run-context'
 import type { AutomationCreateDestinationControl } from './use-automation-create-destination'
 import type { AutomationsPageDestinationState } from './use-automations-page-destination-state'
 import type { AutomationsPageListState } from '../listing/use-automations-page-list-state'
 import type { AutomationsPageLocalState } from '../use-automations-page-local-state'
 import type { AutomationsPageStoreState } from '../use-automations-page-store-state'
+
+function projectHosts(projects: readonly Repo[], projectId: string): string {
+  return projects
+    .filter((project) => project.id === projectId)
+    .map(getRepoExecutionHostId)
+    .join()
+}
 
 /** Editor project/workspace projections for the captured create or edit host. */
 export function useAutomationsPageDestinationForm({
@@ -120,14 +132,7 @@ export function useAutomationsPageDestinationForm({
   )
   const editHostProjects =
     editHostResolution.status === 'ready'
-      ? automationCreateEligibleProjects(
-          repoTables,
-          editHostResolution,
-          getAutomationCreateRepos(
-            repos,
-            getAutomationAuthorityTarget(editHostResolution.authority)
-          )
-        )
+      ? automationCreateEligibleProjects(repoTables, editHostResolution, repos)
       : dialogAuthorityRepos
   const editMoveTargetEntry =
     editHostResolution.status === 'ready' &&
@@ -198,7 +203,14 @@ export function useAutomationsPageDestinationForm({
       !automationCreateProjectMismatch(repoTables, resolved, projectId)
     ) {
       setEditingDestination({ projectId, destination: resolved })
-      if (editingHostStableKey !== null && editingHostStableKey !== stableKey) {
+      const { edited } = draftEdits(draftRef.current, local.draftAtOpen)
+      const isSharedId = repos.filter((repo) => repo.id === projectId).length > 1
+      // With no host chosen before, a saved pick may still fit this one; a new pick of a shared id may be another host's.
+      const picksMayBelongElsewhere =
+        editingHostStableKey === null
+          ? isSharedId && (edited('projectId') || edited('workspaceId') || edited('baseBranch'))
+          : editingHostStableKey !== stableKey
+      if (picksMayBelongElsewhere) {
         setDraft((current) => ({ ...current, workspaceId: '', baseBranch: '' }))
         if (resolved.authority.kind === 'runtime') {
           void fetchWorktrees(projectId, {
@@ -230,12 +242,19 @@ export function useAutomationsPageDestinationForm({
   const dialogRepos = editingAutomationId !== null ? editHostProjects : editorProjects
 
   // Clear projects stranded by destination changes so defaults can select one the chosen host owns.
+  const previousEditorProjectsRef = useRef(editorProjects)
   useEffect(() => {
+    const previousProjects = previousEditorProjectsRef.current
+    previousEditorProjectsRef.current = editorProjects
     if (!createOpen || editingAutomationId !== null) {
       return
     }
     setDraft((current) =>
-      !current.projectId || editorProjects.some((project) => project.id === current.projectId)
+      !current.projectId ||
+      // Two hosts can share a project id; a pick made on one must not carry to the other.
+      (editorProjects.some((project) => project.id === current.projectId) &&
+        projectHosts(previousProjects, current.projectId) ===
+          projectHosts(editorProjects, current.projectId))
         ? current
         : { ...current, projectId: '', workspaceId: '', baseBranch: '' }
     )

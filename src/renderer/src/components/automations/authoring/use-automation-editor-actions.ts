@@ -1,5 +1,8 @@
 import { useCallback } from 'react'
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { buildAutomationEditDraft } from './automation-edit-draft'
 import { AUTOMATION_DEFAULT_TIME, getDefaultWorktree } from './automation-draft-model'
@@ -9,7 +12,10 @@ import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import { automationCreateHostFor } from './automation-create-destination'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
-import type { AutomationListRow } from '../listing/automation-list-row-identity'
+import {
+  automationWorktreesForRepo,
+  type AutomationListRow
+} from '../listing/automation-list-row-identity'
 import type { AutomationsPageDestinationState } from './use-automations-page-destination-state'
 import type { AutomationsPageDestinationFormState } from './use-automations-page-destination-form'
 import type { AutomationsPageLocalState } from '../use-automations-page-local-state'
@@ -28,7 +34,7 @@ export function useAutomationEditorActions({
   destination: AutomationsPageDestinationState
   destinationForm: AutomationsPageDestinationFormState
 }) {
-  const { defaultAgent, worktreesByRepo, fetchWorktrees } = store
+  const { defaultAgent, repos, worktreesByRepo, fetchWorktrees } = store
   const {
     editRequestRef,
     editorOpensRef,
@@ -45,8 +51,13 @@ export function useAutomationEditorActions({
     editingHostStableKey
   } = local
   const { getDefaultTarget, automationDispatchContext, rowRecoveryHost } = destination
-  const { destinationForProject, editHostResolution, editDestinationControl, editHostEntries } =
-    destinationForm
+  const {
+    destinationForProject,
+    dialogRepos,
+    editHostResolution,
+    editDestinationControl,
+    editHostEntries
+  } = destinationForm
 
   const openCreateDialog = (template?: AutomationTemplate): void => {
     preloadAutomationsEditorDialog()
@@ -158,8 +169,18 @@ export function useAutomationEditorActions({
       ) {
         return
       }
+      const pickedRepo = dialogRepos.find((repo) => repo.id === projectId)
+      // Set when another host shares this project id, so its workspaces are left out.
+      const sharedIdRepo =
+        pickedRepo && repos.some((repo) => repo.id === projectId && repo !== pickedRepo)
+          ? pickedRepo
+          : null
       const currentWorktrees = worktreesByRepo[projectId] ?? []
-      const currentDefaultWorktree = getDefaultWorktree(currentWorktrees)
+      const currentDefaultWorktree = getDefaultWorktree(
+        sharedIdRepo
+          ? automationWorktreesForRepo(currentWorktrees, sharedIdRepo, repos)
+          : currentWorktrees
+      )
       const selectedEditDestination =
         editingAutomationId !== null && editingHostStableKey
           ? editHostResolution.status === 'ready'
@@ -174,7 +195,9 @@ export function useAutomationEditorActions({
                 selectedEditDestination.authority.environmentId
               )
             }
-          : undefined
+          : sharedIdRepo
+            ? { executionHostId: getRepoExecutionHostId(sharedIdRepo) }
+            : undefined
       if (editingAutomationId !== null) {
         const target = destinationForProject(projectId, editingHostStableKey)
         setEditingDestination(target ? { projectId, destination: target } : null)
@@ -195,6 +218,10 @@ export function useAutomationEditorActions({
             }
       )
       void fetchWorktrees(projectId, worktreeFetchOptions).then(() => {
+        // The host may have changed under this id since; the form fills in the chosen host's default.
+        if (sharedIdRepo) {
+          return
+        }
         const latestWorktrees = selectWorktreesByRepo(useAppStore.getState())[projectId] ?? []
         const latestWorktree = getDefaultWorktree(latestWorktrees)
         if (!latestWorktree) {
@@ -209,12 +236,14 @@ export function useAutomationEditorActions({
     },
     [
       destinationForProject,
+      dialogRepos,
       editDestinationControl.recordedProject,
       draftRef,
       editingAutomationId,
       editingHostStableKey,
       editHostResolution,
       fetchWorktrees,
+      repos,
       setEditingHostStableKey,
       setEditingDestination,
       setDraft,

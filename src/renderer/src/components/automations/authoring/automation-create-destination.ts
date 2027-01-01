@@ -22,6 +22,8 @@ import {
   type AutomationAuthorityRepoTables
 } from '../hosts/automation-authority-identity'
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'
+import { getAutomationAuthorityTarget } from '../hosts/automation-host-client'
+import { getAutomationCreateRepos } from './automation-create-projects'
 
 export type AutomationCreateDestinationChoiceReason =
   /** No host is selected and nothing may be assumed. */
@@ -193,16 +195,18 @@ export function automationCreateProjectMismatch(
  * The projects a destination can hold, filtered by the rule submit already
  * enforces, so the form cannot offer a pairing its own check will refuse.
  */
-export function automationCreateEligibleProjects<
-  TProject extends Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
->(
+export function automationCreateEligibleProjects(
   tables: AutomationAuthorityRepoTables,
   destination: AutomationCreateDestination,
-  projects: readonly TProject[]
-): TProject[] {
+  projects: readonly Repo[]
+): Repo[] {
   const selector = destination.destination.selector
   const connectionId = selector.kind === 'ssh' ? selector.targetId : null
-  return projects.filter(
+  // The tables answer by id alone, which two hosts can share.
+  return getAutomationCreateRepos(
+    projects,
+    getAutomationAuthorityTarget(destination.authority)
+  ).filter(
     (project) =>
       getRepoSshConnectionId(project) === connectionId &&
       !automationCreateProjectMismatch(tables, destination, project.id)

@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AutomationWorkspaceMode } from '#shared/automations/automation-definition'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Worktree } from '#shared/worktree/types'
@@ -104,8 +105,8 @@ export function AutomationWorkspaceField({
               />
             ) : (
               <CreateFromPicker
-                // Reset project-specific branch search before paint when the project changes.
-                key={draft.projectId}
+                // Reset project-specific branch search before paint when the project or its host changes.
+                key={`${repo ? getRepoExecutionHostId(repo) : ''}:${draft.projectId}`}
                 repoId={draft.projectId}
                 repoMap={repoMap}
                 worktrees={worktrees}

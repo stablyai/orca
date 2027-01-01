@@ -57,6 +57,11 @@ export function AutomationsPageEditorDialog({
       }),
     [bots, botsEnabled, editingBotId, ownerHostId, desktopAliasEnvironmentId]
   )
+  const draftRepo = destinationForm.dialogRepos.find((repo) => repo.id === draft.projectId)
+  const dialogRepoMap = useMemo(
+    () => (draftRepo ? new Map(repoMap).set(draftRepo.id, draftRepo) : repoMap),
+    [draftRepo, repoMap]
+  )
   return (
     <AutomationEditorDialog
       open={createOpen}
@@ -86,7 +91,7 @@ export function AutomationsPageEditorDialog({
       projectHostSetups={projectHostSetups}
       automationYamlHooksByRepoKey={automationYamlHooksByRepoKey}
       getAutomationHooksCacheKey={setup.getAutomationHooksCacheKey}
-      repoMap={repoMap}
+      repoMap={dialogRepoMap}
       worktrees={destinationForm.dialogWorktrees}
       settings={settings}
       draft={draft}
