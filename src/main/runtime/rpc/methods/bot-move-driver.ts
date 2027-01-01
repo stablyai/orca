@@ -386,7 +386,14 @@ export async function startBotMove(
   try {
     // An update in between would leave the bot locked.
     return await holdChatMoveInstall(botId, () =>
-      driveBotMove(ctx, params, tell, cancel.signal, local)
+      // Without the window's connection: what a step holds on to would end with it.
+      driveBotMove(
+        { ...ctx, signal: undefined, connectionId: undefined },
+        params,
+        tell,
+        cancel.signal,
+        local
+      )
     )
   } catch (error) {
     console.warn('[bots] could not move a bot', error)
