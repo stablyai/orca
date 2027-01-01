@@ -51,7 +51,7 @@ describe('usage-limit Waiting', () => {
 
   function setup(
     workers: Workers,
-    wrapRemote: (base: BotItemUsageLimitStore) => BotItemUsageLimitStore = (base) => base
+    wrapRemote: (base: BotItemUsageLimitStore) => BotItemUsageLimitStore | null = (base) => base
   ) {
     const store = BotItemsStore.open(':memory:')
     stores.push(store)
@@ -203,6 +203,43 @@ describe('usage-limit Waiting', () => {
     await waits.settled()
     expect(workUidCalls).toBe(2)
     expect(waitUidCalls).toBe(2)
+  })
+
+  it('runs a later recheck after a pass with no store returns early', async () => {
+    let available = false
+    let waitUidCalls = 0
+    let workUidCalls = 0
+    const { waits } = setup({ ctx_a: { session: 'a', state: 'working' } }, (base) => {
+      if (!available) {
+        return null
+      }
+      return {
+        ...base,
+        usageLimitWaitUids: async () => {
+          waitUidCalls++
+          return base.usageLimitWaitUids()
+        },
+        workingDispatchItemUids: async () => {
+          workUidCalls++
+          return base.workingDispatchItemUids()
+        }
+      }
+    })
+    waits.saw(
+      { type: 'snapshot', sessions: [summary('a', { resetsAt: NOW + HOUR, state: 'off' })] },
+      NOW
+    )
+    await waits.settled()
+    expect(waitUidCalls).toBe(0)
+    expect((waits as unknown as { running: Promise<void> | null }).running).toBeNull()
+    expect((waits as unknown as { again: boolean }).again).toBe(false)
+    available = true
+    waits.recheck()
+    await waits.settled()
+    expect(waitUidCalls).toBe(1)
+    expect(workUidCalls).toBe(1)
+    expect((waits as unknown as { again: boolean }).again).toBe(false)
+    expect((waits as unknown as { running: Promise<void> | null }).running).toBeNull()
   })
 
   it('keeps usage-limit waits across rename and empty snapshots until the stop clears or is removed', async () => {
