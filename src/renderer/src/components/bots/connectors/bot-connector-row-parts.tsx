@@ -330,7 +330,7 @@ export function RowFixOrStatus({
       <span className={cn('relative shrink-0', !actions && '-ml-2')}>
         <Button
           ref={fixButtonRef}
-          className="h-auto min-h-6 max-w-full py-[3px] text-left wrap-normal whitespace-normal"
+          className="h-auto min-h-6 max-w-full text-left wrap-normal whitespace-normal"
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}
@@ -341,7 +341,7 @@ export function RowFixOrStatus({
             fix.onClick()
           }}
         >
-          {fix.label}
+          <span className="py-0.5">{fix.label}</span>
         </Button>
       </span>
     )
