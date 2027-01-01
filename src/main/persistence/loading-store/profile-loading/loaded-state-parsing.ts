@@ -31,6 +31,7 @@ import {
   mergeProjectHostSetupCompatibilityState,
   projectHostSetupCompatibilityStateEqual
 } from '../../tracking-repos/project-host-compatibility'
+import { carryLocalTasksToSuccessorProjects } from '../../tracking-repos/local-task-project-changes'
 import { backfillFolderScopeConnectionIds } from '../../restoring-sessions/folder-scope-migration'
 import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
@@ -231,6 +232,14 @@ export class LoadedStateParsingOperations {
     const projectHostSetupCompatibility = mergeProjectHostSetupCompatibilityState(result, repos)
     if (!projectHostSetupCompatibilityStateEqual(result, projectHostSetupCompatibility)) {
       this.runtime.load.requestSave()
+    }
+
+    if (result.localTasksByProject !== undefined) {
+      result.localTasksByProject = carryLocalTasksToSuccessorProjects(
+        result.localTasksByProject,
+        result,
+        projectHostSetupCompatibility
+      )
     }
 
     result = migrateLoadedAutomations(

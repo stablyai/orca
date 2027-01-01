@@ -4,6 +4,7 @@ import type { useTaskPageRuntimeHosts } from './use-task-page-runtime-hosts'
 import type { useTaskPageSourceAvailability } from './use-task-page-source-availability'
 import type { useTaskPageSourceSummary } from './use-task-page-source-summary'
 import type { useTaskPageProviderState } from './use-task-page-provider-state'
+import type { useTaskPageLocalTasks } from './local/use-task-page-local-tasks'
 import type { useTaskPageGitHubListState } from './github/listing/use-task-page-github-list-state'
 import type { useTaskPageGitHubDetail } from './github/use-task-page-github-detail'
 import type { useTaskPageGitHubCacheReconciliation } from './github/cache/use-task-page-github-cache-reconciliation'
@@ -54,6 +55,7 @@ export type TaskPageGroups = {
   githubModeState: ReturnType<typeof useTaskPageProviderState>['githubModeState']
   gitlabTodoList: ReturnType<typeof useTaskPageProviderState>['gitlabTodoList']
   gitlabPage: ReturnType<typeof useTaskPageProviderState>['gitlabPage']
+  localTasks: ReturnType<typeof useTaskPageLocalTasks>
   githubSearch: ReturnType<typeof useTaskPageGitHubListState>['githubSearch']
   githubPages: ReturnType<typeof useTaskPageGitHubListState>['githubPages']
   githubScroll: ReturnType<typeof useTaskPageGitHubListState>['githubScroll']

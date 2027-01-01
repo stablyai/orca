@@ -109,6 +109,7 @@ export function useWorktreeCardLinkedDetails({
         }
     : null
   const jiraIssueDisplay = getWorktreeCardJiraIssueDisplay(worktree)
+  const linkedItem = worktree.linkedWorkItem
   const storedTitle = newCardStyle
     ? getWorktreeCardTitleDisplay({
         storedDisplayName: worktree.displayName,
@@ -116,6 +117,7 @@ export function useWorktreeCardLinkedDetails({
         branchName: branch,
         linearIssueTitle: linearIssue?.title,
         jiraIssueTitle: jiraIssueDisplay?.title,
+        localTaskTitle: linkedItem?.provider === 'local' ? linkedItem.title : undefined,
         issueTitle: issue?.title,
         reviewTitle: prDisplay && !('isPlaceholder' in prDisplay) ? prDisplay.title : undefined
       })

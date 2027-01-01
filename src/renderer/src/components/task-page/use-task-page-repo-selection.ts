@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
@@ -142,7 +143,8 @@ export function useTaskPageRepoSelection(
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearConnected === true
+          linearConnected: linearConnected === true,
+          localTasksSupported: !isWebClientLocation()
         },
         defaultTaskSource
       ),

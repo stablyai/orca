@@ -1,5 +1,12 @@
 import type { WorkspaceLinkedItem } from '../worktree/types'
 
+/** Local tasks stay out of attachments: other hosts and mobile cannot open them. */
+export function isAttachableLinkedItem<T extends WorkspaceLinkedItem>(
+  item: T
+): item is T & { provider: Exclude<WorkspaceLinkedItem['provider'], 'local'> } {
+  return item.provider !== 'local'
+}
+
 export function areWorkspaceLinkedItemsEqual(
   a: WorkspaceLinkedItem | null | undefined,
   b: WorkspaceLinkedItem | null | undefined
@@ -28,6 +35,7 @@ export function normalizeWorkspaceLinkedItem(value: unknown): WorkspaceLinkedIte
   }
   const raw = value as Partial<WorkspaceLinkedItem>
   if (
+    raw.provider !== 'local' &&
     raw.provider !== 'github' &&
     raw.provider !== 'gitlab' &&
     raw.provider !== 'linear' &&

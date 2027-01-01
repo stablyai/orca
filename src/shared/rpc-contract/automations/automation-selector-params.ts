@@ -117,7 +117,7 @@ export const TaskSourceContext = lazyZodSchema(() =>
   z
     .object({
       kind: z.literal('task-source'),
-      provider: z.enum(['github', 'gitlab', 'linear', 'jira']),
+      provider: z.enum(['github', 'gitlab', 'linear', 'jira', 'local']),
       projectId: requiredString('Missing source project id'),
       hostId: ExecutionHostId,
       projectHostSetupId: OptionalNullablePlainString,

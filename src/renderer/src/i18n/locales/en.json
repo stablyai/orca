@@ -6603,7 +6603,35 @@
         "gitlabSearchMrs": "Search GitLab merge requests",
         "blockedBadge": "Blocked",
         "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
-        "blockedByOpenIssues_other": "Blocked by {{count}} open issues"
+        "blockedByOpenIssues_other": "Blocked by {{count}} open issues",
+        "localSource": "Local",
+        "localMoveFailed": "Couldn’t move the task.",
+        "localDeleteTitle": "Delete this task?",
+        "localDeleteBody": "“{{title}}” will be permanently deleted. Workspaces started from it stay.",
+        "localDelete": "Delete",
+        "localDeleteFailed": "Couldn’t delete the task.",
+        "localNoProject": "No projects yet",
+        "localNoProjectDescription": "Add a project to Orca to keep local tasks for it.",
+        "localUnreadable": "Couldn’t read local tasks",
+        "localUnreadableDescription": "The saved tasks for this project were left unchanged.",
+        "localRetry": "Retry",
+        "localEmpty": "No local tasks yet",
+        "localEmptyDescription": "Tasks for {{project}} are saved on this computer. No account needed.",
+        "localNewTask": "New local task",
+        "localTaskMissing": "This task no longer exists.",
+        "localProjectGone": "This project is no longer available. The task was not saved.",
+        "localSaveFailed": "Couldn’t save the task. Try again.",
+        "localEditTitle": "Edit local task",
+        "localTitleLabel": "Title",
+        "localDescriptionLabel": "Description",
+        "localCreate": "Create task",
+        "localProjectLabel": "Project",
+        "localTaskActions": "Actions for {{title}}",
+        "localEdit": "Edit",
+        "localMoveTo": "Move to {{status}}",
+        "localStatusTodo": "To do",
+        "localStatusInProgress": "In progress",
+        "localStatusDone": "Done"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -9873,7 +9901,8 @@
           "fee535205b": "Tasks",
           "d599269755": "Hide from sidebar",
           "artifacts": "Artifacts",
-          "skills": "Skills"
+          "skills": "Skills",
+          "localTasks": "Open local tasks"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Clear",
@@ -12775,7 +12804,8 @@
           "integrationsLink": "Integrations",
           "skillHint": ". After Linear is connected, usage examples stay under Settings → Linear.",
           "incompleteBannerBodyWithLinear": "Expand a provider to connect or hide it. For Linear, set up API access, install the skill and enable Show in Tasks.",
-          "30255b39dc": "Task providers"
+          "30255b39dc": "Task providers",
+          "localDescription": "Keep tasks for each project on this computer, without an account."
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Dim panes that don’t have focus.",

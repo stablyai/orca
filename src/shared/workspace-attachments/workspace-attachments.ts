@@ -166,8 +166,11 @@ function synchronizeSelection(
   const rich =
     (previous && items.find((item) => matchesWorkspaceAttachmentIdentity(item, previous))) ??
     items.find((item) => item.type === 'issue' && toWorkspaceLinkedItem(item))
-  result.linkedWorkItem = toWorkspaceLinkedItem(rich)
-  result.linkedTaskSourceContext = rich?.taskSourceContext ?? null
+  // A local task is never an attachment, so attaching something else must not unlink it.
+  if (meta.linkedWorkItem?.provider !== 'local') {
+    result.linkedWorkItem = toWorkspaceLinkedItem(rich)
+    result.linkedTaskSourceContext = rich?.taskSourceContext ?? null
+  }
   return result
 }
 

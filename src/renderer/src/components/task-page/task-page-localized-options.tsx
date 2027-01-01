@@ -137,6 +137,11 @@ export const getSourceOptions = createLocalizedCatalog((): SourceOption[] => [
     id: 'jira',
     label: translate('auto.components.TaskPage.9cd11ba218', 'Jira'),
     Icon: ({ className }) => <JiraIcon className={className} />
+  },
+  {
+    id: 'local',
+    label: translate('auto.components.TaskPage.localSource', 'Local'),
+    Icon: ({ className }) => <List className={className} />
   }
 ])
 

@@ -3,6 +3,7 @@ import { cancelPendingSshProjectCleanup } from '../../leasing-ssh-ptys/ssh-targe
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import {
@@ -20,6 +21,7 @@ import {
 } from './repo-removal-save-scope'
 import { ownedByPairedHost } from '../../restoring-sessions/persisted-repo-workspace-keys'
 import { pruneWorktreeStateForRepo } from '../../tracking-repos/repo-worktree-pruning'
+import { removeLocalTasksOfRepoProjects } from '../../tracking-repos/local-task-project-changes'
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
 import type { ProjectRemovalCaller } from '../../tracking-repos/project-removal-caller'
 import { startSpan } from '../../../observability/tracer'
@@ -162,7 +164,9 @@ export class RepoLifecycleOperations {
       delete state.sparsePresetsByRepo[id]
       delete state.retiredWorktreeNamesByRepo?.[id]
     }
+    const { projects, projectHostSetups, localTasksByProject } = state
     this.catalog.syncProjectHostSetups()
+    this.removeLocalTasks(id, { projects, projectHostSetups, localTasksByProject })
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
     if (removedRepo && !idStillPresent && !pairedHost) {
@@ -207,6 +211,24 @@ export class RepoLifecycleOperations {
     })
 
     notifyOwnershipItemGone({ kind: 'project', hostId, repoId: id })
+  }
+
+  /** Starts from the tasks before the sync, which treats a gone project as renamed, not removed. */
+  private removeLocalTasks(
+    repoId: string,
+    previous: Pick<PersistedState, 'projects' | 'projectHostSetups' | 'localTasksByProject'>
+  ): void {
+    const { state } = this.runtime
+    const localTasks = removeLocalTasksOfRepoProjects(
+      previous.localTasksByProject,
+      repoId,
+      previous,
+      state
+    )
+    if (localTasks !== state.localTasksByProject) {
+      state.localTasksByProject = localTasks
+      this.scheduling.scheduleSave(['localTasksByProject'])
+    }
   }
 
   /** Sweep unregistered local repos at load; unpaired remote absence cannot prove deletion. */

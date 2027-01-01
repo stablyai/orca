@@ -65,6 +65,7 @@ type RepoBackedTaskSourceSummaryArgs = {
 export function getTaskSourceContextSummary(
   args:
     | ({ provider: Extract<TaskProvider, 'github' | 'gitlab'> } & RepoBackedTaskSourceSummaryArgs)
+    | { provider: 'local'; providerLabel: string; projectName: string | null }
     | {
         provider: Extract<TaskProvider, 'linear' | 'jira'>
         providerLabel: string
@@ -80,6 +81,12 @@ export function getTaskSourceContextSummary(
     case 'github':
     case 'gitlab':
       return getRepoBackedTaskSourceSummary(args, t)
+    case 'local': {
+      const summary = [args.providerLabel, getHostLabel('local', undefined), args.projectName]
+        .filter(Boolean)
+        .join(' · ')
+      return { label: summary, title: summary }
+    }
     case 'linear':
       return getAccountBackedTaskSourceSummary(
         args.providerLabel,

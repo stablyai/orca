@@ -17,6 +17,7 @@ export function useTaskPageSourceDisplay(
     | 'githubModeState'
     | 'githubSources'
     | 'githubMutations'
+    | 'localTasks'
   >
 ) {
   const { selectedRepos } = groups.repoScope
@@ -43,6 +44,7 @@ export function useTaskPageSourceDisplay(
   const linearWorkspaceName =
     selectedLinearWorkspace?.organizationName ?? selectedLinearWorkspace?.id ?? null
   const jiraSiteName = selectedJiraSite?.displayName ?? selectedJiraSite?.siteUrl ?? null
+  const localProjectName = groups.localTasks.localTaskProject?.displayName ?? null
   // Why the catalog dep: it changes with the language, and the summary's own copy is translated too.
   const taskSourceContextSummary = useMemo(() => {
     const providerLabel =
@@ -53,6 +55,13 @@ export function useTaskPageSourceDisplay(
         hostId: accountBackedTaskSourceHostId,
         host: hostRegistryById.get(accountBackedTaskSourceHostId),
         hostLabelById
+      })
+    }
+    if (taskSource === 'local') {
+      return getTaskSourceContextSummary({
+        provider: 'local',
+        providerLabel,
+        projectName: localProjectName
       })
     }
     if (taskSource === 'linear' || taskSource === 'jira') {
@@ -90,6 +99,7 @@ export function useTaskPageSourceDisplay(
     hostRegistryById,
     jiraSiteName,
     linearWorkspaceName,
+    localProjectName,
     selectedRepos.length,
     sourceOptions,
     taskSource,

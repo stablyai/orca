@@ -21,6 +21,7 @@ import {
   extractHostSessionsForTransfer,
   extractSessionForTransfer
 } from './profile-project-session-transfer'
+import { copyLocalTasksToProject } from '../../persistence/tracking-repos/local-task-project-changes'
 import { collectTransferWorktreeIds } from './profile-project-transfer-worktree-ids'
 import {
   ownerKeyBelongsToRepo,
@@ -32,6 +33,7 @@ import { assertNoCrossStoreLinkedWorkspaceInMove } from '../../../shared/worktre
 export type TransferPayload = {
   repo: Repo
   sparsePresets: SparsePreset[]
+  localTasks: { savedInSource: unknown; sourceProjectId: string | null }
   /** Preserve spent names so the destination cannot reuse directories still holding agent state. */
   retiredNameRegistry: RetiredNameRegistry | undefined
   retiredNameRegistriesByNamespace: Record<string, RetiredNameRegistry>
@@ -163,6 +165,12 @@ export function createTransferPayload(args: {
       ...structuredClone(preset),
       repoId: newRepoId
     })),
+    localTasks: {
+      savedInSource: sourceState.localTasksByProject,
+      sourceProjectId:
+        sourceState.projects.find((project) => project.sourceRepoIds.includes(oldRepoId))?.id ??
+        null
+    },
     retiredNameRegistry: sourceState.retiredWorktreeNamesByRepo?.[oldRepoId],
     retiredNameRegistriesByNamespace: extractRetiredNameRegistriesByNamespace(
       sourceState,
@@ -251,6 +259,14 @@ export function applyPayloadToTarget(
       targetState.workspaceSessionsByHostId,
       payload.workspaceSessionsByHostId
     )
+  }
+  const { savedInSource, sourceProjectId } = payload.localTasks
+  if (sourceProjectId && payload.targetProjectId) {
+    next.localTasksByProject = copyLocalTasksToProject(targetState.localTasksByProject, {
+      saved: savedInSource,
+      fromProjectId: sourceProjectId,
+      toProjectId: payload.targetProjectId
+    })
   }
   return rebuildRepoBackedProjectState(next)
 }

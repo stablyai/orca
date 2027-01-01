@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import React from 'react'
 import { Github, Gitlab, List } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
@@ -100,7 +101,8 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearStatus.connected === true
+          linearConnected: linearStatus.connected === true,
+          localTasksSupported: !isWebClientLocation()
         },
         defaultTaskSource
       ),
@@ -213,6 +215,14 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
                 onOpen={() => openTaskPage({ taskSource: 'jira' })}
               >
                 <JiraIcon className="size-3.5" />
+              </TaskProviderShortcut>
+            ) : null}
+            {visibleTaskProviders.includes('local') ? (
+              <TaskProviderShortcut
+                label={t('auto.components.sidebar.SidebarNav.localTasks', 'Open local tasks')}
+                onOpen={() => openTaskPage({ taskSource: 'local' })}
+              >
+                <List className="size-3.5" aria-hidden />
               </TaskProviderShortcut>
             ) : null}
           </span>

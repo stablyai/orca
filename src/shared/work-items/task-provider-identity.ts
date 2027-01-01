@@ -47,6 +47,9 @@ export function normalizeTaskProviderIdentity(
     return null
   }
   switch (provider) {
+    // The project id alone names a local board.
+    case 'local':
+      return null
     case 'github': {
       const owner = normalizeNonEmptyString(raw.owner)
       const repo = normalizeNonEmptyString(raw.repo)
@@ -94,6 +97,8 @@ export function isStoredTaskProviderIdentity(provider: TaskProvider, identity: u
     return false
   }
   switch (provider) {
+    case 'local':
+      return false
     case 'github':
       return (
         typeof raw.owner === 'string' &&
@@ -116,6 +121,7 @@ export function isStoredTaskProviderIdentity(provider: TaskProvider, identity: u
 }
 
 const TASK_PROVIDER_IDENTITY_FIELDS: Record<TaskProvider, readonly string[]> = {
+  local: [],
   github: ['owner', 'repo', 'host'],
   gitlab: ['projectId', 'namespace', 'project', 'webUrl'],
   linear: ['workspaceId', 'workspaceName', 'teamId', 'teamKey'],

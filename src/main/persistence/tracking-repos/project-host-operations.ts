@@ -34,6 +34,7 @@ import {
   removeStandaloneProjectRecord
 } from './project-record-mutations'
 import { repoGitUsernameCacheKey } from './repo-hydration'
+import { dropLocalTasksOfProjects } from './local-task-project-changes'
 
 export type ProjectHostMutationOperations = {
   runtime: { readonly state: PersistedState }
@@ -173,6 +174,11 @@ export class ProjectHostPersistenceOperations {
       return null
     }
     this.scheduleSave(removed.removedSetups ? ['projects', 'projectHostSetups'] : ['projects'])
+    const localTasks = dropLocalTasksOfProjects(this.state.localTasksByProject, [target.projectId])
+    if (localTasks !== this.state.localTasksByProject) {
+      this.state.localTasksByProject = localTasks
+      this.scheduleSave(['localTasksByProject'])
+    }
     return removed.project
   }
 

@@ -92,7 +92,8 @@ export function useSmartWorkspaceFieldAvailability({
     () =>
       filterAvailableTaskProviders(['github', 'gitlab', 'linear'], {
         gitlabInstalled: gitlabSourceAvailable,
-        linearConnected: linearStatus.connected === true
+        linearConnected: linearStatus.connected === true,
+        localTasksSupported: false
       }),
     [gitlabSourceAvailable, linearStatus.connected]
   )

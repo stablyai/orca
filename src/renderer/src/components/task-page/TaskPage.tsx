@@ -5,6 +5,7 @@ import { useTaskPageRuntimeHosts } from './use-task-page-runtime-hosts'
 import { useTaskPageSourceAvailability } from './use-task-page-source-availability'
 import { useTaskPageSourceSummary } from './use-task-page-source-summary'
 import { useTaskPageProviderState } from './use-task-page-provider-state'
+import { useTaskPageLocalTasks } from './local/use-task-page-local-tasks'
 import { useTaskPageGitHubListState } from './github/listing/use-task-page-github-list-state'
 import { useTaskPageGitHubDetail } from './github/use-task-page-github-detail'
 import { useTaskPageGitHubCacheReconciliation } from './github/cache/use-task-page-github-cache-reconciliation'
@@ -75,6 +76,7 @@ function useTaskPageGroups(): TaskPageGroups {
   })
   const { resumeState, githubModeState, gitlabFetch, gitlabTodoList, gitlabPage } =
     useTaskPageProviderState({ taskPage, repoScope, listOptions, sourceState })
+  const localTasks = useTaskPageLocalTasks({ taskPage, sourceState })
   const source = {
     taskPage,
     repoCatalog,
@@ -89,7 +91,8 @@ function useTaskPageGroups(): TaskPageGroups {
     resumeState,
     githubModeState,
     gitlabPage,
-    gitlabTodoList
+    gitlabTodoList,
+    localTasks
   }
   const { githubSearch, githubPages, githubScroll, githubLoad } = useTaskPageGitHubListState(source)
   const { githubCache, codeHostDetail } = useTaskPageGitHubDetail({

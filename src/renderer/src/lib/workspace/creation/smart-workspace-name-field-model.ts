@@ -8,6 +8,7 @@ import type { GitHubNumberChoice } from '@/lib/work-items/github/group-github-nu
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { WorkspaceSourceSelectionKind } from '#shared/new-workspace/workspace-source'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type {
   SmartNameMode,
@@ -79,7 +80,7 @@ export type SmartWorkspaceNameFieldProps = {
 }
 
 export type SmartWorkspaceNameSelection = {
-  kind: 'github-pr' | 'github-issue' | 'gitlab-mr' | 'gitlab-issue' | 'branch' | 'linear' | 'jira'
+  kind: WorkspaceSourceSelectionKind
   label: string
   url?: string
 }

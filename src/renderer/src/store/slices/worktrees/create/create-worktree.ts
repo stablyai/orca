@@ -73,6 +73,14 @@ export function createCreateWorktree(
       if (!target) {
         throw new Error('The project host is unresolved. Choose a host and retry.')
       }
+      if (target.kind === 'environment' && options?.linkedWorkItem?.provider === 'local') {
+        // Local tasks live on this desktop, and older hosts reject the unknown provider.
+        request.options = {
+          ...options,
+          linkedWorkItem: undefined,
+          linkedTaskSourceContext: undefined
+        }
+      }
       const creationHostId = adoptFromEndpoint(target, {
         kind: 'createdWorktree',
         requestedHostId: options?.executionHostId,

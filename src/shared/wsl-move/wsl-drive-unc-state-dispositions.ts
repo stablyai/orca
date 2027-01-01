@@ -22,6 +22,8 @@ export const WSL_DRIVE_UNC_STATE_DISPOSITIONS = {
   folderWorkspaces: 'rewrite',
   folderWorkspaceDiffComments: 'rewrite',
   sparsePresetsByRepo: 'rewrite',
+  // Keyed by project id; no row names a folder.
+  localTasksByProject: 'keep',
   retiredWorktreeNamesByRepo: 'keep',
   // Keyed by the new-worktree folder, which the converted project recomputes on Windows.
   retiredWorktreeNamesByNamespace: 'keep',

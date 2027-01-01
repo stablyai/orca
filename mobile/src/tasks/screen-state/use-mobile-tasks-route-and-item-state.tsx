@@ -88,7 +88,7 @@ export function useMobileTasksRouteAndItemState() {
   const [githubMissing, setGithubMissing] = useState(false)
   const [gitlabMissing, setGitlabMissing] = useState(false)
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
-    normalizeVisibleTaskProviders(undefined)
+    normalizeVisibleTaskProviders(undefined).filter((provider) => provider !== 'local')
   )
   const [linearConnected, setLinearConnected] = useState(false)
   const [linearNeedsReconnect, setLinearNeedsReconnect] = useState(false)

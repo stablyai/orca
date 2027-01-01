@@ -6,7 +6,8 @@ export const PROVIDER_LABELS: Record<TaskProvider, string> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   linear: 'Linear',
-  jira: 'Jira'
+  jira: 'Jira',
+  local: 'Local'
 }
 
 /** A tab with nothing in it, said quietly. */

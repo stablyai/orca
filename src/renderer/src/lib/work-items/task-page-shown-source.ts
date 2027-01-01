@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '@/store/types'
 import {
   normalizeVisibleTaskProviders,
@@ -15,7 +16,8 @@ export function taskPageShownSource(
     normalizeVisibleTaskProviders(state.settings?.visibleTaskProviders),
     {
       gitlabInstalled: state.preflightStatus?.glab?.installed === true,
-      linearConnected: state.linearStatus?.connected === true
+      linearConnected: state.linearStatus?.connected === true,
+      localTasksSupported: !isWebClientLocation()
     },
     state.settings?.defaultTaskSource
   )

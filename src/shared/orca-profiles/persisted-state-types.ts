@@ -81,6 +81,9 @@ export type PersistedState = {
   retiredWorktreeNamesByNamespace?: Record<string, RetiredNameRegistry>
   /** Per paired device last tab selection by worktree; keeps mobile navigation across host restarts. */
   mobileClientTabSelectionsByDeviceId?: PersistedMobileClientTabSelections
+  /** Local tasks by project id, exactly as saved: rows this build can't read are kept, never trusted.
+   * Read and write through LocalTaskPersistence. */
+  localTasksByProject?: unknown
   worktreeMeta: Record<string, WorktreeMeta>
   /** Canonical host/instance metadata; optional for legacy profiles. */
   worktreeMetaByIdentity?: Record<string, WorktreeMeta>

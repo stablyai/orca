@@ -1,6 +1,7 @@
 import { JIRA_ISSUE_KEY_PATTERN, parseJiraIssueUrl } from './jira-issue-url'
 import { escapeRegex } from '../text/regex-escaping'
 import { getWorkspaceAttachments } from '../workspace-attachments/workspace-attachments'
+import { isAttachableLinkedItem } from '../workspace-attachments/workspace-linked-item'
 import type { WorkspaceAttachmentMetadata } from '../workspace-attachments/workspace-attachment-legacy'
 import type { WorkspaceAttachment } from '../worktree/types'
 
@@ -24,7 +25,7 @@ export function getWorkspaceJiraIssueKey(
 ): string | null {
   const items = getWorkspaceAttachments(workspace)
   const primary = workspace?.linkedWorkItem
-  if (primary?.provider === 'jira') {
+  if (primary?.provider === 'jira' && isAttachableLinkedItem(primary)) {
     const key = attachmentJiraIssueKey(primary)
     if (key) {
       return key

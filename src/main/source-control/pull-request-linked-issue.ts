@@ -10,6 +10,7 @@ import type { GitHubRepositoryIdentity } from '../../shared/github/repositories/
 import type { WorkspaceAttachment, WorkspaceLinkedItem } from '../../shared/worktree/types'
 import type { GitLabIssueInfo } from '../../shared/gitlab/gitlab-types'
 import type { IssueInfo } from '../../shared/github/pull-requests/pull-request-types'
+import { isAttachableLinkedItem } from '#shared/workspace-attachments/workspace-linked-item'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { getIssue as getGitHubIssue } from '../github/issues/issues'
 import { resolveGitHubApiRepositoryCandidates } from '../github/repositories/github-api-repository'
@@ -118,6 +119,7 @@ export async function loadPullRequestLinkedIssue(
     return null
   }
 
+  const primary = args.meta.linkedWorkItem
   const read: LinkedIssueRead | undefined =
     provider === 'github'
       ? { issue: await readGitHubIssue(args, number) }
@@ -126,7 +128,10 @@ export async function loadPullRequestLinkedIssue(
         ).getLinkedGitLabIssue(
           args.repoPath,
           number,
-          [args.meta.linkedWorkItem, ...(args.meta.linkedItems ?? [])],
+          [
+            ...(primary && isAttachableLinkedItem(primary) ? [primary] : []),
+            ...(args.meta.linkedItems ?? [])
+          ],
           args.connectionId,
           args.localGitOptions
         )

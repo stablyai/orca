@@ -219,6 +219,12 @@ const SPARSE_PRESET_CHANNELS = [
   'sparsePresets:save',
   'sparsePresets:remove'
 ] as const
+const LOCAL_TASK_CHANNELS = [
+  'localTasks:list',
+  'localTasks:create',
+  'localTasks:update',
+  'localTasks:delete'
+] as const
 const REPO_CLONE_CHANNELS = ['repos:cloneAbort', 'repos:checkCloneTarget', 'repos:clone'] as const
 const BASE_REF_QUERY_CHANNELS = [
   'repos:getBaseRefDefault',
@@ -269,6 +275,10 @@ export function registerCatalogHandlers(
   registerLazy(SPARSE_PRESET_CHANNELS, async (ipc) => {
     const { registerSparsePresetHandlers } = await import('../ipc/repos/sparse-preset-handlers')
     registerSparsePresetHandlers(mainWindow, store, ipc)
+  })
+  registerLazy(LOCAL_TASK_CHANNELS, async (ipc) => {
+    const { registerLocalTaskHandlers } = await import('../ipc/repos/local-task-handlers')
+    registerLocalTaskHandlers(store, ipc)
   })
   registerLazy(REPO_CLONE_CHANNELS, async (ipc) => {
     const { registerRepoCloneHandlers } = await import('../ipc/repos/repo-clone-lifecycle')

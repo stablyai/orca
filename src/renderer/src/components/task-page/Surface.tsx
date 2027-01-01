@@ -60,6 +60,14 @@ const LazyJiraConnectDialog = lazyWithRetry(
   { reloadKey: 'task-page-jira-connect-dialog' }
 )
 
+const LazyLocalTaskDialog = lazyWithRetry(
+  () =>
+    import('./local/EditorDialog').then((m) => ({
+      default: m.TaskPageLocalTaskDialog
+    })),
+  { reloadKey: 'task-page-local-task-dialog' }
+)
+
 /** Mounts a lazy dialog on first open and keeps it mounted so Radix exit animations complete. */
 function DeferredTaskDialog({
   open,
@@ -100,6 +108,10 @@ export function TaskPageSurface({ groups }: { groups: TaskPageGroups }): React.J
 
       <DeferredTaskDialog open={groups.gitlabPage.gitlabDialogItem !== null}>
         <LazyGitLabDialog groups={groups} />
+      </DeferredTaskDialog>
+
+      <DeferredTaskDialog open={groups.localTasks.localTaskEditor.open}>
+        <LazyLocalTaskDialog groups={groups} />
       </DeferredTaskDialog>
 
       <DeferredTaskDialog open={groups.connectDialogs.linearConnectOpen}>

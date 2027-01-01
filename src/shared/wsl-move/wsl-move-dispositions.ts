@@ -69,6 +69,10 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   settings: notApplicableDisposition(62, 'Desktop-global; see SETTINGS_KEYS_NAMING_A_PATH.'),
   ui: { disposition: 'per-field', item: 38 },
   githubCache: notApplicableDisposition(21, 'Cache keyed by repoId, which the move keeps.'),
+  localTasksByProject: notApplicableDisposition(
+    21,
+    'Desktop-owned and keyed by project id, which the move keeps.'
+  ),
   workspaceSession: { disposition: 'per-field', item: 22 },
   workspaceSessionsByHostId: {
     disposition: 'rewrite-desktop',

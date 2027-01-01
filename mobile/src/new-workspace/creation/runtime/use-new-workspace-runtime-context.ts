@@ -221,7 +221,8 @@ export function useNewWorkspaceRuntimeContext(
       const visibleProviders = normalizeVisibleTaskProviders(settingsValue?.visibleTaskProviders)
       const availableProviders = filterAvailableTaskProviders(visibleProviders, {
         gitlabInstalled: glabInstalled,
-        linearConnected
+        linearConnected,
+        localTasksSupported: false
       }).filter((provider) => visibleProviders.includes(provider))
       publish({ availableProviders, linearWorkspaceId })
       const [jiraRes] = await jiraProbe

@@ -1,3 +1,4 @@
+import { isAttachableLinkedItem } from '../../workspace-attachments/workspace-linked-item'
 import type { GitPushTarget, Worktree } from '../types'
 import {
   CLEARED_HOSTED_REVIEW_LINK_UPDATES,
@@ -32,6 +33,7 @@ function hostedReviewSelectionSignature(
   const item = context.linkedWorkItem
   const source =
     item &&
+    isAttachableLinkedItem(item) &&
     WORKSPACE_ATTACHMENT_NUMBER_SLOTS.some(
       ([slot, provider, type]) =>
         type !== 'issue' &&

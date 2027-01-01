@@ -25,6 +25,7 @@ import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/re
 import { HostRepoCatalogSnapshotPersistence } from '../tracking-repos/host-repo-catalog-snapshot-persistence'
 import { PairedPortForwardPersistence } from './paired-port-forward-persistence'
 import { SparsePresetPersistence } from './project-catalog/sparse-preset-persistence'
+import { LocalTaskPersistence } from './project-catalog/local-task-persistence'
 import { PtyBindingPersistenceOperations } from './terminal-bindings/pty-binding-persistence'
 import { LayoutCommandPersistence } from '../terminal-topology/layout-command-persistence'
 import { SshProfileOperations } from './ssh-state/ssh-profile-operations'
@@ -130,6 +131,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
     automations: new AutomationPersistence(runtime, flushBarriers, preferences),
     mobileTabSelections: new MobileTabSelectionPersistence(runtime, scheduling),
     sparsePresets: new SparsePresetPersistence(runtime, scheduling),
+    localTasks: new LocalTaskPersistence(runtime, scheduling),
     retiredWorktreeNames: new RetiredWorktreeNamePersistence(runtime, scheduling),
     codexResetCredits: new CodexResetCreditPersistence(runtime, writes),
     remoteLayoutSnapshots: new RemoteLayoutSnapshotPersistence(runtime, scheduling),

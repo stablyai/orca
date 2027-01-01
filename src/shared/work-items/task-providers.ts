@@ -1,6 +1,13 @@
-export type TaskProvider = 'github' | 'gitlab' | 'linear' | 'jira'
+export type TaskProvider = 'github' | 'gitlab' | 'linear' | 'jira' | 'local'
 
-export const TASK_PROVIDERS: readonly TaskProvider[] = ['github', 'gitlab', 'linear', 'jira']
+// Local stays last: the first visible provider is the fallback when a saved default is unavailable.
+export const TASK_PROVIDERS: readonly TaskProvider[] = [
+  'github',
+  'gitlab',
+  'linear',
+  'jira',
+  'local'
+]
 
 const TASK_PROVIDER_SET = new Set<TaskProvider>(TASK_PROVIDERS)
 
@@ -52,6 +59,8 @@ export function normalizeVisibleTaskProviders(value: unknown): TaskProvider[] {
 export type TaskProviderAvailability = {
   gitlabInstalled: boolean
   linearConnected: boolean
+  /** Only the desktop app stores local tasks; web and mobile clients cannot show them. */
+  localTasksSupported: boolean
 }
 
 export function filterAvailableTaskProviders(
@@ -90,6 +99,9 @@ function isTaskProviderAvailable(
   provider: TaskProvider,
   availability: TaskProviderAvailability
 ): boolean {
+  if (provider === 'local') {
+    return availability.localTasksSupported
+  }
   if (provider === 'github') {
     return true
   }

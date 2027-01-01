@@ -23,11 +23,16 @@ export function createFolderWorkspaceCreateAction(
   set: AppStoreSet,
   get: AppStoreGet
 ): RepoSlice['createFolderWorkspace'] {
-  return async (args, options) => {
+  return async (requested, options) => {
+    let args = requested
     const threadHome = args.projectGroupId === THREAD_HOME_REQUEST
     try {
       // Why: a new folder has no row yet, so creation goes to the host the caller picked.
       const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
+      if (target.kind === 'environment' && args.linkedTask?.provider === 'local') {
+        // Local tasks live on this desktop, and older hosts reject the unknown provider.
+        args = { ...args, linkedTask: null, linkedTaskSourceContext: null }
+      }
       const profile = get().activeOrcaProfileId
       const registration = () =>
         target.kind === 'environment'

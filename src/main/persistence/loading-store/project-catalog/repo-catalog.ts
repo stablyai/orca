@@ -2,6 +2,7 @@ import type { ProjectHostSetup, ProjectHostSetupUpdateArgs } from '#shared/proje
 import type { Repo } from '#shared/repository/repo-types'
 import { REPO_CATALOG_DOMAINS } from '../../profile-save-domains'
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
+import { carryLocalTasksToSuccessorProjects } from '../../tracking-repos/local-task-project-changes'
 import { ProjectHostSetupPersistenceOperations } from '../../tracking-repos/project-host-setup-update'
 import { hydrateRepo } from '../../tracking-repos/repo-hydration'
 import { RepoOrderPersistenceOperations } from '../../tracking-repos/repo-order-operations'
@@ -69,7 +70,17 @@ export class RepoCatalog {
 
   syncProjectHostSetups(): void {
     const { state } = this.runtime
+    const { projects, projectHostSetups } = state
     applyProjectHostSetupCompatibilityState(state, state.repos)
+    const localTasks = carryLocalTasksToSuccessorProjects(
+      state.localTasksByProject,
+      { projects, projectHostSetups },
+      state
+    )
+    if (localTasks !== state.localTasksByProject) {
+      state.localTasksByProject = localTasks
+      this.scheduling.scheduleSave(['localTasksByProject'])
+    }
   }
 
   hydrateRepo(repo: Repo): Repo {

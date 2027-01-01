@@ -16,7 +16,7 @@ export function getAutomationSourceDisplay(
   if (!sourceContext) {
     return null
   }
-  const providerLabel = getProviderLabel(sourceContext.provider)
+  const providerLabel = getProviderLabel(sourceContext.provider, t)
   const hostLabel =
     hostLabelById?.get(sourceContext.hostId) ?? getExecutionHostLabel(sourceContext.hostId)
   const identityLabel = getSourceIdentityLabel(sourceContext)
@@ -46,7 +46,7 @@ export function getAutomationSourceDisplay(
   return { label, title }
 }
 
-function getProviderLabel(provider: TaskSourceContext['provider']): string {
+function getProviderLabel(provider: TaskSourceContext['provider'], t: Translate): string {
   switch (provider) {
     case 'github':
       return 'GitHub'
@@ -56,6 +56,8 @@ function getProviderLabel(provider: TaskSourceContext['provider']): string {
       return 'Linear'
     case 'jira':
       return 'Jira'
+    case 'local':
+      return t('auto.components.TaskPage.localSource', 'Local')
   }
 }
 

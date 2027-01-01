@@ -78,6 +78,7 @@ const ONE_SHOT_SETTING_STAMPS = [
   'terminalCursorStyleDefaultedToBlock',
   'terminalRightClickToPasteDefaultedForPlatform',
   'visibleTaskProvidersDefaultedForJira',
+  'visibleTaskProvidersDefaultedForLocal',
   'claudeAgentTeamsDefaultDisabledMigrated',
   'agentYoloDefaultsMigrated',
   'localAccountRuntimeDefaultedToAutoForAllUsers',
@@ -94,13 +95,12 @@ function migrateTaskProviders(
     visibleTaskProviders: settings?.visibleTaskProviders,
     defaultTaskSource: settings?.defaultTaskSource
   })
-  const addsJira =
-    settings?.visibleTaskProvidersDefaultedForJira !== true &&
-    !saved.visibleTaskProviders.includes('jira')
+  const added = [
+    ...(settings?.visibleTaskProvidersDefaultedForJira === true ? [] : (['jira'] as const)),
+    ...(settings?.visibleTaskProvidersDefaultedForLocal === true ? [] : (['local'] as const))
+  ].filter((provider) => !saved.visibleTaskProviders.includes(provider))
   return normalizeTaskProviderSettings({
-    visibleTaskProviders: addsJira
-      ? [...saved.visibleTaskProviders, 'jira' as const]
-      : saved.visibleTaskProviders,
+    visibleTaskProviders: [...saved.visibleTaskProviders, ...added],
     defaultTaskSource: saved.defaultTaskSource
   })
 }

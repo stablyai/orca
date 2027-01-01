@@ -6,7 +6,8 @@ import {
   GitBranch,
   GitBranchPlus,
   GitMerge,
-  GitPullRequest
+  GitPullRequest,
+  List
 } from 'lucide-react'
 import { getStateTone } from '@/components/github/review-state-presentation'
 import { getWorkItemStateIcon } from '@/components/github/work-item-state-badge'
@@ -148,6 +149,9 @@ export function SelectionIcon({
   }
   if (kind === 'branch') {
     return <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+  }
+  if (kind === 'local') {
+    return <List className="size-3.5 shrink-0 text-muted-foreground" />
   }
   if (kind === 'jira') {
     return <JiraIcon className="size-3.5 shrink-0 text-muted-foreground" />

@@ -110,7 +110,8 @@ export function useMobileTasksRuntimeHydration(
     const linearIsConnected = hydration.linearConnected
     const availableProviders = filterAvailableTaskProviders(preferredProviders, {
       gitlabInstalled: hydration.glabInstalled,
-      linearConnected: linearIsConnected
+      linearConnected: linearIsConnected,
+      localTasksSupported: false
     })
     const nextVisibleProviders =
       preferredProviders.includes('linear') && !availableProviders.includes('linear')
