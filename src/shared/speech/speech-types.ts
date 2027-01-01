@@ -6,6 +6,7 @@ export type SpeechModelType =
   | 'qwen3-asr'
   | 'senseVoice'
   | 'nemo-ctc'
+  | 'cohere'
   | 'openai'
 export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible'
 

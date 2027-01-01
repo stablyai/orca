@@ -25425,7 +25425,9 @@
             "whisperTiny": "最小のダウンロード。音声入力のお試しに。",
             "whisperTurbo": "最多の約 100 言語。GPU がないと低速です。",
             "senseVoice": "高速。中国語、日本語、韓国語向け。",
-            "nemotron": "アラビア語、ヒンディー語、日本語を含む {{languages}} 言語。"
+            "nemotron": "アラビア語、ヒンディー語、日本語を含む {{languages}} 言語。",
+            "cohereTranscribe2": "{{languages}} 言語。フランス語とポルトガル語で測定精度が最も高い。",
+            "cohereTranscribe2Nano": "高速。アラビア語、ベトナム語を含む {{languages}} 言語。"
           }
         },
         "vocabulary": {
@@ -36672,6 +36674,7 @@
       "downloading": "音声入力を準備中",
       "downloadingTooltip": "{{done}} / {{size}} MB",
       "english": "英語",
+      "fourteenLanguages": "14 言語",
       "european": "ヨーロッパ 25 言語",
       "cjk": "CJK + 英語",
       "allLanguages": "約 100 言語すべて",

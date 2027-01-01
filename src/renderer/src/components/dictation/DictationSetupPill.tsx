@@ -199,6 +199,7 @@ function LanguagePreset({
   const t = useTranslate()
   const presets = [
     ['parakeet-unified-en-0.6b', t('speechModelUpdate.pill.english', 'English')],
+    ['cohere-transcribe-2.0-nano', t('speechModelUpdate.pill.fourteenLanguages', '14 languages')],
     ['parakeet-tdt-0.6b-v3-int8', t('speechModelUpdate.pill.european', '25 European')],
     ['qwen3-asr-0.6b', t('speechModelUpdate.pill.cjk', 'CJK + English')],
     ['whisper-large-v3-turbo', t('speechModelUpdate.pill.allLanguages', 'All ~100 languages')]

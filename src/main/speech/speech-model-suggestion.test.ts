@@ -16,9 +16,9 @@ describe('local speech suggestions', () => {
       'qwen3-asr-0.6b'
     )
     expect(pick(['en-GB', 'EN_us'], true)).toBe('parakeet-unified-en-0.6b')
-    expect(pick(['en-US'], false)).toBe('parakeet-tdt-0.6b-v3-int8')
+    expect(pick(['en-US'], false)).toBe('cohere-transcribe-2.0-nano')
     expect(pick(['en', 'uk-UA', 'fr'], true)).toBe('parakeet-tdt-0.6b-v3-int8')
-    expect(pick(['de', 'en'], false)).toBe('parakeet-tdt-0.6b-v3-int8')
+    expect(pick(['de', 'en'], false)).toBe('cohere-transcribe-2.0-nano')
   })
 
   it('includes secondary preferences and the app language in automatic detection', () => {
@@ -34,7 +34,7 @@ describe('local speech suggestions', () => {
     for (const gpu of [false, true]) {
       expect(pick(['uk-UA', 'zh-CN'], gpu)).toBe('whisper-large-v3-turbo')
       expect(pick(['en-US', 'zh-CN'], gpu)).toBe('qwen3-asr-0.6b')
-      expect(pick(['en-US', 'es-ES'], gpu)).toBe('parakeet-tdt-0.6b-v3-int8')
+      expect(pick(['en-US', 'es-ES'], gpu)).toBe('cohere-transcribe-2.0-nano')
     }
     expect(pick(['th-TH', 'ar-SA'], false)).toBe('whisper-large-v3-turbo')
   })
@@ -45,9 +45,9 @@ describe('local speech suggestions', () => {
   })
 
   it('honors explicit dictation languages before OS and app languages', () => {
-    expect(pick(['en', 'ja'], true, { dictationLanguage: 'fr' })).toBe('parakeet-tdt-0.6b-v3-int8')
+    expect(pick(['en', 'ja'], true, { dictationLanguage: 'fr' })).toBe('cohere-transcribe-2.0-nano')
     expect(pick(['en'], false, { dictationLanguage: 'zh-Hant' })).toBe('qwen3-asr-0.6b')
-    expect(pick(['en', 'ja'], true, { dictationLanguage: 'en' })).toBe('parakeet-tdt-0.6b-v3-int8')
+    expect(pick(['en', 'ja'], true, { dictationLanguage: 'en' })).toBe('cohere-transcribe-2.0-nano')
   })
 
   it('uses CPU Arabic support and routes other languages to Turbo', () => {
@@ -69,7 +69,7 @@ describe('local speech suggestions', () => {
     voice.dictationLanguage = 'en'
     voice.speechGpu = 'off'
     expect((await suggestHostSpeechModel(SPEECH_MODEL_CATALOG, { voice }, unavailable))?.id).toBe(
-      'parakeet-tdt-0.6b-v3-int8'
+      'cohere-transcribe-2.0-nano'
     )
   })
 

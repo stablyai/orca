@@ -26745,7 +26745,9 @@
             "whisperTiny": "En küçük indirme. Dikteyi denemek için iyi.",
             "whisperTurbo": "En çok dil, yaklaşık 100. GPU olmadan yavaş.",
             "senseVoice": "Hızlı. Çince, Japonca ve Korece için.",
-            "nemotron": "Arapça, Hintçe ve Japonca dahil {{languages}} dil."
+            "nemotron": "Arapça, Hintçe ve Japonca dahil {{languages}} dil.",
+            "cohereTranscribe2": "{{languages}} dil. Fransızca ve Portekizcede ölçülen en yüksek doğruluk.",
+            "cohereTranscribe2Nano": "Hızlı. Arapça ve Vietnamca dahil {{languages}} dil."
           }
         },
         "vocabulary": {
@@ -36612,6 +36614,7 @@
       "downloading": "Dikte ayarlanıyor",
       "downloadingTooltip": "{{done}} / {{size}} MB",
       "english": "İngilizce",
+      "fourteenLanguages": "14 dil",
       "european": "25 Avrupa dili",
       "cjk": "CJK + İngilizce",
       "allLanguages": "Yaklaşık 100 dilin tümü",

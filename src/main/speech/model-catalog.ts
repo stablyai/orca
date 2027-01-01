@@ -2,6 +2,7 @@ import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-
 import { suggestSpeechModel } from '#shared/speech/models/speech-model-suggestion'
 import type { SpeechModelManifest, VoiceSettings } from '../../shared/speech/speech-types'
 import {
+  COHERE_TRANSCRIBE_2_LANGUAGES,
   DICTATION_LANGUAGES,
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES,
@@ -23,6 +24,35 @@ const qwenLanguages =
 
 export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
   {
+    id: 'cohere-transcribe-2.0-nano',
+    label: 'Cohere Transcribe 2 Nano',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0-nano'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0-nano'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false,
+    recommended: true
+  },
+  {
+    id: 'cohere-transcribe-2.0',
+    label: 'Cohere Transcribe 2',
+    type: 'cohere',
+    provider: 'local',
+    language: 'multilingual',
+    ...getGgufSpeechModelDownload('cohere-transcribe-2.0'),
+    dictationLanguages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    languages: COHERE_TRANSCRIBE_2_LANGUAGES,
+    ...getSpeechModelErrorRates('cohere-transcribe-2.0'),
+    licence: 'Apache-2.0',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
     id: 'parakeet-tdt-0.6b-v3-int8',
     label: 'Parakeet TDT v3',
     type: 'transducer',
@@ -34,8 +64,7 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     ...getSpeechModelErrorRates('parakeet-tdt-0.6b-v3-int8'),
     licence: 'CC-BY-4.0',
     sampleRate: 16000,
-    streaming: false,
-    recommended: true
+    streaming: false
   },
   {
     id: 'parakeet-unified-en-0.6b',

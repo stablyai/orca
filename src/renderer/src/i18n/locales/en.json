@@ -26780,7 +26780,9 @@
             "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
-            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
+            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese.",
+            "cohereTranscribe2": "{{languages}} languages. Best measured accuracy for French and Portuguese.",
+            "cohereTranscribe2Nano": "Fast. {{languages}} languages, including Arabic and Vietnamese."
           },
           "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
         },
@@ -36753,6 +36755,7 @@
       "downloading": "Setting up dictation",
       "downloadingTooltip": "{{done}} of {{size}} MB",
       "english": "English",
+      "fourteenLanguages": "14 languages",
       "european": "25 European",
       "cjk": "CJK + English",
       "allLanguages": "All ~100 languages",

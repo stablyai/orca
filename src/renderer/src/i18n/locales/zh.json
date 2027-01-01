@@ -25415,7 +25415,9 @@
             "whisperTiny": "下载最小，适合试用听写",
             "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢",
             "senseVoice": "速度快，适用于中文、日语和韩语",
-            "nemotron": "{{languages}} 种语言，包括阿拉伯语、印地语和日语"
+            "nemotron": "{{languages}} 种语言，包括阿拉伯语、印地语和日语",
+            "cohereTranscribe2": "{{languages}} 种语言，法语和葡萄牙语实测准确率最高",
+            "cohereTranscribe2Nano": "速度快，支持 {{languages}} 种语言，包括阿拉伯语和越南语"
           }
         },
         "vocabulary": {
@@ -36536,6 +36538,7 @@
       "downloading": "正在设置语音输入",
       "downloadingTooltip": "{{done}} / {{size}} MB",
       "english": "英语",
+      "fourteenLanguages": "14 种语言",
       "european": "25 种欧洲语言",
       "cjk": "中日韩 + 英语",
       "allLanguages": "全部语言 · 约 100 种",

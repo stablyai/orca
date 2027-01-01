@@ -26640,7 +26640,9 @@
             "whisperTiny": "Le plus petit téléchargement. Idéal pour essayer la dictée.",
             "whisperTurbo": "Le plus de langues, environ 100. Lent sans GPU.",
             "senseVoice": "Rapide. Pour le chinois, le japonais et le coréen.",
-            "nemotron": "{{languages}} langues, dont l’arabe, l’hindi et le japonais."
+            "nemotron": "{{languages}} langues, dont l’arabe, l’hindi et le japonais.",
+            "cohereTranscribe2": "{{languages}} langues. Meilleure précision mesurée en français et en portugais.",
+            "cohereTranscribe2Nano": "Rapide. {{languages}} langues, dont l’arabe et le vietnamien."
           }
         },
         "vocabulary": {
@@ -37366,6 +37368,7 @@
       "downloading": "Configuration de la dictée",
       "downloadingTooltip": "{{done}} sur {{size}} Mo",
       "english": "Anglais",
+      "fourteenLanguages": "14 langues",
       "european": "25 langues européennes",
       "cjk": "CJK + anglais",
       "allLanguages": "Les ~100 langues",
