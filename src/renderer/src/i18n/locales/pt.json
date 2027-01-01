@@ -27800,7 +27800,6 @@
       "noContext": "Nenhum contexto de sessão está disponível para continuar em uma nova sessão.",
       "agentDisabled": "{{agent}} está desativado nas configurações de Agente.",
       "agentUnavailable": "{{agent}} não foi detectado neste host do espaço de trabalho.",
-      "sent": "Contexto da sessão enviado para {{agent}} em uma nova sessão.",
       "deliveryFailed": "A nova sessão do {{agent}} foi iniciada, mas o contexto não pôde ser enviado.",
       "launchFailed": "Não foi possível iniciar uma nova sessão do {{agent}}.",
       "handOffToAnotherAgent": "Passar para agente",

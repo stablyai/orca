@@ -26435,7 +26435,6 @@
       "noContext": "Yeni bir oturumda devam etmek için kullanılabilir oturum bağlamı yok.",
       "agentDisabled": "{{agent}}, Ajan ayarlarında devre dışı.",
       "agentUnavailable": "{{agent}}, bu çalışma alanı ana makinesinde tespit edilmedi.",
-      "sent": "Oturum bağlamı yeni bir {{agent}} oturumuna gönderildi.",
       "deliveryFailed": "Yeni {{agent}} oturumu başladı ancak bağlamı gönderilemedi.",
       "deliveryUnconfirmed": "Orca, {{agent}} ajanının oturum bağlamını aldığını doğrulayamadı. Yeni oturumu kontrol edin ve girdi alanı boşsa bağlamı kendiniz yapıştırın.",
       "copyPrompt": "İstemi kopyala",
