@@ -36,4 +36,31 @@ describe('bot work list progress note', () => {
     // An older host sent no time.
     expect(line(null, false)).toContain(' · running checks (earlier note) · ')
   })
+
+  it('prints the live GUI label of the worker or an explicit none', () => {
+    const withLabel: BotWorkerSummary = {
+      id: 'row_1',
+      title: 'Fix the dock',
+      guiLabel: 'Fix login',
+      guiTarget: { kind: 'terminal', handle: 'term_1' },
+      agent: 'claude',
+      state: 'working',
+      idle: false,
+      progressNote: null,
+      progressUpdatedAt: null,
+      dispatchId: 'ctx_1',
+      workspace: null,
+      server: null,
+      pr: null,
+      startedAt: null,
+      source: { source: 'app', title: null }
+    }
+    expect(formatBotWorkerSummary(withLabel, now)).toContain(' · guiLabel:Fix login · ')
+    expect(formatBotWorkerSummary({ ...withLabel, guiLabel: null }, now)).toContain(
+      ' · guiLabel:none · '
+    )
+    expect(formatBotWorkerSummary({ ...withLabel, guiLabel: undefined }, now)).toContain(
+      ' · guiLabel:none · '
+    )
+  })
 })

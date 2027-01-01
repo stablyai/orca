@@ -227,7 +227,9 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                 const coordinatedFrom = worker.coordinatedFrom
                   ? ` coordinated from ${worker.coordinatedFrom}`
                   : ''
-                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${autoRelease}${next}${coordinatedFrom}`
+                const gui =
+                  worker.guiLabel == null ? ' gui=none' : ` gui=${JSON.stringify(worker.guiLabel)}`
+                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${gui}${autoRelease}${next}${coordinatedFrom}`
               })
               .join('\n')
       const counts = Object.entries(value.counts)

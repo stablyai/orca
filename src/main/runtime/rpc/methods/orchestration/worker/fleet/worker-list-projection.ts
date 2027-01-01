@@ -16,8 +16,10 @@ import {
 } from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import {
   applyFederatedFleetObservations,
-  readFederatedFleetSnapshots
+  readFederatedFleetSnapshots,
+  type FederatedFleetObservation
 } from '../../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
+import type { WorkerGui } from '../../../../../../../shared/orchestration/workers/worker-gui'
 import { readWorkerModelWaitStall } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import { ensureSessionWorkerRecords } from '../observation/session-worker-observation'
 
@@ -155,5 +157,40 @@ export async function projectWorkerListFleet(
   if (federated) {
     applyFederatedFleetObservations(fleet, federated, fleet.durable)
   }
-  return { ...fleet, hostErrors: federated?.errors ?? [] }
+  return {
+    ...fleet,
+    hostErrors: federated?.errors ?? [],
+    remoteGui: federated ? remoteGuiOf(federated.observations) : null
+  }
+}
+
+/** The GUI labels paired servers report for the workers they run, keyed by Dispatch. */
+function remoteGuiOf(
+  observations: ReadonlyMap<string, FederatedFleetObservation>
+): Map<string, string | null> {
+  const gui = new Map<string, string | null>()
+  for (const [dispatchId, observation] of observations) {
+    if (observation.guiLabel !== undefined) {
+      gui.set(dispatchId, observation.guiLabel)
+    }
+  }
+  return gui
+}
+
+/** A local worker is named by this Orca's live tab or chat; a paired server's worker by its host's label. */
+export function workerListGuiFields(
+  runtime: { orchestrationSenderNames?: { workerGui(dispatchId: string): WorkerGui } } | null,
+  remoteGui: ReadonlyMap<string, string | null> | null,
+  dispatchId: string
+): { guiLabel: string | null; guiTarget: WorkerGui['target'] } {
+  const local = runtime?.orchestrationSenderNames?.workerGui?.(dispatchId) ?? {
+    label: null,
+    target: null
+  }
+  const remoteLabel = remoteGui?.get(dispatchId)
+  const gui =
+    local.label === null && local.target === null && remoteLabel !== undefined
+      ? { label: remoteLabel, target: null }
+      : local
+  return { guiLabel: gui.label, guiTarget: gui.target }
 }

@@ -13,7 +13,8 @@ import {
   exposeWorker,
   inspectWorkerTerminal,
   projectFleetWorker,
-  showContextOnlyWorker
+  showContextOnlyWorkerWithGui,
+  workerGuiFields
 } from './observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { readArchivedWorkerOutput } from './output/worker-archive-read'
@@ -60,7 +61,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         })
       }
       if (!worker) {
-        return showContextOnlyWorker(runtime, db, dispatch)
+        return showContextOnlyWorkerWithGui(runtime, db, dispatch)
       }
       if (worker.state === 'starting') {
         worker = settleRestartCutStart(db, params.dispatch, runtime) ?? worker
@@ -83,7 +84,8 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),
         autoReleaseAt: liveWorkerTerminalAutoReleaseAt(resource),
-        coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label ?? null
+        coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label ?? null,
+        ...workerGuiFields(runtime, params.dispatch)
       }
     }
   }),
@@ -234,11 +236,9 @@ async function readLocalWorkerOutput(
     if (resource.release_state === 'releasing') {
       const observed = await inspectWorkerTerminal(runtime, db, params.dispatch)
       liveness =
-        observed.status === 'live'
-          ? 'live'
-          : observed.status === 'exited'
-            ? 'exited'
-            : 'unverifiable'
+        observed.status === 'live' || observed.status === 'exited'
+          ? observed.status
+          : 'unverifiable'
     }
     if (isStructuredWorkerHandle(resource.terminal_handle)) {
       // A released chat's history is read from its closed session, which needs the host after a restart.

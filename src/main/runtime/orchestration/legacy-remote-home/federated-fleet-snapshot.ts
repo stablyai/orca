@@ -31,6 +31,8 @@ export type FederatedFleetObservation = {
   released?: boolean
   autoReleaseAt?: string
   modelWait?: FleetModelWait
+  /** The execution host's GUI label for the worker's tab; absent from hosts that predate it. */
+  guiLabel?: string | null
 }
 
 export type FederatedFleetHostError = {

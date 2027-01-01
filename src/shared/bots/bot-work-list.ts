@@ -4,12 +4,17 @@ import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link
 import type { BotWorkPullRequest } from './bot-work-pull-request'
 import type { OrchestrationSessionWorkerState } from '../orchestration-session-workers'
 import { progressNoteText } from '../orchestration/progress-note-age'
+import type { WorkerGuiTarget } from '../orchestration/workers/worker-gui'
 
 export type BotWorkerSummary = {
   /** The work record row. */
   id: string
   /** What the worker was asked to do. */
   title: string
+  /** The label the Orca GUI shows for its tab or chat; null when unknown or on a paired server. */
+  guiLabel?: string | null
+  /** The tab or chat the GUI opens for it; null when not on this Orca. */
+  guiTarget?: WorkerGuiTarget | null
   agent: string | null
   /** Null when orchestration can't be read now. */
   state: OrchestrationSessionWorkerState | null
@@ -74,6 +79,7 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
     ...(item.state === 'working' && item.progressNote
       ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),
+    `guiLabel:${item.guiLabel ?? 'none'}`,
     ...(where ? [where] : []),
     ...(item.pr ? [prWords(item.pr)] : []),
     ...(item.startedAt !== null ? [age(item.startedAt, now)] : []),

@@ -17,6 +17,28 @@ import type {
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
 import { exposeDispatchContext } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
+import type { WorkerGui } from '../../../../../../../shared/orchestration/workers/worker-gui'
+
+/** The live GUI label and navigation target of a worker's tab or chat; explicit null when unknown. */
+export function workerGuiFields(
+  runtime: { orchestrationSenderNames: { workerGui(dispatchId: string): WorkerGui } },
+  dispatchId: string
+): { guiLabel: string | null; guiTarget: WorkerGui['target'] } {
+  const gui = runtime.orchestrationSenderNames.workerGui(dispatchId)
+  return { guiLabel: gui.label, guiTarget: gui.target }
+}
+
+/** worker-show for a Dispatch that never got a worker row; its GUI label still comes from live tabs. */
+export async function showContextOnlyWorkerWithGui(
+  runtime: Parameters<typeof showContextOnlyWorker>[0] & {
+    orchestrationSenderNames: { workerGui(dispatchId: string): WorkerGui }
+  },
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow
+) {
+  const shown = await showContextOnlyWorker(runtime, db, dispatch)
+  return { ...shown, ...workerGuiFields(runtime, dispatch.id) }
+}
 
 /** Recover live handles by recorded process incarnation so stale durable handles cannot hide and leak running workers. */
 export async function inspectWorkerTerminal(
@@ -284,6 +306,8 @@ export async function callFederatedWorkerShow(
   autoReleaseAt?: string | null
   /** Absent from hosts that predate Keep open. */
   keptOpen?: boolean
+  /** The execution host's GUI label for the worker's tab; absent from older hosts. */
+  guiLabel?: string | null
   terminal: unknown
   observation: {
     status: string

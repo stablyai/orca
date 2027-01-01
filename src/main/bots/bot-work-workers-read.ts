@@ -63,10 +63,14 @@ export async function readWorkers(
     const read = reads.get(latest.id)
     const durable = prefetched.workerDispatches.get(latest.id)
     const federated = prefetched.federatedDispatches.get(latest.id)
+    // Runtimes and test stubs that predate the GUI label answer none.
+    const gui = runtime.orchestrationSenderNames?.workerGui?.(latest.id)
     workers.set(dispatchId, {
       dispatchId: latest.id,
       taskId: latest.task_id,
       title: read?.title ?? latest.task_id,
+      guiLabel: gui?.label ?? null,
+      guiTarget: gui?.target ?? null,
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
       idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,

@@ -59,7 +59,9 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
               ? { released: true }
               : {}),
             ...(autoReleaseAt ? { autoReleaseAt } : {}),
-            ...(modelWait ? { modelWait } : {})
+            ...(modelWait ? { modelWait } : {}),
+            // This host's GUI label; the home has no tab to open for it.
+            guiLabel: runtime.orchestrationSenderNames.workerGui(dispatchId).label
           }
         }
       })
@@ -122,6 +124,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           .getLiveWorkerTerminalAutoReleaseAt(params.dispatchId),
         keptOpen: isUserKeptWorkerTerminalOwner(runtime.getOrchestrationDb(), params.dispatchId),
         terminal: observation.exact ? observation.terminal : null,
+        // This host's GUI label for the worker's tab; the home opens no tab on this host.
+        guiLabel: runtime.orchestrationSenderNames.workerGui(params.dispatchId).label,
         observation: {
           status: observation.status,
           exactWorker: observation.exact,

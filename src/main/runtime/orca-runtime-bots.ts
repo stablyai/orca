@@ -181,6 +181,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     ensureStructuredAgentSessionHost: () => this.ensureStructuredAgentSessionHost(),
     // Read per call: the host binds it after this field initializes.
     getAgentStatusSnapshotFn: () => this.getAgentStatusSnapshotFn?.() ?? [],
+    // What the GUI shows for each worker's tab or chat, for the work list.
+    orchestrationSenderNames: this.orchestrationSenderNames,
     showManagedTerminalWorkspace: (...args) => this.showManagedTerminalWorkspace(...args),
     linkStore: () => this.store
   }

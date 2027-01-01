@@ -1,4 +1,7 @@
-// What workerShow and workerList answer, as the CLI reads it; import-free so tsconfig.node.json can list it.
+// What workerShow and workerList answer, as the CLI reads it.
+import type { WorkerGuiTarget } from '../../../shared/orchestration/workers/worker-gui'
+
+export type { WorkerGuiTarget }
 
 export type WorkerProjection = {
   runId?: string
@@ -54,6 +57,10 @@ export type WorkerShowResult = {
   autoReleaseAt?: string | null
   /** The paired Orca whose Run here coordinates this worker. */
   coordinatedFrom?: string | null
+  /** The label the Orca GUI shows for the worker's tab or chat now; null when unknown (older runtimes omit). */
+  guiLabel?: string | null
+  /** The terminal or chat the GUI opens for it; null when this Orca cannot open it. */
+  guiTarget?: WorkerGuiTarget | null
 }
 
 /** A worker a paired server runs, as this Orca names that server and last heard from it. */
@@ -68,6 +75,8 @@ export type WorkerListResult = {
     dispatchStatus: string
     agentTerminalHandle: string | null
     terminalState: string | null
+    guiLabel?: string | null
+    guiTarget?: WorkerGuiTarget | null
     coordinatedFrom?: string | null
     resource?: { worktreeId?: string | null; autoReleaseAt?: string | null } | null
     projection?: WorkerProjection

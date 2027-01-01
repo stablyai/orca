@@ -98,6 +98,9 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     projection: null,
     terminal: null,
     terminalResource: null,
+    // Its tab lives on the paired server; this Orca cannot see its GUI label or open it.
+    guiLabel: null,
+    guiTarget: null,
     observation: {
       status: 'unverifiable' as const,
       exactWorker: false,
@@ -147,6 +150,8 @@ async function remoteWorkerListRow(
     dispatchStatus: record.status,
     agentTerminalHandle: null,
     terminalState: null,
+    guiLabel: null,
+    guiTarget: null,
     resource: null,
     server: await remoteWorkerServer(
       record,

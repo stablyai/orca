@@ -4,12 +4,16 @@ import type { OrchestrationSessionWorkerState } from '../../shared/orchestration
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import type { BotWorkRemote } from './bot-work-ops'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
+import type { WorkerGuiTarget } from '../../shared/orchestration/workers/worker-gui'
 
 /** A row's worker as orchestration reads it now, at the newest Dispatch of its lineage. */
 export type BotWorkWorker = {
   dispatchId: string
   taskId: string
   title: string
+  /** What the Orca GUI shows for its tab/chat now; null when unknown or on a paired server. */
+  guiLabel?: string | null
+  guiTarget?: WorkerGuiTarget | null
   agent: string | null
   state: OrchestrationSessionWorkerState
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */

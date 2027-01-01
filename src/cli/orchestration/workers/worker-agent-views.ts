@@ -8,6 +8,7 @@ import {
 import { formatPrCommentRelativeTime } from '../../../shared/source-control/review-comments/pr-comment-time'
 import type {
   RemoteWorkerServer,
+  WorkerGuiTarget,
   WorkerListResult,
   WorkerProjection,
   WorkerShowResult
@@ -29,6 +30,9 @@ type WorkerShowFields = {
   progressUpdatedAt?: string
   terminal?: string
   terminalState?: string
+  /** What the GUI currently calls the worker's tab or chat; null when unknown. */
+  guiLabel: string | null
+  guiTarget: WorkerGuiTarget | null
   handedOnTo?: string
   workspace?: string
   server?: string
@@ -70,6 +74,9 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       // The projection's accounting state matches worker-list; releaseState is the raw column.
       terminalState:
         value.projection?.resource?.terminalState ?? ownTerminal?.releaseState ?? undefined,
+      // Explicit null: an older runtime or a closed/paired tab leaves the GUI label unknown.
+      guiLabel: value.guiLabel ?? null,
+      guiTarget: value.guiTarget ?? null,
       handedOnTo: value.handedOnTo ?? undefined,
       workspace: value.projection?.workspace?.id ?? value.worker.worktreeId ?? undefined,
       server: value.server?.name,
@@ -110,6 +117,8 @@ type WorkerListRow = {
   agent?: string
   terminal?: string
   terminalState?: string
+  guiLabel: string | null
+  guiTarget: WorkerGuiTarget | null
   workspace?: string
   host?: string
   coordinatedFrom?: string
@@ -147,6 +156,8 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
           : undefined,
         terminal: worker.agentTerminalHandle ?? undefined,
         terminalState: worker.terminalState ?? undefined,
+        guiLabel: worker.guiLabel ?? null,
+        guiTarget: worker.guiTarget ?? null,
         // Older runtimes send no projection; the terminal resource row still names both.
         workspace: projection?.workspace?.id ?? worker.resource?.worktreeId ?? undefined,
         host: projection?.host.id ?? remoteHost(worker.server),
