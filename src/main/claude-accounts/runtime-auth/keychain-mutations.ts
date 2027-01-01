@@ -1,3 +1,4 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { homedir } from 'node:os'
 import { execSecurityCommand, isKeychainNotFoundError } from '../../macos-keychain/generic-password'
 import { writeLargeKeychainPassword } from '../../macos-keychain/write-large-password'
@@ -7,12 +8,7 @@ import {
   decodeKeychainPasswordText,
   getKeychainUser
 } from './keychain'
-import {
-  detachKeychainApprovalRead,
-  forgetKeychainApproval,
-  readClaudeKeychainPassword,
-  startKeychainApprovalRead
-} from './keychain-approval-reads'
+import { approvalFailure, forgetKeychainApproval, writeAndVerify } from './keychain-approval-reads'
 
 const KEYCHAIN_WRITE_TIMEOUT_MS = 15_000
 // Leave headroom inside security(1)'s 4096-byte interactive line buffer.
@@ -34,7 +30,7 @@ async function deleteKeychainService(service: string, account?: string): Promise
       throw new Error('Could not remove the macOS Keychain item for the Claude login.')
     }
   }
-  forgetKeychainApproval(service)
+  forgetKeychainApproval(service, account ?? getKeychainUser())
 }
 
 // Re-auth owns only the current account at this exact spelling.
@@ -68,13 +64,26 @@ function compactKeychainCredentials(credentials: string): string {
   }
 }
 
+// Claude can renew an MCP login during verification. An older or other login has another token.
+function claudeAccessToken(raw: string | null): unknown {
+  try {
+    const parsed: unknown = raw && JSON.parse(raw)
+    return isPlainRecord(parsed) && isPlainRecord(parsed.claudeAiOauth)
+      ? parsed.claudeAiOauth.accessToken
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const VERIFY_FAILED = 'Could not verify the updated macOS Keychain item for the Claude login.'
 const WRITE_FAILED = 'Could not update the macOS Keychain item for the Claude login.'
 
 /** Write OAuth credentials to the config-scoped macOS Keychain item. */
 export async function writeActiveClaudeKeychainCredentials(
   configDir: string,
   credentials: string,
-  beforeWrite?: () => void
+  onWritten?: () => void
 ): Promise<void> {
   if (process.platform !== 'darwin') {
     return
@@ -87,38 +96,38 @@ export async function writeActiveClaudeKeychainCredentials(
   const payload = compactKeychainCredentials(credentials)
   const prefix = `add-generic-password -U -a "${account}" -s "${service}" -X `
   const commandBytes = Buffer.byteLength(prefix) + 2 * Buffer.byteLength(payload) + 1
-  beforeWrite?.()
-  let verified: string | null
-  if (commandBytes > SECURITY_INTERACTIVE_MAX_BYTES) {
-    const write = writeLargeKeychainPassword(service, account, payload, KEYCHAIN_WRITE_TIMEOUT_MS)
-    verified = await startKeychainApprovalRead(
-      service,
-      account,
-      write.catch(() => {
-        throw new Error(WRITE_FAILED)
-      })
-    )
-  } else {
-    const command = `${prefix}${Buffer.from(payload, 'utf8').toString('hex')}\n`
+  const large = commandBytes > SECURITY_INTERACTIVE_MAX_BYTES
+  const verified = await writeAndVerify(service, account, async () => {
     try {
-      await execSecurityCommand(
-        ['-i'],
-        ({ stdin }) => {
-          if (!stdin) {
-            throw new Error('Could not open macOS Keychain command streams.')
-          }
-          stdin.on('error', () => {})
-          stdin.end(command)
-        },
-        KEYCHAIN_WRITE_TIMEOUT_MS
-      )
+      if (large) {
+        await writeLargeKeychainPassword(service, account, payload, KEYCHAIN_WRITE_TIMEOUT_MS)
+      } else {
+        const command = `${prefix}${Buffer.from(payload, 'utf8').toString('hex')}\n`
+        await execSecurityCommand(
+          ['-i'],
+          ({ stdin }) => {
+            if (!stdin) {
+              throw new Error('Could not open macOS Keychain command streams.')
+            }
+            stdin.on('error', () => {})
+            stdin.end(command)
+          },
+          KEYCHAIN_WRITE_TIMEOUT_MS
+        )
+      }
     } catch {
       throw new Error(WRITE_FAILED)
     }
-    detachKeychainApprovalRead(service)
-    verified = await readClaudeKeychainPassword(service, account)
-  }
-  if (!verified || decodeKeychainPasswordText(verified) !== payload) {
-    throw new Error('Could not verify the updated macOS Keychain item for the Claude login.')
+    onWritten?.()
+  }).catch((error: unknown) => {
+    if (approvalFailure(error)) {
+      return payload
+    }
+    throw error
+  })
+  const saved = verified && decodeKeychainPasswordText(verified)
+  const token = claudeAccessToken(saved)
+  if (saved !== payload && (!token || token !== claudeAccessToken(payload))) {
+    throw new Error(VERIFY_FAILED)
   }
 }

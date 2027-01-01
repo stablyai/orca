@@ -1,6 +1,6 @@
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
-import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { OptionsParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   requireStructuredCapability,
   requireStructuredCleanupHost

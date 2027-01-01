@@ -9,7 +9,10 @@ import {
   type PairingRelay
 } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type * as RelayCredentials from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
+import {
+  RELAY_HOST_CLOSE_REASON,
+  type RelayHostCloseReason
+} from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { DeviceCredentialInstallAuthorization } from '../control-channel/relay-control-requests'
 import {
   deriveRelayHostId,
@@ -17,7 +20,7 @@ import {
   type RelayAuthorization,
   type RelayAssignment
 } from '../director/relay-http-client'
-import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../../network/main-session-fetch'
 import { RelayServerClock } from '../director/relay-server-clock'
 import { RelayUnavailableError } from '../authentication/relay-readiness'
 import { relayIdentityKey } from '../authentication/relay-auth-identity'
@@ -51,7 +54,7 @@ export class RelaySessionBroker {
     this.options = {
       ...options,
       now: () => this.serverClock.now(),
-      fetch: this.serverClock.observing(options.fetch ?? mainSessionFetch)
+      fetch: this.serverClock.observing(options.fetch ?? cloudSessionFetch)
     }
     this.refreshTimer = new RelayWallClockTimer(options.now)
     this.relayHostId = deriveRelayHostId(options.keypair.publicKey)
@@ -66,6 +69,7 @@ export class RelaySessionBroker {
       onStatus: (status) => this.publishStatus(status),
       resolvePreferredRegion: options.resolvePreferredRegion,
       renewAuthorization: () => this.refreshAuthorization(),
+      onTeamChanged: () => this.closeForReconnect(),
       fetch: this.options.fetch,
       createControlSocket: options.createControlSocket,
       createDataSocket: options.createDataSocket,
@@ -251,7 +255,9 @@ export class RelaySessionBroker {
     this.originPool.closeNow(hostCloseReason)
     this.regionRefresh?.close()
     if (publishOffline) {
-      this.options.onStatus('offline')
+      const reason =
+        hostCloseReason === RELAY_HOST_CLOSE_REASON.SIGNED_OUT ? 'signed_out' : undefined
+      this.options.onStatus('offline', undefined, undefined, reason)
     }
   }
 
@@ -333,8 +339,11 @@ export class RelaySessionBroker {
       }
       if (result.kind === 'deferred') {
         this.refreshTimer.schedule(0, retry)
-      } else {
+      } else if (result.hostCloseReason || !this.isCurrent()) {
         this.closeNow(result.hostCloseReason)
+      } else {
+        // The team may only have changed: connect again with what the account says now.
+        this.closeForReconnect()
       }
     } catch (error) {
       this.renewalOrigin.failed(error, authOrigin)
@@ -345,11 +354,15 @@ export class RelaySessionBroker {
       if (delay !== null) {
         this.refreshTimer.schedule(delay, retry)
       } else {
-        this.closeNow()
-        this.options.onSelfClose?.()
+        this.closeForReconnect()
       }
     }
     return false
+  }
+
+  private closeForReconnect(): void {
+    this.closeNow()
+    this.options.onSelfClose?.()
   }
 
   private assertCurrent(): void {
@@ -367,7 +380,13 @@ export class RelaySessionBroker {
       return
     }
     const cellUrl = this.originPool.activeAssignment?.cellUrl
-    this.options.onStatus(status, relayStatusCellUrl(status, cellUrl))
+    const reason = status === 'offline' ? this.originPool.controlFailure : null
+    this.options.onStatus(
+      status,
+      relayStatusCellUrl(status, cellUrl),
+      undefined,
+      reason ?? undefined
+    )
     if (status === 'registered' && cellUrl) {
       // Cell probes must never delay the live session.
       this.options.onAssignedCellActive?.(cellUrl)

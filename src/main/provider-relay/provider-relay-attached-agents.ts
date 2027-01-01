@@ -1,3 +1,4 @@
+import { registerProviderRelayQuitHooks } from '../shutdown-hooks/core-shutdown-hooks'
 import {
   policyFor,
   type ProviderRelayHandBack,
@@ -34,7 +35,7 @@ export const HAND_BACK_READER_WAIT_MS = 2_000
 
 /** Every relay this app is attached to, by chat; quit detaches these instead of closing them. */
 export const attached = new Map<string, RelayedProviderChild>()
-export const markersFor = new WeakMap<RelayedProviderChild, ProviderRelayWorkMarkers>()
+const markersFor = new WeakMap<RelayedProviderChild, ProviderRelayWorkMarkers>()
 export const carriedFor = new WeakMap<RelayedProviderChild, ProviderRelayCarriedWork>()
 /** The listed relay a reattached child came from, re-listed if a quit hands it back. */
 export const relayOf = new WeakMap<RelayedProviderChild, KeptProviderRelay>()
@@ -214,3 +215,8 @@ const handedOffAtQuit = new Set<string>()
 export function providerRelayHandedOffAtQuit(chatKey: string): boolean {
   return handedOffAtQuit.has(chatKey)
 }
+
+registerProviderRelayQuitHooks({
+  beginQuit: beginProviderRelayQuit,
+  detachesSettled: providerRelayDetachesSettled
+})

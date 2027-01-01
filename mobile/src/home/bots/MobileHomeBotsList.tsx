@@ -1,11 +1,13 @@
 import { Fragment, memo, useCallback, useMemo, useState } from 'react'
 import type { ComponentProps, Ref } from 'react'
 import { Text, View, type HostInstance } from 'react-native'
-import { arrangeByFolders } from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
+import { arrangeByFolders } from '#shared/bots/folders/bot-folder-mirror'
+import { botSearchTextMatcher } from '#shared/bots/sidebar/bot-sidebar-search'
 import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { CountBadge } from '../../components/feedback/CountBadge'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { SectionHeader } from '../../components/list/ListGroup'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
@@ -162,6 +164,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   const heldNarrowedRows = useHeldListOrder(rows, botRowKey, narrowed ? holdOrder : null)
   const asking = useHeldListOrder(arranged.asking, botRowKey, narrowed ? null : holdOrder)
   const entries = useHeldListOrder(arranged.entries, botEntryKey, narrowed ? null : holdOrder)
+  const listed = useMemo(() => [asking, entries, pinsFolded], [asking, entries, pinsFolded])
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const setFolded = useCallback((id: string, folded: boolean) => {
     setFolds((prev) => new Map(prev).set(id, folded))
@@ -184,17 +187,18 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     return null
   }
   const botRow = (row: HomeBotRow) => (
-    <MobileHomeBotListRow
-      key={row.key}
-      row={row}
-      state={botFaceState(row, props.askingBotIds)}
-      ask={asks.get(row.key)}
-      nameComputer={named.has(row.key)}
-      place={places.get(row.key)}
-      marksPin={narrowed}
-      onPin={onPin}
-      onOpen={props.onOpen}
-    />
+    <RowBoundary key={row.key} of={[row]}>
+      <MobileHomeBotListRow
+        row={row}
+        state={botFaceState(row, props.askingBotIds)}
+        ask={asks.get(row.key)}
+        nameComputer={named.has(row.key)}
+        place={places.get(row.key)}
+        marksPin={narrowed}
+        onPin={onPin}
+        onOpen={props.onOpen}
+      />
+    </RowBoundary>
   )
   if (narrowed) {
     return heldNarrowedRows.map((row) => botRow(row))
@@ -284,6 +288,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           first={!props.underInvites}
         />
       ) : null}
+      <ListMoves inline data={listed} />
       {Array.from({ length: shownPins.length + 1 + entries.length }, (_, at) => {
         const entry = shownPins[at] ?? entries[at - shownPins.length - 1]
         if (!entry) {
@@ -383,15 +388,16 @@ function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembe
   return (
     <Presence>
       {visible?.map(({ row, state, nameComputer }, at) => (
-        <MobileHomeBotListRow
-          key={row.key}
-          row={row}
-          state={state}
-          nameComputer={nameComputer}
-          nested={at === visible.length - 1 ? 'last' : 'middle'}
-          onPin={onPin}
-          onOpen={onOpen}
-        />
+        <RowBoundary key={row.key} of={[row]}>
+          <MobileHomeBotListRow
+            row={row}
+            state={state}
+            nameComputer={nameComputer}
+            nested={at === visible.length - 1 ? 'last' : 'middle'}
+            onPin={onPin}
+            onOpen={onOpen}
+          />
+        </RowBoundary>
       )) ?? null}
     </Presence>
   )

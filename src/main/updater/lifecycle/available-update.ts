@@ -7,6 +7,7 @@ export class AvailableUpdate {
   private offeredVersion: string | null = null
   private offeredReleaseUrl: string | null = null
   private offeredByRoutineFeed = false
+  private currentOfferGeneration = 0
   private automaticOfferVersion: string | null = null
   private automaticDownloadVersion: string | null = null
   private missingArtifactVersion: string | null = null
@@ -22,6 +23,14 @@ export class AvailableUpdate {
     return this.offeredReleaseUrl
   }
 
+  get isRoutineOffer(): boolean {
+    return this.offeredByRoutineFeed
+  }
+
+  get offerGeneration(): number {
+    return this.currentOfferGeneration
+  }
+
   /** Guards duplicate download calls before status changes to downloading. */
   get isDownloadInFlight(): boolean {
     return this.downloadInFlight
@@ -32,6 +41,7 @@ export class AvailableUpdate {
   }
 
   offer(version: string): void {
+    this.currentOfferGeneration += 1
     this.offeredVersion = version
     this.offeredReleaseUrl = null
     // A failed pinned download restores the routine feed but keeps its offer.
@@ -66,16 +76,23 @@ export class AvailableUpdate {
     this.downloadInFlight = false
   }
 
+  clearAutomaticDownload(): void {
+    this.automaticDownloadVersion = null
+  }
+
   isAutomaticDownload(version: string | undefined): boolean {
     return this.automaticDownloadVersion !== null && this.automaticDownloadVersion === version
   }
 
   clear(): void {
+    this.currentOfferGeneration += 1
     this.offeredVersion = null
     this.offeredReleaseUrl = null
+    this.offeredByRoutineFeed = false
     this.automaticOfferVersion = null
     this.automaticDownloadVersion = null
     this.missingArtifactVersion = null
+    this.downloadInFlight = false
   }
 
   isInstallable(): boolean {

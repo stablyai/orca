@@ -6,6 +6,7 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
+import { MEDIA_VIEWER_PAN_INSETS } from './native-chat-media-viewer-insets'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 
 /** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
@@ -114,7 +115,7 @@ export function NativeChatMediaViewerDock({
   const desiredTop = followsPicture
     ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
     : null
-  const dockTop = desiredTop === null ? null : Math.max(48, desiredTop)
+  const dockTop = desiredTop === null ? null : Math.max(MEDIA_VIEWER_PAN_INSETS.top + 4, desiredTop)
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
   const lockDockPosition = (): void => {
     const dock = dockGroupRef.current

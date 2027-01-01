@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { TerminalInputPart } from '../../../../../../terminal/input/terminal-input-part'
 import type { CarriedWorkerPromptReadiness } from '../../../../../../terminal/wait/carried-worker-prompt-readiness'
@@ -14,7 +14,7 @@ type CarriedPromptInput = Pick<
 >
 
 /** Wire a carried launch's registered spawn baseline and brief-fetch watch into worker readiness. */
-export function createCarriedWorkerReadiness(args: {
+function createCarriedWorkerReadiness(args: {
   input: CarriedPromptInput
   db: OrchestrationDb
   dispatchId: string

@@ -4,9 +4,9 @@ import type {
   ExternalAutomationAction,
   ExternalAutomationManager,
   ExternalAutomationProvider
-} from '../../../../../shared/automations/external/external-automation'
-import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { EXTERNAL_AUTOMATION_PROVIDERS } from '../../../../../shared/automations/external/external-automation-scope'
+} from '#shared/automations/external/external-automation'
+import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
+import { EXTERNAL_AUTOMATION_PROVIDERS } from '#shared/automations/external/external-automation-scope'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
@@ -32,7 +32,7 @@ export type ScopedExternalAutomationFailure = {
   message: string
 }
 
-export type ScopedExternalAutomationManagers = {
+type ScopedExternalAutomationManagers = {
   managers: readonly ScopedExternalAutomationManager[]
   /** Carries the owner, not just a key, so a failed host can be named to the user. */
   failures: readonly ScopedExternalAutomationFailure[]

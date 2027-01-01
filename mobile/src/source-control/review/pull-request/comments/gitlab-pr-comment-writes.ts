@@ -1,5 +1,5 @@
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
-import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'

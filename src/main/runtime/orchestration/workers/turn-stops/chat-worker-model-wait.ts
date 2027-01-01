@@ -1,7 +1,7 @@
-import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { codexCollabRowAgentIds } from '../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { codexCollabRowAgentIds } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
@@ -311,6 +311,11 @@ export class ChatWorkerModelWait {
     }
     watch.timer = undefined
     const now = this.now()
+    const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
+    if (sleepEnd > watch.activityAt) {
+      watch.activityAt = Math.min(sleepEnd, now)
+      clearChatWorkerModelWaitStalls(watch)
+    }
     const waited = now - watch.activityAt
     const deadline = watch.activityAt + initialWaitLimit(watch.tools.size > 0, watch.waitLimits)
     if (deadline > now) {

@@ -1,13 +1,13 @@
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
-import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoHostIdentity,
   getRepoRegistrationHostIds
-} from '../../../../../shared/repository/repo-host-identity'
-import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+} from '#shared/repository/repo-host-identity'
+import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-workspace-dialog-repo'
 import { useAppStore } from '@/store'
 import {
   getRepoWorkspaceCreationTargetHint,
@@ -58,14 +58,23 @@ export function getHeaderCreateWorkspaceTarget(
 /** A project header's Create: the composer seeded with its repo, pinned to its host when its rows all sit there. */
 export function openHeaderCreateComposer(
   repo: Repo,
-  { pinHost, hostLocalized }: { pinHost: boolean; hostLocalized?: boolean }
+  {
+    pinHost,
+    hostLocalized,
+    startsChat
+  }: {
+    pinHost: boolean
+    hostLocalized?: boolean
+    /** Opens where new chats start instead of always asking for a new workspace. */
+    startsChat?: boolean
+  }
 ): void {
   const { repos, projectHostSetups, settings, openModal } = useAppStore.getState()
   const hasDefaultWorktreeHost =
     normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId) !== null
   openModal('new-workspace-composer', {
     initialRepoId: repo.id,
-    startsWorkspace: true,
+    ...(startsChat ? {} : { startsWorkspace: true }),
     ...(pinHost
       ? getHeaderCreateWorkspaceTarget(repo, repos, projectHostSetups, {
           hostLocalized,

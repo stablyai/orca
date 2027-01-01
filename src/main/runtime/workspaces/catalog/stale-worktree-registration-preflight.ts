@@ -1,8 +1,8 @@
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
@@ -15,7 +15,7 @@ import {
   isMissingPrunableWorktreeRegistration,
   isPrunableGitFileWorktree
 } from '../../../workspaces/removal/worktree-prunable-git-file'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
@@ -157,7 +157,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     : (removalResult ?? {})
 }
 
-export async function isStaleLocalWorktreeRegistration(
+async function isStaleLocalWorktreeRegistration(
   registeredWorktree: GitWorktreeInfo,
   force: boolean,
   removedMeta: WorktreeMeta | undefined,

@@ -10,17 +10,18 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { DiscardAllArea } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import {
   getDiscardAreaConfirmationCopy,
   getDiscardEntryConfirmationCopy
 } from './discard-confirmation'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type PendingDiscardConfirmation =
   | { kind: 'entry'; entry: GitStatusEntry }
-  | { kind: 'area'; area: DiscardAllArea; paths: readonly string[] }
+  | { kind: 'area'; area: DiscardAllArea; paths: readonly string[]; fileCount: number }
 
 export function focusDiscardDialogConfirmButton(
   event: Event,
@@ -44,6 +45,7 @@ export function SourceControlDiscardDialog({
   onConfirm: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const returnFocus = useDialogFocusReturn(pendingDiscard !== null)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const pendingDiscardCopy = useMemo(() => {
     if (!pendingDiscard) {
@@ -52,7 +54,7 @@ export function SourceControlDiscardDialog({
     if (pendingDiscard.kind === 'entry') {
       return getDiscardEntryConfirmationCopy(pendingDiscard.entry)
     }
-    return getDiscardAreaConfirmationCopy(pendingDiscard.area, pendingDiscard.paths.length)
+    return getDiscardAreaConfirmationCopy(pendingDiscard.area, pendingDiscard.fileCount)
   }, [pendingDiscard])
   const PendingDiscardIcon = pendingDiscardCopy?.deleteAction ? Trash : Undo2
 
@@ -70,6 +72,7 @@ export function SourceControlDiscardDialog({
         onOpenAutoFocus={(event) =>
           focusDiscardDialogConfirmButton(event, confirmButtonRef.current)
         }
+        onCloseAutoFocus={returnFocus}
       >
         <DialogHeader>
           <DialogTitle className="text-sm">
@@ -92,7 +95,7 @@ export function SourceControlDiscardDialog({
             {t(
               'auto.components.right.sidebar.source.control.discard.dialog.fileCount',
               '{{count}} files',
-              { count: pendingDiscard.paths.length, defaultValue_one: '{{count}} file' }
+              { count: pendingDiscard.fileCount, defaultValue_one: '{{count}} file' }
             )}
           </div>
         ) : pendingDiscard?.kind === 'entry' ? (

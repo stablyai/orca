@@ -3,12 +3,12 @@ import { recomputeOn } from '@/lib/recompute-on'
 import type {
   ClientHostedBrowserRow,
   ClientHostedBrowserRowsEvent
-} from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/browser/client-hosting/client-hosted-browser-rows'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Host UI placeholders for pages rendered on paired clients own no page. Keep derived module state outside persisted tab/browser stores or restart/runtime projection would resurrect them as host-local tabs. */
 
-export type ClientHostedBrowserRowSelection = {
+type ClientHostedBrowserRowSelection = {
   worktreeId: string
   browserPageId: string
   groupId: string
@@ -124,14 +124,14 @@ export function isClientHostedBrowserRowSelectionLive(
   )
 }
 
-export type ClientHostedBrowserRowStripScope = {
+type ClientHostedBrowserRowStripScope = {
   worktreeId: string
   groupId: string
   groupActiveTabId: string | null
 }
 
 /** Share active-style ownership across real tabs and trailing placeholder rows so both cannot appear selected. */
-export function resolveActiveClientHostedBrowserRowId(
+function resolveActiveClientHostedBrowserRowId(
   candidate: ClientHostedBrowserRowSelection | null,
   scope: ClientHostedBrowserRowStripScope
 ): string | null {

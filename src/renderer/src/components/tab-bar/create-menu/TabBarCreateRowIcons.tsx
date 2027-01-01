@@ -20,6 +20,7 @@ export function TabBarCreateRowIcons({
   highlightedIndex,
   tooltipIndex,
   overflow,
+  subscribeToStripResize,
   scrollerRef,
   attachScroller,
   onEscape,
@@ -31,6 +32,7 @@ export function TabBarCreateRowIcons({
   highlightedIndex: number | null
   tooltipIndex: number | null
   overflow: CreateRowScroller['overflow']
+  subscribeToStripResize: CreateRowScroller['subscribeToStripResize']
   scrollerRef: CreateRowScroller['scrollerRef']
   attachScroller: CreateRowScroller['attachScroller']
   /** Controlled tooltips sit above the menu and take Escape first; it must still close the menu. */
@@ -99,6 +101,7 @@ export function TabBarCreateRowIcons({
       <TabStripScrollIndicator
         hasOverflow={overflow.hasOverflow}
         scrollContainerRef={scrollerRef}
+        subscribeToStripResize={subscribeToStripResize}
       />
     </div>
   )

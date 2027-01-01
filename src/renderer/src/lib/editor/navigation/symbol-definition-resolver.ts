@@ -4,20 +4,17 @@ import type {
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
-  buildDeclarationPattern,
   buildRipgrepExcludePattern,
   createTimedLruCache,
+  declarationSearches,
   mapWithBoundedConcurrency,
-  MAX_DECLARATION_RESULTS,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
 import {
   isImportedDirectory,
   isNamedByVersionFolder,
-  matchesGoPackageQualifier,
   type GoPackageQualifier
 } from './go-package-qualifier'
 import { toModuleStartTarget } from './import-candidate-paths'
@@ -34,8 +31,14 @@ import {
 } from './language-grammar-registry'
 import { resolveModuleMember } from './module-member-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
-import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
+import {
+  canDeclareInGoPackage,
+  directoryOf,
+  narrowGoPackageDefinitions,
+  resolvePackageSiblingDefinitions
+} from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
+import { keepsJavaField } from './java-local-definition'
 import {
   lookupSameFileDefinitions,
   privateNameAtCursor,
@@ -49,19 +52,9 @@ import {
 import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
-export type SymbolDefinitionTarget = {
+export type SymbolDefinitionTarget = SymbolDefinitionSite & {
   filePath: string
   relativePath: string
-  /** 1-based line number. */
-  line: number
-  /** 1-based start column. */
-  column: number
-  /** 1-based end line number. */
-  endLine: number
-  /** 1-based end column. */
-  endColumn: number
-  /** The line as parsed, when the target was found in a file read from disk. */
-  lineContent?: string
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
 }
@@ -69,7 +62,7 @@ export type SymbolDefinitionTarget = {
 export type DefinitionSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>
+  pathsExist: (filePaths: string[], options?: { codedAbsenceOnly?: boolean }) => Promise<boolean[]>
   listDir?: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
   findDefinitions?: (
     grammarId: TreeSitterGrammarId,
@@ -111,6 +104,7 @@ const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
 const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'ecmascript',
+  'java',
   'php',
   'python',
   'rust'
@@ -147,9 +141,6 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
-  const findSites = host.findDefinitions ?? findDefinitionsInText
-  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
-    withLineContent(await findSites(grammarId, content, symbolName), content)
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -242,12 +233,27 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
+  if (sameFile?.localBindingTarget) {
+    // Hover has no declaration line to show for a parameter or loop variable.
+    const localResult = request.passive ? [] : [sameFile.localBindingTarget]
+    resolutionCache.set(cacheKey, localResult)
+    return localResult
+  }
   const goPackage = await confirmGoPackage(
     sameFile?.goPackageQualifier ?? null,
     request,
     host,
     cacheScopeKey
   )
+  const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const owners = sameFile?.javaStaticOwners
+  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
+    withLineContent(
+      owners
+        ? await findDefinitionsInText(grammarId, content, symbolName, owners)
+        : await findSites(grammarId, content, symbolName),
+      content
+    )
   sameFile = await openModuleMember(
     sameFile,
     request,
@@ -278,17 +284,19 @@ export async function resolveSymbolDefinitions(
       symbolName: request.symbolName,
       family: grammar.family,
       importStatementsText: sameFile?.importStatementsText ?? null,
-      reexportAtCursor,
+      reexportAtCursor: sameFile?.aliasedImport ?? reexportAtCursor,
       passive: request.passive,
       cacheScopeKey,
       signal: request.signal,
       host,
+      preferJavaEnum: Boolean(owners),
       findDefs
     })
     if (request.signal?.aborted) {
       return []
     }
-    if (directHits.length > 0) {
+    const keepsOwnField = !cursorOnImportLine && keepsJavaField(sameFile, directHits)
+    if (directHits.length > 0 && !keepsOwnField) {
       resolutionCache.set(cacheKey, directHits)
       return directHits
     }
@@ -390,7 +398,9 @@ export async function resolveSymbolDefinitions(
         }))
       }
     )
-    return perCandidateResults.flat()
+    const hits = perCandidateResults.flat()
+    const constants = owners && hits.filter((hit) => hit.javaEnumOwner)
+    return constants?.length ? constants : hits
   }
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
@@ -399,16 +409,12 @@ export async function resolveSymbolDefinitions(
   }
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
-  const declarationSearch: SearchOptions = {
-    ...textSearch,
-    query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
-    useRegex: true,
-    wholeWord: false,
-    maxResults: MAX_DECLARATION_RESULTS
-  }
+  const searches = declarationSearches(textSearch, grammar.family)
+  const search = (options: SearchOptions) =>
+    host.searchFiles(options, request.signal).catch(() => null)
   let declarationResult: Promise<SearchResult | null> | undefined
   const searchDeclarations = (): Promise<SearchResult | null> =>
-    (declarationResult ??= host.searchFiles(declarationSearch, request.signal).catch(() => null))
+    (declarationResult ??= search(searches[0]))
 
   const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
   const importedTypes = javaImport
@@ -428,9 +434,13 @@ export async function resolveSymbolDefinitions(
   readCandidates.clear()
 
   let results = await findInFiles(mentions.files)
-  if (results.length === 0 && !request.signal?.aborted) {
+  for (const options of searches) {
+    if (results.length || request.signal?.aborted) {
+      break
+    }
     if (reachedCap) {
-      const declarations = await searchDeclarations()
+      const declarations =
+        options === searches[0] ? await searchDeclarations() : await search(options)
       if (!declarations) {
         return []
       }
@@ -438,11 +448,16 @@ export async function resolveSymbolDefinitions(
     } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
       // The file cap can hide declarations already visible in the search snippets.
       const unread = mentions.files.filter((file) => !readCandidates.has(file.filePath))
-      const declaringPaths = await findDeclaringFilePaths(unread, declarationSearch.query)
+      const declaringPaths = await findDeclaringFilePaths(unread, options.query)
       results = await findInFiles(unread.filter((file) => declaringPaths.includes(file.filePath)))
     }
   }
 
+  if (goPackage && results.length > 1 && !request.signal?.aborted) {
+    results = await narrowGoPackageDefinitions(request, host, goPackage.importPath, results).catch(
+      () => results
+    )
+  }
   if (request.signal?.aborted) {
     return []
   }
@@ -506,6 +521,9 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
+const findGoPackageNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
+  (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
 async function confirmGoPackage(
   qualifier: GoPackageQualifier | null,
@@ -522,33 +540,9 @@ async function confirmGoPackage(
     symbolName: qualifier.name,
     cacheScopeKey,
     host,
-    findDefs: async (...args) =>
-      (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+    findDefs: findGoPackageNames
   })
   return siblingDeclarations.length > 0 ? null : qualifier
-}
-
-/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
-function canDeclareInGoPackage(
-  qualifier: GoPackageQualifier | null,
-  request: ResolveDefinitionRequest,
-  relativePath: string,
-  content: string
-): boolean {
-  if (!qualifier) {
-    return true
-  }
-  const packageName = extractGoPackageName(content)
-  const directory = directoryOf(relativePath)
-  // An external test (`package store_test`) shares its directory with the package it imports.
-  const isOwnPackage =
-    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
-    packageName === extractGoPackageName(request.sourceText)
-  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
-}
-
-function directoryOf(relativePath: string): string {
-  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {

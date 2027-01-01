@@ -40,7 +40,7 @@ const GitHubPullSchema = lazyZodSchema(() =>
   })
 )
 
-export type OptionalGitHubCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
+type OptionalGitHubCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
   Partial<Pick<HostPRCacheStore, 'setGitHubCache'>>
 
 const isWritableCacheStore = (

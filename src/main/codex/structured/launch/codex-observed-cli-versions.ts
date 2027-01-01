@@ -7,9 +7,9 @@ import {
   type CodexFreshnessScopeInput
 } from './codex-cli-freshness-probes'
 
-export type ObservedCliVersion = { readonly version: string; readonly sequence: number }
+type ObservedCliVersion = { readonly version: string; readonly sequence: number }
 
-export type ObserveCliVersionEffect =
+type ObserveCliVersionEffect =
   | { readonly kind: 'none' }
   | { readonly kind: 'clear-all' }
   | { readonly kind: 'invalidate-cwd'; readonly scopeKey: string; readonly cwd: string }

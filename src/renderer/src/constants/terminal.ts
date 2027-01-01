@@ -1,4 +1,4 @@
-import type { RendererTerminalSplitRequest } from '../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
+import type { RendererTerminalSplitRequest } from '#shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { TerminalTabCloseIntent } from '@/components/terminal/tab-lifecycle/terminal-tab-close-intent'
 
 export const TOGGLE_TERMINAL_PANE_EXPAND_EVENT = 'orca-toggle-terminal-pane-expand'
@@ -28,6 +28,8 @@ export type FocusTerminalPaneDetail = {
   scrollToBottomIfOutputSinceLastView?: boolean
   /** Collapse another expanded pane first, so the target is not hidden behind it. */
   collapseExpandedPane?: boolean
+  /** Transfer local expansion to the selected leaf without revealing sibling groups. */
+  followExpansion?: boolean
 }
 
 export type PasteTerminalTextDetail = {

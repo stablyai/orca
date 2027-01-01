@@ -6,18 +6,18 @@ import { useAppStore } from '@/store'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WslDriveUncConversionRequest,
   WslDriveUncConversionResult
-} from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import {
   wslDriveUncConversionMessages,
   wslDriveUncConversionRetryable,
   type WslDriveUncConversionProblem
 } from './wsl-drive-unc-conversion-copy'
 
-export type WslDriveUncConversionStep =
+type WslDriveUncConversionStep =
   | { kind: 'idle' }
   | { kind: 'review' }
   /** `worktrees`: the WSL Git worktrees the user agreed to point at Windows paths. */

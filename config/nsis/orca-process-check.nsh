@@ -356,4 +356,9 @@
   Pop $2
   Pop $1
   Pop $0
+!ifndef BUILD_UNINSTALLER
+  ; Redefines electron-builder's uninstallOldVersion macro, which is inserted next. NSIS allows that from
+  ; inside a macro only if the other one was defined later, as here.
+  !include "${ORCA_OLD_VERSION_REMOVAL}"
+!endif
 !macroend

@@ -11,7 +11,7 @@ import {
   normalizeWorkspaceAttachments
 } from './workspace-attachment-normalization'
 
-export type WorkspaceReviewCheckDetails = {
+type WorkspaceReviewCheckDetails = {
   stale?: boolean
   review?: {
     provider: string

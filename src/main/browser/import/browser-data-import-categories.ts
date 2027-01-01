@@ -290,6 +290,7 @@ export async function importPasswordsCategory(
 
 export async function importHistoryCategory(
   browser: DetectedBrowser,
+  rendererId: number,
   signal?: AbortSignal
 ): Promise<BrowserHistoryImportCategoryResult> {
   if (signal?.aborted) {
@@ -299,7 +300,7 @@ export async function importHistoryCategory(
   if (signal?.aborted) {
     return { status: 'error', importedCount: 0, skippedCount: 0, error: importCanceledError() }
   }
-  const history = await readBrowserHistory(browser)
+  const history = await readBrowserHistory(browser, rendererId)
   if (signal?.aborted) {
     return { status: 'error', importedCount: 0, skippedCount: 0, error: importCanceledError() }
   }
