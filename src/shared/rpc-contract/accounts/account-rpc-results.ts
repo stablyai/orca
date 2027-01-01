@@ -1,4 +1,8 @@
 import type {
+  LimitedAgentSwitch,
+  SessionMoveReply
+} from '../../agent-accounts/usage-limited-switch'
+import type {
   AntigravityAccountRenameResult,
   AntigravityAccountSelectResult,
   AntigravityAccountState,
@@ -66,6 +70,7 @@ export type AccountRpcResults = {
     outcome?: CodexRateLimitResetOutcome
     status?: 'rejectedBeforeProvider'
   }
+  'accounts.continueLimitedAgents': LimitedAgentSwitch | SessionMoveReply
   'accounts.deepseekClearApiKey': DeepSeekCredentialsStatus
   'accounts.deepseekCredentialsStatus': DeepSeekCredentialsStatus
   'accounts.deepseekSaveApiKey': DeepSeekCredentialsStatus
@@ -90,6 +95,7 @@ export type AccountRpcResults = {
   'accounts.selectCodex': CodexRateLimitAccountsState
   'accounts.selectCodexForTarget': CodexRateLimitAccountsState
   'accounts.selectData': ManagedDataAccountsState
+  'accounts.usageLimitedAgents': LimitedAgentSwitch | SessionMoveReply
   'accounts.zcodePlanClearApiKey': ZcodePlanCredentialsStatus
   'accounts.zcodePlanCredentialsStatus': ZcodePlanCredentialsStatus
   'accounts.zcodePlanSaveApiKey': ZcodePlanCredentialsStatus

@@ -177,6 +177,7 @@ export class InPlacePaneRestarts {
           return {
             ok: true,
             ptyId: newPtyId,
+            created: attempt.created(),
             ...(stop.keptOldAccount && { keptOldAccount: true }),
             ...(history.withoutScreen && { withoutScreen: true }),
             ...(followup && { followupAccepted: followup.accepted.promise })

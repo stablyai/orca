@@ -100,6 +100,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
+      wake: (id) => this.schedule.wakeForHold(id),
       available: (id, cut, provider) => {
         if (this.disposed) {
           return false

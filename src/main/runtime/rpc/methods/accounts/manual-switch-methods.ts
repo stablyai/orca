@@ -30,7 +30,7 @@ export const ACCOUNT_SELECTION_METHODS = [
       desktopSelection(
         ctx.runtime.parts.host.accounts.selectClaude(accountId, options),
         accountId,
-        options.movesRunningSessions ? desktop(ctx) : undefined
+        options.movesRunningSessions || options.asksToMove ? desktop(ctx) : undefined
       )
   }),
   defineMethod({

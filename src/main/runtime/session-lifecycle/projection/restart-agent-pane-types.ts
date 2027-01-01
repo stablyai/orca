@@ -1,4 +1,5 @@
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -69,5 +70,7 @@ export type AgentPaneRestartResult =
       keptOldAccount?: true
       withoutScreen?: true
       followupAccepted?: Promise<boolean>
+      /** The terminal a manual move created. */
+      created?: RuntimeTerminalCreate
     }
   | { ok: false; reason: AgentPaneRestartRefusal }

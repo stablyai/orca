@@ -4,7 +4,11 @@ import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routin
 import type { Pick } from './manual-switch-selection'
 import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 
-export async function sleepingPanes(pick: Pick, previous?: Map<string, () => boolean>) {
+export async function sleepingPanes(
+  pick: Pick,
+  previous?: Map<string, () => boolean>,
+  offered?: ReadonlyMap<string, string>
+) {
   const saves = new Map<string, () => boolean>()
   const terminal = pick.adapter?.terminal
   if (pick.provider !== 'claude' || !terminal?.resumePaneAccount) {
@@ -21,6 +25,7 @@ export async function sleepingPanes(pick: Pick, previous?: Map<string, () => boo
       row.structuredHost ||
       !session?.id.trim() ||
       !sleep?.incarnationId ||
+      offered?.get(`waiting:${paneKey}`) === session.id ||
       terminal.paneForKey?.(paneKey)
     ) {
       continue

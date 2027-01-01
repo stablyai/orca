@@ -1,4 +1,5 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import type { Reason } from './manual-switch-progress'
 import { isDeepStrictEqual } from 'node:util'
 import { savedCodexUser } from '../../../codex-accounts/credentials/saved-codex-user'
 import { codexUsesHostCredentials } from '../../../codex/structured/launch/codex-configured-launch-defaults'
@@ -14,12 +15,7 @@ import { manualAccountMovesEnabled } from '../launch/structured-agent-account-ro
 
 export type Provider = 'claude' | 'codex'
 export type Pick = ReturnType<typeof capturePick>
-export function capturePick(
-  runtime: Runtime,
-  provider: Provider,
-  accountId: string | null,
-  repeat: boolean
-) {
+export function capturePick(runtime: Runtime, provider: Provider, accountId: string | null) {
   const store = runtime.parts.host.requireStore()
   const settings = store.getSettings()
   const host = getStructuredAgentSessionHost()
@@ -86,7 +82,6 @@ export function capturePick(
     runtime,
     provider,
     accountId,
-    repeat,
     route,
     get auto() {
       return isAutomaticSwitchingOn(store.getSettings(), provider)
@@ -94,7 +89,6 @@ export function capturePick(
     running: () => !isHostStoppingOrShuttingDown() && !host?.moveSignal().aborted,
     host,
     adapter,
-    hasAccount,
     credentials: async () => {
       if (!home) {
         return true
@@ -113,11 +107,18 @@ export function capturePick(
   }
 }
 
-type Row = { key: string; live: boolean; run?: () => Promise<unknown>; wait?: () => Promise<void> }
+type Row = {
+  key: string
+  live: boolean
+  run?: () => Promise<Reason | undefined>
+  wait?: () => Promise<void>
+}
 type Inspect = (starting?: boolean) => Promise<Row | undefined>
 export type Batch = {
   rows: Map<string, Inspect>
   running?: (keys: Map<string, string>) => boolean
+  /** Whether a session that did not move is still open on another account. */
+  stayed?: (id: string) => boolean
   prepare?: (id: string) => Promise<unknown> | undefined
   counts?: (keys: Map<string, string>) => Record<string, number>
   release?: () => void

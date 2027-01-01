@@ -1,3 +1,6 @@
+import * as restored from '../../../pty/host-env/saved-resume-record'
+import { resumeAccountErrors } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { discoverWaitingPanes } from './manual-switch-waiting-panes'
 import { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
 import { matchTerminalPaneAccount } from '../../terminal/identity/terminal-pane-account-match'
 import * as paths from '../../../codex/configuration/homes/codex-home-paths'
@@ -39,11 +42,11 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
     assert(a.action === 'offer')
     expect(await answer(a.offerId, 'paired:other')).toEqual({ action: 'none' })
     vi.spyOn(rig.host, 'currentWork').mockRejectedValueOnce(new Error('read failed'))
-    expect((await select(null)).manualSwitchId).toBeUndefined()
     expect(await Promise.all([answer(a.offerId), answer(a.offerId)])).toEqual([
       { action: 'admitted' },
       { action: 'none' }
     ])
+    expect((await select(null)).manualSwitchId).toBeUndefined()
     await vi.waitFor(() =>
       expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({
         accountId: null,
@@ -51,6 +54,56 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
       })
     )
     expect(rig.host.reads.agentRunning(id)).toBe(false)
+  } finally {
+    rmSync(home, { force: true, recursive: true })
+  }
+})
+
+it('does not report a chat closed since the question as left behind', async () => {
+  const { select, list, answer, runtime, home } = await fixture()
+  try {
+    await select('other')
+    const offer = await list((await select(null)).manualSwitchId!)
+    assert(offer.action === 'offer')
+    await rig.store.setSessionTabVisibility(id, false)
+    expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
+    const status = {
+      provider: 'codex',
+      version: 1,
+      accountId: null,
+      statusId: offer.offerId
+    } as const
+    await vi.waitFor(async () =>
+      expect(await manualSwitch(runtime, 'desktop', status)).toEqual({
+        action: 'progress',
+        done: true,
+        skipped: {}
+      })
+    )
+  } finally {
+    rmSync(home, { force: true, recursive: true })
+  }
+})
+
+it('offers what a move left behind when the same account is picked again, and then nothing', async () => {
+  const { select, list, answer, home, store, account } = await fixture()
+  try {
+    store.updateSettings({ codexManagedAccounts: [account, { ...account, id: 'a' }] })
+    await select('other')
+    const move = vi.spyOn(rig.host, 'moveAccount')
+    move.mockResolvedValueOnce({ outcome: 'refused', reason: 'worker-changed' })
+    const pick = async () => list((await select(null)).manualSwitchId!)
+    for (const settled of [1, 2]) {
+      // Closing the question answers nothing, so the next pick asks again.
+      expect(await pick()).toMatchObject({ action: 'offer', count: 1 })
+      const offer = await pick()
+      expect(offer).toMatchObject({ action: 'offer', count: 1 })
+      assert(offer.action === 'offer')
+      expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
+      await vi.waitFor(() => expect(move.mock.settledResults).toHaveLength(settled))
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(await pick()).toEqual({ action: 'none' })
   } finally {
     rmSync(home, { force: true, recursive: true })
   }
@@ -69,6 +122,7 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
     adapter.idle = service.accountMutationIdle
     adapter.terminal!.hostAccount = () => 'a'
     watchSelectionReceipts(runtime, store, async (_pick, batch) => {
+      discoverWaitingPanes(_pick, batch)
       batch.rows.set('x', async () => ({ key: 'x', live: false, run: async () => {} }))
     })
     const pick = () => desktopSelection(service.selectAccount('a'), 'a', 'desktop')
@@ -92,7 +146,7 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
     writeFileSync(transcriptPath, 'used')
     const sleeping = makeRow({
       agentType: 'claude',
-      paneKey: 'asleep',
+      paneKey: 'aaaaaaaa-0000-4000-8000-000000000001:bbbbbbbb-0000-4000-8000-000000000001',
       paneSleep: { ptyId: 'slept', incarnationId: 'original' },
       providerSession: { key: 'session_id', id: 'sleeping-session', transcriptPath }
     })
@@ -117,6 +171,28 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
       ])
       adapter.terminal!.resumePaneAccount = () => undefined
       expect(await list()).toMatchObject({ action: 'offer', count: 1 })
+      const { paneKey } = sleeping
+      router.settings.activeClaudeManagedAccountIdsByRuntime = {
+        host: 'a',
+        wsl: {},
+        hostPick: { id: 'a', by: 'person', keep: true }
+      }
+      adapter.terminal!.resumePaneAccount = () => 'removed'
+      vi.spyOn(runtime.parts.agents, 'getAgentRowsForProviderSession').mockReturnValue([sleeping])
+      vi.spyOn(restored, 'savedResumeRecord').mockReturnValue({
+        paneKey,
+        worktreeId: 'w',
+        agent: 'claude',
+        providerSession: sleeping.providerSession!,
+        prompt: '',
+        state: 'waiting',
+        capturedAt: 1,
+        updatedAt: 1
+      })
+      const statuses = runtime.parts.records.paneStarts.startStatuses
+      statuses.set(paneKey, { status: 'failed', reason: resumeAccountErrors.removed })
+      expect(await list()).toMatchObject({ action: 'offer', count: 2 })
+      statuses.clear(paneKey)
     } finally {
       router.uninstall()
     }

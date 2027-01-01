@@ -1,3 +1,9 @@
+import type {
+  Batch,
+  Pick
+} from '../../../runtime/agent-session/installation/manual-switch-selection'
+import { discoverWaitingPanes } from '../../../runtime/agent-session/installation/manual-switch-waiting-panes'
+import { PaneStartStatuses } from '../../../runtime/terminal/surface/pane-start-statuses'
 import {
   continueKeptPane,
   keptPaneAccount
@@ -147,7 +153,11 @@ export async function checkNamedPane(
   // One press names this pane, this conversation and b; anything else by then starts nothing.
   const paneKey = `tab:${id}`
   const press = { worktreeId: 'w', paneKey, conversationId: id, sessionId: id }
-  const started = vi.fn(async () => null)
+  const started = vi.fn(async (): Promise<{ id: string } | null> => null)
+  const running = new PaneStartStatuses(() => {})
+  const refused = new PaneStartStatuses(() => {})
+  refused.set(paneKey, { status: 'failed', reason: resumeAccountErrors.removed })
+
   const paneWith = (mainAgent?: object) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pane's row, saved record and start status are all these calls read.
     ({
@@ -158,15 +168,15 @@ export async function checkNamedPane(
           ],
           getAgentRowsForProviderSession: () => []
         },
-        host: { requireStore: () => ({ getSettings: () => accounts.settings }) },
-        records: {
-          paneStarts: {
-            startStatuses: {
-              peek: () =>
-                mainAgent ? null : { status: 'failed', reason: resumeAccountErrors.removed }
-            }
-          }
+        host: {
+          requireStore: () => ({
+            getSettings: () => accounts.settings,
+            getWorkspaceSession: () => ({
+              sleepingAgentSessionsByPaneKey: { [paneKey]: { worktreeId: 'w', providerSession } }
+            })
+          })
         },
+        records: { paneStarts: { startStatuses: mainAgent ? running : refused } },
         restoredPanes: { ensureRestoredPaneStarted: started }
       }
     }) as unknown as OrcaRuntimeService
@@ -176,6 +186,33 @@ export async function checkNamedPane(
   pick('person', true)
   await expect(continueKeptPane(paneWith(), { ...press, accountId: 'a' }, false)).rejects.toThrow()
   expect(started).not.toHaveBeenCalled()
+  // Move all counts it and starts it the ordinary way, though accepting ended Keep.
+  const waiting: Batch = { rows: new Map() }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: discovery reads only these fields of the pick.
+  discoverWaitingPanes({ runtime: paneWith(), provider: 'claude', route: 'b' } as Pick, waiting)
+  const inspect = waiting.rows.get(`waiting:${paneKey}`)!
+  expect(await inspect()).toMatchObject({ key: id, live: false })
+  pick('person')
+  const run = (await inspect(true))!.run!
+  started.mockImplementationOnce(async () => {
+    refused.clear(paneKey)
+    return { id: 'moved' }
+  })
+  expect(await run()).toBeUndefined()
+  // A start that fails for another reason, or never answers, has not moved it.
+  refused.set(paneKey, { status: 'failed', reason: 'spawn failed' })
+  started.mockRejectedValueOnce(new Error('spawn failed'))
+  expect(await run()).toBe('unconfirmed')
+  vi.useFakeTimers()
+  started.mockReturnValueOnce(new Promise(() => {}))
+  const stuck = run()
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(await stuck).toBe('unconfirmed')
+  vi.useRealTimers()
+  expect(started).toHaveBeenCalledTimes(3)
+  started.mockClear()
+  refused.set(paneKey, { status: 'failed', reason: resumeAccountErrors.removed })
+  pick('person', true)
   const pinned = async () => {
     const { spawnOptions, applyTeamRules } = await resume(paneKey)
     expect(spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBe(accounts.homeB.path)
