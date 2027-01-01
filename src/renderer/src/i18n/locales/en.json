@@ -29385,6 +29385,8 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again.",
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
+        "addUnsupported": "This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.",
+        "reauthUnsupported": "This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.",
         "failed": "Sign-in failed. Try again."
       }
     },

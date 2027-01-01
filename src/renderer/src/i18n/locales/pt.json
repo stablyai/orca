@@ -29864,6 +29864,8 @@
         "ownerSilent": "O dispositivo que iniciou este login parou de responder.",
         "superseded": "Uma alteração de conta neste host interrompeu o login. Inicie novamente.",
         "noPrompt": "O comando de login do servidor não mostrou um link de login em um minuto. Atualize o Orca no servidor e tente novamente.",
+        "addUnsupported": "Este servidor executa uma versão antiga do Orca que não permite adicionar contas a partir daqui. Atualize o Orca nesse servidor ou execute `orca account add` em um terminal nele.",
+        "reauthUnsupported": "Este servidor executa uma versão antiga do Orca que não permite autenticar contas novamente a partir daqui. Atualize o Orca nesse servidor, ou remova a conta e adicione-a novamente.",
         "failed": "Falha no login. Tente novamente."
       }
     },
