@@ -1,3 +1,4 @@
+import { AGENT_SESSION_TURN_RETRY_KINDS } from '../agent-session-turn-activity-wire'
 import type { AgentSessionStatusSummary } from '../agent-session-wire'
 import { foldAgentLeadStatus } from '../../agent-status/lifecycle/agent-lead-status-fold'
 import {
@@ -60,7 +61,11 @@ export function structuredAgentSessionAgentStatus(
       state: leadState,
       ...(leadState === 'done' && summary.turnOutcome ? { outcome: summary.turnOutcome } : {}),
       ...(leadState === 'working' && summary.stopping ? { stopping: true as const } : {}),
-      ...(leadState === 'working' && summary.retrying ? { retrying: summary.retrying } : {})
+      // A newer host can name a kind this build has no words for.
+      ...(leadState === 'working' &&
+      AGENT_SESSION_TURN_RETRY_KINDS.some((kind) => kind === summary.retrying)
+        ? { retrying: summary.retrying }
+        : {})
     }
   }
 }

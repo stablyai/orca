@@ -46,7 +46,10 @@ export type StructuredAgentSessionStatusFeedDeps = {
   starting?: (sessionId: string) => boolean
   /** The agent's live activity says it is compacting. */
   compacting?: (sessionId: string) => boolean
-  retrying?: (sessionId: string) => AgentSessionStatusSummary['retrying']
+  /** The newest provider retry, which can belong to a turn that is over. */
+  retrying?: (
+    sessionId: string
+  ) => { turnId: string; kind: AgentSessionStatusSummary['retrying'] } | undefined
   getConversation: (sessionId: string) => AgentSessionConversationView | null
   listConversations?: () => AgentSessionConversationView[]
   /** Reading a closed chat reopens it; true keeps its existing row updating but adds no new one. */

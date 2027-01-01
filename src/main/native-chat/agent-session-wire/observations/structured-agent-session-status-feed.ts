@@ -245,6 +245,7 @@ export class StructuredAgentSessionStatusFeed {
           (usageLimitContinue?.state === 'scheduled' &&
             usageLimitContinue.limitedAccount === undefined &&
             (usageLimitContinue.continueAt ?? usageLimitContinue.resetsAt) <= this.deps.now())))
+    const retry = this.deps.retrying?.(sessionId)
     const rawSummary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
@@ -254,7 +255,7 @@ export class StructuredAgentSessionStatusFeed {
       state: projection.state,
       stopping: projection.stopping,
       compacting: this.deps.compacting?.(sessionId) === true,
-      retrying: this.deps.retrying?.(sessionId),
+      retrying: retry?.turnId === projection.work?.activeTurn?.turnId ? retry?.kind : undefined,
       replyItemEvents: projection.work?.activeTurnItemEvents,
       usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),

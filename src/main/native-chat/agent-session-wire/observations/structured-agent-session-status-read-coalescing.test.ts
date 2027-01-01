@@ -9,6 +9,7 @@ import type {
   JournalSqlWorkRead,
   JournalSqlWorkResult
 } from '../../agent-session-journal/current-work/journal-work-read'
+import { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { StructuredAgentSessionJournalProjections } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
 import type { StatusFeedSession } from './structured-agent-session-status-feed-deps'
@@ -301,5 +302,65 @@ describe('status observer and work read coalescing', () => {
     stale.deferred.resolve(makeObserverResult(1, stale.input.authority))
     await oldPublish
     expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
+  })
+
+  it('shows a retry only on its own turn, and drops it on recovery or when the agent dies', async () => {
+    const fake = createFakeJournal()
+    fake.journal.reads.observer = async (input) => {
+      const read = makeObserverResult(1, input.authority)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status reads only the running turn's id.
+      read.work.activeTurn = { turnId: 'turn-b' } as typeof read.work.activeTurn
+      return read
+    }
+    type Delivery = ConstructorParameters<typeof StructuredAgentSessionClientDelivery>
+    const child = { phase: 'ready', generation: 'run-1', fence: 1 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status publication reads only these fields.
+    const session = {
+      journal: fake.journal,
+      params: { provider: 'codex', location: { executionHostId: 'local', workspaceId: 'ws-1' } },
+      child
+    } as unknown as NonNullable<ReturnType<Delivery[0]['get']>>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status publication reads only these dependencies.
+    const deps = {
+      logger: { warn: vi.fn(), error: vi.fn() },
+      adapter: {},
+      store: {
+        getRecord: () => null,
+        getConversation: () => null,
+        replacedRuntime: () => undefined
+      }
+    } as unknown as ReturnType<Delivery[2]>
+    const delivery = new StructuredAgentSessionClientDelivery(
+      new Map([['chat-1', session]]),
+      () => 10_000,
+      () => deps,
+      { onJournalActivity: () => {} },
+      () => {},
+      () => {},
+      () => null
+    )
+    const settled = async () => {
+      await delivery.publishStatus('chat-1')
+      return delivery.readStatusSummary('chat-1')
+    }
+    const report = async (turnId: string | null) => {
+      const retry = { text: 'Reconnecting', retry: { kind: 'connection_error' as const } }
+      delivery.subscribers.publish('chat-1', fake.journal, turnId ? { turnId, ...retry } : null)
+      await new Promise(setImmediate)
+      return delivery.readStatusSummary('chat-1')
+    }
+
+    expect(await report('turn-a')).toMatchObject({ status: 'working' })
+    expect((await report('turn-a'))?.retrying).toBeUndefined()
+    expect((await report('turn-b'))?.retrying).toBe('connection_error')
+    expect((await report(null))?.retrying).toBeUndefined()
+
+    expect((await report('turn-b'))?.retrying).toBe('connection_error')
+    session.child = null
+    delivery.publishGenerationEnded('chat-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+    session.child = child as unknown as typeof session.child
+    expect((await settled())?.status).toBe('working')
+    expect((await settled())?.retrying).toBeUndefined()
   })
 })
