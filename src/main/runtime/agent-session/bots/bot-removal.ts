@@ -9,7 +9,7 @@ import type {
   InstalledTelegramHost,
   TelegramHostService
 } from '../../../telegram/telegram-host-install'
-import { dropOffers } from '../../../connector-cloud/offered-files'
+import { dropOffers } from '../../../bots/connectors/bot-offered-files'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'

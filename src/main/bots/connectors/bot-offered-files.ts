@@ -5,11 +5,11 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rm, stat, utimes } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-path-windows-acl'
-import { mayBeSentFrom, sendingFile } from '../bots/connectors/bot-note-sent-files'
-import { cancelUnreadResponseBody } from '../lib/unread-response-body'
-import { mainSessionFetch } from '../network/main-session-fetch'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { DeliverAgainError } from './connector-deliver-again'
+import { mayBeSentFrom, sendingFile } from './bot-note-sent-files'
+import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { mainSessionFetch } from '../../network/main-session-fetch'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
 
 type Offer = { offerId: string; botId: string; sessionId: string }
 type Kept = Offer & { path: string; at: number }

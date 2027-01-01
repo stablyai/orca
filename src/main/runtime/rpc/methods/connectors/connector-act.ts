@@ -20,7 +20,7 @@ import {
   lookAroundConnectorVerbAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../../../bots/bot-look-around-policy'
-import { keepOffer } from '../../../../connector-cloud/offered-files'
+import { keepOffer } from '../../../../bots/connectors/bot-offered-files'
 import { postConnectorAction } from '../../../../connector-cloud/connector-actions'
 import {
   actionGoesToSlack,
@@ -139,6 +139,25 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
   } else if (args.postId && args.files && !queued) {
     const files = takeStagedFiles(args.files.map((id) => `${sessionId}:${id}`))
     await noteSentFiles(sessionId, { id: args.postId, text: args.text, files })
+  }
+}
+
+/** Keeps a file that waits for somebody's yes in Teams; any other is shown in the chat that sent it. */
+async function settleReplyFiles(
+  request: ActRequest,
+  botId: string,
+  { offered, queued }: { offered?: unknown; queued?: unknown },
+  isVerified: boolean
+): Promise<void> {
+  const { sessionId, localPath, args } = request
+  if (typeof offered === 'string' && localPath && args.upload) {
+    const offer = { offerId: offered, botId, sessionId }
+    const refusal = await keepOffer(offer, localPath, args.upload.size)
+    if (refusal) {
+      throw new ConnectorActError('connector_refused', refusal)
+    }
+  } else if (isVerified) {
+    await noteReplyFiles(request, queued)
   }
 }
 
@@ -287,16 +306,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  const offerId = verb === 'reply' && scoped.ok ? scoped.result.offered : undefined
-  if (typeof offerId === 'string' && request.localPath && args.upload) {
-    const offer = { offerId, botId: bot.id, sessionId }
-    const refusal = await keepOffer(offer, request.localPath, args.upload.size)
-    if (refusal) {
-      throw new ConnectorActError('connector_refused', refusal)
-    }
-    // Not sent yet, so the chat doesn't show it as a file it sent.
-  } else if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
-    await noteReplyFiles(request, scoped.result.queued)
+  if (verb === 'reply' && scoped.ok) {
+    await settleReplyFiles(request, bot.id, scoped.result, verifiedSessionId === sessionId)
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target

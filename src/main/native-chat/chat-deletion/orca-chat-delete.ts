@@ -29,7 +29,7 @@ import {
   historyOwnershipKeys,
   ownershipKey
 } from '../agent-session-wire/host/structured-provider-session-ownership'
-import { dropOffers } from '../../connector-cloud/offered-files'
+import { dropOffers } from '../../bots/connectors/bot-offered-files'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'

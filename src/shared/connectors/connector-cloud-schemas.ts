@@ -168,7 +168,7 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       event: PrEvent
     }),
     // Somebody accepted a file a bot of this machine offered, or declined it: then without an address
-    // (offered-files.ts).
+    // (bot-offered-files.ts).
     z.object({
       ...DeliveryBase,
       kind: z.literal('file_wanted'),

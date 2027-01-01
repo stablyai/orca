@@ -3,11 +3,11 @@ import { mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { DeliverAgainError } from './connector-deliver-again'
-import { answerOffer, dropAllOffers, dropOffers, keepOffer } from './offered-files'
+import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
+import { answerOffer, dropAllOffers, dropOffers, keepOffer } from './bot-offered-files'
 
 const place = vi.hoisted(() => ({ root: '' }))
-vi.mock('../orca-profiles/profile-storage-paths', () => ({
+vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => place.root
 }))
 
@@ -33,13 +33,16 @@ const left = async () => {
   return all.filter((one) => one.isFile()).length
 }
 function cloud(status: number) {
-  const asked: { method?: string; body?: string; length?: string }[] = []
-  const request = (async (_url: string, init: RequestInit) => {
-    const headers = init.headers as Record<string, string>
-    const body = init.body ? Buffer.from(init.body as Uint8Array).toString() : undefined
-    asked.push({ method: init.method, body, length: headers['content-length'] })
+  const asked: { method?: string; body: string; length: string | null }[] = []
+  const request: typeof fetch = async (_url, init) => {
+    const body = await new Response(init?.body).text()
+    asked.push({
+      method: init?.method,
+      body,
+      length: new Headers(init?.headers).get('content-length')
+    })
     return new Response(null, { status })
-  }) as typeof fetch
+  }
   return { asked, request }
 }
 
@@ -72,7 +75,7 @@ it('keeps the file for another try, and leaves none once it is over', async () =
     () => dropOffers(({ sessionId }) => sessionId === 'chat-1'),
     () => dropAllOffers(),
     async () => {
-      const day = new Date(Date.now() - 26 * 60 * 60_000)
+      const day = new Date('2026-12-01T00:00:00Z')
       await utimes(join(place.root, 'teams-offers', 'bot-1', 'chat-1', 'offer-1'), day, day)
       await dropOffers()
     }
