@@ -1,4 +1,5 @@
 import {
+  checkpointNativeChatReplyTarget,
   nativeChatReplyTargetFromSentText,
   readNativeChatReplyTarget,
   releaseNativeChatReplyScope,
@@ -178,7 +179,8 @@ export function handBackNativeChatQueuedEdit(
   // The edited words still answer the same message: the main box takes the reply, or the quote if
   // it already answers another.
   const reply = dirty ? readNativeChatReplyTarget(edit.scopeKey) : null
-  if (reply && !restoreNativeChatReplyTarget(edit.destination, reply)) {
+  const replyMoved = reply !== null && restoreNativeChatReplyTarget(edit.destination, reply)
+  if (reply && !replyMoved) {
     // The editor shows the rich document, so the quote goes into both or typing would drop it.
     const quoted = withNativeChatReplyContext(text, reply, 'the agent')
     document = nativeChatQuotedPromptDocument(document, text, quoted)
@@ -201,8 +203,9 @@ export function handBackNativeChatQueuedEdit(
       operation.scopeKey = edit.destination
     }
   }
+  const replyStored = !replyMoved || checkpointNativeChatReplyTarget(edit.destination)
   const moved = text !== '' || images.length > 0 || pending.length > 0
-  return { moved, stored: moved && stored && pending.length === 0 }
+  return { moved, stored: moved && stored && replyStored && pending.length === 0 }
 }
 
 /** Whether the chat box could hold all there is: the changed text, its own pictures and the message's. */

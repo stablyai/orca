@@ -13,7 +13,12 @@ import {
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { createNativeChatQueuedEditDraft } from './native-chat-queued-edit-draft'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
+import {
+  createNativeChatQueuedEditDraft,
+  handBackNativeChatQueuedEdit
+} from './native-chat-queued-edit-draft'
 import {
   useKeptNativeChatQueuedEdit,
   useNativeChatQueuedEditLifetime,
@@ -173,4 +178,24 @@ it.each([
   expect(remove).toHaveBeenCalledTimes(storable ? 1 : 0)
   // The queue may have the message again only after its removal has settled.
   expect(close).toHaveBeenCalledWith(edit, storable ? expect.any(Promise) : undefined)
+})
+
+it('the message of an unsaved edit goes only once its reply quote outlives a crash', () => {
+  const reply = { id: 'r', messageId: '', author: 'agent' as const, excerpt: 'Which tests?' }
+  const body = {
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [
+      {
+        type: 'text' as const,
+        text: withNativeChatReplyContext('The old ones', reply, 'the agent')
+      }
+    ]
+  }
+  const edit = createNativeChatQueuedEditDraft(body, structuredAgentSessionDraftScopeKey('quoted'))
+  updateNativeChatComposerDraft(edit.scopeKey, { text: 'The new ones' }, 'immediate')
+  expect(handBackNativeChatQueuedEdit(edit, { replaces: true }).stored).toBe(true)
+  const journal = Object.values({ ...localStorage }).join()
+  expect(journal).toContain('The new ones')
+  expect(journal).toContain('Which tests?')
 })
