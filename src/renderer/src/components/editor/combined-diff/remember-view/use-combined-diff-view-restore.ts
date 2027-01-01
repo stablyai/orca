@@ -13,7 +13,7 @@ import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-
 import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import { clearPendingSectionReloadTimers } from '../load-sections/combined-diff-section-load-registry'
-import { buildCombinedDiffSections } from './build-combined-diff-sections'
+import { buildCombinedDiffSections, extendSnapshotSections } from './build-combined-diff-sections'
 import { combinedDiffViewPreferences } from './combined-diff-view-memory'
 import { retainCombinedDiffEntryMetadata } from './retain-combined-diff-entry-metadata'
 import {
@@ -173,6 +173,18 @@ export function useCombinedDiffViewRestore({
       (initializedEntryState.ownerKey !== ownerKey || initializedEntryState.sourceKey !== sourceKey)
     if (
       initializedEntryState?.viewStateKey === viewStateKey &&
+      !requiresFreshSections &&
+      initializedEntryState.entrySet.hasUncommittedEntriesSnapshot
+    ) {
+      const expanded = extendSnapshotSections(entrySet, sectionsRef.current)
+      if (expanded) {
+        sectionsRef.current = expanded
+        setSections(expanded)
+        return
+      }
+    }
+    if (
+      initializedEntryState?.viewStateKey === viewStateKey &&
       initializedEntryState.ownerKey === ownerKey &&
       initializedEntryState.sourceKey === sourceKey &&
       initializedEntryState.entrySet.shouldAutoReloadFromGitStatus &&
@@ -221,12 +233,15 @@ export function useCombinedDiffViewRestore({
         (cached.gitStatusSignature ?? '') ===
           buildCombinedGitStatusSignature(cached.sections, gitStatusEntries)) &&
       (cached.sections.length > 0 || entries.length === 0)
-    if (canRestoreCachedSections && cached) {
+    const expandedCache =
+      !initializedEntryState && cached ? extendSnapshotSections(entrySet, cached.sections) : null
+    if (cached && (canRestoreCachedSections || expandedCache)) {
+      const baseSections = expandedCache ?? cached.sections
       const collapsedPreference = combinedDiffViewPreferences.collapsed
       const restoredSections =
         collapsedPreference === null
-          ? cached.sections
-          : cached.sections.map((section) => ({
+          ? baseSections
+          : baseSections.map((section) => ({
               ...section,
               collapsed: collapsedPreference
             }))
