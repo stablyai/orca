@@ -5,6 +5,7 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -73,8 +74,8 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, formatCalendars)
       return
     }
-    const optional = (name: string) => {
-      const value = getOptionalStringFlag(flags, name)
+    const optional = (name: 'from' | 'to') => {
+      const value = getPresentNonBlankStringFlag(flags, name)
       return value ? { [name]: value } : {}
     }
     const page = getOptionalStringFlag(flags, 'page')
