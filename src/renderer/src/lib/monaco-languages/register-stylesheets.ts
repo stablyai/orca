@@ -50,7 +50,10 @@ function withErrorMessages(language: MonarchLanguage): MonarchLanguage {
       functionbody: [[error, 'keyword'], ...language.tokenizer.functionbody],
       errorMessage: [
         // A `#{` in a string can close on a later line, as in `)}";`.
-        [/^\s*\)*\}[^"'{};@]*["'](?=\s*(?:[;+)]|$))/, 'string'],
+        [
+          /^\s*\)*\}(?:(?:\\.|#\{[^{}]*\}|[^"{};@\\])*"|(?:\\.|#\{[^{}]*\}|[^'{};@\\])*')(?=\s*(?:[;+)]|$))/,
+          'string'
+        ],
         // The `;` is not written yet: only a line that can go on the message stays in it.
         [
           /^(?!\s*(?:[);]|\/\/|(?:\+\s*)?(?:["'(]|(?:[\w-]+\.)?\$(?![^\s"']*\s*:)|\w[\w.-]*\(|$)))/,
