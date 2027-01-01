@@ -102,9 +102,10 @@ it('stops asking the host once only the owner may connect the app', async () => 
   const app = { pluginKey: 'samples.acme', app: 'acme', name: 'Acme Chat', fields: [] }
   const claim = { status: 'pending' as const, accountId: 'acme/7', code: 'pair 482913' }
   const reads = () => asked.filter((method) => method === 'bots.plugin.claimState').length
+  let setup = 0
   vi.useFakeTimers()
   try {
-    act(() => void pluginSetup.open(bot, { app, accountId: claim.accountId, claim }))
+    act(() => void (setup = pluginSetup.open(bot, { app, accountId: claim.accountId, claim })))
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(screen.getByText(claim.code)).toBeTruthy()
     await act(() => vi.advanceTimersByTimeAsync(5_000))
@@ -119,6 +120,7 @@ it('stops asking the host once only the owner may connect the app', async () => 
     expect(screen.queryByText(claim.code)).toBeNull()
     expect(screen.getByText('Only the owner of this bot can connect this app.')).toBeTruthy()
   } finally {
+    act(() => pluginSetup.close(setup))
     vi.useRealTimers()
   }
 })
