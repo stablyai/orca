@@ -123,7 +123,12 @@ function evaluateBeforeSuspendFailure(
   if (result.aborted) {
     return ephemeralVmFailure('beforeSuspendCancelled')
   }
-  const structured = parseStructuredBeforeSuspendReply(result.stdout)
+  const structured: ParsedBeforeSuspendReply = result.stdoutTruncated
+    ? {
+        kind: 'invalid',
+        reason: 'beforeSuspend output exceeded the capture limit and was truncated.'
+      }
+    : parseStructuredBeforeSuspendReply(result.stdout)
   if (result.exitCode === 0) {
     if (structured.kind === 'invalid') {
       return ephemeralVmFailure('beforeSuspendRefused', { reason: structured.reason })

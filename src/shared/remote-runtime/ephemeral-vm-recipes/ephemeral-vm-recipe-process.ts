@@ -17,6 +17,7 @@ const CANCEL_FORCE_KILL_DELAY_MS = 5_000
 export type ProcessRunResult = {
   stdout: string
   stderr: string
+  stdoutTruncated?: true
   exitCode: number | null
   signal: NodeJS.Signals | null
   aborted?: true
@@ -76,6 +77,7 @@ export async function runRecipeCommand(args: {
 
     const stdout = new GrowingByteBuffer()
     const stderr = new GrowingByteBuffer()
+    let stdoutTruncated = false
     let settled = false
     // First reason wins so a cancel racing the deadline is reported as whichever stopped it.
     let stopReason: 'aborted' | 'timedOut' | undefined
@@ -93,12 +95,19 @@ export async function runRecipeCommand(args: {
       clearTimeout(deadlineTimer)
       args.signal?.removeEventListener('abort', abort)
     }
-    const finish = (result: Omit<ProcessRunResult, 'stdout' | 'stderr'>): void => {
+    const finish = (
+      result: Omit<ProcessRunResult, 'stdout' | 'stderr' | 'stdoutTruncated'>
+    ): void => {
       if (settled) {
         return
       }
       settle()
-      resolve({ stdout: takeRetainedTail(stdout), stderr: takeRetainedTail(stderr), ...result })
+      resolve({
+        stdout: takeRetainedTail(stdout),
+        stderr: takeRetainedTail(stderr),
+        ...(stdoutTruncated ? { stdoutTruncated: true } : {}),
+        ...result
+      })
     }
     const fail = (error: Error): void => {
       if (settled) {
@@ -138,9 +147,13 @@ export async function runRecipeCommand(args: {
       buffer: GrowingByteBuffer,
       decoder: StringDecoder,
       chunk: Buffer,
-      forward: ((chunk: string) => void) | undefined
+      forward: ((chunk: string) => void) | undefined,
+      onTruncate?: () => void
     ): void => {
       if (!settled) {
+        if (buffer.byteLength + chunk.byteLength > maxBytes) {
+          onTruncate?.()
+        }
         buffer.appendRetainedSuffix(chunk, maxBytes)
       }
       if (!forward) {
@@ -151,7 +164,11 @@ export async function runRecipeCommand(args: {
         forward(decoded)
       }
     }
-    child.stdout.on('data', (chunk: Buffer) => capture(stdout, stdoutDecoder, chunk, args.onStdout))
+    child.stdout.on('data', (chunk: Buffer) =>
+      capture(stdout, stdoutDecoder, chunk, args.onStdout, () => {
+        stdoutTruncated = true
+      })
+    )
     child.stderr.on('data', (chunk: Buffer) => capture(stderr, stderrDecoder, chunk, args.onStderr))
     // setEncoding flushes its decoder at end-of-stream; keep that final replacement character.
     child.stdout.on('end', () => flushDecoder(stdoutDecoder, args.onStdout))

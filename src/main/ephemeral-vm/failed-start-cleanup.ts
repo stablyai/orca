@@ -58,7 +58,7 @@ export async function cleanupFailedEphemeralVmStart(
   try {
     upsertEphemeralVmRuntime(args.userDataPath, recovery)
   } catch (error) {
-    if (!args.recipe.checkoutMode) {
+    if (!args.recipe.checkoutMode && !args.recipe.beforeSuspend) {
       throw error
     }
     // Retain cleanup retry metadata even if the companion feature file is unreadable.

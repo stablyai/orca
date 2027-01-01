@@ -25,6 +25,7 @@ import {
   parseEphemeralVmRecipeTimeoutSeconds
 } from './ephemeral-vm-recipe-timeouts'
 import { runEphemeralVmRecipeBeforeSuspend } from './ephemeral-vm-recipe-before-suspend'
+import { runRecipeCommand } from './ephemeral-vm-recipe-process'
 
 const tempDirs: string[] = []
 
@@ -367,6 +368,50 @@ describe('runEphemeralVmRecipeBeforeSuspend execution', () => {
       repoPath,
       'bad-json.mjs',
       'process.stdout.write("{bad json}")'
+    )
+    const result = await runEphemeralVmRecipeBeforeSuspend({
+      recipe: { id: 'potato', name: 'Potato', create: './create.sh', beforeSuspend: command },
+      repoPath,
+      context: { recipeId: 'potato', instanceId: 'vm-42', repoPath }
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      skipped: false,
+      errorCode: 'beforeSuspendRefused'
+    })
+  })
+
+  it('tracks stdoutTruncated on runRecipeCommand only when stdout exceeds maxCaptureBytes', async () => {
+    const repoPath = makeTempDir()
+    const bounded = await runRecipeCommand({
+      command: writeNodeScriptCommand(repoPath, 'exact.mjs', 'process.stdout.write("abcdefgh")'),
+      repoPath,
+      context: { recipeId: 'potato', instanceId: 'vm-42', repoPath },
+      mode: 'beforeSuspend',
+      resultSchemaVersion: 1,
+      maxCaptureBytes: 8
+    })
+    expect(bounded.stdout).toBe('abcdefgh')
+    expect(bounded.stdoutTruncated).toBeUndefined()
+
+    const truncated = await runRecipeCommand({
+      command: writeNodeScriptCommand(repoPath, 'over.mjs', 'process.stdout.write("abcdefghi")'),
+      repoPath,
+      context: { recipeId: 'potato', instanceId: 'vm-42', repoPath },
+      mode: 'beforeSuspend',
+      resultSchemaVersion: 1,
+      maxCaptureBytes: 8
+    })
+    expect(truncated.stdout).toBe('bcdefghi')
+    expect(truncated.stdoutTruncated).toBe(true)
+  })
+
+  it('refuses sleep on exit 0 when a >1 MiB refusal reply is truncated past its opening brace', async () => {
+    const repoPath = makeTempDir()
+    const command = writeNodeScriptCommand(
+      repoPath,
+      'oversized-refuse.mjs',
+      'process.stdout.write(JSON.stringify({ allow: false, details: "x".repeat(1024 * 1024 + 64) }))'
     )
     const result = await runEphemeralVmRecipeBeforeSuspend({
       recipe: { id: 'potato', name: 'Potato', create: './create.sh', beforeSuspend: command },

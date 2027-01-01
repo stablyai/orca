@@ -1,7 +1,10 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { EphemeralVmRecipeResult } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeStartSuccess } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
+import { getEphemeralVmRuntimeBeforeSuspendStorePath } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-feature-store'
 import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus,
@@ -10,6 +13,11 @@ import {
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import type { Store } from '../persistence/loading-store/store'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
+import {
+  beginEphemeralVmProvisioning,
+  endEphemeralVmProvisioning,
+  persistProvisionedEphemeralVmRuntime
+} from './runtime-provisioning-persistence'
 import { cleanupEphemeralVmRuntime } from './runtime-service'
 
 const getRecipeContextMock = vi.hoisted(() => vi.fn())
@@ -76,5 +84,64 @@ describe('ephemeral VM cleanup', () => {
         recipeResult: { userData: { resourceId: 'vm-1' } }
       }
     ])
+  })
+
+  it('persists cleanup_failed rollback recovery for beforeSuspend-only recipes when sidecar persistence and destroy both fail', async () => {
+    const repoPath = mkdtempSync(join(tmpdir(), 'orca-vm-recovery-repo-'))
+    const destroyScript = join(repoPath, 'destroy-fail.mjs')
+    writeFileSync(destroyScript, 'console.error("provider busy"); process.exit(1)\n')
+    const destroyCommand = `${JSON.stringify(process.execPath)} ${JSON.stringify(destroyScript)}`
+    const recipe = {
+      id: 'dev',
+      name: 'Dev',
+      create: './create.sh',
+      beforeSuspend: './before-suspend.sh',
+      destroy: destroyCommand
+    }
+    const provisionArgs = {
+      userDataPath,
+      repoPath,
+      recipe,
+      now: 42
+    }
+    const writeAhead = beginEphemeralVmProvisioning(provisionArgs)
+    writeAhead.launched = true
+    const beforeSuspendPath = getEphemeralVmRuntimeBeforeSuspendStorePath(userDataPath)
+    const unreadableSidecar = '{"version":2,"records":[{"id":"future"}]}'
+    writeFileSync(beforeSuspendPath, unreadableSidecar)
+
+    const recipeResult: EphemeralVmRecipeResult = {
+      schemaVersion: 1,
+      pairingCode: 'test-code',
+      projectRoot: '/workspace',
+      userData: { resourceId: 'vm-before-suspend-only' }
+    }
+    const start: EphemeralVmRecipeStartSuccess = {
+      ok: true,
+      context: { recipeId: recipe.id, instanceId: writeAhead.instanceId, repoPath },
+      result: recipeResult,
+      stdout: '',
+      stderr: ''
+    }
+
+    try {
+      await expect(
+        persistProvisionedEphemeralVmRuntime(provisionArgs, start, writeAhead)
+      ).rejects.toThrow('Could not preserve ephemeral VM runtime compatibility metadata.')
+      expect(listEphemeralVmRuntimes(userDataPath)).toMatchObject([
+        {
+          id: writeAhead.instanceId,
+          status: 'cleanup_failed',
+          cleanupStatus: 'failed',
+          cleanupLastAttemptAt: 42,
+          cleanupLastError: 'Destroy exited with code 1.',
+          recipeResult: { userData: { resourceId: 'vm-before-suspend-only' } }
+        }
+      ])
+      expect(readFileSync(beforeSuspendPath, 'utf8')).toBe(unreadableSidecar)
+    } finally {
+      endEphemeralVmProvisioning(provisionArgs, writeAhead)
+      await removeTempDirs([repoPath])
+    }
   })
 })
