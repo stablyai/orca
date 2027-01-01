@@ -126,7 +126,12 @@ export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
   evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate; renewed?: string[] }
+  | {
+      candidate: AccountCandidate
+      renewed?: string[]
+      /** Usage ids to read before trusting this pick, set only when nobody is known to have room. */
+      unread?: ReadonlySet<string>
+    }
   | {
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
@@ -207,6 +212,7 @@ export async function resolveNextHostAccount(input: {
   type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
   // Unknown usage waits until every account known to have room has been tried.
   const unknown: {
+    key: string
     account: (typeof candidates)[number]
     login: Login
     latest: AccountReading
@@ -328,7 +334,7 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     if (usage === 'unknown') {
-      unknown.push({ account, login, latest })
+      unknown.push({ key: candidateKey, account, login, latest })
       continue
     }
     const picked = await admit(account, login, latest)
@@ -336,9 +342,16 @@ export async function resolveNextHostAccount(input: {
       return picked
     }
   }
-  for (const { account, login, latest } of unknown) {
+  for (const [index, { account, login, latest }] of unknown.entries()) {
     input.assertCurrent?.()
     const picked = await admit(account, login, latest)
+    if (picked && 'candidate' in picked) {
+      if (latest?.status === 'ok' && now - latest.updatedAt <= STALE_THRESHOLD_MS) {
+        return picked
+      }
+      unknown.slice(index).forEach(({ key }) => unread.add(key))
+      return { ...picked, unread }
+    }
     if (picked) {
       return picked
     }
