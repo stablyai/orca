@@ -65,12 +65,7 @@ function LinearIssueWorkspaceIssue({
   )
   const allWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
-  const detail = useLinearIssueWorkspaceDetail({
-    issue,
-    providerSettings,
-    defaultEnvironmentId: hostEnvId,
-    requestKey
-  })
+  const detail = useLinearIssueWorkspaceDetail({ issue, providerSettings, requestKey })
   const candidates = useMemo(
     () =>
       linearIssueWorkspaceCandidates(
