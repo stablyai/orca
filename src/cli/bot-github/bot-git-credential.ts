@@ -1,13 +1,14 @@
-// Git's credential helper in a bot's chat whose computer has no gh sign-in. The person's own helpers
-// answer first, so a git that works today goes on as it is; only then does the Orca app's sign-in.
+// Git's credential helper in a bot's chat that doesn't work with the computer's own gh. An account
+// connected to the bot is the only one it uses. Otherwise the person's own helpers answer first, so a
+// git that works today goes on as it is; only then does the Orca app's sign-in.
 import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
 import { BOT_GIT_PARAMETERS } from '#shared/bots/connectors/bot-github-stand-in-env'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
 
-// What GitHub takes as the user name beside an app's sign-in.
-const APP_USER_NAME = 'x-access-token'
+// What GitHub takes as the user name beside a token.
+const TOKEN_USER_NAME = 'x-access-token'
 
 export async function runBotGitCredential(operation: string, ask: AskSignIn): Promise<void> {
   const request = readFileSync(0, 'utf8')
@@ -19,10 +20,20 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
   )
   if (operation !== 'get') {
     const store = operation === 'store'
-    // The app's is kept nowhere. A refused one may still be the person's own, under the same name.
-    if (!store || fields.get('username') !== APP_USER_NAME) {
+    // Orca's is kept nowhere. A refused one may still be the person's own, under the same name.
+    if (!store || fields.get('username') !== TOKEN_USER_NAME) {
       await personsGit(store ? 'approve' : 'reject', request)
     }
+    return
+  }
+  // Without a repository only a connected account answers, and the app isn't asked for anything.
+  const connected = await ask(null)
+  if (connected.as === 'account') {
+    answer(connected.token)
+    return
+  }
+  if (connected.as === 'nobody' && connected.never) {
+    refuse(connected.message)
     return
   }
   const own = await personsGit('fill', request)
@@ -41,11 +52,19 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
         "If GitHub refuses this push: orca-bots can't change files in .github/workflows. A person has to push that change.\n"
       )
     }
-    process.stdout.write(`username=${APP_USER_NAME}\npassword=${signIn.token}\n`)
+    answer(signIn.token)
   } else if (signIn.as === 'nobody') {
-    process.stderr.write(`${signIn.message}\n`)
-    process.stdout.write('quit=1\n')
+    refuse(signIn.message)
   }
+}
+
+function answer(token: string): void {
+  process.stdout.write(`username=${TOKEN_USER_NAME}\npassword=${token}\n`)
+}
+
+function refuse(message: string): void {
+  process.stderr.write(`${message}\n`)
+  process.stdout.write('quit=1\n')
 }
 
 async function personsGit(

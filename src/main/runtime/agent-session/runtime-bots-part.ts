@@ -1,3 +1,4 @@
+import { botGitHubOf } from '../../bots/github/bot-github-runtime'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
@@ -215,6 +216,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         unsettledSessions: this.unsettledBotSessions,
         work: this.work,
         wishes: this.botWishes,
+        gitHubAccounts: botGitHubOf(this).accounts,
         messaging: this
       },
       botId

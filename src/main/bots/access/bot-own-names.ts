@@ -6,7 +6,7 @@ import type { LocalSignIns } from '#shared/bots/connectors/bot-connectors-view'
 import type { LinearSignIn } from '../../linear/accounts/linear-sign-in'
 import { linearWorksAs } from '../connectors/bot-linear-works-as'
 import { knownGhSignIn, lastGhSignIn } from '../connectors/bot-local-sign-ins'
-import { botGitHubOf } from '../github/bot-github-runtime'
+import { botGitHubOf, connectedName } from '../github/bot-github-runtime'
 import { takesAppSignIn } from '../github/bot-github-sign-in'
 
 type Host = Parameters<typeof botGitHubOf>[0]
@@ -61,8 +61,12 @@ export async function readBotOwnNames(
   }
   const onTeam = host.records.shareRoles.onTeam(bot.id)
   const workspaces = onTeam ? [] : botLinearWorkspaces(bot)
-  const [signedIn, ...linear] = await Promise.all([
+  const [signedIn, , ...linear] = await Promise.all([
     gh,
+    // One that can't be read isn't known either; `knownByBot` says so.
+    botGitHubOf(host)
+      .accounts.byBot()
+      .catch(() => undefined),
     ...workspaces.map(({ workspaceId }) => readLinear(workspaceId))
   ])
   return {
@@ -97,6 +101,17 @@ function gitHubName(
   gh: Record<'read' | 'last', () => LocalSignIns['gh']>
 ): BotWorksAs | undefined {
   const gitHub = botGitHubOf(host)
+  const hasStandIn = !sessionId || gitHub.hasStandIn(sessionId)
+  if (!onServer && takesAppSignIn(agent)) {
+    const connected = gitHub.accounts.knownByBot()
+    const as = connected && connectedName({ id: bot.id, agent }, connected)
+    if (!connected || (as && !hasStandIn)) {
+      return undefined
+    }
+    if (as) {
+      return as.kind === 'stopped' ? 'stopped' : { account: `@${as.name}` }
+    }
+  }
   if (onServer || !takesAppSignIn(agent) || !gitHub.mayWorkAsApp(bot)) {
     return gh.last() === 'signed-in' ? 'owner' : undefined
   }
@@ -104,7 +119,7 @@ function gitHubName(
   if (!signIn || signIn === 'signed-in') {
     return signIn && 'owner'
   }
-  return sessionId && !gitHub.hasStandIn(sessionId) ? undefined : 'bot'
+  return hasStandIn ? 'bot' : undefined
 }
 
 /** One answer for all its workspaces, or none. */
