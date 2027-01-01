@@ -145,6 +145,21 @@ export async function resolveHandover(
       ctx.settled?.(clientMessageId, outcome.rejection.cliTooOld.model)
       return
     }
+    if (
+      outcome.state === 'rejected' &&
+      outcome.rejection?.kind === 'writeFailed' &&
+      outcome.rejection.neverReachedAgent
+    ) {
+      await ctx.journal.appendLifecycleBatch({
+        settlementId: `unwritten:${clientMessageId}`,
+        fence: ctx.fence,
+        keepFailedStart: true,
+        mutations: [],
+        dispatches: [{ clientMessageId, fence: ctx.fence, ...outcome }]
+      })
+      ctx.settled?.(clientMessageId)
+      return
+    }
     await ctx.journal.resolveDispatch(
       outcome.state === 'accepted'
         ? {

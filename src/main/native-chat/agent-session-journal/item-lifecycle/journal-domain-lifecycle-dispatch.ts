@@ -58,6 +58,8 @@ export function applyJournalDomainLifecycleDispatches(
       const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
       if (
         attempt &&
+        (dispatch.rejection?.kind !== 'writeFailed' ||
+          isQueuedAgentJournalSubmission(attempt.submission)) &&
         attempt.admission.familyId === null &&
         body?.kind === 'message' &&
         unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
