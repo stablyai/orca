@@ -1,14 +1,23 @@
 import { readRecord } from './codex-item-field-readers'
 
-const ADDRESS = /((?:http|ws)s?:\/\/)(?:[^\s/?#"]*@)?([^\s"<>]+?)(?=[,;:.)\]}]*(?:[\s"<>]|$))/gi
+const ADDRESS = /((?:http|ws)s?:\/\/)(?:[^\s/?#"<>]*@)?([^\s"<>]+)/gi
+const TRAILING = ',;:.)]}'
 const PUBLIC_HOST = /^(?:[\w-]+\.)*(?:openai|chatgpt|github)\.com(?:[:/?]|$)/i
 
 /** Error text Orca may keep or show: no address of a user's own provider, and no user, password
  *  or query of any address. */
 export function codexErrorText(text: string): string {
-  return text.replace(ADDRESS, (_address, scheme: string, rest: string) =>
-    PUBLIC_HOST.test(rest) ? scheme + rest.split('?')[0] : '[address hidden]'
-  )
+  return text.replace(ADDRESS, (_address, scheme: string, rest: string) => {
+    let end = rest.length
+    // A pattern for this retries at every character, which a long run of dots makes slow.
+    while (end > 0 && TRAILING.includes(rest[end - 1]!)) {
+      end -= 1
+    }
+    const kept = PUBLIC_HOST.test(rest)
+      ? scheme + rest.slice(0, end).split('?')[0]
+      : '[address hidden]'
+    return kept + rest.slice(end)
+  })
 }
 
 export function codexErrorWithoutAddress(error: unknown): unknown {
