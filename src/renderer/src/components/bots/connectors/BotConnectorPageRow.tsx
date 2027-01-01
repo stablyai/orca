@@ -24,6 +24,7 @@ export function BotConnectorPageRow({
   rowKey,
   page,
   onOpen,
+  openLabel,
   selected = false,
   muted = false,
   emphasized = false,
@@ -33,6 +34,8 @@ export function BotConnectorPageRow({
   page: string | null
   /** What a click does in place of opening the row's page, e.g. a person's tabs; null opens nothing. */
   onOpen?: (() => void) | null
+  /** What a screen reader calls the row, where its name alone is not enough. */
+  openLabel?: string
   /** What the row stands for is showing, e.g. the person whose tabs are up. */
   selected?: boolean
   /** Greyed out: asked, not in yet. */
@@ -149,6 +152,7 @@ export function BotConnectorPageRow({
                 ref={rowButton}
                 type="button"
                 onClick={openRow}
+                aria-label={openLabel}
                 className={cn(
                   'flex max-w-full min-w-0 text-left text-sm outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50',
                   emphasized ? 'font-semibold' : 'font-medium'

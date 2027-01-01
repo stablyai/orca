@@ -22,6 +22,7 @@ import { cn } from '@/lib/class-names'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
+  nameWithEmail,
   teamSharePersonName,
   teamShareResendable,
   teamShareWaitingStatus,
@@ -73,7 +74,8 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      description={[teamShareWaitingStatus(person, t), email]}
+      description={[teamShareWaitingStatus(person, t)]}
+      email={email}
       onOpen={null}
       muted
       actions={[...(ask ? [ask] : []), ...(isTeamShareId(person.key) ? [] : [remove])]}
@@ -93,6 +95,7 @@ export function PersonRow({
   rowKey,
   name,
   description,
+  email = '',
   avatar,
   selected = false,
   muted = false,
@@ -104,6 +107,8 @@ export function PersonRow({
   name: string
   /** The parts of the second line, in order; empty ones are left out. */
   description: readonly string[]
+  /** Tells them from someone of the same name: a line of its own, cut to fit. */
+  email?: string
   avatar?: React.ReactNode
   selected?: boolean
   muted?: boolean
@@ -114,11 +119,13 @@ export function PersonRow({
   const t = useTranslate()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
+  const line = description.filter(Boolean).join(' · ')
   const row = (
     <BotConnectorPageRow
       rowKey={rowKey}
       page={null}
       onOpen={onOpen}
+      openLabel={email ? nameWithEmail(name, email) : undefined}
       selected={selected || dropdownOpen || contextOpen}
       muted={muted}
       emphasized={fresh}
@@ -134,7 +141,14 @@ export function PersonRow({
       }
       name={name}
       status={null}
-      description={description.filter(Boolean).join(' · ') || null}
+      description={
+        line || email ? (
+          <>
+            {line}
+            {email ? <span className="block truncate">{email}</span> : null}
+          </>
+        ) : null
+      }
       trailing={
         <>
           {fresh ? (
@@ -153,7 +167,7 @@ export function PersonRow({
                     variant="ghost-muted"
                     size="icon-xs"
                     aria-label={t('bots.teamShare.personActions', 'Actions for {{name}}', {
-                      name
+                      name: nameWithEmail(name, email)
                     })}
                   >
                     <Ellipsis />
@@ -182,14 +196,14 @@ export function PersonRow({
       {null}
     </BotConnectorPageRow>
   )
+  // The row's button covers the email, so the tooltip sits on the whole row.
+  const titled = <div title={email || undefined}>{row}</div>
   if (actions.length === 0) {
-    return row
+    return titled
   }
   return (
     <ContextMenu onOpenChange={setContextOpen}>
-      <ContextMenuTrigger asChild>
-        <div>{row}</div>
-      </ContextMenuTrigger>
+      <ContextMenuTrigger asChild>{titled}</ContextMenuTrigger>
       <ContextMenuContent className="w-52">
         {actions.map((action) => (
           <Fragment key={action.key}>

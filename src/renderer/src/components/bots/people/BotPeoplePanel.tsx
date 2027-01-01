@@ -33,6 +33,7 @@ import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
+  nameWithEmail,
   teamAccessLabel,
   teamSharePersonName,
   teamSharePersonWaiting,
@@ -260,15 +261,16 @@ function PeopleList({
       </div>
     )
   }
+  const sameName = (name: string): string => foldSearchText(name.trim().replace(/\s+/g, ' '))
   const shownNames = [
     you.name,
     ...(owner ? [owner.name] : []),
     ...teammates.map(({ name }) => name),
     ...waiting.map(teamSharePersonName)
-  ]
+  ].map(sameName)
   /** Tells two people of one name apart; anyone else's is left to the Share dialog and the search. */
   const emailOfNamesake = (name: string, email: string): string =>
-    name !== email && shownNames.filter((other) => other === name).length > 1 ? email : ''
+    name !== email && shownNames.filter((other) => other === sameName(name)).length > 1 ? email : ''
   /** Only the owner's copy says for sure who never opened the bot. */
   const activityOf = ({ accountId, lastActiveAt }: Teammate): string =>
     lastActiveAt > 0
@@ -353,11 +355,8 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={[
-                activityOf(person),
-                teamAccessLabel(person.shareId, everyone, t),
-                emailOfNamesake(person.name, person.email)
-              ]}
+              description={[activityOf(person), teamAccessLabel(person.shareId, everyone, t)]}
+              email={emailOfNamesake(person.name, person.email)}
               selected={viewed === person.key}
               fresh={fresh.has(person.key)}
               onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
@@ -373,7 +372,10 @@ function PeopleList({
                         onSelect: () =>
                           void manage.list.removal.confirmAndRemove({
                             shareId: person.shareId!,
-                            name: person.name
+                            name: nameWithEmail(
+                              person.name,
+                              emailOfNamesake(person.name, person.email)
+                            )
                           })
                       }
                     ]
