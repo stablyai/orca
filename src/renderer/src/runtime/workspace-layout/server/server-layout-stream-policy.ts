@@ -194,10 +194,12 @@ export function createServerStreamReconciler(
       const uncertain = new Set<string>()
       for (const environment of environments) {
         const entry = statuses.get(environment.id)
-        if (entry?.snapshot?.retired) {
+        const status = lastVerifiedRuntimeStatus(entry)
+        const unverified = !status || entry?.snapshot?.verification === 'blocked'
+        if (entry?.snapshot?.retired || (!unverified && !wanted.has(environment.id))) {
           forgetPendingHandovers(environment.id)
         }
-        if (!lastVerifiedRuntimeStatus(entry) || isRuntimeHostContactRevoked(entry)) {
+        if (!status || isRuntimeHostContactRevoked(entry)) {
           uncertain.add(environment.id)
         }
       }
@@ -226,6 +228,7 @@ export function createServerStreamReconciler(
           held.delete(environmentId)
           const frames = openStream(environmentId, inherited, () => {
             if (entry === null || open.get(environmentId) === entry) {
+              forgetPendingHandovers(environmentId)
               refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
             }
           })

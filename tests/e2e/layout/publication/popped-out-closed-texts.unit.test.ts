@@ -537,6 +537,7 @@ it.each([
   'twice',
   'remove',
   'retired',
+  'downgraded',
   'waiting text',
   'failed removal'
 ] as const)('finishes handing off a failed draft after backend loss (%s)', async (action) => {
@@ -596,15 +597,22 @@ it.each([
     first.resolve(false)
     await new Promise<void>((resolve) => setImmediate(resolve))
     failing = false
-    if (action === 'retired') {
-      const statuses = new Map([[ENV, runtimeStatusEntry('r1', true, true)]])
+    const reconcile = (status: ReturnType<typeof runtimeStatusEntry>) => {
+      const statuses = new Map([[ENV, status]])
       const streams = createServerStreamReconciler(() => statuses, vi.fn(), vi.fn())
       streams.reconcile([runtimeEnvironment(ENV, 'r1', 1)], statuses)
     }
-    listed = action !== 'unlisted'
+    if (action === 'retired') {
+      reconcile(runtimeStatusEntry('r1', true, true))
+    }
+    listed = action !== 'unlisted' && action !== 'downgraded'
     backend(true)
     await new Promise<void>((resolve) => setImmediate(resolve))
-    if (action === 'retired') {
+    if (action === 'downgraded') {
+      reconcile(runtimeStatusEntry('r1', false))
+      setPureClientPartitionFrozen(ENV, true)
+    }
+    if (action === 'retired' || action === 'downgraded') {
       controller.setLive(true)
       await flushPureClientDesktopOverlays()
       expect(Object.values(entry.byWindow).flatMap((bucket) => Object.keys(bucket.drafts))).toEqual(
