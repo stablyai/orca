@@ -22,7 +22,7 @@ import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '#shared/agent-accounts/antigravity/antigravity-account-types'
-import { getOptionalEmailAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
 import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
@@ -397,16 +397,16 @@ export function AntigravityAccountsSection({
       ) : null}
       {chats && !chatsHere && showSetup ? <ChatUnavailableOnWindowsNote label={name} /> : null}
       <RemoveAntigravityAccountDialog
-        open={removeId !== null}
-        account={removing ? getOptionalEmailAccountPrimaryLabel(removing, fallback) : ''}
+        open={removing !== undefined}
+        account={removing ? getOptionalEmailAccountInlineLabel(removing, fallback) : ''}
         host={label}
         onClose={() => setRemoveId(null)}
         onRemove={() => {
-          if (!removeId) {
+          if (!removing) {
             return
           }
           setRemoveId(null)
-          void run('Remove', removeId)
+          void run('Remove', removing.id)
         }}
       />
     </AccountProvider>
