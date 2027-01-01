@@ -179,6 +179,7 @@ type ClaudeModeAnswers = {
   /** A failure after the applied step that leaves open which mode Claude runs. */
   unexpected: { error: unknown } | null
   autoForNow: boolean
+  /** Every mode refused so far, earlier rounds included. */
   refused: Set<PermissionMode>
 }
 
@@ -187,7 +188,8 @@ function recordClaudeModeAnswers(
   session: ClaudeBypassFacts,
   mode: PermissionMode,
   ladder: readonly PermissionMode[],
-  writes: readonly PromiseSettledResult<unknown>[]
+  writes: readonly PromiseSettledResult<unknown>[],
+  refusedBefore: ReadonlySet<PermissionMode>
 ): ClaudeModeAnswers {
   const now = Date.now()
   const answers: ClaudeModeAnswers = {
@@ -195,7 +197,7 @@ function recordClaudeModeAnswers(
     lastRefusal: null,
     unexpected: null,
     autoForNow: false,
-    refused: new Set()
+    refused: new Set(refusedBefore)
   }
   for (const [index, write] of writes.entries()) {
     const step = ladder[index]
@@ -247,7 +249,8 @@ export async function setClaudeAllowedPermissionMode(
     session,
     mode,
     ladder,
-    writes
+    writes,
+    refusedBefore
   )
   if (unexpected) {
     throw applied === null
@@ -263,8 +266,7 @@ export async function setClaudeAllowedPermissionMode(
   if (applied === next) {
     return applied
   }
-  const everRefused = new Set([...refusedBefore, ...refused])
-  if (everRefused.has(next) || everRefused.size > 2) {
+  if (refused.has(next) || refused.size > 2) {
     throw lastRefusal
   }
   // A newer request (Plan, another Build) has gone out since: its answer decides the mode.
@@ -275,7 +277,7 @@ export async function setClaudeAllowedPermissionMode(
     throw lastRefusal
   }
   // Only a refusal of a mode allowed earlier gets here; each one is a new fact.
-  return setClaudeAllowedPermissionMode(session, mode, options, everRefused)
+  return setClaudeAllowedPermissionMode(session, mode, options, refused)
 }
 
 /** Records Claude's first root init on the live session. A turn that shows a Full access chat

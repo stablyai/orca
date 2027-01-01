@@ -242,14 +242,14 @@ export class ClaudeUnansweredResults {
     }
   }
 
-  /** Takes the runs this result answers out of the pending ones. */
-  private takeAnsweredRuns(run: string | null | undefined): Pending[] {
-    const answered: Pending[] = []
+  /** Moves the runs this result answers from the pending ones to the settled; false without any. */
+  private settleAnsweredRuns(run: string | null | undefined, settled: Launched[]): boolean {
+    let answered = false
     for (const [id, task] of this.pending) {
       if (id === run || task.merged) {
-        answered.push(task)
+        settled.push(task)
         this.pending.delete(id)
-        this.changed = true
+        this.changed = answered = true
       }
     }
     return answered
@@ -281,18 +281,17 @@ export class ClaudeUnansweredResults {
       matched.merged = true
       return
     }
-    const { lines } = this
+    const settled: Launched[] = this.lines
     this.lines = []
-    const runs = this.takeAnsweredRuns(run)
+    // A result can omit its run id when a Monitor line opened the reply.
+    const named = matched !== undefined || (notice && !run && settled.length > 0)
+    const answered = this.settleAnsweredRuns(run, settled)
     const userInput =
       frame.user_message_uuid ||
       (Array.isArray(frame.user_message_uuids) && frame.user_message_uuids.length)
-    if (!waiting || (!run && !userInput && !runs.length)) {
+    if (!waiting || (!run && !userInput && !answered)) {
       return
     }
-    const settled = [...lines, ...runs]
-    // A result can omit its run id when a Monitor line opened the reply.
-    const named = matched !== undefined || (notice && !run && lines.length > 0)
     const { roots, allKnown } = this.answeredRoots(settled, own)
     const onlyTasks = named && !userInput && allKnown && (!this.turn.isOpen || this.resumed)
     const root = onlyTasks && roots.length === 1 ? roots[0] : undefined

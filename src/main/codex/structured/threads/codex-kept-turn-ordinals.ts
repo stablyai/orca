@@ -174,9 +174,8 @@ export function restateKeptCodexBackgroundWork(
   spawns.forEach(announce)
   restateUnreturnedCommands(tracker, turns, open)
   const primaryTurn = turns.find(({ threadId }) => threadId === tracker.primaryThreadId)
-  const carried = new Set(
-    [...ended, ...open].map(([threadId, itemId]) => `${threadId}\u0000${itemId}`)
-  )
+  const endedHere = new Set(ended.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
+  const carriedHere = new Set(open.map(([threadId, itemId]) => `${threadId}\u0000${itemId}`))
   for (const turn of turns) {
     const { threadId, turnId, status, items } = turn
     const finished = status !== 'inProgress'
@@ -190,13 +189,12 @@ export function restateKeptCodexBackgroundWork(
       if (item.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE) {
         announce({ threadId, turnId, item })
       }
+      const endedDetached = endedHere.has(`${threadId}\u0000${item.id}`)
+      const carried = carriedHere.has(`${threadId}\u0000${item.id}`)
       // A command outlives its finished turn, superseded or not (one whose end the window drained
       // stays ended); a still-running superseded turn's may have ended unseen, so only carried ones.
       const live = item.status === 'inProgress' && (finished || !superseded)
-      if (
-        item.type === 'commandExecution' &&
-        (live || carried.has(`${threadId}\u0000${item.id}`))
-      ) {
+      if (item.type === 'commandExecution' && (live || endedDetached || carried)) {
         const running = item.status === 'inProgress' ? item : { ...item, status: 'inProgress' }
         tracker.observe({ method: 'item/started', threadId, params: { turnId, item: running } })
       }

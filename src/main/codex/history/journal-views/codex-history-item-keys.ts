@@ -43,40 +43,42 @@ export function importedMessageIdentity(
   }
 }
 
-/** Every key one history item's saved row may have; `slot` is a message's place in its turn. */
-function savedItemKeys(
+function nonMessageKey(threadId: string, turnId: string, id: string, history?: true): string {
+  return agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, id, history))
+}
+
+/** Adds every key one history item's saved row may have; `slot` is a message's place in its turn. */
+function addSavedItemKeys(
+  keys: Set<string>,
   input: CodexHistorySource & { helper?: CodexHistoryHelper },
   turnId: string,
   item: CodexThreadItem,
   slot: number | undefined
-): string[] {
+): void {
   const { threadId } = input
   if (input.unfinishedImport === turnId) {
-    return item.type === 'agentMessage'
-      ? [agentJournalItemKey(importedMessageIdentity(threadId, item.id))]
-      : []
+    if (item.type === 'agentMessage') {
+      keys.add(agentJournalItemKey(importedMessageIdentity(threadId, item.id)))
+    }
+    return
   }
-  const imported = (id: string) =>
-    agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, id, true))
-  const live = (id: string) => agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, id))
-  const keys: string[] = []
   if (slot !== undefined) {
-    keys.push(agentJournalItemKey({ provider: 'codex', threadId, turnId, ordinal: slot }))
+    keys.add(agentJournalItemKey({ provider: 'codex', threadId, turnId, ordinal: slot }))
   } else if (!input.helper) {
-    keys.push(imported(item.id))
+    keys.add(nonMessageKey(threadId, turnId, item.id, true))
   }
   if (!input.helper || slot === undefined) {
-    keys.push(live(item.id))
+    keys.add(nonMessageKey(threadId, turnId, item.id))
   }
   for (const parent of [item.parentCallId, item.parentToolCallId]) {
     if (typeof parent === 'string') {
-      keys.push(imported(parent), live(parent))
+      keys.add(nonMessageKey(threadId, turnId, parent, true))
+      keys.add(nonMessageKey(threadId, turnId, parent))
     }
   }
   if (typeof item.clientId === 'string') {
-    keys.push(agentJournalItemKey({ provider: 'orca', clientMessageId: item.clientId }))
+    keys.add(agentJournalItemKey({ provider: 'orca', clientMessageId: item.clientId }))
   }
-  return keys
 }
 
 /** Whether the tool call a reply names as its parent is in this turn or saved; true without one. */
@@ -139,9 +141,7 @@ export async function readCodexHistoryItems(
     if (!item) {
       continue
     }
-    for (const key of savedItemKeys(input, turnId, item, message ? slot : undefined)) {
-      keys.add(key)
-    }
+    addSavedItemKeys(keys, input, turnId, item, message ? slot : undefined)
     if (last !== undefined && input.unfinishedImport !== turnId) {
       if (message) {
         messages.set(slot, item)
