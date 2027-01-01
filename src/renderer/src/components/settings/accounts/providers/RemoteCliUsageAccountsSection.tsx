@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -14,12 +15,16 @@ import type {
   RateLimitState
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
-import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  clampUsedPercent,
+  normalizeUsagePercentageDisplay
+} from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { needsKeychainPermission } from '../../../status-bar/usage/usage-roster-row-state'
 import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
+import { formatBareUsagePercentage } from '../../../status-bar/usage/usage-percentage-label'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
@@ -94,6 +99,7 @@ export function RemoteCliUsageAccountsSection({
   onRefreshed: (rateLimits: RateLimitState | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const intlLocale = useIntlLocale()
   const { limits, now } = useUsageAfterReset(usage)
   // "Last known usage" must sit beside a number that was really read.
@@ -295,7 +301,9 @@ export function RemoteCliUsageAccountsSection({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs">
               <Badge variant="secondary">
-                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
+                <span className="tabular-nums">
+                  {formatBareUsagePercentage(grokWindow.usedPercent, display, t)}
+                </span>
               </Badge>
               {grokWindow.resetDescription ? (
                 <span className="text-muted-foreground">
@@ -331,7 +339,9 @@ export function RemoteCliUsageAccountsSection({
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <span className="tabular-nums">
+                    {formatBareUsagePercentage(pool.usedPercent, display, t)}
+                  </span>
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -339,7 +349,9 @@ export function RemoteCliUsageAccountsSection({
             {cursorMonthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(cursorMonthly.usedPercent)}%</span>
+                  <span className="tabular-nums">
+                    {formatBareUsagePercentage(cursorMonthly.usedPercent, display, t)}
+                  </span>
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}
@@ -375,7 +387,11 @@ export function RemoteCliUsageAccountsSection({
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
                   <span className="tabular-nums">
-                    {Math.round(100 - clampUsedPercent(copilotAic.usedPercent))}%
+                    {formatBareUsagePercentage(
+                      clampUsedPercent(copilotAic.usedPercent),
+                      display,
+                      t
+                    )}
                   </span>
                 </Badge>
                 <span className="text-muted-foreground">
@@ -390,7 +406,7 @@ export function RemoteCliUsageAccountsSection({
               <div key={bucket.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="outline">
                   <span className="tabular-nums">
-                    {Math.round(100 - clampUsedPercent(bucket.usedPercent))}%
+                    {formatBareUsagePercentage(clampUsedPercent(bucket.usedPercent), display, t)}
                   </span>
                 </Badge>
                 <span className="text-muted-foreground">{bucket.name}</span>

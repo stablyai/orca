@@ -3,13 +3,15 @@ import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { refreshRemoteCliUsage } from './RemoteCliUsageAccountsSection'
 import { appStoreActions } from '@/store/actions'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
+import { formatBareUsagePercentage } from '../../../status-bar/usage/usage-percentage-label'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { AccountProvider } from '../account-provider'
 import { MISTRAL_VIBE_ACCOUNTS_SECTION_ID } from './mistral-vibe-accounts-search'
@@ -45,6 +47,7 @@ export function MistralVibeAccountsSection({
   } | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usage = useAppStoreKeyWhen(
     !remote,
     'rateLimits',
@@ -180,7 +183,9 @@ export function MistralVibeAccountsSection({
           <span className="font-medium">
             {t('accounts.mistralVibe.monthlyTitle', 'Monthly budget used')}
           </span>
-          <Badge variant="secondary">{Math.round(monthly.usedPercent)}%</Badge>
+          <Badge variant="secondary">
+            {formatBareUsagePercentage(monthly.usedPercent, display, t)}
+          </Badge>
           {monthly.resetDescription ? (
             <span className="text-muted-foreground">
               {t('accounts.mistralVibe.resets', 'Resets {{when}}', {

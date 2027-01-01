@@ -6,9 +6,11 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { CursorAccountStatus } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatBareUsagePercentage } from '../../../status-bar/usage/usage-percentage-label'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
@@ -46,6 +48,7 @@ function credentialSourceLabel(
 
 export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
   const { limits } = useUsageAfterReset(cursorUsage)
@@ -254,7 +257,9 @@ export function CursorAccountsSection(): React.JSX.Element {
             {pools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(pool.usedPercent)}%</span>
+                  <span className="tabular-nums">
+                    {formatBareUsagePercentage(pool.usedPercent, display, t)}
+                  </span>
                 </Badge>
                 <span className="text-muted-foreground">{pool.name}</span>
               </div>
@@ -262,7 +267,9 @@ export function CursorAccountsSection(): React.JSX.Element {
             {monthly ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(monthly.usedPercent)}%</span>
+                  <span className="tabular-nums">
+                    {formatBareUsagePercentage(monthly.usedPercent, display, t)}
+                  </span>
                 </Badge>
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')}

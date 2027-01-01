@@ -4,11 +4,13 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { GrokAccountStatus } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
+import { formatBareUsagePercentage } from '../../../status-bar/usage/usage-percentage-label'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
@@ -19,6 +21,7 @@ const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
   const grokUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
   const { limits: drawnUsage } = useUsageAfterReset(grokUsage)
@@ -194,7 +197,7 @@ export function GrokAccountsSection(): React.JSX.Element {
         >
           <div className="flex items-center gap-2 text-xs">
             <Badge variant="secondary" className="tabular-nums">
-              {Math.round(usageWindow.usedPercent)}%
+              {formatBareUsagePercentage(usageWindow.usedPercent, display, t)}
             </Badge>
             {usageWindow.resetDescription ? (
               <span className="text-muted-foreground">
