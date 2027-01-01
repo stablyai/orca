@@ -79,10 +79,10 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-2 src/main/bots/chat-tree/bot-chat-tree-host.ts
+5 src/main/bots/chat-tree/bot-chat-tree-host.ts # a team Member's tree reads whose its chats and workers are, two indexed reads per build
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
-2 src/main/bots/chats/bot-chat-search-host.ts
+3 src/main/bots/chats/bot-chat-search-host.ts # a team Member's search reads that same tree
 2 src/main/bots/chats/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
 4 src/main/bots/chats/bot-finished-chat-sweeps.ts
