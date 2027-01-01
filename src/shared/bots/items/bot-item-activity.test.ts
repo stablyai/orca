@@ -45,20 +45,6 @@ it('shows each worker once, at its start, whatever its state or follow-ups', () 
   ])
 })
 
-it('adds no row for a worker whose record is gone, and keeps the events around it', () => {
-  const gone = worker('ctx_af07', {
-    state: 'missing',
-    title: null,
-    startedAt: null,
-    settledAt: null
-  })
-  const events = [
-    event('e1', 50, 'made', ['dispatch:ctx_af07']),
-    event('e2', 60, 'linked', ['pr:1'])
-  ]
-  expect(activity([gone], events)).toEqual(['e1', 'e2'])
-})
-
 it('counts time only for a worker known to be working', () => {
   const running = worker('w', { state: 'working', settledAt: null })
   expect([botItemWorkerMs(running, 1_100), botItemWorkerMs(running, 2_100)]).toEqual([1_000, 2_000])

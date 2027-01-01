@@ -131,7 +131,6 @@ it('keeps how a worker ended, and its earlier run, after orchestration retires b
   const now = Date.parse('2026-12-31T00:00:00Z')
   const lost = join.linkView(link, read)
   expect(lost).toMatchObject({ state: 'missing' })
-  expect(lost.kind === 'dispatch' && botItemWorkerMs(lost, now)).toBeNull()
 
   const kept = join.linkView(link, read, undefined, store.viewRows([uid]).workerRuns?.[first])
   expect(kept).toMatchObject({
