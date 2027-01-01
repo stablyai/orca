@@ -132,7 +132,10 @@ function runGh(args: readonly string[], env: NodeJS.ProcessEnv, input?: Buffer):
     child.once('error', (error: NodeJS.ErrnoException) =>
       reject(
         error.code === 'ENOENT'
-          ? new RuntimeClientError('not_found', "gh isn't installed on this computer.")
+          ? new RuntimeClientError(
+              'not_found',
+              "gh isn't installed on this computer. Pushing with git works without it; pull requests and issues need it."
+            )
           : error
       )
     )

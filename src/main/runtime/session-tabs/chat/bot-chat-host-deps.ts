@@ -50,7 +50,11 @@ export function botChatHostDeps(
       const bot = botOfHomeWorkspace(bots.records.list(), record.location.workspaceId)
       // Only these two are known to start their commands with it; others work as before.
       const takesIt = record.provider === 'claude' || record.provider === 'codex'
-      return bot && takesIt && !wired.readOnlySession(record.sessionId)
+      // A server's own gh stays what its bots work with.
+      return bot &&
+        takesIt &&
+        !host.servesWithoutWindow() &&
+        !wired.readOnlySession(record.sessionId)
         ? botGitHubOf(bots).launchEnv(bot, env)
         : {}
     },

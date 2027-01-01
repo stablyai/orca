@@ -34,10 +34,15 @@ export class ReadInputs {
         writeFileSync(copy, bytes, { mode: 0o600 })
         return { file, copy }
       })
-      const again = args.map((arg) => {
-        const from = copies.find(
-          ({ file }) => arg === file || arg.endsWith(`=${file}`) || arg.endsWith(`@${file}`)
-        )
+      const again = args.map((arg, index) => {
+        // A raw field's value is text, also where it reads like a file.
+        const isText =
+          /^(-f.|--raw-field=)/.test(arg) || /^(-f|--raw-field)$/.test(args[index - 1] ?? '')
+        const from = isText
+          ? undefined
+          : copies.find(
+              ({ file }) => arg === file || arg.endsWith(`=${file}`) || arg.endsWith(`@${file}`)
+            )
         return from ? arg.slice(0, arg.length - from.file.length) + from.copy : arg
       })
       return await run(again, this.stdin)

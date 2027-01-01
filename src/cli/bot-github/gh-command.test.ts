@@ -37,6 +37,7 @@ describe('what only a person may do', () => {
         'e=APPROVE'
       ]
     ],
+    [['api', 'graphql', '-f', 'query=mutation { mergePullRequest # now\n (input: {}) { x } }']],
     [['api', REVIEWS, '--input', '/no/such/file']]
   ])('refuses gh %j', (args) => {
     expect(mayOnlyPerson(args)).toBe(true)
@@ -104,4 +105,6 @@ it('takes the repository the command names, never one from its text', () => {
     kind: 'elsewhere'
   })
   expect(at(['pr', 'list', '-R', 'ghe.example.com/a/b'])).toEqual({ kind: 'elsewhere' })
+  // Unencrypted, where a sign-in must never go.
+  expect(at(['api', 'http://api.github.com/repos/acme/web'])).toEqual({ kind: 'elsewhere' })
 })

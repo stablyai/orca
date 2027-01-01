@@ -72,6 +72,10 @@ export function ghTarget(
   if ((host ?? env.GH_HOST ?? 'github.com').toLowerCase() !== 'github.com') {
     return { kind: 'elsewhere' }
   }
+  // gh would send the sign-in unencrypted.
+  if (args[0] === 'api' && apiWords(args).some((word) => /^http:/i.test(word))) {
+    return { kind: 'elsewhere' }
+  }
   const closes = args.includes('close') || args.includes('reopen')
   const itself = args.filter((_, index) => {
     const before = args[index - 1] ?? ''
@@ -156,7 +160,9 @@ export function onlyAPersonMay(args: readonly string[], read: (file: string) => 
     : /^[\w[\]]+=APPROVE$|\bevent:\s*APPROVE\b|"APPROVE"/im.test(body)
   return isReview
     ? approves
-    : /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\s*\(/.test(body) ||
+    : /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)(\s|,|#.*\n)*\(/.test(
+        body
+      ) ||
         (approves && /\b(add|submit)PullRequestReview\b/.test(body))
 }
 
