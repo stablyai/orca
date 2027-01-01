@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { requestLazyChunkRecoveryReload } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
-import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import {
+  registerEditorFrameFlush,
+  registerPendingEditorFlush
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { createRuntimeEnvironmentSshSlice } from '@/store/slices/ssh/runtime-environment-ssh'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { prepareRendererForAppRestart } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
@@ -119,6 +122,28 @@ it('has the text an editor still held when the restart checkpoint is taken', asy
   } finally {
     unregisterCell()
     unregisterIdlePane()
+    unregister()
+    detach()
+  }
+})
+
+it('refuses a recovery reload when a plugin editor rejects its edits', async () => {
+  const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ '/repo/note.txt': 'before' }))
+  const store = createEditorStore()
+  store.getState().openFile({
+    filePath: '/repo/note.txt',
+    relativePath: 'note.txt',
+    worktreeId: 'wt-1',
+    language: 'plaintext',
+    mode: 'edit'
+  })
+  const detach = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+  // A refused edit is gone after the first request, so a second one succeeds.
+  const flush = vi.fn().mockResolvedValue(true).mockResolvedValueOnce(false)
+  const unregister = registerEditorFrameFlush(store.getState().openFiles[0].id, flush)
+  try {
+    expect(await requestLazyChunkRecoveryReload(window)).toBe('checkpoint-refused')
+  } finally {
     unregister()
     detach()
   }

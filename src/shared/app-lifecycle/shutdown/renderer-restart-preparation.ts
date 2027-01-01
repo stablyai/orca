@@ -42,8 +42,7 @@ function requestEditorText(eventTarget: EventTarget): Promise<void> {
   })
 }
 
-async function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
-  await requestEditorText(eventTarget)
+function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let claimed = false
     eventTarget.dispatchEvent(
@@ -60,9 +59,9 @@ async function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<voi
       })
     )
 
-    // Before autosave mounts, no claimant means no renderer-owned dirty buffers to back up.
+    // The preload's event loses its callbacks, so nobody claims it. Never ask after a claim: the editor's refusal would be lost.
     if (!claimed) {
-      resolve()
+      void requestEditorText(eventTarget).then(resolve)
     }
   })
 }
