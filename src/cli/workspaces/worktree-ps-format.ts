@@ -156,6 +156,9 @@ function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: numb
 }
 
 function agentMetaLine(agent: RuntimeWorktreeAgentRow): string | null {
+  if (!agent.kind && !agent.dispatchId) {
+    return null
+  }
   const parts: string[] = []
   if (agent.kind) {
     parts.push(`kind: ${agent.kind}`)

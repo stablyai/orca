@@ -146,6 +146,22 @@ it('keeps legacy rows without kind, task title or dispatch free of empty metadat
   expect(output).not.toContain('undefined')
 })
 
+it('does not add a task line to a legacy row that already carried only a task title', () => {
+  const output = formatWorktreePs(
+    resultOf([
+      psRow({
+        branch: 'refs/heads/feat/legacy-title',
+        agents: [agentRow({ taskTitle: 'Legacy host task title' })]
+      })
+    ]),
+    NOW
+  )
+  const lines = output.split('\n')
+  expect(lines).toContain('branch feat/legacy-title')
+  expect(lines).toContain('agent claude idle, 5m ago')
+  expect(lines.filter((line) => /^ {2}(kind|task|dispatch):/.test(line))).toEqual([])
+})
+
 it('strips only refs/heads and leaves plain, tag, remote, detached and missing branches sane', () => {
   const render = (overrides: Partial<RuntimeWorktreePsSummary>) =>
     formatWorktreePs(resultOf([psRow(overrides)]), NOW).split('\n')

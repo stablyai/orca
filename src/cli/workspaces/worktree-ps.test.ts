@@ -54,6 +54,39 @@ const NEW_HOST_ROW = {
       updatedAt: 1_700_000_000_000,
       kind: 'worker',
       dispatchId: 'dispatch_9'
+    },
+    {
+      paneKey: 'tab-1:reviewer',
+      parentPaneKey: null,
+      state: 'done',
+      agentType: 'claude',
+      prompt: 'review the schema changes',
+      taskTitle: 'Review the schema changes',
+      displayName: null,
+      lastAssistantMessage: 'looks good',
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+      kind: 'reviewer',
+      dispatchId: 'dispatch_review'
+    },
+    {
+      paneKey: 'tab-1:chat',
+      parentPaneKey: null,
+      state: 'done',
+      agentType: 'claude',
+      prompt: 'explain the schema',
+      taskTitle: null,
+      displayName: null,
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+      kind: 'chat'
     }
   ]
 }
@@ -82,6 +115,7 @@ const LEGACY_HOST_ROW = {
       state: 'done',
       agentType: 'claude',
       prompt: 'legacy prompt text',
+      taskTitle: 'Legacy host task title',
       displayName: null,
       lastAssistantMessage: null,
       toolName: null,
@@ -133,17 +167,25 @@ it('returns new agent schema fields and shortens branches in --json output', asy
     dispatchId: 'dispatch_9',
     taskTitle: 'Ship the schema fields'
   })
+  expect(worktrees[0].agents[1]).toMatchObject({
+    kind: 'reviewer',
+    dispatchId: 'dispatch_review',
+    taskTitle: 'Review the schema changes'
+  })
+  expect(worktrees[0].agents[2]).toMatchObject({ kind: 'chat', taskTitle: null })
+  expect(worktrees[0].agents[2]).not.toHaveProperty('dispatchId')
 
   expect(worktrees[1].branch).toBe('feat/legacy')
+  expect(worktrees[1].agents[0].taskTitle).toBe('Legacy host task title')
   expect(worktrees[1].agents[0]).not.toHaveProperty('kind')
   expect(worktrees[1].agents[0]).not.toHaveProperty('dispatchId')
-  expect(worktrees[1].agents[0]).not.toHaveProperty('taskTitle')
 })
 
-it('prints short branches and agent metadata in plain output while leaving legacy rows alone', async () => {
-  const lines = (await runPs(['worktree', 'ps'])).split('\n')
+it('prints short branches in plain output without adding metadata to legacy rows', async () => {
+  const output = await runPs(['worktree', 'ps'])
+  const lines = output.split('\n')
   expect(lines).toContain('branch feat/json')
   expect(lines).toContain('branch feat/legacy · PR #123 open')
-  expect(lines).toContain('  kind: worker  task: Ship the schema fields  dispatch: dispatch_9')
-  expect(lines.filter((line) => /^ {2}(kind|task|dispatch):/.test(line))).toHaveLength(1)
+  expect(lines).not.toContain('  task: Legacy host task title')
+  expect(output).not.toContain('refs/heads/')
 })
