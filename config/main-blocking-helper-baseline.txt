@@ -311,7 +311,7 @@
 4 src/main/codex/hooks/installation/codex-hook-managed-strip.ts # moved from codex-hook-local-maintenance (the managed-hook strip, shared by the trust worker and Off removal)
 5 src/main/codex/hooks/installation/codex-hook-pass-off-main.ts # moved from codex-hook-local-install/-maintenance (legacy cleanup and status); +1 names the worker-death recovery, whose main strip runs only when a fresh worker also fails
 12 src/main/codex/hooks/installation/codex-hook-service-implementation.ts
-9 src/main/codex/hooks/installation/codex-hook-wsl-runtime.ts
+7 src/main/codex/hooks/installation/codex-hook-wsl-runtime.ts
 1 src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts
 2 src/main/codex/hooks/installation/hook-service.ts
 4 src/main/codex/hooks/reconciliation/codex-account-home-hook.ts
@@ -336,7 +336,7 @@
 6 src/main/codex/trust/hooks/codex-hook-approval-first-write.ts
 13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
-11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
+10 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
 3 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
 4 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-queue.ts

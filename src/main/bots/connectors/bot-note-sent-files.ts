@@ -1,5 +1,5 @@
 import { lstat, realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute } from 'node:path'
+import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { BOT_SENT_FILES_FRAME_KIND, botSentFilesText } from '#shared/bots/connectors/bot-sent-files'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
@@ -8,11 +8,12 @@ import * as attachments from '../../native-chat/agent-session-attachments/agent-
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import * as bounds from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { copyLocalAttachmentToStore } from '../chats/bot-attachment-images'
 import { writeInChatThrough } from '../chats/bot-chat-status-line'
 
 /** `version` is the file's as its send began; null for a link or anything but a file. */
-type SendingFile = { path: string; version: string | null }
+export type SendingFile = { path: string; version: string | null }
 
 async function versionOf(path: string): Promise<string | null> {
   const info = isAbsolute(path) ? await lstat(path).catch(() => null) : null
@@ -21,6 +22,24 @@ async function versionOf(path: string): Promise<string | null> {
 
 export async function sendingFile(path: string): Promise<SendingFile> {
   return { path, version: await versionOf(path) }
+}
+
+/** Copies of files offered in Teams, until the person answers (bot-offered-files.ts). */
+export const offersFolder = (): string => join(getProfileUserDataPath(), 'teams-offers')
+
+/** Whether a chat may send a file: not one that is stored for another chat, nor a copy that was offered. */
+export async function mayBeSentFrom(
+  sessionId: string,
+  path: string,
+  store = getAgentSessionAttachmentStore()
+): Promise<boolean> {
+  const file = await realpath(path).catch(() => path)
+  const offers = await realpath(offersFolder()).catch(offersFolder)
+  if (file.startsWith(offers + sep)) {
+    return false
+  }
+  const isStored = isChatAttachmentStorePath(file)
+  return !isStored || (await store?.claimingSessions(path))?.includes(sessionId) === true
 }
 
 /** A copy of what was sent, or the chat's own stored file; null when the file is no longer that. */
@@ -32,8 +51,11 @@ async function keptCopy(
   if (!version || (await versionOf(path)) !== version) {
     return null
   }
+  if (!(await mayBeSentFrom(sessionId, path, store))) {
+    return null
+  }
   if (isChatAttachmentStorePath(await realpath(path))) {
-    return (await store.claimingSessions(path)).includes(sessionId) ? path : null
+    return path
   }
   const copy = await copyLocalAttachmentToStore(store, path, () => new Error('not kept'), true)
   if ((await versionOf(path)) === version) {

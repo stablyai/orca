@@ -478,7 +478,8 @@
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
         "laterTitle": "Threads-Ansicht jederzeit testen"
       }
-    }
+    },
+    "agentElsewhere": "in {{workspace}}"
   },
   "app": {
     "saving": {
@@ -26445,7 +26446,10 @@
       "modeLatestStatus": "Letzter Stand (empfohlen)",
       "modeFullTranscript": "Vollständiges Transkript",
       "modeFullCost": "Langsamer und verbraucht mehr von deinem Plan oder API-Guthaben.",
-      "startSessionSentence": "Sitzung starten"
+      "startSessionSentence": "Sitzung starten",
+      "sentShort": "Kontext an {{agent}} gesendet",
+      "openWorkspaceNamed": "{{workspace}} öffnen",
+      "openWorkspace": "Öffnen"
     },
     "status": {
       "bar": {
@@ -28432,6 +28436,11 @@
       "empty": "Keine Änderungen im Submodul",
       "loadFailed": "Submodul-Änderungen konnten nicht geladen werden"
     },
+    "detachedHead": {
+      "sidebarLabel": "Losgelöster HEAD @ {{head}}",
+      "label": "Losgelöster HEAD · {{head}}",
+      "tooltip": "Losgelöster HEAD bei {{head}}"
+    },
     "branchPicker": {
       "switch": "Branch wechseln: {{branch}}",
       "search": "Branches suchen",
@@ -29297,6 +29306,8 @@
         "ownerSilent": "Das Gerät, auf dem diese Anmeldung gestartet wurde, antwortet nicht mehr.",
         "superseded": "Eine Kontoänderung auf diesem Host hat die Anmeldung abgebrochen. Die Anmeldung erneut starten.",
         "noPrompt": "Der Anmeldebefehl auf dem Server hat innerhalb einer Minute keinen Anmeldelink angezeigt. Aktualisiere Orca auf dem Server und versuche es dann erneut.",
+        "addUnsupported": "Auf diesem Server läuft eine ältere Orca-Version, mit der Konten nicht von hier aus hinzugefügt werden können. Aktualisiere Orca auf dem Server oder führe dort `orca account add` in einem Terminal aus.",
+        "reauthUnsupported": "Auf diesem Server läuft eine ältere Orca-Version, mit der Konten nicht von hier aus erneut authentifiziert werden können. Aktualisiere Orca auf dem Server oder entferne das Konto und füge es erneut hinzu.",
         "failed": "Anmeldung fehlgeschlagen. Erneut versuchen."
       }
     },
@@ -35332,7 +35343,7 @@
       "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
       "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
       "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
-      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Vielleicht hat ein Programm noch eine seiner Dateien geöffnet. Es wurde nichts gelöscht. Schließe es und versuche es dann noch einmal.",
       "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "templateSkills": {
@@ -36453,7 +36464,8 @@
         "title": "{{name}} in Teams aktualisieren",
         "how": "Teams zeigt noch den alten Namen. Dein Teams-Admin aktualisiert ihn mit dieser Datei.",
         "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
-        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
+        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr.",
+        "files": "Um {{name}} in einer Direktnachricht Dateien zu schicken, aktualisiert ihn zuerst ein Admin in Teams, danach klickt jede Person im eigenen Chat mit ihm auf „Jetzt aktualisieren“."
       },
       "unreadable": {
         "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
@@ -36483,6 +36495,43 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+    },
+    "wish": {
+      "you": "dir",
+      "about": "{{what}}, angefragt von {{name}}",
+      "working": "{{name}} arbeitet daran",
+      "saving": "Orca kann noch nicht erkennen, ob dies gespeichert wurde",
+      "approvedBy": "Genehmigt von {{name}}",
+      "declinedBy": "Abgelehnt von {{name}}",
+      "both": "Beide, {{bot}} führt sie zusammen",
+      "unchangedLines": "{{count}} unveränderte Zeilen anzeigen",
+      "soul": "Seele",
+      "memory": "Gedächtnis",
+      "listConflict": "{{file}}-Konflikt: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Diese Änderung vornehmen?",
+      "askChange": "Diese Zeile ändern?",
+      "askRemember": "Das merken?",
+      "askForget": "Das vergessen?",
+      "askAdd": "Diese Zeile hinzufügen?",
+      "askRemove": "Diese Zeile entfernen?",
+      "somebody": "jemand",
+      "approve": "Genehmigen",
+      "decline": "Ablehnen",
+      "wantedBy": "Gewünscht von {{name}}",
+      "there": "Das ist bereits gespeichert.",
+      "close": "Schließen",
+      "unread": "{{file}} kann jetzt nicht gelesen werden.",
+      "lineGone": "Diese Zeile wurde seitdem geändert oder entfernt.",
+      "askGone": "Was soll geschehen?",
+      "todayFor": "{{file}} heute, genehmigt für {{name}}",
+      "conflict": "Der Vorschlag von {{name}} steht in Konflikt mit der neueren Änderung von {{other}}.",
+      "original": "Ursprüngliche Zeile",
+      "askConflict": "Welche soll bleiben?",
+      "theirs": "Version von {{name}}",
+      "wordsGo": "„{{words}}“ von {{name}} entfällt.",
+      "today": "Heutige Zeile",
+      "declines": "Der Wunsch von {{name}} wird abgelehnt."
     }
   },
   "plugins": {
@@ -36868,6 +36917,15 @@
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
     "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticDefaultHelp": "Aktualisiert Claude Code. Erneut auswählen, um weitere hinzuzufügen.",
+    "autoHelpLabel": "Über automatische Aktualisierungen der Agenten-CLIs",
+    "autoHelpTitle": "Was „Auto-Update“ umfasst",
+    "autoHelpScope": "Läuft zwischen Sitzungen unter macOS und Linux, auch auf gekoppelten Servern.",
+    "autoHelpDefaultLabel": "Standardmäßig",
+    "autoHelpDefaultBody": "Native Claude-Code-Installationen.",
+    "autoHelpExplicitLabel": "Nach Auswahl von „Auto-Update“",
+    "autoHelpExplicitBody": "Umfasst auch verifizierte Installationen von OpenCode 2, App-Bundles von Claude Code unter macOS sowie Codex, das auf Macs mit Apple Chip mit npm unter ~/.local installiert wurde.",
+    "autoHelpManualNote": "Andere CLIs, andere Installationen über Paketmanager und Installationen unter Windows werden manuell aktualisiert.",
     "automaticOnceChosen": "Wähle „{{mode}}“ in den Einstellungen erneut aus, um automatisch zu aktualisieren: {{clis}}",
     "veto": "Automatische Updates auf {{host}} nicht verfügbar",
     "saved": "Gespeichert",
