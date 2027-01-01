@@ -18,10 +18,16 @@ export function trackLastUsedNoteBox(diffNode: HTMLElement): void {
   })
 }
 
+/** The note box in use in this diff, if it has text. */
+export function lastUsedNoteBox(diffNode: HTMLElement): HTMLTextAreaElement | null {
+  const box = lastUsedBoxes.get(diffNode)
+  return box?.isConnected && box.value.trim() ? box : null
+}
+
 /** Call when the diff leaves, before its boxes do. Returns whether a box with text was in use. */
 export function leaveLastUsedNoteBox(diffNode: HTMLElement): boolean {
-  const box = lastUsedBoxes.get(diffNode)
-  if (!box?.isConnected || !box.value.trim()) {
+  const box = lastUsedNoteBox(diffNode)
+  if (!box) {
     return false
   }
   boxesLeftInUse.add(box)

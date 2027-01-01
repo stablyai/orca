@@ -1,4 +1,5 @@
 import { EDITOR_PARK_SCOPE_ATTR } from '@/components/diff-comments/active-diff-comment-drafts'
+import { lastUsedNoteBox } from '@/components/diff-comments/note-edit-focus'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '@/components/editor/combined-diff/scroll-viewport/combined-diff-viewport'
 import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
@@ -66,6 +67,13 @@ export function focusFrontPane(
       if (request?.viewStateId === tab.id && request.fileId === tab.entityId) {
         state.consumeEditorFocusRequest(request.token)
       }
+      return
+    }
+    const diffNode = document.querySelector(`${scope} .monaco-diff-editor`)?.parentElement
+    const noteBox = diffNode && lastUsedNoteBox(diffNode)
+    if (noteBox) {
+      // Never the source instead: the rest of the note would be typed into the file.
+      noteBox.focus({ preventScroll: true })
       return
     }
     // A notebook cell being edited takes precedence over its scroll container.
