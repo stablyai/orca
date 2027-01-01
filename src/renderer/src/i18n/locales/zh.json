@@ -34355,8 +34355,6 @@
       "removingDefault": "移除 {{name}} 后，“回复”将改为“仅在被提及时”",
       "unavailableBot": "不可用的 bot",
       "removeFromGroup": "从群组中移除",
-      "chatInfo": "查看 {{name}} 的聊天",
-      "chatInfoPanel": "{{name}} 的聊天",
       "allBotsCount": "所有 bots · {{count}}",
       "mentionedCount": "已提及 {{count}} 个",
       "correctMention": "请修正提及",
