@@ -28456,6 +28456,7 @@
     "detachedHead": {
       "sidebarLabel": "Detached HEAD @ {{head}}",
       "label": "Detached HEAD · {{head}}",
+      "reviewLabel": "Detached HEAD | {{head}}",
       "tooltip": "Detached HEAD at {{head}}"
     },
     "branchPicker": {

@@ -28403,6 +28403,7 @@
     "detachedHead": {
       "sidebarLabel": "분리된 HEAD @ {{head}}",
       "label": "분리된 HEAD · {{head}}",
+      "reviewLabel": "분리된 HEAD | {{head}}",
       "tooltip": "{{head}}에 있는 분리된 HEAD"
     },
     "branchPicker": {

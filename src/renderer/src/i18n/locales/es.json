@@ -17862,7 +17862,7 @@
                   "f561e80968": "#{{pr}} está bloqueada.",
                   "mergeThroughLabel_one": "Fusionar hasta #{{pr}} incluido | {{count}} PR",
                   "mergeThroughLabel_other": "Fusionar hasta #{{pr}} incluido | {{count}} PR",
-                  "mergeThroughLabel_many": "Fusionar hasta #{{pr}} incluido · {{count}} PR"
+                  "mergeThroughLabel_many": "Fusionar hasta #{{pr}} incluido | {{count}} PR"
                 }
               }
             }
@@ -29825,6 +29825,7 @@
     "detachedHead": {
       "sidebarLabel": "HEAD desacoplado @ {{head}}",
       "label": "HEAD desacoplado · {{head}}",
+      "reviewLabel": "HEAD desacoplado | {{head}}",
       "tooltip": "HEAD desacoplado en {{head}}"
     },
     "branchPicker": {

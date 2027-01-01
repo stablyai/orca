@@ -333,7 +333,7 @@ function formatReviewChecksHeaderSummary(
   ].filter((part): part is string => part !== null)
 
   if (attentionParts.length > 0) {
-    return [...attentionParts, worktreeCount].join(' · ')
+    return [...attentionParts, worktreeCount].join(' | ')
   }
   if (summary.passing === summary.attached) {
     return [
@@ -342,7 +342,7 @@ function formatReviewChecksHeaderSummary(
         'auto.components.rightSidebar.FolderWorkspacePrChecksPanel.allChecksPassing',
         'all checks passing'
       )
-    ].join(' · ')
+    ].join(' | ')
   }
   return worktreeCount
 }

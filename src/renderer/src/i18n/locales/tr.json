@@ -28437,6 +28437,7 @@
     "detachedHead": {
       "sidebarLabel": "Ayrık HEAD @ {{head}}",
       "label": "Ayrık HEAD · {{head}}",
+      "reviewLabel": "Ayrık HEAD | {{head}}",
       "tooltip": "{{head}} üzerinde ayrık HEAD"
     },
     "branchPicker": {

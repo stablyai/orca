@@ -28391,6 +28391,7 @@
     "detachedHead": {
       "sidebarLabel": "分離 HEAD @ {{head}}",
       "label": "分離 HEAD · {{head}}",
+      "reviewLabel": "分離 HEAD | {{head}}",
       "tooltip": "{{head}} にある分離 HEAD"
     },
     "branchPicker": {

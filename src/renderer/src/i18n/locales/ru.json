@@ -19564,8 +19564,8 @@
                   "f561e80968": "№{{pr}} заблокирован.",
                   "mergeThroughLabel_one": "Слить по #{{pr}} включительно | {{count}} PR",
                   "mergeThroughLabel_other": "Слить по #{{pr}} включительно | {{count}} PR",
-                  "mergeThroughLabel_few": "Слить по #{{pr}} включительно · {{count}} PR",
-                  "mergeThroughLabel_many": "Слить по #{{pr}} включительно · {{count}} PR"
+                  "mergeThroughLabel_few": "Слить по #{{pr}} включительно | {{count}} PR",
+                  "mergeThroughLabel_many": "Слить по #{{pr}} включительно | {{count}} PR"
                 }
               }
             }
@@ -29446,6 +29446,7 @@
     "detachedHead": {
       "sidebarLabel": "Отсоединённый HEAD @ {{head}}",
       "label": "Отсоединённый HEAD · {{head}}",
+      "reviewLabel": "Отсоединённый HEAD | {{head}}",
       "tooltip": "Отсоединённый HEAD на {{head}}"
     },
     "branchPicker": {

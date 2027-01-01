@@ -102,8 +102,8 @@ export const FolderWorkspacePrChecksRow = memo(function FolderWorkspacePrChecksR
                 <StatusIcon className={cn('size-3 shrink-0', CHECK_COLOR[row.checkTone])} />
               ) : null}
               <span className="truncate">{row.summary}</span>
-              {row.repo ? <span className="shrink-0">· {row.repo.displayName}</span> : null}
-              {row.branch ? <span className="truncate">· {row.branch}</span> : null}
+              {row.repo ? <span className="shrink-0">| {row.repo.displayName}</span> : null}
+              {row.branch ? <span className="truncate">| {row.branch}</span> : null}
             </div>
             {row.detailNames.length > 0 ? (
               <div className="mt-1 truncate text-[11px] text-muted-foreground">

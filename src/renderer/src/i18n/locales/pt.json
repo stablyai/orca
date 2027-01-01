@@ -354,6 +354,7 @@
     "detachedHead": {
       "sidebarLabel": "HEAD desanexado @ {{head}}",
       "label": "HEAD desanexado · {{head}}",
+      "reviewLabel": "HEAD desanexado | {{head}}",
       "tooltip": "HEAD desanexado em {{head}}"
     },
     "branchPicker": {
@@ -15139,7 +15140,7 @@
                   "f561e80968": "#{{pr}} está bloqueado.",
                   "mergeThroughLabel_one": "Mergear até #{{pr}} inclusive | {{count}} PR",
                   "mergeThroughLabel_other": "Mergear até #{{pr}} inclusive | {{count}} PRs",
-                  "mergeThroughLabel_many": "Mergear até #{{pr}} inclusive · {{count}} PRs"
+                  "mergeThroughLabel_many": "Mergear até #{{pr}} inclusive | {{count}} PRs"
                 }
               }
             }

@@ -11,7 +11,7 @@ type DetachedHeadDisplay = Extract<WorktreeGitIdentityDisplay, { kind: 'detached
 
 type DetachedHeadBadgeProps = {
   display: DetachedHeadDisplay
-  label?: 'sidebar' | 'source-control'
+  label?: 'sidebar' | 'review'
   side?: React.ComponentProps<typeof TooltipContent>['side']
   className?: string
   tabIndex?: number
@@ -19,7 +19,7 @@ type DetachedHeadBadgeProps = {
 
 export function DetachedHeadBadge({
   display,
-  label = 'source-control',
+  label = 'review',
   side = 'right',
   className,
   tabIndex

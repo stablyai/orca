@@ -17,7 +17,7 @@ export const labels = defineFixture({
   render: () => (
     <div className="flex flex-col items-start gap-2">
       <DetachedHeadBadge display={detachedDisplay()} label="sidebar" />
-      <DetachedHeadBadge display={detachedDisplay()} label="source-control" />
+      <DetachedHeadBadge display={detachedDisplay()} label="review" />
     </div>
   )
 })

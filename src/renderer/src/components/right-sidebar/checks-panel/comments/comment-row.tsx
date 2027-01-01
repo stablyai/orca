@@ -257,7 +257,7 @@ export function CommentRow({
         {authorName}
         {relativeTime ? (
           <span className={presentation.time} aria-hidden={presentation.time === 'hidden'}>
-            {presentation.useCardLayout ? `· ${relativeTime}` : relativeTime}
+            {presentation.useCardLayout ? `| ${relativeTime}` : relativeTime}
           </span>
         ) : null}
         {automated && (
