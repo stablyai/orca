@@ -4,6 +4,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { AgentSessionJournalReads } from '../../../../../native-chat/agent-session-journal/journal-reads'
 import { hasPendingFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { botRequestRecord } from './bot-request-record'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
@@ -55,12 +56,22 @@ export async function atLatestTurnEnd(
   )
 }
 
+/** A handoff passed on for a request that has ended, so its sender no longer waits on it. */
+export function passedOnForEnded(db: OrchestrationDb, id: string): boolean {
+  const record = botRequestRecord(db, id)
+  return (
+    record?.answersRequest !== undefined &&
+    !record.group &&
+    db.botRequestOutcomes.getBotRequestOutcome(record.answersRequest) !== null
+  )
+}
+
 export type HandoffRecovery = {
   otherReports: string[]
   current: () => boolean
   /** Previously answered handoffs whose end was superseded. */
   answered?: string[]
-  /** Left open over a day ago: settled without asking their senders to redo the work. */
+  /** Left open over a day ago, or passed on for an ended request: settled without telling their senders. */
   old?: string[]
 }
 
@@ -88,13 +99,15 @@ export async function finishBotHandoffs(
   },
   settle: (ids: readonly string[], recovery?: HandoffRecovery) => Promise<'stale' | void>
 ): Promise<void> {
-  // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
+  // Only handoffs not yet closed: a later turn on the same acting turn stops here.
   const closing = requestIds.filter((id) => {
     if (db.botRequests.getBotRequest(id)?.purpose !== 'handoff') {
       return false
     }
     const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
-    return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
+    return end
+      ? end.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
+      : passedOnForEnded(db, id)
   })
   const own = [...turnMailIds, ...requestIds]
   const ignore = JSON.stringify(own)
@@ -141,6 +154,8 @@ export async function finishBotHandoffs(
           parentId: id
         })
       ) {
+        // Ignored for an answered one.
+        db.botRequestOutcomes.recordHandoffsUnanswered([id])
         db.botRequestOutcomes.recordBotHandoffsEnded([id])
       }
     }
@@ -179,7 +194,7 @@ export async function finishBotHandoffs(
         after === before &&
         (await settle(ids, {
           answered,
-          old: result.old,
+          old: [...(result.old ?? []), ...ids.filter((id) => passedOnForEnded(db, id))],
           otherReports: result.otherReports,
           current
         })) !== 'stale'
