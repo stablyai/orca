@@ -50,7 +50,7 @@ export function liveInputNotDelivered() {
 export const MAX_INPUT_PREPARATION_PASSES = 8
 
 export function refuseUnstableInput(): never {
-  throw new StructuredAgentSessionInputNotAdmitted({ ...liveInputNotDelivered(), returnCard: true })
+  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }
 
 export function refuseLiveInput(): never {
