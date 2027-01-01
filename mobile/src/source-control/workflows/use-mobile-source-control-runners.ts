@@ -8,7 +8,7 @@ import { triggerError, triggerSelection, triggerSuccess } from '../../platform/h
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
 import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
-import type { SentCommit } from '../commits/use-sent-commit'
+import type { RecoveredCommit, SentCommit } from '../commits/use-sent-commit'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
 import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
@@ -42,7 +42,7 @@ type Params = {
   router: RouteHandoff
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
-  recoverCommitRequest: (clientWriteId: string) => Promise<boolean>
+  recoverCommitRequest: (clientWriteId: string) => Promise<RecoveredCommit>
   unansweredCommit: SentCommit | null
   runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>

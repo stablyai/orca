@@ -9,6 +9,9 @@ import {
 const sentCommitSchema = z.object({ id: z.string(), message: z.string() })
 export type SentCommit = z.infer<typeof sentCommitSchema>
 
+/** `isLatest`: no later commit took its place, and no other screen heard the answer first. */
+export type RecoveredCommit = { wasMade: boolean; isLatest: boolean }
+
 type CommitReply = Promise<{ recovered: boolean }>
 type Requests = {
   sendCommitRequest: (
@@ -62,15 +65,14 @@ export function useSentCommit(draftKey: string, requests: Requests) {
     },
     [draftKey, forgetSentCommit, send, setSaved]
   )
-  /** True only when that commit was made and no later one took its place. */
   const recoverCommitRequest = useCallback(
-    async (id: string): Promise<boolean> => {
+    async (id: string): Promise<RecoveredCommit> => {
       if (awaitedIdRef.current === id) {
-        return false
+        return { wasMade: false, isLatest: false }
       }
       awaitedIdRef.current = id
       const wasMade = await recover(id)
-      return forgetSentCommit(id) && wasMade
+      return { wasMade, isLatest: forgetSentCommit(id) }
     },
     [forgetSentCommit, recover]
   )

@@ -12,7 +12,7 @@ import { isOfflineRefusal, lostWriteText } from '../../query/offline-refusal'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import { UnconfirmedCommitError } from './unconfirmed-commit'
-import type { SentCommit } from './use-sent-commit'
+import type { RecoveredCommit, SentCommit } from './use-sent-commit'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
@@ -33,7 +33,7 @@ type Params = {
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
-  recoverCommitRequest: (clientWriteId: string) => Promise<boolean>
+  recoverCommitRequest: (clientWriteId: string) => Promise<RecoveredCommit>
   /** Sent before the app or this screen was closed; null while the computer is away. */
   unansweredCommit: SentCommit | null
   cancelGenerateCommitMessage: () => void
@@ -110,10 +110,13 @@ export function useMobileSourceControlCommitRunners(params: Params) {
 
   // Its hooks may run for minutes, so the screen stays usable; only a commit that was made changes anything.
   const recoverCommit = useEffectEvent(async ({ id, message }: SentCommit) => {
-    if (!(await recoverCommitRequest(id))) {
+    const { wasMade, isLatest } = await recoverCommitRequest(id)
+    if (!wasMade) {
       return
     }
-    setCommitMessage((current) => (current.trim() === message ? '' : current))
+    if (isLatest) {
+      setCommitMessage((current) => (current.trim() === message ? '' : current))
+    }
     if (mountedRef.current) {
       await loadStatus({ force: true, clearActionErrorOnSuccess: false })
     }
