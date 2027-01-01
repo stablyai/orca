@@ -39,6 +39,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
   contract.AcpSessionStoreLaunchFields & {
     spec: contract.AcpLaunchSpec
     antigravityChatAuth?: AntigravityChatAuthConfig
+    apiKeyRevision?: number
     args: string[]
     cwd: string
     /** Sealed for spawns; recovery reads use the unsealed agent environment. */
@@ -142,6 +143,7 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   isSettingsCurrent?: () => boolean
   spec: AcpLaunchSpec
   antigravityChatAuth?: AntigravityChatAuthConfig
+  apiKeyRevision?: number
 }
 
 export function acpLaunchSettingsKey(agent: TuiAgent, settings?: AcpLaunchSettings): string {

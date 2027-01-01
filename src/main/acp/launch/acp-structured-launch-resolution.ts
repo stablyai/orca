@@ -99,6 +99,8 @@ async function readAcpLaunchInvocation(
     : baseSpec
   const scrubbed =
     spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth, launchEnv) ?? []
+  const apiKeyRevision =
+    auth?.method === 'gemini-api-key' ? agentSpec.hostBackend?.selectionRevision?.() : undefined
   const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
@@ -135,6 +137,7 @@ async function readAcpLaunchInvocation(
     ...resolved,
     ...(defaultEnv ? { defaultEnv } : {}),
     ...(auth ? { antigravityChatAuth: auth } : {}),
+    ...(apiKeyRevision !== undefined ? { apiKeyRevision } : {}),
     ...(isSettingsCurrent ? { isSettingsCurrent } : {}),
     spec
   }
@@ -163,7 +166,7 @@ export function acpStructuredLaunchPart(
       dataDirectory: deps.dataDirectory
     })
     const { env, envToDelete, command, prefixArgs, defaultEnv, spec } = invocation
-    const { antigravityChatAuth } = invocation
+    const { antigravityChatAuth, apiKeyRevision } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
@@ -260,6 +263,7 @@ export function acpStructuredLaunchPart(
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
+        ...(apiKeyRevision !== undefined ? { apiKeyRevision } : {}),
         command,
         prefixArgs,
         ...(invocation.configuredProgram
