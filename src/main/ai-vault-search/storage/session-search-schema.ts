@@ -104,17 +104,17 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> exclud
 const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
-const OTHER_CHATS_OPENINGS = [
+// Not anchored: other notes of Orca, or an automation's instructions, can come first.
+const OTHER_CHATS_MATCH = `user_text: (${[
   '[Orca: your other chats active in the last',
   '[Orca: your live work now',
   '[Orca: you have no live work now',
-  '[Orca: Worker status is unavailable'
+  '[Orca: Worker status is unavailable',
+  'You are responding in the shared group',
+  'You are answering in the shared group'
 ]
-// A room's header follows the instructions in an automation's run, so it has no anchor.
-const OTHER_CHATS_MATCH = `user_text: (${[
-  ...OTHER_CHATS_OPENINGS.map((opening) => `^${quoteFtsTerm(opening)}`),
-  quoteFtsTerm('You are responding in the shared group')
-].join(' OR ')})`
+  .map(quoteFtsTerm)
+  .join(' OR ')})`
 const FILES_REPAIR_SQL =
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +

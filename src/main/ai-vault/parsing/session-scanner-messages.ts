@@ -66,12 +66,19 @@ export function addSessionText(
 }
 
 function withPersonsWordsOnly(message: DecodedSessionMessage): DecodedSessionMessage {
-  const [first, ...rest] = message.blocks
-  if (message.role !== 'user' || first?.kind !== 'text') {
+  if (message.role !== 'user') {
     return message
   }
-  const text = withoutOtherChats(first.text)
-  return text === first.text ? message : { ...message, blocks: [{ ...first, text }, ...rest] }
+  return {
+    ...message,
+    blocks: message.blocks.flatMap((block) => {
+      if (block.kind !== 'text') {
+        return [block]
+      }
+      const text = withoutOtherChats(block.text)
+      return text || !block.text ? [{ ...block, text }] : []
+    })
+  }
 }
 
 export function addDecodedSessionMessage(

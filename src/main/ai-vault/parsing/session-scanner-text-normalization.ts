@@ -60,7 +60,19 @@ export function extractContentText(value: unknown): string | null {
 /** A bot's chat is sent its other chats' last replies, and a group its history, around the person's
  *  words. Kept here, those words of other chats would make this one answer a search for them. */
 export function withoutOtherChats(prompt: string): string {
-  return botGroupTurnWords(withoutRecentChatsForTitle(prompt))
+  return botGroupTurnWords(withoutListsOfOtherChats(prompt))
+}
+
+/** Other notes of Orca, such as a changed rule, can come before its lists. */
+function withoutListsOfOtherChats(text: string): string {
+  const rest = withoutRecentChatsForTitle(text)
+  if (rest !== text) {
+    return withoutListsOfOtherChats(rest)
+  }
+  const nextNote = text.indexOf('\n\n[Orca: ')
+  return nextNote === -1
+    ? text
+    : text.slice(0, nextNote + 2) + withoutListsOfOtherChats(text.slice(nextNote + 2))
 }
 
 export function normalizeTitleText(value: string): string | null {
