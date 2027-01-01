@@ -29,6 +29,18 @@ describe('v59 task agent kind', () => {
       seeded.close()
 
       const raw = new Database(path)
+      raw.exec(`
+        DROP TRIGGER IF EXISTS trg_peer_run_mail_insert;
+        DROP TRIGGER IF EXISTS trg_peer_run_mail_reroute;
+        DROP TRIGGER IF EXISTS trg_peer_run_mail_rewrite;
+        DROP TRIGGER IF EXISTS trg_peer_run_dispatch_insert;
+        DROP TRIGGER IF EXISTS trg_peer_run_dispatch_status;
+        DROP TRIGGER IF EXISTS trg_peer_run_dispatch_progress;
+        DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
+        DROP TRIGGER IF EXISTS trg_peer_run_task_status;
+        DROP TRIGGER IF EXISTS trg_peer_run_correction;
+        DROP VIEW IF EXISTS peer_run_dispatch_state
+      `)
       raw.exec('ALTER TABLE tasks DROP COLUMN kind')
       raw.pragma(`user_version = ${stamp}`)
       raw.close()
