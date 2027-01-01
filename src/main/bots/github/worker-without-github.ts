@@ -27,11 +27,13 @@ export async function gitHubOfRemoteStart(
   server: OrchestrationWorkerServer,
   from: string | undefined,
   caller: Caller,
-  retryOf?: string
+  earlier: { retryOf?: string; task?: string } = {}
 ): Promise<{ withoutGitHub?: true }> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
+  const lastRun = earlier.task ? db.dispatches.getDispatchContext(earlier.task) : undefined
   // Another try keeps it, whoever asks for it.
-  if (!dispatchWithoutGitHub(db, retryOf) && !(await startsWithoutGitHub(runtime, from, caller))) {
+  const isKept = [earlier.retryOf, lastRun?.id].some((id) => dispatchWithoutGitHub(db, id))
+  if (!isKept && !(await startsWithoutGitHub(runtime, from, caller))) {
     return {}
   }
   if (
