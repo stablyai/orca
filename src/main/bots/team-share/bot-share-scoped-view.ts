@@ -108,13 +108,13 @@ export function hostOwnerName(): string | null {
 
 /** On a team's bot, only its owner sets up the chat apps this computer signs in to itself. */
 export const onlyOwnerConnects = (
-  shareRoles: Pick<BotShareRoles, 'teamOf'>,
+  shareRoles: Pick<BotShareRoles, 'onlyOwnerConnects'>,
   scope: BotShareCallerScope
-): boolean => actingShareScopeOf(scope) !== null && shareRoles.teamOf(scope.botId) !== undefined
+): boolean => actingShareScopeOf(scope) !== null && shareRoles.onlyOwnerConnects(scope.botId)
 
 /** The viewer's own role, theirs on a view of someone else's workspace too, and whom a Member asks. */
 function botShareViewerRole(
-  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames' | 'teamOf'>,
+  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames' | 'onlyOwnerConnects'>,
   scope: BotShareCallerScope,
   ownerName: string | null
 ): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'ownerConnects' | 'admins'> {

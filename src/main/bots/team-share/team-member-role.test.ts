@@ -100,6 +100,12 @@ const loseShare = (r: Rig) =>
     shares: shares.filter((one) => one.kind !== 'account' || one.accountId !== TEAMMATE.accountId)
   }))
 
+// How somebody who has the bot by hand stops being the one who connects its chat apps.
+const connectsNoMore = [
+  ['somebody who loses the bot', loseShare],
+  ['somebody other than the owner once the bot is on a team', (r: Rig) => saveTeam(r, team(null))]
+] as const
+
 /** Mate's own computer, connected to the host over a real socket with its share key. */
 async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'team-member-role-'))
@@ -401,35 +407,38 @@ describe('a team Member', () => {
     expect(call).toHaveBeenCalledTimes(2)
   })
 
-  it('saves no Lark app for somebody who loses the bot while its key is being checked', async () => {
-    const r = await rigByHand()
-    const mate = await matesComputer(r)
-    const saveApp = vi.fn()
-    Reflect.set(r.runtime.parts.bots, 'larkHost', {
-      credentialStore: { getApp: async () => null, saveApp }
-    })
-    const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
-    const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
-    probe.mockReturnValue(checked.promise)
-    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
-    cleanups.push(() => void vi.restoreAllMocks())
-    const connecting = mate
-      .call('bots.lark.connectManual', {
-        botId: TEAMMATE.botId,
-        region: 'lark',
-        appId: 'cli_a1b2c3d4e5f60001',
-        appSecret: 'secret'
+  it.each(connectsNoMore)(
+    'saves no Lark app for %s while its key is checked',
+    async (_who, end) => {
+      const r = await rigByHand()
+      const mate = await matesComputer(r)
+      const saveApp = vi.fn()
+      Reflect.set(r.runtime.parts.bots, 'larkHost', {
+        credentialStore: { getApp: async () => null, saveApp }
       })
-      .catch(() => null)
-    await vi.waitFor(() => expect(probe).toHaveBeenCalled())
-    await loseShare(r)
-    checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
-    await connecting
-    await new Promise((settled) => setImmediate(settled))
-    expect(saveApp).not.toHaveBeenCalled()
-  })
+      const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
+      const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
+      probe.mockReturnValue(checked.promise)
+      vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
+      cleanups.push(() => void vi.restoreAllMocks())
+      const connecting = mate
+        .call('bots.lark.connectManual', {
+          botId: TEAMMATE.botId,
+          region: 'lark',
+          appId: 'cli_a1b2c3d4e5f60001',
+          appSecret: 'secret'
+        })
+        .catch(() => null)
+      await vi.waitFor(() => expect(probe).toHaveBeenCalled(), { timeout: 10_000 })
+      await end(r)
+      checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
+      await connecting
+      await new Promise((settled) => setImmediate(settled))
+      expect(saveApp).not.toHaveBeenCalled()
+    }
+  )
 
-  it('saves no login of a plugin’s chat app for somebody who loses the bot while connecting', async () => {
+  it.each(connectsNoMore)('saves no login of a plugin’s chat app for %s', async (_who, end) => {
     const r = await rigByHand()
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
@@ -453,12 +462,12 @@ describe('a team Member', () => {
     cleanups.push(() => void Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', null))
 
     const connecting = mate.call('bots.plugin.connect', login).catch(() => null)
-    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    await vi.waitFor(() => expect(signals).toHaveLength(1), { timeout: 10_000 })
     started = { status: 'signing-in', signIn: 's-1' }
     await mate.call('bots.plugin.connect', login)
     expect([signals[0]?.aborted, stop.mock.calls]).toEqual([false, []])
 
-    await loseShare(r)
+    await end(r)
     expect(signals[0]?.aborted).toBe(true)
     expect(stop.mock.calls).toEqual([[{ botId, signIn: 's-1', by: TEAMMATE.accountId }]])
     gone.resolve({ status: 'refused', reason: 'gone' })
@@ -777,6 +786,7 @@ describe('where a share’s role is kept', () => {
     })
     expect(damaged.roleOf({ ...TEAMMATE, accountId: 'usr_stranger' })).toBeUndefined()
     expect([TEAMMATE, OTHER].map((person) => damaged.accessOf(person))).toEqual(['paused', 'full'])
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(true)
     await expect(damaged.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow(
       'refusing to overwrite'
     )

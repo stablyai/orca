@@ -101,11 +101,17 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
 /** The connectors that link an account, for lists of linked accounts across bots. */
 export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector.add === 'link')
 
+/** Whether only the bot's owner sets this connector up, so this viewer isn't offered it: one that signs in
+ *  as the owner, and on a team's bot Telegram and Lark. */
+export const ownerSetsUp = (viewer: Bot['shareViewer'], id: BotConnector['id']): boolean =>
+  viewer !== undefined &&
+  (['linear', 'github', 'discord'].includes(id) ||
+    (viewer.ownerConnects === true && ['telegram', 'lark'].includes(id)))
+
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
-  /** For a teammate: only the owner sets one up over credentials this computer can't read, and on a
-   *  team's bot no other than the owner connects Telegram or Lark. */
+  /** For a teammate: only the owner sets one up over credentials this computer can't read. */
   viewer?: Bot['shareViewer']
 ): (connector: BotConnector) => boolean {
   const linear = useBotLinear(hostId)
@@ -116,16 +122,12 @@ export function useBotConnectorAvailable(
   const teams = useTeamsOffer(hostId)
   const teammate = viewer !== undefined
   const localOn = (view: { status: string; error?: string }): boolean =>
-    teammate ? !viewer.ownerConnects && view.status === 'ready' : localConnectorAvailable(view)
+    teammate ? view.status === 'ready' : localConnectorAvailable(view)
   const cloudOn = {
-    // These sign in as the owner.
-    linear: !teammate && cloudHasIt(linear.status),
-    github: !teammate && cloudHasIt(github.status),
-    // A teammate on a shared bot, or a blocked account, can't set Discord up.
-    discord:
-      !teammate &&
-      cloudHasIt(discord.status) &&
-      (discord.status !== 'ready' || discord.discord.allowed),
+    linear: cloudHasIt(linear.status),
+    github: cloudHasIt(github.status),
+    // A blocked account can't set Discord up.
+    discord: cloudHasIt(discord.status) && (discord.status !== 'ready' || discord.discord.allowed),
     // Only once the cloud lists it for this account: no guess while it can't be read.
     teams: teams.status === 'on' && teams.setUp,
     telegram: localOn(telegram),
@@ -134,6 +136,7 @@ export function useBotConnectorAvailable(
   return (connector) =>
     connector.available &&
     connector.add === 'link' &&
+    !ownerSetsUp(viewer, connector.id) &&
     (connector.id === 'linear' ||
     connector.id === 'github' ||
     connector.id === 'discord' ||
