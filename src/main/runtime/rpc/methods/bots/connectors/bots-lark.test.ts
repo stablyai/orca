@@ -344,7 +344,10 @@ describe('BOT_LARK_METHODS', () => {
       const cause = Object.assign(new Error('self-signed certificate'), { code })
       for (const error of [
         new TypeError('fetch failed', { cause }),
-        new TypeError('self signed certificate')
+        new TypeError('self signed certificate'),
+        Object.assign(new Error('unable to verify the first certificate'), {
+          code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
+        })
       ]) {
         expect(reportLarkConnectError('feishu', error, APP_SECRET, true).error).toBe(
           'certificate_error'

@@ -124,7 +124,7 @@ function LarkKeyFields(p: ManualProps & { keys: ReturnType<typeof useLarkKeys> }
         error={p.step.error}
         value={draft.address}
         onValue={(address) => keys.edit({ address })}
-        expanded={draft.advancedOpen}
+        expanded={draft.advancedOpen || addressError !== null}
         onExpanded={(advancedOpen) => p.onDraft({ advancedOpen })}
       />
       <LarkErrorAlert

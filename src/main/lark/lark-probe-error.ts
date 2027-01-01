@@ -26,11 +26,11 @@ const NETWORK_ERR_RE =
 const REDIRECT_ERR_RE = /redirect/i
 const CERTIFICATE_ERR_RE = /CERT_|SELF[_ -]SIGNED|UNABLE_TO_VERIFY/i
 
-/** Node's fetch says only "fetch failed"; what failed is in its cause. */
-const causeOf = (error: unknown): string =>
-  error instanceof Error && error.cause instanceof Error
-    ? `${Reflect.get(error.cause, 'code') ?? ''} ${error.cause.message}`
-    : ''
+/** Node names the certificate in the error's code, or in that of its cause. */
+const isCertificateError = (error: unknown): boolean =>
+  error instanceof Error &&
+  (CERTIFICATE_ERR_RE.test(`${Reflect.get(error, 'code') ?? ''} ${error.message}`) ||
+    isCertificateError(error.cause))
 
 export function reportLarkConnectError(
   region: LarkRegion,
@@ -49,16 +49,16 @@ export function reportLarkConnectError(
     ? api.code === null
       ? LARK_CONNECT_ERRORS.network
       : (API_CODE_ERRORS[api.code] ?? LARK_CONNECT_ERRORS.apiRefused)
-    : NETWORK_ERR_RE.test(message) || (ownServer && REDIRECT_ERR_RE.test(message))
-      ? ownServer && CERTIFICATE_ERR_RE.test(`${message} ${causeOf(error)}`)
-        ? LARK_CONNECT_ERRORS.certificate
-        : LARK_CONNECT_ERRORS.network
-      : error instanceof CredentialDecryptionError ||
-          (error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE)
-        ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
-        : error instanceof LarkEndpointOverrideError
-          ? LARK_CONNECT_ERRORS.invalidEndpointSetting
-          : 'connect_failed'
+    : ownServer && isCertificateError(error)
+      ? LARK_CONNECT_ERRORS.certificate
+      : NETWORK_ERR_RE.test(message) || (ownServer && REDIRECT_ERR_RE.test(message))
+        ? LARK_CONNECT_ERRORS.network
+        : error instanceof CredentialDecryptionError ||
+            (error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE)
+          ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+          : error instanceof LarkEndpointOverrideError
+            ? LARK_CONNECT_ERRORS.invalidEndpointSetting
+            : 'connect_failed'
   const detail =
     api && api.code !== null && code === LARK_CONNECT_ERRORS.apiRefused
       ? message
