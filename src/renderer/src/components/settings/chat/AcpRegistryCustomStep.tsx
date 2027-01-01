@@ -44,16 +44,12 @@ export function AcpRegistryCustomStep({
         ? 'cli'
         : 'acp'
   const activeMode = savingMode ?? availableMode
-  const holdModeWhileSaving = async (
+  const holdModeWhileSaving = (
     savedMode: 'acp' | 'cli',
     save: () => Promise<void> | void
   ): Promise<void> => {
     setSavingMode(savedMode)
-    try {
-      await save()
-    } finally {
-      setSavingMode(null)
-    }
+    return (async () => save())().finally(() => setSavingMode(null))
   }
 
   // Both forms stay mounted, so what either holds counts as unsaved.
