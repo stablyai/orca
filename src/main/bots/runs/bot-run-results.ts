@@ -112,6 +112,7 @@ export type BotRunResult = {
   /** The conversation the run went to. */
   sessionId: string
   ended: BotTurnEnd
+  signal?: AbortSignal
 }
 
 /** Delivers a finished run's result and says how the run ended. */
@@ -167,6 +168,7 @@ export async function deliverBotRunResult(
     error: string,
     options?: { skipNote?: boolean }
   ): Promise<BotRunCompletion> => {
+    result.signal?.throwIfAborted()
     notifyBotCouldNotFinish(
       deps,
       bot,
@@ -265,6 +267,7 @@ export async function deliverBotRunResult(
   const place = resultPlaceValue(resultsTo)
   // Said where the result shows, not only in run history afterwards.
   if (deps.cloudSignedOut()) {
+    result.signal?.throwIfAborted()
     const error = COPY.signedOut(
       'channel' in resultsTo ? CONNECTOR_SOURCE_NAMES[resultPlaceApp(resultsTo)] : 'Linear',
       deps.signInServer?.(),

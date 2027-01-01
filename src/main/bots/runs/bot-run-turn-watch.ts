@@ -334,9 +334,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         onExpire: () => !ended && ((changes += 1), wake())
       })
       let unprovenWait: PromiseWithResolvers<void> | undefined
+      let unprovenExpired = false
       const clearUnprovenWait = () => {
         unprovenWait?.resolve()
         unprovenWait = undefined
+        unprovenExpired = false
       }
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
       // Without it the run still wakes at turn ends.
@@ -396,22 +398,25 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.expired(),
             undecidedIn
           ).catch(() => unavailable('unread'))
+          if (end === 'unverifiable' && unprovenUntil === undefined) {
+            end = unavailable('unread')
+          }
           if (end === 'unverifiable') {
+            if (unprovenExpired) {
+              return { outcome: 'failure', message: '', interrupted: true }
+            }
             end = null
-            if (!ended && unprovenUntil !== undefined) {
-              const left = unprovenUntil - Date.now()
-              if (left <= 0 && before === seen()) {
-                return { outcome: 'failure', message: '', interrupted: true }
-              }
-              if (left > 0 && !unprovenWait) {
-                unprovenWait = Promise.withResolvers<void>()
-                void withLimit(unprovenWait.promise, left).then((result) => {
-                  if (result === 'timed_out') {
-                    changes += 1
-                    wake()
-                  }
-                })
-              }
+            if (!ended && unprovenUntil !== undefined && !unprovenWait) {
+              unprovenWait = Promise.withResolvers<void>()
+              // A minute at least, for the proof a restart or a closing chat is about to save.
+              const left = Math.max(60_000, unprovenUntil - Date.now())
+              void withLimit(unprovenWait.promise, left).then((result) => {
+                if (result === 'timed_out') {
+                  unprovenExpired = true
+                  changes += 1
+                  wake()
+                }
+              })
             }
           } else {
             clearUnprovenWait()
