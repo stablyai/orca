@@ -316,6 +316,7 @@ export type RigSendOptions = {
   from?: AgentMessageSource
   /** With internal: what Orca writes on a message it delivers, such as a connector's. */
   origin?: AgentJournalMessageItem['origin']
+  answersQuestion?: true
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -334,6 +335,7 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
       ? { blocks: [...message.blocks, { type: 'image-ref', path: options.imagePath }] }
       : {}),
     ...(options?.from ? { from: options.from } : {}),
-    ...(options?.origin ? { origin: options.origin } : {})
+    ...(options?.origin ? { origin: options.origin } : {}),
+    ...(options?.answersQuestion ? { answersQuestion: true } : {})
   }
 }

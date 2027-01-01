@@ -37,7 +37,12 @@ const MAIL: AgentMessageSource = {
   orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
 }
 
-type SendOptions = { queue?: true; effort?: string; from?: AgentMessageSource }
+type SendOptions = {
+  queue?: true
+  effort?: string
+  from?: AgentMessageSource
+  origin?: 'connector'
+}
 
 let cleanup: (() => Promise<void>) | undefined
 afterEach(async () => {
@@ -94,6 +99,7 @@ function createFakeCodex() {
     connect,
     steers,
     interrupts,
+    emit,
     start,
     item,
     end: (turnId: string) =>
@@ -168,14 +174,18 @@ async function openGoalChat() {
     fields: attachFingerprintFields(params)
   })
   expect(await host.attach(caller, params)).toMatchObject({ ok: true })
-  const send = async (text: string, { queue, effort, from }: SendOptions = {}) => {
+  const send = async (text: string, { queue, effort, from, origin }: SendOptions = {}) => {
     const clientOperationId = operationId()
     const result = await host.send(caller, {
       ...structuredAgentSessionMessageSendMutation({
         sessionId: SESSION,
         clientOperationId,
         expectedRuntimeFence: store.getRecord(SESSION)!.lease.runtimeFence,
-        body: { ...structuredAgentSessionSendBody(text, []), ...(from ? { from } : {}) },
+        body: {
+          ...structuredAgentSessionSendBody(text, []),
+          ...(from ? { from } : {}),
+          ...(origin ? { origin } : {})
+        },
         ...(queue ? { delivery: 'queue-if-active' } : {}),
         ...(effort ? { options: { effort } } : {})
       }),
@@ -276,4 +286,20 @@ it('never cancels a goal turn for a message queued after an approval mode change
   expect(await first()).toMatchObject({ state: 'waiting' })
   expect(codex.interrupts).toEqual([])
   expect(codex.steers).toEqual([])
+})
+
+it("hands over a chat app's message once Codex gives up on a stream that hangs mid-text", async () => {
+  const { codex, send, settle } = await openGoalTurn()
+  codex.item(GOAL_TURN, 'agentMessage', { text: '' })
+  await settle()
+  await send('are you there?', { effort: 'low', origin: 'connector' })
+  await settle()
+  expect(codex.steers).toEqual([])
+
+  codex.emit('error', {
+    turnId: GOAL_TURN,
+    willRetry: true,
+    error: { message: 'Reconnecting... 1/5' }
+  })
+  await vi.waitFor(() => expect(codex.steers).toEqual([steer('are you there?', GOAL_TURN)]))
 })

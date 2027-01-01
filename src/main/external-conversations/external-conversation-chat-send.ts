@@ -150,6 +150,10 @@ async function sendConnectorTurn(
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
   const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
+  // A typed reply answers the open question too.
+  const answersQuestion =
+    delivery.answerAsyncQuestionId !== undefined ||
+    (!delivery.notAnAnswer && !!chat.readStatusSummary?.(link.sessionId)?.awaitsQuestion)
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -171,6 +175,7 @@ async function sendConnectorTurn(
         // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
         ...(asker || delivery.memorySource || link.bot ? { origin: 'connector' as const } : {}),
         ...(stored ? { asker: stored } : {}),
+        ...(answersQuestion ? { answersQuestion: true as const } : {}),
         ...(quoted.length
           ? { quoted: quoted.map(([start, end]) => [start + shift, end + shift] as const) }
           : {}),

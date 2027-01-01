@@ -88,7 +88,7 @@ export function emitClaudeStructuredSessionEvent({
   }
   session?.translator?.handle(event)
   if (session && event.type === 'message') {
-    noteClaudeTextWriting(session, event.message)
+    noteClaudeTextWriting(session, event.message, event.startsTurn)
   }
   if (
     session &&

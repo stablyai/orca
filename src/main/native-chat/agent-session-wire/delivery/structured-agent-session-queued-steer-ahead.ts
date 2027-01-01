@@ -6,6 +6,7 @@ import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-jour
 import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
   journalDomainAdmittedPersonal,
+  queuedCardWaitsForTextEnd,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
@@ -66,6 +67,7 @@ export async function handOverSteersAheadOfSend(
     return
   }
   const { queuedMessages } = ctx.journal
+  const writingText = context.deps.adapter.writingText?.(ctx.sessionId)
   const steers = (await queuedMessages.list()).filter(
     (card) =>
       card.position < pressed.position &&
@@ -73,6 +75,7 @@ export async function handOverSteersAheadOfSend(
       card.deliveryMode === 'steer' &&
       card.holdReason === null &&
       !card.body.command &&
+      !(writingText && queuedCardWaitsForTextEnd(card)) &&
       journalDomainAdmittedPersonal(card)
   )
   if (steers.length === 0) {

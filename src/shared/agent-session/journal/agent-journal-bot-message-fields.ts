@@ -60,6 +60,9 @@ export type AgentJournalBotMessageFields = {
    *  can ask the bot in its Slack thread: only then may its turn leave the thread. Host-written,
    *  never sent to the agent. */
   leaveEligible?: true
+  /** It answers the agent's open question, so it never waits for the end of the agent's text.
+   *  Host-written, never sent to the agent. */
+  answersQuestion?: true
   /** The connector delivery this message admits, and the later ones it carries: each gets its
    *  answer or a truthful outcome through the reply outbox. Kept across a queued edit. Host-written,
    *  never sent to the agent. */

@@ -38,6 +38,11 @@ export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
   return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
 }
 
+/** A chat app posts the turn's text as one reply, where a piece cut by a message reads as broken. */
+export function queuedCardWaitsForTextEnd({ body }: Pick<QueuedMessageRow, 'body'>): boolean {
+  return body.origin === 'connector' && !body.answersQuestion
+}
+
 /** New work with no agent of its own, as a room's post or mention is: it runs on the saved agent. */
 export function queuedForSavedAgent(card: Pick<QueuedMessageRow, 'body' | 'recovers'>): boolean {
   const { from, command, origin } = card.body

@@ -147,6 +147,7 @@ export const storedMessageBody = lazyZodSchema(() => {
     asker: botSchema.storedConnectorAsker.optional(),
     connectorConversation: z.object({ source: z.string(), externalId: z.string() }).optional(),
     leaveEligible: z.literal(true).optional(),
+    answersQuestion: z.literal(true).optional(),
     connectorDelivery: storedConnectorDelivery.optional(),
     carriedCards: z.array(z.object({ messageId: z.string(), fingerprint: z.string() })).optional(),
     carriedAskers: z.array(botSchema.storedConnectorAsker.nullable()).optional(),

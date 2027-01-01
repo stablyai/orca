@@ -110,8 +110,7 @@ export function selectJournalEligibleQueueCard(
   cardJoinsTurn?: (
     card: QueuedMessageRow,
     chat: ReturnType<typeof journalDomainInputRecord>
-  ) => boolean,
-  writingText?: true
+  ) => boolean
 ): JournalDomainQueuePick & {
   steer: boolean
   command: boolean
@@ -149,8 +148,7 @@ export function selectJournalEligibleQueueCard(
               cardJoinsTurn: (card) => cardJoinsTurn?.(card, state.record) !== false
             }
           : {}),
-        ...(picks ? { picks } : {}),
-        writingText
+        ...(picks ? { picks } : {})
       },
       state.context.inputHead
     ),

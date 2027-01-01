@@ -29,7 +29,11 @@ import {
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from '../queued-messages/queued-message-consume-error'
-import { queuedForSavedAgent, type QueuedMessageRow } from '../queued-messages/queued-message-table'
+import {
+  queuedCardWaitsForTextEnd,
+  queuedForSavedAgent,
+  type QueuedMessageRow
+} from '../queued-messages/queued-message-table'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -250,11 +254,7 @@ export function nextJournalDomainQueueCard(
         pastQueueBarrier = true
         continue
       }
-      // A chat app posts the turn's text as one reply, where a cut piece reads as broken. Later mail
-      // waits too: unread mail would hold this card past the text's end.
-      if (steer && selection.writingText && card.body.origin === 'connector') {
-        pastQueueBarrier = true
-        pastBoundaryQueuedCard = true
+      if (steer && selection.writingText && queuedCardWaitsForTextEnd(card)) {
         continue
       }
       // An owed Task is its assignee's only open Dispatch, so the turn it joins owes no other report.

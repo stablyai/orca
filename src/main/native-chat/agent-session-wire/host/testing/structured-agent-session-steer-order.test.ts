@@ -173,23 +173,25 @@ it('neither loses nor repeats a message when an update closes partway through a 
   }
 })
 
-it("holds a chat app's messages until the agent's text ends, then hands each over once, in order", async () => {
+it("holds only a chat app's own messages until the agent's text ends, then hands each over once, in order", async () => {
   const current = await runningTurn()
   let writing = true
   Object.assign(current.adapter, { writingText: () => writing, takesSendNow: () => true })
   const fromChatApp = { internal: true, personsMessage: true, origin: 'connector' } as const
   await current.send('one', undefined, fromChatApp).result
   await current.send('two', undefined, fromChatApp).result
-  await current.send('mail', 'queue-if-active', { internal: true, from: MAIL }).result
 
+  await current.send('mail', 'queue-if-active', { internal: true, from: MAIL }).result
+  await current.send('answer', undefined, { ...fromChatApp, answersQuestion: true }).result
   await current.send('typed in Orca').result
-  await eventually(() => expect(texts(current)).toEqual(['work on this', 'typed in Orca']))
-  expect(await current.drafts()).toHaveLength(3)
+  const past = ['work on this', 'mail', 'answer', 'typed in Orca']
+  await eventually(() => expect(texts(current)).toEqual(past))
+  expect(await current.sendNow(await queue(current, 'next'))).toMatchObject({ ok: true })
+  await eventually(() => expect(texts(current)).toEqual([...past, 'next']))
+  expect(await current.drafts()).toHaveLength(2)
 
   writing = false
   current.providerEvents()!.publish({ queueOnly: true })
-  await eventually(() =>
-    expect(texts(current)).toEqual(['work on this', 'typed in Orca', 'one', 'two', 'mail'])
-  )
+  await eventually(() => expect(texts(current)).toEqual([...past, 'next', 'one', 'two']))
   expect(await current.drafts()).toEqual([])
 })

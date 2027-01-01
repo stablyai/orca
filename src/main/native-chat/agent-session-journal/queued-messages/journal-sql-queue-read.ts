@@ -37,6 +37,8 @@ export type JournalSqlQueueFacts = {
   reopenFloor: JournalReopenFloor | null
   releasedMailTurn?: string
   mail?: JournalMailCustody
+  /** The agent is inside a piece of text a send now would cut off. */
+  writingText?: true
 }
 
 export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (

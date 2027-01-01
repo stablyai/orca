@@ -37,7 +37,7 @@ export function selectJournalAutomaticSubmission(
     scope,
     selection.authority,
     now,
-    facts,
+    { ...facts, writingText: selection.writingText },
     true,
     undefined,
     Boolean(
@@ -53,7 +53,6 @@ export function selectJournalAutomaticSubmission(
     // Codex's boundary is inside a goal turn, which is still at work: a Task waits for its end.
     (card, chat) =>
       (selection.steering.kind === 'other' || card.body.from?.orchestration?.message !== 'task') &&
-      queuedCardSteerSettings(selection, card, chat).joinsTurn,
-    selection.writingText
+      queuedCardSteerSettings(selection, card, chat).joinsTurn
   )
 }

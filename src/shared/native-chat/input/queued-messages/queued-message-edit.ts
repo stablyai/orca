@@ -185,6 +185,7 @@ export function queuedMessageWithEdit(
     asker: _asker,
     connectorConversation: _conversation,
     leaveEligible: _leaveEligible,
+    answersQuestion: _answersQuestion,
     memorySource: _run,
     triggeredBy: _trigger,
     quoted: _quoted,

@@ -3,6 +3,7 @@ import {
   CODEX_SUBAGENT_ITEM_TYPE,
   readCodexNotificationThreadItem
 } from '../background-work/codex-subagent-activity'
+import { isCodexProviderRetryFrame } from '../journal/codex-provider-retry-row'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import type {
   CodexSession,
@@ -32,6 +33,12 @@ export function noteCodexAnswerWriting(
     session.writingText = false
     return
   }
+  // Codex gave up on a silent or dropped stream: that text has no end of its own.
+  if (session.writingText && isCodexProviderRetryFrame(event)) {
+    session.writingText = false
+    session.events?.publish({ queueOnly: true })
+    return
+  }
   const started = event.method === 'item/started'
   const item =
     started || event.method === 'item/completed'
@@ -43,9 +50,11 @@ export function noteCodexAnswerWriting(
   }
   const isAnswer = ANSWER_ITEM_TYPES.has(item.type)
   // A chat app's message waits for the text's own end, so it is read before a next command; for the
-  // turn's end after its final answer. A person's steer drops the text without an end of its own.
+  // turn's end after its final answer or plan. A person's steer drops the text without its own end.
   if (
-    started ? item.type !== CODEX_SUBAGENT_ITEM_TYPE : isAnswer && item.phase !== 'final_answer'
+    started
+      ? item.type !== CODEX_SUBAGENT_ITEM_TYPE
+      : item.type === 'agentMessage' && item.phase !== 'final_answer'
   ) {
     const wrote = session.writingText
     session.writingText = started && isAnswer

@@ -522,6 +522,7 @@ describe('non-blocking async question state rule', () => {
     expect(r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
     expect(r.sentBodies.at(-1)).toMatchObject({
       origin: 'connector',
+      answersQuestion: true,
       asker: { role: 'owner', name: 'Alex' },
       connectorDelivery: { account: 'acct-demo', deliveryId: 'ans-del-1', conversation: THREAD }
     })
@@ -600,9 +601,12 @@ describe('non-blocking async question state rule', () => {
       r.ask('ask-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
       await r.flush()
       expect(await deliver(r)).toEqual({ outcome: 'accepted' })
+      const answers = r.sentBodies.at(-1)?.answersQuestion === true
       await r.endTurn()
       await r.flush()
-      return r.retired.map(({ kind }) => kind)
+      const kinds = r.retired.map(({ kind }) => kind)
+      expect(answers).toBe(kinds.includes('answered_here'))
+      return kinds
     }
 
     expect(await closedAs(telegram, viaTelegram('Blue'))).toEqual(['answered_here'])
