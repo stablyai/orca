@@ -3,7 +3,7 @@ import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isWindowlessAgentUnread } from '#shared/agent-status/presentation/agent-turn-unread'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { AcceptedAgentStatuses } from '../status-ownership/accepted-agent-statuses'
-import type { AppState } from '../../../types'
+import type { AppState } from '@/store/types'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import { createAgentStatusCleanupActions } from './agent-status-cleanup-actions'
 
