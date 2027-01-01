@@ -13,12 +13,12 @@ import {
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
 import { botTurnFailuresReported } from '../../../../../bots/requests/bot-turn-failure-reports'
-import { botRequestRecord } from './bot-request-record'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
   requestId: string
-  why: 'failed' | 'failed-continues'
   reason?: string
 }
 
@@ -46,9 +46,23 @@ type NoticeWords = {
   reason?: string
   /** Its owner is being asked, so it may still answer. */
   awaitsPerson?: boolean
+  /** Its turn stopped at a usage limit and Orca continues it, so it may still answer. */
+  goesOn?: boolean
 }
 
-async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<NoticeWords> {
+/** Only the plan as it stands now counts: whatever ends it has the question decided again. */
+async function continuesByItself(runtime: OrcaRuntimeService, sessionId: string): Promise<boolean> {
+  const limits = getStructuredAgentSessionHost()?.usageLimitContinue
+  const wait = await limits?.readCleanupUsageLimitWait(sessionId).catch(() => null)
+  // A paused bot's chat rests until someone resumes it.
+  return wait === 'waiting' && !botOfSession(runtime.parts.bots.records, sessionId)?.paused
+}
+
+async function noticeWords(
+  runtime: OrcaRuntimeService,
+  taker: string,
+  readChat?: ChatStateReader
+): Promise<NoticeWords> {
   if (taker.startsWith('dropped:')) {
     const why = taker.slice('dropped:'.length)
     return { why: isDropReason(why) ? why : 'withdrawn' }
@@ -57,6 +71,11 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
     return { why: 'ended' }
   }
   const live = liveLineageSession(taker.slice('session:'.length))
+  // A chat reads as failed before its report knows why, and whether it moves to another account.
+  await botTurnFailuresReported(live)
+  if (await continuesByItself(runtime, live)) {
+    return { why: 'failed', goesOn: true }
+  }
   // A read that fails words the notice generically and never holds it.
   const state = await Promise.resolve()
     .then(() => readChat?.(live))
@@ -66,12 +85,9 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
   if (request?.outcome !== 'failure') {
     return { why: 'ended', awaitsPerson }
   }
-  await botTurnFailuresReported(live)
-  // A failure from before this start has no report here.
   const failure = failures.get(live)
-  return failure && failure.requestId === request.id
-    ? { why: failure.why, reason: failure.reason, awaitsPerson }
-    : { why: 'failed', awaitsPerson }
+  const reason = failure?.requestId === request.id ? failure.reason : undefined
+  return { why: 'failed', reason, awaitsPerson }
 }
 
 export async function botQuestionNotices(
@@ -85,28 +101,23 @@ export async function botQuestionNotices(
     runtime,
     messageIds.map((id) => db.inbox.getMessageById(id))
   )
-  const words = await noticeWords(taker, readChat)
+  const words = await noticeWords(runtime, taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
     const message = db.inbox.getMessageById(messageId)
     if (!message) {
       return 'told'
     }
-    const record = botRequestRecord(db, messageId)
-    const goesOn = outcome === 'unanswered' && Boolean(record?.limitTurn)
-    const resetReason = goesOn && words.why === 'failed-continues' ? words.reason : undefined
+    if (words.goesOn) {
+      return 'held'
+    }
     // A sender that can be told the request is still open waits for its end; any other ends now.
-    const held =
-      resetReason || (words.awaitsPerson && !goesOn)
-        ? tellSenderHeld(runtime, db, message, resetReason)
-        : null
-    if (held || goesOn) {
+    const held = words.awaitsPerson ? tellSenderHeld(runtime, db, message) : null
+    if (held) {
       return held === 'unverified' ? 'unverified' : 'held'
     }
-    const { why, reason } =
-      outcome === 'unanswered' && record?.limitReason
-        ? { why: 'failed' as const, reason: record.limitReason }
-        : words
-    return tellSender(runtime, db, message, outcome, why, reason) ? 'told' : 'unverified'
+    return tellSender(runtime, db, message, outcome, words.why, words.reason)
+      ? 'told'
+      : 'unverified'
   }
 }

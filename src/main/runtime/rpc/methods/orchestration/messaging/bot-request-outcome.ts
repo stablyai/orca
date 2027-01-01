@@ -19,8 +19,6 @@ import {
 import { noteBotQuestionFailure } from './bot-question-notices'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
-  mailTakerKey,
-  sessionMailTaker,
   stampQuestionTakes,
   type MailTaker
 } from '../../../../orchestration/db/messages/mail-taker'
@@ -87,6 +85,11 @@ export async function settleBotRequestFailure(
   const limited = failure.kind === 'turn' && error?.kind === 'usageLimitReached'
   const chat = new BotRequestChat(runtime, failure.sessionId)
   const { host, db } = chat
+  const words = await failureNamingHostCap(db, failure, error)
+  noteBotQuestionFailure(failure.sessionId, {
+    requestId: turnId ?? failure.id,
+    reason: words && redactFailure(words)
+  })
   const notice = limited
     ? await host?.usageLimitContinue
         ?.noticeAt(failure.sessionId, failure.id)
@@ -97,7 +100,6 @@ export async function settleBotRequestFailure(
   }
   const switching = notice === 'moved' || notice === 'held'
   if (switching) {
-    chat.holdQuestions(failure.id)
     await chat.settle(failure.id, {
       why: 'held',
       reason:
@@ -120,13 +122,9 @@ export async function settleBotRequestFailure(
   const text =
     typeof notice === 'number'
       ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
-      : await failureNamingHostCap(db, failure, error)
+      : words
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
-  noteBotQuestionFailure(failure.sessionId, { requestId: turnId ?? failure.id, why, reason })
-  if (continues) {
-    chat.holdQuestions(failure.id)
-  }
   // A send never handed to the agent never reached it: the request is still open, and Orca hands it
   // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
   // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
@@ -141,9 +139,6 @@ export async function settleBotRequestFailure(
     reason,
     refusedSend: failure.kind === 'refused-send'
   })
-  if (!continues) {
-    await recheckBotHandoffs(runtime, db, failure.sessionId)
-  }
   await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
 }
 
@@ -215,32 +210,9 @@ class BotRequestChat {
     }
   }
 
-  private get taker() {
-    return mailTakerKey(sessionMailTaker(this.sessionId))
-  }
-
-  holdQuestions(turnId: string) {
-    if (this.current) {
-      this.db.botRequestOutcomes.holdQuestions(this.taker, this.sessionId, turnId)
-    }
-  }
-
-  private releaseQuestions(ids: readonly string[], turnId: string, reason?: string) {
-    if (!this.current) {
-      return
-    }
-    // A later failure may have taken over the hold.
-    const held = ids.filter((id) => botRequestRecord(this.db, id)?.limitTurn === turnId)
-    if (held.length > 0) {
-      this.db.botRequestOutcomes.releaseQuestions(held, reason)
-      this.runtime.parts.bots.questionReconciler?.request(this.taker)
-    }
-  }
-
   // A newer prompt can clear the chat’s stop. Only an automatic send continues this turn.
-  async follow(held: string, questions: readonly string[]) {
+  async follow(turn: string) {
     const { host, sessionId } = this
-    let turn = held
     if (!host) {
       return
     }
@@ -263,15 +235,15 @@ class BotRequestChat {
       }
       if (next.turn.outcome === 'success') {
         await this.settle(next.itemId, { why: 'ended' })
-        this.releaseQuestions(questions, held)
         return
       }
       turn = next.itemId
     }
     const { items } = await reads.requestFailure('turn', turn)
-    const reason = redactFailure(structuredAgentSessionTurnFailureLine(items, turn) ?? '')
-    await this.settle(turn, { why: 'failed', reason })
-    this.releaseQuestions(questions, held, reason)
+    await this.settle(turn, {
+      why: 'failed',
+      reason: redactFailure(structuredAgentSessionTurnFailureLine(items, turn) ?? '')
+    })
   }
 }
 
@@ -438,9 +410,9 @@ export async function recheckBotHandoffs(
   if (!host || db.isClosed) {
     return
   }
-  for (const { chat, turn, questions } of db.botRequestOutcomes.listHeldBotHandoffs(only)) {
+  for (const { chat, turn } of db.botRequestOutcomes.listHeldBotHandoffs(only)) {
     await new BotRequestChat(runtime, chat, db, host)
-      .follow(turn, questions)
+      .follow(turn)
       .catch((error: unknown) => console.warn('[bots] could not check a held handoff', error))
   }
 }

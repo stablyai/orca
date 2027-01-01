@@ -97,51 +97,21 @@ export class BotRequestOutcomeStore {
     return this.getBotRequestOutcomeEnd(messageId)?.outcome ?? null
   }
 
-  /** Failed turns Orca itself may go on from, each with the questions that wait on it. */
   listHeldBotHandoffs(only?: string) {
     const rows = this.db
-      .prepare(`SELECT json_extract(r.record,'$.limitSession') AS chat,
-    json_extract(r.record,'$.limitTurn') AS turn,
-    json_group_array(r.message_id) FILTER (WHERE r.purpose='question') AS questions
-    FROM open_bot_requests o CROSS JOIN bot_requests r ON r.message_id=o.message_id
-    WHERE turn IS NOT NULL AND (?1 IS NULL OR chat=?1) GROUP BY chat, turn`)
+      .prepare(`SELECT DISTINCT json_extract(r.record,'$.limitSession') AS chat,
+    json_extract(r.record,'$.limitTurn') AS turn FROM open_bot_requests o
+    CROSS JOIN bot_requests r ON r.message_id=o.message_id
+    WHERE r.purpose='handoff' AND turn IS NOT NULL AND (?1 IS NULL OR chat=?1)`)
       .all(only ?? null)
-    return rows.map((row) => ({
-      chat: String(row.chat),
-      turn: String(row.turn),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: json_group_array over message ids.
-      questions: JSON.parse(String(row.questions)) as string[]
-    }))
+    return rows.map((row) => ({ chat: String(row.chat), turn: String(row.turn) }))
   }
 
   saveHandoffLimit(ids: readonly string[], sessionId: string, turnId: string) {
-    this.writeLimit({ sessionId, turnId }, { ids })
-  }
-
-  /** Orca goes on from this turn itself, so what the taker was asked stays open. */
-  holdQuestions(taker: string, sessionId: string, turnId: string) {
-    this.writeLimit({ sessionId, turnId }, { taker })
-  }
-
-  /** Orca no longer goes on; `reason` is why the held turn failed. */
-  releaseQuestions(ids: readonly string[], reason?: string) {
-    this.writeLimit({ reason }, { ids })
-  }
-
-  private writeLimit(
-    limit: { sessionId?: string; turnId?: string; reason?: string },
-    { ids = [], taker }: { ids?: readonly string[]; taker?: string }
-  ) {
     this.db
-      .prepare(`UPDATE bot_requests SET record=json_set(record,'$.limitSession',?,'$.limitTurn',?,'$.limitReason',?)
-        WHERE message_id IN (SELECT value FROM json_each(?)) OR (awaiting = 1 AND taken_by = ?)`)
-      .run(
-        limit.sessionId ?? null,
-        limit.turnId ?? null,
-        limit.reason ?? null,
-        JSON.stringify(ids),
-        taker ?? null
-      )
+      .prepare(`UPDATE bot_requests SET record=json_set(record,'$.limitSession',?,'$.limitTurn',?)
+        WHERE message_id IN (SELECT value FROM json_each(?))`)
+      .run(sessionId, turnId, JSON.stringify(ids))
   }
 
   /** The outcome and, for an answered handoff whose work ended, when it ended. */

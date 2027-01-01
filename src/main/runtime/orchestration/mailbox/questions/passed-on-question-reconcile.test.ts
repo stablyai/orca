@@ -17,7 +17,6 @@ import { trackBotTurnFailure } from '../../../../bots/requests/bot-turn-failure-
 import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
 import {
   botAnswerPayload,
-  recheckBotHandoffs,
   settleBotRequestFailure
 } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -75,6 +74,7 @@ class Harness {
   running = new Set<string>()
   awaitingOwner = new Set<string>()
   failed = new Set<string>()
+  paused = false
   slowChatReads = new Set<string>()
   receiving = new Set<string>([HOME_SESSION, OTHER_SESSION, CHARLIE_SESSION])
   deletedBots = new Set<string>()
@@ -110,7 +110,9 @@ class Harness {
     return {
       parts: {
         bots: {
-          records: { list: () => [{ id: 'agent_bravo', folderWorkspaceId: 'home' }] },
+          records: {
+            list: () => [{ id: 'agent_bravo', folderWorkspaceId: 'home', paused: this.paused }]
+          },
           lookAround: { botOfLook: () => 'agent_bravo' },
           questionReconciler: this.reconciler
         },
@@ -498,7 +500,7 @@ describe('question whose taker asked another bot to answer it', () => {
 })
 
 /** Home's turn ends on a usage limit; its item has another id than the turn, as saved chats do. */
-function limitedHome(continuesAt: () => number | undefined) {
+function limitedHome(continuesAt: () => number | undefined, planRead: () => void) {
   const turn = { kind: 'turn' as const, turnId: 'turn-1', state: 'completed', outcome: 'failure' }
   const words = agentSessionFailureWords(
     agentSessionFailureFact('usageLimitReached', { usageLimit: {} }),
@@ -527,7 +529,11 @@ function limitedHome(continuesAt: () => number | undefined) {
     },
     usageLimitContinue: {
       noticeAt: async () => continuesAt(),
-      disposition: async () => (continuesAt() ? 'pending' : 'ended')
+      readCleanupUsageLimitWait: async () => {
+        const wait = continuesAt() ? 'waiting' : 'none'
+        planRead()
+        return wait
+      }
     },
     readUsageLimitContinue: async () => undefined,
     journalReads: async () => ({
@@ -542,8 +548,8 @@ function limitedHome(continuesAt: () => number | undefined) {
   return { sessionId: HOME_SESSION, kind: 'turn', id: 'item-1', outcome: 'failure', read } as never
 }
 
-it.each(['Orca goes on', 'Orca does not go on'])(
-  'tells the asker why a turn failed, and that it ended only once it did: %s',
+it.each(['cancelled', 'cancelled while the plan is read', 'paused', 'no plan'])(
+  'tells the asker nothing while Orca goes on from a failed turn, then once why it ended: %s',
   async (story) => {
     const harness = new Harness()
     try {
@@ -552,8 +558,15 @@ it.each(['Orca goes on', 'Orca does not go on'])(
       const told = () => harness.askerMessages().map(({ body }) => body)
       harness.setRunning(HOME_SESSION, true)
       harness.db.inbox.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
-      let continuesAt = story === 'Orca goes on' ? 1_800_000_000_000 : undefined
-      const failure = limitedHome(() => continuesAt)
+      let continuesAt = story === 'no plan' ? undefined : 1_800_000_000_000
+      const cancel = () => {
+        continuesAt = undefined
+        harness.reconciler.chatObserved(HOME_SESSION, false)
+      }
+      const failure = limitedHome(
+        () => continuesAt,
+        () => story.endsWith('is read') && continuesAt && cancel()
+      )
       const report = settleBotRequestFailure(harness.runtime(), failure)
       trackBotTurnFailure(HOME_SESSION, report)
       harness.failed.add(HOME_SESSION)
@@ -561,23 +574,21 @@ it.each(['Orca goes on', 'Orca does not go on'])(
       await report
       await harness.quiesce()
 
-      if (continuesAt) {
-        // After a restart the chat isn't loaded, so only the saved hold keeps the question open.
-        harness.failed.clear()
+      if (story === 'cancelled' || story === 'paused') {
+        expect([outcome(), told()]).toEqual([null, []])
         harness.restart()
         await harness.quiesce()
-        expect([outcome(), told()]).toEqual([
-          null,
-          [expect.stringMatching(/Orca continues at .*don't redo it/)]
-        ])
-        continuesAt = undefined
-        await recheckBotHandoffs(harness.runtime(), harness.db)
+        expect([outcome(), told()]).toEqual([null, []])
+        if (story === 'paused') {
+          harness.paused = true
+          harness.reconciler.decideAll()
+        } else {
+          cancel()
+        }
         await harness.quiesce()
       }
       expect(outcome()).toBe('unanswered')
-      expect(told().filter((body) => body.includes('do it yourself'))).toEqual([
-        expect.stringContaining('hit its usage limit')
-      ])
+      expect(told()).toEqual([expect.stringMatching(/hit its usage limit.*do it yourself/)])
     } finally {
       setStructuredAgentSessionHost(null)
       harness.dispose()

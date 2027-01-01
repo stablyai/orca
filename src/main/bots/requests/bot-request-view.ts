@@ -71,10 +71,6 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   peerConversation?: string
   /** The request from another chat the sending turn was answering: what comes back goes on there. */
   answersRequest?: string
-  /** The failed turn Orca itself goes on from; the request waits while set. */
-  limitTurn?: string | null
-  /** Why a question's held turn failed, once Orca no longer goes on from it. */
-  limitReason?: string | null
 }
 
 const CHANNELS = new Set(['public_channel', 'private_channel', 'channel'])
