@@ -29,11 +29,80 @@ function withValuesOnNextLine(
   }
 }
 
+// An unclosed quote ends with its line.
+const unclosedString: Monaco.languages.IMonarchLanguageRule = [
+  /"(?:[^"\\]|\\.)*$|'(?:[^'\\]|\\.)*$/,
+  'string'
+]
+
 const cssValue: Monaco.languages.IMonarchLanguageRule[] = [
-  // An unclosed quote ends with its line.
-  [/"(?:[^"\\]|\\.)*$|'(?:[^'\\]|\\.)*$/, 'string'],
+  unclosedString,
   { include: '@rulevalue' }
 ]
+
+// Monaco's CSS expects only declarations in a block, so the `}` of a rule inside it closed the block too.
+function withRulesInBlocks(language: MonarchLanguage): MonarchLanguage {
+  return {
+    ...language,
+    tokenizer: {
+      ...language.tokenizer,
+      // Monaco reads the `\[` of `.w-\[10px\]` as the start of an attribute.
+      selector: [[/(?:\\.[\w-]*)+/, 'tag'], ...language.tokenizer.selector],
+      selectorbody: [
+        // A condition, as in `@container (min-width: 40em)`, is not a declaration.
+        [/(\()(\s*[\w-]+\s*:)/, ['', 'tag']],
+        [/\(\s*$/, '', '@conditionOnNextLine'],
+        // Nor is a name whose line opens a block, as in `a:not([title="a;b"]) {`.
+        [
+          /(?!--)[\w-]+\s*:(?=(?:[^;{}/"']|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\/\*(?:[^*]|\*(?!\/))*\*\/|\/(?!\*))*\{)/,
+          'tag'
+        ],
+        // Monaco's names cannot hold the `_` of `--_size` or the `*` of `--color-*`.
+        [/--(?!-)[\w*-]+\s*:(?=\s|\d|[^{;}]*[;}])/, 'attribute.name', '@rulevalue'],
+        // Nor does it expect a brace in a string, as in `content:"{";`.
+        [
+          /[\w-]+:(?=(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*[;}])/,
+          'attribute.name',
+          '@rulevalue'
+        ],
+        ...language.tokenizer.selectorbody,
+        [
+          /[@](?:apply\b|[\w-]+(?=(?:[^;{}/"'@]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\/(?!\*))*;))/,
+          'keyword',
+          '@statement'
+        ],
+        [/[@](?:-\w+-)?keyframes\b/, 'keyword', '@keyframesInBlock'],
+        [/[@](?:charset|import|namespace)\b/, 'keyword'],
+        // Until its `;` is written, `color:red` is not a selector either.
+        [
+          /^\s*[\w-]+:(?!(?:-(?:webkit|moz|ms)-)?(?:active|after|any|autofill|before|blank|buffering|checked|current|defined|dir|disabled|empty|enabled|first-|focus|focusring|full|fullscreen|future|global|has|heading|host|hover|in|indeterminate|input|interest|invalid|is|lang|last-|link|local-link|modal(?!-)|muted|not(?=\()|nth|only|out|past|picture|placeholder|playing|popover|read|required|root|scope|seeking|stalled|state|target|user|valid|visited|volume|where)\b|(?:default|open|optional|paused)(?:\s*[,>+~]|[:.#[]))[^\s\d:;{}](?:[^;{}/]|\/(?!\*))*$/,
+          ''
+        ],
+        [/\[(?=[^\]]*$)/, 'delimiter.bracket'],
+        unclosedString,
+        [/url(?:-prefix)?\((?=[^)]*$)/, 'attribute.value'],
+        [/&/, 'tag'],
+        { include: '@selector' }
+      ],
+      conditionOnNextLine: [
+        { include: '@comments' },
+        [/[\w-]+\s*:(?=[^;{}]*(?:\{|$))/, 'tag', '@pop'],
+        [/(?=\S)/, { token: '', next: '@pop' }]
+      ],
+      // Neither may take the lines below while it is unfinished.
+      statement: [
+        [/^(?=\s*(?:@|[\w*-]+\s*:(?:\s|$)|.*\{))/, { token: '', next: '@pop' }],
+        unclosedString,
+        [/[\w-]+\((?=[^)]*$)/, 'attribute.value'],
+        { include: '@rulevalue' }
+      ],
+      keyframesInBlock: [
+        [/^(?=\s*[^\s{])/, { token: '', next: '@pop' }],
+        { include: '@keyframedeclaration' }
+      ]
+    }
+  }
+}
 
 // Monaco's SCSS knows `@warn` and `@debug` but not `@error`, so `size: "` in a message opened a string.
 function withErrorMessages(language: MonarchLanguage): MonarchLanguage {
@@ -98,7 +167,7 @@ export function registerStylesheetLanguages(monaco: {
   monaco.languages.registerTokensProviderFactory('css', {
     create: async () => {
       const { language } = await import('monaco-editor/esm/vs/basic-languages/css/css.js')
-      return withValuesOnNextLine(language, 'selectorbody', cssValue)
+      return withValuesOnNextLine(withRulesInBlocks(language), 'selectorbody', cssValue)
     }
   })
   monaco.languages.registerTokensProviderFactory('scss', {
