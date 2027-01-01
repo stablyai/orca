@@ -42,6 +42,41 @@ import {
   resolveStatedPayload
 } from './remote-envelope-normalization'
 
+function isAdmittedEnvelope(envelope: RemoteAgentStatusEnvelope, connectionId: unknown): boolean {
+  if (
+    !canAdmitLegacyAgentStatus(
+      'main-status-update',
+      olderPeerAgentStatusLegacyMode(
+        envelope?.advertisedAgentStatusCapabilities ??
+          AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES
+      )
+    )
+  ) {
+    return false
+  }
+  return (
+    (connectionId === null || typeof connectionId === 'string') &&
+    Boolean(envelope) &&
+    typeof envelope.paneKey === 'string'
+  )
+}
+
+const isOptional = (value: unknown, type: 'string' | 'boolean'): boolean =>
+  value === undefined || typeof value === type
+
+/** An OMP hook whose stated source and agent disagree. */
+function contradictsOmpSource(
+  envelope: RemoteAgentStatusEnvelope,
+  source: RemoteEnvelopeFields['source'],
+  agentType: string | undefined
+): boolean {
+  return (
+    envelope.source !== undefined &&
+    (source === 'omp' || agentType === 'omp') &&
+    envelope.source !== agentType
+  )
+}
+
 /** Takes hooks relayed from another host. Relay payloads cross the SSH trust boundary and are validated here. */
 export class RelayedHookIngest {
   constructor(
@@ -82,24 +117,41 @@ export class RelayedHookIngest {
     return permissionMode ? { ...providerSession, permissionMode } : providerSession
   }
 
+  /** A replay from before the launch that this pane was last seen with. */
+  private isStaleReplay(paneKey: string, envelope: RemoteAgentStatusEnvelope): boolean {
+    if (envelope.isReplay !== true) {
+      return false
+    }
+    const expectedLaunchTokenHash = this.parts.launchAuthority.tokenHashes.get(paneKey)
+    const actualLaunchTokenHash = launchTokenHash(envelope.launchToken)
+    return Boolean(expectedLaunchTokenHash) && actualLaunchTokenHash !== expectedLaunchTokenHash
+  }
+
+  /** Only the OpenCode session that the row shows may take its status away. */
+  private clearUnavailableStatus(
+    paneKey: string,
+    envelope: RemoteAgentStatusEnvelope,
+    source: RemoteEnvelopeFields['source'],
+    worktreeId: string | undefined,
+    connectionId: string | null
+  ): void {
+    const previous = this.parts.rows.get(paneKey)
+    if (
+      (source === 'opencode' || source === 'opencode2') &&
+      previous?.connectionId === connectionId &&
+      connectionId !== null &&
+      previous.worktreeId === worktreeId &&
+      previous.source === source &&
+      previous.launchToken === envelope.launchToken &&
+      this.parts.paneGate.decide(paneKey) !== 'suppress'
+    ) {
+      this.parts.teardown.clear(paneKey, { statusUnavailable: true })
+    }
+  }
+
   /** Relay payloads cross the SSH trust boundary and require canonical validation here. */
   ingest(envelope: RemoteAgentStatusEnvelope, connectionId: string | null): void {
-    if (
-      !canAdmitLegacyAgentStatus(
-        'main-status-update',
-        olderPeerAgentStatusLegacyMode(
-          envelope?.advertisedAgentStatusCapabilities ??
-            AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES
-        )
-      )
-    ) {
-      return
-    }
-    if (
-      (connectionId !== null && typeof connectionId !== 'string') ||
-      !envelope ||
-      typeof envelope.paneKey !== 'string'
-    ) {
+    if (!isAdmittedEnvelope(envelope, connectionId)) {
       return
     }
     const trimmedConnectionId = connectionId?.trim() ?? null
@@ -117,24 +169,13 @@ export class RelayedHookIngest {
     if (paneKey.length > MAX_PANE_KEY_LEN || !parsedPaneKey) {
       return
     }
-    if (
-      (envelope.isReplay !== undefined && typeof envelope.isReplay !== 'boolean') ||
-      (envelope.launchToken !== undefined && typeof envelope.launchToken !== 'string')
-    ) {
+    if (!isOptional(envelope.isReplay, 'boolean') || !isOptional(envelope.launchToken, 'string')) {
       return
     }
-    // Reject stale relay replay generations against hydrated authority.
-    if (envelope.isReplay === true) {
-      const expectedLaunchTokenHash = this.parts.launchAuthority.tokenHashes.get(paneKey)
-      const actualLaunchTokenHash = launchTokenHash(envelope.launchToken)
-      if (expectedLaunchTokenHash && actualLaunchTokenHash !== expectedLaunchTokenHash) {
-        return
-      }
+    if (this.isStaleReplay(paneKey, envelope)) {
+      return
     }
-    if (
-      (envelope.tabId !== undefined && typeof envelope.tabId !== 'string') ||
-      (envelope.worktreeId !== undefined && typeof envelope.worktreeId !== 'string')
-    ) {
+    if (!isOptional(envelope.tabId, 'string') || !isOptional(envelope.worktreeId, 'string')) {
       return
     }
     const reportedTabId = envelope.tabId?.trim() || undefined
@@ -165,18 +206,7 @@ export class RelayedHookIngest {
       return
     }
     if (envelope.statusUnavailable === true && envelope.payload === null) {
-      const previous = this.parts.rows.get(paneKey)
-      if (
-        (source === 'opencode' || source === 'opencode2') &&
-        previous?.connectionId === trimmedConnectionId &&
-        trimmedConnectionId !== null &&
-        previous.worktreeId === worktreeId &&
-        previous.source === source &&
-        previous.launchToken === envelope.launchToken &&
-        this.parts.paneGate.decide(paneKey) !== 'suppress'
-      ) {
-        this.parts.teardown.clear(paneKey, { statusUnavailable: true })
-      }
+      this.clearUnavailableStatus(paneKey, envelope, source, worktreeId, trimmedConnectionId)
       return
     }
     const evidenceObservedAt = resolveRemoteEvidenceObservedAt(envelope)
@@ -188,11 +218,7 @@ export class RelayedHookIngest {
     if (!validatedPayload) {
       return
     }
-    if (
-      envelope.source !== undefined &&
-      (source === 'omp' || validatedPayload.agentType === 'omp') &&
-      envelope.source !== validatedPayload.agentType
-    ) {
+    if (contradictsOmpSource(envelope, source, validatedPayload.agentType)) {
       return
     }
     // Later restatements are matched on worktree and session, so one that omits either must not clear it.
