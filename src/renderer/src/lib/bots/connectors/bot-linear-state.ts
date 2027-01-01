@@ -5,10 +5,10 @@ import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botLinearWorkspaces } from '#shared/bot-types'
-import { botsExpect } from './bot-catalog-snapshot'
-import { botLinearCalls } from './bot-connector-host-calls'
-import { connectorReturnUrl } from './browser-return-watch'
-import { createConnectorHostState } from './connector-host-state'
+import { botsExpect } from '../../bot-catalog-snapshot'
+import { botLinearCalls } from '../../bot-connector-host-calls'
+import { connectorReturnUrl } from '../../browser-return-watch'
+import { createConnectorHostState } from '../../connector-host-state'
 
 /** `off`: the cloud has no Linear yet, so every Linear surface reads "Coming soon". */
 export type BotLinearView =
