@@ -48,6 +48,7 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
+import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
 import {
   adoptedTaskId,
   serverOwnsPlacedWorkers,
@@ -235,13 +236,16 @@ async function routeServerCall(
         ? [itemForward.key, start.task ?? adoptedTaskId(itemForward.key), start.run, server]
         : undefined
     ))
-  if (
-    !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
-      // Only a status read went out.
-      throw start ? inServerTerms(error, { server: server.name, neverSent: true }) : error
-    }))
-  ) {
-    // Older paired servers stay on this Orca's ordinary path.
+  const onlyAsked = (error: unknown): never => {
+    throw start ? inServerTerms(error, { server: server.name, neverSent: true }) : error
+  }
+  const gitHub = start
+    ? await gitHubOfRemoteStart(runtime, server, start.from, ctx, {
+        retryOf: start.retryOf,
+        task: start.task
+      }).catch(onlyAsked)
+    : {}
+  if (!gitHub.withoutGitHub && !(await serverOwnsPlacedWorkers(runtime, server).catch(onlyAsked))) {
     return LOCAL
   }
   if (start) {
@@ -253,6 +257,7 @@ async function routeServerCall(
         start,
         ctx,
         request.orchestrationRequestId,
+        gitHub,
         item
       )
     }

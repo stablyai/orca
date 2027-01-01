@@ -1,4 +1,5 @@
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { listenForAppShortcuts } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import type { KeybindingInput } from '#shared/keybindings/types'
 import { useAppStore } from '@/store'
 import { focusedTabSelectionKey } from '@/store/slices/tabs/focused-tab-selection-key'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -57,15 +58,15 @@ export function watchPendingSidebarRename(root: () => Node | null, cancel: () =>
 
 export function watchSidebarInput(
   cancel: () => void,
-  onKeyDown: (event: KeyboardEvent) => void = cancel,
+  onKeyDown: (event: KeyboardEvent, input: KeybindingInput) => void = cancel,
   cancelOutside: (event: Event) => void = cancel
 ): () => void {
-  addAppKeyListener('keydown', onKeyDown, { first: true })
+  const stopListening = listenForAppShortcuts(onKeyDown, { first: true })
   window.addEventListener('beforeinput', cancel, true)
   document.addEventListener('focusin', cancelOutside, true)
   document.addEventListener('pointerdown', cancelOutside, true)
   return () => {
-    removeAppKeyListener('keydown', onKeyDown)
+    stopListening()
     window.removeEventListener('beforeinput', cancel, true)
     document.removeEventListener('focusin', cancelOutside, true)
     document.removeEventListener('pointerdown', cancelOutside, true)

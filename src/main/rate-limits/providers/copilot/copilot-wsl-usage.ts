@@ -17,7 +17,7 @@ const MAX_FILE_BYTES = 256 * 1024
 // Why one process: the sign-in's login and host fields and the CLI's usage cache return in one
 // wsl.exe call; nothing else in config.json leaves the distro. loginPath 'none' sources no
 // profile, so only the CLI's default $HOME locations are read.
-export const COPILOT_WSL_READ_SCRIPT = `
+const COPILOT_WSL_READ_SCRIPT = `
 ${COPILOT_LOGIN_FIELDS_FUNCTIONS}
 file_size() {
   stat -L -c %s -- "$1" 2>/dev/null || stat -L -f %z -- "$1" 2>/dev/null || echo ${MAX_FILE_BYTES + 1}
@@ -36,7 +36,7 @@ fi
 exit 0
 `
 
-export type CopilotWslDeps = {
+type CopilotWslDeps = {
   stoppedReason: typeof stoppedWslUsageReason
   run: (
     spec: WslSpec
@@ -110,7 +110,7 @@ function describeForDistro(
  * quota is fetched with this computer's `gh` only when it is signed in to that same login;
  * otherwise the distro CLI's own cached snapshot (or an honest unavailable reading) is used.
  */
-export async function readWslCopilotUsage(
+async function readWslCopilotUsage(
   distro: string,
   signal: AbortSignal,
   deps: CopilotWslDeps = defaultDeps

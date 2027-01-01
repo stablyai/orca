@@ -64,6 +64,7 @@ describe('worker-start --item --on', () => {
       parts: {
         bots: {
           records: { assertEnabled: () => {}, list: () => [] },
+          getConnectorCloud: () => null,
           botItems: { store: () => remote, owningChat: () => ({ title: 'Home' }) },
           getExternalConversationSeam: () => undefined
         },

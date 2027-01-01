@@ -9,7 +9,6 @@ import {
   inWorkspaceRegistryOrder,
   getWorkspaceState,
   resolveWorkspaceId,
-  upsertWorkspace,
   withListedSelection,
   writeWorkspaceFile
 } from './linear-workspace-registry'
@@ -19,7 +18,7 @@ import {
   getCredentialError,
   loadCredential,
   type LinearCredential,
-  replaceLegacyWorkspace,
+  saveTestedConnection,
   saveWorkspaceToken,
   getWorkspaceTokenProtection
 } from './linear-token-store'
@@ -29,6 +28,7 @@ import type {
   LinearConnectionStatus,
   LinearViewer,
   LinearWorkspace,
+  LinearWorkspaceError,
   LinearWorkspaceSelection
 } from '#shared/linear/workspace-types'
 
@@ -42,7 +42,8 @@ const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
 
 export async function getClients(
   workspaceId?: LinearWorkspaceSelection | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  skippedErrors?: LinearWorkspaceError[]
 ): Promise<LinearClientForWorkspace[]> {
   const state = await getWorkspaceState()
   const isAllSelection = workspaceId === 'all'
@@ -59,6 +60,12 @@ export async function getClients(
     } catch (error) {
       // All-workspace reads skip recorded decrypt failures; explicit selections rethrow for immediate recovery.
       if (isAllSelection && error instanceof CredentialDecryptionError) {
+        skippedErrors?.push({
+          workspaceId: workspace.id,
+          workspaceName: workspace.organizationName,
+          type: 'unknown',
+          message: error.message
+        })
         continue
       }
       throw error
@@ -112,7 +119,7 @@ export async function connect(
         legacyWorkspace.email === workspace.email
       ) {
         await clearTokenFile(LEGACY_WORKSPACE_ID)
-        clearLegacyViewerOnDisk()
+        await clearLegacyViewerOnDisk()
         forgetLegacyViewer()
       }
       await upsert(workspace, { select: true, keyAccepted: true })
@@ -229,13 +236,12 @@ export async function testConnection(
     const me = await client.viewer
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
-    if (!('apiKey' in credential)) {
-      await upsertWorkspace(workspace, { select: true })
-    } else if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {
-      await replaceLegacyWorkspace(workspace, credential.apiKey)
-    } else {
-      await saveWorkspaceToken(workspace.id, credential.apiKey)
-      await upsertWorkspace(workspace, { select: true, keyAccepted: true })
+    const apiKey = 'apiKey' in credential ? credential.apiKey : undefined
+    if (!(await saveTestedConnection(resolvedWorkspaceId, workspace, apiKey))) {
+      return taskProviderFailure(
+        'linear.changedWhileTested',
+        'This Linear connection changed while it was being tested.'
+      )
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {

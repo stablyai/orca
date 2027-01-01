@@ -32,7 +32,7 @@ export function readSetupScriptProbeCache(): SetupScriptProbeState {
 
 export const subscribeSetupScriptProbeCache = setupScriptProbeCacheListeners.subscribe
 
-export function setSetupScriptProbeCache(next: SetupScriptProbeState): void {
+function setSetupScriptProbeCache(next: SetupScriptProbeState): void {
   if (
     setupScriptProbeCache.signature === next.signature &&
     setupScriptProbeCache.ready === next.ready &&

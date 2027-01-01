@@ -85,8 +85,10 @@ export function serverStartOptions(params: WorkerStartInput) {
     parent: _parent,
     origin: _origin,
     chatLineage: _chatLineage,
+    withoutGitHub: _withoutGitHub,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
+    inheritedCustomAcpAgent: _inheritedCustomAcpAgent,
     ...options
   } = params
   return options
@@ -103,6 +105,7 @@ export async function startRemoteOwnedWorker(
   startParams: StartParams,
   ctx: StartContext,
   callerRequestId: string | undefined,
+  gitHub: { withoutGitHub?: true } = {},
   precheckedItemOrigin?: RemoteItemOrigin
 ): Promise<unknown> {
   if (startParams.terminal) {
@@ -198,7 +201,8 @@ export async function startRemoteOwnedWorker(
         }),
     adoptTaskId: task.id,
     ...remoteLinkage,
-    ...lineage
+    ...lineage,
+    ...gitHub
   }
   let retryWarning = launch.warning
   let receipt: unknown

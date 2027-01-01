@@ -103,6 +103,8 @@ export type WorkerRequestError = {
   kind?: string
   /** Minimum CLI release from `modelUnavailableUpdate`, when the error sentence already advises updating. */
   agentUpdate?: string
+  /** Claude's gateway refused the model, so updating the CLI would not help. */
+  gatewayModelRefusal?: true
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
   /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */

@@ -8,9 +8,9 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { agentOutcomeSuffix, oneLine } from '../workspaces/worktree-ps-format'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   annotateOmittedHostScope,
@@ -126,14 +126,17 @@ function address(row: { orcaSessionId: string | null }): string {
 }
 
 function formatAgentRow(row: AgentConversationRow): string {
+  const { state, mainAgentState = state, mainAgentOutcome } = row
+  const suffix = agentOutcomeSuffix({
+    state,
+    mainAgent: { state: mainAgentState, outcome: mainAgentOutcome }
+  })
   return [
-    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
+    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${state}${suffix}`,
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
-    ...(row.lastAssistantMessage
-      ? [
-          `  last reply: ${sliceAtCodeUnitLimit(row.lastAssistantMessage.replace(/\s+/g, ' '), 200)}`
-        ]
+    ...(row.lastAssistantMessage?.trim()
+      ? [`  last reply: ${oneLine(row.lastAssistantMessage)}`]
       : [])
   ].join('\n')
 }
