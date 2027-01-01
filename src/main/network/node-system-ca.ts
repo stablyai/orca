@@ -56,11 +56,21 @@ function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
   return new Set(a).size === s.size && a.every((c) => s.has(c))
 }
 
-function parseCurrentCerts(pems: readonly string[]): { pem: string; cert: X509Certificate }[] {
+type ListedCert = { pem: string; cert: X509Certificate; name: string; issuer: string; id: string }
+
+/** OpenSSL ignores case and repeated spaces when it compares names. */
+const comparableName = (name: string): string => name.toLowerCase().replace(/\s+/g, ' ')
+
+function parseCurrentCerts(pems: readonly string[]): ListedCert[] {
   return pems.flatMap((pem) => {
     try {
       const cert = new X509Certificate(pem)
-      return Date.parse(cert.validTo) > Date.now() ? [{ pem, cert }] : []
+      if (Date.parse(cert.validTo) <= Date.now()) {
+        return []
+      }
+      const name = comparableName(cert.subject)
+      const key = cert.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+      return [{ pem, cert, name, issuer: comparableName(cert.issuer), id: `${name} ${key}` }]
     } catch {
       return []
     }
@@ -73,14 +83,15 @@ function parseCurrentCerts(pems: readonly string[]): { pem: string; cert: X509Ce
  */
 function mergeSystemCerts(bundled: readonly string[], system: readonly string[]): string[] {
   const certs = parseCurrentCerts([...new Set([...bundled, ...system])])
-  const roots = certs.filter(({ cert }) => cert.subject === cert.issuer)
-  const rootNames = new Set(roots.map(({ cert }) => cert.subject))
+  const roots = certs.filter(({ name, issuer }) => name === issuer)
+  const rootIds = new Set(roots.map(({ id }) => id))
   const merged = new Set([...bundled, ...roots.map(({ pem }) => pem)])
-  let pending = certs.filter(({ cert }) => !rootNames.has(cert.subject))
+  // Another copy of a listed root adds nothing.
+  let pending = certs.filter(({ id }) => !rootIds.has(id))
   for (let found = roots; found.length > 0;) {
-    const issuers = Map.groupBy(found, ({ cert }) => cert.subject)
-    const byIssuer = Map.groupBy(pending, ({ cert }) =>
-      Boolean(issuers.get(cert.issuer)?.some((issuer) => cert.checkIssued(issuer.cert)))
+    const issuers = Map.groupBy(found, ({ name }) => name)
+    const byIssuer = Map.groupBy(pending, ({ cert, issuer }) =>
+      Boolean(issuers.get(issuer)?.some((candidate) => cert.checkIssued(candidate.cert)))
     )
     found = byIssuer.get(true) ?? []
     pending = byIssuer.get(false) ?? []
