@@ -320,6 +320,48 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('imports the original image prompt and keeps gateway notes out of the journal', async () => {
+    const chat = await adoptedChat('image-prompt', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN display_metadata TEXT')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_metadata)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    const user = (n: number, content: string, ask?: string) =>
+      insert.run(
+        providerSessionId,
+        'user',
+        content,
+        BASE_TS + n,
+        JSON.stringify({ typed_ask: ask })
+      )
+    const note = '[Note: the user is replying from the mobile app.]'
+    const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, null)
+    user(2, `Read the chart\n[screenshot detail=high]\n${note}`, 'Read the chart')
+    user(3, `\u0000json:${JSON.stringify([image, { type: 'text', text: note }])}`, '')
+    user(4, `Attachment\n[screenshot]\n${note}`, 'Compare both charts')
+    user(5, `Quoting a note\n${note}`)
+    const audio = '[audio omitted: not kept in saved history]'
+    user(6, audio, '')
+    const longAsk = 'x'.repeat(65_537)
+    const longParts = [{ type: 'text', text: longAsk }, image, { type: 'text', text: note }]
+    user(7, `\u0000json:${JSON.stringify(longParts)}`, longAsk)
+
+    await chat.refresh()
+    const texts = (await listAllJournalBodies(chat.opened.journal)).map(bodyText)
+    expect(texts.pop()?.slice(-8)).toBe('\n[image]')
+    expect(texts).toEqual([
+      'Ready',
+      'Read the chart\n[screenshot detail=high]',
+      '[image]',
+      'Compare both charts',
+      `Quoting a note\n${note}`,
+      audio
+    ])
+  })
+
   it('imports the request in a Hermes compaction without recording the handoff as user speech', async () => {
     const chat = await adoptedChat('handoff', [['1', 'Ready']])
     const { db, providerSessionId } = chat

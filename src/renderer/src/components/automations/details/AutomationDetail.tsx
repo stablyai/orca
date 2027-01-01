@@ -1,6 +1,6 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
-import { AutomationWontFireNote } from './AutomationWontFireNote'
 import { runSessionDetailRows } from '../run-session/run-session-close-format'
+import { AutomationBotNotes } from './AutomationBotNotes'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -303,7 +303,7 @@ export function AutomationDetail({
         </header>
 
         {automation.bot ? (
-          <AutomationWontFireNote automation={automation} className="pt-5" />
+          <AutomationBotNotes automation={automation} host={hostEntry} className="pt-5" />
         ) : null}
 
         <Collapse open={needsMigration || automation.executionTargetType === 'ssh'}>

@@ -16,6 +16,7 @@ export type ParentPrChecksCacheEntry<T> = {
   fetchedAt: number
   headSha?: string
   linkedReviewHintKey?: string
+  branchLookupGitHubPRNumber?: number
 }
 
 export type ParentPrChecksRefreshOutcome =
@@ -65,6 +66,7 @@ export type ParentPrChecksRow = {
   checksSummary?: ProviderCheckSummary
   title: string
   reviewNumber: number | null
+  headSha: string | null
   reviewLabel: string | null
   reviewUrl: string | null
   reviewState: HostedReviewInfo['state'] | null

@@ -49,6 +49,7 @@ export function useWorkspaceRowMenuActions(args: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { mutes, setMuted } = useWorkspaceNotificationMutes({
+    hostId,
     client,
     connState,
     menuOpen: row !== null,
