@@ -35,6 +35,8 @@ type Open = {
   gone: boolean
   /** Reopened from memory as the panel remounted: gone, it falls back to the list. */
   restored?: true
+  /** Only an explicit open from the Needs you board row, not a restore or step. */
+  returnAfterAnswer?: boolean
   // The visible owner may change even when another window wins the storage comparison.
   expected: StoredOpenItem | null
   phase?: ColdRestorePhase
@@ -57,8 +59,9 @@ export type BotItemWalkState = {
   /** The last step's page read failed. */
   failed: boolean
   coldPhase?: ColdRestorePhase | null
+  returnAfterAnswer?: boolean
   canStep: (direction: 1 | -1) => boolean
-  open: (uid: string, ownerKey?: string) => void
+  open: (uid: string, ownerKey?: string, returnAfterAnswer?: boolean) => void
   step: (direction: 1 | -1) => void
   retry: () => void
   markGone: (uid: string) => void
@@ -215,13 +218,13 @@ export function useBotItemWalk(
     }
   }, [commit])
 
-  const open = (uid: string, ownerKey?: string): void => {
+  const open = (uid: string, ownerKey?: string, returnAfterAnswer = false): void => {
     heldList.current = list.held ? list : null
     const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
     const closedWalk =
       walk && walk.total > walk.uids.length ? list.closedWalk?.capture() : undefined
     const expected = select(botKey, uid, ownerKey)
-    settle({ uid, ownerKey, expected, walk, closedWalk, gone: false })
+    settle({ uid, ownerKey, expected, walk, closedWalk, gone: false, returnAfterAnswer })
   }
 
   const moved = (from: Open, walk: BotItemWalk, to: string): Open => ({
@@ -298,6 +301,7 @@ export function useBotItemWalk(
   const index = shown?.walk ? botItemWalkIndex(shown.walk, shown.uid) : null
   return {
     uid: shown?.uid ?? null,
+    returnAfterAnswer: Boolean(shown?.returnAfterAnswer && !shown.restored && !pending),
     ownerKey: current?.ownerKey ?? null,
     place: shown?.walk && index !== null ? { index: index + 1, total: shown.walk.total } : null,
     pending,

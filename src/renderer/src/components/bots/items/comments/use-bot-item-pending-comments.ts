@@ -99,7 +99,8 @@ export function useBotItemPendingComments(
   bot: BotRef & Partial<Pick<Bot, 'shareViewer'>>,
   uid: string,
   events: readonly BotItemEvent[],
-  attachSession?: BotItemPendingCommentAttachSession | null
+  attachSession?: BotItemPendingCommentAttachSession | null,
+  onAnswerPosted?: (eventId: string, pendingId: string) => void
 ): BotItemPendingComments {
   const t = useTranslate()
   const scopeKey = botItemCommentDraftScope(bot, uid)
@@ -142,8 +143,8 @@ export function useBotItemPendingComments(
         release: () => stagedInput.release()
       }
     },
-    post: (entry) =>
-      commentOnBotItem(
+    post: async (entry) => {
+      const result = await commentOnBotItem(
         bot,
         uid,
         botItemPendingCommentText(entry),
@@ -153,7 +154,19 @@ export function useBotItemPendingComments(
         entry.plain,
         entry.skills,
         entry.skipped
-      ),
+      )
+      if (
+        entry.origin &&
+        !entry.plain &&
+        result !== null &&
+        typeof result === 'object' &&
+        'eventId' in result &&
+        typeof result.eventId === 'string'
+      ) {
+        onAnswerPosted?.(result.eventId, entry.event.id)
+      }
+      return result
+    },
     failed: (error, replaced) =>
       toast.error(
         replaced

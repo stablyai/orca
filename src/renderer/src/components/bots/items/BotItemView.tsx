@@ -49,7 +49,7 @@ import { useBotItemSnoozing } from './status/BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemColdRestoreOutcome, type BotItemRestoreResult } from './bot-item-cold-restore'
 import { useBotItemCommentAttachments } from './comments/use-bot-item-comment-attachments'
-import { useBotItemPendingComments } from './comments/use-bot-item-pending-comments'
+import { useBotItemCommentsForDetail } from './use-bot-item-comments-for-detail'
 import { BotItemReadFailed } from './BotItemReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemActivityLoading, BotItemLoading, BotItemUnread } from './BotItemLoading'
@@ -73,6 +73,7 @@ type BotItemViewChrome = {
   commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
   /** The previous / next arrows, for the comment box's tool row. */
   nav?: React.ReactNode
+  onReturnAfterAnswer?: () => void
 }
 
 export function BotItemView(
@@ -120,6 +121,7 @@ export function BotItemView(
       takeFocus={takeFocus}
       commentRef={commentRef}
       nav={nav}
+      onReturnAfterAnswer={p.onReturnAfterAnswer}
     />
   )
 }
@@ -144,7 +146,17 @@ export function BotItemBody(
     deleted?: boolean
   }
 ): React.JSX.Element {
-  const { bot: viewBot, view, item, notice, deleted = false, takeFocus, commentRef, nav } = p
+  const {
+    bot: viewBot,
+    view,
+    item,
+    notice,
+    deleted = false,
+    takeFocus,
+    commentRef,
+    nav,
+    onReturnAfterAnswer
+  } = p
   const t = useTranslate()
   const offline = useBotItemOffline()
   const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
@@ -178,12 +190,16 @@ export function BotItemBody(
       : null
   }, [runtimeContext])
   const { session: attachSession } = useBotItemCommentAttachments(viewBot, item, attachTo)
-  const pending = useBotItemPendingComments(
+  const pending = useBotItemCommentsForDetail({
     viewBot,
-    item.uid,
-    view.events,
-    attachSession && { ...attachSession, worktreeId: attachTo?.worktreeId }
-  )
+    item,
+    view,
+    offline,
+    deleted,
+    pane,
+    onReturnAfterAnswer,
+    attachSession: attachSession && { ...attachSession, worktreeId: attachTo?.worktreeId }
+  })
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
