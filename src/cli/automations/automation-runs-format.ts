@@ -24,15 +24,24 @@ export function formatAutomationRunPrecheck(run: AutomationRun): string {
   return output ? `${outcome}; ${output}` : outcome
 }
 
+function formatEndedWait(run: AutomationRun): string | null {
+  const wait = run.endedWait
+  if (!wait) {
+    return null
+  }
+  const bot = wait.botName ?? wait.botId
+  return `ended wait: ${columnField(wait.name)}${bot ? `  bot: ${columnField(bot)}` : ''}`
+}
+
 export function formatAutomationRuns(result: { runs: readonly AutomationRun[] }): string {
   if (result.runs.length === 0) {
     return 'No automation runs found.'
   }
   return result.runs
-    .map(
-      (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunListedAt(run)).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
-    )
+    .map((run) => {
+      const endedWait = formatEndedWait(run)
+      return `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunListedAt(run)).toISOString()}\n${columnField(run.title)}${endedWait ? `\n${endedWait}` : ''}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+    })
     .join('\n\n')
 }
 

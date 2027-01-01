@@ -299,7 +299,9 @@ export class RuntimeAutomationController {
   }
 
   async removeEndedWait(id: string) {
-    return await AutomationDelete.removeRuntimeAutomation(this.store, this.show(id))
+    return await AutomationDelete.removeRuntimeAutomation(this.store, this.show(id), undefined, {
+      keepEndedWaitRuns: true
+    })
   }
 
   async runNow(

@@ -80,8 +80,9 @@ export function runtimeBotItems(runtime: {
         : []
     },
     automationRunChat: (chatId) =>
-      (runtime.store()?.listAutomationRuns() ?? []).some((run) =>
-        Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
+      (runtime.store()?.listAutomationRuns() ?? []).some(
+        (run) =>
+          !run.endedWait && Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
       ) ||
       Boolean(
         runtime.orchestrationDb()?.botConversationActsFor.getBotConversationActsFor(chatId)

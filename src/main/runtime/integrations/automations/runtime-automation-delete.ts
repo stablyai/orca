@@ -45,12 +45,20 @@ export async function deleteRuntimeAutomation(
 export async function removeRuntimeAutomation(
   store: RuntimeStore | null,
   automation: Automation,
-  expectedOwner?: AutomationOwnerPrecondition
+  expectedOwner?: AutomationOwnerPrecondition,
+  options?: { keepEndedWaitRuns?: boolean }
 ): Promise<AutomationRemoved> {
   if (!store) {
     throw new Error('runtime_unavailable')
   }
-  store.deleteAutomation(automation.id, expectedOwner ? { expectedOwner } : undefined)
+  const deleteOptions =
+    expectedOwner || options?.keepEndedWaitRuns
+      ? {
+          ...(expectedOwner ? { expectedOwner } : {}),
+          ...(options?.keepEndedWaitRuns ? { keepEndedWaitRuns: true } : {})
+        }
+      : undefined
+  store.deleteAutomation(automation.id, deleteOptions)
   await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   return { removed: true, id: automation.id }
 }
