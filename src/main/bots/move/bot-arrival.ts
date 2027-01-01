@@ -12,7 +12,10 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
 import { BotCreate } from '#shared/rpc-contract/bots-params'
-import type { ChatMoveAnswer } from '#shared/rpc-contract/chat-move/chat-move-params'
+import {
+  isSameChatMove,
+  type ChatMoveAnswer
+} from '#shared/rpc-contract/chat-move/chat-move-params'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -298,17 +301,20 @@ export function botArrivals(
         const { path, state, chats = [] } = row ?? {}
         const kept = chats.find(({ sessionId }) => sessionId === chat.sessionId)
         const others = chats.filter((other) => other !== kept)
-        const [is, was] = [chat.copy ?? 0, kept?.copy ?? 0]
+        const { copy } = chat
+        const newer = state === 'arriving' && (copy ?? 0) >= (kept?.copy ?? 0)
         if (
           !path ||
-          !(state === 'arriving' ? is >= was : state === 'arrived' && kept && is === was) ||
-          (kept && kept.targetSessionId !== chat.targetSessionId) ||
+          !(kept ? isSameChatMove(newer ? { ...kept, copy } : kept, chat) : newer) ||
+          state === 'cancelled' ||
           others.some(({ file }) => file.id === chat.file.id)
         ) {
           throw new Error('bot_move_changed')
         }
         const at = chatIn(path, chat)
-        if (!isDeepStrictEqual(kept?.file, chat.file) || (await isFree(at))) {
+        // Sent again once the bot is here, the kept file is no good, whatever it looks like.
+        const same = state === 'arriving' && isDeepStrictEqual(kept?.file, chat.file)
+        if (!same || (await isFree(at))) {
           await take(at)
         }
         // The save switches to the new file; the older one goes with the folder.

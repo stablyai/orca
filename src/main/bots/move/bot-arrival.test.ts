@@ -352,8 +352,12 @@ describe('a bot that moves here', () => {
 
     const second = start()
     second.deps.installArrivedChat = install('none')
-    // Its file is lost: only the same copy of this chat is taken again.
-    rmSync(join(root, 'arriving-bots', waiting()[0], 'chats', 'two'))
+    // Its file is damaged: only the same copy of this chat is taken again, also under the same name.
+    const kept = join(root, 'arriving-bots', waiting()[0], 'chats', 'two')
+    writeFileSync(kept, 'damaged')
+    await second.arrivals.keepChat(moveId, chatOf('two'), take)
+    expect(readFileSync(kept, 'utf8')).toBe('rows of two')
+    rmSync(kept)
     for (const wrong of [chatOf('two', 'two', 2), chatOf('one', 'new', 2), chatOf('three')]) {
       const late = second.arrivals.keepChat(moveId, wrong, take)
       await expect(late).rejects.toThrow('bot_move_changed')

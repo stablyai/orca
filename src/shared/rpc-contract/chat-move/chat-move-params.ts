@@ -48,6 +48,14 @@ export const ChatMoveIdentity = lazyZodSchema(() =>
   })
 )
 export type ChatMoveIdentity = z.infer<typeof ChatMoveIdentity>
+/** The same chat, computers, move and copy. */
+export const isSameChatMove = (a: ChatMoveIdentity, b: ChatMoveIdentity): boolean =>
+  a.sessionId === b.sessionId &&
+  a.botMove === b.botMove &&
+  a.copy === b.copy &&
+  a.installationId === b.installationId &&
+  a.targetInstallationId === b.targetInstallationId &&
+  a.targetSessionId === b.targetSessionId
 export const ChatMoveLockParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     label: z.string().trim().min(1).max(512),
