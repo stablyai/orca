@@ -16,11 +16,10 @@ import {
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
-import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
+import { MobileNativeChatComposerNotices } from './status/MobileNativeChatComposerNotices'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import { stylesSheet } from './mobile-native-chat-view-styles'
 import { MobileNativeChatRidingColumn } from './composer/menus/MobileNativeChatRidingColumn'
 import * as Install from './install/MobileNativeChatInstall'
@@ -129,6 +128,7 @@ export function MobileNativeChatView({
   inputLockReason,
   hostOutage = null,
   agentInstall = null,
+  startFailure = null,
   sendErrorMessage,
   onClearSendError,
   onDismissSendError,
@@ -388,12 +388,12 @@ export function MobileNativeChatView({
     <>
       <MobileNativeChatPromptStrip prompt={collapsed} />
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
-      <MobileNativeChatInputLockStatus
-        lockReason={offlineQueue.lockReason}
-        waitingText={composerPlaceholder}
-        hostOutage={hostOutage}
+      <MobileNativeChatComposerNotices
+        lock={{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
+        startFailure={agentInstall ? null : startFailure}
+        sendError={{ message: banner, onDismiss: onDismissSendError }}
+        fontScale={fontScale}
       />
-      <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
         <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
