@@ -43,7 +43,7 @@ function start(){
     k+=n}
   var p=g.createProgram();[[g.VERTEX_SHADER,VERTEX],[g.FRAGMENT_SHADER,FRAGMENT]].forEach(function(s){var o=g.createShader(s[0]);g.shaderSource(o,s[1]);g.compileShader(o);g.attachShader(p,o)});
   ['a','b','c'].forEach(function(a,i){g.bindAttribLocation(p,i,a)});g.linkProgram(p);
-  if(!g.getProgramParameter(p,g.LINK_STATUS))return;
+  if(!g.getProgramParameter(p,g.LINK_STATUS)){say('gone');return}
   g.useProgram(p);g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array(v),g.STATIC_DRAW);
   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint16Array(ix),g.STATIC_DRAW);
   [[0,4,0],[1,4,16],[2,2,32]].forEach(function(a){g.enableVertexAttribArray(a[0]);g.vertexAttribPointer(a[0],a[1],g.FLOAT,false,40,a[2])});
@@ -53,15 +53,15 @@ function start(){
     g.viewport(0,0,cv.width,cv.height);g.uniform4f(at('view'),320-w/2/LOOK.scale,0,w/LOOK.scale,h/LOOK.scale);g.uniform1f(at('px'),LOOK.scale*d);g.uniform1f(at('ink'),LOOK.ink)}
   function draw(){g.clearColor(LOOK.page,LOOK.page,LOOK.page,1);g.clear(g.COLOR_BUFFER_BIT);g.uniform1f(uT,t);g.drawElements(g.TRIANGLES,ix.length,g.UNSIGNED_SHORT,0)}
   // 30 frames a second: the current is slow, and it saves about a third of the work.
-  // It slows to its rest. A phone that takes too long for many frames in a row stays still, as the lines would slow its taps too.
+  // It slows to its rest. A phone that takes too long for many frames in a row goes back to the still picture, as the lines would slow its taps too.
   function frame(now){var ms=now-last,left=(until-now)/1000;if(ms<25){asked=requestAnimationFrame(frame);return}
-    slow=ms>80?slow+1:0;last=now;if(left<=0||slow>12){asked=0;return}
+    slow=ms>80?slow+1:0;last=now;if(slow>12){say('gone');return}if(left<=0){asked=0;return}
     speed=Math.min(1,speed+ms/1000,left/1.5);t+=Math.min(.05,ms/1000)*speed;draw();asked=requestAnimationFrame(frame)}
-  window.orcaMove=function(seconds){if(slow>12)return;var now=performance.now();until=now+seconds*1000;
+  window.orcaMove=function(seconds){var now=performance.now();until=now+seconds*1000;
     if(!seconds){cancelAnimationFrame(asked);asked=speed=0}else if(!asked){last=now;slow=0;asked=requestAnimationFrame(frame)}};
   size();draw();addEventListener('resize',function(){size();draw()});
   cv.addEventListener('webglcontextlost',function(){say('gone')});say('drawn')}
-if(g)start();
+if(g)start();else say('gone');
 `
 
 /** 0 to 1. */
