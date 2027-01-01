@@ -46,7 +46,9 @@ async function savedReportPrompt(
   child: AcpStructuredChild,
   clientMessageId: string
 ): Promise<ContentBlock[]> {
-  const report = child.options.contextReport
+  // The agent can advertise the report after reattachment but before the answer.
+  const { dialect } = child.options
+  const report = dialect.contextReport ?? dialect.advertisedContextReport?.command
   if (!report) {
     return []
   }

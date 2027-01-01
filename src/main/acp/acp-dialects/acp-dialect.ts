@@ -495,12 +495,13 @@ export const GENERIC_ACP_DIALECT: AcpDialect = {
   promptBusy: isAcpSessionBusyError,
   modeChangeBusy: isAcpSessionBusyError,
   notification: (method, params) => genericAcpSubagentNotification(method, params),
-  advertisedContextReport(commands) {
-    // A command with the same name might stream its answer or send the prompt to a model.
-    const matches = commands.filter(({ name }) => name === OMP_CONTEXT_REPORT.name)
-    return matches.length === 1 && matches[0]?._meta?.['orca/context-report'] === 'omp-v1'
-      ? OMP_CONTEXT_REPORT
-      : undefined
+  advertisedContextReport: {
+    command: OMP_CONTEXT_REPORT,
+    enabled(commands) {
+      // A command with the same name might stream its answer or send the prompt to a model.
+      const matches = commands.filter(({ name }) => name === OMP_CONTEXT_REPORT.name)
+      return matches.length === 1 && matches[0]?._meta?.['orca/context-report'] === 'omp-v1'
+    }
   },
   toolSubagents: genericToolSubagents
 }

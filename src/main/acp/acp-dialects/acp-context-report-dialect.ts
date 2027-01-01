@@ -22,7 +22,8 @@ export type AcpHiddenCommands = {
   modelCommand?: AcpModelCommand
   contextReport?: AcpContextReportCommand
   /** A session can opt in or withdraw its report with each command list. */
-  advertisedContextReport?(
-    commands: readonly AvailableCommand[]
-  ): AcpContextReportCommand | undefined
+  advertisedContextReport?: {
+    command: AcpContextReportCommand
+    enabled(commands: readonly AvailableCommand[]): boolean
+  }
 }

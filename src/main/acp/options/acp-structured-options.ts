@@ -323,8 +323,9 @@ export class AcpStructuredOptions {
     const hadSteer = this.hasSteerCommand
     this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
+    const advertised = this.dialect.advertisedContextReport
     this.contextReport =
-      this.dialect.contextReport ?? this.dialect.advertisedContextReport?.(commands)
+      this.dialect.contextReport ?? (advertised?.enabled(commands) ? advertised.command : undefined)
     this.commands = commands
       .filter((command) => !isAcpWithheldCommand(this.dialect, command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
