@@ -7783,6 +7783,43 @@
       "paused": "일시 중지됨",
       "pausedSummary": "{{title}}, 봇 {{count}}개, {{attention}}개 확인 필요"
     },
+    "wish": {
+      "soul": "소울",
+      "memory": "메모리",
+      "listConflict": "{{file}} 충돌: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "이렇게 변경할까요?",
+      "askChange": "이 줄을 변경할까요?",
+      "askRemember": "이 내용을 기억할까요?",
+      "askForget": "이 내용을 잊을까요?",
+      "askAdd": "이 줄을 추가할까요?",
+      "askRemove": "이 줄을 제거할까요?",
+      "somebody": "누군가",
+      "approve": "승인",
+      "decline": "거절",
+      "wantedBy": "{{name}}의 요청",
+      "there": "이미 저장된 내용입니다.",
+      "close": "닫기",
+      "unread": "지금은 {{file}}을(를) 읽을 수 없습니다.",
+      "both": "둘 다, {{bot}}이(가) 하나로 합침",
+      "lineGone": "이 줄은 그 이후 변경되었거나 제거되었습니다.",
+      "askGone": "어떻게 할까요?",
+      "todayFor": "현재 {{file}} ({{name}}의 요청이 승인됨)",
+      "conflict": "{{name}}의 제안이 {{other}}의 이후 변경 사항과 충돌합니다.",
+      "original": "원본 줄",
+      "askConflict": "어느 쪽을 유지할까요?",
+      "theirs": "{{name}}의 버전",
+      "wordsGo": "{{name}}의 “{{words}}” 문구가 사라집니다.",
+      "today": "현재 문구",
+      "declines": "{{name}}의 요청이 거절됩니다.",
+      "working": "{{name}}이(가) 작업 중",
+      "saving": "저장되었는지 Orca가 아직 확인할 수 없음",
+      "about": "{{what}}, {{name}} 님이 요청",
+      "before": "이전: {{text}}",
+      "after": "이후: {{text}}",
+      "emptyLine": "빈 줄",
+      "write": "{{name}}에게 답변"
+    },
     "chat": {
       "nothingToReport": "보고할 내용 없음",
       "mentionOwnChats": "내 다른 채팅",
@@ -8193,6 +8230,11 @@
       "ghSignedOut": {
         "line": "{{host}}에서 gh에 로그인되어 있지 않습니다. 해당 컴퓨터에서 gh auth login을 실행하세요.",
         "copy": "{{text}} 복사"
+      },
+      "worksAs": {
+        "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
+        "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다."
       }
     },
     "connect": {
@@ -9361,6 +9403,7 @@
       "reachLinear": "나를 대신해 Linear 이슈에 댓글 작성, 업데이트 및 생성",
       "reachSlack": "Slack에서 {{name}}(으)로 게시",
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
+      "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleDrive": "내 Drive 파일 사용",
@@ -10110,7 +10153,7 @@
       "deleteWorkerRunning": "이 봇이 시작하지 않은 워커가 아직 폴더에서 실행 중입니다. 중지한 다음 봇을 삭제하세요.",
       "deleteSharedWorkspace": "다른 봇이 이 봇의 워크스페이스를 사용하고 있어 삭제할 수 없습니다.",
       "deleteTrashFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
-      "deleteRecycleBinFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteRecycleBinFailed": "다른 프로그램에서 파일을 아직 열어 둔 것일 수 있어 아무것도 삭제되지 않았습니다. 프로그램을 닫은 후 다시 시도하세요.",
       "deleteUnfinished": "이 봇의 채팅 하나를 삭제하지 못했습니다. 봇을 다시 삭제하면 마무리됩니다."
     },
     "automations": {
@@ -10232,6 +10275,7 @@
         "ownChats": "{{owner}}님의 컴퓨터에서 내 채팅을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "ownWorkspace": "{{owner}}님의 컴퓨터에서 내 채팅, 터미널, 브라우저 탭을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "everyoneSeesChats": "접근 권한이 있는 모든 사람이 {{name}}의 모든 채팅을 볼 수 있습니다.",
+        "membersSeeOwnChats": "{{name}}을(를) 변경할 수 있는 사람은 모든 채팅을 볼 수 있습니다. 다른 사람은 자신의 채팅만 볼 수 있습니다.",
         "pausesThere": "그 컴퓨터가 꺼져 있는 동안에는 일시 중지됩니다.",
         "uses": "사용"
       },

@@ -12,7 +12,10 @@ import {
   useNativeChatHostOutage,
   type NativeChatHostOutage
 } from './use-native-chat-host-outage'
-import { useNativeChatHostOutageNotice } from './use-native-chat-host-outage-notice'
+import {
+  sharedBotEndedText,
+  useNativeChatHostOutageNotice
+} from './use-native-chat-host-outage-notice'
 
 /** Why Send waits on the chat's host: a stopped WSL distro only Start may boot, or a host that is reconnecting or offline. */
 function nativeChatHostOutageSendBlockedReason(
@@ -26,6 +29,9 @@ function nativeChatHostOutageSendBlockedReason(
     return t('components.native-chat.hostOutage.startToSend', 'Start {{distro}} to send.', {
       distro: outage.hostLabel
     })
+  }
+  if (outage.kind === 'ended') {
+    return sharedBotEndedText(t)
   }
   return outage.kind === 'offline'
     ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {

@@ -34,6 +34,7 @@ const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS_COPY = path.join(
   'commands',
   'antigravity-slash-command-descriptions.ts'
 )
+const BOT_WISH_COPY = path.join('src', 'shared', 'bots', 'wishes', 'bot-wish-card.ts')
 const NATIVE_CHAT_SHARED_FORMATTERS = [
   path.join('src', 'shared', 'bots', 'soul-memory', 'bot-memory-updated-note.ts'),
   path.join('src', 'shared', 'native-chat', 'transcript', 'turns', 'native-chat-duration.ts'),
@@ -82,6 +83,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'items', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
+      BOT_WISH_COPY,
       path.join('src', 'shared', 'bots', 'settings', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'create', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'connectors', 'bot-app-lines.ts'),
@@ -165,6 +167,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'look-around', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'core', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
+      BOT_WISH_COPY,
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
       path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
