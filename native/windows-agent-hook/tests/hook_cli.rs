@@ -99,18 +99,21 @@ fn request_complete(buf: &[u8]) -> bool {
     buf.len() >= end + 4 + len
 }
 
+/// None only when reading failed before the first byte; a cut request is returned as far as it came.
 fn read_request_before(stream: &mut TcpStream, deadline: Instant) -> Option<String> {
     let (mut buf, mut tmp) = (Vec::new(), [0u8; 4096]);
     loop {
-        stream.set_read_timeout(Some(deadline.checked_duration_since(Instant::now())?)).ok()?;
-        match stream.read(&mut tmp) {
+        let rem = deadline.saturating_duration_since(Instant::now());
+        // A zero timeout is refused, which ends the read like any other error.
+        match stream.set_read_timeout(Some(rem)).and_then(|()| stream.read(&mut tmp)) {
             Ok(0) => break,
             Ok(n) => {
                 buf.extend_from_slice(&tmp[..n]);
                 if request_complete(&buf) { break; }
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(_) => return None,
+            Err(_) if buf.is_empty() => return None,
+            Err(_) => break,
         }
     }
     Some(String::from_utf8_lossy(&buf).into_owned())
@@ -186,6 +189,16 @@ fn spawn_listener(expected: Option<usize>, wait: Duration, delay_if: fn(&str) ->
     }
 }
 
+/// False when nothing at all arrived: on a loaded CI runner the helper can reach a time limit before its first byte.
+fn bytes_arrived(what: &str, attempt: u32, reqs: &[String]) -> bool {
+    let arrived = reqs.iter().any(|req| !req.is_empty());
+    if !arrived {
+        // Not eprintln!: the harness hides that for a test that passes.
+        let _ = writeln!(io::stderr(), "hook_cli: no {what} in attempt {attempt} of 3, connections: {}", reqs.len());
+    }
+    arrived
+}
+
 fn no_delay(_: &str) -> Duration { Duration::ZERO }
 
 fn run_jcode(port: &str, limit: &str, input: &[u8], close_stdin: bool, timeout: Duration) -> RunResult {
@@ -198,9 +211,9 @@ fn run_jcode(port: &str, limit: &str, input: &[u8], close_stdin: bool, timeout: 
 }
 
 fn assert_jcode_event(reqs: &[String]) {
-    assert_eq!(reqs.len(), 1);
-    assert!(reqs[0].starts_with("POST /hook/jcode HTTP/1.1\r\n"));
-    assert!(reqs[0].contains("hook_event_name=pre_tool") && reqs[0].contains("payload=%7B%22a%22%3A1%7D"));
+    assert_eq!(reqs.len(), 1, "got: {reqs:?}");
+    assert!(reqs[0].starts_with("POST /hook/jcode HTTP/1.1\r\n"), "got: {reqs:?}");
+    assert!(reqs[0].contains("hook_event_name=pre_tool") && reqs[0].contains("payload=%7B%22a%22%3A1%7D"), "got: {reqs:?}");
 }
 
 #[test]
@@ -239,13 +252,13 @@ fn post_with_env_payload_posts_on_held_open_stdin() {
 
     // The helper keeps only 400 ms for the post here, which a loaded CI runner can miss.
     let mut reqs = Vec::new();
-    for _ in 0..3 {
+    for attempt in 1..=3 {
         let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
         let run = run_jcode(&server.port, "700", b"{\"half\":", false, Duration::from_secs(5));
         assert_written_or_cut_off(&run);
         assert_eq!(run.code, Some(17));
         reqs = server.join();
-        if !reqs.is_empty() { break; }
+        if bytes_arrived("post from jcode", attempt, &reqs) { break; }
     }
     assert_jcode_event(&reqs);
 }
@@ -362,7 +375,6 @@ fn post_does_not_start_after_limit_during_late_report() {
 
 /// Cuts a held-open payload off and returns the late report the listener got.
 fn late_report(source: &str, envs: &[(&str, &str)]) -> String {
-    // On a loaded CI runner the helper can reach a time limit before it sends the first byte.
     for attempt in 1..=3 {
         let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
         let mut cmd = hook_cmd(&["post", source, "700"], envs);
@@ -372,9 +384,7 @@ fn late_report(source: &str, envs: &[(&str, &str)]) -> String {
         assert_eq!(run.code, Some(17));
         assert!(run.elapsed < Duration::from_secs(4), "bounded cutoff stalled for {:?}", run.elapsed);
         let reqs = server.join();
-        if reqs.iter().any(|req| !req.is_empty()) { return reqs.concat(); }
-        // Not eprintln!: the harness hides that for a test that passes.
-        let _ = writeln!(io::stderr(), "hook_cli: no late report from {source} in attempt {attempt} of 3, connections: {}", reqs.len());
+        if bytes_arrived(&format!("late report from {source}"), attempt, &reqs) { return reqs.concat(); }
     }
     panic!("no late report arrived in three runs");
 }
