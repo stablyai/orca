@@ -189,7 +189,8 @@ function settledThreadRow({
       ? { state: mainAgent.state, mainAgent }
       : { state: 'idle' }
   }
-  return latestEvent?.entry
+  // A turn restored after a restart is neither running nor done until its agent reports.
+  return latestEvent?.entry ?? (paneEntry?.restoredUnconfirmed ? { state: 'idle' } : undefined)
 }
 
 function threadCurrentState(

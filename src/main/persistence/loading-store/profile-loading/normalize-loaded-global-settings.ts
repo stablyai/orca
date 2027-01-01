@@ -3,6 +3,7 @@ import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/set
 import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
+import { DEFAULT_UNLOAD_MODEL_AFTER_MINUTES } from '#shared/speech/models/voice-model-unload'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
@@ -274,9 +275,15 @@ export function normalizeLoadedGlobalSettings(
     ),
     voice: {
       ...salvaged.voice,
-      sttModel: replaceRetiredSpeechModelId(salvaged.voice.sttModel)
+      sttModel: replaceRetiredSpeechModelId(salvaged.voice.sttModel),
+      // Settings save in full, so a 15 from before the marker is almost always the old default.
+      ...(parsed.settings?.voiceModelUnloadDefaultedToFive !== true &&
+      salvaged.voice.unloadModelAfterMinutes === 15
+        ? { unloadModelAfterMinutes: DEFAULT_UNLOAD_MODEL_AFTER_MINUTES }
+        : {})
     },
-    voiceDictationModeDefaultedToAuto: true
+    voiceDictationModeDefaultedToAuto: true,
+    voiceModelUnloadDefaultedToFive: true
   }
   const sanitized = sanitizeLoadedGlobalSettings(assembled, defaults.settings)
   if (sanitized.repaired || hasDamagedPreNormalizedSettings(parsed.settings)) {
