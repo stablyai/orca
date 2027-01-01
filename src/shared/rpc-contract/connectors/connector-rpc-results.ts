@@ -1,3 +1,4 @@
+import type { BotGitHubSignIn } from '../../bots/connectors/bot-github-sign-in'
 import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorPluginClaim,
@@ -113,6 +114,7 @@ export type ConnectorRpcResults = {
   'bots.discord.setDefaultBot': BotSlackResult<undefined>
   'bots.discord.unlink': BotSlackResult<undefined>
   'bots.github.setDefaultBot': BotSlackResult<undefined>
+  'bots.github.signIn': BotGitHubSignIn
   'bots.github.state': BotSlackResult<ConnectorGitHubState>
   'bots.github.unlink': BotSlackResult<undefined>
   'bots.github.users': BotSlackResult<ConnectorGitHubUsersResponse>
