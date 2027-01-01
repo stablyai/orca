@@ -52,14 +52,16 @@ function keepFieldFocus(event: React.MouseEvent): void {
 function CopyPathMenu({
   children,
   copyValue,
-  label
+  label,
+  onFocusLost
 }: {
   children: React.ReactElement
   copyValue: string
   label: string
+  onFocusLost: () => void
 }): React.JSX.Element {
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={(open) => !open && onFocusLost()}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent onPointerUpCapture={preventSecondaryMenuSelection}>
         <ContextMenuItem onClick={() => window.api.ui.writeClipboardText(copyValue)}>
@@ -320,7 +322,11 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
       })
       return (
         <div className="pt-1">
-          <CopyPathMenu copyValue={row.fileResult.relativePath} label={copyPathLabel}>
+          <CopyPathMenu
+            copyValue={row.fileResult.relativePath}
+            label={copyPathLabel}
+            onFocusLost={onFocusLost}
+          >
             <div
               {...optionProps}
               aria-label={fileAriaLabel}
@@ -359,6 +365,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         <CopyPathMenu
           copyValue={`${row.fileResult.relativePath}#L${row.match.line}`}
           label={t('auto.components.right.sidebar.SearchResultItems.cc06595a3b', 'Copy Line Path')}
+          onFocusLost={onFocusLost}
         >
           <div
             {...optionProps}
