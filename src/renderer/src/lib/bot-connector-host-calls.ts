@@ -104,7 +104,7 @@ function call(
               target.kind === 'environment' &&
               !status?.capabilities?.includes(requiredCapability)
             ) {
-              throw new Error('host_lacks_scoped_slack_remove')
+              throw new Error('host_lacks_capability')
             }
             return params
           }

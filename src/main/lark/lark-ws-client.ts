@@ -47,6 +47,9 @@ type LarkWsClientOptions = {
 type TimerKey = 'ping' | 'reconnect' | 'liveness'
 // Its API is reached through Chromium, which trusts the computer's certificates; Node alone does not.
 function computerCertificates(): string[] | undefined {
+  if (process.env.NODE_USE_SYSTEM_CA === '0') {
+    return undefined
+  }
   try {
     return [...tls.getCACertificates('default'), ...tls.getCACertificates('system')]
   } catch {
