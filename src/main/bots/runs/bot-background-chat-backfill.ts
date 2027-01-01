@@ -5,7 +5,7 @@ import type { AgentSessionRecordStore } from '../../runtime/agent-session/record
 import { bearsBotHomeName } from '../workspaces/bot-home-chat-name'
 import { isInBotHome } from '../workspaces/bot-home-membership'
 
-export function backfillBotBackgroundChats(
+function backfillBotBackgroundChats(
   store: Pick<AgentSessionRecordStore, 'backfillBackgroundSessions'>,
   bots: () => readonly Pick<Bot, 'folderWorkspaceId'>[]
 ): Promise<string[]> {

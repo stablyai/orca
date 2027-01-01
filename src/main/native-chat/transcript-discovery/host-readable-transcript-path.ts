@@ -27,7 +27,7 @@ import {
   wslTranscriptFsRefusal
 } from '../transcript-filesystem/wsl-transcript-fs-error'
 
-export function isGuestAbsoluteLinuxPath(path: string): boolean {
+function isGuestAbsoluteLinuxPath(path: string): boolean {
   if (!path.startsWith('/') || path.startsWith('//')) {
     return false
   }
@@ -71,7 +71,7 @@ async function snapshotHomeDirs(snapshot: WslTranscriptResolutionSnapshot): Prom
   return homes.filter((home): home is string => home !== null)
 }
 
-export type HostReadableTranscriptPathDeps = {
+type HostReadableTranscriptPathDeps = {
   platform?: NodeJS.Platform
   pathExists?: (path: string) => Promise<boolean>
   signal?: AbortSignal
