@@ -34,6 +34,7 @@ vi.mock('electron', () => ({
       ipcHandles.delete(channel)
     }),
     on: vi.fn(),
+    off: vi.fn(),
     removeAllListeners: vi.fn()
   },
   powerMonitor: { on: vi.fn(), off: vi.fn() },
