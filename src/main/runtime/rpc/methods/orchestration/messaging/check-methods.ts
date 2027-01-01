@@ -2,7 +2,6 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
-import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { parseMessageTypes } from '../routing'
 import { checkRunMailbox } from './check-run'
 import { checkWorkerMailbox } from './check-worker'
@@ -38,10 +37,10 @@ import {
   namedDispatchRefused
 } from './dispatch-mailbox-fence'
 
-/** Issues no handle, and names none until the process registers: a restart or resume can still replace it. */
+/** Issues no handle, and returns none until the process registers: a restart or resume can still replace it. */
 function liveTerminalOfPane(
   { parts: { records, registry } }: OrcaRuntimeService,
-  paneKey: string | undefined
+  paneKey: string | null
 ): string | undefined {
   const pty = paneKey ? records.getPtyRecordForPaneKey(paneKey) : null
   return pty?.connected && pty.incarnationId && !registry.isPtyRegistrationPending(pty.ptyId)
@@ -54,7 +53,6 @@ function refuseStaleCaller(args: {
   runtime: OrcaRuntimeService
   handle: string
   caller: OrchestrationCoordinatorKey
-  evidence: OrchestrationCompatibilityEvidence | undefined
   livePane: string | null
   process: string | null
   plainCheck: boolean
@@ -62,7 +60,7 @@ function refuseStaleCaller(args: {
   const { runtime, handle, caller } = args
   const ownTerminal =
     args.plainCheck && args.livePane === null && args.process === null
-      ? liveTerminalOfPane(runtime, caller.paneKey ?? args.evidence?.paneKey)
+      ? liveTerminalOfPane(runtime, caller.paneKey)
       : undefined
   const { inbox } = runtime.parts.orchestration.getOrchestrationDb()
   if (
@@ -74,11 +72,7 @@ function refuseStaleCaller(args: {
   }
   throw new OrchestrationError(
     'stable_pane_required',
-    `Terminal ${handle} has no live pane and no active Dispatch, so a consuming check here can never receive mail. ${
-      ownTerminal
-        ? `Your pane's live terminal is ${ownTerminal}. Run \`orca orchestration check --terminal ${ownTerminal}\`.`
-        : "Run check from the agent's own live terminal."
-    }`,
+    `Terminal ${handle} has no live pane and no active Dispatch, so a consuming check here can never receive mail. Run check from the agent's own live terminal.`,
     orchestrationSkillRecoveryData()
   )
 }
@@ -321,10 +315,14 @@ export const ORCHESTRATION_CHECK_METHODS = [
             runtime,
             handle,
             caller,
-            evidence: orchestrationCompatibilityEvidence,
             livePane,
             process,
-            plainCheck: !unboundOnly && !params.ack && !orchestrationCaller
+            // The CLI omits terminalPaneKey when given --terminal.
+            plainCheck:
+              params.terminalPaneKey !== undefined &&
+              !unboundOnly &&
+              !params.ack &&
+              !orchestrationCaller
           })
         }
         return await releasing(
