@@ -6,6 +6,7 @@ import {
   expandLeadingHome
 } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from '../acp-dialects/acp-steering-dialect'
 import { directoryAccountBinding } from './acp-account-binding'
 import { writeFolderContextFile } from './acp-folder-context-file'
 import type { AcpInstructionsDelivery } from './acp-instructions'
@@ -48,7 +49,10 @@ export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunc
     ignoreAgentCommandSetting: true,
     args: ({ fullAccess }) => [...args, ...(fullAccess && !permissionModes ? fullAccessArgs : [])],
     env,
-    dialect: GENERIC_ACP_DIALECT,
+    dialect: {
+      ...GENERIC_ACP_DIALECT,
+      sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true }
+    },
     loginCommand: expandHomeArgs(config.loginCommand ?? []),
     account: directoryAccountBinding(
       process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
