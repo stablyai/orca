@@ -11,13 +11,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MonthCalendar } from '@/components/ui/month-calendar'
 import { useTranslate } from '@/i18n/use-translate'
-import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useNow } from '@/lib/window-activity/use-now'
 import { finishCustomSnooze, useCustomSnoozeRequest } from './custom-snooze-request'
 import { customSnoozeUntil, localTime } from '#shared/threads/thread-snooze-choices'
 import { customSnoozeLabel, nextFullHour } from './snooze-presets'
-
-const DEFAULT_TIME = '09:00'
 
 /** Open while a snooze menu waits for a date and time. */
 export function CustomSnoozeDialogHost(): React.JSX.Element | null {
@@ -32,12 +29,11 @@ function CustomSnoozeDialog({ title }: { title: string }): React.JSX.Element {
   const now = useNow(30_000)
   const today = new Date(now)
   const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  const [initialDay] = useState(() => {
+  const [day, setDay] = useState(() => {
     const opened = new Date()
     return new Date(opened.getFullYear(), opened.getMonth(), opened.getDate() + 1)
   })
-  const [day, setDay] = useState(initialDay)
-  const [time, setTime] = useState(DEFAULT_TIME)
+  const [time, setTime] = useState('09:00')
   const until = customSnoozeUntil(day, time, now)
   return (
     <Dialog open onOpenChange={(open) => !open && finishCustomSnooze(null)}>
@@ -45,9 +41,6 @@ function CustomSnoozeDialog({ title }: { title: string }): React.JSX.Element {
         size="confirm"
         scrollable
         className="max-w-[min(320px,calc(100%-2rem))] sm:max-w-[320px]"
-        onInteractOutside={preventOutsideDismissWhenDirty(
-          () => day.getTime() !== initialDay.getTime() || time !== DEFAULT_TIME
-        )}
       >
         <DialogHeader>
           <DialogTitle>{t('threads.snooze.until', 'Snooze until')}</DialogTitle>
