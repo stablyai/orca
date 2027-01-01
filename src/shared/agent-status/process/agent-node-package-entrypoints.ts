@@ -1,6 +1,7 @@
 // Require resolved package paths: even agent-named scripts can belong to unrelated Node apps. Keep entrypoint data separate from recognition logic.
 export const NODE_PACKAGE_SCRIPT_ENTRYPOINTS: Record<string, readonly string[]> = {
   codex: ['node_modules/@openai/codex/'],
+  'deepai-code': ['node_modules/deepai-code/'],
   codebuddy: ['node_modules/@tencent-ai/codebuddy-code/'],
   gemini: ['node_modules/@google/gemini-cli/'],
   // npm ZCode runs as Node dist/zcode.cjs; only SEA builds expose the foreground name.

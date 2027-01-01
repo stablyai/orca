@@ -160,6 +160,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'deepai-code',
+      label: translate('auto.lib.agent.catalog.deepai_code_label', 'DeepAI Code'),
+      // Why: seeds the full-command override; the bare command starts a web server.
+      cmd: 'deepai-code chat',
+      homepageUrl: 'https://deepai.org/docs#deepai-code'
     }
   ]
 }
