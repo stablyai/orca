@@ -1,3 +1,4 @@
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   aiVaultScanIssueText,
@@ -71,4 +72,15 @@ export function wslTranscriptFsRefusal(error: unknown): WslTranscriptFsError {
 export function isWslShareStall(error: unknown): boolean {
   const code = errnoCodeOrUnknown(error)
   return code === 'ECANCELED' || code === 'ETIMEDOUT'
+}
+
+/** Absent, permission-denied, or stopped-distro misses persist until file, mode, or distro changes. */
+export function isDeterministicTranscriptReadMiss(error: unknown): boolean {
+  const code = errnoCodeOrUnknown(error)
+  return (
+    isDefinitiveAbsence(error) ||
+    code === 'EACCES' ||
+    code === 'EPERM' ||
+    (error instanceof WslTranscriptFsError && error.text?.messageCode === 'wslDistroNotRunning')
+  )
 }

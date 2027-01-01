@@ -11,6 +11,11 @@ import {
 import { readCopiedResourceSource } from '../../configuration/homes/codex-managed-home-resource-copy-marker'
 import { parse as parseToml } from 'smol-toml'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import {
+  createTimedMemo,
+  TIMED_MEMO_STAT_CONCURRENCY,
+  TIMED_MEMO_TIMEOUT_MS
+} from '#shared/concurrency/timed-memo'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 // Codex's skill loader scans this many levels deep.
@@ -19,49 +24,6 @@ const CODEX_SKILL_SCAN_DEPTH = 6
 const ROOT_STAMP_REUSE_MS = 1_000
 /** A slow read is reused longer, keeping a huge root's I/O near 2% of wall time. */
 const ROOT_STAMP_REUSE_PER_WALK_MS = 50
-/** A read that timed out (hung network drive) is not retried until this passes. */
-const TIMED_OUT_ROOT_RETRY_MS = 60_000
-/** Half the libuv pool, so a stamp never starves other main-process I/O. */
-const STAT_CONCURRENCY = 2
-/** Per read and overall: a slow root (network drive) yields no stamp; the TTL rescan covers it. */
-const STAMP_TIMEOUT_MS = 2_000
-
-type Remembered<T> = { until: number; value: Promise<T> }
-
-// Every filesystem read goes through one of these: a hung mount parks at most one libuv worker per key.
-function createTimedMemo<T>(now: () => number) {
-  const entries = new Map<string, Remembered<T>>()
-  return (key: string, caller: AbortSignal, read: (signal: AbortSignal) => Promise<T>) => {
-    const at = now()
-    let entry = entries.get(key)
-    if (!entry || at >= entry.until) {
-      for (const [path, old] of entries) {
-        if (at >= old.until) {
-          entries.delete(path)
-        }
-      }
-      // Shared work owns only its time limit, so one chat's cancel never fails another's read.
-      const limit = AbortSignal.timeout(STAMP_TIMEOUT_MS)
-      // A hung readdir or stat never settles on abort; racing lets the timed-out mark replace it.
-      const value = waitForPromiseWithSignal(read(limit), limit)
-      // In flight: concurrent menus join this read.
-      const created: Remembered<T> = { until: Number.POSITIVE_INFINITY, value }
-      value.then(
-        () => {
-          const done = now()
-          created.until =
-            done + Math.max(ROOT_STAMP_REUSE_MS, (done - at) * ROOT_STAMP_REUSE_PER_WALK_MS)
-        },
-        () => {
-          created.until = now() + TIMED_OUT_ROOT_RETRY_MS
-        }
-      )
-      entries.set(key, created)
-      entry = created
-    }
-    return waitForPromiseWithSignal(entry.value, caller)
-  }
-}
 
 /** Fingerprint of everything Codex reads skills from; a changed value means skills/list may differ. */
 export function createCodexSkillSourcesStamp(
@@ -76,10 +38,11 @@ export function createCodexSkillSourcesStamp(
   const home = options.homeDir ?? homedir
   const systemCodexHome = options.systemCodexHome ?? getSystemCodexHomePath
   const managedCodexHome = options.managedCodexHome ?? resolveOrcaManagedCodexHomePath
-  const roots = createTimedMemo<string>(now)
-  const chains = createTimedMemo<string[]>(now)
-  const markers = createTimedMemo<string | null>(now)
-  const configReads = createTimedMemo<string>(now)
+  const reuse = (ms: number) => Math.max(ROOT_STAMP_REUSE_MS, ms * ROOT_STAMP_REUSE_PER_WALK_MS)
+  const roots = createTimedMemo<string>(now, reuse)
+  const chains = createTimedMemo<string[]>(now, reuse)
+  const markers = createTimedMemo<string | null>(now, reuse)
+  const configReads = createTimedMemo<string>(now, reuse)
   const configs = new Map<string, { key: string; digest: string }>()
 
   const rootStamp = (root: string, caller: AbortSignal): Promise<string> =>
@@ -95,7 +58,7 @@ export function createCodexSkillSourcesStamp(
           const info = await stat(file).catch(() => null)
           return info ? `${file}:${info.ino}:${info.ctimeMs}:${info.size}` : `${file}:-`
         }),
-        STAT_CONCURRENCY
+        TIMED_MEMO_STAT_CONCURRENCY
       )
       return facts.join('\n')
     })
@@ -130,7 +93,7 @@ export function createCodexSkillSourcesStamp(
     cwd: string,
     signal: AbortSignal
   ): Promise<string | undefined> => {
-    const bounded = AbortSignal.any([signal, AbortSignal.timeout(STAMP_TIMEOUT_MS)])
+    const bounded = AbortSignal.any([signal, AbortSignal.timeout(TIMED_MEMO_TIMEOUT_MS)])
     const work = async (): Promise<string> => {
       // Orca's managed home holds copies the probe rewrites; stamping them would rescan forever.
       const mirrored =

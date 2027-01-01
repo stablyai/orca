@@ -123,41 +123,24 @@ export async function resolveAiVaultSessionTitlesInBackground(
   signal?: AbortSignal
 ): Promise<AiVaultSessionTitlesResult> {
   throwIfAiVaultScanCancelled(signal)
-  if (requests.length === 0) {
-    return { titles: [] }
-  }
   const checked = await checkAiVaultSessionTitleAnswers(requests, signal)
   const misses = checked.items.filter((item) => !item.hit)
-  if (misses.length === 0) {
-    return {
-      titles: checked.items.flatMap((item) => (item.cachedTitle ? [item.cachedTitle] : []))
-    }
+  if (misses.length > 0) {
+    const missedRequests = misses.map((item) => item.request)
+    const needsWsl =
+      process.platform === 'win32' &&
+      missedRequests.some(
+        (r) =>
+          r.agent === 'antigravity' &&
+          Boolean(r.transcriptPath && needsWslHostResolution(r.transcriptPath))
+      )
+    const readers = needsWsl
+      ? await raceWslPrep(wslAntigravityTitleReaders(missedRequests, signal), signal)
+      : undefined
+    const fetched = await resolveAiVaultSessionTitlesInService(missedRequests, signal, readers)
+    storeAiVaultSessionTitleAnswers(checked.generation, misses, fetched)
   }
-  const missedRequests = misses.map((item) => item.request)
-  const needsWsl =
-    process.platform === 'win32' &&
-    !signal?.aborted &&
-    missedRequests.some(
-      (r) =>
-        r.agent === 'antigravity' &&
-        Boolean(r.transcriptPath && needsWslHostResolution(r.transcriptPath))
-    )
-  const readers = needsWsl
-    ? await raceWslPrep(wslAntigravityTitleReaders(missedRequests, signal), signal)
-    : undefined
-  const fetched = await resolveAiVaultSessionTitlesInService(missedRequests, signal, readers)
-  if (!signal?.aborted) {
-    storeAiVaultSessionTitleAnswers(checked.generation, checked.seq, misses, fetched.titles)
-  }
-  const fetchedById = new Map(fetched.titles.map((t) => [`${t.agent}\0${t.sessionId}`, t]))
-  return {
-    titles: checked.items.flatMap((item) => {
-      const title = item.hit
-        ? item.cachedTitle
-        : (fetchedById.get(`${item.request.agent}\0${item.request.sessionId}`) ?? null)
-      return title ? [title] : []
-    })
-  }
+  return { titles: checked.items.flatMap((item) => (item.title ? [item.title] : [])) }
 }
 
 export function listAiVaultSubagentSessionsInBackground(
@@ -190,6 +173,6 @@ export function invalidateAiVaultBackgroundCache(paths: string[]): Promise<void>
 
 export function resetAiVaultScannerBackgroundForTests(): void {
   cachedWslTitleHomes = null
-  clearAiVaultSessionTitleAnswers()
+  clearAiVaultSessionTitleAnswers(true)
   resetAiVaultScannerServiceForTests()
 }

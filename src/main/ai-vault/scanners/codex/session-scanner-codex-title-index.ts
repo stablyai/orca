@@ -7,6 +7,7 @@ import {
   stableInFlightKey
 } from '#shared/concurrency/in-flight-promise-dedupe'
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { isDeterministicTranscriptReadMiss } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 
 // Thread names may arrive here after the transcript was written.
 
@@ -27,6 +28,12 @@ export function withCodexSessionIndexTitles<T>(read: () => Promise<T>): Promise<
 }
 
 const codexSessionIndexTitleCache = new Map<string, Promise<CodexSessionIndexTitleCacheEntry>>()
+const failedTitleMaps = new WeakSet<Map<string, string>>()
+const failedEmptyMap = () => {
+  const empty = new Map<string, string>()
+  failedTitleMaps.add(empty)
+  return empty
+}
 const inFlightTitleReads = new InFlightPromiseDedupe<Map<string, string>>(
   0,
   CODEX_SESSION_INDEX_TITLE_CACHE_MAX
@@ -56,15 +63,18 @@ export function codexHomeFromSessionFilePath(sessionFilePath: string): string | 
   return null
 }
 
-export function readCodexSessionIndexTitles(codexHome: string): Promise<Map<string, string>> {
+export async function readCodexSessionIndexTitles(
+  codexHome: string,
+  onFailedRead?: () => void
+): Promise<Map<string, string>> {
   const scope = titleLookupScope.getStore()
-  const existing = scope?.get(codexHome)
-  if (existing) {
-    return existing
-  }
-  const pending = readCodexSessionIndexTitlesForHome(codexHome)
+  const pending = scope?.get(codexHome) ?? readCodexSessionIndexTitlesForHome(codexHome)
   scope?.set(codexHome, pending)
-  return pending
+  const titles = await pending
+  if (failedTitleMaps.has(titles)) {
+    onFailedRead?.()
+  }
+  return titles
 }
 
 async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<Map<string, string>> {
@@ -74,8 +84,8 @@ async function readCodexSessionIndexTitlesForHome(codexHome: string): Promise<Ma
   try {
     indexStat = await wslGatedStat(indexPath, 'scan')
     signature = `${indexStat.dev}:${indexStat.ino}:${indexStat.size}:${indexStat.mtimeMs}:${indexStat.ctimeMs}`
-  } catch {
-    return new Map()
+  } catch (error) {
+    return isDeterministicTranscriptReadMiss(error) ? new Map() : failedEmptyMap()
   }
 
   const cachedTitles = await readCachedCodexSessionIndexTitles(codexHome, signature)
@@ -108,7 +118,7 @@ async function loadCodexSessionIndexTitles(
       if (codexSessionIndexTitleCache.get(codexHome) === pending) {
         codexSessionIndexTitleCache.delete(codexHome)
       }
-      return { signature, titles: new Map<string, string>() }
+      return { signature, titles: failedEmptyMap() }
     }
   )
   storeCodexSessionIndexTitleCacheEntry(codexHome, pending)

@@ -27,10 +27,8 @@ import type {
   AiVaultSubagentListResult,
   AiVaultFirstUserPromptResult as ReadAiVaultFirstUserPromptResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type {
-  AiVaultSessionTitleRequest,
-  AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitleRequest } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitleReadResult } from '../session-titles/session-title-file-reader'
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
@@ -229,7 +227,7 @@ export function resolveAiVaultSessionTitlesInService(
   requests: AiVaultSessionTitleRequest[],
   signal?: AbortSignal,
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
-): Promise<AiVaultSessionTitlesResult> {
+): Promise<AiVaultSessionTitleReadResult> {
   return getSharedClient().request(
     {
       type: 'request',

@@ -154,19 +154,23 @@ async function computeRequest(
     if (request.wslOpenCodeReaders) {
       mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
     }
-    const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal)
+    const pathFailed = new Set<string>()
+    const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal, (r) =>
+      pathFailed.add(titleKey(r))
+    )
     const stopProgress = trackAiVaultScanProgress(signal, onProgress)
     try {
-      return {
-        operation: 'titles',
-        value: await readAiVaultSessionTitlesFromFiles(requests, {
-          signal,
-          cache: {
-            get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
-            set: (title) => cacheServiceTitle(titleIndex, title)
-          }
-        })
+      const value = await readAiVaultSessionTitlesFromFiles(requests, {
+        signal,
+        cache: {
+          get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
+          set: (title) => cacheServiceTitle(titleIndex, title)
+        }
+      })
+      if (pathFailed.size > 0) {
+        value.unsettled = [...new Set([...(value.unsettled ?? []), ...pathFailed])]
       }
+      return { operation: 'titles', value }
     } finally {
       stopProgress()
     }

@@ -1,14 +1,14 @@
-import { appendFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  AiVaultSessionTitle,
-  AiVaultSessionTitleRequest,
-  AiVaultSessionTitlesResult
-} from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitleRequest } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import Database from '../../sqlite/sync-database'
 import { setActiveSink } from '../../observability/tracer'
+import {
+  readAiVaultSessionTitlesFromFiles,
+  type AiVaultSessionTitleReadResult
+} from '../session-titles/session-title-file-reader'
 import {
   invalidateAiVaultBackgroundCache,
   resetAiVaultScannerBackgroundForTests,
@@ -22,7 +22,42 @@ import {
 import { FakeChild, fakeProcess } from './session-scanner-service-fake-child.test-fixture'
 
 const serviceTitlesSpy =
-  vi.fn<(requests: AiVaultSessionTitleRequest[]) => Promise<AiVaultSessionTitlesResult>>()
+  vi.fn<(requests: AiVaultSessionTitleRequest[]) => Promise<AiVaultSessionTitleReadResult>>()
+
+vi.mock(
+  '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-shared-client',
+  () => ({
+    getNativeOpenCodeSqliteClient: async () => ({
+      closeAntigravitySummaryWorkspaces: async () => {},
+      readAntigravitySummaryTitles: async ({
+        dbPath,
+        conversationIds
+      }: {
+        dbPath: string
+        conversationIds: string[]
+      }) => {
+        const db = new Database(dbPath, { readonly: true })
+        try {
+          return conversationIds.flatMap((id) => {
+            const row = db
+              .prepare('SELECT title FROM conversation_summaries WHERE conversation_id = ?')
+              .get(id)
+            const title =
+              typeof row === 'object' &&
+              row !== null &&
+              'title' in row &&
+              typeof row.title === 'string'
+                ? row.title
+                : null
+            return title ? [[id, title]] : []
+          })
+        } finally {
+          db.close()
+        }
+      }
+    })
+  })
+)
 
 vi.mock('./session-scanner-service-spawn', () => ({
   clearAiVaultServiceRestartCircuit: vi.fn(),
@@ -198,71 +233,6 @@ describe('resolveAiVaultSessionTitlesInBackground stat cache', () => {
     }
   }
 
-  function stringField(value: unknown, key: string): string | undefined {
-    if (typeof value !== 'object' || value === null || !(key in value)) {
-      return undefined
-    }
-    const field = Reflect.get(value, key)
-    return typeof field === 'string' ? field : undefined
-  }
-
-  async function readTitlesFromFixture(
-    requests: AiVaultSessionTitleRequest[],
-    codexIndex: string,
-    agDb: string
-  ): Promise<AiVaultSessionTitlesResult> {
-    const titles: AiVaultSessionTitle[] = []
-    for (const req of requests) {
-      if (!req.transcriptPath) {
-        continue
-      }
-      if (req.agent === 'claude') {
-        const text = await readFile(req.transcriptPath, 'utf8').catch(() => '')
-        const last = text.trim().split('\n').findLast(Boolean)
-        const customTitle = last ? stringField(JSON.parse(last), 'customTitle') : undefined
-        if (customTitle) {
-          titles.push({
-            agent: 'claude',
-            sessionId: req.sessionId,
-            title: customTitle,
-            kind: 'named'
-          })
-        }
-      } else if (req.agent === 'codex') {
-        const text = await readFile(codexIndex, 'utf8').catch(() => '')
-        let found: string | undefined
-        for (const line of text.trim().split('\n').filter(Boolean)) {
-          const parsed: unknown = JSON.parse(line)
-          if (stringField(parsed, 'id') === req.sessionId) {
-            found = stringField(parsed, 'thread_name') ?? found
-          }
-        }
-        if (found) {
-          titles.push({ agent: 'codex', sessionId: req.sessionId, title: found, kind: 'named' })
-        }
-      } else if (req.agent === 'antigravity') {
-        const db = new Database(agDb, { readonly: true })
-        try {
-          const row = db
-            .prepare('SELECT title FROM conversation_summaries WHERE conversation_id = ?')
-            .get(req.sessionId)
-          const title = stringField(row, 'title')
-          if (title) {
-            titles.push({
-              agent: 'antigravity',
-              sessionId: req.sessionId,
-              title,
-              kind: 'named'
-            })
-          }
-        } finally {
-          db.close()
-        }
-      }
-    }
-    return { titles }
-  }
-
   async function setupFixture() {
     const root = await mkdtemp(join(tmpdir(), 'orca-title-answers-'))
     tempRoots.push(root)
@@ -276,10 +246,16 @@ describe('resolveAiVaultSessionTitlesInBackground stat cache', () => {
     const agDb = join(agHome, 'conversation_summaries.db')
     await Promise.all([mkdir(codexDir, { recursive: true }), mkdir(agLogDir, { recursive: true })])
     await Promise.all([
-      writeFile(claudePath, `${JSON.stringify({ customTitle: 'Claude 1' })}\n`),
+      writeFile(
+        claudePath,
+        `${JSON.stringify({ type: 'custom-title', customTitle: 'Claude 1', sessionId: 'cl-1' })}\n`
+      ),
       writeFile(codexPath, '{}\n'),
       writeFile(codexIndex, `${JSON.stringify({ id: 'cx-1', thread_name: 'Codex 1' })}\n`),
-      writeFile(agPath, '{}\n')
+      writeFile(
+        agPath,
+        `${JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-01T00:00:00Z', content: '<USER_REQUEST>\nfirst prompt text\n</USER_REQUEST>' })}\n`
+      )
     ])
     updateSummaryTitle(agDb, 'ag-1', 'Ag 1')
     const allPaths = [claudePath, codexPath, codexIndex, agPath, agDb, `${agDb}-wal`]
@@ -291,32 +267,14 @@ describe('resolveAiVaultSessionTitlesInBackground stat cache', () => {
       { agent: 'claude', sessionId: 'no-path' },
       { agent: 'claude', sessionId: 'missing', transcriptPath: join(root, 'missing.jsonl') }
     ]
-    return { claudePath, codexIndex, agDb, allPaths, requests }
+    return { claudePath, codexIndex, agDb, agPath, allPaths, requests }
   }
 
-  it('asks the helper nothing when nothing changed and clears on cache invalidation', async () => {
-    const { codexIndex, agDb, requests } = await setupFixture()
-    serviceTitlesSpy.mockImplementation((batch) => readTitlesFromFixture(batch, codexIndex, agDb))
-
-    const first = await resolveAiVaultSessionTitlesInBackground(requests)
-    expect(first.titles.map((t) => t.title)).toEqual(['Claude 1', 'Codex 1', 'Ag 1'])
-    expect(serviceTitlesSpy).toHaveBeenCalledTimes(1)
-
-    const second = await resolveAiVaultSessionTitlesInBackground(requests)
-    expect(second.titles.map((t) => t.title)).toEqual(['Claude 1', 'Codex 1', 'Ag 1'])
-    expect(serviceTitlesSpy).toHaveBeenCalledTimes(1)
-
-    await invalidateAiVaultBackgroundCache([])
-    await resolveAiVaultSessionTitlesInBackground(requests)
-    expect(serviceTitlesSpy).toHaveBeenCalledTimes(2)
-  })
-
-  it('sees renames in Claude, Codex and Antigravity stores, also when landing mid-read', async () => {
+  it('skips the helper when unchanged, clears on invalidation, and sees renames including mid-read', async () => {
     const { claudePath, codexIndex, agDb, allPaths, requests } = await setupFixture()
-    const tracked = requests.slice(0, 3)
     let onRead: (() => Promise<void>) | null = null
     serviceTitlesSpy.mockImplementation(async (batch) => {
-      const result = await readTitlesFromFixture(batch, codexIndex, agDb)
+      const result = await readAiVaultSessionTitlesFromFiles(batch)
       const hook = onRead
       onRead = null
       if (hook) {
@@ -326,11 +284,25 @@ describe('resolveAiVaultSessionTitlesInBackground stat cache', () => {
     })
 
     expect(
-      (await resolveAiVaultSessionTitlesInBackground(tracked)).titles.map((t) => t.title)
+      (await resolveAiVaultSessionTitlesInBackground(requests)).titles.map((t) => t.title)
     ).toEqual(['Claude 1', 'Codex 1', 'Ag 1'])
+    expect(serviceTitlesSpy).toHaveBeenCalledTimes(1)
 
+    expect(
+      (await resolveAiVaultSessionTitlesInBackground(requests)).titles.map((t) => t.title)
+    ).toEqual(['Claude 1', 'Codex 1', 'Ag 1'])
+    expect(serviceTitlesSpy).toHaveBeenCalledTimes(1)
+
+    await invalidateAiVaultBackgroundCache([])
+    await resolveAiVaultSessionTitlesInBackground(requests)
+    expect(serviceTitlesSpy).toHaveBeenCalledTimes(2)
+
+    const tracked = requests.slice(0, 3)
     const writeAll = async (n: number, ageSec: number): Promise<void> => {
-      await appendFile(claudePath, `${JSON.stringify({ customTitle: `Claude ${n}` })}\n`)
+      await appendFile(
+        claudePath,
+        `${JSON.stringify({ type: 'custom-title', customTitle: `Claude ${n}`, sessionId: 'cl-1' })}\n`
+      )
       await appendFile(codexIndex, `${JSON.stringify({ id: 'cx-1', thread_name: `Codex ${n}` })}\n`)
       updateSummaryTitle(agDb, 'ag-1', `Ag ${n}`, true)
       await backdate(allPaths, ageSec)
@@ -351,5 +323,50 @@ describe('resolveAiVaultSessionTitlesInBackground stat cache', () => {
       (await resolveAiVaultSessionTitlesInBackground(tracked)).titles.map((t) => t.title)
     ).toEqual(['Claude 3', 'Codex 3', 'Ag 3'])
     expect(serviceTitlesSpy).toHaveBeenCalledTimes(callsAfter)
+  })
+
+  it('retries after a transient read failure instead of settling a fallback title', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-title-lock-'))
+    tempRoots.push(root)
+    const agLogDir = join(root, 'brain', 'ag-1', '.system_generated', 'logs')
+    await mkdir(agLogDir, { recursive: true })
+    const agPath = join(agLogDir, 'transcript.jsonl')
+    await writeFile(
+      agPath,
+      `${JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-01T00:00:00Z', content: '<USER_REQUEST>\nfirst prompt text\n</USER_REQUEST>' })}\n`
+    )
+    const agDb = join(root, 'conversation_summaries.db')
+    const lockDb = new Database(agDb)
+    try {
+      lockDb.exec(
+        'CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT NOT NULL, title TEXT)'
+      )
+      lockDb
+        .prepare('INSERT INTO conversation_summaries VALUES (?,?,?)')
+        .run('ag-1', '[]', 'My renamed chat')
+      await backdate([agPath, agDb])
+      serviceTitlesSpy.mockImplementation((batch) => readAiVaultSessionTitlesFromFiles(batch))
+      const requests: AiVaultSessionTitleRequest[] = [
+        { agent: 'antigravity', sessionId: 'ag-1', transcriptPath: agPath }
+      ]
+
+      lockDb.exec('BEGIN EXCLUSIVE')
+      expect(
+        (await resolveAiVaultSessionTitlesInBackground(requests)).titles.map((t) => t.title)
+      ).toEqual(['first prompt text'])
+      lockDb.exec('ROLLBACK')
+
+      expect(
+        (await resolveAiVaultSessionTitlesInBackground(requests)).titles.map((t) => t.title)
+      ).toEqual(['My renamed chat'])
+      expect(serviceTitlesSpy).toHaveBeenCalledTimes(2)
+
+      expect(
+        (await resolveAiVaultSessionTitlesInBackground(requests)).titles.map((t) => t.title)
+      ).toEqual(['My renamed chat'])
+      expect(serviceTitlesSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      lockDb.close()
+    }
   })
 })

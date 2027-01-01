@@ -4,6 +4,7 @@ import {
   stableInFlightKey
 } from '#shared/concurrency/in-flight-promise-dedupe'
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { isDeterministicTranscriptReadMiss } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { readLocalAntigravityHistory } from './session-scanner-antigravity-history'
 import { antigravityMetadataTitles } from './session-scanner-antigravity-metadata'
 
@@ -22,26 +23,29 @@ export function withAntigravityMetadataTitles<T>(read: () => Promise<T>): Promis
 }
 
 const metadataTitleCache = new Map<string, Promise<AntigravityMetadataTitleCacheEntry>>()
+const failedTitleMaps = new WeakSet<Map<string, string>>()
 const inFlightTitleReads = new InFlightPromiseDedupe<Map<string, string>>(
   0,
   ANTIGRAVITY_METADATA_TITLE_CACHE_MAX
 )
 
-export function readAntigravityMetadataTitles(
+export async function readAntigravityMetadataTitles(
   metadataPath: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onFailedRead?: () => void
 ): Promise<Map<string, string>> {
   if (signal?.aborted) {
-    return Promise.resolve(new Map())
+    return new Map()
   }
   const scope = titleLookupScope.getStore()
-  const existing = scope?.get(metadataPath)
-  if (existing) {
-    return existing
-  }
-  const pending = readAntigravityMetadataTitlesForPath(metadataPath, signal)
+  const pending =
+    scope?.get(metadataPath) ?? readAntigravityMetadataTitlesForPath(metadataPath, signal)
   scope?.set(metadataPath, pending)
-  return pending
+  const titles = await pending
+  if (failedTitleMaps.has(titles)) {
+    onFailedRead?.()
+  }
+  return titles
 }
 
 async function readAntigravityMetadataTitlesForPath(
@@ -58,8 +62,12 @@ async function readAntigravityMetadataTitlesForPath(
       return new Map()
     }
     signature = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
-  } catch {
-    return new Map()
+  } catch (error) {
+    const empty = new Map<string, string>()
+    if (!signal?.aborted && !isDeterministicTranscriptReadMiss(error)) {
+      failedTitleMaps.add(empty)
+    }
+    return empty
   }
 
   const cachedTitles = await readCachedTitles(metadataPath, signature)
@@ -82,25 +90,25 @@ async function loadTitles(
     return cachedTitles
   }
 
+  const fail = (): AntigravityMetadataTitleCacheEntry => {
+    if (metadataTitleCache.get(metadataPath) === pending) {
+      metadataTitleCache.delete(metadataPath)
+    }
+    const empty = new Map<string, string>()
+    if (!signal?.aborted) {
+      failedTitleMaps.add(empty)
+    }
+    return { signature, titles: empty }
+  }
   let transientError = false
   const pending = readLocalAntigravityHistory(metadataPath, signal, () => {
     transientError = true
   }).then(
-    (content) => {
-      if (transientError || signal?.aborted) {
-        if (metadataTitleCache.get(metadataPath) === pending) {
-          metadataTitleCache.delete(metadataPath)
-        }
-        return { signature, titles: new Map<string, string>() }
-      }
-      return { signature, titles: antigravityMetadataTitles(content) }
-    },
-    () => {
-      if (metadataTitleCache.get(metadataPath) === pending) {
-        metadataTitleCache.delete(metadataPath)
-      }
-      return { signature, titles: new Map<string, string>() }
-    }
+    (content) =>
+      transientError || signal?.aborted
+        ? fail()
+        : { signature, titles: antigravityMetadataTitles(content) },
+    fail
   )
   storeCacheEntry(metadataPath, pending)
   return (await pending).titles

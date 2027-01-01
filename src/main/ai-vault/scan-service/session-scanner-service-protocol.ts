@@ -3,11 +3,11 @@ import type {
   AiVaultSession,
   AiVaultSubagentListResult
 } from '#shared/ai-vault/contracts/ai-vault-types'
-import type { CachedAiVaultSessionTitle } from '../session-titles/session-title-file-reader'
 import type {
-  AiVaultSessionTitleRequest,
-  AiVaultSessionTitlesResult
-} from '#shared/ai-vault/contracts/ai-vault-session-title'
+  AiVaultSessionTitleReadResult,
+  CachedAiVaultSessionTitle
+} from '../session-titles/session-title-file-reader'
+import type { AiVaultSessionTitleRequest } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -132,7 +132,7 @@ export type AiVaultServiceResultValue =
       // Child-only: an Unlimited list read back from its index instead of `result.sessions`.
       pages?: (pageSize: number) => AsyncGenerator<AiVaultSession[]>
     }
-  | { operation: 'titles'; value: AiVaultSessionTitlesResult }
+  | { operation: 'titles'; value: AiVaultSessionTitleReadResult }
   | { operation: 'subagents'; value: AiVaultSubagentListResult }
   | { operation: 'firstPrompt'; value: { prompt: string | null } }
   | { operation: 'searchSessions'; value: AiVaultSearchResponse }

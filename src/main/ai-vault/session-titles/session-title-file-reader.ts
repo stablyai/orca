@@ -1,4 +1,5 @@
 import { wslGatedLstat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { isDeterministicTranscriptReadMiss } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import {
   AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT,
   generatedSessionTitle,
@@ -32,6 +33,11 @@ const TITLE_PARSE_CONCURRENCY = 4
 /** A title the scanner already saw, with its transcript when the title's kind is not known yet. */
 export type CachedAiVaultSessionTitle = AiVaultSessionTitle & { transcriptPath?: string }
 
+export type AiVaultSessionTitleReadResult = AiVaultSessionTitlesResult & {
+  /** `${agent}\0${sessionId}` keys answered after a failed or not-ready read; retry next pass. */
+  unsettled?: string[]
+}
+
 export type AiVaultSessionTitleCache = {
   get(request: AiVaultSessionTitleRequest): CachedAiVaultSessionTitle | null
   set(title: CachedAiVaultSessionTitle): void
@@ -53,7 +59,8 @@ async function readOneTitle(
   request: AiVaultSessionTitleRequest,
   signal: AbortSignal | undefined,
   cache?: AiVaultSessionTitleCache,
-  summaryTitles?: AntigravitySummaryTitleLookup
+  summaryTitles?: AntigravitySummaryTitleLookup,
+  onUnsettled?: () => void
 ): Promise<AiVaultSessionTitle | null> {
   if (signal?.aborted) {
     return null
@@ -73,14 +80,20 @@ async function readOneTitle(
           { ...request, transcriptPath: cachedPath },
           signal,
           cache,
-          summaryTitles
+          summaryTitles,
+          onUnsettled
         )) ?? title)
       : title
+  }
+  const noteFailure = (error: unknown): void => {
+    if (!signal?.aborted && !isDeterministicTranscriptReadMiss(error)) {
+      onUnsettled?.()
+    }
   }
   try {
     const home = request.agent === 'codex' ? codexHomeFromSessionFilePath(transcriptPath) : null
     if (home) {
-      const title = (await readCodexSessionIndexTitles(home)).get(request.sessionId)
+      const title = (await readCodexSessionIndexTitles(home, onUnsettled)).get(request.sessionId)
       if (signal?.aborted) {
         return null
       }
@@ -121,9 +134,9 @@ async function readOneTitle(
         ? antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
         : null
     if (antigravityMetadataPath) {
-      const title = (await readAntigravityMetadataTitles(antigravityMetadataPath, signal)).get(
-        request.sessionId
-      )
+      const title = (
+        await readAntigravityMetadataTitles(antigravityMetadataPath, signal, onUnsettled)
+      ).get(request.sessionId)
       if (signal?.aborted) {
         return null
       }
@@ -181,7 +194,7 @@ async function readOneTitle(
           undefined,
           'whole',
           signal
-        ).catch(() => null)) ?? session
+        ).catch((error: unknown) => (noteFailure(error), null))) ?? session
     }
     if (
       signal?.aborted ||
@@ -200,8 +213,9 @@ async function readOneTitle(
     // An unclassified title keeps its transcript so a later session-id-only request can still classify it.
     cache?.set(title.kind ? title : { ...title, transcriptPath })
     return title
-  } catch {
+  } catch (error) {
     // Fall back to a warm History title if the transcript path disappears or fails to read after access checks.
+    noteFailure(error)
     return signal?.aborted ? null : cachedSessionTitle(request, cache)
   }
 }
@@ -209,7 +223,7 @@ async function readOneTitle(
 export function readAiVaultSessionTitlesFromFiles(
   requests: AiVaultSessionTitleRequest[],
   options: { cache?: AiVaultSessionTitleCache; signal?: AbortSignal } = {}
-): Promise<AiVaultSessionTitlesResult> {
+): Promise<AiVaultSessionTitleReadResult> {
   return withCodexSessionIndexTitles(() =>
     withAntigravityMetadataTitles(() =>
       withSessionParseCacheTrace('titles', () => readSessionTitles(requests, options))
@@ -220,8 +234,9 @@ export function readAiVaultSessionTitlesFromFiles(
 async function readSessionTitles(
   requests: AiVaultSessionTitleRequest[],
   options: { cache?: AiVaultSessionTitleCache; signal?: AbortSignal } = {}
-): Promise<AiVaultSessionTitlesResult> {
+): Promise<AiVaultSessionTitleReadResult> {
   const bounded = requests.slice(0, AI_VAULT_SESSION_TITLE_REQUEST_MAX_COUNT)
+  const unsettled = new Set<string>()
   // Why: an id-only request recovers its transcript path from the cache below, so register that path too.
   const summaryTitles = createAntigravitySummaryTitleLookup(
     bounded.map((request) => {
@@ -231,7 +246,8 @@ async function readSessionTitles(
       const cachedPath = options.cache?.get(request)?.transcriptPath
       return cachedPath ? { ...request, transcriptPath: cachedPath } : request
     }),
-    options.signal
+    options.signal,
+    (sessionId) => unsettled.add(`antigravity\0${sessionId}`)
   )
   const resolved: (AiVaultSessionTitle | null)[] = Array.from(
     { length: bounded.length },
@@ -241,22 +257,25 @@ async function readSessionTitles(
   const parseNext = async (): Promise<void> => {
     while (nextIndex < bounded.length && !options.signal?.aborted) {
       const index = nextIndex++
+      const request = bounded[index]!
       resolved[index] = await readOneTitle(
-        bounded[index]!,
+        request,
         options.signal,
         options.cache,
-        summaryTitles
+        summaryTitles,
+        () => unsettled.add(`${request.agent}\0${request.sessionId}`)
       )
     }
   }
   await Promise.all(
     Array.from({ length: Math.min(TITLE_PARSE_CONCURRENCY, bounded.length) }, parseNext)
   )
-  return {
-    titles: resolved.filter(
-      (title): title is AiVaultSessionTitle =>
-        // History's "<Agent> <id prefix>" placeholder names nothing; the tab keeps the agent's live title.
-        title !== null && title.title !== generatedSessionTitle(title.agent, title.sessionId)
-    )
-  }
+  const titles = resolved.filter(
+    (title): title is AiVaultSessionTitle =>
+      // History's "<Agent> <id prefix>" placeholder names nothing; the tab keeps the agent's live title.
+      title !== null && title.title !== generatedSessionTitle(title.agent, title.sessionId)
+  )
+  return unsettled.size > 0 && !options.signal?.aborted
+    ? { titles, unsettled: [...unsettled] }
+    : { titles }
 }
