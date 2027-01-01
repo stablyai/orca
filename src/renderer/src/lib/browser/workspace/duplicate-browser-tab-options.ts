@@ -1,10 +1,7 @@
-import { translate } from '@/i18n/i18n'
 import { runtimeHostsPagesOnThisDesktop } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
-import { createWebRuntimeSessionBrowserTabOnHost } from '@/runtime/browser/creation/web-runtime-browser-creation'
+import type { CreateWebRuntimeSessionBrowserTabArgs } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import { useAppStore } from '@/store/index'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -14,6 +11,7 @@ import {
   redactKagiSessionToken
 } from '#shared/browser/navigation/browser-url'
 import { BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 
 export function buildDuplicatedBrowserTabOptions(
@@ -41,66 +39,53 @@ function resolveDuplicatedRemoteBrowserProfileId(
     : (handle?.browserProfileId ?? source.sessionProfileId ?? 'default')
 }
 
-/** A streamed page can move on while hidden: copy address and profile as its server lists them, else both as this window knows them. */
-export async function duplicateRemoteBrowserTab(
+/** What a copy of a server tab opens: both values as this window knows them, unless the server lists a newer pair. */
+export function duplicatedRemoteBrowserPage(
+  state: Pick<AppState, 'remoteBrowserPageHandlesByPageId'>,
   source: BrowserWorkspace,
-  environmentId: string,
-  placement: { targetGroupId?: string; clientAfterTabId: string }
-): Promise<void> {
-  const { worktreeId } = source
-  const before = useAppStore.getState()
+  environmentId: string | null
+): Pick<CreateWebRuntimeSessionBrowserTabArgs, 'url' | 'profileId' | 'resolvePage'> {
   const pageId = source.activePageId ?? source.pageIds?.[0]
-  const handle = pageId ? before.remoteBrowserPageHandlesByPageId[pageId] : undefined
+  const handle = pageId ? state.remoteBrowserPageHandlesByPageId[pageId] : undefined
   const clientHosted = handle ? isClientHostedBrowserPageHandle(handle) : source.clientHost
-  let page = {
+  const known = {
     url: source.url,
-    profileId: resolveDuplicatedRemoteBrowserProfileId(before, source)
+    profileId: resolveDuplicatedRemoteBrowserProfileId(state, source)
   }
-  let focusOnCreate: boolean | undefined
-  if (pageId && !clientHosted && !handle?.staged) {
-    const pairing = captureRuntimeTargetPairing({ kind: 'environment', environmentId })
-    // Not `browser.tabShow`: it waits until the page has loaded.
-    const listed = await callRuntimeRpc(
-      pairing.target,
-      'browser.tabList',
-      { worktree: toRuntimeWorktreeSelector(worktreeId) },
-      { timeoutMs: 5_000, suppressFeatureInteraction: true }
-    )
-      .then(({ tabs }) =>
-        tabs.find((tab) => tab.browserPageId === (handle?.remotePageId ?? pageId))
-      )
-      .catch(() => undefined)
-    // The create below would use a new pairing, which can be another server.
-    pairing.assertCurrent()
-    const openable = listed?.url ? normalizeBrowserNavigationUrl(listed.url) : null
-    if (
-      listed?.profileId &&
-      openable &&
-      // Servers refuse to open a file for a paired computer.
-      !openable.startsWith('file:') &&
-      canOpenProfile(environmentId, listed.profileId)
-    ) {
-      page = { url: redactKagiSessionToken(listed.url), profileId: listed.profileId }
-    }
-    const now = useAppStore.getState()
-    focusOnCreate =
-      now.activeWorktreeId === before.activeWorktreeId &&
-      now.activeWorkspaceExecutionHostId === before.activeWorkspaceExecutionHostId &&
-      resolveWebSessionVisibleTabId(now, worktreeId) ===
-        resolveWebSessionVisibleTabId(before, worktreeId)
-  }
-  const created = await createWebRuntimeSessionBrowserTabOnHost(
-    { ...placement, ...page, worktreeId, focusOnCreate, selectWorktree: focusOnCreate },
-    environmentId
+  return environmentId && pageId && !clientHosted && !handle?.staged
+    ? {
+        ...known,
+        resolvePage: () =>
+          readListedPage(environmentId, source.worktreeId, handle?.remotePageId ?? pageId)
+      }
+    : known
+}
+
+/** A streamed page can move on while hidden; null when its server lists no pair this desktop may open. */
+async function readListedPage(
+  environmentId: string,
+  worktreeId: string,
+  remotePageId: string
+): Promise<{ url: string; profileId: string } | null> {
+  // Not `browser.tabShow`: it waits until the page has loaded.
+  const asked = callRuntimeRpc(
+    { kind: 'environment', environmentId },
+    'browser.tabList',
+    { worktree: toRuntimeWorktreeSelector(worktreeId) },
+    { timeoutMs: 5_000, suppressFeatureInteraction: true }
   )
-  if (!created) {
-    throw new Error(
-      translate(
-        'auto.components.tab.group.useTabGroupCreationCommands.duplicateBrowserTabFailed',
-        'The paired runtime could not duplicate the managed browser tab.'
-      )
-    )
-  }
+  // One deadline: the call may first wait for a status check another reader started.
+  const listed = await waitForPromiseWithSignal(asked, AbortSignal.timeout(5_000))
+    .then(({ tabs }) => tabs.find((tab) => tab.browserPageId === remotePageId))
+    .catch(() => undefined)
+  const openable = listed?.url ? normalizeBrowserNavigationUrl(listed.url) : null
+  return listed?.profileId &&
+    openable &&
+    // Servers refuse to open a file for a paired computer.
+    !openable.startsWith('file:') &&
+    canOpenProfile(environmentId, listed.profileId)
+    ? { url: redactKagiSessionToken(listed.url), profileId: listed.profileId }
+    : null
 }
 
 /** Some servers can open pages on this computer only in the Default profile. */

@@ -78,6 +78,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     stageWebRuntimeBrowserCreation(context)
     stagedPageId = context.staged?.pageId
+    const resolvingPage = args.resolvePage?.()
     const placementPreference = args.placementPreference ?? 'auto'
     let placement: BrowserPageCreationPlacement = { kind: 'server' }
     // Always probe live placement: cached pre-upgrade capabilities can pin capable pairs to server placement for a catalog TTL. Incapable/unreachable hosts pay an extra round-trip (up to 15s), then create and any non-definitive-failure cleanup.
@@ -107,6 +108,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
+    const page = await resolvingPage
     await awaitFrameDrawnTargetGroup(context, targetGroup)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
@@ -117,10 +119,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         method: 'browser.tabCreate',
         params: {
           worktree: toRuntimeWorktreeSelector(args.worktreeId),
-          url: navigateAfterCreate ? undefined : args.url,
+          url: navigateAfterCreate ? undefined : (page?.url ?? args.url),
           ...(context.hostSupportsKnownPageId ? { page: context.provisionalPageId } : {}),
           ...(placement.kind === 'client' ? { placement } : {}),
-          profileId: args.profileId ?? undefined,
+          profileId: page?.profileId ?? args.profileId ?? undefined,
           activate: context.shouldFocusOnCreate,
           // Why: `activate` alone made every paired device — the host desktop included — jump to a
           // tab this client created. New hosts read `navigation`; old ones ignore it and keep

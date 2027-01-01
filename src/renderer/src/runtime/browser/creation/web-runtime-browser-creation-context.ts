@@ -57,6 +57,8 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   environmentId?: string | null
   url?: string
   profileId?: string | null
+  /** Asked once the tab is drawn, so waiting for it never moves focus; null keeps `url` and `profileId`. */
+  resolvePage?: () => Promise<{ url: string; profileId: string } | null>
   targetGroupId?: string
   clientTargetGroupId?: string
   /** Client-only unified tab id the staged row follows; never sent to the host. */
