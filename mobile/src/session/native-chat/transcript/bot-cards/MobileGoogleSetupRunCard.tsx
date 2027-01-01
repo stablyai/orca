@@ -1,7 +1,6 @@
 // A Google setup as one card that moves on: connect, what to use, the bot's work, your sign-in. Each
 // step asks one thing; other ways to do it are behind More options.
 import { useState } from 'react'
-import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
 import type { GoogleSetupCardRef } from '../../../../../../src/shared/google/google-setup-card'
 import {
@@ -16,7 +15,6 @@ import {
   type GoogleSetupCard
 } from '../../../../../../src/shared/google/google-setup-run'
 import { MobileConnectorLogo } from '../../../../bots/connectors/MobileConnectorSourceIcon'
-import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
@@ -46,10 +44,7 @@ import { MobileGoogleSetupServices } from './MobileGoogleSetupServices'
 import { MobileSetupSheet, type MobileSetupSheetChoice } from './MobileGoogleSetupSheet'
 import {
   MobileGoogleSetupConnected,
-  mobileGoogleSetupGrant,
-  useMobileGoogleSetupSignIn,
-  useMobileGoogleSetupStatus,
-  useMobileGoogleSetupTurnOn
+  useMobileGoogleSetupSignIn
 } from './MobileGoogleSetupConnected'
 import {
   GOOGLE_LINE_MARK,
@@ -58,6 +53,7 @@ import {
   type MobileGoogleSetupScope
 } from './MobileGoogleSetupCardParts'
 import { useMobileGoogleSetupBlocker } from './use-mobile-google-setup-blocker'
+import { useMobileGoogleSetupGrant } from './use-mobile-google-setup-grant'
 
 type FaceCard = Omit<MobileNativeChatCardProps, 'icon' | 'later' | 'fontScale'> & {
   sheet?: {
@@ -88,13 +84,7 @@ export function MobileGoogleSetupRunCard({
   const sheet = useMobileNativeChatDetailsSheet()
   const signIn = useMobileGoogleSetupSignIn(scope)
   const face = mobileGoogleSetupFace(run, blocker, card, changing)
-  const signsIn = face.kind === 'connected' || face.kind === 'connect' ? face.kind : null
-  const google = useMobileGoogleSetupStatus(scope, signsIn !== null)
-  const grant = signsIn && mobileGoogleSetupGrant(scope, signsIn, google)
-  const turnOn = useMobileGoogleSetupTurnOn(scope)
-  // An older host turns every account on, so the card names one only when there is no other.
-  const keepsAccounts = useRouteCapability(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY)
-  const grantsOne = keepsAccounts || (google?.accounts?.length ?? 0) <= 1
+  const { google, grantCard } = useMobileGoogleSetupGrant(scope, face.kind, signIn)
   const stuck = useMobileGoogleSetupBlocker(scope, 'blocker' in face ? face.blocker : null, signIn)
   const send = (which: GoogleSetupCard, values: string[]) => (): void =>
     void answer(which, values).then((took) => took && setChanging(null))
@@ -176,28 +166,8 @@ export function MobileGoogleSetupRunCard({
   }
 
   const faceCard = (): FaceCard | null => {
-    if (grant?.kind === 'sign-in') {
-      return {
-        title: t('chat.botCards.google.connect.signIn', 'Sign in to Google'),
-        text: signIn ? run.account : onComputer,
-        actions: [signIn && { label: t('chat.notice.signIn', 'Sign in'), onPress: signIn }]
-      }
-    }
-    if (grant) {
-      const account = grant.kind === 'turn-on' ? grant.account : null
-      // Signed in, but not for this bot yet: only the owner's press turns it on.
-      return {
-        title: t('bots.google.turnOn.title', 'Turn on Google for {{name}}?', { name: botName }),
-        text: !turnOn ? onComputer : grantsOne ? account : null,
-        actionsUnread: account === null,
-        actions: [
-          turnOn &&
-            account !== null && {
-              label: t('bots.google.turnOn.confirm', 'Turn on'),
-              onPress: () => turnOn(account)
-            }
-        ]
-      }
+    if (grantCard) {
+      return grantCard
     }
     switch (face.kind) {
       case 'connected':
