@@ -80,6 +80,11 @@ describe('what only a person may do', () => {
     ]) {
       expect(sends(review, { in: { event: 'COMMENT', body } })).toBe(false)
     }
+    const byDefault =
+      'mutation($e: PullRequestReviewEvent = APPROVE) {\n  addPullRequestReview(input: {event: $e}) { x }\n}'
+    expect(sends(byDefault)).toBe(true)
+    const search = 'query($query: String!) { search(query: $query, type: ISSUE) { x } }'
+    expect(sends(search, { query: 'mergePullRequest\n(input)' })).toBe(false)
     const comment = 'mutation($b: String!) {\n  addComment(input: {body: $b}) { x }\n}'
     expect(sends(comment, { b: 'we call\nmergePullRequest(input)' })).toBe(false)
   })

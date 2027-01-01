@@ -165,7 +165,7 @@ export function onlyAPersonMay(args: readonly string[], read: (file: string) => 
     ) ||
     (/\b(add|submit)PullRequestReview\b/.test(query) &&
       // A query may name its variable anything.
-      (/\bevent\s*:\s*APPROVE\b/.test(query) ||
+      (/(\bevent\s*:|\bPullRequestReviewEvent!?\s*=)\s*APPROVE\b/.test(query) ||
         sent.some((field) => /^[\w[\]]+=APPROVE\s*$/.test(field))))
   )
 }
@@ -186,19 +186,23 @@ function requestFields(args: readonly string[], read: (file: string) => string):
   }
 }
 
-/** Every text in a JSON body under its own name, as GitHub reads it: escapes decoded. */
-function jsonFields(body: string): string[] {
+/** Every text in a JSON body, escapes decoded, named as gh's own fields name it: `variables[in][event]`. */
+function jsonFields(body: string, under = ''): string[] {
   const texts = (name: string, value: unknown): string[] =>
     typeof value === 'string'
       ? // Variables may come as JSON in a text.
-        [`${name}=${value}`, ...(name === 'variables' ? jsonFields(value) : [])]
-      : Object.entries(value ?? {}).flatMap(([key, inner]) => texts(key, inner))
+        [`${name}=${value}`, ...(name === 'variables' ? jsonFields(value, name) : [])]
+      : Object.entries(value ?? {}).flatMap(([key, inner]) =>
+          texts(name ? `${name}[${key}]` : key, inner)
+        )
+  let parsed: unknown
   try {
-    return texts('', JSON.parse(body.replace(/^\uFEFF/, '')))
+    parsed = JSON.parse(body.replace(/^\uFEFF/, ''))
   } catch {
     // No JSON, which GitHub refuses itself.
     return [body]
   }
+  return texts(under, parsed)
 }
 
 /** Would print the sign-in, which then stays in the chat and works outside this command's checks. */

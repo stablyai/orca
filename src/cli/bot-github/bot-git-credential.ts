@@ -19,9 +19,10 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
     })
   )
   if (operation !== 'get') {
-    // The app's is kept nowhere, so there is nothing of it to store or forget.
-    if (fields.get('username') !== APP_USER_NAME) {
-      await personsGit(operation === 'store' ? 'approve' : 'reject', request)
+    const store = operation === 'store'
+    // The app's is kept nowhere. A refused one may still be the person's own, under the same name.
+    if (!store || fields.get('username') !== APP_USER_NAME) {
+      await personsGit(store ? 'approve' : 'reject', request)
     }
     return
   }
