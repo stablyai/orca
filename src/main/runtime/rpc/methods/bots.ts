@@ -249,8 +249,13 @@ export const BOT_METHODS = [
     params: BotDelete,
     handler: (params, context) => {
       ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
-      // A paired computer lists this host's bots, but deleting one is the host owner's call.
-      if (context.pairedDeviceId !== undefined && context.clientKind !== 'mobile') {
+      // A paired computer lists this host's bots, but deleting one is the host owner's call. A
+      // windowless server has no other place to delete from, so its owner's paired clients may.
+      if (
+        context.pairedDeviceId !== undefined &&
+        context.clientKind !== 'mobile' &&
+        !context.runtime.parts.host.servesWithoutWindow()
+      ) {
         throw new BotFailureError('deleteOnOwningComputer')
       }
       return deleteBotHandler(params, context.runtime)

@@ -32257,6 +32257,7 @@
     },
     "row": {
       "deleteTitle": "Delete {{name}}?",
+      "deleteTitleOnHost": "Delete {{name}} on {{host}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
       "rename": "Rename",
