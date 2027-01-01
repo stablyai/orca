@@ -15,6 +15,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 export function SshPassphraseDialog(): React.JSX.Element | null {
   const t = useTranslate()
@@ -109,6 +110,8 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
     }
   }, [request, removeRequest])
 
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => value !== '' || submitting)
+
   const credentialError = useFieldError(
     attempted && !value && request?.kind !== 'keyboard-interactive'
   )
@@ -127,6 +130,8 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
         showCloseButton={false}
         overlayClassName="!z-[140]"
         className="!z-[150] max-w-[360px]"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
       >
         <DialogHeader>
           <DialogTitle className="text-sm">
