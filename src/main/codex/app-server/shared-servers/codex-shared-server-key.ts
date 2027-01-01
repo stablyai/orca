@@ -17,7 +17,7 @@ import {
   CODEX_FILE_AUTH_STORE_ARGS
 } from '../../../codex-cli/codex-read-only-app-server-args'
 import { readCodexAuthIdentity } from '../../../codex-accounts/credentials/codex-auth-identity'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexLaunchHome } from '../codex-launch-login'
 import { readCodexHomeFile } from '../../structured/launch/codex-configured-launch-defaults'
 import type { CodexSharedServerPool } from './codex-shared-server-pool'
 import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
@@ -155,10 +155,7 @@ async function launchGeneration(
 /** Codex keeps its login in memory, so a home signed in to another account needs a new server.
  *  Only ids that survive a token refresh or plan change; no readable login adds nothing. */
 async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
-  const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
-  const contents = await readCodexHomeFile(home || getSystemCodexHomePath(), 'auth.json').catch(
-    () => ''
-  )
+  const contents = await readCodexHomeFile(codexLaunchHome(launch), 'auth.json').catch(() => '')
   const login = readCodexAuthIdentity(contents)
   return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
 }

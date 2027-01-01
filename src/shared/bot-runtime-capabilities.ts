@@ -1,3 +1,5 @@
+import { isBotChatSharingReleased } from './bots/sharing/bot-chat-sharing-release'
+
 // Host serves bots to phones: the bot and automation routes, bots.activity and a phone's bots.update. Older hosts lack it, so the page keeps plain folder rows.
 export const BOTS_MOBILE_RUNTIME_CAPABILITY = 'bots.mobile.v1' as const
 
@@ -161,6 +163,10 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 // older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
 
+// Host has `bots.chats.share`: a person shares one of their chats with others who have the bot; on an
+// older host no chat offers it. Exported for the app's window, which comes next.
+export const BOTS_CHAT_SHARE_CAPABILITY = 'bots.chat-share.v1' as const
+
 // Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
 // Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
 export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
@@ -257,6 +263,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_WORKSPACES_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  ...(isBotChatSharingReleased() ? ([BOTS_CHAT_SHARE_CAPABILITY] as const) : []),
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,

@@ -10,6 +10,8 @@ export type VisiblePaletteExtraSection = {
   source: Pick<PaletteExtraSource, 'id' | 'sectionLabel' | 'emptyQueryPlacement' | 'typedPlacement'>
   visible: readonly PaletteItem[]
   overflowCount: number
+  /** There are more than `overflowCount` can tell. */
+  hasMore?: boolean
   leads: boolean
   /** Rows that came too late for the source's own slot. */
   atListEnd?: boolean
@@ -29,7 +31,7 @@ export function buildPaletteExtraSectionEntries(
   onExpandSection: (sectionKey: string) => void
 ): PaletteListEntry[] {
   const entries: PaletteListEntry[] = []
-  for (const { source, visible, overflowCount, leads, atListEnd = false } of sections) {
+  for (const { source, visible, overflowCount, hasMore, leads, atListEnd = false } of sections) {
     const inSlot =
       typeof slot === 'object'
         ? (source.emptyQueryPlacement ?? 'last') === slot.emptyQuery
@@ -38,7 +40,7 @@ export function buildPaletteExtraSectionEntries(
           : slot === 'leading'
             ? leads
             : !leads && source.typedPlacement === slot
-    if (!inSlot || (visible.length === 0 && overflowCount === 0)) {
+    if (!inSlot || (visible.length === 0 && overflowCount === 0 && !hasMore)) {
       continue
     }
     const idSuffix = atListEnd ? CONTINUED_SECTION_HEADER_ID_SUFFIX : ''
@@ -48,13 +50,16 @@ export function buildPaletteExtraSectionEntries(
       label: source.sectionLabel(t)
     })
     entries.push(...visible)
-    if (overflowCount > 0) {
+    if (overflowCount > 0 || hasMore) {
       entries.push({
         id: `__hint_extra_${source.id}_overflow__${idSuffix}`,
         type: 'hint',
-        label: t('worktreeJumpPalette.renderCapOverflow', '{{value0}} more', {
-          value0: overflowCount
-        }),
+        label:
+          overflowCount > 0
+            ? t('worktreeJumpPalette.renderCapOverflow', '{{value0}} more', {
+                value0: overflowCount
+              })
+            : '',
         onSeeMore: () => onExpandSection(`extra:${source.id}`)
       })
     }
