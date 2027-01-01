@@ -220,7 +220,7 @@ export class BotItemsOwner {
     actor: BotItemOwnerActor,
     now = Date.now()
   ): { items: BotItemOwnerOutcome[] } {
-    assertBotItemText('note', input.reason)
+    assertBotItemText('reason', input.reason)
     assertBotItemText('text', input.comment)
     const wait =
       input.to === 'waiting'

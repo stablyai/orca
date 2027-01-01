@@ -1,3 +1,6 @@
+import { SPEECH_REPLAY_CHANNELS, SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
+import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
 import { lstat, readdir } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -9,6 +12,7 @@ import { daemonJitInstallPath } from '../bun-runtime/daemon-jit-download'
 import { findReadyDaemonJitRuntime } from '../bun-runtime/daemon-jit-store'
 import {
   bunAotGlobals,
+  bunAotRuntimeProvenReady,
   getInstalledBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
@@ -37,6 +41,35 @@ export function registerFloatingWorkspaceReads(store: Store, ipc: IpcHandleRegis
       await import('../workspaces/paths/floating-workspace-directory')
     return ensureDefaultFloatingWorkspacePath()
   })
+}
+
+export function registerBackendSpeech({
+  registrar,
+  store,
+  runtime,
+  callHost
+}: {
+  registrar: IpcHandleRegistrar
+  store: Store
+  runtime: OrcaRuntimeService
+  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+}): void {
+  registerLazyIpcGroup(
+    registrar,
+    [...SPEECH_IPC_CHANNELS, ...SPEECH_REPLAY_CHANNELS],
+    async (ipc) => {
+      const [, { registerSpeechHandlers }] = await Promise.all([
+        ensureSpeechServiceFactories(),
+        import('../ipc/speech')
+      ])
+      registerSpeechHandlers(
+        store,
+        runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+        ipc,
+        () => callHost({ op: 'speechMicrophone' })
+      )
+    }
+  )
 }
 
 export function registerBackendDesktopGroups({
@@ -110,7 +143,9 @@ async function hasDaemonRuntimeCandidate(): Promise<boolean> {
   )
 }
 
-export function createBackendBunRuntime(publish: (path: string | null, held: boolean) => void) {
+type PublishBunRuntime = (path: string | null, held: boolean, proven: boolean) => void
+
+export function createBackendBunRuntime(publish: PublishBunRuntime) {
   const ready = Promise.withResolvers<void>()
   void ready.promise.catch(() => {})
   let gate: Promise<void> | undefined
@@ -128,11 +163,13 @@ export function createBackendBunRuntime(publish: (path: string | null, held: boo
   }
 }
 
-function observeInstalledBunAotRuntime(
-  publish: (path: string | null, held: boolean) => void
-): () => void {
+function observeInstalledBunAotRuntime(publish: PublishBunRuntime): () => void {
   const changed = (): void =>
-    publish(getInstalledBunAotRuntimePath(), bunAotGlobals.__orcaBunAotHelpersHeld === true)
+    publish(
+      getInstalledBunAotRuntimePath(),
+      bunAotGlobals.__orcaBunAotHelpersHeld === true,
+      bunAotRuntimeProvenReady()
+    )
   bunAotGlobals.__orcaBunAotRuntimeChanged = changed
   changed()
   return () => {
@@ -140,10 +177,7 @@ function observeInstalledBunAotRuntime(
   }
 }
 
-async function prepareBackendBunRuntime(
-  store: Store,
-  publish: (path: string | null, held: boolean) => void
-): Promise<void> {
+async function prepareBackendBunRuntime(store: Store, publish: PublishBunRuntime): Promise<void> {
   const app = getAppEnvironment()
   scheduleBunAotPolicyLiveUpdates({
     store,

@@ -1,9 +1,9 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -36,16 +36,19 @@ import { filterReposForVisibleHosts } from '#shared/sidebar-list/hosts/host-filt
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   resolveActivityScopeRepoIds,
   threadMatchesActivityScope,
   type ActivityScopeFilter
 } from '../../../activity/thread-list/activity-scope-filter'
-import { useEmptyProjectPlaceholderRepoIds } from '../../worktree-list/listing/use-empty-project-placeholders'
+import { useSidebarProjectOrder } from '../../worktree-list/drag/sidebar-project-order'
+import { useEmptyProjectPlaceholderRepos } from '../../worktree-list/listing/use-empty-project-placeholders'
 import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
+import { useListedOpenThreads } from '../use-used-chats'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { createAwakeSelector, createSnoozeScope } from '../snooze/closed-snoozes'
 import { isSectionKey } from './unified-thread-rows'
@@ -71,6 +74,7 @@ function useOpenableWorkspaces(): readonly Worktree[] {
   const threadHomes = useListedThreadHomes()
   const bots = useBots()
   const botGroups = useBotGroups()
+  const hiddenFromProjects = useBotHiddenWorktreeIdentities()
   return useMemo(
     () =>
       [
@@ -88,10 +92,10 @@ function useOpenableWorkspaces(): readonly Worktree[] {
         (worktree) =>
           !worktree.isArchived &&
           !worktree.isBare &&
-          !worktree.botOwner &&
+          !hiddenFromProjects.has(getWorktreeHostIdentity(worktree)) &&
           !worktree.orchestrationProvenance
       ),
-    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups]
+    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups, hiddenFromProjects]
   )
 }
 
@@ -139,8 +143,9 @@ function createLayoutSelector(
     ) {
       return true
     }
+    const sameRecords = previous.records === state.records
     if (previous.threads === state.threads) {
-      if (previous.records === state.records) {
+      if (sameRecords) {
         return false
       }
       const changes = changedClosedRecords(previous.records, state.records)
@@ -153,7 +158,7 @@ function createLayoutSelector(
         })
       }
     }
-    if (previous.records !== state.records) {
+    if (!sameRecords) {
       // A batch may wake both open and closed threads, bypassing the closed-only delta.
       if (previous.records.closedRecords?.choices !== state.records.closedRecords?.choices) {
         return true
@@ -175,21 +180,20 @@ function createLayoutSelector(
     const old = openThreadIndex(previous.threads)
     return state.threads.some((thread) => {
       const prior = old.get(thread.paneKey)
-      if (
-        prior === thread &&
-        previous.records === state.records &&
-        previous.present === state.present
-      ) {
+      if (prior === thread && sameRecords && previous.present === state.present) {
         return false
       }
       return (
         !prior ||
         prior.worktree !== thread.worktree ||
         prior.repo !== thread.repo ||
+        prior.untitledChat !== thread.untitledChat ||
+        (thread.untitledChat &&
+          previous.records.get(thread.paneKey) !== state.records.get(thread.paneKey)) ||
         threadTitleWraps(prior, above) !== threadTitleWraps(thread, above) ||
         before(prior) !== after(thread) ||
         (groupBy !== 'none' &&
-          previous.records !== state.records &&
+          !sameRecords &&
           (previous.records.hasWoke !== false || state.records.hasWoke !== false) &&
           previous.records.get(prior.paneKey)?.wokeAt !==
             state.records.get(thread.paneKey)?.wokeAt) ||
@@ -243,7 +247,7 @@ export function useListedThreads(
     [groupBy, hasFolds, above]
   )
   const {
-    threads,
+    threads: open,
     awake,
     terminals,
     closedSnoozes,
@@ -256,9 +260,7 @@ export function useListedThreads(
   )
   const openable = useOpenableWorkspaces()
   const isKept = useKeptWorkspace()
-  const repos = useAppStoreKey('repos')
-  const repoMap = getIndexedRepoMap(repos)
-  const projectGroups = useAppStoreKey('projectGroups')
+  const { repos, repoMap, projectGroups, preview } = useSidebarProjectOrder()
   // The same project on two computers can be hidden on one of them.
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const hostIds = useAppStoreKey('visibleWorkspaceHostIds')
@@ -277,6 +279,7 @@ export function useListedThreads(
       getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
   )
   const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const threads = useListedOpenThreads(open, records, activeId)
   const shown = useMemo(() => {
     const scope: ActivityScopeFilter = {
       visibleHostIds: hostIds,
@@ -472,14 +475,18 @@ export function useListedThreads(
     () => filterReposForVisibleHosts(repos, hostIds && new Set(hostIds), LOCAL_EXECUTION_HOST_ID),
     [repos, hostIds]
   )
-  const emptyRepoIds = useShallow((ids: Set<string>) => ids)(
-    useEmptyProjectPlaceholderRepoIds({
+  const emptyRepoIds = useShallow(
+    (emptyRepos: ReadonlyMap<string, Repo>) => new Set(emptyRepos.keys())
+  )(
+    useEmptyProjectPlaceholderRepos({
       groupBy: groupBy === 'repo' ? 'repo' : 'none',
       repos,
       visibleRepos,
       visibleWorktrees,
       filterRepoIds,
       sweepsSleepingMainWorktrees: false,
+      hideDefaultBranchWorkspace: false,
+      repoOf,
       defaultHostId: LOCAL_EXECUTION_HOST_ID
     })
   )
@@ -506,6 +513,7 @@ export function useListedThreads(
     repos,
     projectGroups,
     repoMap,
+    previewProjectOrder: preview,
     repoOf
   }
 }

@@ -1,10 +1,21 @@
 // Run the holder, fence, probe and steal scripts in /bin/sh against a real kernel lock.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { posixStealInstallLockCommand } from './remote-install-lock-commands'
+import {
+  posixStealInstallLockCommand,
+  tryCreateInstallLockCommand
+} from './remote-install-lock-commands'
 import {
   INSTALL_LOCK_HOLDER_FILENAME,
   installLockFenceStatement,
@@ -262,3 +273,93 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     }, 30_000)
   })
 })
+
+describe('a lock whose owner cannot be stored', () => {
+  const emptyRoot = (): string => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-lock-owner-'))
+    roots.push(root)
+    return root
+  }
+
+  // No file may grow past 0 bytes: like a full disk, files appear but stay empty.
+  it.skipIf(process.platform === 'win32')('is never taken, so the next try is not refused', () => {
+    const root = emptyRoot()
+    const lock = join(root, '.install-lock')
+    const create = tryCreateInstallLockCommand(host, lock, first)
+    expect(sh(`trap '' XFSZ; ulimit -f 0; ${create}`)).toEqual({ code: 78, stdout: '' })
+    expect(readdirSync(root)).toEqual([])
+    expect(sh(tryCreateInstallLockCommand(host, lock, second)).stdout).toBe('OK')
+    expect(readdirSync(root)).toEqual(['.install-lock'])
+    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('t-second')
+  })
+
+  it.skipIf(process.platform === 'win32').each([
+    ['gives up the lock it just made', '', { code: 78, stdout: '' }, false],
+    [
+      "spares another process's lock",
+      'printf t-second > "$LOCK/.orca-fence-owner";',
+      { code: 0, stdout: 'BUSY' },
+      true
+    ]
+  ])('%s when the owner cannot be moved in', (_what, successor, answer, kept) => {
+    const root = emptyRoot()
+    const lock = join(root, '.install-lock')
+    const command = `mv() { ${successor} return 1; }; ${tryCreateInstallLockCommand(host, lock, first)}`
+    expect(sh(command, { ...process.env, LOCK: lock })).toEqual(answer)
+    expect(existsSync(lock)).toBe(kept)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'does not name itself on a lock taken over meanwhile',
+    () => {
+      const lock = join(emptyRoot(), '.install-lock')
+      // The process sleeps 21 minutes right after it made the lock.
+      const clock = `date() { if [ -e '${lock}' ]; then printf t-second > '${lock}/${OWNER}'; echo 2260; else echo 1000; fi; };`
+      expect(sh(`${clock} ${tryCreateInstallLockCommand(host, lock, first)}`).stdout).toBe('BUSY')
+      expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('t-second')
+    }
+  )
+
+  it.skipIf(process.platform !== 'win32')('leaves no lock behind on a Windows host', () => {
+    const root = emptyRoot()
+    const windows = getRemoteHostPlatform('win32-x64')
+    const create = (fileName: string) => {
+      const command = tryCreateInstallLockCommand(windows, join(root, '.install-lock'), {
+        fileName,
+        token: 't-first'
+      })
+      return spawnSync(command, { shell: 'cmd.exe', encoding: 'utf8' })
+    }
+    expect(create('no-such-folder\\owner').status).toBe(78)
+    expect(readdirSync(root)).toEqual([])
+    expect(create(OWNER).stdout.trim()).toBe('OK')
+  })
+})
+
+// Ubuntu 26.04's mkdir can tell two processes at once that they made the same folder.
+describe.skipIf(process.platform === 'win32')(
+  'a mkdir that also succeeds for a second process',
+  () => {
+    const alsoMadeBy = (file: string): string =>
+      `mkdir() { command mkdir "$@" && case "$1" in *${file.split('/')[0]}) printf t-other > "$1/${file.split('/')[1]}";; esac; };`
+
+    it('does not give a new lock two owners', () => {
+      const lock = lockOwnedBy('t-gone')
+      rmSync(lock, { recursive: true })
+      const create = tryCreateInstallLockCommand(host, lock, first)
+      expect(sh(`${alsoMadeBy(`.install-lock/${OWNER}`)} ${create}`).stdout).toBe('BUSY')
+      expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('t-other')
+      expect(readdirSync(join(lock, '..'))).toEqual(['.install-lock'])
+    })
+
+    it.each([
+      ['a second takeover leaves the stale lock to the first', '.steal.0/.holder', 't-first'],
+      ['a takeover leaves the new lock to whoever named it', `.install-lock/${OWNER}`, 't-other']
+    ])('%s', (_what, file, owner) => {
+      const lock = lockOwnedBy('t-first')
+      const steal = posixStealInstallLockCommand(host, lock, -1, second)
+      expect(sh(`${alsoMadeBy(file)} ${steal}`).stdout).toBe('BUSY')
+      expect(readFileSync(join(lock, OWNER), 'utf8')).toBe(owner)
+    })
+  }
+)

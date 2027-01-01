@@ -1,7 +1,7 @@
 import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
-import { renumberUnsentPtyOutput } from '../delivery/visibility-state'
+import { renumberUnsentPtyOutput } from '../../../pty/delivery/visibility-state'
 
 /**
  * Places output that beat a first reattach's reply against its snapshot; undefined unless certain.

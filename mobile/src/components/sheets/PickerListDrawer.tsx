@@ -6,6 +6,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
+import { SheetTopFade } from '../bottom-drawer/sheet-top-fade'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../list/ListGroup'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
@@ -53,6 +54,7 @@ export function PickerListDrawer<T extends PickerListItem>({
 }: Props<T>) {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
+  const list = useRef<FlatList<T>>(null)
   const [closing, setClosing] = useState(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [query, setQuery] = useState('')
@@ -114,7 +116,9 @@ export function PickerListDrawer<T extends PickerListItem>({
           style={styles.search}
         />
       ) : null}
+      <SheetTopFade list={list} />
       <FlatList
+        ref={list}
         data={shownItems}
         extraData={colorScheme}
         keyExtractor={(item) => item.id}

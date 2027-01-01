@@ -174,7 +174,8 @@ function buildMobileHostedReviewCreateParams(
     base: input.base.trim(),
     ...(input.head && input.head.trim().length > 0 ? { head: input.head.trim() } : {}),
     title: input.title.trim(),
-    ...(input.body.trim().length > 0 ? { body: input.body.trim() } : {}),
+    // Why: leading indentation is Markdown (an indented code block), so only the emptiness check trims.
+    ...(input.body.trim().length > 0 ? { body: input.body } : {}),
     draft: input.draft && hostedReviewProviderSupportsDraft(input.provider),
     ...(input.useTemplate !== undefined ? { useTemplate: input.useTemplate } : {})
   }

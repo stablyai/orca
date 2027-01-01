@@ -252,6 +252,7 @@ const COPY: Record<
   chatMoveInProgress: (_params, t) =>
     t('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
+  gitIndexLocked: (_params, t) => t('automations.runFailures.gitIndexLocked', EN.gitIndexLocked),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>
       t('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })

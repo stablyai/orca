@@ -11,6 +11,7 @@ import {
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { mountFixture } from '../../test-support/mount-fixture'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { rowDeletes } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeDelete } from './use-host-worktree-delete'
@@ -56,6 +57,7 @@ vi.mock('react-native-reanimated', async () => {
   }
   return {
     default: { View: 'View', ScrollView: 'ScrollView' },
+    cubicBezier: () => '',
     Easing: { bezier: () => (value: number) => value },
     ReduceMotion: { Never: 'never' },
     cancelAnimation: () => {},
@@ -97,10 +99,12 @@ vi.mock('lucide-react-native', () => ({
   ShieldCheck: 'ShieldCheck',
   X: 'X'
 }))
+vi.mock('../../components/bottom-drawer/sheet-top-fade', () => ({ SheetTopFade: 'SheetTopFade' }))
 vi.mock('../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 vi.mock('../../layout/responsive-layout', () => ({
-  useResponsiveLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
+  useWindowLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
 }))
+vi.mock('../../layout/nav-rail', () => ({ useNavRail: () => false }))
 vi.mock('../../layout/side-safe-area', () => ({
   useWindowSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
 }))
@@ -132,7 +136,6 @@ const row = mountFixture<Worktree>({
 })
 
 let fake: FakeRpcClient
-let rowTaken: (boolean | 'deleted')[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let screen: ReactTestRenderer
 
@@ -153,7 +156,7 @@ function press(label: string): Promise<void> {
   while (node && String(node.type) !== 'Pressable') {
     node = node.parent
   }
-  return settle(() => node?.props.onPress())
+  return settle(() => node?.props.onPress({ nativeEvent: { pageX: 0, pageY: 0 } }))
 }
 const drag = (distance: number) =>
   settle(() => {
@@ -172,7 +175,6 @@ beforeEach(async () => {
   phone.scrolledTo = []
   phone.canSpeak = true
   phone.spoken = []
-  rowTaken = []
   fake = createFakeRpcClient()
   const client: RpcClient = {
     ...fake,
@@ -183,9 +185,7 @@ beforeEach(async () => {
     clientRef: { current: client },
     desktopRepos: [{ id: 'repo-1' }],
     serverWorkspaces: { hosts: [], worktrees: [] },
-    setActionError: () => {},
-    setLastKnownWorktrees: () => {},
-    setWorktrees: () => {}
+    setActionError: () => {}
   })
   // Wired as HostScreenOverlays does.
   const Prompt = () => {
@@ -193,7 +193,8 @@ beforeEach(async () => {
       client,
       clientForRow: () => client,
       fetchWorktrees: async () => {},
-      onRowTaken: (_row, taken) => rowTaken.push(taken),
+      hostId: 'mac',
+      listElsewhere: true,
       state
     })
     const request = deletes.archiveTrustRequest
@@ -216,7 +217,7 @@ beforeEach(async () => {
           : null
     })
   })
-  await settle(() => void deletes.handleDeleteWorktree(row))
+  await settle(() => void deletes.handleDeleteWorktree(row, true))
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()
@@ -241,7 +242,7 @@ it.each([
   await reply(2, script('A'))
   await finishAnimations()
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks'])
-  expect(rowTaken).toEqual([true, false])
+  expect(rowDeletes().get('mac')?.size).toBe(0)
   expect(deletes.archiveTrustRequest).toBeNull()
 })
 

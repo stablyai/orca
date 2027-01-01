@@ -17,6 +17,9 @@ type Props = {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
+/** A slow download must not hold back a restart the user asked for. */
+const RESTART_WAIT_MS = 60_000
+
 export function BunAotRuntimeExperimentalSetting({
   settings,
   updateSettings
@@ -98,7 +101,8 @@ export function BunAotRuntimeExperimentalSetting({
     if (latest && next.state === 'not-installed' && !next.killSwitched) {
       setDialogOpen(false)
     }
-    if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
+    // Turned off meanwhile: that choice is newer.
+    if (latest && persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({
         experimentalBunAotRuntime: true,
         experimentalBunAotRuntimeOptOut: false
@@ -141,6 +145,7 @@ export function BunAotRuntimeExperimentalSetting({
       }
       return
     }
+    installing.current = null
     if (isBusy) {
       const cancelled = await runtimeApi.cancel()
       setStatus(cancelled)
@@ -156,6 +161,7 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const handleEscapeHatchCancel = async (): Promise<void> => {
+    installing.current = null
     const next = await runtimeApi.cancel()
     setStatus(next)
     await updateSettings({
@@ -171,6 +177,13 @@ export function BunAotRuntimeExperimentalSetting({
     }
     setRelaunching(true)
     try {
+      if (effectiveEnabled) {
+        // Resolves once the terminal daemon's runtime is here too, so this restart applies all of it.
+        await Promise.race([
+          runtimeApi.install().catch(() => null),
+          new Promise((resolve) => setTimeout(resolve, RESTART_WAIT_MS))
+        ])
+      }
       await window.api.app.relaunch()
     } catch {
       setRelaunching(false)

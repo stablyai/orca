@@ -11,7 +11,7 @@ const SESSION_LIMIT_OPEN_RETRIES = 4
 const SESSION_LIMIT_OPEN_RETRY_DELAY_MS = 150
 
 /** Open timeout is lost contact, never a negative host answer. */
-export function sshChannelOpenTimeoutError(message: string): Error {
+function sshChannelOpenTimeoutError(message: string): Error {
   return Object.assign(new Error(message), { name: 'SshChannelOpenTimeoutError' })
 }
 

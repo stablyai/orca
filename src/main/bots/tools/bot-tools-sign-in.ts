@@ -43,9 +43,30 @@ type SignIn = {
 const signIns = new Map<string, SignIn>()
 const signInKey = (botId: string, name: string) => `${botId}\0${name}`
 
+const BOT_TOOL_CALLBACK_FETCH_TIMEOUT_MS = 15_000
+const LOOPBACK_CALLBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+function isLoopbackCallbackUrl(url: URL): boolean {
+  return (
+    url.protocol === 'http:' &&
+    LOOPBACK_CALLBACK_HOSTS.has(url.hostname) &&
+    !url.username &&
+    !url.password
+  )
+}
+
 function callbackOf(authorizationUrl: string | null): string | null {
+  if (!authorizationUrl) {
+    return null
+  }
   try {
-    return authorizationUrl ? new URL(authorizationUrl).searchParams.get('redirect_uri') : null
+    // Reject server-planted duplicate redirect_uri parameters and non-loopback callbacks.
+    const uris = new URL(authorizationUrl).searchParams.getAll('redirect_uri')
+    if (uris.length !== 1) {
+      return null
+    }
+    const callbackUrl = new URL(uris[0]!)
+    return isLoopbackCallbackUrl(callbackUrl) ? callbackUrl.href : null
   } catch {
     // A page with no callback of its own can't be finished by pasting.
     return null
@@ -132,13 +153,19 @@ export async function finishBotToolSignIn(
   const expected = callback ? new URL(callback) : null
   if (
     !expected ||
+    !isLoopbackCallbackUrl(expected) ||
+    !isLoopbackCallbackUrl(url) ||
     url.origin !== expected.origin ||
     url.pathname !== expected.pathname ||
     !url.searchParams.get('code')
   ) {
     throw new BotFailureError('toolSignInAddressWrong')
   }
-  const answer = await fetch(url, { redirect: 'manual' }).catch(() => null)
+  const answer = await fetch(url, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(BOT_TOOL_CALLBACK_FETCH_TIMEOUT_MS)
+  }).catch(() => null)
+  await answer?.body?.cancel().catch(() => undefined)
   if (!answer || answer.status >= 400) {
     throw new BotFailureError('toolSignInEnded')
   }

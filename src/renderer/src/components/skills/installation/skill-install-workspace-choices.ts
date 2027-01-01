@@ -1,6 +1,7 @@
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
@@ -11,6 +12,8 @@ export type SkillInstallWorkspaceChoice = {
   id: string
   label: string
   kind: 'worktree' | 'folder'
+  /** Set only when another choice has the same name and kind. */
+  path?: string
 }
 
 function belongsToEnvironment(
@@ -41,11 +44,37 @@ export function skillInstallWorkspaceChoices(input: {
   const worktrees = Object.values(input.worktreesByRepo)
     .flat()
     .filter((value) => belongsToEnvironment(value, input.environmentId, repos.get(value.repoId)))
-    .map((value) => ({ id: value.id, label: value.displayName, kind: 'worktree' as const }))
+    .map((value) => ({
+      id: value.id,
+      label: value.displayName,
+      kind: 'worktree' as const,
+      path: value.path
+    }))
   const folders = input.folderWorkspaces
     .filter((value) => belongsToEnvironment(value, input.environmentId))
-    .map((value) => ({ id: value.id, label: value.name, kind: 'folder' as const }))
-  return [...worktrees, ...folders].sort((left, right) => left.label.localeCompare(right.label))
+    .map((value) => ({
+      id: value.id,
+      label: value.name,
+      kind: 'folder' as const,
+      path: value.folderPath
+    }))
+  const choices = [...worktrees, ...folders].sort((left, right) =>
+    compareDisplayName(left.label, right.label)
+  )
+  const firstPaths = new Map<string, string>()
+  const ambiguousLabels = new Set<string>()
+  for (const { kind, label, path } of choices) {
+    const key = `${kind}:${label}`
+    const firstPath = firstPaths.get(key)
+    if (firstPath === undefined) {
+      firstPaths.set(key, path)
+    } else if (firstPath !== path) {
+      ambiguousLabels.add(key)
+    }
+  }
+  return choices.map(({ id, label, kind, path }) =>
+    ambiguousLabels.has(`${kind}:${label}`) ? { id, label, kind, path } : { id, label, kind }
+  )
 }
 
 export function searchSkillInstallWorkspaceChoices(
@@ -59,7 +88,7 @@ export function searchSkillInstallWorkspaceChoices(
   const terms = foldSearchText(trimmed).split(/\s+/).map(toComposedSearchQuery)
   return choices.filter((choice) => {
     const kindLabel = choice.kind === 'worktree' ? 'git worktree' : 'folder'
-    const searchTarget = foldSearchText(`${choice.label} ${kindLabel}`)
+    const searchTarget = foldSearchText(`${choice.label} ${choice.path ?? ''} ${kindLabel}`)
     return terms.every((term) => includesComposedSearchText(searchTarget, term))
   })
 }

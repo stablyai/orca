@@ -8,6 +8,8 @@ export type LinearIssueListOptions = {
   attributeFilter?: LinearIssueAttributeFilter | null
   /** Skip description and labels when the caller only returns summaries. */
   summaryOnly?: boolean
+  /** Return an error for each workspace whose saved login cannot be read ("all" only). */
+  reportUnreadableWorkspaces?: boolean
   signal?: AbortSignal
 }
 

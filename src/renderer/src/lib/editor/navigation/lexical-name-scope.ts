@@ -130,6 +130,78 @@ export function pickInnermostBindings(bindings: NameBinding[], user: Node): Name
   return []
 }
 
+/** Whether `name` declares a variable, function or class, which only its own scope can see. */
+export function isScopedName(name: Node): boolean {
+  return findBinder(name) !== null
+}
+
+/** Whether `user` can mean a name further out than its innermost `bindings`, or one they leave out. Another block of the
+ * same namespace can export the name. A Python class body reads the outer one until it binds its own:
+ * `@cached` above `def cached(self)`. */
+export function mayMeanOther(sourceText: string, bindings: NameBinding[], user: Node): boolean {
+  const { scope } = bindings[0]
+  // A namespace with only types hides no variable.
+  if (bindings.some(({ node }) => node.parent?.type === 'internal_module')) {
+    return true
+  }
+  if (mayBeRebound(sourceText, scope, user)) {
+    return true
+  }
+  if (scope.type === 'class_definition') {
+    return !bindings.some(({ node }) => {
+      let statement = node
+      while (statement.parent && statement.parent.type !== 'block') {
+        statement = statement.parent
+      }
+      // One inside an `if` may not have run.
+      const hasRun =
+        statement.parent?.parent?.id === scope.id && statement.endIndex <= user.startIndex
+      return node.id === user.id || hasRun
+    })
+  }
+  for (let node: Node | null = user; node; node = node.parent) {
+    if (/^(?:internal_)?module$/.test(node.parent?.type ?? '') && node.type === 'statement_block') {
+      return true
+    }
+    if (node.id === scope.id) {
+      return false
+    }
+  }
+  return false
+}
+
+/** `nonlocal out` lets an inner `def out()` replace the outer one, and after `del out` a class body reads the outer one. */
+function mayBeRebound(sourceText: string, scope: Node, user: Node): boolean {
+  if (!/\b(?:nonlocal|del)\b/.test(sourceText)) {
+    return false
+  }
+  for (const node of matchingNames(sourceText, user.text, user.tree)) {
+    const isRebound =
+      node.parent?.type === 'nonlocal_statement'
+        ? isInScope(scope, node)
+        : scope.type === 'class_definition' &&
+          node.startIndex < user.startIndex &&
+          assignmentTarget(node).parent?.type === 'delete_statement' &&
+          findScope(node)?.id === scope.id
+    if (isRebound) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Without `'use strict'`, a JavaScript function declared in a block can replace the one around it after the block ran. */
+export function mayOutliveBlock(name: Node, visibleScope: Node, user: Node): boolean {
+  if (name.parent?.type !== 'function_declaration' || !isInScope(visibleScope, name)) {
+    return false
+  }
+  let scope = findScope(name.parent)
+  while (scope && BLOCK_SCOPE_TYPE.test(scope.type)) {
+    scope = findScope(scope)
+  }
+  return scope !== null && isInScope(scope, user)
+}
+
 function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): Generator<Node> {
   for (let at = sourceText.indexOf(name); at !== -1; at = sourceText.indexOf(name, at + 1)) {
     // Most hits for a short name are inside other words, and a tree lookup is far slower than this check.
@@ -143,6 +215,58 @@ function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): G
   }
 }
 
+// A write can replace the CommonJS loader without declaring a new binding.
+export function replacesRequire(sourceText: string, callee: Node): boolean {
+  if (sourceText.indexOf('require') === sourceText.lastIndexOf('require')) {
+    return false
+  }
+  for (const node of matchingNames(sourceText, 'require', callee.tree)) {
+    if (node.type !== 'identifier' && node.type !== 'shorthand_property_identifier_pattern') {
+      continue
+    }
+    let target = node
+    while (target.parent && /^(?:\w+_pattern|parenthesized_expression)$/.test(target.parent.type)) {
+      target = target.parent
+    }
+    const parent = target.parent
+    if (
+      parent &&
+      /^(?:assignment_expression|augmented_assignment_expression|for_in_statement)$/.test(
+        parent.type
+      ) &&
+      parent.childForFieldName('left')?.id === target.id
+    ) {
+      if (
+        parent.startIndex > callee.startIndex &&
+        findScope(callee)?.type === 'program' &&
+        findScope(parent)?.type === 'program'
+      ) {
+        continue
+      }
+      if (
+        !findNameBindings(sourceText, 'require', node).some(
+          (binding) => binding.node.id !== node.id
+        )
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/** The whole target that holds a name, as in `del (a, b)`. */
+function assignmentTarget(name: Node): Node {
+  let target = name
+  while (
+    target.parent &&
+    /^(?:expression_list|tuple|list|parenthesized_expression)$/.test(target.parent.type)
+  ) {
+    target = target.parent
+  }
+  return target
+}
+
 /** A deletion, an update such as `+=` or a possible global write makes a direct package alias ambiguous too. */
 export function hasPythonExportConflict(
   sourceText: string,
@@ -153,13 +277,7 @@ export function hasPythonExportConflict(
     if (node.parent?.type === 'global_statement') {
       return true
     }
-    let target = node
-    while (
-      target.parent &&
-      /^(?:expression_list|tuple|list|parenthesized_expression)$/.test(target.parent.type)
-    ) {
-      target = target.parent
-    }
+    const target = assignmentTarget(node)
     const isRewritten =
       target.parent?.type === 'delete_statement' ||
       (target.parent?.type === 'augmented_assignment' &&
@@ -200,6 +318,26 @@ function findBindingScope(binder: Node): Node | null {
     scope = findScope(scope)
   }
   return scope
+}
+
+// A block's var may reach the module, but not through a function, namespace or declare global.
+export function isHoistedProgramVar(name: Node): boolean {
+  const variable = findBinder(name)
+  if (
+    variable?.type !== 'variable_declarator' ||
+    variable.parent?.type !== 'variable_declaration'
+  ) {
+    return false
+  }
+  for (let node = variable.parent.parent; node; node = node.parent) {
+    if (node.type === 'internal_module' || node.type === 'ambient_declaration') {
+      return false
+    }
+    if (SCOPE_TYPE.test(node.type) && !BLOCK_SCOPE_TYPE.test(node.type)) {
+      return node.type === 'program'
+    }
+  }
+  return false
 }
 
 /** Whether `user` can name what `scope` holds. A Python class body hides its names from the functions, classes and

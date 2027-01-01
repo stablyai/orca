@@ -341,7 +341,7 @@ export function MobileNativeChatPageList({
     onSettledRef.current = (s) => slide.still(() => settled(s))
   }, [drawAndFetch, foldStepsLeft, keepPlace, sendPin, slack, slide, topTrip])
 
-  useMobileNativeChatPageListHandle(ref, {
+  const { markRows } = useMobileNativeChatPageListHandle(ref, {
     scroller,
     write,
     sendPin,
@@ -353,7 +353,8 @@ export function MobileNativeChatPageList({
     redraw,
     notePlace,
     slide,
-    cancelTopTrip: topTrip.cancel
+    drawAndFetch,
+    topTrip
   })
 
   useMobileNativeChatPageItemJump({
@@ -367,7 +368,7 @@ export function MobileNativeChatPageList({
 
   const heldRenderItem = held?.renderItem
   const liveRenderInWindow = heldRenderItem && first >= heldFrom ? null : renderItem
-  const drawnBounds = useRef<{ h?: string }>({})
+  const drawnAbove = useRef('')
   const committedListRef = useRef<CommitStamp | null>(null)
   const activeFooter = held ? held.footer : liveFooter
   const stamp: CommitStamp = {
@@ -398,15 +399,14 @@ export function MobileNativeChatPageList({
     if (unchanged && heldRef.current !== null) {
       return
     }
-    // Chromium keeps a touch scroll's offset from the top, so rows drawn or cut above would carry the reader with them; a write hands the scroll the end-anchored offset.
-    if (keys[first] !== drawnBounds.current.h) {
-      drawnBounds.current.h = keys[first]
-      if (!resting() && !scrollWritesStopMomentum()) {
-        const top = s.scrollTop
-        s.scrollTop = top - 1
-        write(s, top, top)
-      }
+    // Chromium keeps a touch scroll's offset from the top, so rows or a header that change above would carry the reader with them; a write hands the scroll the end-anchored offset.
+    const above = `${keys[first]}:${rowsBoxRef.current?.offsetTop}`
+    if (above !== drawnAbove.current && !resting() && !scrollWritesStopMomentum()) {
+      const top = s.scrollTop
+      s.scrollTop = top - 1
+      write(s, top, top)
     }
+    drawnAbove.current = above
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
     const force = slack.layout(rowsBoxRef.current, bottomSpacerHeight, !resting() && !isFollowing())
     settleLayout(s, force, true)
@@ -514,7 +514,7 @@ export function MobileNativeChatPageList({
         <rowSlide.MobileNativeChatTurnEndMark
           scope={rowKeys.scope}
           turnEnds={held ? held.turnEnds : turnEnds}
-          mark={slide.mark}
+          mark={markRows}
         />
         {header}
         {rows.length === 0 ? (

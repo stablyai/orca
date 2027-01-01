@@ -1,4 +1,5 @@
 import { botRequestsTurnAnswered } from '../../../bots/requests/bot-turn-answered-requests'
+import { readJournalDomainAcceptedSendOfRow } from '../chat-reads/journal-domain-send-and-prompt-reads'
 import { readJournalDomainTurnAttribution } from '../chat-reads/journal-domain-turn-attribution'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -310,6 +311,7 @@ it('credits the request before nine reports even after another turn opens', asyn
     const scope = new JournalSqlScope(db, 'chat', 'epoch')
     const answered = await botRequestsTurnAnswered(
       {
+        acceptedSendOfRow: async (id) => readJournalDomainAcceptedSendOfRow(scope, id),
         operationWindow: async (anchors) => readJournalDomainOperationWindow(scope, anchors),
         turnAttribution: async (id, through) => readJournalDomainTurnAttribution(scope, id, through)
       },

@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { useRef, type ReactNode } from 'react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { ExternalLink, UserRoundPlus, X } from 'lucide-react'
@@ -21,6 +22,7 @@ export function AccountSignInRow({
   onCancel,
   onLinkUsed,
   codeForm,
+  renewal = false,
   verifying = false,
   cancelDisabled = false
 }: {
@@ -29,6 +31,7 @@ export function AccountSignInRow({
   onCancel: () => void
   onLinkUsed?: () => void
   codeForm?: ReactNode
+  renewal?: boolean
   verifying?: boolean
   cancelDisabled?: boolean
 }) {
@@ -47,13 +50,13 @@ export function AccountSignInRow({
       data-account-sign-in=""
       className="@container/sign-in mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5"
     >
-      <div className="relative grid min-h-18 items-center gap-x-3 gap-y-2 @min-[26rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]/sign-in:pr-9">
+      <div className="relative grid items-center gap-x-3 gap-y-2 @min-[26rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]/sign-in:pr-9">
         <div className="min-w-0 space-y-1 pr-8 @min-[26rem]/sign-in:pr-0">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            {codeForm ? <Step>1</Step> : <UserRoundPlus className="size-4 shrink-0" />}
+          <div className={cn('flex items-center gap-2 text-sm font-medium', renewal && 'min-h-8')}>
+            {codeForm ? <Step>1</Step> : !renewal && <UserRoundPlus className="size-4 shrink-0" />}
             {title}
           </div>
-          {!codeForm && (
+          {!codeForm && !renewal && (
             <p className="text-xs text-muted-foreground">
               {t(
                 'accounts.directory.approveAccess',

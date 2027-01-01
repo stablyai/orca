@@ -170,6 +170,7 @@ class World {
       return 'told' as const
     }
     this.reconciler = new QuestionReconciler(this.db, {
+      readable: () => true,
       reads: this.reads,
       notices: async () => (notice) => write(notice.messageId, notice.kind, notice.taker),
       sessionParty: (session) => `session:${session}`,

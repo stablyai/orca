@@ -92,7 +92,7 @@ function firstDevinMetricValue(
   return 0
 }
 
-export function consumeDevinSessionStep(accumulator: SessionAccumulator, step: unknown): void {
+function consumeDevinSessionStep(accumulator: SessionAccumulator, step: unknown): void {
   const stepRecord = asRecord(step)
   if (!stepRecord) {
     return
@@ -144,7 +144,7 @@ export function consumeDevinSessionStep(accumulator: SessionAccumulator, step: u
   addDecodedSessionMessage(accumulator, message)
 }
 
-export async function parseDevinSessionDocument(
+async function parseDevinSessionDocument(
   file: FileWithMtime,
   bytes: AsyncIterable<Buffer>,
   platform: NodeJS.Platform,

@@ -38,7 +38,7 @@ import {
   type WslUsageSnapshotProps
 } from '#shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
 
-export type WslUsageProjectLocation = 'distro_fs' | 'windows_drive'
+type WslUsageProjectLocation = 'distro_fs' | 'windows_drive'
 
 export type WslUsageProject = {
   location: WslUsageProjectLocation
@@ -51,7 +51,7 @@ export type WslUsageProject = {
   folderWorkspace?: true
 }
 
-export type WslUsageDistro = {
+type WslUsageDistro = {
   /** Only joins bridge projects to their WSL version; never sent. */
   distro?: string
   version: 1 | 2 | null
@@ -99,7 +99,7 @@ export type WslUsageSnapshotInput = {
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
-export function toWslMajorMinor(version: string | null): string | null {
+function toWslMajorMinor(version: string | null): string | null {
   const match = version?.trim().match(/^(\d{1,3})\.(\d{1,3})(?:\.|$)/)
   return match ? `${Number(match[1])}.${Number(match[2])}` : null
 }
