@@ -9,7 +9,6 @@ import type {
   InstalledTelegramHost,
   TelegramHostService
 } from '../../../telegram/telegram-host-install'
-import type { botGitHubOf } from '../../../bots/github/bot-github-runtime'
 import { dropOffers } from '../../../bots/connectors/bot-offered-files'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
@@ -34,7 +33,6 @@ type BotLeftovers = {
   unsettledSessions: UnsettledBotSessions
   work: BotWorkStores
   wishes: Pick<BotWishes, 'forget'>
-  gitHub: Pick<ReturnType<typeof botGitHubOf>, 'disconnect'>
   messaging: BotMessagingHosts
 }
 
@@ -51,7 +49,7 @@ export async function leaveBotGroups(
 /** Clears what a deleted bot leaves behind. The delete waits for its items and its teammates' access only. */
 export async function forgetDeletedBot(
   { host, workspaceRemoval }: RuntimeBotsDeps,
-  { bots, shares, lookAround, unsettledSessions, work, wishes, gitHub, messaging }: BotLeftovers,
+  { bots, shares, lookAround, unsettledSessions, work, wishes, messaging }: BotLeftovers,
   botId: string
 ): Promise<void> {
   const pendingPicks = shares.picks()
@@ -61,7 +59,6 @@ export async function forgetDeletedBot(
   unsettledSessions.forget(botId)
   void work.botWork.forgetBot(botId)
   void wishes.forget(botId).catch(() => undefined)
-  void gitHub.disconnect(botId).catch(() => undefined)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
   const salvage = hostSalvageStore()

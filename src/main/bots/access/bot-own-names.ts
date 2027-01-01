@@ -56,39 +56,41 @@ export async function readBotOwnNames(
   chat: BotChat,
   gh: Promise<LocalSignIns['gh']>
 ): Promise<BotOwnNames | undefined> {
-  if (!botGitHubOf(host).isOn()) {
+  const gitHub = botGitHubOf(host)
+  // One that can't be read isn't known either; `gitHubName` says so.
+  await gitHub.accounts.byBot().catch(() => undefined)
+  if (!gitHub.mayName(bot)) {
     return undefined
   }
   const onTeam = host.records.shareRoles.onTeam(bot.id)
   const workspaces = onTeam ? [] : botLinearWorkspaces(bot)
-  const [signedIn, , ...linear] = await Promise.all([
+  const [signedIn, ...linear] = await Promise.all([
     gh,
-    // One that can't be read isn't known either; `knownByBot` says so.
-    botGitHubOf(host)
-      .accounts.byBot()
-      .catch(() => undefined),
     ...workspaces.map(({ workspaceId }) => readLinear(workspaceId))
   ])
   return {
     github: gitHubName(host, bot, chat, { read: () => signedIn, last: () => signedIn }),
-    linear: linearName(bot, onTeam, linear)
+    linear: gitHub.isOn() ? linearName(bot, onTeam, linear) : undefined
   }
 }
 
 /** As last read, and read again for the next turn; undefined while it is off. */
 export function knownBotOwnNames(host: Host, bot: Bot, chat: BotChat): BotOwnNames | undefined {
-  if (!botGitHubOf(host).isOn()) {
+  const gitHub = botGitHubOf(host)
+  if (!gitHub.mayName(bot)) {
     return undefined
   }
   const onTeam = host.records.shareRoles.onTeam(bot.id)
   const workspaces = onTeam ? [] : botLinearWorkspaces(bot)
   return {
     github: gitHubName(host, bot, chat, { read: knownGhSignIn, last: lastGhSignIn }),
-    linear: linearName(
-      bot,
-      onTeam,
-      workspaces.map(({ workspaceId }) => knownLinear(workspaceId))
-    )
+    linear: gitHub.isOn()
+      ? linearName(
+          bot,
+          onTeam,
+          workspaces.map(({ workspaceId }) => knownLinear(workspaceId))
+        )
+      : undefined
   }
 }
 
@@ -105,7 +107,7 @@ function gitHubName(
   if (!onServer && takesAppSignIn(agent)) {
     const connected = gitHub.accounts.knownByBot()
     const as = connected && connectedName({ id: bot.id, agent }, connected)
-    if (!connected || (as && !hasStandIn)) {
+    if (!connected || connected.get(bot.id) === null || (as && !hasStandIn)) {
       return undefined
     }
     if (as) {

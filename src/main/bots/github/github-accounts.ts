@@ -1,10 +1,11 @@
-// The GitHub accounts people connected for bots on this computer: one sign-in each, whichever bots use
-// it, in one encrypted file that only Orca reads. gh's own sign-ins are never touched.
+// The GitHub accounts people connected to bots on this computer: each bot has its own sign-in, in an
+// encrypted file of its own that only Orca reads. gh's own sign-ins are never touched.
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { CredentialRecordFile } from '../../credentials/credential-record-file'
-import { CredentialDecryptionError } from '../../credentials/integration-credential-file'
 import { connectorStateFolder } from '../core/profile-state-root'
 import {
   gitHubUserOf,
@@ -21,8 +22,6 @@ const Account = lazyZodSchema(() =>
   z.object({
     userId: z.string().regex(/^\d+$/),
     login: z.string().min(1),
-    /** The bots that work as it; one nobody uses isn't kept. */
-    botIds: z.array(z.string().min(1)),
     token: z.string().min(1),
     expiresAt: z.number().optional(),
     refreshToken: z.string().min(1).optional(),
@@ -42,126 +41,133 @@ export type GitHubAccountSignIn =
   /** GitHub couldn't be asked; the sign-in may be fine. */
   | { kind: 'unreachable'; login: string }
 
-export function gitHubAccountsPath(userDataPath?: string): string {
-  return join(connectorStateFolder('github', userDataPath), 'accounts.enc')
-}
-
-const accountOf = (accounts: Record<string, Account>, botId: string): Account | undefined =>
-  Object.values(accounts).find(({ botIds }) => botIds.includes(botId))
-
-const without = (accounts: Record<string, Account>, botId: string): Record<string, Account> =>
-  Object.fromEntries(
-    Object.entries(accounts).flatMap(([userId, account]) => {
-      const botIds = account.botIds.filter((id) => id !== botId)
-      return botIds.length > 0 ? [[userId, { ...account, botIds }]] : []
-    })
-  )
+const FILE_END = '.enc'
+const RECORD = 'account'
 
 export class GitHubAccounts {
-  private readonly file: CredentialRecordFile<Account>
-  // Only this writes the file, so it holds once it was read.
-  private known: Map<string, ConnectedGitHubAccount> | undefined
+  // Only this writes the files, so it holds once they were read; null for one that can't be read.
+  private readonly known = new Map<string, ConnectedGitHubAccount | null>()
+  private listed: Promise<void> | undefined
+  private isRead = false
   private readonly looked = new Map<string, { token: string; at: number }>()
 
   constructor(
-    path: string,
-    private readonly http: GitHubHttp
-  ) {
-    this.file = new CredentialRecordFile(path, 'GitHub', 'accounts', Account)
-  }
+    private readonly http: GitHubHttp,
+    private readonly folder = join(connectorStateFolder('github'), 'accounts')
+  ) {}
 
   private now(): number {
     return (this.http.now ?? Date.now)()
   }
 
-  private async read(): Promise<Record<string, Account>> {
-    const accounts = await this.file.read()
-    this.note(accounts)
-    return accounts
+  private file(botId: string): CredentialRecordFile<Account> {
+    const name = `${encodeURIComponent(botId)}${FILE_END}`
+    return new CredentialRecordFile(join(this.folder, name), 'GitHub', 'accounts', Account)
   }
 
-  private async write(accounts: Record<string, Account>): Promise<void> {
-    await this.file.write(accounts)
-    this.note(accounts)
+  private async read(botId: string): Promise<Account | undefined> {
+    const account = (await this.file(botId).read())[RECORD]
+    this.note(botId, account)
+    return account
   }
 
-  private note(accounts: Record<string, Account>): void {
-    for (const userId of this.looked.keys()) {
-      if (!accounts[userId]) {
-        this.looked.delete(userId)
-      }
-    }
-    this.known = new Map(
-      Object.values(accounts).flatMap(({ userId, login, stopped, botIds }) =>
-        botIds.map((botId) => [botId, { userId, login, stopped: stopped === true }] as const)
-      )
+  private async write(
+    botId: string,
+    account: Account | undefined,
+    shouldPublish?: () => boolean
+  ): Promise<boolean> {
+    const isWritten = await this.file(botId).writeIf(
+      account ? { [RECORD]: account } : {},
+      shouldPublish
     )
+    if (isWritten) {
+      this.note(botId, account)
+    }
+    return isWritten
   }
 
-  /** The bot works as this account from now on. Its sign-in takes the place of an older one.
-   *  `isWanted` is asked as it is saved; false where it no longer was. */
+  private note(botId: string, account: Account | undefined): void {
+    if (account) {
+      const { userId, login, stopped } = account
+      this.known.set(botId, { userId, login, stopped: stopped === true })
+    } else {
+      this.known.delete(botId)
+      this.looked.delete(botId)
+    }
+  }
+
+  /** The bot works as this account from now on. `isWanted` is asked last before it is saved; false
+   *  where it no longer was. */
   connect(
     botId: string,
     user: GitHubAccountUser,
     tokens: GitHubTokens,
     isWanted: () => boolean
   ): Promise<boolean> {
-    return this.file.serialized(async () => {
-      // A file that can't be opened any more holds nothing worth keeping from a new sign-in.
-      const accounts = await this.read().catch((error: unknown) => {
-        if (error instanceof CredentialDecryptionError) {
-          return {}
-        }
-        throw error
-      })
-      const others = without(accounts, botId)
-      if (!isWanted()) {
-        return false
+    return this.file(botId).serialized(() => this.write(botId, { ...user, ...tokens }, isWanted))
+  }
+
+  async disconnect(botId: string): Promise<void> {
+    await this.file(botId).serialized(() => this.write(botId, undefined))
+  }
+
+  private async list(): Promise<void> {
+    const names = await readdir(this.folder).catch((error: unknown) => {
+      if (isFileMissing(error)) {
+        return []
       }
-      const botIds = [...(others[user.userId]?.botIds ?? []), botId]
-      await this.write({ ...others, [user.userId]: { ...user, ...tokens, botIds } })
-      return true
+      throw error
     })
+    for (const name of names.filter((one) => one.endsWith(FILE_END))) {
+      const botId = decodeURIComponent(name.slice(0, -FILE_END.length))
+      this.known.set(botId, this.known.get(botId) ?? null)
+    }
   }
 
-  disconnect(botId: string): Promise<void> {
-    return this.file.serialized(async () => {
-      const accounts = await this.read()
-      if (accountOf(accounts, botId)) {
-        await this.write(without(accounts, botId))
-      }
+  /** The account each bot works as; null where one is saved that can't be read just now, and no entry
+   *  for a bot without one. */
+  async byBot(): Promise<ReadonlyMap<string, ConnectedGitHubAccount | null>> {
+    this.listed ??= this.list().catch((error: unknown) => {
+      this.listed = undefined
+      throw error
     })
+    await this.listed
+    const unread = [...this.known].flatMap(([botId, account]) => (account ? [] : [botId]))
+    await Promise.all(
+      unread.map((botId) =>
+        this.file(botId)
+          .serialized(() => this.read(botId))
+          .catch(() => undefined)
+      )
+    )
+    this.isRead = true
+    return this.known
   }
 
-  /** The account each bot works as; no entry for a bot without one. */
-  async byBot(): Promise<ReadonlyMap<string, ConnectedGitHubAccount>> {
-    return this.known ?? (await this.file.serialized(() => this.read()), this.known ?? new Map())
-  }
-
-  /** For whoever can't wait; undefined until it was read once, which this starts. */
-  knownByBot(): ReadonlyMap<string, ConnectedGitHubAccount> | undefined {
-    if (!this.known) {
+  /** For whoever can't wait; undefined until they were read once, which this starts. */
+  knownByBot(): ReadonlyMap<string, ConnectedGitHubAccount | null> | undefined {
+    if (!this.isRead) {
       void this.byBot().catch(() => undefined)
+      return undefined
     }
     return this.known
   }
 
   /** The bot's sign-in, lasting a while still; null for a bot without an account. One at a time: GitHub
-   *  takes each renewal once, so two bots must never renew the same one. */
+   *  takes each renewal once, so two commands must never renew the same one. */
   signIn(botId: string): Promise<GitHubAccountSignIn | null> {
-    return this.file.serialized(async () => {
-      const accounts = await this.read()
-      const account = accountOf(accounts, botId)
+    return this.file(botId).serialized(async () => {
+      const account = await this.read(botId)
       if (!account) {
         return null
       }
-      const { userId, login, botIds } = account
+      const { userId, login } = account
       if (account.stopped) {
         return { kind: 'stopped', login }
       }
-      const keep = (kept: Account) => this.write({ ...accounts, [userId]: kept })
+      const keep = (kept: Account) => this.write(botId, kept)
       if (!account.expiresAt || account.expiresAt - RENEW_BEFORE_MS > this.now()) {
-        if (await this.isStillTaken(account)) {
+        if (await this.isStillTaken(botId, account.token)) {
           return { kind: 'signed-in', login, token: account.token }
         }
         await keep({ ...account, stopped: true })
@@ -171,12 +177,12 @@ export class GitHubAccounts {
         ? await renewGitHubTokens(this.http, account.refreshToken).catch(() => null)
         : { kind: 'refused' as const, error: 'bad_refresh_token' }
       if (answer?.kind === 'tokens') {
-        await keep({ userId, login, botIds, ...answer.tokens })
+        await keep({ userId, login, ...answer.tokens })
         return { kind: 'signed-in', login, token: answer.tokens.token }
       }
       if (account.expiresAt > this.now()) {
         // A renewal whose answer was lost has ended this one too, so only GitHub can say.
-        const user = await this.look(account)
+        const user = await this.look(botId, account.token)
         if (user !== null) {
           return user
             ? { kind: 'signed-in', login, token: account.token }
@@ -192,19 +198,19 @@ export class GitHubAccounts {
   }
 
   /** A person can take the sign-in back on GitHub at any time. GitHub being away says nothing. */
-  private async isStillTaken({ userId, token }: Account): Promise<boolean> {
-    const last = this.looked.get(userId)
+  private async isStillTaken(botId: string, token: string): Promise<boolean> {
+    const last = this.looked.get(botId)
     if (last?.token === token && this.now() - last.at < LOOK_EVERY_MS) {
       return true
     }
-    return (await this.look({ userId, token })) !== null
+    return (await this.look(botId, token)) !== null
   }
 
   /** Null when GitHub takes it no longer, undefined when GitHub couldn't be asked. */
-  private async look({ userId, token }: Pick<Account, 'userId' | 'token'>) {
+  private async look(botId: string, token: string) {
     const user = await gitHubUserOf(this.http, token).catch(() => undefined)
     if (user) {
-      this.looked.set(userId, { token, at: this.now() })
+      this.looked.set(botId, { token, at: this.now() })
     }
     return user
   }

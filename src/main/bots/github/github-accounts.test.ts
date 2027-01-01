@@ -1,5 +1,5 @@
 // GitHub takes each renewal once: a second use, or a new pair that isn't kept, signs the bot out.
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -79,7 +79,7 @@ afterEach(async () => {
 async function connected() {
   const github = pretendGitHub(() => time)
   const http = { fetch: github.fetch, clientId: 'pretend', now: () => time }
-  const path = join(dir, 'accounts.enc')
+  const path = join(dir, 'scout.enc')
   const code = await askGitHubDeviceCode(http)
   expect(await askGitHubTokens(http, code.deviceCode)).toEqual({ kind: 'pending' })
   github.state.confirmed = true
@@ -87,17 +87,17 @@ async function connected() {
   if (answer.kind !== 'tokens') {
     throw new Error('no tokens')
   }
-  await new GitHubAccounts(path, http).connect(
+  await new GitHubAccounts(http, dir).connect(
     'scout',
     { userId: '42', login: 'acme-bot' },
     answer.tokens,
     () => true
   )
   // A new one, as after Orca starts again.
-  return { github, path, accounts: new GitHubAccounts(path, http) }
+  return { github, path, accounts: new GitHubAccounts(http, dir) }
 }
 
-it('renews once for bots that ask together, and keeps the new pair sealed', async () => {
+it('renews once for commands that ask together, and keeps the new pair sealed', async () => {
   const { github, path, accounts } = await connected()
   expect(await accounts.signIn('scout')).toMatchObject({ kind: 'signed-in', token: 'token-1' })
   time += 8 * HOUR
@@ -146,6 +146,15 @@ it('connects nothing once the account was taken off, the bot deleted, Orca signe
     expect(await connects.state(connectId)).toEqual({ kind: 'signed-in', login: 'acme-bot' })
     return connectId
   }
+  // One that can't be read is only its own bot's, and connecting that bot again mends it.
+  await writeFile(join(dir, 'ranger.enc'), Buffer.from([0, 1, 2]))
+  expect((await accounts.byBot()).get('ranger')).toBeNull()
+  expect((await accounts.byBot()).get('scout')?.login).toBe('acme-bot')
+  expect(await connects.use(await signedIn())).toBe(true)
+  expect([...(await accounts.byBot()).keys()].sort()).toEqual(['ranger', 'scout'])
+  connects.drop('ranger')
+  await accounts.disconnect('ranger')
+
   const off = await signedIn()
   connects.drop('ranger')
   expect(await connects.use(off)).toBe(false)

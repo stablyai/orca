@@ -124,7 +124,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       },
       leaveGroups: (botId) => leaveBotGroups(deps, botId),
       forget: (botId) => this.forgetBot(botId),
-      forgetLogins: async (botId) => this.chatAppHostLifecycle?.forgetBot(botId),
+      forgetLogins: async (botId) => {
+        await botGitHubOf(this).disconnect(botId)
+        await this.chatAppHostLifecycle?.forgetBot(botId)
+      },
       servedProfileId: () => this.servedOrcaProfileId
     })
     this.announcements = new BotAnnouncements(deps, this.records, () =>
@@ -216,7 +219,6 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         unsettledSessions: this.unsettledBotSessions,
         work: this.work,
         wishes: this.botWishes,
-        gitHub: botGitHubOf(this),
         messaging: this
       },
       botId

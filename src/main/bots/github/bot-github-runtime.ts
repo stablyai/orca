@@ -28,7 +28,6 @@ import {
 import { GitHubAccountConnects } from './github-account-connect'
 import {
   GitHubAccounts,
-  gitHubAccountsPath,
   type ConnectedGitHubAccount,
   type GitHubAccountSignIn
 } from './github-accounts'
@@ -79,7 +78,7 @@ class BotGitHub {
       fetch: (url: string, init: RequestInit) => getMainHttpClient().fetch(url, init),
       clientId: SIGN_IN_CLIENT_ID
     }
-    this.accounts = new GitHubAccounts(gitHubAccountsPath(), http)
+    this.accounts = new GitHubAccounts(http)
     this.connects = new GitHubAccountConnects(http, this.accounts, (botId) =>
       bots.records.list().some((bot) => bot.id === botId && this.mayConnect(bot))
     )
@@ -103,6 +102,13 @@ class BotGitHub {
     return await this.accounts.byBot().then(
       (accounts) => accounts.size > 0,
       () => true
+    )
+  }
+
+  /** Whether the bot's rules may say a name: what its chats start with decides that too. */
+  mayName(bot: Pick<Bot, 'id'>): boolean {
+    return (
+      this.isOn() || (this.mayUseConnected() && this.accounts.knownByBot()?.has(bot.id) === true)
     )
   }
 
@@ -147,7 +153,11 @@ class BotGitHub {
     const connected = await this.accounts.byBot().catch(() => null)
     const all = await Promise.all(
       bots.map(async (bot) => {
-        const as = connected && (connectedName(bot, connected) ?? (await gitHubWorksAs(deps, bot)))
+        const own = takesAppSignIn(bot.agent) ? connected?.get(bot.id) : undefined
+        const isOpen = connected === null || own === null
+        const as = isOpen
+          ? null
+          : (connectedName(bot, connected) ?? (await gitHubWorksAs(deps, bot)))
         return {
           botId: bot.id,
           ...(as ? { as } : {}),
@@ -228,12 +238,15 @@ function commitsAs(user: ConnectedGitHubAccount | null): Record<string, string> 
 /** The account connected to the bot, for the agents that are started with it. */
 export function connectedName(
   bot: Pick<Bot, 'id' | 'agent'>,
-  connected: ReadonlyMap<string, ConnectedGitHubAccount>
+  connected: ReadonlyMap<string, ConnectedGitHubAccount | null>
 ): Exclude<ConnectorWorksAs, { kind: 'bot' }> | undefined {
   const account = takesAppSignIn(bot.agent) ? connected.get(bot.id) : undefined
-  return account?.stopped
+  if (!account) {
+    return undefined
+  }
+  return account.stopped
     ? { kind: 'stopped', name: account.login }
-    : account && { kind: 'account', name: account.login, connected: true }
+    : { kind: 'account', name: account.login, connected: true }
 }
 
 function connectedAnswer(signIn: GitHubAccountSignIn): BotGitHubSignIn {
