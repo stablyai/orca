@@ -9,7 +9,7 @@ import { agentSessionVisibleFailureFacts } from '#shared/agent-session/failures/
 import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionRecordedRejectionParts } from '#shared/agent-session/failures/structured-agent-session-rejection-words'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { mobileTuiAgentLabel } from '../../../agents/mobile-tui-agents'
 
 type MobileNativeChatUnsentNotices = {
   texts: ReadonlyMap<string, string>
@@ -34,14 +34,14 @@ export function mobileNativeChatUnsentNotices(
     return NO_NOTICES
   }
   const startFailures = agentSessionVisibleFailureFacts(journal.items)
-  const agentName = agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
+  const agentName = agent ? mobileTuiAgentLabel(agent) : undefined
   const texts = new Map<string, string>()
   const hostUpdates = new Set<string>()
   for (const submission of rejected) {
     const target = submission.targetSelection?.agent
     const rejectionAgentName =
       readWholeAgentSessionFailureFact(submission.rejection)?.kind === 'attachmentInvalid' && target
-        ? (tuiAgentDisplayName(target) ?? target)
+        ? mobileTuiAgentLabel(target)
         : agentName
     const key = agentJournalSubmissionKey(submission.clientMessageId)
     const parts = structuredAgentSessionRecordedRejectionParts(
