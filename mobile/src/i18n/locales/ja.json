@@ -3758,12 +3758,12 @@
     "workspaceOptionsSheet": {
       "backToOptions": "ワークスペースのオプションに戻る",
       "cardDisplay": "カード表示",
-      "showSleeping": "スリープ中",
-      "showDefaultBranch": "デフォルトのブランチ",
-      "showAutomationWorkspaces": "自動化",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "他のデバイス",
-      "showNoBranch": "ブランチなし",
+      "hideSleeping": "スリープ中を非表示",
+      "hideDefaultBranch": "デフォルトのブランチを非表示にする",
+      "hideAutomationWorkspaces": "自動化で作成されたワークスペースを非表示",
+      "hideCliWorkspaces": "CLI が作成したものを非表示",
+      "hideOtherDevicesWorkspaces": "他のデバイスが作成したワークスペースを非表示",
+      "hideNoBranch": "分離 HEAD を非表示",
       "cardLayout": "カードのレイアウト",
       "exceptDefaultBranch": "デフォルトのブランチを除く",
       "groupBy": "グループ化",
@@ -3772,7 +3772,7 @@
       "localWindows": "ローカル Windows",
       "projectOrder": "プロジェクトの順序",
       "projects": "プロジェクト",
-      "show": "表示",
+      "filters": "フィルター",
       "showProperties": "プロパティを表示",
       "sortBy": "並べ替え",
       "done": "完了",
@@ -5667,6 +5667,9 @@
         "tidied_other": "{{count}} 行を整理しました",
         "tidied_one": "{{count}} 行を整理しました",
         "tidyUp": "整理 · 元に戻すと、この整理で行った MEMORY.md の変更をすべて取り消します",
+        "approved": "{{name}} が承認、{{asker}} が依頼",
+        "theOwner": "所有者",
+        "somebody": "誰か",
         "undo": "元に戻す"
       },
       "githubStatus": {
@@ -7274,7 +7277,9 @@
       "letBotReactHelp": "結果ごとにターンが始まり、{{name}} がそれに対応できます。",
       "time": "時刻",
       "minute": "分",
-      "runs": "実行"
+      "runs": "実行",
+      "changedSinceTyped": "入力後に、保存済みのテキストが変更されました。保存すると置き換えられます。",
+      "useStoredText": "保存済みのテキストを使う"
     },
     "botEvents": {
       "label": "イベント",
