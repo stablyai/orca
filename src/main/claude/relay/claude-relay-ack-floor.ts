@@ -19,6 +19,21 @@ function contentIds(frame: ClaudeRelayFrame, type: string, key: string): string[
   )
 }
 
+/** The first of the ascending `seqs` at or past `from`, or infinity when none is. */
+function firstAtOrPast(seqs: readonly number[], from: number): number {
+  let low = 0
+  let high = seqs.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (seqs[mid] < from) {
+      low = mid + 1
+    } else {
+      high = mid
+    }
+  }
+  return seqs[low] ?? Number.POSITIVE_INFINITY
+}
+
 const TYPE_PREFIX = '{"type":"'
 /** What a line of each type must contain to matter; null parses it, a type not listed is skipped. */
 const NEEDLES: Readonly<Record<string, string | null>> = {
@@ -121,27 +136,17 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
         if (message.start > last) {
           continue
         }
-        // The first lift at or past the start: the stream crossed it if it stopped after it.
-        let low = 0
-        let high = lifts.length
-        while (low < high) {
-          const mid = (low + high) >> 1
-          if (lifts[mid] < message.start) {
-            low = mid + 1
-          } else {
-            high = mid
-          }
-        }
-        cut ||= low < lifts.length && lifts[low] < message.stop
+        // The stream crossed the first lift at or past its start if it stopped after it.
+        cut ||= firstAtOrPast(lifts, message.start) < message.stop
         message.start = last + 1
       }
     }
   }
+  /** A lift past a still-streaming message's start: the next ack reports the cut. */
+  let cut = false
   /** A root result ends its turn, which the chat has saved: a replay never starts before it, so
    *  work still open past it (a background subagent's) is kept from the line after; a reattach
    *  restores such a running tool call from its saved row. */
-  /** A lift past a still-streaming message's start: the next ack reports the cut. */
-  let cut = false
   const keepAfter = (seq: number): void => {
     for (const from of open.values()) {
       cut ||= from <= seq
