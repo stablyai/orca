@@ -29,6 +29,14 @@ it('keeps distinct exponents when scores round to zero or infinity', () => {
   ])
 })
 
+it('sorts scientific notation with a Unicode minus in the coefficient or exponent', () => {
+  // Finnish exports use a decimal comma and U+2212 for both signs.
+  const rows = [['reading'], ['−2,5E−4'], ['1E−5'], ['−5E−3'], ['2E−3']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'fi-FI', ';')).toEqual([
+    3, 1, 2, 4
+  ])
+})
+
 it('sorts Swiss franc amounts with straight and curly thousands separators by value', () => {
   const rows = [['price'], ["CHF\u00a01'250.500"], ['CHF 99.000'], ['CHF 5.250'], ['CHF 1’000.250']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])
