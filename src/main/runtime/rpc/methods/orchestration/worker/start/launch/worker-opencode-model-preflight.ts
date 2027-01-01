@@ -6,6 +6,7 @@ import {
   agentCommandOverrideRefusal,
   formatDroppedInheritedLaunchWarning
 } from './worker-launch-preferences'
+import { withoutHoldForCustomAgent } from './worker-effort-range'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -48,11 +49,12 @@ export async function resolveLocalWorkerStartLaunch(args: {
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
-  const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+  const configured = await refuseUnmatchedWorkerSelector(targetLabel, () =>
     resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget, {
       customAcp: args.reopensChat || args.params.inheritedCustomAcpAgent ? 'recorded' : 'start'
     })
   )
+  const launchParams = withoutHoldForCustomAgent(configured)
   let openCodeModelLaunchSupported = false
   let resumeDropWarning: string | undefined
   let terminalRefusal: string | undefined

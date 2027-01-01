@@ -1,5 +1,6 @@
 // Keeps a worker a bot starts inside that bot's effort range; a start by anyone else is untouched.
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   findCatalogModel,
   findCatalogOption,
@@ -101,6 +102,14 @@ export function holdEffortForRange(
   return range ? { ...params, effort: undefined, heldEffort: { effort, inherited, range } } : params
 }
 
+/** A custom ACP agent takes no effort, so the start's own check refuses or drops the held one. */
+export function withoutHoldForCustomAgent(params: WorkerStartInput): WorkerStartInput {
+  const { agent, heldEffort } = params
+  return heldEffort && agent && !isTuiAgent(agent)
+    ? { ...params, effort: heldEffort.effort, heldEffort: undefined }
+    : params
+}
+
 /** A reused terminal or reopened chat keeps the effort it runs; only a new agent process takes one. */
 export function startsWorkerProcess(
   params: Pick<WorkerStartInput, 'terminal'>,
@@ -133,7 +142,14 @@ export async function workerLaunchInRange({
   const kept = launch.receipt.requested.effort ?? undefined
   // The owner can clear the range while the start is checked, which would lose the held effort.
   const range = held?.range ?? workerStartEffortRange(runtime, { ...params, effort: kept }, caller)
-  if (!startsProcess || !range || !agent) {
+  if (!startsProcess || !range) {
+    return { launch }
+  }
+  if (launch.customAcpAgent) {
+    const why = 'custom ACP agents use their configured chat settings'
+    return { launch, warning: rangeNotAppliedWarning(range, why) }
+  }
+  if (!agent) {
     return { launch }
   }
   const start = { runtime, agent, range, reopens, held, ownerEffort, effortFromBotChat }
@@ -199,10 +215,7 @@ async function withWorkerEffortInRange(args: RangedStart): Promise<FittedLaunch>
     const dropped = formatDroppedInheritedLaunchWarning({ effort: owners }, refusal)
     return { ...ranged, warning: joinWorkerStartWarnings(dropped, ranged.warning) }
   }
-  const notApplied = (why: string) => ({
-    launch,
-    warning: `This bot's effort range (${describeEffortRange(range)}) was not applied: ${why}, so the worker started as it would without a range.`
-  })
+  const notApplied = (why: string) => ({ launch, warning: rangeNotAppliedWarning(range, why) })
   if (!effort) {
     return notApplied(`Orca knows no effort in it for ${model}`)
   }
@@ -318,6 +331,9 @@ export const droppedEffortRangeWarning = (
 const startingEffort = (named: string | undefined, offered: OfferedEfforts): string =>
   [named, offered.standard].find((level) => level !== undefined && effortIsRanked(level)) ??
   'medium'
+
+const rangeNotAppliedWarning = (range: BotAgentEffortRange, why: string): string =>
+  `This bot's effort range (${describeEffortRange(range)}) was not applied: ${why}, so the worker started as it would without a range.`
 
 const movedEffortWarning = (asked: string, effort: string, range: BotAgentEffortRange): string =>
   effortIsInRange(asked, range)

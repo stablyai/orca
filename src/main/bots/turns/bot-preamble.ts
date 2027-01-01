@@ -333,7 +333,7 @@ export function botRulesBlock(
 }
 
 const effortRangeRule = (range: BotAgentEffortRange): string =>
-  `**Effort for agents you start:** your owner set ${describeEffortRange(range)}. For each worker, subagent and workflow agent you start, choose an effort in that range by how hard its task is, and set it as you start it (\`worker-start --effort\`). This counts as your owner asking for an effort, whatever a guide says about adding it only when asked. Leave the model out: a worker of your own agent then runs on your model, and one of another agent or on a paired server on the model from Settings there. Name one only when your owner named it for that work or set it for such work in your instructions. Only when your owner names an effort for that very work, pass it with \`--owner-effort\`, even outside the range; never add that flag on your own judgment.`
+  `**Effort for agents you start:** your owner set ${describeEffortRange(range)}. For each worker, subagent and workflow agent you start, choose an effort in that range by how hard its task is, and set it as you start it (\`worker-start --effort\`). This counts as your owner asking for an effort, whatever a guide says about adding it only when asked. A custom ACP agent takes none: start it without one. Leave the model out: a worker of your own agent then runs on your model, and one of another agent or on a paired server on the model from Settings there. Name one only when your owner named it for that work or set it for such work in your instructions. Only when your owner names an effort for that very work, pass it with \`--owner-effort\`, even outside the range; never add that flag on your own judgment.`
 
 export type BotHomeFiles = { soul: string | null; memory: string | null }
 
