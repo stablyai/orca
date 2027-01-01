@@ -162,7 +162,7 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
 
 // Host has `bots.chats.share`: a person shares one of their chats with others who have the bot; on an
-// older host no chat offers it.
+// older host no chat offers it. Exported for the app's window, which comes next.
 export const BOTS_CHAT_SHARE_CAPABILITY = 'bots.chat-share.v1' as const
 
 // Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
