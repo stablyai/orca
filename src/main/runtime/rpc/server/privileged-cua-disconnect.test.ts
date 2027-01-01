@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ComputerPrivilegedRunParams } from '../../../../shared/rpc-contract/computer/computer-params'
+import { ComputerPrivilegedRunParams } from '#shared/rpc-contract/computer/computer-params'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod } from '../core'
 import { readRuntimeMetadata } from './runtime-metadata'
@@ -32,6 +32,7 @@ describe.skipIf(process.platform !== 'darwin')(
             params: ComputerPrivilegedRunParams,
             permission: 'desktop-control',
             share: 'not-shared',
+            callers: { phone: 'refused', teammate: 'refused' },
             handler: async (_params, context) => {
               try {
                 childResult = await runProcess({

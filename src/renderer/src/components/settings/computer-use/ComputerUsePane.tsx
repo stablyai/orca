@@ -82,7 +82,6 @@ function ComputerUseSetup(): React.JSX.Element {
     allGranted ? 'sr-only' : 'block text-xs text-muted-foreground'
   )
   const checking = loading && states.length === 0
-  const setupUnavailable = helperUnavailableReason !== null
   const summary = computerUseSetupSummary(
     { checking, helperUnavailableReason, missingCount: PERMISSIONS.length - grantedCount },
     t
@@ -235,10 +234,7 @@ function ComputerUseSetup(): React.JSX.Element {
                 permission={permission}
                 status={status}
                 disabled={
-                  loading ||
-                  pending ||
-                  status === 'unsupported' ||
-                  helperUnavailableReason !== null
+                  loading || pending || status === 'unsupported' || helperUnavailableReason !== null
                 }
                 onOpen={() => void openPermission(permission.id)}
               />

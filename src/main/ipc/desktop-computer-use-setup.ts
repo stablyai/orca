@@ -1,7 +1,7 @@
 import type {
   ComputerUsePermissionId,
   ComputerUsePermissionSetupResult
-} from '../../shared/computer/computer-use-permissions-types'
+} from '#shared/computer/computer-use-permissions-types'
 import { assertTeamAllowsComputerUse } from '../computer/computer-team-policy'
 import { resolveMacOSComputerUseAppPathAsync } from '../computer/macos-native/macos-native-provider-paths'
 import { requestPrivilegedCuaRun } from '../computer/privileged/privileged-cua-client'

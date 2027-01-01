@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -8,7 +9,7 @@ export const privilegedComputerRun: CommandHandler = async ({ flags, client, jso
   if (pane !== 'accessibility' && pane !== 'screenshots') {
     throw new RuntimeClientError('invalid_argument', 'Choose accessibility or screenshots.')
   }
-  const result = await client.call<{ code: string }>(
+  const result = await client.call<RpcResultByMethod['computer.privilegedRun']>(
     'computer.privilegedRun',
     { pane },
     { timeoutMs: 130_000 }
