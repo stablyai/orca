@@ -54,6 +54,14 @@ function readPredictorSnapshot(reply: HostSettingsReply): PredictorSnapshot | un
   }
 }
 
+function readPredictionSettings(target: SettingsHostScope['target']) {
+  if (target.kind === 'environment') {
+    const read = readHostSettings(target.environmentId, true)
+    return read.result.finally(read.release)
+  }
+  return callRuntimeRpc(target, 'settings.get', undefined, { timeoutMs: HOST_SETTINGS_TIMEOUT_MS })
+}
+
 function useLocalPredictionSnapshot(settings: GlobalSettings, enabled: boolean, key: string) {
   const [snapshot, setSnapshot] = useState<PredictorSnapshot>()
   useEffect(() => {
@@ -61,7 +69,7 @@ function useLocalPredictionSnapshot(settings: GlobalSettings, enabled: boolean, 
       return
     }
     let live = true
-    void callRuntimeRpc({ kind: 'local' }, 'settings.get')
+    void readPredictionSettings({ kind: 'local' })
       .then(({ settings }) => {
         if (live) {
           setSnapshot(readPredictorSnapshot(settings))
@@ -110,20 +118,13 @@ function usePredictionActivity(host: PredictorSnapshot | undefined, scope: Setti
     async onRefresh() {
       const request = { host, report, state: 'loading' as const }
       setRefresh(request)
-      const remote =
-        target.kind === 'environment' ? readHostSettings(target.environmentId, true) : undefined
       try {
-        const { settings } = await (remote?.result ??
-          callRuntimeRpc(target, 'settings.get', undefined, {
-            timeoutMs: HOST_SETTINGS_TIMEOUT_MS
-          }))
+        const { settings } = await readPredictionSettings(target)
         setRefresh((prev) =>
           prev === request ? { host, report: settings.predictionReport, state: 'ready' } : prev
         )
       } catch {
         setRefresh((prev) => (prev === request ? { host, report, state: 'error' } : prev))
-      } finally {
-        remote?.release()
       }
     }
   }
