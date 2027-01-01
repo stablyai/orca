@@ -9,7 +9,12 @@ import {
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 import { assertPathsWithinWorktree, bulkDiscardChanges } from './discard-changes'
 import { bulkUnstageFiles } from './staging'
-import { ignoreAbsence, parentGitPaths, worktreeHostPaths } from './tracked-restore-guard'
+import {
+  captureDiscardWorktreeSnapshot,
+  ignoreAbsence,
+  parentGitPaths,
+  worktreeHostPaths
+} from './tracked-restore-guard'
 import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { StatusPorcelainParser } from '#shared/git/status/git-status-porcelain-parser'
 import { unmergedRecordPath } from '#shared/git/status/git-status-conflict-entries'
@@ -48,7 +53,7 @@ async function readWorktreeChangedPaths(
   worktreePath: string,
   filePaths: readonly string[],
   options: GitRuntimeOptions
-): Promise<WorktreeChangedPaths> {
+) {
   const changed = new Set<string>()
   const reported = new Set<string>()
   const stagedDeletes = new Set<string>()
@@ -66,6 +71,7 @@ async function readWorktreeChangedPaths(
       }
     }
   }
+  const findChangedPaths = await captureDiscardWorktreeSnapshot(worktreePath, filePaths, options)
   for (const args of bulkPathspecCommands(STATUS_ARGS, filePaths, worktreePath, options)) {
     const { stdout } = await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     const parser = new StatusPorcelainParser()
@@ -106,7 +112,7 @@ async function readWorktreeChangedPaths(
       changed.add(deleted)
     }
   }
-  return { changed, reported, stagedDeletes }
+  return { changed, reported, stagedDeletes, findChangedPaths }
 }
 
 type OccupiedDelete = 'reported-edit' | 'unreported-file'
@@ -165,7 +171,7 @@ export async function discardStagedChanges(
     return { keptWorktreePaths: [] }
   }
   const status = await readWorktreeChangedPaths(worktreePath, selectedPaths, options)
-  const { changed, reported } = status
+  const { changed, reported, findChangedPaths } = status
   const occupied = await findOccupiedStagedDeletes(worktreePath, status, options)
   const reportedPath = (filePath: string): string =>
     gitReportedPath(filePath, worktreePath, options)
@@ -178,6 +184,17 @@ export async function discardStagedChanges(
     return changed.has(gitPath) || occupied.get(gitPath) === 'unreported-file'
   })
   await bulkUnstageFiles(worktreePath, selectedPaths, options)
-  const { refused } = await bulkDiscardChanges(worktreePath, discardPaths, options)
-  return { keptWorktreePaths: [...keptWorktreePaths, ...refused.map(({ path }) => path)] }
+  const savedDuringUnstage = new Set(await findChangedPaths(discardPaths))
+  const { refused } = await bulkDiscardChanges(
+    worktreePath,
+    discardPaths.filter((filePath) => !savedDuringUnstage.has(filePath)),
+    { ...options, findChangedPaths }
+  )
+  return {
+    keptWorktreePaths: [
+      ...keptWorktreePaths,
+      ...savedDuringUnstage,
+      ...refused.map(({ path }) => path)
+    ]
+  }
 }

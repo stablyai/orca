@@ -11,6 +11,8 @@ import {
 import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
+import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 
 const GUARD_CONCURRENCY = 16
 
@@ -47,6 +49,34 @@ export function worktreeHostPaths(
     hostWorktree,
     toHostPath: (gitPath) =>
       joinWslUncGitPath(hostWorktree, gitPath) ?? path.resolve(hostWorktree, gitPath)
+  }
+}
+
+/** Capture before Git status, so reset cannot make a later working-copy edit look staged-only. */
+export async function captureDiscardWorktreeSnapshot(
+  worktreePath: string,
+  paths: readonly string[],
+  options: GitRuntimeOptions
+): Promise<(paths: readonly string[]) => Promise<string[]>> {
+  const { toHostPath } = worktreeHostPaths(worktreePath, options)
+  const signature = async (file: string): Promise<string | null> => {
+    const stat = await lstatBigInt(toHostPath(gitReportedPath(file, worktreePath, options))).catch(
+      ignoreAbsence
+    )
+    return stat ? `${stat.mode}:${fileStatSignature(stat)}` : null
+  }
+  const original = new Map<string, string | null>()
+  await forEachWithConcurrency(paths, GUARD_CONCURRENCY, async (file) => {
+    original.set(file, await signature(file))
+  })
+  return async (candidates) => {
+    const changed = new Set<string>()
+    await forEachWithConcurrency(candidates, GUARD_CONCURRENCY, async (file) => {
+      if (original.get(file) !== (await signature(file))) {
+        changed.add(file)
+      }
+    })
+    return candidates.filter((file) => changed.has(file))
   }
 }
 

@@ -3,8 +3,25 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { discardStagedChanges } from './discard-staged-changes'
+
+const beforeCommand = vi.hoisted(() => new Map<string, () => Promise<void>>())
+
+vi.mock(import('../../command-runner/git-exec-file'), async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    gitExecFileAsync: async (...[args, options]: Parameters<typeof real.gitExecFileAsync>) => {
+      const edit = beforeCommand.get(args[0])
+      if (edit) {
+        beforeCommand.delete(args[0])
+        await edit()
+      }
+      return real.gitExecFileAsync(args, options)
+    }
+  }
+})
 
 describe('discardStagedChanges', () => {
   let repo: string
@@ -39,6 +56,7 @@ describe('discardStagedChanges', () => {
   })
 
   afterEach(async () => {
+    beforeCommand.clear()
     await rm(repo, { recursive: true, force: true })
   })
 
@@ -63,6 +81,44 @@ describe('discardStagedChanges', () => {
     expect(await read('notes.txt')).toBe('new draft\n')
     expect(exists('ordinary.txt')).toBe(false)
     expect(git('diff', '--cached', '--name-only')).toBe('')
+  })
+
+  it('preserves concurrent saves before unstage and before cleanup', async () => {
+    await write('tracked.txt', 'original\n')
+    await write('ordinary.txt', 'ordinary original\n')
+    commitAll()
+    for (const file of ['tracked.txt', 'added.txt', 'ordinary.txt', 'late.txt']) {
+      await write(file, 'staged\n')
+    }
+    git('add', '-A')
+    beforeCommand.set('reset', async () => {
+      await write('tracked.txt', 'fresh tracked edit\n')
+      await write('added.txt', 'fresh added edit\n')
+    })
+    beforeCommand.set('clean', () => write('late.txt', 'fresh edit before clean\n'))
+
+    const result = await discardStagedChanges(repo, [
+      'tracked.txt',
+      'added.txt',
+      'ordinary.txt',
+      'late.txt'
+    ])
+
+    expect({
+      tracked: await read('tracked.txt'),
+      added: exists('added.txt') ? await read('added.txt') : null,
+      late: exists('late.txt') ? await read('late.txt') : null,
+      normal: await read('ordinary.txt'),
+      kept: result.keptWorktreePaths,
+      staged: git('diff', '--cached', '--name-only')
+    }).toEqual({
+      tracked: 'fresh tracked edit\n',
+      added: 'fresh added edit\n',
+      late: 'fresh edit before clean\n',
+      normal: 'ordinary original\n',
+      kept: ['tracked.txt', 'added.txt', 'late.txt'],
+      staged: ''
+    })
   })
 
   it('only unstages a file that also has unstaged edits, keeping the working copy', async () => {
