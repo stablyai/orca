@@ -38,6 +38,8 @@ model_reasoning_effort = "xhigh"
 
 Create a Codex Chat and open the model picker in the composer before sending the first message. Select **inkling-2-mini · Local**. Orca reads only the model, provider and effort from a profile file. The provider's endpoint and authentication stay in the main config. A started chat can switch between models of its provider. Start another chat to use a different provider.
 
+If a request fails, the error in the chat shows the address Codex called, so you can check your provider's settings. Orca saves that address without a user name, password or query string.
+
 A provider can read its key from an environment variable and send it in a request header such as `api-key`. Name the header and the variable in `env_http_headers`.
 
 ```toml

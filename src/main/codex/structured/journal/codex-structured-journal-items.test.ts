@@ -148,6 +148,33 @@ it('keeps a terminal refusal distinct from the disconnect Codex retried', () => 
   ])
 })
 
+// Saved rows also reach paired computers and phones.
+it('saves the address of a failed request without its user, password and query', () => {
+  const at = (host: string) => `401 "bad", url: https://me:PW@${host}/v1?ids=a,b(c)&key=KEY, id: 7`
+  const info = { responseStreamDisconnected: { httpStatusCode: null } }
+  const retry = { message: at('gw.corp'), additionalDetails: at('10.0.0.7:8443') }
+  const live = turnRecorder()
+  live.send('error', { willRetry: true, error: { ...retry, codexErrorInfo: info } })
+  live.send('error', { willRetry: false, error: { message: at('api.openai.com') } })
+  const replayed = turnRecorder()
+  replayed.send('turn/completed', {
+    turn: { id: 'turn-1', status: 'failed', error: { message: at('gw.corp') } }
+  })
+
+  const rows = [...live.rows.values(), ...replayed.rows.values()]
+  const saved = rows.map((row) => JSON.parse(row)).filter((body) => body.failure)
+  const text = JSON.stringify(saved)
+  expect(saved.map((body) => body.failure.detail.text)).toEqual([
+    '401 "bad", url: https://gw.corp/v1, id: 7',
+    '401 "bad", url: https://api.openai.com/v1, id: 7',
+    '401 "bad", url: https://gw.corp/v1, id: 7'
+  ])
+  expect(JSON.parse(saved[0].providerFrame.payload.head).error.additionalDetails).toBe(
+    '401 "bad", url: https://10.0.0.7:8443/v1, id: 7'
+  )
+  expect(text).not.toMatch(/PW|KEY/)
+})
+
 it('discards explicit-retry drafts once the next attempt streams, reusing their ordinal', () => {
   const retry = {
     willRetry: true,
