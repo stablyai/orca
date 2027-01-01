@@ -347,6 +347,20 @@ it.each([
     expected: 'open [redacted-path] and Retry later, [redacted-path] read/write access denied'
   },
   {
+    name: 'a lowercase word in the name',
+    input:
+      'open /Users/mary jane/app now, C:\\Users\\mary jane\\app now, /Users/John van Smith/app now, C:\\\\Users\\\\ada de la cruz\\\\a now, /Users/mary jane/authorization: Basic abc123 x, /Users/alex dev/密码: abc123 x, /Users/token= jane/x"shortKey9 x',
+    expected:
+      'open [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] [redacted-secret] x, [redacted-path] x, [redacted-path],password=[redacted] x'
+  },
+  {
+    name: 'lowercase prose after a bare profile folder',
+    input:
+      'open /Users/mary and src/main.ts, /Users/mary or read/write, C:\\Users\\bob and D:\\x now, /Users/bob is not a/b, /Users/bob over nfs/smb',
+    expected:
+      'open [redacted-path] and src/main.ts, [redacted-path] or read/write, [redacted-path] and [redacted-path] now, [redacted-path] is not a/b, [redacted-path] over nfs/smb'
+  },
+  {
     name: 'a quoted path, which the quoted rules take whole',
     input: 'open "C:/Users/John Smith/My Docs/a.txt" failed',
     expected: 'open [redacted-path] failed'
