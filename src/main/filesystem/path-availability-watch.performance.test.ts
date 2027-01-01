@@ -51,9 +51,13 @@ it('sees a returning folder and leaves file threads and Git scan permits free wh
     // Three hung looks keep theirs, so the fourth folder gets its own.
     await expect.poll(() => threads, { timeout: 15_000 }).toBe(4)
     await withBackgroundWorktreeFsSlot(() => withBackgroundWorktreeFsSlot(async () => {}))
+    // Asking again for a folder whose look still hangs must not hang one more thread.
+    stops[0]()
+    stops[0] = watchForPathAvailability(join(root, 'dead-0'), deadReady)
     mkdirSync(back)
     await seen.promise
     expect(mainLooks).toEqual([])
+    expect(threads).toBe(4)
     expect(deadReady).not.toHaveBeenCalled()
   } finally {
     stops.forEach((stop) => stop())
