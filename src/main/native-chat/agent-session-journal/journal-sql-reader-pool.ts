@@ -10,7 +10,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
-import type { JournalOutlineCache } from './outline/journal-domain-outline'
+import type { JournalOutlineCache } from './outline/journal-outline-checkpoint'
 import type {
   JournalLegacyChatComparison,
   JournalSqlReaderOperation

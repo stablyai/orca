@@ -134,9 +134,17 @@ function formatInstall(
 }
 
 function formatUpdate(result: PluginCliUpdateOutcome): string {
-  return result.status === 'updated'
-    ? formatInstall(result, 'Updated')
-    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}${result.approval ? `\nApproval: ${approvalText(result.approval)}.` : ''}`
+  if (result.status === 'updated') {
+    return formatInstall(result, 'Updated')
+  }
+  const line = `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}`
+  if (!result.approval) {
+    return line
+  }
+  // Older hosts omit it.
+  const copy = result.approvedCopy
+  const named = copy?.isDev ? `, for the development copy ${copy.version}` : ''
+  return `${line}\nApproval: ${approvalText(result.approval)}${named}.${copy?.enabled ? ' It is enabled.' : ''}`
 }
 
 function formatFailedUpdates(failed: UpdateFailure[]): string[] {
