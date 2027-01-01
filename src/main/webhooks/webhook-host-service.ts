@@ -37,6 +37,7 @@ import { webhookNoticeText } from './webhook-notice-text'
 import { webhookCallFileIn } from './webhook-call-file'
 import { MovedWebhooks } from './webhook-host-ledger-schemas'
 import { WebhookHostLedger } from './webhook-host-ledger'
+import { nothingLost } from '../../shared/validation/nothing-lost'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
@@ -68,6 +69,8 @@ export type WebhookHostServiceDeps = {
   botExists: (botId: string) => boolean
   /** Bots on agents the previous release can't read; their hooks stay out of the ledger file it reads. */
   newerAgentBotIds: () => ReadonlySet<string>
+  /** Bots whose move here is decided, and that are not saved yet. */
+  comingBotIds?: () => ReadonlySet<string>
   bot: (botId: string) => Bot | undefined
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
   notifyOwner: (
@@ -95,7 +98,12 @@ export class WebhookHostService {
   private router: WebhookCallRunsDeps['route'] | null = null
 
   constructor(private readonly deps: WebhookHostServiceDeps) {
-    this.ledger = new WebhookHostLedger(deps.userDataPath, deps.account, deps.newerAgentBotIds)
+    this.ledger = new WebhookHostLedger(
+      deps.userDataPath,
+      deps.account,
+      deps.newerAgentBotIds,
+      deps.comingBotIds
+    )
     this.ends = new WebhookCallEnds(this.ledger)
     this.routes = deps.routes ?? webhookCloudCalls(deps.cloud)
     this.hooks = new WebhookHooks({
@@ -144,18 +152,32 @@ export class WebhookHostService {
     this.sweep.stop()
   }
 
-  /** A bot's hooks and the calls they took, for the computer it moves to. */
-  moving(botId: string): MovedWebhooks {
+  /** A bot's hooks and the calls they took, for the computer it moves to; null while signed out. */
+  moving(botId: string): MovedWebhooks | null {
+    if (!this.deps.account()) {
+      return null
+    }
     const hooks = this.ledger.hooks().filter((hook) => hook.botId === botId)
     const ids = new Set(hooks.map(({ hookId }) => hookId))
     return { hooks, calls: this.ledger.calls().filter(({ hookId }) => ids.has(hookId)) }
   }
 
-  takes(sent: unknown): boolean {
-    return MovedWebhooks.safeParse(sent).success
+  /** Why they can't be kept for the bot here. */
+  refusal(botId: string, sent: unknown): 'needs-update' | 'invalid' | null {
+    const read = MovedWebhooks.safeParse(sent)
+    if (!read.success || !nothingLost(sent, read.data)) {
+      return 'needs-update'
+    }
+    const { hooks, calls } = read.data
+    const ids = new Set(hooks.map(({ hookId }) => hookId))
+    const isIts =
+      hooks.every((hook) => hook.botId === botId) &&
+      calls.every(({ hookId }) => ids.has(hookId)) &&
+      !this.ledger.hooks().some((hook) => ids.has(hook.hookId) && hook.botId !== botId)
+    return isIts && this.deps.account() ? null : 'invalid'
   }
 
-  /** Keeps them for a bot whose folder is `home` here, and starts the calls that still wait. */
+  /** Keeps them for a bot whose folder is `home` here. Nothing acts on them until it is saved. */
   putMoved(sent: unknown, home: string): void {
     const { hooks, calls } = MovedWebhooks.parse(sent)
     this.ledger.putMoved({
@@ -165,6 +187,10 @@ export class WebhookHostService {
         ...(call.file ? { file: webhookCallFileIn(home, call.callId) } : {})
       }))
     })
+  }
+
+  /** A bot that moved here is saved: its calls that still wait start. */
+  arrived(): void {
     this.runs.resume()
     this.sweep.arm()
   }

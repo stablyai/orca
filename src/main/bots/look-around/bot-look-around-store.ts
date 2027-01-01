@@ -111,6 +111,7 @@ export class BotLookAroundStore {
   private runOwners: { look: Map<string, string>; tidyUp: Map<string, string> } | null = null
   private writing: Promise<void> = Promise.resolve()
   private saveQueued = false
+  private failed: unknown = null
 
   constructor(
     private readonly io: LookAroundStoreIo,
@@ -207,9 +208,12 @@ export class BotLookAroundStore {
     }
   }
 
-  /** Resolves once every change so far is on disk. */
-  flushed(): Promise<void> {
-    return this.writing
+  /** Resolves once every change so far is on disk; rejects when it could not be written. */
+  async flushed(): Promise<void> {
+    await this.writing
+    if (this.failed) {
+      throw this.failed
+    }
   }
 
   private save(): void {
@@ -219,11 +223,15 @@ export class BotLookAroundStore {
     }
     this.saveQueued = true
     this.writing = this.writing
-      .then(() => {
+      .then(async () => {
         this.saveQueued = false
-        return this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
+        await this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
+        this.failed = null
       })
-      .catch((error: unknown) => console.warn('[bots] could not save look-around record', error))
+      .catch((error: unknown) => {
+        this.failed = error
+        console.warn('[bots] could not save look-around record', error)
+      })
   }
 }
 

@@ -5,7 +5,6 @@ import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Bot } from '#shared/bot-types'
-import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isRecord } from '#shared/validation/record'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -17,15 +16,28 @@ import type {
   BotConversationActsForStore
 } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 
+// The profile reads its own without a schema, so this asks for what it can't do without.
+const isAutomation = (value: unknown): boolean =>
+  isRecord(value) &&
+  [value.id, value.name, value.rrule].every((each) => typeof each === 'string') &&
+  [value.dtstart, value.nextRunAt, value.createdAt].every((each) => typeof each === 'number')
+const isRun = (value: unknown): boolean =>
+  isRecord(value) && [value.id, value.automationId].every((each) => typeof each === 'string')
+
 export const MovedWork = lazyZodSchema(() =>
   z.strictObject({
     /** The bot's home workspace on the old computer. */
     workspace: z.string(),
-    automations: z.array(z.custom<Automation>(isRecord)),
-    runs: z.array(z.custom<AutomationRun>(isRecord)),
-    links: z.array(z.custom<ExternalConversationLink>(isRecord)),
+    automations: z.array(z.custom<Automation>(isAutomation)),
+    runs: z.array(z.custom<AutomationRun>(isRun)),
+    /** By automation, how far its next run's hour was from UTC on the old computer's clock, in minutes. */
+    clocks: z.record(z.string(), z.number()),
+    links: z.unknown().transform(linksOf),
     /** By the chat's /clear root. */
-    actsFor: z.record(z.string(), z.custom<BotConversationActsFor>(isRecord))
+    actsFor: z.record(
+      z.string(),
+      z.custom<BotConversationActsFor>((value) => isRecord(value) && Array.isArray(value.actsFor))
+    )
   })
 )
 type MovedWork = z.infer<typeof MovedWork>
@@ -36,6 +48,7 @@ export type WorkStores = {
     | 'getFolderWorkspaces'
     | 'updateFolderWorkspace'
     | 'listAutomations'
+    | 'deleteAutomation'
     | 'getAutomationRunsSnapshot'
   > &
     StorePartsPick<{ automations: 'putMovedAutomations' }>
@@ -62,15 +75,34 @@ export function movingWork(
     runs: store
       .getAutomationRunsSnapshot()
       .filter((run) => ids.has(run.automationId)) as AutomationRun[],
+    clocks: Object.fromEntries(
+      automations.map(({ id, nextRunAt }) => [id, new Date(nextRunAt).getTimezoneOffset()])
+    ),
     links: linksOf(home?.externalConversations).filter(({ sessionId }) => known.has(sessionId)),
     actsFor: Object.fromEntries(actsFor.listBotConversationActsFor(Object.values(chats)))
   }
 }
 
-/** False when one of its automations is another bot's here, as in a copied profile. */
-export const takesWork = ({ store }: WorkStores, botId: string, sent: MovedWork): boolean => {
-  const ids = new Set(sent.automations.map(({ id }) => id))
-  return !store.listAutomations().some(({ id, bot }) => ids.has(id) && bot?.botId !== botId)
+/** False when something in it isn't this bot's, or has an id that is another's here, as in a copied profile. */
+export function takesWork(
+  { store }: WorkStores,
+  botId: string,
+  { automations, runs, links, actsFor }: MovedWork,
+  chats: Readonly<Record<string, string>>
+): boolean {
+  const known = new Set(Object.entries(chats).flat())
+  const ids = new Set(automations.map(({ id }) => id))
+  const runIds = new Set(runs.map(({ id }) => id))
+  return (
+    automations.every(({ bot }) => bot?.botId === botId) &&
+    runs.every(({ automationId }) => ids.has(automationId)) &&
+    links.every(({ bot, sessionId }) => (bot?.botId ?? botId) === botId && known.has(sessionId)) &&
+    Object.keys(actsFor).every((root) => known.has(root)) &&
+    !store.listAutomations().some(({ id, bot }) => ids.has(id) && bot?.botId !== botId) &&
+    !store
+      .getAutomationRunsSnapshot()
+      .some(({ id, automationId }) => runIds.has(id) && !ids.has(automationId))
+  )
 }
 
 /** Every text that is one of `ids`, wherever it stands, so also in a field that is added later. */
@@ -104,17 +136,19 @@ export const idsHere = (
   ])
 
 /** `work` with the ids of here. Notes whom the chats act for. What it returns writes the rest, which must not be here without the bot:
- *  a due automation would be skipped, a message of a conversation refused. Both are safe to repeat. */
+ *  a due automation would be skipped, a message of a conversation refused. Both are safe to repeat. That
+ *  returns how to take the automations out again when the bot could not be saved. */
 export function workHere(
   { store, actsFor }: WorkStores,
   work: MovedWork,
   workspace: string
-): () => void {
+): () => () => void {
   for (const [root, record] of Object.entries(work.actsFor)) {
     actsFor.recordBotConversationActsFor(root, record)
   }
   return () => {
     store.updateFolderWorkspace(workspace, { externalConversations: work.links })
-    store.parts.automations.putMovedAutomations(work.automations, work.runs)
+    store.parts.automations.putMovedAutomations(work.automations, work.runs, work.clocks)
+    return () => work.automations.forEach(({ id }) => store.deleteAutomation(id))
   }
 }
