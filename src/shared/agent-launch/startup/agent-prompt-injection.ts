@@ -336,7 +336,7 @@ export function isHeldAgentPromptDraft(
   return shown === wanted || (shown.length >= HELD_PROMPT_TEXT_MIN_CHARS && wanted.endsWith(shown))
 }
 
-export type AgentPromptSubmitDelayOptions = {
+type AgentPromptSubmitDelayOptions = {
   lineSettleMsPerLine?: number
   lineCount?: number
 }

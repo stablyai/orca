@@ -22,12 +22,12 @@ import {
 } from './use-tab-entry-menu-return-focus'
 import { activateOpenTabSearchResult } from './open-tab-selection-routing'
 import { useTabCreateEntrySearchResults } from './use-tab-create-entry-search-results'
-import { DEFAULT_SEARCH_ENGINE } from '../../../../../shared/browser/navigation/browser-url'
+import { DEFAULT_SEARCH_ENGINE } from '#shared/browser/navigation/browser-url'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import { isQuickOpenQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
+import { isQuickOpenQueryTooLarge } from '#shared/quick-open/quick-open-path-search'
 import { parseForcedSearchQuery } from './tab-create-entry-forced-search'
 import { useNetworkSafeTabEntrySelection } from './tab-create-entry-network-selection'
 import { useTabCreateEntryDomainSubmit } from './use-tab-create-entry-domain-submit'
@@ -307,11 +307,9 @@ function TabBarCreateEntrySession({
     error || switchError || selectionGuidance || (activeOptions.length > 0 && statusOption)
   )
   const hasResultRows = !error && (activeOptions.length > 0 || hasQuery)
-  const hasBodyRows = hasStatusRows || hasResultRows
 
   return (
     <form
-      className={hasBodyRows ? 'pb-1' : undefined}
       onSubmit={(event) => {
         event.preventDefault()
         submitOption()
@@ -358,6 +356,7 @@ function TabBarCreateEntrySession({
           onBlur={domainSubmit.cancelDomainSubmit}
           onChange={(event) => {
             const nextQuery = event.target.value
+            event.target.scrollIntoView({ block: 'nearest' })
             // Publish query changes in the typing event instead of waiting for a post-commit effect.
             setQuery(nextQuery)
             onQueryChange?.(nextQuery)
@@ -395,6 +394,7 @@ function TabBarCreateEntrySession({
         hasResultRows={hasResultRows}
         activeOptions={activeOptions}
         activeSelectedIndex={activeSelectedIndex}
+        pinnedOptionId={pinnedOptionId}
         statusOption={statusOption}
         statusMessage={statusMessage}
         fileListLoading={fileList.loading}

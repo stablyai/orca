@@ -1,8 +1,5 @@
-import {
-  RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcResponse,
-  isKeepaliveFrame
-} from '../rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import { isKeepaliveFrame, parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   assertJsonTextStructureWithinLimits,
@@ -37,7 +34,7 @@ export function parseRemoteRuntimeReplyText(content: string): unknown {
   return JSON.parse(content) as unknown
 }
 
-export type ParsedRemoteRuntimeFrame =
+type ParsedRemoteRuntimeFrame =
   | { type: 'keepalive' }
   | { type: 'response'; response: RuntimeRpcResponse<unknown> }
   | { type: 'error'; error: RemoteRuntimeClientError }
@@ -77,20 +74,24 @@ export function unparsedRemoteRuntimeFrameError(
 
 /** A whole reply was refused for exceeding the reader's JSON structure limit. */
 export function isJsonStructureLimitError(error: unknown): boolean {
+  return hasErrorReason(error, JSON_STRUCTURE_LIMIT_REASON)
+}
+
+function hasErrorReason(error: unknown, reason: string): boolean {
   if (!(error instanceof RemoteRuntimeClientError)) {
     return false
   }
   const data = error.data
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    'reason' in data &&
-    data.reason === JSON_STRUCTURE_LIMIT_REASON
-  )
+  return typeof data === 'object' && data !== null && 'reason' in data && data.reason === reason
 }
 
 // data.reason when the server's E2EE v2 ready frame carries a different public key than pinned.
 export const HOST_KEY_MISMATCH_REASON = 'host_key_mismatch'
+
+/** Another server answered: its key is not the one this client pinned. */
+export function isHostKeyMismatchError(error: unknown): boolean {
+  return hasErrorReason(error, HOST_KEY_MISMATCH_REASON)
+}
 
 export function hostKeyMismatchError(): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError(
@@ -160,8 +161,8 @@ export function parseRemoteRuntimeRpcFrame(plaintext: string): ParsedRemoteRunti
   if (isKeepaliveFrame(raw)) {
     return { type: 'keepalive' }
   }
-  const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-  if (!parsed.success || '_keepalive' in parsed.data) {
+  const parsed = parseRuntimeRpcEnvelope(raw)
+  if (!parsed || '_keepalive' in parsed) {
     return {
       type: 'error',
       error: invalidRemoteRuntimeResponseError(
@@ -169,5 +170,5 @@ export function parseRemoteRuntimeRpcFrame(plaintext: string): ParsedRemoteRunti
       )
     }
   }
-  return { type: 'response', response: parsed.data as RuntimeRpcResponse<unknown> }
+  return { type: 'response', response: parsed }
 }

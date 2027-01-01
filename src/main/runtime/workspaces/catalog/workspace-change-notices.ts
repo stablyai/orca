@@ -25,7 +25,7 @@ type CatalogDesktopSink = Pick<
   | 'codexHistorySizeChanged'
 >
 
-export type WorkspaceChangeNoticesHost = {
+type WorkspaceChangeNoticesHost = {
   getNotifier(): RuntimeNotifier | null
   emitClientEvent(event: RuntimeClientEvent): void
   getRepos(): Repo[]
@@ -76,7 +76,7 @@ export class WorkspaceChangeNotices {
   /** One workspace's metadata, addressed: clients patch that row instead of refetching its repo. Interim transport for the record. */
   publishWorkspaceMetadataSet(set: WorkspaceMetadataSet): void {
     const desktop = this.host.getNotifier() ?? this.desktopSink
-    desktop?.workspaceMetadataSet?.(set)
+    desktop?.workspaceMetadataSet(set)
     this.host.emitClientEvent({ type: 'workspaceMetadataSet', ...set })
   }
 
@@ -96,7 +96,7 @@ export class WorkspaceChangeNotices {
 
   // Automation/IPC writes need a public stream entry; older clients drop this unknown event without negotiation.
   notifyAutomationsChanged(payload: AutomationsChangedPayload = {}): void {
-    this.host.getNotifier()?.automationsChanged?.(payload)
+    this.host.getNotifier()?.automationsChanged(payload)
     this.host.emitClientEvent({ type: 'automationsChanged', ...payload })
     this.host.automationsChanged()
   }
@@ -104,14 +104,14 @@ export class WorkspaceChangeNotices {
   /** The cleanup runner finished a run on this host; clients may toast. */
   notifyWorkspaceCleanupRunFinished(run: WorkspaceCleanupRunFinishedEvent['run']): void {
     const desktop = this.host.getNotifier() ?? this.desktopSink
-    desktop?.workspaceCleanupRunFinished?.(run)
+    desktop?.workspaceCleanupRunFinished(run)
     this.host.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
   }
 
   /** This host freed Codex history outside a cleanup run; clients showing its size re-read it. */
   notifyCodexHistorySizeChanged(): void {
     const desktop = this.host.getNotifier() ?? this.desktopSink
-    desktop?.codexHistorySizeChanged?.()
+    desktop?.codexHistorySizeChanged()
     this.host.emitClientEvent({ type: 'codexHistorySizeChanged' })
   }
 

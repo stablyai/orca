@@ -1,3 +1,4 @@
+import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
 import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { normalizeClaudeEvent } from '#shared/agent-hook-listener/providers/claude/claude-events'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
@@ -202,7 +203,7 @@ export function restartMover(
   })
   const openAt = (step: (typeof coldCases)[number][0]) => {
     if (scenario === step) {
-      runtime.getExistingOrchestrationDbForReceipts()
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     }
   }
   return { mover, openAt }
@@ -360,14 +361,17 @@ export function heldLimit(extra?: string) {
   normalizeClaudeEvent(state, 'UserPromptSubmit', 'start', PANE_KEY, { prompt: 'start' })
   const status = normalizeClaudeEvent(state, 'StopFailure', '', PANE_KEY, {
     error: 'rate_limit',
-    error_details: "You've hit your limit · resets 8pm (UTC)",
+    last_assistant_message: "You've hit your limit · resets 8pm (UTC)",
     background_tasks: [
       { id: 'server', type: 'local_bash', command: 'serve', status: 'running' },
       ...(extra && extra !== 'cron' ? [{ id: 'other', type: extra, status: 'running' }] : [])
     ],
     session_crons: extra === 'cron' ? [{ id: 'schedule' }] : []
   })
-  return makeRow({ ...status, mainAgent: makeRow().mainAgent })
+  if (!status?.mainAgent) {
+    throw new Error('Expected a lead turn verdict')
+  }
+  return makeRow({ ...status, mainAgent: { ...status.mainAgent, stateStartedAt: NOW - 1000 } })
 }
 
 export const heldEnd = {
@@ -456,3 +460,32 @@ export const workerStopCases = [
   'held refused',
   'held exhausted'
 ]
+
+export async function observeLimitAlerts(
+  trigger: TerminalUsageLimit,
+  row: AgentStatusIpcPayload,
+  pane: string
+) {
+  const alerts: number[] = []
+  let current = makeRow({ state: 'working', mainAgent: undefined })
+  const news = new TerminalAgentTurnNews({
+    readHookRow: () => trigger.withLimitSwitch(current),
+    prepare: () => null,
+    deliver: () => alerts.push(Date.now() - NOW),
+    setTimer: startUnrefTimeout
+  })
+  try {
+    news.observe({ ...heldEnd, heldFailure: undefined })
+    current = row
+    trigger.observe(heldEnd, row)
+    news.observe(heldEnd)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await endHeldCommand(trigger, row)
+    news.observe(movedToDone(pane === 'closed' ? { to: 'rest', transition: null } : {}))
+    await vi.advanceTimersByTimeAsync(10_000)
+    return { alerts, finished: news['finishedTurnByPane'].size }
+  } finally {
+    news.dispose()
+    vi.useRealTimers()
+  }
+}

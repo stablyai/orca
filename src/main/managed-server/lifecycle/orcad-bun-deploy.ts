@@ -1,11 +1,11 @@
 /** Deploys a Bun server over SSH only with its Node partner installed first, and settles on Node if Bun cannot serve. */
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   mayMoveOrcadToBun,
   orcadRuntimePairOf
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { errorMessage } from '#shared/errors/error-message'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import type { OrcadHostTarget } from '../install/orcad-host-transport'
 import type { OrcadRemoteContext } from '../install/orcad-remote-context'
@@ -23,6 +23,7 @@ import {
   type OrcadDeployResult
 } from '../install/orcad-remote-deploy'
 import { installOrcadBundle } from '../install/orcad-remote-install'
+import type { InstallOrcadBundleOptions } from '../install/orcad-remote-stage-reuse'
 import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
@@ -37,7 +38,8 @@ type OrcadSlotInstallInput = Pick<
   DeployInput,
   'conn' | 'host' | 'remoteHome' | 'target' | 'localOrcadDir'
 > &
-  Partial<DeployInput>
+  Partial<DeployInput> &
+  Pick<InstallOrcadBundleOptions, 'replaceInstalled'>
 
 /** The result, with the bundle the host was left on or offered last. */
 type RuntimeDeploy = { result: OrcadDeployResult; localOrcadDir: string }

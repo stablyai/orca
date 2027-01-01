@@ -7,6 +7,7 @@ import type { AcpTurnEnding } from './acp-dialect'
 import { providerResetWaitMs } from './provider-reset-wait'
 import { providerUsageLimitEnding } from './provider-usage-limit-ending'
 
+const WEEKLY_QUOTA = /\bweekly (?:(?:third-party )?(?:(?:usage|quota) )?limit|quota) reached\b/i
 // agy's lines are far shorter; a longer chunk is the model's reply.
 const MAX_NOTICE_LENGTH = 2_048
 
@@ -34,5 +35,5 @@ export function antigravityQuotaFailure(
   }
   const wait = providerResetWaitMs(words)
   const resetsAt = wait === undefined ? undefined : usageLimitResetsAt(Math.round(at + wait), at)
-  return providerUsageLimitEnding(false, resetsAt)
+  return providerUsageLimitEnding(WEEKLY_QUOTA.test(words), resetsAt)
 }

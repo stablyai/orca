@@ -1,10 +1,10 @@
 // Bounds checks let truncated minidump fields degrade to null.
 
-export const MINIDUMP_SIGNATURE = 0x504d444d // 'MDMP' little-endian
-export const MINIDUMP_HEADER_SIZE = 32
+const MINIDUMP_SIGNATURE = 0x504d444d // 'MDMP' little-endian
+const MINIDUMP_HEADER_SIZE = 32
 const DIRECTORY_ENTRY_SIZE = 12
 const MAX_STREAMS = 4_096
-export const MAX_ANNOTATION_VALUE_BYTES = 8_192
+const MAX_ANNOTATION_VALUE_BYTES = 8_192
 // This Crashpad module-info cap is separate from the loaded-module-list cap.
 export const MAX_MODULES = 1_024
 

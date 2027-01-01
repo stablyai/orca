@@ -2,10 +2,10 @@
 // drilling in to the exact text Create writes. The desktop's BotShareReviewDialog and its pages.
 import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
-import { toolHost } from '../../../../src/shared/bots/sharing/bot-share-review-files'
-import { textLineCount } from '../../../../src/shared/bots/sharing/bot-text-scan'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import { toolHost } from '#shared/bots/sharing/bot-share-review-files'
+import { textLineCount } from '#shared/bots/sharing/bot-text-scan'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -22,14 +22,7 @@ import { reviewAvatar } from './bot-share-review-avatar'
 import { ShareTickRow } from './MobileBotShareParts'
 import { shareFlagPage, type SharePartPage } from './mobile-share-pages'
 
-export type ReviewList =
-  | 'skills'
-  | 'automations'
-  | 'tools'
-  | 'accounts'
-  | 'memory'
-  | 'check'
-  | 'leftOut'
+type ReviewList = 'skills' | 'automations' | 'tools' | 'accounts' | 'memory' | 'check' | 'leftOut'
 
 export type ReviewPage = { kind: 'list'; list: ReviewList } | SharePartPage
 

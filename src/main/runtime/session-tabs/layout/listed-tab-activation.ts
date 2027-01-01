@@ -17,6 +17,7 @@ import { resolveChatTabActivation } from '../chat/agent-session-tab-identity'
 import { toWireTabList, toWireWorkspaceId, windowOwns } from '../person/person-workspace-target'
 import type { SessionTabEditsDeps } from '../session-tab-edits-contract'
 import { findAddressedSessionTab } from './addressed-session-tab'
+import { selectMobileSessionTab } from './mobile-session-tab-selection'
 import {
   type HeadlessTerminalActivation,
   isHeadlessTerminalRow
@@ -89,7 +90,29 @@ export class ListedTabActivation {
     // Why: the renderer can publish the host's spelling while inventory refresh is pending.
     const worktreeId =
       catalog.getExplicitSessionWorktreeIdSelector(worktreeSelector) ?? askedWorktreeId
-    const activation = this.find(worktreeId, tabId, leafId, opts)
+    const readRun =
+      tabs.readRuns.read(opts.clientNavigationId, tabId) ??
+      tabs.viewedHome.read(opts.clientNavigationId, worktreeId, tabId)
+    if (readRun) {
+      opts.beforeActivate?.({
+        sessionId: readRun.sessionId,
+        worktreeId: toWireWorkspaceId(worktreeId)
+      })
+      const list = await tabs.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+        includeAgentSenders: opts.includeAgentSenders
+      })
+      return this.clientNavigation.apply(list, tabId, 'caller', opts.clientNavigationId)
+    }
+    let activation = this.find(worktreeId, tabId, leafId, opts)
+    // A chat can be listed before its queued open creates the group entry that holds its selection.
+    const saving =
+      activation.targetsHost &&
+      activation.tab.type === 'agent-session' &&
+      tabs.queueChatTabChanges.pendingOpenIn(worktreeId)
+    if (saving) {
+      await saving
+      activation = this.find(worktreeId, tabId, leafId, opts)
+    }
     const { tab } = activation
     this.checkWithCaller(activation, tab)
 
@@ -97,7 +120,7 @@ export class ListedTabActivation {
       if (tab.type === 'browser' && tab.browserPageId) {
         await browser.serveBrowserTabs.start(worktreeId, tab.browserPageId)
       }
-      this.focusInWindow(activation)
+      this.focusNonTerminal(activation)
       const current = await this.readList(activation)
       this.checkWithCaller(
         activation,
@@ -211,7 +234,7 @@ export class ListedTabActivation {
       // Serve-created/restored tabs may lack renderer adoption; start them here even when phone-only navigation leaves the desktop's focus alone.
       (!targetsHost ||
         !windowOwns(worktreeId) ||
-        !window.notifier?.focusTerminal ||
+        !window.notifier ||
         isHeadlessTerminalRow(snapshot, tab))
     return { startsHere, heldByRemoval }
   }
@@ -244,7 +267,7 @@ export class ListedTabActivation {
     pane: RuntimeMobileSessionTerminalTab
   ): void {
     const { notifier } = this.deps.window
-    if (windowOwns(worktreeId) && notifier?.focusTerminal) {
+    if (windowOwns(worktreeId) && notifier) {
       notifier.focusTerminal(pane.parentTabId, worktreeId, pane.leafId)
       return
     }
@@ -253,10 +276,21 @@ export class ListedTabActivation {
     }
   }
 
-  // Browser rows are renderer-owned; session-tab focus preserves desktop order/group authority.
-  private focusInWindow({ targetsHost, worktreeId, tab }: Activation): void {
-    if (targetsHost && windowOwns(worktreeId)) {
-      this.deps.window.notifier?.focusEditorTab?.(tab.id, worktreeId)
+  private focusNonTerminal({ targetsHost, worktreeId, tab, snapshot }: Activation): void {
+    if (!targetsHost) {
+      return
+    }
+    const { window, tabs } = this.deps
+    if (windowOwns(worktreeId) && (window.notifier || window.hasAuthoritativeWindow())) {
+      window.notifier?.focusEditorTab(tab.id, worktreeId)
+    } else if (tab.type === 'agent-session') {
+      tabs.savedHeadlessTabs.setActiveChat(worktreeId, tab)
+      if (!tab.isActive) {
+        tabs.publishSessionTabs(worktreeId, {
+          ...selectMobileSessionTab(snapshot, tab),
+          snapshotVersion: snapshot.snapshotVersion + 1
+        })
+      }
     }
   }
 

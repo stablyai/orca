@@ -112,6 +112,12 @@ it(
     const stored = edge.stored()
     expect(stored).toContain('New reply. Open Orca to view.')
     expect(stored).not.toContain('secret')
+    // The hash the provider gets, which anyone can compute from a guess at the ID.
+    const collapseId = (seq: number) =>
+      createHash('sha256')
+        .update(JSON.stringify([host.fingerprint, `agent:secret-${seq}`]))
+        .digest('hex')
+    expect([2, 3, 4].filter((seq) => stored.includes(collapseId(seq)))).toEqual([])
     await edge.run()
     // Its ID is gone, and it must still find the alert it dismisses.
     await host.send([dismissed], 5, {
@@ -127,15 +133,11 @@ it(
     // The one tried more often may wait longer.
     expect(got(target).sort()).toEqual([2, 4])
     expect(got(dismissed)).toEqual([5])
-    for (const { sent, seq, collapseId } of after.filter((alert) => alert.kind === 'alert')) {
+    for (const { sent, seq, collapseId: got } of after.filter((alert) => alert.kind === 'alert')) {
       expect(sent).toContain('New reply. Open Orca to view.')
       expect(sent).not.toContain('secret')
       // The same as before the restart, so a repeat replaces the alert on the phone.
-      expect(collapseId).toBe(
-        createHash('sha256')
-          .update(JSON.stringify([host.fingerprint, `agent:secret-${seq}`]))
-          .digest('hex')
-      )
+      expect(got).toBe(collapseId(seq))
     }
     await until(() => edge.reports.some((report) => report.delivery_general === 2), 45_000)
   }

@@ -12,7 +12,7 @@ import {
 } from './task-page-jira-board-column-order'
 import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 
-export type JiraBoardColumnOrderModel = {
+type JiraBoardColumnOrderModel = {
   /** Board sections in the saved lane order. */
   sections: TaskPageJiraBoardSection[]
   draggingColumnKey: string | null

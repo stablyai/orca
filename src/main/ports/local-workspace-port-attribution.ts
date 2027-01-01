@@ -1,11 +1,11 @@
 import path from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { WorkspacePortPathIndex } from './workspace-port-path-index'
 import type {
   WorkspacePort,
   WorkspacePortOwner,
   WorkspacePortProbe
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import type { CachedAdvertisedUrl } from './advertised-url-cache-update'
 import type { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { connectHostForBindHost } from './local-workspace-port-address'
@@ -100,7 +100,7 @@ export function attributePortToNormalizedWorkspaces(
   }
 
   if (port.commandLine) {
-    const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
+    const commandMatch = index.findCommand(port.commandLine)
     if (commandMatch) {
       return { probe: commandMatch.worktree, confidence: 'command' }
     }
@@ -176,7 +176,8 @@ export function enrichPort(
     const entry: CachedAdvertisedUrl | undefined = urlWatcher?.lookup(
       owner.worktreeId,
       port.port,
-      mode === 'live' ? port.pid : undefined
+      mode === 'live' ? port.pid : undefined,
+      port
     )
     const listenerPid =
       entry?.validatedListenerPid ??
@@ -210,14 +211,14 @@ export function reconcileAdvertisedUrls(
   fullScan = false,
   isCurrent?: (worktreeId: string) => boolean
 ): void {
-  const observationsByWorktree = new Map<string, { port: number; pid?: number }[]>()
+  const observationsByWorktree = new Map<string, RawListeningPort[]>()
   if (urlWatcher.getTrackedWorktreeIds && scannedWorktreeIds) {
     for (const { port, owner } of ports) {
       if (!owner) {
         continue
       }
       const list = observationsByWorktree.get(owner.worktreeId) ?? []
-      list.push({ port: port.port, pid: port.pid })
+      list.push(port)
       observationsByWorktree.set(owner.worktreeId, list)
     }
     for (const worktreeId of urlWatcher.getTrackedWorktreeIds()) {
@@ -231,7 +232,7 @@ export function reconcileAdvertisedUrls(
     }
     for (const { port, owner } of ports) {
       if (owner) {
-        observationsByWorktree.get(owner.worktreeId)?.push({ port: port.port, pid: port.pid })
+        observationsByWorktree.get(owner.worktreeId)?.push(port)
       }
     }
   }
@@ -275,7 +276,7 @@ function toOwner(match: WorkspacePortMatch | undefined): WorkspacePortOwner | un
     worktreeId: worktree.id,
     repoId: worktree.repoId,
     displayName: worktree.displayName,
-    path: worktree.path,
+    path: worktree.checkoutPath ?? worktree.path,
     confidence
   }
 }

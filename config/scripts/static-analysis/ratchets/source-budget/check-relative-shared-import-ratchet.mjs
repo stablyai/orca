@@ -20,15 +20,21 @@ const SCRIPT =
   'config/scripts/static-analysis/ratchets/source-budget/check-relative-shared-import-ratchet.mjs'
 
 /**
- * A pull request branched before this check reached main. CI tests it merged with main, so without
- * this its author would learn a rule their branch has never seen from a red run.
+ * What a pull request branched too early to know: this check, or `#shared/*` in mobile. CI tests the
+ * branch merged with main, so without this its author would learn the rule from a red run.
  */
-function predatesCheck(root) {
-  if (process.env.GITHUB_EVENT_NAME !== 'pull_request') {
-    return false
-  }
+function unknownToBranch(root) {
   const git = (...args) => spawnSync('git', args, { cwd: root, stdio: 'ignore' }).status === 0
-  return git('rev-parse', '--verify', 'HEAD^2^{tree}') && !git('cat-file', '-e', `HEAD^2:${SCRIPT}`)
+  if (
+    process.env.GITHUB_EVENT_NAME !== 'pull_request' ||
+    !git('rev-parse', '--verify', 'HEAD^2^{tree}')
+  ) {
+    return { check: false, mobile: false }
+  }
+  return {
+    check: !git('cat-file', '-e', `HEAD^2:${SCRIPT}`),
+    mobile: !git('grep', '-qF', '#shared/*', 'HEAD^2', '--', 'mobile/tsconfig.json')
+  }
 }
 
 /** The imports whose module the file did not import this way at the base. */
@@ -45,14 +51,17 @@ function addedImports(imports, baseImports) {
 }
 
 export function main(root = process.cwd(), argv = process.argv.slice(2)) {
-  if (predatesCheck(root)) {
+  const unknown = unknownToBranch(root)
+  if (unknown.check) {
     console.log('relative-shared-import skipped: this branch is older than the check.')
     return 0
   }
   const changes = readChangedSources(
     root,
     resolveComparisonBase(root),
-    (file) => canAliasSharedImports(file) || file.startsWith('src/shared/')
+    (file) =>
+      (canAliasSharedImports(file) && !(unknown.mobile && file.startsWith('mobile/'))) ||
+      file.startsWith('src/shared/')
   )
   const exists = (file) => existsSync(path.join(root, file))
   // Imports of a module this change moves still count at the base.

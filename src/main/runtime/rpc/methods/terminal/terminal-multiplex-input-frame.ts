@@ -2,9 +2,9 @@ import {
   TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY,
   decodeTerminalStreamText,
   type TerminalStreamFrame
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { isTerminalQueryReply } from '#shared/terminal/protocol/queries/terminal-query-reply'
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type {
   TerminalInputSequenceLedger,
@@ -36,7 +36,7 @@ function isSecondQueryReply(
   const isQueryReply = stream.supportsQueryReplyInputFlag
     ? flaggedQueryReply
     : flaggedQueryReply || isTerminalQueryReply(text)
-  return isQueryReply && runtime.isHostPaneTerminalQueryOwner(stream.ptyId)
+  return isQueryReply && runtime.parts.views.isHostPaneTerminalQueryOwner(stream.ptyId)
 }
 
 export function handleMultiplexInputFrame(

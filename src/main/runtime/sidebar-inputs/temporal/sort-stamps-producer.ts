@@ -1,12 +1,6 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type {
-  AgentPhase,
-  AgentTransition
-} from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { AgentPhase, AgentTransition } from '#shared/agent-status/lifecycle/agent-transitions'
 import {
   classifySortStampEvent,
   enterAgentPaneState,
@@ -14,8 +8,8 @@ import {
   REST_PANE,
   type AgentPaneState,
   type SortStampEvent
-} from '../../../../shared/sidebar-list/sorting/sort-stamps'
-import type { TerminalSideEffectBatch } from '../../../../shared/terminal/output/terminal-side-effect-facts'
+} from '#shared/sidebar-list/sorting/sort-stamps'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import {
   agentPaneWorkspace,
   sameAgentPaneWorkspace,
@@ -33,7 +27,7 @@ import {
 } from '../../workspaces/metadata/workspace-activity-records'
 
 /** What the startup reconcile asks of the host, once its hook rows and PTYs have settled. */
-export type StoredTierEvidence = {
+type StoredTierEvidence = {
   /** This machine's own workspace; unknown provenance is not local authority. */
   isLocalWorkspace: (worktreeId: string) => boolean
   /** Every PTY the workspace held: bound now, or persisted in its saved layout. */
@@ -42,7 +36,7 @@ export type StoredTierEvidence = {
   probePtyLiveness: (ptyId: string) => Promise<boolean | null>
 }
 
-export type SortStampsSources = {
+type SortStampsSources = {
   store: () => SortStampsStore | null
   /** A WSL move freezes the project; stamps are background bookkeeping it drops. */
   isWriteFenced: (worktreeId: string) => boolean
@@ -57,6 +51,8 @@ export type SortStampsSources = {
     paneKey: string | null,
     hostId?: ExecutionHostId | null
   ) => boolean
+  /** Whether the pane's news waits until its snoozed thread wakes. */
+  isSnoozed: (paneKey: string) => boolean
   /** A record's stamps or unread flag changed; clients re-list it. */
   onStampsWritten: (worktreeId: string) => void
   /** Skips bells from panes outside the owner's host lists (e.g. teammate terminal workers). */
@@ -254,6 +250,7 @@ export class SortStampsProducer {
     const raised =
       isUnreadNews(event) &&
       !this.sources.isViewing(workspace.worktreeId, paneKey, workspace.sshHostId) &&
+      !(paneKey && this.sources.isSnoozed(paneKey)) &&
       writeUnreadFlag(this.sources.store(), workspace, true)
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
     const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true

@@ -5,7 +5,7 @@ import type { CloneTargetArgs, CloneTargetCheck } from '#shared/git/clone/clone-
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import {
-  cloneUrlFromGitHubPage,
+  cloneUrlFromPaste,
   deriveCloneOwnerFromUrl,
   deriveValidatedClonePath,
   getSavedProjectPathKeys
@@ -74,7 +74,8 @@ export async function checkCloneTarget(
   findSaved: FindSavedCloneProject,
   hostId: ExecutionHostId
 ): Promise<CloneTargetCheck> {
-  const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
+  const url = await cloneUrlFromPaste(requested.url, requested.destination)
+  const args = { ...requested, url }
   const clonePath = deriveValidatedClonePath(args)
   const folderName = basename(clonePath)
   const reason = await findCloneTargetConflict(clonePath, args.url, findSaved, hostId)

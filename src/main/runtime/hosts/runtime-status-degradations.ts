@@ -30,13 +30,14 @@ export function setFreshLocalPtysPersistentCheck(
 export function buildRuntimeStatusDegradations(
   runtime: object,
   cause: BrowserUnavailableCause | null,
-  fallbackPersistentLocalPtys: () => boolean
+  fallbackPersistentLocalPtys: () => boolean,
+  wslProjects: RuntimeDegradation | null
 ): RuntimeDegradation[] | undefined {
   const terminalDegradation = runtimeTerminalDegradation()
   const persistentPtysUnavailable = !(
     freshLocalPtysPersistentChecks.get(runtime) ?? fallbackPersistentLocalPtys
   )()
-  if (!cause && !terminalDegradation && !persistentPtysUnavailable) {
+  if (!cause && !terminalDegradation && !persistentPtysUnavailable && !wslProjects) {
     return undefined
   }
   const degradations: RuntimeDegradation[] = []
@@ -59,6 +60,9 @@ export function buildRuntimeStatusDegradations(
       capability: TERMINAL_PERSISTENCE_DEGRADATION_CAPABILITY,
       message: TERMINAL_PERSISTENCE_UNAVAILABLE_MESSAGE
     })
+  }
+  if (wslProjects) {
+    degradations.push(wslProjects)
   }
   return degradations
 }

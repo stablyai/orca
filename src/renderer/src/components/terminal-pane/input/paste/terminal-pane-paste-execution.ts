@@ -26,7 +26,7 @@ import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-cli
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
-} from '../../../../../../shared/clipboard/clipboard-paste-content'
+} from '#shared/clipboard/clipboard-paste-content'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import {
   reportUnpastedClipboardEventFiles,
@@ -51,7 +51,8 @@ export function createTerminalPanePasteExecution(
   const isPanePasteTargetMounted = (
     pane: ManagedPane,
     transport: PtyTransport | undefined,
-    ptyId: string | null
+    ptyId: string | null,
+    mayBeUnconnected?: boolean
   ): boolean =>
     isTerminalPanePasteTargetCurrent({
       manager: managerRef.current,
@@ -59,6 +60,7 @@ export function createTerminalPanePasteExecution(
       paneId: pane.id,
       leafId: pane.leafId,
       transport,
+      mayBeUnconnected,
       ptyId
     })
 
@@ -73,6 +75,12 @@ export function createTerminalPanePasteExecution(
     const ptyId = transport?.getPtyId() ?? null
     const keyboardOwnedPaste =
       source === 'keyboard' || source === 'paste-event' || source === 'app-menu'
+    const isFocusCurrent = (): boolean =>
+      isTerminalPanePasteFocusCurrent({
+        requireSameFocusedElement: keyboardOwnedPaste,
+        activeElementAtDispatch,
+        paneContainer: pane.container
+      })
     const execution = await pasteTextIntoTerminalPane({
       pane,
       text,
@@ -86,16 +94,8 @@ export function createTerminalPanePasteExecution(
       }),
       transport,
       inputKind: 'driving',
-      isTargetCurrent: () => {
-        if (!isPanePasteTargetMounted(pane, transport, ptyId)) {
-          return false
-        }
-        return isTerminalPanePasteFocusCurrent({
-          requireSameFocusedElement: keyboardOwnedPaste,
-          activeElementAtDispatch,
-          paneContainer: pane.container
-        })
-      },
+      isTargetCurrent: (mayBeUnconnected) =>
+        isPanePasteTargetMounted(pane, transport, ptyId, mayBeUnconnected) && isFocusCurrent(),
       canContinue: () => isPanePasteTargetMounted(pane, transport, ptyId),
       planOptions: options
     })

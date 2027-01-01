@@ -1,17 +1,17 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
   type SleepingAgentLaunchConfig,
   type SleepingAgentSessionRecord
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type {
-  AgentStatusIpcPayload,
-  RefusedPaneResume
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import type { RefusedPaneResume } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import {
   agentSessionLeasePossiblyWriting,
   listStructuredProviderSessionOwnership
@@ -41,9 +41,10 @@ type AdmissionStore = Pick<
 >
 
 type AdmissionRuntime = {
-  getAgentProviderSessionRows?(): AgentStatusIpcPayload[]
-  mayRunInAnotherTerminal?(session: RefusedPaneResume, ownPaneKey: string): Promise<boolean>
-  openAgentSessionRecordStore(): Promise<AdmissionStore>
+  parts: {
+    host: { openAgentSessionRecordStore(): Promise<AdmissionStore> }
+    chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'>
+  }
 }
 
 /** `chat-home`: an automatic restore of a conversation an open chat continues; `chat-writing`:
@@ -89,7 +90,9 @@ export async function admitResumeSpawn(
  *  pane's saved facts; this decides that resume before the window can deliver it. */
 export async function admitColdRestoreReattach(
   runtime:
-    | (AdmissionRuntime & { getAgentProviderSessionRows(): AgentStatusIpcPayload[] })
+    | (AdmissionRuntime & {
+        parts: { agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'> }
+      })
     | undefined,
   result: { coldRestore?: unknown; isReattach?: boolean },
   pane: { paneKey: string | null; saved: SleepingAgentSessionRecord | undefined },
@@ -100,18 +103,21 @@ export async function admitColdRestoreReattach(
     return null
   }
   const resumes = [
-    ...runtime
-      .getAgentProviderSessionRows()
-      .flatMap((row) =>
-        row.paneKey === paneKey &&
-        row.state !== 'done' &&
-        !row.structuredHost &&
-        !row.connectionId &&
-        row.agentType &&
-        row.providerSession
-          ? [{ agent: row.agentType, providerSession: row.providerSession }]
-          : []
-      ),
+    ...runtime.parts.agents.getAgentProviderSessionRows().flatMap((row) =>
+      row.paneKey === paneKey &&
+      row.state !== 'done' &&
+      !row.structuredHost &&
+      !row.connectionId &&
+      row.agentType &&
+      row.providerSession
+        ? [
+            {
+              agent: conversationAgentOf(row.agentType, row.harness),
+              providerSession: row.providerSession
+            }
+          ]
+        : []
+    ),
     ...(saved && !saved.connectionId
       ? [{ agent: saved.agent, providerSession: saved.providerSession }]
       : [])
@@ -125,7 +131,7 @@ async function judgeResumes(
   resumes: readonly [RefusedPaneResume, ...RefusedPaneResume[]],
   paneKey: string | null
 ): Promise<ResumeSpawnAdmission> {
-  if (paneKey && (await runtime.mayRunInAnotherTerminal?.(resumes[0], paneKey))) {
+  if (paneKey && (await runtime.parts.chats.mayRunInAnotherTerminal(resumes[0], paneKey))) {
     return { verdict: 'unverifiable', refused: resumes[0] }
   }
   const keysOf = ({ agent, providerSession }: RefusedPaneResume) =>
@@ -134,7 +140,7 @@ async function judgeResumes(
     )
   let store: AdmissionStore
   try {
-    store = await runtime.openAgentSessionRecordStore()
+    store = await runtime.parts.host.openAgentSessionRecordStore()
   } catch (error) {
     console.warn(
       "[pty] native chat records unreadable; cannot tell whether a resume is a chat's",
@@ -165,8 +171,7 @@ async function judgeResumes(
 
 /** A refused resume becomes the pane's plain shell: nothing of the agent launch is left to run,
  *  register, or mark the shell as an unattended agent's. */
-export function dropAgentLaunch(args: ResumeSpawnArgs): void {
-  const agentEnv = args.launchConfig?.agentEnv ?? {}
+function dropAgentLaunch(args: ResumeSpawnArgs, agentEnv = args.launchConfig?.agentEnv ?? {}) {
   if (args.env) {
     args.env = Object.fromEntries(
       Object.entries(args.env).filter(
@@ -174,7 +179,7 @@ export function dropAgentLaunch(args: ResumeSpawnArgs): void {
           key !== 'ORCA_AGENT_LAUNCH_TOKEN' &&
           key !== 'ORCA_SEQUENCED_STARTUP_COMMAND' &&
           key !== 'ORCA_SEQUENCED_STARTUP_SCRIPT' &&
-          agentEnv[key] !== value
+          (!Object.hasOwn(agentEnv, key) || agentEnv[key] !== value)
       )
     )
   }
@@ -214,28 +219,13 @@ export function forgetRefusedResume(
   }
 }
 
-/** Runs only in the fresh branch, after stable/claimed owner adoption has settled. */
-export async function chooseSavedResumeFreshLaunch(
-  runtime: AdmissionRuntime | undefined,
-  args: ResumeSpawnArgs,
-  wslDistro: string | null,
-  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown },
-  paneKey: string | null
-): Promise<ResumeSpawnAdmission | null> {
-  const admission = await admitResumeSpawn(runtime, args, wslDistro, paneKey)
-  if (resumeSpawnRefusal(admission)) {
-    suppressSavedResumeLaunch(args, options)
-  }
-  return admission
-}
-
 /** A claim joiner uses the same suppression without reclassifying the settled request. */
 export function suppressSavedResumeLaunch(
   args: ResumeSpawnArgs,
-  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown }
+  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown },
+  preparedEnv: Record<string, string>
 ): void {
-  options.launchConfig = args.launchConfig
-  dropAgentLaunch(options)
+  dropAgentLaunch(options, preparedEnv)
   delete options.startupCommandDelivery
   delete options.startupIngress
   dropAgentLaunch(args)
@@ -260,7 +250,7 @@ export function savedResumeResult(admission: ResumeSpawnAdmission | null) {
 
 /** Capture before spawn; later same-conversation status and saved versions belong to later work. */
 export async function captureSavedResumeCleanup(
-  runtime: Pick<AdmissionRuntime, 'getAgentProviderSessionRows'> | undefined,
+  agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'> | undefined,
   resume: Pick<AgentResumePart, 'readSavedResumeSource'> | undefined,
   store: Parameters<typeof savedResumeRecord>[0],
   paneKey: string | null,
@@ -288,12 +278,12 @@ export async function captureSavedResumeCleanup(
     )
       ? candidate
       : undefined
-  const row = runtime
-    ?.getAgentProviderSessionRows?.()
+  const row = agents
+    ?.getAgentProviderSessionRows()
     .find(
       (entry) =>
         entry.paneKey === paneKey &&
-        entry.agentType === admission.refused.agent &&
+        conversationAgentOf(entry.agentType, entry.harness) === admission.refused.agent &&
         agentProviderSessionsEqual(
           entry.agentType,
           entry.providerSession,

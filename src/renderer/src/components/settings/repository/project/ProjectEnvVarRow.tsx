@@ -1,13 +1,15 @@
+import { useId } from 'react'
 import { Check, Pencil, Trash2, X } from 'lucide-react'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
-import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { Button } from '../../../ui/button'
-import { Input } from '../../../ui/input'
-import { Textarea } from '../../../ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+import { IgnoredEnvVarNote } from './IgnoredEnvVarNote'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import { ProjectValueField } from './ProjectValueField'
 
 type ProjectEnvVarRowProps = {
+  projectId: string
   envKey: string
   value: string
   isSaving: boolean
@@ -21,6 +23,7 @@ type ProjectEnvVarRowProps = {
 }
 
 export function ProjectEnvVarRow({
+  projectId,
   envKey,
   value,
   isSaving,
@@ -33,37 +36,15 @@ export function ProjectEnvVarRow({
   onRemove
 }: ProjectEnvVarRowProps): React.JSX.Element {
   const t = useTranslate()
+  const noteId = useId()
   const isEditing = editingValue !== undefined
   const startEdit = (): void => onStartEdit(envKey, value)
-  const saveEdit = (): void => {
+  const saveEdit = async (): Promise<void> => {
     if (isEditing) {
-      void onSaveEdit(envKey, editingValue)
+      await onSaveEdit(envKey, editingValue)
     }
   }
-  const isMultilineEdit = isEditing && /[\r\n]/.test(value)
-  const editorProps = {
-    value: editingValue,
-    disabled: isSaving,
-    autoFocus: true,
-    placeholder: t('settings.project.env.valuePlaceholder', 'Value'),
-    onChange: (e: { target: { value: string } }) => onEditingValueChange(e.target.value),
-    onBlur: () => {
-      if (!isSaving) {
-        saveEdit()
-      }
-    },
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (isMultilineEdit ? isScreenSubmitShortcut(e) : e.key === 'Enter') {
-        e.preventDefault()
-        if (!isSaving) {
-          saveEdit()
-        }
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        onCancelEdit()
-      }
-    }
-  }
+  useSaveBeforeWindowClose(editingValue, saveEdit)
 
   return (
     <ProjectKeyValueRow
@@ -73,27 +54,41 @@ export function ProjectEnvVarRow({
         </span>
       }
       value={
-        isMultilineEdit ? (
-          <Textarea
-            {...editorProps}
-            variant="code"
-            className="block max-h-[7lh] min-h-0 resize-none [field-sizing:content]"
-          />
-        ) : isEditing ? (
-          <Input {...editorProps} variant="code" density="compact" />
-        ) : (
-          <button
-            type="button"
-            disabled={anySaving}
-            onClick={startEdit}
-            title={value || undefined}
-            className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 ${
-              value ? 'font-mono' : ''
-            }`}
-          >
-            {value || t('settings.project.env.emptyPlain', 'Empty')}
-          </button>
-        )
+        <>
+          {isEditing ? (
+            <ProjectValueField
+              value={editingValue}
+              disabled={isSaving}
+              autoFocus
+              placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
+              density="compact"
+              aria-describedby={noteId}
+              onValueChange={onEditingValueChange}
+              onSubmit={() => void saveEdit()}
+              onCancel={onCancelEdit}
+              onBlur={() => {
+                if (!isSaving) {
+                  void saveEdit()
+                }
+              }}
+            />
+          ) : (
+            // Above a note as tall as the field, so a click on the next row lands after this one closes.
+            <button
+              type="button"
+              disabled={anySaving}
+              onClick={startEdit}
+              title={value || undefined}
+              aria-describedby={noteId}
+              className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 has-[+p]:min-h-7 ${
+                value ? 'font-mono' : ''
+              }`}
+            >
+              {value || t('settings.project.env.emptyPlain', 'Empty')}
+            </button>
+          )}
+          <IgnoredEnvVarNote id={noteId} projectId={projectId} name={envKey} value={value} />
+        </>
       }
       actions={
         isEditing ? (
@@ -105,7 +100,7 @@ export function ProjectEnvVarRow({
               disabled={isSaving}
               aria-label={t('common.save', 'Save')}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={saveEdit}
+              onClick={() => void saveEdit()}
             >
               <Check className="size-3.5" />
             </Button>

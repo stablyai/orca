@@ -1,6 +1,7 @@
 import type { ManagedWorktreeRemovalHost } from './managed-worktree-removal-host'
 import type { InterruptedWorktreeRemovals } from './interrupted-worktree-removals'
 import { RuntimeWorktreeRemovalInFlight } from './runtime-worktree-removal-in-flight'
+import { settleTerminalServiceStart } from './terminal-service-start'
 import { waitForPendingWorktreeRemoval } from '../../../workspaces/removal/worktree-background-removal'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
@@ -40,7 +41,8 @@ export class ManagedWorktreeRemoval {
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
     const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
-    const removalPolicy = { force, allowUnverifiedPtyStop }
+    const { keepCompanionChanges } = options
+    const removalPolicy = { force, allowUnverifiedPtyStop, keepCompanionChanges }
     const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.host.requireStore()
     const requestedHostId = parseExecutionHostId(options.hostId)?.id
@@ -103,6 +105,7 @@ export class ManagedWorktreeRemoval {
           )
         }
         await cleanup?.drained
+        await settleTerminalServiceStart(this.host.registrations, removed.hostId)
         mods.assertRuntimeWorktreeRemovalRepoUnchanged(store, removalTarget)
         this.host.assertNoLiveChildWorker(removalTarget.id, cleanupHostId)
         const purgeRemovedWorktree = (): Promise<void> =>
@@ -115,6 +118,7 @@ export class ManagedWorktreeRemoval {
           removalTarget,
           cleanupHostId,
           removalHostId: cleanupHostId,
+          approvedArchiveHash: options.approvedArchiveHash,
           repo,
           ...removalPolicy,
           archive: { runHooks, allowFailedArchiveHook },
@@ -147,9 +151,23 @@ export class ManagedWorktreeRemoval {
           mods.resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
+        await mods.assertNoOtherProjectInsideWorktree(
+          store,
+          removalTarget.repoId,
+          removalTarget.path
+        )
         if (!registeredWorktree && !mods.failedWorktreeRemovals.get(removalTarget.id)?.trashPath) {
           await mods.assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
         }
+        const assertShown = () =>
+          mods.assertShownCheckout(
+            repo!.path,
+            registeredWorktree?.path ?? removalTarget.path,
+            registeredWorktree && options.shownCheckoutId,
+            localWorktreeGitOptions,
+            () => this.host.changes.notifyWorktrees(repo!.id)
+          )
+        await assertShown()
         if (
           options.requireMissingCheckout === true &&
           (await mods.readCheckoutRootState(removalTarget.path, localWorktreeGitOptions)).kind !==
@@ -222,7 +240,7 @@ export class ManagedWorktreeRemoval {
           isArchive: Boolean(options.archive),
           requireMissingCheckout: options.requireMissingCheckout,
           acquireWatcherRemoval: this.host.fileWatchers.acquireRemoval,
-          // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
+          beforePrune: options.beforePtyStop,
           stopPtys: options.requireMissingCheckout
             ? this.host.ptyStopFor(removalTarget.id, { ...options, beforePtyStop: undefined })
             : stopPtys,
@@ -251,8 +269,10 @@ export class ManagedWorktreeRemoval {
           localOptions: localWorktreeGitOptions,
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           ...removalPolicy,
+          keepUncommittedChanges: options.keepUncommittedChanges,
           runHooks,
           allowFailedArchiveHook,
+          assertShown,
           deleteBranch,
           ...localRemovalBranchPolicy(options),
           requestedDeleteBranch: options.deleteBranch,

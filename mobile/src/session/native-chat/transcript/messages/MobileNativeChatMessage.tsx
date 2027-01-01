@@ -2,17 +2,17 @@ import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 
 import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoticeUpdate'
 import { Text, View } from 'react-native'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
-import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { nativeChatToolRunViewedImages } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
-import { selectActiveToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
-import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
-import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { isNativeChatThought } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-narration'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import { splitNativeChatBlocks } from '#shared/native-chat/tools/native-chat-tool-fold'
+import { nativeChatToolRunViewedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
+import { selectActiveToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
+import * as Chat from '#shared/native-chat/native-chat-types'
+import { withoutSubagentGroupTwins } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
-import { nativeChatWorkRunEntries } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
+import { nativeChatWorkRunEntries } from '#shared/native-chat/transcript/folding/native-chat-work-run'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
 import { MobileNativeChatSystemLead } from './MobileNativeChatSystemLead'
 import { mobileNativeChatBotCardRow } from '../bot-cards/mobile-native-chat-bot-card-row'
@@ -28,10 +28,10 @@ import { MobileNativeChatResolutionReceipt } from './MobileNativeChatResolutionR
 import {
   nativeChatAskRunBlocks,
   nativeChatAskRunSubject
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
+} from '#shared/native-chat/input/questions/native-chat-ask-row'
 import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { MobileNativeChatBackgroundTaskRun } from './MobileNativeChatBackgroundTaskRun'
-import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { withoutBackgroundTaskRows } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { ToolRun } from '../tool-results/MobileNativeChatToolRun'
 import {
   mobileNativeChatRowIsBarOnly,
@@ -58,6 +58,7 @@ const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
+  groupPostText,
   rowKey,
   runOwner,
   mayStillGrow = false,
@@ -67,7 +68,6 @@ function MobileNativeChatMessageImpl({
   turnStatus,
   turnStatusAbove = false,
   turnStatusWithin = false,
-  turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
   beforeActions,
@@ -82,6 +82,7 @@ function MobileNativeChatMessageImpl({
   workRun,
   joinsWorkRun = false,
   foldedAway = false,
+  keptOpen,
   openReasoning,
   structuredActivityUi = false,
   reasoningIsLive = false,
@@ -116,6 +117,7 @@ function MobileNativeChatMessageImpl({
   const run = useMemo(() => (workRun ? nativeChatWorkRunEntries(workRun) : null), [workRun])
   const tools = run?.blocks ?? ownTools
   const asides = useMobileNativeChatRunAsides(run, {
+    t,
     fontScale,
     live: activeTurnIsWorking === true,
     openReasoning,
@@ -180,7 +182,6 @@ function MobileNativeChatMessageImpl({
         expanded={turnExpanded ?? false}
         fontScale={fontScale}
         onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
-        live={turnStatusLive}
         summary={turnSummary}
       />
     </View>
@@ -241,6 +242,7 @@ function MobileNativeChatMessageImpl({
       draws && (
         <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
           <MobileNativeChatReasoningRow
+            t={t}
             message={message}
             markdown={markdown}
             fontScale={fontScale}
@@ -272,7 +274,7 @@ function MobileNativeChatMessageImpl({
           userMessage
           fontScale={fontScale}
           onLongPress={onLongPress}
-          {...userProseText(message, text)}
+          {...userProseText(message, groupPostText ?? text)}
         />
         <TextAttachmentActions
           text={text}
@@ -288,7 +290,7 @@ function MobileNativeChatMessageImpl({
           fontScale={fontScale}
           onLongPress={onLongPress}
           renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-          text={text}
+          text={groupPostText ?? text}
           growing={block === growingBlock}
           revealing={revealing}
         />
@@ -379,7 +381,7 @@ function MobileNativeChatMessageImpl({
               {askRow}
               {showToolRun ? (
                 <ToolRun
-                  flat={turnExpanded === true && activeTurnIsWorking !== true}
+                  flat={turnExpanded === true && !keptOpen && activeTurnIsWorking !== true}
                   blocks={tools}
                   disclosureId={runOwner ?? rowId}
                   asides={asides}

@@ -1,7 +1,7 @@
 import type { posix } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
-import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
 import {
   areResolvedPathsEqual,
   canonicalOwnerPathsEqual,
@@ -26,6 +26,7 @@ export async function gitFileProvesOrphanedWorktreeDirectory(args: {
   repoPath: string
   pathOps: PathOps
   access: WorktreeProofAccess
+  requireAdminBacklink?: boolean
 }): Promise<boolean> {
   try {
     const gitEntry = await args.access.statPath(args.gitFilePath)
@@ -34,13 +35,14 @@ export async function gitFileProvesOrphanedWorktreeDirectory(args: {
     }
     const gitFileContents = readFileResultToText(await args.access.readPath(args.gitFilePath))
     return gitFileContents
-      ? await gitFilePointsAtRepoWorktree(
-          gitFileContents,
-          args.worktreePath,
-          args.repoPath,
-          args.pathOps,
-          args.access
-        )
+      ? await gitFilePointsAtRepoWorktree({
+          contents: gitFileContents,
+          worktreePath: args.worktreePath,
+          repoPath: args.repoPath,
+          pathOps: args.pathOps,
+          access: args.access,
+          requireAdminBacklink: args.requireAdminBacklink
+        })
       : false
   } catch {
     return false
@@ -206,13 +208,23 @@ async function repoGitdirIsLinkedWorktreeAdminEntry(
   }
 }
 
-async function gitFilePointsAtRepoWorktree(
-  contents: string,
-  worktreePath: string,
-  repoPath: string,
-  pathOps: PathOps,
+type GitFileCheck = {
+  contents: string
+  worktreePath: string
+  repoPath: string
+  pathOps: PathOps
   access: WorktreeProofAccess
-): Promise<boolean> {
+  requireAdminBacklink?: boolean
+}
+
+async function gitFilePointsAtRepoWorktree({
+  contents,
+  worktreePath,
+  repoPath,
+  pathOps,
+  access,
+  requireAdminBacklink
+}: GitFileCheck): Promise<boolean> {
   const gitdirPath = parseGitdirPath(contents)
   if (!gitdirPath) {
     return false
@@ -229,7 +241,7 @@ async function gitFilePointsAtRepoWorktree(
     resolvedGitdirPath,
     worktreePath,
     pathOps,
-    access.statPath,
+    requireAdminBacklink ? undefined : access.statPath,
     access.readPath
   )
 }
@@ -238,7 +250,7 @@ async function adminGitdirPointsAtCandidate(
   resolvedGitdirPath: string,
   worktreePath: string,
   pathOps: PathOps,
-  statPath: StatPath,
+  statPath: StatPath | undefined,
   readPath: ReadPath
 ): Promise<boolean> {
   const adminGitdirPath = pathOps.join(resolvedGitdirPath, 'gitdir')
@@ -257,7 +269,7 @@ async function adminGitdirPointsAtCandidate(
     // A copied .git file can name another checkout; verify the admin entry's backlink.
     return areResolvedPathsEqual(resolvedCandidateGitPath, resolvedExpectedGitPath, pathOps)
   } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
+    if (!statPath || !isDefinitiveAbsence(error)) {
       return false
     }
     try {

@@ -6,18 +6,22 @@ import { CodexSwitcherMenu } from '../accounts/CodexSwitcherMenu'
 import { AntigravitySwitcherMenu } from '../accounts/AntigravitySwitcherMenu'
 import { ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
+import type { UsageRosterLoading } from './use-usage-roster-switch'
 import type { useStatusBarController } from '../composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
 /** The usage menu's roster and per-provider drill-ins; split out because the menu starts closed. */
 export function StatusBarUsageMenuPanel({
-  controller
+  controller,
+  loading
 }: {
   controller: StatusBarController
+  loading: UsageRosterLoading
 }): React.JSX.Element {
   const t = useTranslate()
   const {
+    answeredUsageProviders,
     anyFetching,
     canSignInFromUsageRow,
     handleManageAccounts,
@@ -29,7 +33,6 @@ export function StatusBarUsageMenuPanel({
     isRefreshing,
     ownerUsage,
     remoteOwner,
-    rosterProviders,
     statusBarUsageMode,
     usageMachine,
     usagePercentageDisplay
@@ -42,7 +45,8 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.environmentId !== null ||
         remoteOwner.wslDistro !== undefined
       }
-      providers={rosterProviders}
+      providers={answeredUsageProviders}
+      loading={loading}
       display={usagePercentageDisplay}
       machine={usageMachine}
       statusBarUsageMode={statusBarUsageMode}

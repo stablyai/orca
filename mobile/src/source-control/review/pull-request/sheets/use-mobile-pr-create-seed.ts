@@ -5,7 +5,7 @@ import {
   loadMobilePrCreateDraft,
   type MobilePrCreateDraft
 } from '../../creation/mobile-pr-create-draft'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /**
  * Seeds Create PR once per open, and not over a kept draft: a reconnect or a status reload must not

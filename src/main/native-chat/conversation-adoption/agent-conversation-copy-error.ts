@@ -10,6 +10,19 @@ export class AgentConversationCopyError extends Error {}
 
 export class AgentConversationCopyStartError extends AgentConversationCopyError {}
 
+/** Refused before anything was written, so the new chat cannot exist. */
+export class AgentConversationNotCopiedError extends AgentConversationCopyError {
+  constructor(
+    message: string,
+    readonly reason: 'savedConversationMissing' | 'turnActive'
+  ) {
+    super(message)
+  }
+}
+
+/** This account home cannot supply the chat, and nothing was copied: another home may be tried. */
+export class AgentConversationCopySourceMissingError extends AgentConversationCopyError {}
+
 export function agentConversationCopyRefusal<C extends AgentSessionWireRefusalCode>(
   code: C,
   details: NoInfer<AgentSessionRefusalDetailsByCode[C]>,

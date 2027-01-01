@@ -16,21 +16,13 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { gitLabRunTimes } from './gitlab-run-times'
+import { jobLogTailResult } from './job-log-omitted-head'
 import { withProjectRef } from '../merge-requests/merge-request-project-resolution'
 import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
 
 // Large traces need more than the runner default; the renderer also bounds the call.
 const JOB_TRACE_EXEC_TIMEOUT_MS = 60_000
-const OMITTED_TRACE_HEAD =
-  '[Earlier log output omitted: this job log is too large to load in full.]'
-
-/** Drops the line the capture cut in half, unless that line is all the tail holds. */
-function markOmittedTraceHead(tail: string): string {
-  const firstLineBreak = tail.indexOf('\n')
-  const wholeLines = firstLineBreak === -1 ? '' : tail.slice(firstLineBreak + 1)
-  return `${OMITTED_TRACE_HEAD}\n${wholeLines || tail}`
-}
 
 function mapRetriedPipelineJob(
   data: {
@@ -91,7 +83,7 @@ export async function getJobTrace(
             allowTruncatedOutput: true
           }
         )
-        return { ok: true, trace: stdoutTruncated ? markOmittedTraceHead(stdout) : stdout }
+        return stdoutTruncated ? jobLogTailResult(stdout) : { ok: true, trace: stdout }
       } catch (err) {
         const msg = errorMessage(err)
         // Jobs canceled before starting can 404 with no trace; present an empty log.

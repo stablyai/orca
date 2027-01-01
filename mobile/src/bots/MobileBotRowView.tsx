@@ -1,8 +1,7 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import type { BotSearchRange } from '#shared/bots/sidebar/bot-sidebar-search'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
-import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { MotionView } from '../components/motion/css-transition'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
@@ -67,8 +66,6 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
-  // A match's bold ranges count into the text as sent, so a search result keeps it.
-  const line = previewBold ? preview : markdownPreviewLine(preview)
   // Outside the press's own redraw, which only washes the row.
   const details = (
     <View style={styles.main}>
@@ -95,7 +92,7 @@ export function MobileBotRowView({
       <View style={styles.activity}>
         {previewLeading}
         <Text numberOfLines={1} style={styles.preview}>
-          {previewBold ? <BoldMatches text={line} ranges={previewBold} /> : line}
+          {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
         </Text>
         {more ? (
           <Text numberOfLines={1} style={styles.more}>
@@ -135,7 +132,7 @@ export function MobileBotRowView({
       accessibilityLabel={[
         title,
         accessibilityContext,
-        line,
+        preview,
         more,
         unread ? t('bots.chats.unread', 'Unread') : ''
       ]
@@ -172,7 +169,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   divider: {
     position: 'absolute',
     top: 0,
-    right: 0,
+    right: spacing.lg,
     // The title's edge: the row's padding, the face's lane and its gap.
     left: spacing.lg + BOT_LANE + spacing.md,
     height: StyleSheet.hairlineWidth,

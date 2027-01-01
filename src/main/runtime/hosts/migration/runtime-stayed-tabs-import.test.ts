@@ -42,12 +42,12 @@ it('shows arriving tabs to connected windows at once, starts no shell, and keeps
   const runtime = new OrcaRuntimeService(store)
   const spawn = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a start would call the controller here.
-  runtime.setPtyController({ spawn, hasPty: () => false } as unknown as Parameters<
-    typeof runtime.setPtyController
+  runtime.parts.ptyHost.setPtyController({ spawn, hasPty: () => false } as unknown as Parameters<
+    typeof runtime.parts.ptyHost.setPtyController
   >[0])
-  expect((await runtime.listMobileSessionTabs(`id:${worktreeId}`)).tabs).toEqual([])
+  expect((await runtime.parts.tabs.listMobileSessionTabs(`id:${worktreeId}`)).tabs).toEqual([])
   const frames: RuntimeMobileSessionTabsResult[] = []
-  runtime.onMobileSessionTabsChanged((frame) => frames.push(frame))
+  runtime.parts.tabs.onMobileSessionTabsChanged((frame) => frames.push(frame))
 
   const row = { groupId: 'g1', worktreeId, customLabel: null, color: null, createdAt: 0 }
   const filePath = join(dir, 'a.txt')

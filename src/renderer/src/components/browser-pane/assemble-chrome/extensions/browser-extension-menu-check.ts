@@ -1,4 +1,4 @@
-import type { BrowserExtensionContextMenuItem } from '../../../../../../shared/browser/extensions/browser-extension-context-menu-types'
+import type { BrowserExtensionContextMenuItem } from '#shared/browser/extensions/browser-extension-context-menu-types'
 
 export type BrowserExtensionMenuCheck = {
   role: 'menuitemcheckbox' | 'menuitemradio'

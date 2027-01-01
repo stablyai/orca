@@ -9,6 +9,7 @@ import { directoryTranscriptImport } from '../native-chat/conversation-adoption/
 import { findHostSessionFile } from '../native-chat/transcript-discovery/session-file-host-lookup'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
 import { resolveMuseAccountDir } from './msp/msp-launch'
+import { managedMuseAccountDataDirs } from './muse-managed-account-env'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const SESSION_ID_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
@@ -45,9 +46,7 @@ export const MUSE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'muse', 'sessions'),
   accountHomeCandidates: ({ selectedAccountHomePath }) => {
     const defaultDir = resolveMuseAccountDir(process.env)
-    return selectedAccountHomePath === defaultDir
-      ? [selectedAccountHomePath]
-      : [selectedAccountHomePath, defaultDir]
+    return [...new Set([selectedAccountHomePath, ...managedMuseAccountDataDirs(), defaultDir])]
   },
   admitsRelativePath: isMuseSessionRelativePath,
   findTranscript: async ({ providerSessionId, store, strictErrors }) => {

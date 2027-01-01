@@ -16,23 +16,11 @@ const GUARD_CONCURRENCY = 16
 
 type ItemInTheWay = { gitPath: string; isDirectory: boolean }
 
-export type RestoreDiscardRequest = {
+type RestoreDiscardRequest = {
   /** Every path the user asked to discard; naming a file exactly discards that file. */
   requestedPaths: readonly string[]
   /** Requested paths Git cleans recursively, which discards everything beneath them. */
   untrackedPaths: readonly string[]
-}
-
-function toGitPathSet(
-  requestPaths: readonly string[],
-  worktreePath: string,
-  options: GitRuntimeOptions
-): Set<string> {
-  return new Set(
-    requestPaths.map((requestPath) =>
-      gitReportedPath(requestPath, worktreePath, options).replace(/\/+$/, '')
-    )
-  )
 }
 
 export function parentGitPaths(gitPath: string): string[] {
@@ -75,8 +63,14 @@ export function guardTrackedRestore(
     ? fromWindowsWslNameChars
     : (name: string): string => name
   const files = [...indexPaths]
-  const requestedFiles = toGitPathSet(discard.requestedPaths, worktreePath, options)
-  const cleanedTrees = toGitPathSet(discard.untrackedPaths, worktreePath, options)
+  const toGitPath = (file: string): string => gitReportedPath(file, worktreePath, options)
+  const requestedFiles = new Set(discard.requestedPaths.map(toGitPath))
+  const cleanedTrees = new Set(
+    discard.untrackedPaths
+      .map(toGitPath)
+      .filter((file) => file.endsWith('/'))
+      .map((file) => file.slice(0, -1))
+  )
 
   const isDiscarded = (gitPath: string, isDirectory: boolean): boolean =>
     (!isDirectory && requestedFiles.has(gitPath)) ||
@@ -115,6 +109,10 @@ export function guardTrackedRestore(
         }
         if (!stats.isDirectory()) {
           return { gitPath: parent, isDirectory: false }
+        }
+        // A stale file row can now match newly staged children through Git's prefix matching.
+        if (requestedFiles.has(parent) && !requestedFiles.has(file)) {
+          return { gitPath: parent, isDirectory: true }
         }
       }
       // Git restores a submodule into its own folder; only its parents can be in the way.

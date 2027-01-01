@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type PendingAutoGenerate = { id: number; targetKey: string }
 let pendingAutoGenerate: PendingAutoGenerate | null = null
@@ -118,7 +118,7 @@ function clearPendingAutoGenerate(): void {
   stopNavigationWatcher()
 }
 
-export function requestMobileQrAutoGenerate(targetKey: string): void {
+function requestMobileQrAutoGenerate(targetKey: string): void {
   pendingAutoGenerate = { id: ++nextAutoGenerateId, targetKey }
   stopNavigationWatcher()
   // Clear unconsumed requests if Settings closes or navigates away even if the target pane never mounted.

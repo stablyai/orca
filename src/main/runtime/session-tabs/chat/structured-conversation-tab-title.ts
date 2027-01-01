@@ -3,24 +3,31 @@ import type { RuntimeMobileSessionAgentTab } from '#shared/remote-runtime/sessio
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
-/** Whether a chat is a fork on this host, so phones draw its fork mark. */
-export type StructuredConversationForked = (sessionId: string) => boolean
+/** Whether a chat is a fork (and its current provider) on this host. */
+type StructuredConversationTabLookup =
+  | boolean
+  | { forked: boolean; agent?: RuntimeMobileSessionAgentTab['agent'] }
+type StructuredConversationForked = (sessionId: string) => StructuredConversationTabLookup
 
-export const structuredConversationForked: StructuredConversationForked = (sessionId) =>
-  !!getStructuredAgentSessionHost()?.deps?.store?.getConversation(sessionId)?.forkedFrom
+export const structuredConversationForked: StructuredConversationForked = (sessionId) => {
+  const record = getStructuredAgentSessionHost()?.deps?.store?.getConversation(sessionId)
+  return record ? { forked: !!record.forkedFrom, agent: record.provider } : false
+}
 
 function titledTab(
   tab: RuntimeMobileSessionAgentTab,
   name: string | null | undefined,
   forked: StructuredConversationForked
 ): RuntimeMobileSessionAgentTab {
-  const title = name ?? defaultAgentChatLabel(tab.agent)
-  const isFork = forked(tab.sessionId)
-  if (tab.title === title && (tab.forked === true) === isFork) {
+  const lookup = forked(tab.sessionId)
+  const isFork = typeof lookup === 'boolean' ? lookup : lookup.forked
+  const agent = typeof lookup === 'boolean' ? tab.agent : (lookup.agent ?? tab.agent)
+  const title = name ?? defaultAgentChatLabel(agent)
+  if (tab.title === title && tab.agent === agent && (tab.forked === true) === isFork) {
     return tab
   }
   const { forked: _forked, ...rest } = tab
-  return { ...rest, title, ...(isFork ? { forked: true as const } : {}) }
+  return { ...rest, agent, title, ...(isFork ? { forked: true as const } : {}) }
 }
 
 /** Project the one durable conversation name onto each structured tab's display title. */

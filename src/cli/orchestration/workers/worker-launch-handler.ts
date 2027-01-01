@@ -8,18 +8,14 @@ import {
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
-import { formatWorkerStart, type WorkerReleaseReceipt } from './worker-output'
-import {
-  isLiveWorkerStart,
-  WORKER_START_VIEW,
-  type WorkerStartAgentReceipt
-} from './worker-start-agent-view'
+import { formatWorkerStart } from './worker-output'
+import { isLiveWorkerStart, WORKER_START_VIEW } from './worker-start-agent-view'
 import { reconcileWorkerStartTimeout } from './worker-start-timeout'
 import {
   printOrchestrationResult,
@@ -44,7 +40,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
     if (model || effort) {
-      const status = await client.call<RuntimeStatus>('status.get')
+      const status = await client.call('status.get')
       if (
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
@@ -62,8 +58,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const deps = getPresentNonBlankStringFlag(flags, 'deps')
     // An empty --parent must fail: a dropped parent silently starts a root worker.
     const parent = getPresentStringFlag(flags, 'parent')
-    const item = getOptionalStringFlag(flags, 'item')
-    const forQuestion = getOptionalStringFlag(flags, 'for')
+    // An empty --item/--for must fail: a dropped link silently starts an unlinked worker.
+    const item = getPresentNonBlankStringFlag(flags, 'item')
+    const forQuestion = getPresentNonBlankStringFlag(flags, 'for')
     const on = getPresentStringFlag(flags, 'on')
     // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
     const terminal = terminalFlag
@@ -90,7 +87,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      agent: getPresentNonBlankStringFlag(flags, 'agent'),
       model,
       effort,
       terminal,
@@ -101,7 +98,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       devMode: isDevCliInvocation()
     }
     // Once a start was sent, the note prints however it ends: started, recovered or thrown.
-    const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.workerStart']>(
       client,
       flags,
       'orchestration.workerStart',
@@ -174,7 +171,7 @@ function startsInNewWorkspace(flags: Map<string, string | boolean>): boolean {
 // Every host version serves workerRetain, so older servers keep the worker open too.
 export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): Promise<string> {
   try {
-    const { result } = await client.call<WorkerReleaseReceipt>('orchestration.workerRetain', {
+    const { result } = await client.call('orchestration.workerRetain', {
       dispatch
     })
     // A retained receipt without an owned terminal kept nothing open.

@@ -14,6 +14,7 @@ import { askGateway } from './gateway-link'
 import { reportCounters, type ShardCounters } from './metrics'
 import { PhoneLanes } from './phone-lanes'
 import { ProviderCalls } from './provider-request'
+import { SavedIds } from './saved-ids'
 import { SHARD_LOCATION } from './shard-directory'
 import { ShardCommits } from './shard-commits'
 import { ShardDevices } from './shard-devices'
@@ -34,7 +35,7 @@ export type SendInput = {
   notification: PushNotification
   hints: (string | undefined)[]
 }
-export type SendAnswer =
+type SendAnswer =
   | { results: PushSendResult[] }
   // `unknown`: this shard was never offered the host. `full`: it can hold no more.
   | { refused: 'unknown' | 'limited' | 'full' }
@@ -44,6 +45,7 @@ export type SendAnswer =
 // alert's text or IDs (saved-alert.ts).
 export class AlertShard extends DurableObject<Env> {
   private readonly state = new ShardState()
+  private readonly ids: SavedIds
   private readonly storage: ShardStorage
   private readonly commits: ShardCommits
   private readonly devices: ShardDevices
@@ -63,7 +65,8 @@ export class AlertShard extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    this.storage = new ShardStorage(ctx.storage)
+    this.ids = new SavedIds(env.EDGE_LINK_SECRET)
+    this.storage = new ShardStorage(ctx.storage, this.ids)
     this.commits = new ShardCommits(
       (changes, devices) => this.save(changes, devices),
       () => {
@@ -123,6 +126,7 @@ export class AlertShard extends DurableObject<Env> {
       return acceptAlert(
         this.state,
         {
+          ids: this.ids,
           host,
           registrationId,
           notification,

@@ -3,7 +3,8 @@
  * a new move, from the main window only; refused while a move of the distro runs. Never boots the
  * distro: the repair checks it is running before it reads the share or runs Git.
  */
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
+import type { WslMoveRegistrar } from './wsl-move-windows'
 import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
@@ -18,10 +19,11 @@ import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { wslHostsAcceptNewWork, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 
-/** A fresh read that honors a recent stop: only a running distro may have its share touched. */
-const isDistroRunning = (distro: string): Promise<boolean> => isWslDistroRunning(distro)
+/** Read from now on, honoring a recent stop: only a running distro may have its share or Git used. */
+const isDistroRunning = (distro: string): Promise<boolean> =>
+  isWslDistroRunning(distro, { startedAfter: performance.now() })
 
-export const WSL_MOVE_WORKTREE_REPAIR_CHANNEL = 'wslMove:repairWindowsGitWorktrees'
+const WSL_MOVE_WORKTREE_REPAIR_CHANNEL = 'wslMove:repairWindowsGitWorktrees'
 
 // Repair rewrites a few small files per worktree; a slow share still finishes well inside this.
 const REPAIR_TIMEOUT_MS = 60_000
@@ -40,11 +42,12 @@ function parseRequest(request: unknown): WslMoveWorktreeRepairRequest | null {
 }
 
 export function registerWslMoveWorktreeRepairHandler(
+  registrar: WslMoveRegistrar,
   store: Store,
   isMainWindowRenderer: (senderId: number) => boolean
 ): void {
-  ipcMain.removeHandler(WSL_MOVE_WORKTREE_REPAIR_CHANNEL)
-  ipcMain.handle(
+  registrar.removeHandler(WSL_MOVE_WORKTREE_REPAIR_CHANNEL)
+  registrar.handle(
     WSL_MOVE_WORKTREE_REPAIR_CHANNEL,
     async (
       event: { sender?: Pick<WebContents, 'id'> },
@@ -88,7 +91,8 @@ export function registerWslMoveWorktreeRepairHandler(
               args,
               cwd,
               loginPath: 'preferred',
-              timeoutMs: REPAIR_TIMEOUT_MS
+              timeoutMs: REPAIR_TIMEOUT_MS,
+              canStart: () => isDistroRunning(distro)
             })
             if (result.code !== 0) {
               console.warn('[wsl-move] git', args[0], 'failed:', result.code, result.stderr)

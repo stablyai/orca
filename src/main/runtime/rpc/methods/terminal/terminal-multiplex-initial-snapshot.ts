@@ -1,11 +1,11 @@
-import { isTerminalPreviewClient } from '../../../../../shared/terminal/replay/terminal-preview'
+import { isTerminalPreviewClient } from '#shared/terminal/replay/terminal-preview'
 import {
   isTerminalSnapshotForcedUnavailable,
   sendSnapshotFrames,
   serializeBudgetedMobileSnapshot
 } from './terminal-snapshot-publication'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
-import { isMovedPaneHistorySessionId } from '../../../../../shared/orcad-migration/orcad-migration-terminal-history'
+import { isMovedPaneHistorySessionId } from '#shared/orcad-migration/orcad-migration-terminal-history'
 import {
   MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
   MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
@@ -72,14 +72,14 @@ export async function publishMultiplexInitialSnapshot(
       discardPendingMultiplexOutput(stream)
     }
   }
-  const size = runtime.getTerminalSize(ptyId)
-  const displayMode = runtime.getMobileDisplayMode(ptyId)
-  const layoutSeq = runtime.getLayout(ptyId)?.seq
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
+  const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
+  const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
   // Why: layout versions and output offsets are different sequence domains.
   const snapshotOutputSeq = serialized?.seq
   // Snapshot awaits may outlive the handle binding or the physical shell.
   if (
-    runtime.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
+    runtime.parts.records.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
     runtime.parts.launches.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
   ) {
     throw new Error('terminal_handle_stale')

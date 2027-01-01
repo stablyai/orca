@@ -21,7 +21,9 @@ const answer = (
       clientCapabilities,
       clientKind,
       orchestrationCaller,
-      runtime: { coordinatorApprovalsEnabled: () => false }
+      runtime: {
+        parts: { orchestration: { coordinatorApprovalsEnabled: () => false } }
+      }
     } as unknown as RpcContext,
     caller: undefined
   })

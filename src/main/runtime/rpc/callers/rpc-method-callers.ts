@@ -1,7 +1,7 @@
 import type { MobileRpcMethodRoute } from '../server/runtime-rpc-mobile-method-routing'
 
 /** Which host answers a phone's call; `refused` keeps the method from phones. */
-export type RpcPhoneAccess = MobileRpcMethodRoute | 'refused'
+type RpcPhoneAccess = MobileRpcMethodRoute | 'refused'
 
 /** When a teammate's call stays off the host's own window; teammate-rules.ts has each check. */
 export type HostWindowCondition =
@@ -20,10 +20,22 @@ export type RpcTeammateReach = {
   readonly hostWindow: 'none' | 'always' | HostWindowCondition
   /** Set when it writes the tab list of the workspace it names: the host's, or the caller's own. */
   readonly homeTabs?: 'hostList' | 'ownWorkspace'
+  /** Whether a team Member, who may use the agent but not change it, may call it too, held to the
+   *  agent's chats and Home (teammate-call-admission.ts). Unsaid, they may not. */
+  readonly member?: boolean
 }
 
+/** The reaches a team Member has too, never on the host's window. */
+export const MEMBER_SCOPED: RpcTeammateReach = { class: 'scoped', hostWindow: 'none', member: true }
+export const MEMBER_FILTERED: RpcTeammateReach = {
+  class: 'filtered',
+  hostWindow: 'none',
+  member: true
+}
+export const MEMBER_OWN: RpcTeammateReach = { class: 'own', hostWindow: 'none', member: true }
+
 /** `accountWide` is refused too, whatever `share` says: it would change the owner's other agents. */
-export type RpcTeammateAccess = 'refused' | 'accountWide' | RpcTeammateReach
+type RpcTeammateAccess = 'refused' | 'accountWide' | RpcTeammateReach
 
 /** Who besides the owner and paired computers may call a method; see `permission` and `share` for those. */
 export type RpcMethodCallers = {

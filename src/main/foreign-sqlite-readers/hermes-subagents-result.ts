@@ -4,6 +4,7 @@ import {
   NATIVE_CHAT_SUBAGENT_STATES,
   type NativeChatSubagentState
 } from '#shared/native-chat/native-chat-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type HermesSubagentToolCallDelta = {
   id: string
@@ -14,6 +15,7 @@ export type HermesSubagentToolCallDelta = {
 export type HermesSubagentMessageDelta = {
   id: number
   segmentId: string
+  messageUid?: string
   role: 'user' | 'assistant' | 'tool'
   text?: string
   reasoning?: string
@@ -25,9 +27,11 @@ export type HermesSubagentMessageDelta = {
 export type HermesSubagentSnapshot = {
   id: string
   parentId?: string
+  subagentId?: string
   segmentIds: string[]
   startedAt: number
   endedAt?: number
+  lastActivityAt?: number
   state: NativeChatSubagentState
   label?: string
   error?: string
@@ -40,6 +44,8 @@ export type HermesSubagentSnapshot = {
 export type HermesSubagentsReadResult = {
   status: 'ok' | 'unchanged' | 'missing' | 'unreadable'
   children: HermesSubagentSnapshot[]
+  /** True when MAX_CHILDREN omitted at least one live or tracked-active subagent. */
+  activeTruncated?: boolean
 }
 
 export type HermesSubagentsQuery = {
@@ -48,6 +54,8 @@ export type HermesSubagentsQuery = {
   messageCursors: Readonly<Record<string, number>>
   /** Already-drained terminal child IDs whose message history does not need re-querying. */
   skipTerminalIds?: readonly string[]
+  /** Tracked active/draining child IDs (and their ancestors) kept ahead of finished history inside the 64-child cap. */
+  activeChildIds?: readonly string[]
   /** On initial attach seed, skip reading message bodies for already-terminal subagents. */
   seed?: boolean
   /** Epoch seconds when the observer attached; terminal children ended at/after this are not historical. */
@@ -64,13 +72,9 @@ export function hermesSubagentsReadFailure(): HermesSubagentsReadResult {
   return { status: 'unreadable', children: [] }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseToolCall(value: unknown): HermesSubagentToolCallDelta | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'string' ||
     typeof value.name !== 'string' ||
     !value.name
@@ -82,7 +86,7 @@ function parseToolCall(value: unknown): HermesSubagentToolCallDelta | null {
 
 function parseMessage(value: unknown): HermesSubagentMessageDelta | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'number' ||
     !Number.isInteger(value.id) ||
     typeof value.segmentId !== 'string' ||
@@ -107,6 +111,7 @@ function parseMessage(value: unknown): HermesSubagentMessageDelta | null {
   return {
     id: value.id,
     segmentId: value.segmentId,
+    ...(typeof value.messageUid === 'string' ? { messageUid: value.messageUid } : {}),
     role: value.role,
     ...(typeof value.text === 'string' ? { text: value.text } : {}),
     ...(typeof value.reasoning === 'string' ? { reasoning: value.reasoning } : {}),
@@ -117,7 +122,7 @@ function parseMessage(value: unknown): HermesSubagentMessageDelta | null {
 }
 
 function parseChild(value: unknown): HermesSubagentSnapshot | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const state = parseSubagentState(value.state)
@@ -132,7 +137,7 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
     typeof value.hasMoreMessages !== 'boolean' ||
     !Array.isArray(value.segmentIds) ||
     !Array.isArray(value.messages) ||
-    !isRecord(value.nextCursors)
+    !isPlainRecord(value.nextCursors)
   ) {
     return null
   }
@@ -161,10 +166,16 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
   return {
     id: value.id,
     ...(typeof value.parentId === 'string' && value.parentId ? { parentId: value.parentId } : {}),
+    ...(typeof value.subagentId === 'string' && value.subagentId
+      ? { subagentId: value.subagentId }
+      : {}),
     segmentIds,
     startedAt: value.startedAt,
     ...(typeof value.endedAt === 'number' && Number.isFinite(value.endedAt)
       ? { endedAt: value.endedAt }
+      : {}),
+    ...(typeof value.lastActivityAt === 'number' && Number.isFinite(value.lastActivityAt)
+      ? { lastActivityAt: value.lastActivityAt }
       : {}),
     state,
     ...(typeof value.label === 'string' && value.label ? { label: value.label } : {}),
@@ -178,12 +189,13 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
 
 export function parseHermesSubagentsReadResult(value: unknown): HermesSubagentsReadResult | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     (value.status !== 'ok' &&
       value.status !== 'unchanged' &&
       value.status !== 'missing' &&
       value.status !== 'unreadable') ||
-    !Array.isArray(value.children)
+    !Array.isArray(value.children) ||
+    (value.activeTruncated !== undefined && typeof value.activeTruncated !== 'boolean')
   ) {
     return null
   }
@@ -195,5 +207,9 @@ export function parseHermesSubagentsReadResult(value: unknown): HermesSubagentsR
     }
     children.push(parsed)
   }
-  return { status: value.status, children }
+  return {
+    status: value.status,
+    children,
+    ...(value.activeTruncated === true ? { activeTruncated: true } : {})
+  }
 }

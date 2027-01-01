@@ -49,7 +49,7 @@ function listing(count: number) {
     undefined,
     { checkHookAgentPresence: async () => 'exited' }
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,

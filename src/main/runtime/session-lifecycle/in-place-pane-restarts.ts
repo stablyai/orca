@@ -3,6 +3,8 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
 import { retireReplacedPaneBinding } from '../../ipc/pty/pane/pane-owner-replacement'
+import { isPromptEditorOpen } from '../../providers/foreground/prompt-editor'
+import { readLocalPtyRootPid } from '../terminal/wait/launched-agent-foreground'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { PaneRestartAttempt } from './pane-restart-attempt'
@@ -102,6 +104,12 @@ export class InPlacePaneRestarts {
       if (!isCurrent) {
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
+      const rootPid = session.promptEditorChecked
+        ? undefined
+        : await readLocalPtyRootPid(this.deps.ptyHost.ptyController, ptyId).catch(() => undefined)
+      if (rootPid && (await isPromptEditorOpen(rootPid))) {
+        return attempt.refuse('unsent_input')
+      }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {
         noteHold(session, 'shared_session')
@@ -135,6 +143,7 @@ export class InPlacePaneRestarts {
           attempt.settleFailure(false)
           return stop.stopped ? await leaveSlept() : attempt.stopRefused(stop.refusal)
         }
+        updatePreparedTranscriptPath(resumeRecord, ptyId, session, stop.transcriptPath)
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(host.store, {
           ptyId,
@@ -227,6 +236,27 @@ export class InPlacePaneRestarts {
       return allowMissingScreen ? { busy: false, withoutScreen: true } : { busy: true }
     }
     return { busy: false, historySeed: captured.historySeed, withoutScreen: false }
+  }
+}
+
+function updatePreparedTranscriptPath(
+  resumeRecord: Awaited<
+    ReturnType<PaneRestartsDeps['resume']['sleepResumeRecords']['capture']>
+  > | null,
+  ptyId: string,
+  session: PaneRestartSession,
+  transcriptPath: string | undefined
+): void {
+  if (!transcriptPath) {
+    return
+  }
+  for (const record of resumeRecord?.get(ptyId)?.records ?? []) {
+    if (
+      record.agent === session.agent &&
+      record.providerSession.id === session.providerSession?.id
+    ) {
+      record.providerSession = { ...record.providerSession, transcriptPath }
+    }
   }
 }
 

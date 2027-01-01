@@ -13,15 +13,17 @@ type TerminalPasteTransport = {
   getPtyId: () => string | null
   isConnected: () => boolean
   isHoldingInput?: () => boolean
+  takesInput?: () => boolean
 }
 
-export type TerminalPasteTargetState = {
+type TerminalPasteTargetState = {
   manager: TerminalPastePaneManager | null
   paneTransports: ReadonlyMap<number, TerminalPasteTransport>
   paneId: number
   leafId: string
   transport: TerminalPasteTransport | undefined
   ptyId: string | null
+  mayBeUnconnected?: boolean
 }
 
 export function isTerminalPanePasteTargetCurrent({
@@ -30,6 +32,7 @@ export function isTerminalPanePasteTargetCurrent({
   paneId,
   leafId,
   transport,
+  mayBeUnconnected = false,
   ptyId
 }: TerminalPasteTargetState): boolean {
   if (
@@ -43,11 +46,14 @@ export function isTerminalPanePasteTargetCurrent({
   const livePtyId = transport.getPtyId()
   return (
     (livePtyId === ptyId || ptyId === null) &&
-    (transport.isConnected() || transport.isHoldingInput?.() === true)
+    (mayBeUnconnected ||
+      transport.isConnected() ||
+      transport.isHoldingInput?.() === true ||
+      transport.takesInput?.() === true)
   )
 }
 
-export type TerminalPanePasteFocusState = {
+type TerminalPanePasteFocusState = {
   requireSameFocusedElement: boolean
   activeElementAtDispatch: Element | null
   paneContainer: Element

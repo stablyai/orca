@@ -7,12 +7,16 @@ it('carries the registered failure to the main-owned window for only that turn',
   const gate = await createClaudeHookGate()
   const runtime = {
     parts: {
+      window: { windowOwnership: { hasNonMainOwners: () => false } },
+      records: { ptyOfStatusPane: () => null },
+      catalog: { resolveWorkspaceIdentity: () => null },
+      agents: {
+        getAgentStatusOrchestrationContextForPaneKey: () => undefined,
+        getAgentStatusTerminalHandleForPaneKey: () => undefined
+      },
       usageLimits: { terminalUsageLimit: gate.trigger },
       launches: { getLaunchStatementForPaneKey: () => null }
-    },
-    resolveWorkspaceIdentity: () => null,
-    getAgentStatusOrchestrationContextForPaneKey: () => undefined,
-    getAgentStatusTerminalHandleForPaneKey: () => undefined
+    }
   }
   const statuses: AgentStatusIpcPayload[] = []
   const webContents = {
@@ -21,6 +25,7 @@ it('carries the registered failure to the main-owned window for only that turn',
   }
   const owner = { webContentsId: 1, window: { webContents, isDestroyed: () => false } }
   vi.doMock('../../window/app-window-routing', () => ({
+    ownerOfTab: () => 'main',
     sendToAllFullWindows: () => {},
     sendToMainWindow: () => {}
   }))
@@ -28,6 +33,7 @@ it('carries the registered failure to the main-owned window for only that turn',
     mainProcessState: { core: { runtime } }
   }))
   vi.doMock('../../window/app-window-registry', () => ({
+    focusedFullWindow: () => owner,
     fullAppWindows: () => [owner],
     appWindowByKey: () => owner,
     appWindowOfKind: () => null

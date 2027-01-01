@@ -19,7 +19,7 @@ import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { PiRpcOptionObservations, type PiRpcOptionWrite } from './options/rpc-options'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { receivePiReloadOutcome } from './rpc-reload-outcome'
 import { PiHistoryCapture } from './history/rpc-history-capture'
@@ -121,7 +121,7 @@ export class PiRpcSession {
       endedReplay: relayed?.agentExited === true,
       replaying: relayed?.reattached ? () => isPiRelayReplay(relayed) : undefined,
       send: (frame) => this.connection.send(frame),
-      rootExited: () => this.rootExited,
+      rootExited: () => this.rootExited || !!relayed?.child.exited,
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
         this.optionObservations.prepareState((current) =>
@@ -146,7 +146,11 @@ export class PiRpcSession {
     this.dialogs = new PiRpcDialogCallbacks(
       this.lane,
       (frame) => this.connection.send(frame),
-      (error) => this.fail(error),
+      (error) => {
+        if (!relayed?.child.exited) {
+          this.fail(error)
+        }
+      },
       this.probeDirectory,
       (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
     )

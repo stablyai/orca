@@ -160,3 +160,27 @@ it.each([300, 3000])('checks only the failed terminal among %i panes', async (co
   }
   expect({ reads, scans, attempts }).toEqual({ reads: 100, scans: 0, attempts: 1 })
 })
+
+// #87580: ignore live output and check only the reporting provider at each disabled limit.
+it.each([10, 100])('checks one provider per limit across %i panes', (count) => {
+  const checked: string[] = []
+  const limits = new TerminalUsageLimit({
+    isSwitchingEnabled: (agent) => {
+      checked.push(agent)
+      return false
+    },
+    adapters: () => new Map(),
+    paneMover: () => paneRestartMover(() => false, [], new Map()),
+    hostLaunchHome: async () => null,
+    readHookRow: (paneKey) => makeRow({ paneKey }),
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    now: () => NOW
+  })
+  for (let i = 0; i < count; i++) {
+    const change = movedToDone({ paneKey: `tab-${i}:leaf-${i}` })
+    limits.observe({ ...change, kind: 'observed', phase: 'working' })
+    limits.observe(change)
+  }
+  expect(checked).toEqual(Array(count).fill('claude'))
+})

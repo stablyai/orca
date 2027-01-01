@@ -17,6 +17,7 @@ import { ClaudeUsageLimits } from '../structured/journal/claude-usage-limits'
 import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
 import { isModeledClaudeContent } from '../structured/launch/claude-structured-provider-fallback'
 import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
+import { isClaudeDeliveredTurnStart } from './claude-delivered-message'
 import { claudeTurnPromptUuid } from './claude-turn-prompt-uuid'
 import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
@@ -95,7 +96,10 @@ function fitsPeerHistoryBudget(tail: ClaudeTranscriptTail, providerSessionId: st
   let generated = 0
   let turnOpen = false
   for (const row of tail.rows) {
-    if (row.type === 'system' && row.subtype === 'turn_duration') {
+    if (
+      (row.type === 'system' && row.subtype === 'turn_duration') ||
+      isClaudeDeliveredTurnStart(row)
+    ) {
       turnOpen = false
     } else if ((!turnOpen && row.type === 'assistant') || isClaudeTranscriptRootPrompt(row)) {
       generated++
@@ -223,7 +227,11 @@ export async function proveClaudeExternalHistoryAdvance(
   if (!prompt || !reply || typeof prompt.uuid !== 'string') {
     return false
   }
-  if (peerAt !== undefined && !fitsPeerHistoryBudget(tail, providerSessionId)) {
+  // An earlier delivery adds a turn row to the import even when a person's exchange came last.
+  if (
+    (peerAt !== undefined || tail.rows.some(isClaudeDeliveredTurnStart)) &&
+    !fitsPeerHistoryBudget(tail, providerSessionId)
+  ) {
     return false
   }
   const frameKey = (uuid: string) =>

@@ -194,10 +194,10 @@ async function publishSnapshot(
       state.pendingOutputOverflowed = false
     }
   }
-  const size = runtime.getTerminalSize(ptyId)
-  state.displayMode = runtime.getMobileDisplayMode(ptyId)
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
+  state.displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   // Layout seq is the mobile stale-event high-water; undefined is fail-open.
-  const layoutSeq = runtime.getLayout(ptyId)?.seq
+  const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
   // Only output offsets cover buffered bytes; layout versions use a separate domain.
   let snapshotOutputSeq = serialized?.seq
   // Phones have no escape-tail field: end the image in it so the next live chunk finishes the escape.

@@ -1,4 +1,6 @@
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { jiraInlineCode, remarkJiraTableCode } from '#shared/jira/jira-table-code'
+import { escapeTablePipes } from './adf-markdown-table'
 
 type AdfNode = Record<string, unknown>
 type AdfMark = { type: string; attrs?: Record<string, unknown> }
@@ -38,33 +40,48 @@ const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
     import('remark-parse'),
     import('#shared/comment-markdown-parse-plugins')
   ]).then(([{ unified }, { default: remarkParse }, { commentMarkdownParsePlugins }]) => {
-    const processor = unified().use(remarkParse).use(commentMarkdownParsePlugins)
+    const processor = unified()
+      .use(remarkParse)
+      .use(commentMarkdownParsePlugins)
+      .use(remarkJiraTableCode)
     return (markdown: string): MdNode => processor.runSync(processor.parse(markdown), markdown)
   })
 )
 
 function sourceText(node: MdNode, context: ConversionContext): string {
-  retainReferenceDefinitions(node, context)
   const start = node.position?.start.offset
   const end = node.position?.end.offset
+  let cursor = start
+  let text = ''
+  const retain = (part: MdNode, inTable = false): void => {
+    if ((part.type === 'linkReference' || part.type === 'imageReference') && part.identifier) {
+      context.retainedDefinitions.add(part.identifier)
+    }
+    // A nested table is saved as Markdown text. Restore its code spans in place of Jira tags.
+    if (part.type === 'inlineCode' && part.value !== undefined) {
+      const from = part.position?.start.offset
+      const to = part.position?.end.offset
+      if (from !== undefined && to !== undefined && context.source[from] === '<') {
+        text += context.source.slice(cursor, from)
+        text += inTable
+          ? escapeTablePipes(jiraInlineCode(part.value.replaceAll('|', '\\|')))
+          : jiraInlineCode(part.value)
+        cursor = to
+      }
+    }
+    part.children?.forEach((child) => retain(child, inTable || part.type === 'table'))
+  }
+  retain(node)
   if (start === undefined || end === undefined) {
     return node.value ?? ''
   }
   const indent = (node.position?.start.column ?? 1) - 1
-  return context.source
-    .slice(start, end)
+  return (text + context.source.slice(cursor, end))
     .split('\n')
     .map((line, index) =>
       index > 0 && /^[ >]*$/.test(line.slice(0, indent)) ? line.slice(indent) : line
     )
     .join('\n')
-}
-
-function retainReferenceDefinitions(node: MdNode, context: ConversionContext): void {
-  if ((node.type === 'linkReference' || node.type === 'imageReference') && node.identifier) {
-    context.retainedDefinitions.add(node.identifier)
-  }
-  node.children?.forEach((child) => retainReferenceDefinitions(child, context))
 }
 
 /** A rendered link already shows it; any other definition is text the user typed. */
@@ -301,7 +318,8 @@ function blockNode(node: MdNode, context: ConversionContext): AdfNode[] {
 }
 
 /** Converts Markdown typed in Orca into the ADF document Jira Cloud (REST v3) stores. */
-export async function markdownToAdf(markdown: string): Promise<AdfNode> {
+export async function markdownToAdf(input: string): Promise<AdfNode> {
+  const markdown = input.replace(/\r\n?/g, '\n')
   const parse = await loadMarkdownParser()
   const root = parse(markdown)
   const context: ConversionContext = {

@@ -54,7 +54,7 @@ export function assessDaemonProtocolCrossing({ release, candidate, releaseRef })
     `candidate (working tree): daemon protocol ${candidate.protocolVersion}`,
     upgrade
       ? `upgrade ${releaseRef} -> candidate: OK, live terminals are adopted`
-      : `upgrade ${releaseRef} -> candidate: FAIL, ${requirements.upgrade}; add ${release.protocolVersion} to PREVIOUS_DAEMON_PROTOCOL_VERSIONS`,
+      : `upgrade ${releaseRef} -> candidate: FAIL, ${requirements.upgrade}; lower OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION to ${release.protocolVersion}`,
     rollback
       ? `rollback candidate -> ${releaseRef}: OK, live terminals survive (info)`
       : `rollback candidate -> ${releaseRef}: terminals from the candidate's daemon are unreachable until re-upgrade (info, expected after a protocol bump)`

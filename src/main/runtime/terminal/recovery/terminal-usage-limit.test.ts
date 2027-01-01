@@ -1,8 +1,6 @@
-import { startUnrefTimeout } from '#shared/timers/unref-timeout'
-import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -26,6 +24,7 @@ import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/pr
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import { createClaudeHookGate, startOnwardMove } from './terminal-usage-limit-gate.test-fixture'
 import {
+  observeLimitAlerts,
   endHeldCommand,
   heldEnd,
   heldLimit,
@@ -237,29 +236,9 @@ describe('TerminalUsageLimit', () => {
     vi.useFakeTimers({ now: NOW })
     const row = heldLimit()
     const { trigger } = makeClaudeHarness({ row, switchImpl: async () => undefined })
-    const alerts: number[] = []
-    let current = makeRow({ state: 'working', mainAgent: undefined })
-    const news = new TerminalAgentTurnNews({
-      readHookRow: () => trigger.withLimitSwitch(current),
-      prepare: () => null,
-      deliver: () => alerts.push(Date.now() - NOW),
-      setTimer: startUnrefTimeout
-    })
-    try {
-      news.observe({ ...heldEnd, heldFailure: undefined })
-      current = row
-      trigger.observe(heldEnd, row)
-      news.observe(heldEnd)
-      await vi.advanceTimersByTimeAsync(3_000)
-      await endHeldCommand(trigger, row)
-      news.observe(movedToDone(pane === 'closed' ? { to: 'rest', transition: null } : {}))
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(news['finishedTurnByPane'].size).toBe(pane === 'closed' ? 0 : 1)
-      expect(alerts).toEqual([10_000])
-    } finally {
-      news.dispose()
-      vi.useRealTimers()
-    }
+    const { alerts, finished } = await observeLimitAlerts(trigger, row, pane)
+    expect(finished).toBe(pane === 'closed' ? 0 : 1)
+    expect(alerts).toEqual([10_000])
   })
 
   it('rechecks the inventory before interrupting the next failed turn', async () => {
@@ -605,6 +584,25 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
           reason: 'request_refused'
         })
         expect(failed[0]!.properties.recover_ms_bucket).toBeUndefined()
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
+  it('continues on C when B has no plan', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.post(PANE, {
+          hook_event_name: 'StopFailure',
+          error: 'oauth_org_not_allowed',
+          last_assistant_message: "Claude Code can't use your Claude subscription"
+        })
+        expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+        expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(0)
       } finally {
         g.cleanup()
       }

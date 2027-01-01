@@ -22,7 +22,7 @@ import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-
 const NO_REPOS: readonly RepoSummary[] = []
 const EMPTY_REPO_SELECTION: ReadonlySet<string> = new Set()
 
-export type LastServerRepoListSync = {
+type LastServerRepoListSync = {
   hostId: string
   serverRepoList: readonly RepoSummary[]
   resetListHashes: ReadonlySet<string>

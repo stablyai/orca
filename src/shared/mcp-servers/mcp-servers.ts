@@ -17,7 +17,7 @@ export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
  * A repo id, or `folder:<id>` for a folder workspace: never a worktree id (`<repo>::<path>`), so a
  * choice holds for every worktree of the repo.
  */
-export const McpServerWorkspaceKey = lazyZodSchema(() =>
+const McpServerWorkspaceKey = lazyZodSchema(() =>
   z
     .string()
     .min(1)
@@ -63,7 +63,8 @@ export const MCP_SERVER_AGENTS = [
   'grok',
   'cursor',
   'droid',
-  'antigravity'
+  'antigravity',
+  'muse'
 ] as const
 /** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
 export function normalizeMcpAgentId(agent: string): string {
@@ -73,8 +74,10 @@ export function normalizeMcpAgentId(agent: string): string {
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
 export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
-/** Per agent, whether the user let Orca keep its servers in that agent's file. */
-export type McpAgentFiles = Record<McpFileAgent, boolean>
+/** Per agent, whether the user let Orca keep its servers in that agent's file. Hosts before v1.4.288 omit `antigravity`. */
+export type McpAgentFiles = Record<Exclude<McpFileAgent, 'antigravity'>, boolean> & {
+  antigravity?: boolean
+}
 
 /** Every file agent's answer from `allowed`. */
 export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {
@@ -172,7 +175,7 @@ export function mcpMoveRemovesFrom(server: {
   return server.removesFrom ?? server.agents
 }
 
-export const MCP_SERVER_TYPED_FAILURE_CODES = [
+const MCP_SERVER_TYPED_FAILURE_CODES = [
   'mcp_server_gone',
   'mcp_server_name_taken',
   'mcp_server_no_sign_in',

@@ -1,6 +1,7 @@
 import { getPresentStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type WorkerListRunScope = { run?: string; source: 'flag' | 'bound' | 'all' }
 
@@ -15,9 +16,12 @@ export async function resolveWorkerListRunScope(
   }
   try {
     const terminal = await resolveOrchestrationTerminalHandle(flags, client, 'terminal')
-    const current = await client.call<{ run: { id: string } | null }>('orchestration.runCurrent', {
-      from: terminal
-    })
+    const current = await client.call<RpcResultByMethod['orchestration.runCurrent']>(
+      'orchestration.runCurrent',
+      {
+        from: terminal
+      }
+    )
     return current.result.run ? { run: current.result.run.id, source: 'bound' } : { source: 'all' }
   } catch {
     // A missing caller binding or older runtime must not prevent a full inventory.

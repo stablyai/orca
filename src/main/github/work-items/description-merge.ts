@@ -44,11 +44,15 @@ function joinSplitEdits(from: string[], edits: LineEdit[]): LineEdit[] {
   return joined
 }
 
-/** Places their additions beside, not inside, lines we deleted, where moving either edit up gives the same text. */
+/** Moves additions clear of our edits where possible, then splits marker changes around the rest. */
 function separateAdditions(from: string[], ours: LineEdit[], theirs: LineEdit[]): void {
+  const splits: { at: number; additions: LineEdit[] }[] = []
   for (const [index, addition] of theirs.entries()) {
+    if (!isAddition(addition)) {
+      continue
+    }
     const at = ours.findIndex((edit) => edit.start < addition.start && addition.start < edit.end)
-    if (at === -1 || addition.start !== addition.end) {
+    if (at === -1) {
       continue
     }
     const edit = ours[at]
@@ -61,6 +65,21 @@ function separateAdditions(from: string[], ours: LineEdit[], theirs: LineEdit[])
       theirs[index] = higherAddition
     } else if (higherEdit) {
       ours[at] = higherEdit
+    } else {
+      const previous = splits.at(-1)
+      if (previous?.at === at) {
+        previous.additions.push(addition)
+      } else {
+        splits.push({ at, additions: [addition] })
+      }
+    }
+  }
+  // Check markup for the whole hunk and splice backwards to preserve earlier indices.
+  for (let i = splits.length - 1; i >= 0; i--) {
+    const { at, additions } = splits[i]
+    const edit = ours[at]
+    if (hasOnlyMarkerChanges(from, edit)) {
+      ours.splice(at, 1, ...splitAtOurEdits(from, additions, edit))
     }
   }
 }
@@ -100,6 +119,17 @@ const hasMarkup = (lines: string[]): boolean =>
   lines.some((line) => line.trim() !== '' && (MARKUP_LINE.test(line) || /<[a-z/!]|-->/i.test(line)))
 const LIST_MARKER = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ xX]\]\s+)?/
 
+/** Whether they only ticked, unticked or re-marked these lines. */
+function hasOnlyMarkerChanges(from: string[], edit: LineEdit): boolean {
+  const before = from.slice(edit.start, edit.end)
+  return (
+    edit.lines.length === before.length &&
+    edit.lines.every(
+      (line, index) => line.replace(LIST_MARKER, '') === before[index].replace(LIST_MARKER, '')
+    )
+  )
+}
+
 /** Whether they reworded these lines one for one, so a place between two of them is still the same place. */
 function isRewordedInPlace(from: string[], edit: LineEdit): boolean {
   const before = from.slice(edit.start, edit.end)
@@ -107,23 +137,14 @@ function isRewordedInPlace(from: string[], edit: LineEdit): boolean {
   return (
     edit.lines.length === before.length &&
     !hasMarkup([...before, ...edit.lines]) &&
-    edit.lines.every((line, index) => {
-      const text = line.replace(LIST_MARKER, '')
-      return (
-        line === before[index] ||
-        (!from.includes(line) && (text === texts[index] || !texts.includes(text)))
-      )
-    })
-  )
-}
-
-/** Whether we only added lines strictly inside their edit. */
-function isAddedBetween(ours: LineEdit, theirs: LineEdit): boolean {
-  return (
-    isAddition(ours) &&
-    theirs.start < ours.start &&
-    ours.start < theirs.end &&
-    !hasMarkup(ours.lines)
+    (hasOnlyMarkerChanges(from, edit) ||
+      edit.lines.every((line, index) => {
+        const text = line.replace(LIST_MARKER, '')
+        return (
+          line === before[index] ||
+          (!from.includes(line) && (text === texts[index] || !texts.includes(text)))
+        )
+      }))
   )
 }
 
@@ -139,25 +160,33 @@ function isSharedAddition(ours: LineEdit, theirs: LineEdit): boolean {
   )
 }
 
-/** Splits their edit where we added lines between the ones they reworded, if we changed none of those. */
-function splitAtAdditions(from: string[], ours: LineEdit[], theirs: LineEdit): LineEdit[] {
+/** Splits their one-for-one edit where ours begin and end, so ours replace only the lines they change.
+ *  Where we changed their lines, reworded text could be another item, so only marker changes are split. */
+function splitAtOurEdits(from: string[], ours: LineEdit[], theirs: LineEdit): LineEdit[] {
   const inside = ours.filter((edit) => edit.start < theirs.end && theirs.start < edit.end)
-  const canSplit =
-    inside.length > 0 &&
-    inside.every((edit) => isAddedBetween(edit, theirs)) &&
-    isRewordedInPlace(from, theirs)
-  if (!canSplit) {
+  if (
+    !inside.length ||
+    inside.some((edit) => isAddition(edit) && hasMarkup(edit.lines)) ||
+    !isRewordedInPlace(from, theirs) ||
+    !(inside.every(isAddition) || hasOnlyMarkerChanges(from, theirs))
+  ) {
     return [theirs]
   }
   const parts: LineEdit[] = []
-  let { start, lines } = theirs
-  for (const addition of inside) {
-    const size = addition.start - start
-    parts.push({ start, end: addition.start, lines: lines.slice(0, size) })
-    start = addition.start
-    lines = lines.slice(size)
+  let start = theirs.start
+  for (const edit of inside) {
+    for (const end of [edit.start, edit.end]) {
+      if (start < end && end < theirs.end) {
+        parts.push({
+          start,
+          end,
+          lines: theirs.lines.slice(start - theirs.start, end - theirs.start)
+        })
+        start = end
+      }
+    }
   }
-  return [...parts, { start, end: theirs.end, lines }]
+  return [...parts, { start, end: theirs.end, lines: theirs.lines.slice(start - theirs.start) }]
 }
 
 /** Whether our edit already decides these lines; an addition at or beside the same place is kept too, unless ours holds it. */
@@ -174,11 +203,20 @@ function replaces(ours: LineEdit, theirs: LineEdit): boolean {
 const MARKUP_LINE = /^\s*(?:`{3}|~{3}|<\/?\w+>\s*$)|^[^\p{L}\p{N}]*$/u
 
 /** Takes out of `kept` the lines `overridden` removed: a moved line is a removal and an addition. */
-function withoutMovedLines(from: string[], kept: LineEdit[], overridden: LineEdit[]): LineEdit[] {
+function withoutMovedLines(
+  from: string[],
+  blocks: LineEdit[],
+  kept: LineEdit[],
+  overridden: LineEdit[]
+): LineEdit[] {
   const removed = overridden.flatMap((edit) => from.slice(edit.start, edit.end))
   const removedMarkup = new Set(removed.filter((line) => MARKUP_LINE.test(line)))
   const moved = removed.filter((line) => !removedMarkup.has(line))
   return kept.map((edit) => {
+    // A part of a one-for-one edit changes its lines in place.
+    if (!blocks.includes(edit)) {
+      return edit
+    }
     const lines = edit.lines.filter((line) => {
       const at = moved.indexOf(line)
       if (at !== -1) {
@@ -219,10 +257,11 @@ async function mergeEdit(base: string, mine: string, current: string): Promise<s
     return null
   }
   separateAdditions(from, ourEdits, theirBlocks)
-  const theirEdits = theirBlocks.flatMap((edit) => splitAtAdditions(from, ourEdits, edit))
+  const theirEdits = theirBlocks.flatMap((edit) => splitAtOurEdits(from, ourEdits, edit))
   const isReplaced = (edit: LineEdit): boolean => ourEdits.some((ours) => replaces(ours, edit))
   const kept = withoutMovedLines(
     from,
+    theirBlocks,
     theirEdits.filter((edit) => !isReplaced(edit)),
     theirEdits.filter(isReplaced)
   )

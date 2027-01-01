@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -7,11 +8,11 @@ import {
   isStructuredSessionForceDeleteReason,
   isUncheckedWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason,
-  type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+  type WorktreeOnHost
+} from '#shared/worktree/removal/removal'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
-export type DeleteWorktreeToastCopy = {
+type DeleteWorktreeToastCopy = {
   title: string
   description?: string
   isDestructive: boolean
@@ -21,12 +22,12 @@ export type DeleteWorktreeToastCopy = {
 export const DELETE_WORKTREE_FAILURE_TOAST_MS = 10000
 
 // Qualify toast IDs by host because worktree IDs may repeat across machines.
-export function deleteWorktreeFailureToastId(target: WorktreeRemovalTarget): string {
+export function deleteWorktreeFailureToastId(target: WorktreeOnHost): string {
   return `delete-worktree-failure:${composeWorktreeHostIdentity(target.executionHostId ?? undefined, target.id)}`
 }
 
 /** A workspace deleted from another surface must not keep a toast offering to delete it. */
-export function dismissDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): void {
+export function dismissDeleteWorktreeFailureToast(target: WorktreeOnHost): void {
   toast.dismiss(deleteWorktreeFailureToastId(target))
 }
 
@@ -176,7 +177,7 @@ export function getDeleteWorktreeToastCopy(
       'Failed to delete workspace {{value0}}',
       { value0: worktreeName }
     ),
-    description: error,
+    description: localizeWorktreeRemovalWarning(error),
     isDestructive: true
   }
 }

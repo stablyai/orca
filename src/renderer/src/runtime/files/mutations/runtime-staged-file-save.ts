@@ -4,13 +4,14 @@
  * one-request save does. Pinned to one runtime connection, because the host ties a save to the
  * socket that began it.
  */
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import {
   FILE_WRITE_OK,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -19,8 +20,11 @@ import {
   STAGED_FILE_SAVE_CHUNK_BYTES,
   STAGED_FILE_SAVE_METHODS,
   STAGED_FILE_SAVE_RUNTIME_CAPABILITY
-} from '../../../../../shared/file-write/staged-file-save'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+} from '#shared/file-write/staged-file-save'
+import {
+  fencedRuntimeConnectionGeneration,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
@@ -44,7 +48,7 @@ export async function writeRemoteFileStaged(
   content: string,
   precondition: FileWriteDiskPrecondition | undefined,
   tooLargeForHost: () => Error,
-  beforeSend?: () => void,
+  beforeSend?: (provenRuntimeId?: string) => void,
   /** See `writeRuntimeFile`: a matching read-back is not proof for every writer. */
   recoverLostReply = false
 ): Promise<FileWriteResult> {
@@ -52,7 +56,10 @@ export async function writeRemoteFileStaged(
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
   let connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
+  let runtimeId: string | undefined
+  const { saveId } = await callRuntimeFileMutationWithCapabilities<
+    RpcResultByMethod['files.saveBegin']
+  >(
     target,
     STAGED_FILE_SAVE_METHODS.begin,
     async (capabilities) => {
@@ -64,25 +71,35 @@ export async function writeRemoteFileStaged(
     },
     15_000,
     pairingRevision,
-    () => {
+    (provenRuntimeId) => {
+      beforeSend?.(provenRuntimeId)
+      runtimeId = provenRuntimeId
       connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-    }
+    },
+    context.expectedEnvironmentRuntimeId
   )
   const send = <TResult>(
     method: RpcMethodName,
     sendParams: unknown,
-    timeoutMs = CHUNK_TIMEOUT_MS
+    timeoutMs = CHUNK_TIMEOUT_MS,
+    onBeforeSend?: () => void
   ) =>
     callRuntimeRpc<TResult>(target, method, sendParams, {
       timeoutMs,
       expectedEnvironmentPairingRevision: pairingRevision,
+      ...(runtimeId !== undefined ? { expectedEnvironmentRuntimeId: runtimeId } : {}),
       beforeSend: () => {
         // Another socket can't continue this save: the host ties it to the one that began it.
-        if (
-          getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
-        ) {
+        const held = fencedRuntimeConnectionGeneration(
+          target.environmentId,
+          connectionGeneration,
+          runtimeId
+        )
+        if (held === null) {
           throw new RuntimeConnectionChangedError()
         }
+        connectionGeneration = held
+        onBeforeSend?.()
       }
     })
   let commitSent = false
@@ -96,13 +113,15 @@ export async function writeRemoteFileStaged(
       })
     }
     // The target changes only at the commit, so that is "the last moment before sending".
-    beforeSend?.()
-    commitSent = true
     return parseFileWriteResult(
       await send(
         STAGED_FILE_SAVE_METHODS.commit,
         { saveId, ...(precondition ? { diskPrecondition: precondition } : {}) },
-        COMMIT_TIMEOUT_MS
+        COMMIT_TIMEOUT_MS,
+        () => {
+          beforeSend?.(runtimeId)
+          commitSent = true
+        }
       )
     )
   } catch (error) {

@@ -1,14 +1,14 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import {
   isPRRevalidationOnly,
   type PRRevalidationOnly
-} from '../../../../../src/shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../src/shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import { hostedReviewForBranchSchema } from '../pull-request/mobile-gitlab-mr-schemas'
 import {
   CHECK_STATUS,
@@ -28,7 +28,8 @@ import {
   prReviewList,
   prStringList,
   prText,
-  prUserList
+  prUserList,
+  signedImageUrls
 } from './github-pr-entity-reply-schema'
 
 export { hostedReviewForBranchSchema }
@@ -84,6 +85,7 @@ const pullRequestSchema = z
     mergeQueueRequired: prNullableFlag('mergeQueueRequired'),
     mergeStateStatus: prNullableText('mergeStateStatus'),
     headSha: prText('headSha'),
+    baseRefName: prText('baseRefName'),
     headRefName: prText('headRefName'),
     confirmedContainedHeadOid: prText('confirmedContainedHeadOid'),
     headDivergedFromMergedPRAtOid: prText('headDivergedFromMergedPRAtOid'),
@@ -109,6 +111,7 @@ const pullRequestSchema = z
           mergeQueueRequired: pr.mergeQueueRequired,
           mergeStateStatus: pr.mergeStateStatus,
           headSha: pr.headSha,
+          mergeTargetRefName: pr.baseRefName,
           headRefName: pr.headRefName,
           confirmedContainedHeadOid: pr.confirmedContainedHeadOid,
           headDivergedFromMergedPRAtOid: pr.headDivergedFromMergedPRAtOid,
@@ -237,6 +240,7 @@ export const githubWorkItemDetailsSchema = z
   .looseObject({
     item: workItemSchema,
     body: prText('body'),
+    bodyImageUrls: signedImageUrls('bodyImageUrls'),
     bodyUnavailable: prFlag('bodyUnavailable'),
     comments: prCommentList('comments'),
     commentsLoaded: prFlag('commentsLoaded'),
@@ -257,6 +261,7 @@ export const githubWorkItemDetailsSchema = z
       : {
           item: details.item,
           body: details.body ?? '',
+          ...(details.bodyImageUrls ? { bodyImageUrls: details.bodyImageUrls } : {}),
           ...(details.bodyUnavailable === true ? { bodyUnavailable: true } : {}),
           comments: details.comments ?? [],
           ...(details.commentsLoaded === false ? { commentsLoaded: false } : {}),

@@ -1,8 +1,8 @@
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
-import { mainDeliveryBreadcrumbs } from './debug'
-import { extractCompleteRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
-import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
-import { pendingPtyDataText } from './pending-pty-chunks'
+import { mainDeliveryBreadcrumbs } from '../../../pty/delivery/debug'
+import { extractCompleteRendererQueryData } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from '../../../pty/delivery/constants'
+import { pendingPtyDataText } from '../../../pty/delivery/pending-pty-chunks'
 import {
   isHiddenRendererPaneMounted,
   isHiddenRendererPty,
@@ -13,13 +13,13 @@ import {
   setRendererHiddenClaim,
   takeVisibleReportUnhideEpisode,
   unmarkHiddenRendererPty
-} from './pty-hidden-delivery-gate'
-import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
-import { pendingDrewInlineImage } from './pty-inline-image-output'
-import { invalidatePendingPtyDrainPolicy } from './visibility-state'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
+import { sealHiddenPtyTail } from '../../../pty/delivery/pty-hidden-delivery-tail'
+import { pendingDrewInlineImage } from '../../../pty/delivery/pty-inline-image-output'
+import { invalidatePendingPtyDrainPolicy } from '../../../pty/delivery/visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
 
 export function transitionHiddenRendererPtyDeliveryState(
   session: PtyIpcSession,
@@ -109,7 +109,10 @@ function keepQueriesForMountedPane(
   pending: PendingPtyData
 ): void {
   // A parked pane would answer at its next mount, and a remote view's own reply is accepted once the host pane hides.
-  if (!isHiddenRendererPaneMounted(id) || session.runtime?.hasRemoteTerminalViewSubscriber(id)) {
+  if (
+    !isHiddenRendererPaneMounted(id) ||
+    session.runtime?.parts.views.hasRemoteTerminalViewSubscriber(id)
+  ) {
     return
   }
   // Queries only: a hidden pane ignores the sentinel's mode bytes, and scanning for them can take tens of ms.

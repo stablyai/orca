@@ -3,11 +3,11 @@ import { basename, dirname, join } from 'node:path'
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
@@ -21,9 +21,9 @@ import {
   encodeClaudeProjectPaths,
   isClaudeProjectOwnBucketName
 } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
-import { grokEncodedCwdDirName } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { grokEncodedCwdDirName } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { unwrapMuseLogRecords } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
-import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
 import { museSessionIdFromFilePath } from '../../../ai-vault/scanners/muse/session-scanner-muse-paths'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
 import {
@@ -197,10 +197,11 @@ function isWorkspaceCwdBucket(agent: AgentType, filePath: string, cwd: string): 
 async function readAdoptedOpenCodeIdentity(
   dbPath: string,
   source: AdoptedTranscriptSource,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  agent?: 'zcode'
 ): Promise<AdoptedSourceIdentity> {
   const metadata = await readOpenCodeTranscriptSignalViaWorker(
-    { dbPath, sessionId: source.providerSessionId },
+    { dbPath, sessionId: source.providerSessionId, ...(agent ? { agent } : {}) },
     signal
   )
   return { sessionId: metadata ? source.providerSessionId : null, cwd: metadata?.cwd ?? null }
@@ -209,13 +210,15 @@ async function readAdoptedOpenCodeIdentity(
 export async function validateAdoptedOpenCodeSource(
   dbPath: string,
   source: AdoptedTranscriptSource,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  agent?: 'zcode'
 ): Promise<void> {
   await assertAdoptedSourceIdentity(
     source,
-    await readAdoptedOpenCodeIdentity(dbPath, source, signal),
+    await readAdoptedOpenCodeIdentity(dbPath, source, signal, agent),
     true,
-    signal
+    signal,
+    agent
   )
 }
 
@@ -266,7 +269,12 @@ export async function resolveAdoptedTranscriptFolder(
     } else if (input.agent === 'kimi') {
       actual = { cwd: await readKimiWireSessionWorkDir(input.filePath) }
     } else if (transcriptAgent === 'opencode') {
-      actual = await readAdoptedOpenCodeIdentity(input.filePath, source, input.signal)
+      actual = await readAdoptedOpenCodeIdentity(
+        input.filePath,
+        source,
+        input.signal,
+        input.agent === 'zcode' ? 'zcode' : undefined
+      )
     } else if (transcriptAgent) {
       actual = await readAdoptedTranscriptHeadIdentity(input)
     }

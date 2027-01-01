@@ -2,7 +2,7 @@ import { constants as fsConstants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { hasErrorCode } from '#shared/errors/errno-code'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../workspaces/linked-paths/worktree-include-copy-budget'
 import { createWorktreeCopiedPaths } from '../../../workspaces/linked-paths/worktree-symlinks'
@@ -82,7 +82,9 @@ export async function copyWorktreeIncludedFiles(
     }
 
     if (
-      (await resolveContainedTargetParent(checkoutPath, resolvedCheckoutRoot, normalized)) === null
+      (await resolveContainedTargetParent(checkoutPath, resolvedCheckoutRoot, normalized, {
+        createMissing: true
+      })) === null
     ) {
       continue
     }
@@ -95,13 +97,6 @@ export async function copyWorktreeIncludedFiles(
       // Destination does not exist yet — safe to copy.
     }
 
-    if (
-      (await resolveContainedTargetParent(checkoutPath, resolvedCheckoutRoot, normalized, {
-        createMissing: true
-      })) === null
-    ) {
-      continue
-    }
     try {
       await fs.copyFile(realSrc, dstCandidate, fsConstants.COPYFILE_EXCL)
       copied.push(normalized)
