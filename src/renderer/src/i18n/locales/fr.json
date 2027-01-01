@@ -24970,6 +24970,8 @@
       "explicitChatWindows": "Le chat de cet agent n’est pas encore disponible sous Windows. Ouvrez-le plutôt dans un terminal.",
       "fork": {
         "action": "Créer une branche à partir de cette réponse",
+        "lockedAction": "Créer une branche du chat",
+        "lockedHint": "Ou créez une branche à partir de la dernière réponse et envoyez votre message dans le nouveau chat.",
         "pending": "Création d’une branche de cette conversation…",
         "checking": "Vérification de la possibilité de créer une branche…",
         "tooltip": "Créer une branche à partir de cette réponse. La nouvelle conversation contient toute cette réponse, jusqu’à la fin de son tour.",
