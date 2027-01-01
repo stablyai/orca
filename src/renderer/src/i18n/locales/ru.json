@@ -2668,6 +2668,7 @@
       },
       "noLinearBots": "Ботов в Linear пока нет",
       "githubStatus": {
+        "ipAllowList": "Заблокировано списком разрешённых IP-адресов",
         "checking": "Проверка",
         "unknown": "Не удаётся проверить",
         "unlinked": "Не привязано",
@@ -34521,7 +34522,6 @@
     "hover": {
       "asksQuestion": "Ожидает вашего ответа",
       "wantsApproval": "Ждёт вашего одобрения",
-      "signIn": "Нужен вход",
       "access": "Запрос доступа",
       "review": "Проверить",
       "openHome": "Открыть «Главную» ({{name}})",
@@ -34614,15 +34614,12 @@
     "needs": {
       "access": "{{person}} запросил(а) доступ",
       "chat": "Ваш чат с {{name}}",
-      "connector": "{{name}}: войдите снова или исправьте подключение.",
       "fixConnector": "Открыть {{name}}",
       "open": "Открыть",
       "openRun": "Открыть запуск",
       "permission": "Нужно разрешение",
       "runSignIn": "Не удалось запустить: сначала войдите.",
       "waiting": "Ждёт вас",
-      "signIn": "{{name}} просит вас войти.",
-      "signInAgain": "{{name}} просит вас войти снова.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Исполнитель: {{name}}",
       "permissionTool": "Разрешение · {{tool}}",

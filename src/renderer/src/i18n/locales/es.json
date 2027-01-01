@@ -1412,6 +1412,7 @@
       },
       "noLinearBots": "Aún no hay bots en Linear",
       "githubStatus": {
+        "ipAllowList": "Bloqueado por la lista de IP permitidas",
         "checking": "Comprobando",
         "unknown": "No se puede comprobar",
         "unlinked": "Sin vincular",
@@ -34586,7 +34587,6 @@
     "hover": {
       "asksQuestion": "Espera tu respuesta",
       "wantsApproval": "Solicita tu aprobación",
-      "signIn": "Necesita que inicies sesión",
       "access": "Ha solicitado acceso",
       "review": "Revisar",
       "openHome": "Abrir Home de {{name}}",
@@ -34673,15 +34673,12 @@
     "needs": {
       "access": "{{person}} pidió acceso",
       "chat": "Tu chat con {{name}}",
-      "connector": "{{name}} necesita que inicies sesión de nuevo o lo corrijas.",
       "fixConnector": "Abrir {{name}}",
       "open": "Abrir",
       "openRun": "Abrir ejecución",
       "permission": "Se necesita permiso",
       "runSignIn": "No se pudo ejecutar por falta de inicio de sesión.",
       "waiting": "Esperándote",
-      "signIn": "{{name}} necesita que inicies sesión.",
-      "signInAgain": "{{name}} necesita que inicies sesión de nuevo.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Permiso · {{tool}}",
