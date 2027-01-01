@@ -12,6 +12,8 @@ import { giteaWorkItemListSchema, type GiteaWorkItemRow } from './gitea-reply-sc
 // Matches the desktop Tasks page's per-repo page size.
 const GITEA_TASK_LIMIT = 50
 
+type GiteaTask = Extract<TaskItem, { provider: 'gitea' }>
+
 const giteaWorkItemListRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'gitea.work-item-list',
@@ -22,10 +24,7 @@ const giteaWorkItemListRead = bindDeferredRpcOperation(
   })
 )
 
-export function createGiteaTask(
-  repo: RepoSummary,
-  row: GiteaWorkItemRow
-): Extract<TaskItem, { provider: 'gitea' }> {
+export function createGiteaTask(repo: RepoSummary, row: GiteaWorkItemRow): GiteaTask {
   const type = row.type === 'pull' ? 'pr' : 'issue'
   const source: GiteaTaskWorkItem = {
     id: row.id,
@@ -57,7 +56,7 @@ export async function readGiteaRepoTasks(
   client: RpcClient,
   repo: RepoSummary,
   args: { view: GiteaView; filter: GiteaWorkItemFilter; query: string }
-): Promise<TaskItem[]> {
+): Promise<GiteaTask[]> {
   const reply = await giteaWorkItemListRead.request(client, {
     repo: `id:${repo.id}`,
     // The desktop's "All open" is the host's default filter.

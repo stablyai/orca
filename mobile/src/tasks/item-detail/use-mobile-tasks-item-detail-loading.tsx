@@ -62,6 +62,7 @@ type ItemDetailLoadingInput = Pick<
   | 'savingItems'
   | 'setItems'
   | 'tasksSupported'
+  | 'giteaItemDetailSupported'
   | 'unaskedItem'
 >
 
@@ -96,6 +97,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     savingItems,
     setItems,
     tasksSupported,
+    giteaItemDetailSupported,
     unaskedItem
   } = model
   const lastLoadedItem = useRef<typeof actionItem>(null)

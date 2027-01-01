@@ -48,7 +48,11 @@ import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-it
 import { useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
-import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '#shared/work-items/task-source-runtime-capabilities'
+import {
+  GITEA_MOBILE_ITEM_DETAIL_RUNTIME_CAPABILITY,
+  GITEA_MOBILE_TASKS_RUNTIME_CAPABILITY,
+  JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY
+} from '#shared/work-items/task-source-runtime-capabilities'
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()

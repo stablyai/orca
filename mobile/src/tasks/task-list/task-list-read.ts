@@ -12,9 +12,16 @@ import {
 import { throwLinearReadFailure } from '../providers/linear/linear-issue-read-failure'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
-import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
-import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
+import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '#shared/linear/issue-attribute-filter'
+import type { JiraIssueFilter } from '#shared/jira/jira-types'
+import type { GiteaWorkItemFilter } from '#shared/gitea/gitea-types'
+import type {
+  GiteaView,
+  GitLabFilter,
+  GitLabView,
+  LinearFilter
+} from '../mobile-tasks-view-state-types'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import {
   createGitLabTask,
@@ -251,15 +258,28 @@ export async function readTaskListRows(
           ? envelope.error.message
           : undefined
       return { items, error }
+    }
+  )
+}
+
+type ListedRepoTask = Extract<TaskItem, { provider: 'gitlab' | 'gitea' }>
+
+/** Reads every repo, newest first; fails only when every repo failed with no rows, else notes how many did. */
+async function readEachRepo(
+  repos: RepoSummary[],
+  live: () => boolean,
+  failedMessage: string,
+  readRepo: (repo: RepoSummary) => Promise<{ items: ListedRepoTask[]; error?: string }>
+): Promise<TaskListSnapshot> {
+  const results = await mapWithConcurrency(repos, GITHUB_REPO_CONCURRENCY, async (repo) => {
+    if (!live()) {
+      return { items: [] }
+    }
+    try {
+      return await readRepo(repo)
     } catch (err) {
-      console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
-      return {
-        items: [],
-        error:
-          err instanceof Error
-            ? err.message
-            : translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
-      }
+      console.warn('[mobile tasks] failed to fetch work items', repo.id, err)
+      return { items: [], error: err instanceof Error ? err.message : failedMessage }
     }
   })
   const unread = repos.flatMap<UnreadRepo>(({ id: repoId }, index) => {
