@@ -5,7 +5,7 @@ description: Edit Markdown in Orca with a rich WYSIWYG editor, slash menu, GitHu
 
 import { ImagePlaceholder } from '@/components/docs/prose'
 
-Markdown files open in a rich editor by default — slash menu, toolbar, inline previews for images and code, internal link autocomplete. Choose your default Markdown view in Settings, or right-click the view switcher to set it. Toggle to raw Monaco whenever you want with `Cmd-Shift-M`.
+Markdown files open in a rich editor by default — slash menu, toolbar, inline previews for images and code, internal link autocomplete. Choose your default Markdown view in Settings, or right-click the view switcher to set it. Select **Source** in the editor header’s view switcher to edit raw Markdown in Monaco.
 
 Orca registers Markdown files as an available **Open With** app on macOS, Windows, and Linux without taking over your existing default editor. Choose Orca from your operating system's file association menu when you want to open a file in the rich editor.
 
@@ -59,7 +59,9 @@ In rich markdown tables:
 
 Use **Shift-Tab** to unindent a list item or the selected lines of a code block.
 
-When the caret is in a table, the rich-editor toolbar shows one-click **row and column insert/delete** controls. Right-click a table cell for the same structure commands in the context menu (the Table submenu only appears when the target is a table cell).
+When the caret is in a table, the rich-editor toolbar shows one-click **row and column insert/delete** controls. Right-click a table cell for the same structure commands in the context menu (the Table submenu only appears when the target is a table cell). You can also add or remove checkboxes inside Markdown table cells from the toolbar and checklist commands; click a checkbox to check or uncheck it.
+
+In Markdown preview, wide tables size columns from their text and scroll sideways instead of squashing their columns.
 
 ## Table of contents
 

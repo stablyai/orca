@@ -10,8 +10,11 @@ import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { translate } from '@/i18n/i18n'
-import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
 import { readBotHostStatus } from '@/lib/bot-host-status'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botToolSignInPastedQuery, type BotToolSignInAttemptView } from '#shared/bot-tool-sign-in'

@@ -375,8 +375,61 @@ it('alerts Home Chat once for a side-chat failure and ignores replay and concurr
   expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
 })
 
+it.each(['Continue', 'ordinary message'])(
+  'alerts Home once for a refused side-chat %s',
+  async (send) => {
+    const root = writeTurn(SIDE, 'root', 'completed', 'failure')
+    const identity = { provider: 'orca', clientMessageId: 'send' } as const
+    inJournalTx(() =>
+      applyJournalDomainItem(
+        journalDb,
+        { sessionId: SIDE, epoch: 'epoch' },
+        {
+          kind: 'item',
+          identity,
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: send }] },
+          options: { turnScope: { kind: 'thread' }, fence: 1 }
+        },
+        now++
+      )
+    )
+    const failure: StructuredAgentSessionRequestFailure = {
+      sessionId: SIDE,
+      agent: 'codex',
+      kind: 'refused-send',
+      id: agentJournalItemKey(identity),
+      outcome: 'failure',
+      read: async () => ({
+        sessionId: SIDE,
+        cursor: { epoch: 'epoch', sequence: 2 },
+        items: [],
+        submissions: [
+          {
+            clientMessageId: identity.clientMessageId,
+            fence: 1,
+            payloadFingerprint: 'send',
+            dispatchState: 'rejected',
+            providerItemId: null,
+            submittedAt: now,
+            resolvedAt: now,
+            handedOverAt: now,
+            ...(send === 'Continue' ? { origin: 'host', continuesTurnItemId: root } : {}),
+            ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+              surface: 'rejection'
+            })
+          }
+        ]
+      })
+    }
+    await settleBotRequestFailure(runtime(), failure)
+    await settleBotRequestFailure(runtime(), failure)
+    expect(homeMail().map((m) => m.id)).toEqual([sideChatFailureAlertId(SIDE, failure)])
+    expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+  }
+)
+
 it.each(['refused', 'spent', 'new limit'])(
-  'reports a %s continuation once when the account walk ends',
+  'reports only the current failure when the next account is %s',
   async (kind) => {
     const root = writeTurn(SIDE, 'root', 'completed', 'failure')
     const itemId = kind === 'spent' ? writeTurn(SIDE, 'next', 'completed', 'failure') : root
@@ -403,6 +456,8 @@ it.each(['refused', 'spent', 'new limit'])(
     const failure = failedTurn(SIDE, itemId, { errorKind: 'usageLimitReached' })
     await settleBotRequestFailure(runtime(), failure)
     await settleBotRequestFailure(runtime(), failure)
-    expect(homeMail().map((m) => m.id)).toEqual([sideChatFailureAlertId(SIDE, failure)])
+    expect(homeMail().map((m) => m.id)).toEqual(
+      kind === 'new limit' ? [] : [sideChatFailureAlertId(SIDE, failure)]
+    )
   }
 )

@@ -20,7 +20,7 @@ import {
   monotonicNow
 } from '#shared/concurrency/deadline-settle-notifier'
 import { installPtySessionListingIpcHandler } from './session-listing'
-import { ptySizes } from '../delivery/visibility-state'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { isValidPaneKey } from '../../../pty/pane/key-state'
 import {
   declarePendingPaneSerializer,

@@ -1,5 +1,4 @@
 import { reconcileRetainedCodexPanes, startRestoredStatusSweep } from './desktop-terminal-restore'
-import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
 import {
@@ -14,7 +13,6 @@ import {
   isHostStoppingOrShuttingDown
 } from '../../host/host-shutdown-state'
 import {
-  getDaemonEndpointFacts,
   getDaemonLifecycleEpoch,
   getDaemonProvider,
   type DeferredDaemonInitContext
@@ -22,8 +20,11 @@ import {
 import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
-import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
-import { installDesktopDaemonProviderRoutes } from './daemon-provider-relay-binding'
+import {
+  initializeDesktopProviderScope,
+  installDesktopDaemonProviderRoutes,
+  installServeProviderScope
+} from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
@@ -57,10 +58,9 @@ export function handlePtyExit(id: string, exitSequence: number): void {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
-  const macTerminalHostChoiceSaved = followMacTerminalHostIdentitySetting(state.store)
   const initializeProviderScope = (): void => {
-    if (process.platform === 'linux' && !state.isServeMode) {
-      void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+    if (!state.isServeMode) {
+      initializeDesktopProviderScope()
     }
   }
   // One inventory read serves hook acquisition and tmux status.
@@ -73,7 +73,6 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})
     })
-    await macTerminalHostChoiceSaved
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
     try {
       await initDaemonPtyProvider(signal, {
@@ -208,7 +207,15 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
 export function bindTerminalRuntimeStartupServices(
   services: Promise<WindowsDesktopStartupServices>
 ): void {
-  installDesktopDaemonProviderRoutes()
+  if (state.isServeMode) {
+    installServeProviderScope()
+  } else {
+    installDesktopDaemonProviderRoutes({
+      appVersion: app.getVersion(),
+      store: () => state.store,
+      daemonReady: () => state.localPtyProviderStartupReady
+    })
+  }
   state.firstWindowStartupServicesReady = services.then((value) => value.firstWindowReady)
   state.localPtyStartupReady = services.then((value) => value.localPtyReady)
   state.localPtyProviderStartupReady = services.then((value) => value.localPtyProviderReady)

@@ -20,15 +20,25 @@ import { recordTerminalInputHistory } from '../../terminal/history/terminal-inpu
 
 /** The typed task's row, which words dictated after the launcher closed also go to. */
 export const launcherDraftField = (hostId: string | undefined, scope: string) => ({
-  key: durableDraftRowKey('workspaceCreate', scope, hostId ?? ''),
+  key: durableDraftRowKey(hostId ?? '', 'workspaceCreate', scope, hostId ?? ''),
   field: 'prompt'
 })
 
 /** Whether something typed for this computer is still unsent. */
 export async function hasLauncherText(hostId: string): Promise<boolean> {
   const { key } = launcherDraftField(hostId, '')
-  await loadDurableDraftFields(key, hostId)
+  if (await loadDurableDraftFields(key, hostId)) {
+    recoverCutOffSends({ key, hostId })
+  }
   return hasDraftContent(readDurableDraftFields(key))
+}
+
+export function useHasLauncherText(hostId: string): boolean {
+  const { key, field } = launcherDraftField(hostId, '')
+  const [prompt] = useDurableDraftField(key, field, hostId)
+  const [note] = useDurableDraftField(key, 'note', hostId)
+  const [attachments] = useDurableDraftField(key, 'attachments', hostId)
+  return hasDraftContent({ prompt, note, attachments })
 }
 
 /** Again whenever a send still running may have been cut off since. */

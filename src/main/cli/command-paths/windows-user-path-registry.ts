@@ -20,7 +20,7 @@ type WindowsUserPathRegistryReaderOptions = {
 const DEFAULT_CACHE_TTL_MS = 1_000
 const USER_ENVIRONMENT_KEY = 'Environment'
 const USER_PATH_VALUE = 'Path'
-export class WindowsUserPathRegistryReader {
+class WindowsUserPathRegistryReader {
   private readonly platform: NodeJS.Platform
   private readonly registryLoader: () => Promise<WindowsNativeRegistryModule>
   private readonly now: () => number

@@ -17,6 +17,8 @@ export type SettingsSearchEntry = {
   keywords?: string[]
   cmdJKeywords?: string[]
   targetSectionId?: string
+  /** Scroll target for settings search only; unlike targetSectionId it adds no Cmd-J row. */
+  settingsSearchTargetId?: string
 }
 
 export const SETTINGS_SEARCH_QUERY_MAX_BYTES = 2 * 1024

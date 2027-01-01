@@ -17,7 +17,7 @@ export type PRCheckContextState = {
   pendingSeen: boolean
 }
 
-export type PRCheckOccurrenceEvaluation = {
+type PRCheckOccurrenceEvaluation = {
   result: PRCheckRollupResult
   /** Set when this observation is a new final occurrence that reports a line. */
   verdict: 'failure' | 'success' | null

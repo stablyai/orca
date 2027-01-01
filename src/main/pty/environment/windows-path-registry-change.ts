@@ -1,7 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { invalidatePersistedWindowsPathCache } from './windows-environment-path'
 
-export const WINDOWS_SETTING_CHANGE_MESSAGE = 0x001a
+const WINDOWS_SETTING_CHANGE_MESSAGE = 0x001a
 
 type WindowsMessageWindow = Pick<BrowserWindow, 'hookWindowMessage'>
 

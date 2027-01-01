@@ -143,6 +143,44 @@ describe('rich markdown typed urls left unlinked', () => {
         '[c](https://example.com/c), ++d++ and **e**'
     )
   })
+
+  it('keeps the urls and backticks of pasted inline code, and links the ones beside it', () => {
+    const page = `<p>Run <code>curl -fsSL https://a.b/install.sh | sh</code>, then
+      <code>SELECT \`id\` FROM t</code>. See https://a.b/docs or \`make help\`, and
+      <a href="https://a.b/c"><code>https://a.b</code></a></p>`
+    expect(saved((editor) => editor.view.pasteHTML(page))).toBe(
+      'Run `curl -fsSL https://a.b/install.sh | sh`, then ``SELECT `id` FROM t``. ' +
+        'See [https://a.b/docs](https://a.b/docs) or `make help`, and [`https://a.b`](https://a.b/c)'
+    )
+    const line = 'Run `git clone https://a.b/c.git`, then open'
+    expect(saved((editor) => editor.view.pasteText(`${line} https://a.b/d`))).toBe(
+      `${line} [https://a.b/d](https://a.b/d)`
+    )
+  })
+
+  it('keeps text typed beside a link out of it, and a replaced label in it', () => {
+    const type = (editor: Editor, text: string) => {
+      for (const char of text) {
+        editor.view.dispatch(editor.state.tr.insertText(char))
+      }
+    }
+    const edited = (markdown: string, from: number, to: number, text: string) =>
+      saved((editor) => {
+        editor.commands.setContent(markdown, { contentType: 'markdown' })
+        editor.commands.setTextSelection({ from, to })
+        type(editor, text)
+      })
+    const url = 'https://a.b/c'
+    const afterPaste = saved((editor) => {
+      editor.view.pasteText(url)
+      type(editor, ', ok')
+    })
+    expect(afterPaste).toBe(`[${url}](${url}), ok`)
+    expect(edited(`- [guide](${url})`, 8, 8, '、次')).toBe(`- [guide](${url})、次`)
+    expect(edited(`- [guide](${url})`, 3, 3, 'The ')).toBe(`- The [guide](${url})`)
+    expect(edited(`- [guide](${url})`, 3, 8, 'docs')).toBe(`- [docs](${url})`)
+    expect(edited(`- [the guide](${url})`, 7, 12, 'docs')).toBe(`- [the docs](${url})`)
+  })
 })
 
 describe('rich markdown autolinks in an opened file', () => {

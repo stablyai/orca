@@ -291,6 +291,7 @@ export class UsageLimitAccountHolds {
     const verdict = accountHoldVerdict({
       cut,
       movedCut,
+      overdueFrom: Math.max(limited.resetsAt, cut.resetsAt),
       awaitingRoom,
       relaunched: relaunchedCut,
       // Infinity while automatic switching is off, when a refusal can move nothing.

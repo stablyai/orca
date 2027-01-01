@@ -36,7 +36,7 @@ import {
   WorktreeTeardownMissingTerminalsParams,
   WorktreeResolveCallerParent
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { WORKTREE_CATALOG_METHODS, worktreeRemovalReply } from './worktree-catalog-methods'
+import { worktreeRemovalReply } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
@@ -72,7 +72,6 @@ function removalSelector(
 }
 
 export const WORKTREE_METHODS = [
-  ...WORKTREE_CATALOG_METHODS,
   defineMethod({
     name: 'worktree.teardownMissingTerminals',
     ...notShared('workspace'),
@@ -261,7 +260,7 @@ export const WORKTREE_METHODS = [
         ...request,
         worktree: selector,
         keepCompanionChanges:
-          request.force && (context.clientKind === 'mobile' || request.keepCompanionChanges)
+          context.clientKind === 'mobile' || (request.force && request.keepCompanionChanges)
       }
       assertCanAnswerCallerFirst(params)
       if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {

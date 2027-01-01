@@ -15,6 +15,7 @@ import {
   taskItemStateBucket,
   type HostedTaskStateBucket
 } from './task-stream-state-match'
+import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { createTaskCacheMatchers } from './hosted-stream-cache-diff'
 import { useStreamEpochTracker } from './stream-epoch-tracker'
 import { clearStreamSnapshotSource } from './stream-snapshot-sources'
@@ -68,6 +69,10 @@ export function useTaskStreamCacheSync({
     (options: InvalidateTaskStreamsOptions = {}) => {
       const targetProvider =
         options.provider ?? (options.removed ? taskItemProvider(options.removed) : undefined)
+      // The host would answer the re-read as before the change.
+      if (targetProvider === 'github' && clientRef.current) {
+        readGitHubListsFresh(clientRef.current)
+      }
       if (options.activeConnection !== false) {
         bumpInvalidationEpoch({
           provider: targetProvider,
@@ -111,7 +116,7 @@ export function useTaskStreamCacheSync({
     (update: SetStateAction<TaskItem[]>) => {
       setItems(update)
       if (typeof update === 'function') {
-        patchCachedTaskStreams(queryClient, hostId, update)
+        patchCachedTaskLists(queryClient, hostId, update)
       }
     },
     [hostId, queryClient, setItems]
@@ -265,14 +270,16 @@ function dropRemovedFromCacheFamily(
   }
 }
 
-/** Applies an in-place item patch to cached streams without resetting freshness or invalidation. */
-function patchCachedTaskStreams(
+/** Applies an in-place item patch to cached lists without resetting freshness or invalidation. */
+function patchCachedTaskLists(
   queryClient: QueryClient,
   hostId: string,
   update: (items: TaskItem[]) => TaskItem[]
 ): void {
-  const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: streamPrefix })) {
+  const cached = [taskStreamStorage.family, taskListStorage.family].flatMap((family) =>
+    queryClient.getQueryCache().findAll({ queryKey: [...hostScopeKey(hostId), family] })
+  )
+  for (const query of cached) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only readTaskList and the schema-checked store write these keys.
     const snapshot = query.state.data as TaskListSnapshot | undefined
     if (!snapshot) {

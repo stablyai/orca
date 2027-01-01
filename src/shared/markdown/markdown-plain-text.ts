@@ -1,4 +1,5 @@
 import { isGitHubCalloutMarker } from './github-callout-marker-line'
+import { stripBlockPrefix, stripTrailingHeadingHashes } from './markdown-block-prefix'
 import { createHtmlBlockTracker } from './markdown-html-block'
 import { INDENTED_CODE } from './markdown-code-span-scanner'
 import {
@@ -24,20 +25,26 @@ import {
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
 const LINK_REF_DEF =
-  /^\[([^\]]+)\]:\s+(?:<[^>\s]+>|https?:\/\/\S+|mailto:\S+|(?:\.{1,2}\/|\/|#)\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i
+  /^\[([^\]]+)\]:\s*(?:<[^>\s]+>|https?:\/\/\S+|mailto:\S+|(?:\.{1,2}\/|\/|#)\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i
 const BARE_FENCE_OPENER = /^[ ]{0,3}(?:`{3,}|~{3,})[ \t]*(?:[a-z0-9_+.#-]+[ \t]*)?$/i
 const BLOCK_LINE_START = /^(?:>(?:[\s>]|$)|#{1,6}(?:\s+|$)|(?:[-*+]|\d{1,9}[.)])\s+)/
+const EMPTY_LIST_ITEM = /^(?:[-*+]|\d{1,9}[.)])$/
 const TABLE_DELIM_CELL = /^:?-+:?$/
 const TABLE_SINGLE_DELIM_CELL = /^:?-{3,}:?$/
 
 type BlockLine = { text: string; isCode: boolean; pipes?: number[] }
 
-/** Convert Markdown prose (multiline or whitespace-flattened) to a single-line plain preview in O(n) time. */
-export function markdownPlainText(markdown: string): string {
+/** Convert Markdown prose (multiline or whitespace-flattened) to a single-line plain preview in O(n) time.
+ *  `isWholeSource` says the text kept its line breaks and its end, so a `##` or an unclosed mark inside a
+ *  line is text, not a flattened heading, fence or table or a cut-off link. */
+export function markdownPlainText(
+  markdown: string,
+  { isWholeSource = false }: { isWholeSource?: boolean } = {}
+): string {
   if (!markdown) {
     return ''
   }
-  const blocks = collectBlockLines(markdown)
+  const blocks = collectBlockLines(markdown, isWholeSource)
   const tableRows = findTableRows(blocks)
   const refDefs = new Set<string>()
   for (let i = 0; i < blocks.length; i += 1) {
@@ -51,7 +58,7 @@ export function markdownPlainText(markdown: string): string {
   let canSetext = false
   const flushParagraph = (): void => {
     if (paragraph.length > 0) {
-      parts.push(stripInlineMarkdown(paragraph.join('\n'), refDefs))
+      parts.push(stripInlineMarkdown(paragraph.join('\n'), refDefs, 0, isWholeSource))
       paragraph = []
       canSetext = false
     }
@@ -69,12 +76,12 @@ export function markdownPlainText(markdown: string): string {
       flushParagraph()
     } else if (line.isCode || isTable) {
       flushParagraph()
-      parts.push(line.isCode ? line.text : formatTableRow(line, refDefs))
+      parts.push(line.isCode ? line.text : formatTableRow(line, refDefs, isWholeSource))
     } else if (BLOCK_LINE_START.test(line.text)) {
       flushParagraph()
-      const { text, isHeading } = stripBlockPrefix(line.text)
+      const { text, isHeading } = stripBlockPrefix(line.text, isWholeSource)
       if (text && isHeading) {
-        parts.push(stripInlineMarkdown(stripTrailingHeadingHashes(text), refDefs))
+        parts.push(stripInlineMarkdown(stripTrailingHeadingHashes(text), refDefs, 0, isWholeSource))
       } else if (text) {
         paragraph.push(text)
       }
@@ -88,7 +95,7 @@ export function markdownPlainText(markdown: string): string {
   return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
 }
 
-function collectBlockLines(markdown: string): BlockLine[] {
+function collectBlockLines(markdown: string, isWholeSource: boolean): BlockLine[] {
   const rawLines = markdown.split(/\r?\n|\r/)
   const lastCommentLine =
     rawLines.length > 1 && markdown.includes('<!--')
@@ -183,7 +190,9 @@ function collectBlockLines(markdown: string): BlockLine[] {
       blocks.push({ text: '', isCode: false })
       continue
     }
-    if (rawLines.length === 1 && unquoted.includes('~~~')) {
+    if (isWholeSource) {
+      blocks.push({ text: EMPTY_LIST_ITEM.test(unquoted) ? '' : unquoted, isCode: false })
+    } else if (rawLines.length === 1 && unquoted.includes('~~~')) {
       appendFoldedFences(blocks, unquoted)
     } else {
       appendProse(blocks, unquoted)
@@ -485,46 +494,15 @@ export function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(tri
     : cells.length > 1 && cells.every((cell) => TABLE_DELIM_CELL.test(cell))
 }
 
-function formatTableRow(line: BlockLine, refDefs: ReadonlySet<string>): string {
+function formatTableRow(
+  line: BlockLine,
+  refDefs: ReadonlySet<string>,
+  isWholeSource: boolean
+): string {
   const pipes = (line.pipes ??= findUnescapedPipes(line.text))
   return isTableDelimiter(line.text, pipes)
     ? ''
     : splitTableCells(line.text, pipes)
-        .map((c) => stripInlineMarkdown(c.replace(/\\\|/g, '|'), refDefs))
+        .map((c) => stripInlineMarkdown(c.replace(/\\\|/g, '|'), refDefs, 0, isWholeSource))
         .join(' ')
-}
-
-function stripTrailingHeadingHashes(text: string): string {
-  const t = text.trimEnd()
-  let end = t.length
-  while (end > 0 && t[end - 1] === '#') {
-    end -= 1
-  }
-  return end < t.length && end > 0 && /[ \t]/.test(t[end - 1]) ? t.slice(0, end).trimEnd() : text
-}
-
-function stripBlockPrefix(trimmed: string): { text: string; isHeading: boolean } {
-  let text = trimmed
-  let isHeading = false
-  for (;;) {
-    if (text[0] === '>' && (!text[1] || /[\s>]/.test(text[1]))) {
-      text = text.slice(1).trimStart()
-      continue
-    }
-    const heading = /^#{1,6}(?:\s+|$)/.exec(text)
-    if (heading) {
-      isHeading = true
-      text = text.slice(heading[0].length).trimStart()
-      continue
-    }
-    const list = /^(?:[-*+]|\d{1,9}[.)])\s+/.exec(text)
-    if (!list) {
-      break
-    }
-    text = text
-      .slice(list[0].length)
-      .replace(/^\[[ xX]\]\s+/, '')
-      .trimStart()
-  }
-  return { text, isHeading }
 }
