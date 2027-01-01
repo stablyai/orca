@@ -42,7 +42,7 @@ const arrive = (first: string[], next: string[], slotMayGrow: boolean) => {
         messages: 'off',
         hasMore: false
       },
-      { sections: 2, bestQualityRank: 2, hasSectionBelow: false }
+      { sections: 2, hasOtherMatches: false, bestQualityRank: 2, hasSectionBelow: false }
     )
   paint.record({ ...place(first), search, expanded: 0, slotMayGrow })
   const late = place(next)
@@ -51,6 +51,51 @@ const arrive = (first: string[], next: string[], slotMayGrow: boolean) => {
 
 // Enter opens the selected row, so a name arriving between looking and pressing must not move it.
 describe('names that arrive after the list was painted', () => {
+  it('keeps the fourth row but stops growing as names arrive one at a time', () => {
+    const paint = createChatHistoryPaint()
+    const search = {}
+    const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(chat)
+    for (let count = 3; count <= rows.length; count++) {
+      const placed = placeChatHistory(
+        {
+          search,
+          paint,
+          items: rows.slice(0, count),
+          count,
+          expanded: 0,
+          messages: 'off' as const,
+          hasMore: false
+        },
+        { sections: 2, hasOtherMatches: false, bestQualityRank: 2, hasSectionBelow: false }
+      )
+      paint.record({ ...placed, search, expanded: 0, slotMayGrow: true })
+    }
+    expect(paint.read(search)?.slot).toMatchObject({ visible: rows.slice(0, 4), overflowCount: 3 })
+  })
+
+  it('leaves room for Bots even when no workspaces or tabs match', () => {
+    const items = ['a', 'b', 'c', 'd', 'e', 'f'].map(chat)
+    const results = {
+      search: {},
+      paint: createChatHistoryPaint(),
+      items,
+      count: 6,
+      expanded: 0,
+      messages: 'off' as const,
+      hasMore: false
+    }
+    const live = {
+      sections: 0,
+      bestQualityRank: Infinity,
+      hasSectionBelow: false,
+      hasOtherMatches: true
+    }
+    expect(placeChatHistory(results, live).slot.visible).toEqual(items.slice(0, 3))
+    expect(placeChatHistory(results, { ...live, hasOtherMatches: false }).slot.visible).toEqual(
+      items
+    )
+  })
+
   it('go to the end of the list when the selection is below the chats', () => {
     const late = arrive(['a'], ['a', 'b'], false)
     expect(late.rows).toEqual([['a'], ['b']])
@@ -106,7 +151,7 @@ describe('names that arrive after the list was painted', () => {
     const place = (messages: 'waiting' | 'settled', items: ExtraPaletteItem[]) =>
       placeChatHistory(
         { search, paint, items, count: items.length, expanded: 0, messages, hasMore: false },
-        { sections: 2, bestQualityRank: 2, hasSectionBelow: false }
+        { sections: 2, hasOtherMatches: false, bestQualityRank: 2, hasSectionBelow: false }
       )
     const first = place('waiting', names)
     expect(first.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 2 })

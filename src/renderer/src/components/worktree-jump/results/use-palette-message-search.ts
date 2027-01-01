@@ -17,9 +17,9 @@ import type {
 } from '#shared/ai-vault/search/ai-vault-search-types'
 import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { preparePaletteQuery } from '#shared/palette-match/palette-query'
+import { normalizePalettePhrase, preparePaletteQuery } from '#shared/palette-match/palette-query'
 import type { ChatMessageSearchOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
-import { foldName, type PaletteChat } from '@/components/cmd-j/palette-chat-names'
+import type { PaletteChat } from '@/components/cmd-j/palette-chat-names'
 import {
   useAiVaultSearch,
   type AiVaultSearchSend
@@ -121,7 +121,7 @@ function chatsWithMatches(answers: typeof NO_ANSWERS, query: string): PaletteCha
           excerpt,
           permit
         }
-        const hasPhrase = foldName(excerpt.replace(/\[\[|\]\]/g, '')).includes(phrase)
+        const hasPhrase = normalizePalettePhrase(excerpt.replace(/\[\[|\]\]/g, '')).includes(phrase)
         return [{ chat, order: hasPhrase ? order : order + SESSION_SEARCH_LIMIT_MAX * 100 }]
       })
     )

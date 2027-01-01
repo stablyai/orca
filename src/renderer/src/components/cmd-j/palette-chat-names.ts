@@ -12,8 +12,11 @@ import {
 import { shallow } from '@/store/shallow'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { foldDottedI } from '#shared/palette-match/normalized-text'
-import { preparePaletteQuery, type PreparedPaletteQuery } from '#shared/palette-match/palette-query'
+import {
+  normalizePalettePhrase,
+  preparePaletteQuery,
+  type PreparedPaletteQuery
+} from '#shared/palette-match/palette-query'
 
 export type PaletteChat = {
   /** What opening it shows, as `paletteChatId`: the chat itself, or its group's room. */
@@ -51,16 +54,6 @@ type Host = {
 }
 
 const MIN_MS_BETWEEN_READS = 500
-const SINGLE_SPACED_ASCII = /^(?: ?[!-~])*$/
-
-/** Same folding as `preparePaletteQuery`, without the offsets only a drawn match needs. */
-export function foldName(name: string): string {
-  return SINGLE_SPACED_ASCII.test(name)
-    ? name.toLowerCase()
-    : foldDottedI(name.normalize('NFC').toLowerCase())
-        .replaceAll('\u03c2', '\u03c3')
-        .replace(/\s+/g, ' ')
-}
 
 /** A saved chat as its computer has it now; undefined while unnamed, or once it is gone. */
 function readChat({ hostId, feed }: Host, sessionId: string): PaletteChat | undefined {
@@ -118,7 +111,7 @@ function readHost(host: Host): void {
   for (const sessionId of host.feed.getChatPlaces()?.byId.keys() ?? []) {
     const chat = readChat(host, sessionId)
     if (chat) {
-      host.chats.push({ ...chat, folded: foldName(chat.name) })
+      host.chats.push({ ...chat, folded: normalizePalettePhrase(chat.name) })
     }
   }
 }
@@ -198,7 +191,8 @@ export function createPaletteChatNames() {
         }
       }
       for (const room of rooms.values()) {
-        const tier = room.hostId === host.hostId ? nameTier(prepared, foldName(room.name)) : 3
+        const tier =
+          room.hostId === host.hostId ? nameTier(prepared, normalizePalettePhrase(room.name)) : 3
         const chat = tier < 3 && !listed.has(room.id) && readRoom(host, room)
         if (chat && scope.has(paletteChatId(host.hostId, room.workspaceId))) {
           add(tier, chat)
@@ -245,7 +239,7 @@ export function createPaletteChatNames() {
         scope.has(paletteChatId(chat.hostId, chat.workspaceId)) &&
         (chat.unnamed ||
           prepared.state !== 'ready' ||
-          nameTier(prepared, foldName(chat.name)) === 3)
+          nameTier(prepared, normalizePalettePhrase(chat.name)) === 3)
       ) {
         chats.set(chat.id, chat)
       }

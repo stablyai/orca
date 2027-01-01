@@ -114,14 +114,23 @@ export function useWorktreeJumpPaletteSections({
           !extraSectionLeads(section)
       ))
   const liveSections = Number(worktreeItems.length > 0) + Number(openTabItems.length > 0)
+  const hasOtherMatches =
+    extraSections.length > 0 || middleItems.length > 0 || projectTargetItems.length > 0
   const chatPlacement = useMemo(
     () =>
       placeChatHistory(chatHistory, {
         sections: liveSections,
+        hasOtherMatches,
         bestQualityRank: bestWorkspaceOrTabQualityRank,
         hasSectionBelow: hasSectionBelowChats
       }),
-    [bestWorkspaceOrTabQualityRank, chatHistory, hasSectionBelowChats, liveSections]
+    [
+      bestWorkspaceOrTabQualityRank,
+      chatHistory,
+      hasOtherMatches,
+      hasSectionBelowChats,
+      liveSections
+    ]
   )
   // Open Tabs and Chat history stay neighbors, also when chats lead the list.
   const openTabsLeadSections =

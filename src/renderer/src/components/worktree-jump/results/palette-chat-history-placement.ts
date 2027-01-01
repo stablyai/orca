@@ -95,14 +95,20 @@ export type ChatHistoryResults = {
 export function placeChatHistory(
   { search, paint, items, count, expanded, messages, hasMore }: ChatHistoryResults,
   /** How many of Workspaces and Open Tabs match, how well, and if a section follows chats that do not lead. */
-  live: { sections: number; bestQualityRank: number; hasSectionBelow: boolean }
+  live: {
+    sections: number
+    hasOtherMatches: boolean
+    bestQualityRank: number
+    hasSectionBelow: boolean
+  }
 ): ChatHistoryPlacement {
   const painted = paint.read(search)
   const inSlot = new Set(painted?.slot.visible.map((item) => item.id))
   const atEnd = new Set(painted?.end.visible.map((item) => item.id))
   const byId = new Map(items.map((item) => [item.id, item]))
   const held = [...inSlot, ...atEnd].flatMap((id) => byId.get(id) ?? [])
-  const cap = (live.sections > 0 ? CHATS_BESIDE_LIVE_RESULTS : CHATS_ALONE) + expanded
+  const besideResults = live.sections > 0 || live.hasOtherMatches
+  const cap = (besideResults ? CHATS_BESIDE_LIVE_RESULTS : CHATS_ALONE) + expanded
   const qualityRank =
     painted?.qualityRank ??
     bestPaletteQualityRank(items.slice(0, cap).map((item) => item.result.qualityClass))
@@ -129,8 +135,7 @@ export function placeChatHistory(
   const found = items.filter((item) => isNew(item) && isMessage(item))
   const free = slotKeepsHint ? 0 : Math.max(0, cap - held.length)
   const reserve =
-    (live.sections > 0 ? MESSAGES_BESIDE_LIVE_RESULTS : MESSAGES_ALONE) -
-    held.filter(isMessage).length
+    (besideResults ? MESSAGES_BESIDE_LIVE_RESULTS : MESSAGES_ALONE) - held.filter(isMessage).length
   // Rows are kept only where a late match may still take them.
   const wanted =
     messages === 'waiting' && !isAboveSections ? reserve : Math.min(found.length, reserve)
@@ -140,7 +145,7 @@ export function placeChatHistory(
     .slice(0, Math.max(0, free - reserved))
   // Late matches in messages still show when names already took their rows.
   const most = [...held, ...names, ...found.slice(0, Math.max(free - names.length, reserved))]
-  const isOneLeft = !slotKeepsHint && count === most.length + 1
+  const isOneLeft = !slotKeepsHint && most.length <= cap && count === most.length + 1
   const visible = isOneLeft ? [...held, ...items.filter(isNew)] : most
   const overflow = count - visible.length
   const hintInSlot = slotTakesMore || slotKeepsHint
