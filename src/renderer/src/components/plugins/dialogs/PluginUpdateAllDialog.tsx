@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -6,13 +6,10 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../ui/dialog'
 import { CandidateRow, type UpdateCandidate } from '../review/PluginUpdateCandidate'
-import {
-  needsOwnApproval,
-  pluginUpdateChoice,
-  updatesToInstall
-} from '../review/plugin-update-choice'
+import { pluginUpdateChoice, updatesToInstall } from '../review/plugin-update-choice'
 import { PluginUpdateReview } from '../review/PluginUpdateReview'
-import { installUpdates, loadUpdate, requiredNewerOrca } from '../state/plugin-update-approval'
+import { installUpdates } from '../state/plugin-update-approval'
+import { usePluginUpdatePicks } from '../state/use-plugin-update-picks'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 
 /** Names the plugin or the count the review is about, else how many updates were opened. */
@@ -82,54 +79,12 @@ export function PluginUpdateAllDialog({
   onUpdated: (pluginKeys: string[]) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [candidates, setCandidates] = useState<UpdateCandidate[] | null>(null)
-  const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set())
   const [updated, setUpdated] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   // Why frozen: each update reloads the list mid-run; the rows belong to the set the user opened.
   const [plugins] = useState(entries)
-  const orcaVersionRef = useRef(orcaVersion)
-  useLayoutEffect(() => {
-    orcaVersionRef.current = orcaVersion
-  })
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    let stale = false
-    void Promise.all(
-      plugins.map(async (entry): Promise<UpdateCandidate> => {
-        try {
-          const { preview, installedManifest } = await loadUpdate(entry.pluginKey)
-          return {
-            entry,
-            preview,
-            error: false,
-            needsOrca: requiredNewerOrca(preview, orcaVersionRef.current),
-            installedManifest
-          }
-        } catch (cause) {
-          console.warn('[plugins] update preview failed:', cause)
-          return { entry, preview: null, error: true, needsOrca: null, installedManifest: null }
-        }
-      })
-    ).then((next) => {
-      if (!stale) {
-        setCandidates(next)
-        // Why unticked beside plain updates: those tick by default, and a grant needs a deliberate yes.
-        if (next.some((candidate) => !needsOwnApproval(candidate))) {
-          setSkipped(
-            new Set(next.filter(needsOwnApproval).map((candidate) => candidate.entry.pluginKey))
-          )
-        }
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [open, plugins])
+  const { candidates, skipped, setPicked } = usePluginUpdatePicks({ open, plugins, orcaVersion })
 
   const { installable, picked, approvals, rows, chosen, alone } = pluginUpdateChoice(
     candidates ?? [],
@@ -137,16 +92,6 @@ export function PluginUpdateAllDialog({
     updated
   )
   const approving = approvals.some(picked)
-  const setPicked = (pluginKey: string, checked: boolean): void =>
-    setSkipped((current) => {
-      const next = new Set(current)
-      if (checked) {
-        next.delete(pluginKey)
-      } else {
-        next.add(pluginKey)
-      }
-      return next
-    })
 
   const update = async (): Promise<void> => {
     setBusy(true)
