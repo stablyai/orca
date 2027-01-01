@@ -1,3 +1,4 @@
+// @protected-copy: says which account is taken off a bot.
 // An account given to one bot: how its GitHub page connects it, takes it off and says that it stopped.
 import React, { useState } from 'react'
 import { Unplug, UserRoundPlus } from 'lucide-react'

@@ -35179,29 +35179,29 @@
         "connected": "@{{name}} olarak çalışır.",
         "stoppedStatus": "Oturum artık çalışmıyor",
         "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
-        "stoppedConnect": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz. <action>Yeniden bağlan</action>"
+        "stoppedConnect": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz. <action>Yeniden bağlanın</action>"
       },
       "connectAccount": {
-        "title": "GitHub hesabı bağla",
+        "title": "GitHub hesabı bağlayın",
         "note": "{{bot}} hangi hesabı kullanacaksa GitHub’da o hesapla oturum açın, ardından bu kodu girin. Herhangi bir tarayıcı olur.",
         "starting": "Kod alınıyor…",
         "expired": "Kodun süresi doldu.",
         "denied": "Oturum açma GitHub’da iptal edildi.",
         "failed": "GitHub’a ulaşılamadı.",
-        "open": "GitHub’ı aç",
-        "newCode": "Yeni kod al",
-        "copyCode": "Kodu kopyala",
-        "copyLink": "Bağlantıyı kopyala",
+        "open": "GitHub’ı açın",
+        "newCode": "Yeni kod alın",
+        "copyCode": "Kodu kopyalayın",
+        "copyLink": "Bağlantıyı kopyalayın",
         "waiting": "GitHub bekleniyor…",
         "useTitle": "@{{login}} olarak oturum açıldı",
         "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
-        "someoneElse": "Başka bir hesapla oturum aç",
-        "use": "@{{login}} hesabını kullan",
-        "menu": "Başka bir hesapla çalış…",
-        "disconnectMenu": "@{{login}} bağlantısını kes…",
+        "someoneElse": "Başka bir hesapla oturum açın",
+        "use": "@{{login}} hesabını kullanın",
+        "menu": "Başka bir hesapla çalışın…",
+        "disconnectMenu": "@{{login}} bağlantısını kesin…",
         "disconnectTitle": "@{{login}} bağlantısı kesilsin mi?",
         "disconnectNote": "{{bot}} artık GitHub’da @{{login}} olarak çalışmaz.",
-        "disconnect": "Bağlantıyı kes"
+        "disconnect": "Bağlantıyı kesin"
       }
     },
     "accessRequest": {

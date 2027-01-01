@@ -1,3 +1,4 @@
+// @protected-copy: says which account a bot is given.
 import React, { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
