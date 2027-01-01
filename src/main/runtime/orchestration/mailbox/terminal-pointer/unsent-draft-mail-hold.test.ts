@@ -5,6 +5,10 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { rendererSerializerReadiness } from '../../../../ipc/pty/pane/serializer-state'
 import { seedHeadlessTerminalFromSpawnResult } from '../../../../ipc/pty/pane/terminal-spawn-restore'
 import {
+  claudeTerminalHost,
+  stubClaudeRows
+} from '../../../../providers/foreground/process-rows.test-support'
+import {
   createBoundRun,
   createDatabase,
   createRuntime,
@@ -60,13 +64,18 @@ const scrolledComposer: typeof claudeComposer = (beforeCursor) =>
         .replace(`\r\n${RULE}`, `\r\n\r\n─── ↓ 7 more ${RULE}`)
     : unfocusedComposer()
 
-async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent = 'claude') {
+async function claudeWithMail(
+  composer = claudeComposer,
+  launchAgent: TuiAgent = 'claude',
+  host: Parameters<typeof createRuntime>[1] = {}
+) {
   vi.useFakeTimers()
   const db = createDatabase('orca-unsent-draft-mail-hold-')
   const { runtime, write } = await createRuntime(db, {
     launchAgent,
     foregroundProcess: 'claude',
-    size: { cols: 160, rows: 40 }
+    size: { cols: 160, rows: 40 },
+    ...host
   })
   let sequence = 0
   const paint = async (screen: string): Promise<void> => {
@@ -290,6 +299,48 @@ it.each<{ shown: string; agent?: TuiAgent; rows: string[] }>([
     claude.db.close()
   }
 })
+
+// On a loaded machine: each look at the processes takes longer than the editor's own repaints.
+it.each([
+  { opened: 'before the mail came', typed: 0 },
+  { opened: 'over a notice waiting for its Enter', typed: 1 }
+])(
+  'never types into an editor the person opened from Claude $opened, and delivers once it closes',
+  async ({ typed }) => {
+    const claude = await claudeWithMail(claudeComposer, 'claude', { isWsl: false })
+    const { ptyHost, records } = claude.runtime.parts
+    ptyHost.setPtyController({
+      ...ptyHost.ptyController!,
+      ...claudeTerminalHost(PTY_ID, 'mailbox-incarnation')
+    })
+    const paintEditor = () =>
+      claude.paint('\x1b[?1049h\x1b[H\x1b[2Jplease review the login page\r\n~\x1b[H')
+    try {
+      stubClaudeRows()
+      const early = typed > 0 ? claude.sendMail() : null
+      await vi.advanceTimersByTimeAsync(150)
+      records.terminalRunFacts.recordInput(PTY_ID, 'driving', '\x07')
+      stubClaudeRows('open', 1_500)
+      await paintEditor()
+      const repaints = setInterval(paintEditor, 1_000)
+      const deliveredAt = early ?? claude.sendMail()
+
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      expect(claude.write).toHaveBeenCalledTimes(typed)
+      expect(deliveredAt()).toBeNull()
+
+      clearInterval(repaints)
+      const notice = String(claude.write.mock.calls[0]?.[1] ?? '').trim()
+      stubClaudeRows()
+      await claude.paint(`\x1b[?1049l${claudeComposer(notice)}`)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pointerCount(claude.write)).toBe(1)
+      expect(deliveredAt()).toEqual(expect.any(String))
+    } finally {
+      claude.db.close()
+    }
+  }
+)
 
 it("delivers at a usage limit, whose notice offers Esc under Claude's live input box", async () => {
   const claude = await claudeWithMail()
