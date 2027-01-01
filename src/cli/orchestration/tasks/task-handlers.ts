@@ -10,7 +10,7 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orchestration-task-summary'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
@@ -100,7 +100,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       const tasks = r.tasks
         .map((task) => {
           const label = task.display_name ?? task.task_title ?? task.spec
-          const head = `${task.id} [${task.status}] ${sliceAtCodeUnitLimit(label, 60)}`
+          const head = `${task.id} [${task.status}] ${sliceAtGraphemeCodeUnitLimit(label, 60)}`
           const assignment =
             task.status === 'dispatched' && task.assignee_handle
               ? ` -> ${task.assignee_handle} (${task.dispatch_id ?? '?'})`

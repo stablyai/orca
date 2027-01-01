@@ -1,6 +1,9 @@
 import type { OrchestrationAgentView } from '../agent-view'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import {
+  sliceAtCodeUnitLimit,
+  sliceAtGraphemeCodeUnitLimit
+} from '#shared/text/surrogate-safe-text-slice'
 
 // The task row echoes the caller's spec back; the id, status, and optional passive note are what it acts on.
 export const TASK_RECEIPT_VIEW: OrchestrationAgentView<
@@ -31,7 +34,7 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<
     tasks: r.tasks.map((task) => ({
       id: task.id,
       status: task.status,
-      title: task.display_name ?? task.task_title ?? sliceAtCodeUnitLimit(task.spec, 60),
+      title: task.display_name ?? task.task_title ?? sliceAtGraphemeCodeUnitLimit(task.spec, 60),
       deps: task.deps && task.deps !== '[]' ? task.deps : undefined,
       parentId: task.parent_id ?? undefined,
       dispatchId: task.dispatch_id ?? undefined,
