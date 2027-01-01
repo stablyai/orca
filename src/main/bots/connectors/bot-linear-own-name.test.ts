@@ -88,6 +88,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   await clearToken()
   harness.cleanup()
   rmSync(host.home, { recursive: true, force: true })
@@ -452,5 +453,32 @@ it("says in Linear who a worker's comment is for, and never to try a lasting ref
   expect(await command('linear.issueCreate', create)).toMatchObject({
     outcome: 'linear_permission_denied',
     works: []
+  })
+})
+
+it('begins no change late, and answers before the command line gives up', async () => {
+  onTeam = true
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  // An address the bot's record doesn't say has the issue read first.
+  const params = { input: ISSUE.url, body: 'Done.' }
+  let readMs = 40_000
+  asked.mockImplementation((_path, { do: work }) => {
+    if (work.op === 'issue') {
+      vi.advanceTimersByTime(readMs)
+      return Promise.resolve({ ok: true, value: { ok: true, result: { issue: ISSUE } } })
+    }
+    setImmediate(() => vi.advanceTimersByTime(74_000 - readMs))
+    return new Promise(() => {})
+  })
+  expect(await command('linear.issueAddComment', params)).toMatchObject({
+    outcome: 'linear_timeout',
+    works: ['issue']
+  })
+  readMs = 20_000
+  expect(await command('linear.issueAddComment', params)).toMatchObject({
+    outcome: 'linear_write_unconfirmed',
+    works: ['issue', 'comment'],
+    data: { writeId: expect.any(String) }
   })
 })

@@ -4,6 +4,7 @@ import type * as z from 'zod'
 import { botLinearWorkspaces, type Bot, type BotLinearLink } from '#shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
 import {
@@ -16,6 +17,7 @@ import { LinearOwnNameAnswer, type LinearOwnNameWork } from '#shared/connectors/
 import type { LinearErrorCode } from '#shared/linear/agent-access'
 import type { LinearWorkspaceCandidate } from '#shared/linear/agent-result-types'
 import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
+import { UNREADABLE_ANSWER } from '../../connector-cloud/connector-cloud-request'
 import { postWithRetries } from '../../connector-cloud/connector-replies'
 import { chatPaneKey } from '../../external-conversations/external-conversation-chat'
 import { readLinearSignIn } from '../../linear/accounts/linear-sign-in'
@@ -62,10 +64,11 @@ type NamedWorkspace = { workspaceId?: string | null; urlKey?: string | null }
 // A computer that just started hears from the cloud within a few seconds.
 const FIRST_ANSWER_WAIT_MS = 5_000
 const ASK_AGAIN_MS = 200
-// Making an issue takes the cloud several calls to Linear.
-const CHANGE_TIMEOUT_MS = 30_000
-// The command line waits 75 seconds for a change, so the answer on how to go on must come before.
-const COMMAND_MS = 55_000
+// The command line waits 75 seconds for a change, so the answer on how to go on must come before. One end
+// for all a command does: reading, waiting, renewing the sign-in and changing.
+const COMMAND_MS = 65_000
+// Making an issue takes the cloud several calls to Linear; with less left, no change is begun.
+const CHANGE_MS = 30_000
 
 export type LinearOwnName = {
   bot: Bot
@@ -87,11 +90,11 @@ export async function underLinearOwnName<T>(
   asToday: () => Promise<T>
 ): Promise<T> {
   const caller = await botOwnNameIsOnFor(context)
+  const ends = Date.now() + COMMAND_MS
   const link = caller && (await workspaceUnderOwnName(caller, await named()))
   if (!link) {
     return asToday()
   }
-  const until = Date.now() + COMMAND_MS
   const own: LinearOwnName = {
     bot: caller.bot,
     askers: caller.askers,
@@ -100,7 +103,7 @@ export async function underLinearOwnName<T>(
       name: link.workspaceName,
       ...(link.urlKey ? { urlKey: link.urlKey } : {})
     },
-    ask: (work, result) => askCloud(context, caller, link.workspaceId, work, result, until)
+    ask: (work, result) => askCloud(context, caller, link.workspaceId, work, result, ends)
   }
   try {
     return await under(own)
@@ -275,7 +278,7 @@ async function askCloud<T extends z.ZodType>(
   workspaceId: string,
   work: LinearOwnNameWork,
   result: T,
-  until: number
+  ends: number
 ): Promise<z.infer<T>> {
   const cloud = runtime.parts.bots.getConnectorCloud()
   const host = { server: orcaSignInServer(runtime.parts.host), botName: bot.name }
@@ -287,19 +290,20 @@ async function askCloud<T extends z.ZodType>(
   }
   const path = `${CONNECTOR_PATHS.bots}/${encodeURIComponent(bot.id)}/linear/work`
   const body = { v: 1, workspaceId, ...(await run()), do: work }
-  const sending = signal ?? new AbortController().signal
+  const left = ends - Date.now()
+  if (left < (isChange(work) ? CHANGE_MS : 1)) {
+    throw linearError(
+      'linear_timeout',
+      'Orca Cloud took too long to answer. Nothing was changed in Linear. Try again in a moment.'
+    )
+  }
+  const ended = AbortSignal.any([AbortSignal.timeout(left), ...(signal ? [signal] : [])])
   // A change goes out once: after a lost answer nothing may be sent again, under any name.
-  const answer = isChange(work)
-    ? await cloud.call(path, body, LinearOwnNameAnswer, {
-        signal: sending,
-        timeoutMs: Math.max(1_000, Math.min(CHANGE_TIMEOUT_MS, until - Date.now()))
-      })
-    : await postWithRetries(
-        cloud,
-        { path, body, schema: LinearOwnNameAnswer },
-        sending,
-        Math.random
-      )
+  const sent = isChange(work)
+    ? cloud.call(path, body, LinearOwnNameAnswer, { signal: ended, timeoutMs: left })
+    : postWithRetries(cloud, { path, body, schema: LinearOwnNameAnswer }, ended, Math.random)
+  const inTime = await awaitWithinDeadline(sent, ends, Date.now)
+  const answer = inTime.ok ? inTime.value : UNREADABLE_ANSWER
   if (!answer.ok) {
     if (answer.error === 'bot_own_name_off') {
       throw new OwnNameOff()
