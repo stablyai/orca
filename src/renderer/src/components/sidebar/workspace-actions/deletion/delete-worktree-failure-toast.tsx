@@ -208,14 +208,18 @@ function DeleteWorktreeFailureToastBody({
       toast.dismiss(toastId)
     }
   }, [listed, toastId])
-  // Their question would take the open dialog's place, and what is typed there.
-  const waitsForDialog = useAppStoreKey('activeModal', (modal) => modal !== 'none')
+  // A folder workspace has no dialog to ask in: its button deletes at once.
+  const asksInDialog = onRunScriptAgain !== undefined
+  // The question would take the open dialog's place, and what is typed there.
+  const waitsForDialog = useAppStoreKey('activeModal', (modal) => asksInDialog && modal !== 'none')
   const viewChanges = (): void => {
     toast.dismiss(toastId)
     onViewChanges()
   }
   const deleteAnyway = (event: React.MouseEvent<HTMLButtonElement>): void => {
-    event.currentTarget.blur()
+    if (asksInDialog) {
+      event.currentTarget.blur()
+    }
     toast.dismiss(toastId)
     onDeleteAnyway()
   }
@@ -272,7 +276,7 @@ function DeleteWorktreeFailureToastBody({
           <div
             className="flex flex-wrap justify-end gap-2"
             // Sonner hands the focus back when it leaves, out of the dialog a button opens: keep or blur it first.
-            {...keepFocusPressProps}
+            {...(asksInDialog ? keepFocusPressProps : undefined)}
             // A press on a waiting button must not count as one outside the open dialog.
             onPointerDown={waitsForDialog ? (event) => event.stopPropagation() : undefined}
           >
