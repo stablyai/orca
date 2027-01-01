@@ -28,10 +28,8 @@ import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
-  indexUsageLimitStops,
-  useBotUsageLimitStops
+  useBotChatUsageLimitStopIndex
 } from '../core/use-bot-usage-limit-stops'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
 import {
   BotChatPaging,
@@ -101,22 +99,6 @@ export function BotChatsTab({
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
   const { chats } = tree
-  // Its home's chats and runs, and each listed worker's own workspace.
-  const stopWorkspaces = useMemo(
-    () => [
-      folderWorkspaceKey(bot.folderWorkspaceId),
-      ...new Set(
-        chats.flatMap((chat) =>
-          [...chat.running, ...chat.finished].flatMap((worker) =>
-            worker.worktreeId ? [worker.worktreeId] : []
-          )
-        )
-      )
-    ],
-    [bot.folderWorkspaceId, chats]
-  )
-  const stops = useBotUsageLimitStops(bot, stopWorkspaces)
-  const stopIndex = useMemo(() => indexUsageLimitStops(stops), [stops])
   const [steps, setSteps] = useState(0)
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
@@ -176,6 +158,8 @@ export function BotChatsTab({
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
   const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
     botChatListView(chats, { steps, query, search, pick, held })
+  const stopChats = searching ? [...chats, ...found.map((hit) => hit.chat)] : chats
+  const stopIndex = useBotChatUsageLimitStopIndex(bot, stopChats)
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -186,9 +170,14 @@ export function BotChatsTab({
   const chatHits = found.filter((hit) => hit.matches === null)
   const workerHits = found.flatMap(({ chat, matches }) =>
     matches
-      ? [...chat.running, ...chat.finished]
-          .filter((worker) => matches.has(worker.key))
-          .map((worker) => ({ chat, worker }))
+      ? [
+          ...chat.running
+            .filter((worker) => matches.has(worker.key))
+            .map((worker) => ({ chat, worker, settled: false })),
+          ...chat.finished
+            .filter((worker) => matches.has(worker.key))
+            .map((worker) => ({ chat, worker, settled: true }))
+        ]
       : []
   )
   return (
@@ -322,13 +311,14 @@ export function BotChatsTab({
             {workerHits.length > 0 ? (
               <>
                 <div className={HEADING}>{t('bots.chats.workers', 'Workers')}</div>
-                {workerHits.map(({ chat, worker }) => (
+                {workerHits.map(({ chat, worker, settled }) => (
                   <BotChatTreeWorkerRow
                     key={`${chat.chatId}:${worker.key}`}
                     bot={bot}
                     worker={worker}
                     chat={chat.title || t('bots.chats.untitled', 'New chat')}
                     showChat
+                    settled={settled}
                   />
                 ))}
               </>

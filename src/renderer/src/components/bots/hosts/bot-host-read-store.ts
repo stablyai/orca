@@ -19,7 +19,9 @@ import {
   botReadPendingApi,
   createBotHostKeptValues,
   createBotReadEntry,
+  disposeBotReadEntry,
   isBotReadPending,
+  settleBotReadWaiters,
   tellBotReadPending,
   type BotReadEntry
 } from './bot-host-read-entry'
@@ -31,7 +33,11 @@ export type BotHostRead<T> = {
   /** The kinds of change to the bot that can change this read. */
   kinds: readonly BotChangeKind[]
   /** `parts`: only these changed (`BotHostReadOptions`); absent: read whole. */
-  request: (bot: BotRef, parts?: readonly string[] | null | 'background' | 'poll') => void
+  request: (
+    bot: BotRef,
+    parts?: readonly string[] | null | 'background' | 'poll',
+    options?: { readonly background?: boolean }
+  ) => void
   /** Starts a failed whole read in an admitted retry slot; superseding reads take precedence. */
   retryFailed: (key: string) => Promise<void> | undefined
   /** More of the value (its next page), read at once in turn with the rest; the value it lands, or
@@ -42,10 +48,13 @@ export type BotHostRead<T> = {
   requestSettled: (
     bot: BotRef,
     deadline?: number,
-    canStart?: () => boolean
+    canStart?: () => boolean,
+    options?: { readonly background?: boolean }
   ) => Promise<BotReadSettled<T>>
   /** The parts a notice can have changed in the bot's value; null: read whole. */
   partsOf: (scope: BotChangeScope | undefined, bot: BotRef) => readonly string[] | null
+  /** Whether a notice should trigger a background no-wake refresh when requesting whole. */
+  isBackgroundNotice?: (scope: BotChangeScope | undefined) => boolean
   subscribe: (bot: BotRef, listener: () => void) => () => void
   snapshot: (key: string) => T | null
   /** Ready once a value landed; until then, loading or why none came. */
@@ -112,8 +121,10 @@ export function createBotHostRead<T>(
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
   const pendingListeners = new Map<string, Set<() => void>>()
-  const readDefault = (bot: BotRef, background: boolean) =>
-    callBotRpcWithAuthority(bot, method, { botId: bot.id }, background)
+  const readDefault = (
+    bot: BotRef,
+    callOptions: boolean | { readonly background?: boolean; readonly wake?: boolean }
+  ) => callBotRpcWithAuthority(bot, method, { botId: bot.id }, callOptions)
   // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
   const keptValues = createBotHostKeptValues<T>(
     keepLast,
@@ -144,6 +155,10 @@ export function createBotHostRead<T>(
   ): Promise<void> => {
     const current = ++entry.latest
     entry.inFlight = whole === 'retry' ? 'retry' : true
+    const foreground = entry.foregroundAsk
+    const noWake = !foreground && entry.noWakeAsk
+    entry.foregroundAsk = false
+    entry.noWakeAsk = false
     entry.startedAt = Date.now()
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
@@ -154,7 +169,7 @@ export function createBotHostRead<T>(
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
-    ask.background ||= returning && !ask.more
+    ask.background ||= (returning || noWake) && !ask.more
     ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed
     consumeMissed(entry, ask.whole ? null : ask.parts)
     const reportWholeRead = ask.whole
@@ -192,24 +207,24 @@ export function createBotHostRead<T>(
     // can't turn a success into a disposal. A result at or past a waiter's deadline is uncertain.
     const settle = (settled: BotReadSettled<T>, error?: unknown): void => {
       reportWholeRead?.(settled.ok, error)
-      if (entry.settled.size === 0) {
-        return
-      }
-      const at = performance.now()
-      for (const waiter of entry.settled) {
-        if (waiter.minSequence <= current) {
-          finish(entry, waiter, at >= waiter.deadline ? { ok: false } : settled)
-        }
-      }
+      settleBotReadWaiters(entry, current, settled)
     }
     const notify = (): void => entry.listeners.forEach((listener) => listener())
     try {
+      const defaultOptions = noWake
+        ? { background: true, wake: false }
+        : whole === 'retry' || (!foreground && (waiting === 'background' || waiting === 'poll'))
       const value = options?.load
         ? await options.load(entry.bot, previous, ask, show, live, () => entry.again)
-        : await readDefault(entry.bot, whole === 'retry').then(({ result, authority }) =>
+        : await readDefault(entry.bot, defaultOptions).then(({ result, authority }) => {
             // A reply no one shows any more is not compared.
-            live() ? reuseEqualJson(previous, pick(result, authority)) : previous
-          )
+            if (!live()) {
+              return previous
+            }
+            const retained = reuseEqualJson(previous, pick(result, authority))
+            options?.onRetained?.(retained, Date.now())
+            return retained
+          })
       if (live()) {
         const changed = land(value)
         landed = value
@@ -258,7 +273,7 @@ export function createBotHostRead<T>(
   }
 
   // Asks from one commit's consumers, and those while a read runs, share one read.
-  const request: BotHostRead<T>['request'] = (bot, named) => {
+  const request: BotHostRead<T>['request'] = (bot, named, requestOptions) => {
     const entry = entryFor(bot)
     const max = options?.maxParts ?? 0
     const hadParts = entry.parts instanceof Set
@@ -273,6 +288,11 @@ export function createBotHostRead<T>(
       entry.parts = addBotReadAsk(entry.parts, options?.partsOf ? named : null, max)
     }
     if (entry.parts) {
+      if (requestOptions?.background) {
+        entry.noWakeAsk = true
+      } else if (named !== 'background' && named !== 'poll') {
+        entry.foregroundAsk = true
+      }
       schedule(botRefKey(bot), entry)
       if (entry.parts === 'whole' && (named === null || Array.isArray(named) || hadParts)) {
         entry.missed = 'whole'
@@ -283,7 +303,8 @@ export function createBotHostRead<T>(
   const requestSettled = (
     bot: BotRef,
     deadline = performance.now() + BOT_READ_SETTLE_MS,
-    canStart?: () => boolean
+    canStart?: () => boolean,
+    settledOptions?: { readonly background?: boolean }
   ): Promise<BotReadSettled<T>> => {
     const key = botRefKey(bot)
     const entry = entries.get(key)
@@ -306,6 +327,11 @@ export function createBotHostRead<T>(
       if (!canStart) {
         entry.parts = 'whole'
       }
+      if (settledOptions?.background) {
+        entry.noWakeAsk = true
+      } else {
+        entry.foregroundAsk = true
+      }
       schedule(key, entry)
     })
   }
@@ -318,6 +344,7 @@ export function createBotHostRead<T>(
     }
     return new Promise((tell) => {
       entry.more.push(tell)
+      entry.foregroundAsk = true
       schedule(key, entry, true)
     })
   }
@@ -377,6 +404,7 @@ export function createBotHostRead<T>(
     requestSettled,
     partsOf: (scope, bot) =>
       options?.partsOf?.(scope, bot.id, entries.get(botRefKey(bot))?.value ?? null) ?? null,
+    ...(options?.isBackgroundNotice ? { isBackgroundNotice: options.isBackgroundNotice } : {}),
     subscribe: (bot, listener) => {
       const key = botRefKey(bot)
       const entry = entryFor(bot)
@@ -384,20 +412,7 @@ export function createBotHostRead<T>(
       return () => {
         entry.listeners.delete(listener)
         if (entry.listeners.size === 0 && entries.get(key) === entry) {
-          // Nothing lands after the last surface closes.
-          entry.latest += 1
-          if (entry.timer) {
-            clearTimeout(entry.timer)
-          }
-          keptValues.keepClosed(key, entry.value)
-          const inflight = [...entry.inFlightMore]
-          entry.inFlightMore.clear()
-          inflight.forEach((tell) => tell(null))
-          entry.more.splice(0).forEach((tell) => tell(null))
-          for (const waiter of entry.settled) {
-            finish(entry, waiter, { ok: false })
-          }
-          entries.delete(key)
+          disposeBotReadEntry(entries, keptValues, key, entry)
         }
       }
     },

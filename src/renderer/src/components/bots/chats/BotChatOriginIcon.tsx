@@ -6,14 +6,26 @@ import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinn
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type {
-  BotChatOrigin,
-  BotChatTreeChat
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
+import {
+  botChatEffectiveLive,
+  botChatStoppedWorkers,
+  botChatTreeWorkerHostKey,
+  type BotChatEffectiveLive,
+  type BotChatLiveSource
+} from '#shared/bots/chat-tree/bot-chat-live'
+import {
+  chatRunningCount,
+  type BotChatOrigin,
+  type BotChatTreeChat
+} from '#shared/bots/chat-tree/bot-chat-tree'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { CONNECTOR_SOURCE_ICONS } from '../../native-chat/NativeChatConnectorAskerTag'
 import { usageLimitStopTip } from '../core/BotUsageLimitMark'
-import type { BotUsageLimitStop } from '../core/use-bot-usage-limit-stops'
+import {
+  useBotUsageLimitStopIndex,
+  type BotUsageLimitStop,
+  type BotUsageLimitStopIndex
+} from '../core/use-bot-usage-limit-stops'
 
 const ORIGIN_ICONS: Record<BotChatOrigin, ComponentType<{ className?: string }>> = {
   home: House,
@@ -60,28 +72,73 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
   }
 }
 
-/** "Replying", "Waiting on its background task" or "Waiting for you" while the chat is live; null while idle. */
-function useBotChatStateLabel({
-  live,
-  waitsOnBackground
-}: Pick<BotChatTreeChat, 'live' | 'waitsOnBackground'>): string | null {
+export function resolveChatStop(
+  chat: BotChatLiveSource,
+  stopIndex: BotUsageLimitStopIndex,
+  explicitStop?: BotUsageLimitStop | null
+): {
+  chatStop: BotUsageLimitStop | null
+  workerStop: BotUsageLimitStop | null
+  effective: BotChatEffectiveLive
+  waitsOnBackgroundOnly: boolean
+} {
+  const sessionKey = chat.liveSessionId ?? chat.chatId
+  const chatStop =
+    explicitStop ??
+    (sessionKey ? (stopIndex.bySession.get(sessionKey) ?? null) : null) ??
+    (chat.chatId ? (stopIndex.bySession.get(chat.chatId) ?? null) : null)
+  const firstStoppedWorker = botChatStoppedWorkers(chat, stopIndex.byWorkspace, stopIndex.hostId)[0]
+  const firstStoppedKey = firstStoppedWorker
+    ? botChatTreeWorkerHostKey(firstStoppedWorker, stopIndex.hostId)
+    : null
+  const workerStop = firstStoppedKey ? (stopIndex.byWorkspace.get(firstStoppedKey) ?? null) : null
+  const effective = botChatEffectiveLive(chat, {
+    chatStopped: chatStop !== null,
+    stoppedWorktrees: stopIndex.byWorkspace,
+    botHostId: stopIndex.hostId
+  })
+  const activeWorkers = chat.running
+    ? chatRunningCount(
+        { running: chat.running, runningTotal: chat.runningTotal ?? chat.running.length },
+        stopIndex.byWorkspace,
+        stopIndex.hostId
+      )
+    : 0
+  const waitsOnBackgroundOnly =
+    effective === 'working' &&
+    chat.live === 'replying' &&
+    chat.waitsOnBackground === true &&
+    activeWorkers === 0
+  return { chatStop, workerStop, effective, waitsOnBackgroundOnly }
+}
+
+/** "Waiting for you", "Replying", "Waiting on its background task" or "Working" while live; null while idle. */
+function useBotChatStateLabel(chat: BotChatLiveSource, omitWaiting = false): string | null {
   const t = useTranslate()
-  return live === 'replying'
-    ? waitsOnBackground
-      ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
-      : t('bots.chats.replyingState', 'Replying')
-    : live === 'needs-you'
-      ? t('bots.chats.waiting', 'Waiting for you')
-      : null
+  const stopIndex = useBotUsageLimitStopIndex()
+  const { effective, waitsOnBackgroundOnly } = resolveChatStop(chat, stopIndex)
+  if (effective === 'needs-you') {
+    return omitWaiting ? null : t('bots.chats.waiting', 'Waiting for you')
+  }
+  if (effective === 'working') {
+    if (waitsOnBackgroundOnly) {
+      return t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+    }
+    return chat.live === 'replying'
+      ? t('bots.chats.replyingState', 'Replying')
+      : t('sidebar.cardSlot.working', 'Working')
+  }
+  return null
 }
 
 /** A chat row's spoken name: title · kind · state, the kind skipped when the title already says it. */
 export function useBotChatLabel(
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'waitsOnBackground' | 'homeOf'>,
-  title: string
+  chat: Pick<BotChatTreeChat, 'origin' | 'homeOf'> & BotChatLiveSource,
+  title: string,
+  options?: { readonly omitWaiting?: boolean }
 ): string {
   const kind = useChatKindLabel(chat)
-  const state = useBotChatStateLabel(chat)
+  const state = useBotChatStateLabel(chat, options?.omitWaiting)
   return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
 }
 
@@ -91,8 +148,9 @@ const BADGE_CUTOUT: React.CSSProperties = {
     'radial-gradient(circle at calc(100% - 0.5px) calc(100% - 0.5px), transparent 4.5px, #000 5px)'
 }
 
-/** A chat's glyph slot: its icon always, with a corner badge while live: the spinner while the bot
- *  replies there, the waiting dot while it waits on the owner. The tooltip names the kind of chat. */
+/** A chat's glyph slot: its icon always, with a corner badge while live: the waiting dot while it or
+ *  its workers/items wait on the owner, the spinner while it replies or runs workers, the monitor
+ *  glyph while waiting only on a background task, or the stopped mark while quiet on a usage limit. */
 export function BotChatStatusSlot({
   chat,
   className,
@@ -100,7 +158,7 @@ export function BotChatStatusSlot({
   stop = null,
   onClick
 }: {
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'waitsOnBackground' | 'homeOf'>
+  chat: Pick<BotChatTreeChat, 'origin' | 'homeOf'> & BotChatLiveSource
   className?: string
   iconClassName?: string
   /** Stopped on its usage limit while quiet: the corner shows the stopped mark. */
@@ -110,9 +168,16 @@ export function BotChatStatusSlot({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const kind = useChatKindLabel(chat)
+  const stopIndex = useBotUsageLimitStopIndex()
+  const { chatStop, workerStop, effective, waitsOnBackgroundOnly } = resolveChatStop(
+    chat,
+    stopIndex,
+    stop
+  )
   const liveState = useBotChatStateLabel(chat)
-  const stopped = liveState === null && stop !== null
-  const state = stopped ? usageLimitStopTip(t, stop, intlLocale) : liveState
+  const activeStop = chatStop ?? workerStop
+  const state =
+    effective === 'stopped' && activeStop ? usageLimitStopTip(t, activeStop, intlLocale) : liveState
   // Another person's Home Chat draws a house, as the viewer's own does; unknown origins fall back to MessageSquare.
   const Icon = ORIGIN_ICONS[chat.homeOf ? 'home' : knownOrigin(chat.origin)]
   return (
@@ -124,15 +189,15 @@ export function BotChatStatusSlot({
         onClick={onClick}
       >
         <span className={cn('relative shrink-0', iconClassName)}>
-          <span className="block size-full" style={state ? BADGE_CUTOUT : undefined}>
+          <span className="block size-full" style={effective !== 'idle' ? BADGE_CUTOUT : undefined}>
             <Icon className="block size-full text-muted-foreground" />
           </span>
-          {state ? (
+          {effective !== 'idle' ? (
             <span className="absolute -right-[3px] -bottom-[3px] flex size-[7px]">
-              {stopped ? (
+              {effective === 'stopped' ? (
                 <GaugeMaxIcon className="size-[8px] text-status-warning" strokeWidth={3} />
-              ) : chat.live === 'replying' ? (
-                chat.waitsOnBackground ? (
+              ) : effective === 'working' ? (
+                waitsOnBackgroundOnly ? (
                   <Activity className="size-[8px] text-agent-working-text" strokeWidth={3} />
                 ) : (
                   <AgentWorkingSpinner size={7} />

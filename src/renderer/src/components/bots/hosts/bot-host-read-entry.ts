@@ -1,7 +1,11 @@
 // A bot's entry in a shared host read (bot-host-read-store): its value, listeners and read scheduling.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { addBotReadAsk, type BotReadAsk } from './bot-host-read-asks'
-import type { BotSettledWaiter } from './bot-read-settled'
+import {
+  finishBotSettledWaiter,
+  type BotReadSettled,
+  type BotSettledWaiter
+} from './bot-read-settled'
 
 export type BotReadEntry<T> = {
   bot: BotRef
@@ -23,6 +27,10 @@ export type BotReadEntry<T> = {
   missed: BotReadAsk
   /** Asked again while a read ran: one more read follows it. */
   again: boolean
+  /** At least one foreground caller asked for the pending read. */
+  foregroundAsk: boolean
+  /** At least one background no-wake caller asked for the pending read. */
+  noWakeAsk: boolean
   startedAt: number
   /** What the asks since the last read began cover: some parts, or the whole. */
   parts: BotReadAsk
@@ -48,6 +56,8 @@ export function createBotReadEntry<T>(bot: BotRef, value: T | null): BotReadEntr
     lastLandedAt: 0,
     missed: null,
     again: false,
+    foregroundAsk: false,
+    noWakeAsk: false,
     startedAt: 0,
     parts: null,
     more: [],
@@ -122,6 +132,46 @@ export function createBotHostKeptValues<T>(
       }
     }
   }
+}
+
+/** Resolves settled waiters whose minSequence has been met, marking expired deadlines uncertain. */
+export function settleBotReadWaiters<T>(
+  entry: BotReadEntry<T>,
+  sequence: number,
+  settled: BotReadSettled<T>
+): void {
+  if (entry.settled.size === 0) {
+    return
+  }
+  const at = performance.now()
+  for (const waiter of entry.settled) {
+    if (waiter.minSequence <= sequence) {
+      finishBotSettledWaiter(entry.settled, waiter, at >= waiter.deadline ? { ok: false } : settled)
+    }
+  }
+}
+
+/** Closes an entry whose last surface unsubscribed: cancels timers, keeps its value, and settles waiters. */
+export function disposeBotReadEntry<T>(
+  entries: Map<string, BotReadEntry<T>>,
+  keptValues: ReturnType<typeof createBotHostKeptValues<T>>,
+  key: string,
+  entry: BotReadEntry<T>
+): void {
+  // Nothing lands after the last surface closes.
+  entry.latest += 1
+  if (entry.timer) {
+    clearTimeout(entry.timer)
+  }
+  keptValues.keepClosed(key, entry.value)
+  const inflight = [...entry.inFlightMore]
+  entry.inFlightMore.clear()
+  inflight.forEach((tell) => tell(null))
+  entry.more.splice(0).forEach((tell) => tell(null))
+  for (const waiter of entry.settled) {
+    finishBotSettledWaiter(entry.settled, waiter, { ok: false })
+  }
+  entries.delete(key)
 }
 
 /** A read store's `pending`, `subscribePending` and `noteMissed` over its entries. */

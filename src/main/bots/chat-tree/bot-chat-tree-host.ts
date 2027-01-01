@@ -1,6 +1,4 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
-import type { handedAgentRows } from '../../../shared/bots/work/bot-activity-handed-agents'
-import type { BotChatTreeWorker } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,
   placeBotChatDispatches,
@@ -27,7 +25,15 @@ import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-cha
 import { workerRecordDispatchIds } from '../work/bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { withFoldableRuns } from '../chats/bot-chat-foldable-runs'
-import { overlayBotChats } from './bot-chat-tree-overlay'
+import {
+  applyChatNeedsYou,
+  handedWorker,
+  overlayBotChats,
+  readChatTreeNeedsYouItems,
+  resolveChatTreeNeedsYouWake,
+  startChatTreeNeedsYouRead,
+  type BotChatNeedsYouItems
+} from './bot-chat-tree-overlay'
 import { botChatUnreadForTree, type BotChatUnread } from './bot-chat-tree-rows'
 import { workerStatusEvidence, type BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
 import { createSharedBotBuilds } from '../shared-with-me/shared-bot-builds'
@@ -66,6 +72,12 @@ export type BotChatTreeHost = BotActivityHost & {
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
+  /** Chats of the bot holding an open, unsnoozed `needs_you` item, and when the next snoozed one wakes. */
+  needsYouItems?: (botId: string) => Promise<BotChatNeedsYouItems>
+  /** Viewer scope key isolating cached snooze-wake fallbacks (e.g. a team Member's accountId). */
+  needsYouScopeKey?: string
+  /** Host clock override for deterministic tests; defaults to `Date.now`. */
+  now?: () => number
   /** Whose Home a chat's work falls back to once it closes; the owner's without it. */
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
@@ -75,22 +87,6 @@ export type BotChatTreeHost = BotActivityHost & {
     chats: readonly BotChatHostFacts[],
     dispatches: readonly BotChatTreeDispatch[]
   ) => { chats: BotChatHostFacts[]; dispatches: BotChatTreeDispatch[] }
-}
-
-function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
-  return {
-    key: row.key,
-    title: row.title,
-    state:
-      row.dot === 'permission' || row.dot === 'blocked' || row.dot === 'waiting'
-        ? 'needs-you'
-        : 'running',
-    startedAt: row.at,
-    ...(row.workspaceId ? { worktreeId: row.workspaceId } : {}),
-    ...(row.paneKey ? { paneKey: row.paneKey } : {}),
-    note: 'handed-over',
-    ...(row.hostId ? { hostId: row.hostId } : {})
-  }
 }
 
 async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
@@ -156,10 +152,17 @@ export async function readBotChatTreeParts(
   // Asked before the reads below: another request may open the store while they run.
   const chatsUnread = !store && (await host.savedChatsUnread?.())
   const { rootOf } = build
-  const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
-  const handedWorkspaces =
-    (params.chatId === undefined && (await host.handedWorktreeIds?.(bot).catch(() => null))) ||
-    new Set<string>()
+  const noHanded = Promise.resolve<ReadonlySet<string> | null>(null)
+  const readNow = host.now?.() ?? Date.now()
+  const needsYouRead =
+    params.chatId !== undefined ? null : startChatTreeNeedsYouRead(host.needsYouItems, bot.id)
+  const [tabs, handedRead] = await Promise.all([
+    host.chatTabs(inputs.workspaceId).catch(() => []),
+    params.chatId !== undefined
+      ? noHanded
+      : (host.handedWorktreeIds?.(bot) ?? noHanded).catch(() => null)
+  ])
+  const handedWorkspaces = handedRead ?? new Set<string>()
   const statusRows = host.statusRows()
   const rowByPaneKey = botStatusRowsByPaneKey(host, statusRows, handedWorkspaces)
   // A thread the bot started on its own is new until first opened anywhere (opening marks its link);
@@ -178,10 +181,25 @@ export async function readBotChatTreeParts(
     )
   })
   const everyDispatch = build.placement.dispatches()
-  const { chats, dispatches } = host.keep?.(everyChat, everyDispatch) ?? {
+  const { chats: keptChats, dispatches } = host.keep?.(everyChat, everyDispatch) ?? {
     chats: everyChat,
     dispatches: everyDispatch
   }
+  const needsYouCacheKey = host.needsYouScopeKey
+    ? `${bot.id}\0${host.needsYouScopeKey}`
+    : host.keep
+      ? null
+      : bot.id
+  const needsYouItems = await readChatTreeNeedsYouItems(
+    host.db(),
+    needsYouCacheKey,
+    needsYouRead,
+    readNow,
+    host.keep
+      ? { allowedChatIds: new Set(keptChats.map((chat) => chat.chatId)), rootOf }
+      : { rootOf }
+  )
+  const chats = applyChatNeedsYou(keptChats, needsYouItems.chatIds)
   const homeOfChat = host.homeOfChat
   const everyPlaced = placeBotChatDispatches(
     chats,
@@ -276,6 +294,9 @@ export async function readBotChatTreeParts(
       }
     : built
   const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
+  const wake = folded
+    ? resolveChatTreeNeedsYouWake(needsYouItems, host.now?.() ?? Date.now())
+    : undefined
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: {
@@ -283,7 +304,8 @@ export async function readBotChatTreeParts(
       ...(folded
         ? {
             chats: folded.chats,
-            workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
+            workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists),
+            ...wake
           }
         : {}),
       ...(chatsUnread ? { chatsUnread } : {})
@@ -322,6 +344,15 @@ function memberTreeHost(
       }
     },
     homeOfChat: () => member,
+    needsYouItems: (botId) =>
+      runtime.parts.bots.botItems
+        .existingStore(false)
+        .then((s) =>
+          s
+            ? s.needsYouChatState(botId, Date.now(), { actsForAccounts: [member.accountId] })
+            : { chatIds: [] }
+        ),
+    needsYouScopeKey: member.accountId,
     // The owner's: handed-over workspaces, here and on paired servers, and those servers' cards; and a cache pruned to one reader's workers.
     handedWorktreeIds: undefined,
     pairedHandedAgents: undefined,
@@ -367,6 +398,10 @@ export function runtimeBotChatTreeHost(
     workerCache: runtime.parts.bots.botChatTreeWorkers,
     pairedServerCards: (botId) =>
       hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
+    needsYouItems: (botId) =>
+      runtime.parts.bots.botItems
+        .existingStore(false)
+        .then((s) => (s ? s.needsYouChatState(botId, Date.now()) : { chatIds: [] })),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,

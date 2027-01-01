@@ -29,6 +29,7 @@ const BOT_ITEMS_READ_OPS = [
   'list',
   'chatsHoldingItems',
   'openInChats',
+  'needsYouChatState',
   'needsYou',
   'chatsWithWork',
   'stopped',

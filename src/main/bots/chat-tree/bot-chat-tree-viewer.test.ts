@@ -11,7 +11,7 @@ import {
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botChatTreeForViewer } from './bot-chat-tree-viewer'
 import { runtimeBotChatSearchHost, searchBotChats } from '../chats/bot-chat-search-host'
-import { rig, settleTeammateRig, TEAMMATE } from '../team-share/teammate-tabs.test-support'
+import { B, O, rig, settleTeammateRig, TEAMMATE } from '../team-share/teammate-tabs.test-support'
 import { sessionCreator, stampedDispatch } from '../team-share/home-worker-start.test-support'
 import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -221,4 +221,108 @@ it('lists to a team’s Member, and finds, only their own workers, whoever’s c
   ]
   expect(await seen()).toEqual({ own: [yes, yes], others: [yes, yes, yes, yes] })
   expect(await seen({ accountId })).toEqual({ own: [yes, yes], others: [no, no, no, no] })
+})
+
+it('projects only a team Member’s own itemNeedsYou and snooze wake deadlines in readSharedBotChatTreeParts', async () => {
+  const r = await rig()
+  const { accountId, botId } = TEAMMATE
+  const [owners, mates] = [O, B]
+  const items = await r.runtime.parts.bots.botItems.store()
+  const now = 1_800_000_000_000
+  vi.useFakeTimers({ now, toFake: ['Date'] })
+  try {
+    const ownerActor = { kind: 'bot', botId, chatId: owners } as const
+    const mateActor = { kind: 'bot', botId, chatId: mates } as const
+
+    // Owner has a snoozed needs_you item on owner's chat (waking in 30s) and an unsnoozed one.
+    const ownerSnoozed = await items.add(
+      {
+        ownerBotId: botId,
+        chatId: owners,
+        source: { kind: 'chat', title: 'Owner chat' },
+        title: 'Owner snoozed ask',
+        status: 'working',
+        actsForAccounts: null,
+        links: []
+      },
+      ownerActor,
+      now
+    )
+    const ownerAsked = await items.set(
+      ownerSnoozed.uid,
+      { status: 'needs_you', comment: 'Owner snooze?' },
+      ownerActor,
+      now
+    )
+    const ownerWakeAt = now + 30_000
+    await items.ownerSnooze(
+      {
+        items: [{ uid: ownerSnoozed.uid, othersLastEventId: ownerAsked.eventId! }],
+        until: ownerWakeAt
+      },
+      { kind: 'owner' },
+      now
+    )
+
+    // Mate has an unsnoozed needs_you item on mate's chat and a later snoozed item (waking in 90s).
+    const mateOpen = await items.add(
+      {
+        ownerBotId: botId,
+        chatId: mates,
+        source: { kind: 'chat', title: 'Mate chat' },
+        title: 'Mate open ask',
+        status: 'working',
+        actsForAccounts: [accountId],
+        links: []
+      },
+      mateActor,
+      now
+    )
+    await items.set(
+      mateOpen.uid,
+      { status: 'needs_you', comment: 'Mate decision?' },
+      mateActor,
+      now
+    )
+
+    const mateSnoozed = await items.add(
+      {
+        ownerBotId: botId,
+        chatId: mates,
+        source: { kind: 'chat', title: 'Mate chat' },
+        title: 'Mate snoozed ask',
+        status: 'working',
+        actsForAccounts: [accountId],
+        links: []
+      },
+      mateActor,
+      now
+    )
+    const mateSnoozedAsked = await items.set(
+      mateSnoozed.uid,
+      { status: 'needs_you', comment: 'Mate later?' },
+      mateActor,
+      now
+    )
+    const mateWakeAt = now + 90_000
+    await items.ownerSnooze(
+      {
+        items: [{ uid: mateSnoozed.uid, othersLastEventId: mateSnoozedAsked.eventId! }],
+        until: mateWakeAt
+      },
+      { kind: 'owner' },
+      now
+    )
+
+    const ownerParts = await readSharedBotChatTreeParts(r.runtime, { botId })
+    expect(ownerParts.tree.itemNeedsYouWakeAt).toBe(ownerWakeAt)
+
+    const memberParts = await readSharedBotChatTreeParts(r.runtime, { botId }, { accountId })
+    expect(memberParts.tree.chats.some((entry) => entry.chatId === owners)).toBe(false)
+    expect(memberParts.tree.chats.find((entry) => entry.chatId === mates)?.itemNeedsYou).toBe(true)
+    expect(memberParts.tree.itemNeedsYouWakeAt).toBe(mateWakeAt)
+    expect(memberParts.tree.itemNeedsYouWakeInMs).toBe(90_000)
+  } finally {
+    vi.useRealTimers()
+  }
 })

@@ -218,7 +218,11 @@ export function watchBotHostRead<T>(
   const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
     const parts = read.partsOf(scope, ref)
     if (document.visibilityState === 'visible') {
-      read.request(ref, parts)
+      if (parts === null && read.isBackgroundNotice?.(scope)) {
+        read.request(ref, null, { background: true })
+      } else {
+        read.request(ref, parts)
+      }
     } else {
       read.noteMissed(ref, parts)
     }

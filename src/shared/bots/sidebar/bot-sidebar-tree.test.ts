@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatFold, BotChatTreeChat, BotChatTreeWorker } from '../chat-tree/bot-chat-tree'
+import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
 import { botSidebarListedChats, type BotSidebarWorkspaceLike } from './bot-sidebar-chat-groups'
 import { buildBotSidebarTree } from './bot-sidebar-tree'
 import { chatPaneKey } from '../../agent-session/view/chat-pane-address'
@@ -99,5 +100,47 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
       expect(drawn(tree)).toEqual(['worker'])
       expect(tree.stray.map((l) => l.id)).toEqual(['worker'])
     }
+  })
+
+  it('excludes only host-matched usage-limit-stopped workspaces from folded running counts', () => {
+    const localHome = home()
+    const closedChat: BotChatTreeChat = { ...chat('closed', false, []), closed: true }
+    const side = chat('side', true, [])
+    side.running = [
+      { ...running('wt-shared'), key: 'w-local' },
+      { ...running('wt-shared'), key: 'w-remote', hostId: 'runtime:env-1' }
+    ]
+    side.runningTotal = 2
+
+    const stopped = new Set([botWorkspaceHostKey('local', 'wt-shared')])
+    const tree = buildBotSidebarTree({
+      chats: [localHome, closedChat, side],
+      workspaces: [
+        { id: 'wt-shared', hostId: 'local' },
+        { id: 'wt-shared', hostId: 'runtime:env-1' }
+      ],
+      workspaceChats: { 'wt-shared': 'closed' },
+      workspaceChatsByHost: {
+        [botWorkspaceHostKey('local', 'wt-shared')]: 'closed',
+        [botWorkspaceHostKey('runtime:env-1', 'wt-shared')]: 'side'
+      },
+      botHostId: 'local',
+      lineLive: new Map([['wt-shared', 1]]),
+      stoppedWorktrees: stopped,
+      foldOf: () => undefined,
+      stepsOf: () => 0,
+      activeLineId: null
+    })
+
+    // Home absorbed the closed chat's local moved line, which is stopped -> time, not running.
+    expect(tree.chats.find((c) => c.chat.chatId === 'home')?.trailing).toEqual({
+      kind: 'time',
+      at: 1
+    })
+    // Side has one local stopped worker and one remote active twin -> 1 running remains.
+    expect(tree.chats.find((c) => c.chat.chatId === 'side')?.trailing).toEqual({
+      kind: 'summary',
+      counts: { waiting: 0, running: 1 }
+    })
   })
 })
