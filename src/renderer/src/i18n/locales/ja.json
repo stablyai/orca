@@ -3744,6 +3744,7 @@
           "registerForWindowsShell": "コマンド プロンプトまたは PowerShell から Orca を使用するには {{path}} を登録してください。",
           "devLauncherOnly": "開発モードでは検証専用の生成されたランチャーを使用します。",
           "differentLauncher": "{{path}} は別のランチャーを指しています。",
+          "failedUpdateCopy": "Orca は、失敗したアップデートで残された一時フォルダーから実行されています。他のターミナルで CLI を使用するには、Orca を再インストールしてください。",
           "launcherMissing": "この Orca ビルドには同梱の CLI ランチャーがありません。",
           "noWslDistro": "利用可能な WSL ディストリビューションがありません。",
           "notOrcaLauncherScript": "{{path}} は存在しますが、Orca のランチャー スクリプトではありません。",
