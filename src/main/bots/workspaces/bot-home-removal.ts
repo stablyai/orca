@@ -9,10 +9,12 @@ import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { hostTrash } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from './bot-home'
 
 export async function planBotFolder(
@@ -93,16 +95,49 @@ async function holdsWorkspace(
 /** Moves the folder in one step; a refused Trash leaves it where it is. */
 export async function moveBotFolderToTrash(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   const path = botHomeFolder(bot)
-  try {
-    await trashOf(runtime)?.(path)
-  } catch (error) {
-    // Some systems move it and then report a failure.
-    if (await isGone(path)) {
-      return
+  const move = async (): Promise<void> => {
+    try {
+      await trashOf(runtime)?.(path)
+    } catch (error) {
+      // Some systems move it and then report a failure.
+      if (!(await isGone(path))) {
+        throw error
+      }
     }
-    console.warn('[bots] could not move a deleted bot folder to the Trash', error)
-    throw new BotFailureError(
-      process.platform === 'win32' ? 'deleteRecycleBinFailed' : 'deleteTrashFailed'
-    )
   }
+  const windows = process.platform === 'win32'
+  try {
+    await (windows ? moveOpenWindowsFolder(runtime, bot, path, move) : move())
+  } catch (error) {
+    console.warn('[bots] could not move a deleted bot folder to the Trash', error)
+    throw new BotFailureError(windows ? 'deleteRecycleBinFailed' : 'deleteTrashFailed')
+  }
+}
+
+/** Windows moves no folder that holds a running process' working folder, a watched folder or an open file.
+ *  Watchers close first, as they come back; what runs there is stopped only once the move is refused. */
+async function moveOpenWindowsFolder(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  path: string,
+  move: () => Promise<void>
+): Promise<void> {
+  const workspace = folderWorkspaceKey(bot.folderWorkspaceId)
+  const self = { kind: 'self' } as const
+  await suspendBotOwnSkillsSync(bot.id, path, async () => {
+    const watchers = await runtime.parts.commands.acquireFileWatcherRemoval(path)
+    let moved = false
+    try {
+      await move().catch(async () => {
+        // Waits until its terminals and agents have ended. Opening the bot again wakes them if this fails too.
+        await runtime.parts.workspaces.sleepWorkspaces({
+          targets: [{ worktreeId: workspace, terminalHost: self, chatHosts: [self] }]
+        })
+        await move()
+      })
+      moved = true
+    } finally {
+      await watchers.finish(moved)
+    }
+  })
 }

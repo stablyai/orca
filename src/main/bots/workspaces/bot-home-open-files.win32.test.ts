@@ -66,8 +66,7 @@ function runtimeWith(sleep: () => Promise<void>) {
         await sleep()
         return []
       }
-    },
-    resume: { queueSleepingAgentWake: async () => void calls.push('wakes') }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move reads only these parts.
   return { runtime: { parts } as unknown as OrcaRuntimeService, calls }
@@ -114,7 +113,7 @@ describe.runIf(process.platform === 'win32')('moving a bot folder on Windows', (
     expect(calls).toEqual(['forgets'])
   })
 
-  it('leaves the bot whole when another program has a file open, and wakes what it stopped', async () => {
+  it('leaves the bot whole when another program has a file open', async () => {
     const file = openSync(join(home, 'SOUL.md'), 'r')
     stops.push(() => closeSync(file))
     const { runtime, calls } = runtimeWith(async () => {})
@@ -122,6 +121,6 @@ describe.runIf(process.platform === 'win32')('moving a bot folder on Windows', (
       data: { botFailure: { code: 'deleteRecycleBinFailed' } }
     })
     expect(readdirSync(home).sort()).toEqual(['SOUL.md', 'skills'])
-    expect(calls).toEqual(['sleeps', 'watches again', 'wakes'])
+    expect(calls).toEqual(['sleeps', 'watches again'])
   })
 })
