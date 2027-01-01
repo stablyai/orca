@@ -80,7 +80,8 @@ export function useMobileNativeChatComposerTray({
     sessionKey,
     steerHeld,
     agentWorking,
-    steerInterrupts
+    steerInterrupts,
+    kept
   } = queued
   const actions = useMobileQueuedCardActions(actionStore, sessionKey)
   return useMemo(
@@ -114,7 +115,8 @@ export function useMobileNativeChatComposerTray({
           steerHeld,
           headLight,
           agentWorking,
-          steerInterrupts
+          steerInterrupts,
+          kept
         })
       ),
       queueKey: [pause ? 'paused' : '', ...(cards ?? []).map((card) => card.messageId)].join(' '),
@@ -162,7 +164,8 @@ export function useMobileNativeChatComposerTray({
       headLight,
       actions,
       agentWorking,
-      steerInterrupts
+      steerInterrupts,
+      kept
     ]
   )
 }

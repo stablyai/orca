@@ -1112,6 +1112,7 @@
       "autoContinue": "Automatisch fortsetzen",
       "autoContinueFailed": "Die Einstellung für die automatische Fortsetzung konnte nicht geändert werden. Versuche es erneut.",
       "providerAccounts": "{{agent}}-Konto",
+      "claudeAccountNote": "Verschiebt diesen Chat und legt das Konto für neue Claude-Chats fest.",
       "providerAccountsNote": "Ändert das Konto für alle Chats mit {{agent}} auf diesem Computer.",
       "accountOutUntil": "Limit erreicht bis {{time}}",
       "continuesAt": "Geht weiter · {{time}}",
@@ -1944,6 +1945,13 @@
       "wordsOnly": "Nur Text möglich. Zum Senden von Dateien im Chat diese Leiste schließen.",
       "noLongerOpen": "Keine Antwort mehr nötig. Leiste schließen, um zum Chat zurückzukehren.",
       "openInItems": "Unter „Einträge“ öffnen"
+    },
+    "keptAccount": {
+      "continueWith": "Mit {{account}} fortfahren",
+      "removed": "Konto entfernt",
+      "sendWith": "Mit {{account}} senden",
+      "signedOutOnHost": "{{account}} ist auf {{host}} abgemeldet.",
+      "signedOut": "{{account}} ist abgemeldet."
     },
     "install": {
       "title": "{{agent}} installieren, um einen Chat zu starten",

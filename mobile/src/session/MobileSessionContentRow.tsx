@@ -1,3 +1,5 @@
+import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
+import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo, useCallback, useContext, useEffect, useState, type RefObject } from 'react'
 import { Keyboard, StyleSheet, View, Text, Pressable, type HostInstance } from 'react-native'
@@ -32,6 +34,10 @@ import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileSessionColumnContext } from './mobile-session-column'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
+import { useHostProfile } from '../host-catalog/use-host-profile'
+import { useHostDisplay } from '../host-descriptors/use-host-display'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { useMobileKeptPaneAccount } from './native-chat/input/queued-messages/use-mobile-kept-chat-account'
 import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
 
 export type MobileSessionContentRowController = Pick<
@@ -91,6 +97,20 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
+  const keptPane = useMobileKeptPaneAccount(controller)
+  const hostProfile = useHostProfile(hostId)
+  const hostTitle = useHostDisplay(hostProfile).title
+  const executionHost = useWorkspaceExecutionHost()
+  const hostName = executionHost === undefined && hostProfile ? hostTitle : null
+  const openNativeChatAccounts = useOpenHostAccounts(controller.route.router, hostId)
+  // Accounts open on the paired host, so a chat another server runs offers none.
+  const chatAccounts = useChatAccountSignIn({
+    client: controller.connection.client,
+    onPairedHost: executionHost === undefined,
+    hostName: hostTitle,
+    onSignedIn: controller.feedback.showToast,
+    openAccounts: openNativeChatAccounts
+  })
   const [terminalHeight, setTerminalHeight] = useState(0)
   // A leftward swipe across a chat, a note or a terminal opens the tabs sidebar (a terminal decides
   // its own touches and hands the swipe over). A browser tab's page and diffs take their own swipes.
@@ -171,6 +191,10 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
                 <MobileBotPausedContext.Provider value={pausedBot !== null}>
                   <MobileSessionActiveContent
                     controller={controller}
+                    chatAccounts={chatAccounts}
+                    accountLineShown={keptPane.account !== null}
+                    hostTitle={hostTitle}
+                    hostName={hostName}
                     onTerminalHeightChange={setTerminalHeight}
                   />
                 </MobileBotPausedContext.Provider>
@@ -179,6 +203,9 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
               <TerminalRailScheme controller={controller}>
                 <MobileSessionCommandDock
                   controller={controller}
+                  keptPane={keptPane}
+                  signInSaved={chatAccounts.accountSignIn?.signInSaved}
+                  hostName={hostName}
                   terminalHeight={terminalHeight}
                   onOverlapChange={setDockOverlap}
                 />
@@ -193,6 +220,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             </SessionPageStage>
           </MobileDictationLiveContext.Provider>
         </MobileSessionColumnContext.Provider>
+        {chatAccounts.sheet}
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
       {canDockPanel && (

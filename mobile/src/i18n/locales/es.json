@@ -1137,6 +1137,7 @@
       "autoContinue": "Continuar automáticamente",
       "autoContinueFailed": "No se pudo cambiar la opción de continuar automáticamente. Vuelve a intentarlo.",
       "providerAccounts": "Cuenta de {{agent}}",
+      "claudeAccountNote": "Mueve este chat y elige la cuenta para los nuevos chats de Claude.",
       "providerAccountsNote": "Cambia la cuenta de todos los chats de {{agent}} en este equipo.",
       "accountOutUntil": "Sin cuota hasta {{time}}",
       "continuesAt": "Se reanudará · {{time}}",
@@ -2000,6 +2001,13 @@
       "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
       "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
+    },
+    "keptAccount": {
+      "continueWith": "Continuar con {{account}}",
+      "removed": "Cuenta eliminada",
+      "sendWith": "Enviar con {{account}}",
+      "signedOutOnHost": "{{account}} tiene la sesión cerrada en {{host}}.",
+      "signedOut": "{{account}} tiene la sesión cerrada."
     },
     "install": {
       "title": "Instala {{agent}} para empezar a chatear",

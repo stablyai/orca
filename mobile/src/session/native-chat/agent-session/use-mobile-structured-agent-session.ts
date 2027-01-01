@@ -37,6 +37,7 @@ import { useMobileStructuredRequestCancel } from './mobile-structured-agent-sess
 import { useMobileStructuredAgentMutate } from './use-mobile-structured-agent-mutation'
 import { useMobileStructuredSendWithOutcome } from '../composer/delivery/use-mobile-structured-send-with-outcome'
 import { useMobileStructuredQueuedMessageControls } from '../input/queued-messages/use-mobile-structured-queued-message-controls'
+import { useMobileKeptChatAccount } from '../input/queued-messages/use-mobile-kept-chat-account'
 import { useMobileStructuredBackgroundTasks } from '../input/tasks/use-mobile-structured-background-tasks'
 import { useMobileStructuredSends } from '../composer/delivery/use-mobile-structured-sends'
 import { useMobileStructuredSendRecorded } from '../composer/delivery/mobile-structured-send-recorded-read'
@@ -214,7 +215,7 @@ export function useMobileStructuredAgentSession(
   })
   const busy = isWorking || queueSendsNext
   const liveQueue = online && state.status === 'ready' && savedAt === null
-  const queued = useMobileStructuredQueuedMessageControls({
+  const heldQueue = useMobileStructuredQueuedMessageControls({
     ...args,
     ...queuedMessageControlHostFlags(hostSupport),
     appendComposerText: args.appendComposerText,
@@ -240,6 +241,17 @@ export function useMobileStructuredAgentSession(
     enabled: online,
     mutate
   })
+  const kept = useMobileKeptChatAccount({
+    keeps: liveQueue && effectiveAgent === 'claude' && hostSupport?.keepsAccounts === true,
+    client,
+    sessionId,
+    queued: heldQueue,
+    queuedMessages,
+    journal: state,
+    messages,
+    onError: onSendError
+  })
+  const queued = kept.queued
   const requestCancel = useMobileStructuredRequestCancel(common)
 
   const attentionRead = useMobileChatAttentionReadState({
@@ -262,7 +274,7 @@ export function useMobileStructuredAgentSession(
     submissions: state.submissions,
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
-      messages,
+      messages: kept.messages,
       askers: state.askers,
       status,
       transcriptLoading: status === 'loading' || savedAt !== null,

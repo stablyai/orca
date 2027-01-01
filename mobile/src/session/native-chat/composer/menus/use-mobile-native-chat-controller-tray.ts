@@ -31,6 +31,7 @@ export function useMobileNativeChatControllerTray(
       onResume: queued.resume,
       sessionKey: queued.sessionKey,
       limitHolds: limitedUntil !== undefined && !limitPassed,
+      kept: queued.kept,
       // Hold steering while Stop ends the turn; use the session’s single display-status decision.
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true,
       agentWorking: controller.nativeChatTurnActive,

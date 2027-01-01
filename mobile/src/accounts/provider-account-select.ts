@@ -40,7 +40,8 @@ export async function requestProviderAccountSelect(
   client: RpcClient,
   snapshot: AccountsSnapshot | null,
   provider: ProviderKey,
-  accountId: string | null
+  accountId: string | null,
+  limitedChat?: { sessionId: string; turnItemId: string }
 ): Promise<void> {
   // The tapped account's own place, not the one shown: the host refuses an account of another place.
   const account = provider === 'codex' && snapshot?.codex.accounts.find((a) => a.id === accountId)
@@ -56,7 +57,10 @@ export async function requestProviderAccountSelect(
         ? 'accounts.selectCodexForTarget'
         : 'accounts.selectCodex'
   // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
-  const params = codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
+  const params =
+    codexTarget?.runtime === 'wsl'
+      ? { accountId, target: codexTarget }
+      : { accountId, ...(limitedChat && { limitedChat }) }
   // Windows and each WSL distro keep an account of their own.
   const place = [provider, codexTarget?.wslDistro].join()
   const res = await sendAccountPick(client, place, () => client.sendRequest(method, params))

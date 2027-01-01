@@ -4691,6 +4691,7 @@
       "autoContinue": "Auto-continue",
       "autoContinueFailed": "Couldn't change auto-continue. Try again.",
       "providerAccounts": "{{agent}} account",
+      "claudeAccountNote": "Moves this chat and sets the account for new Claude chats.",
       "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
       "accountOutUntil": "Out until {{time}}",
       "accountPercentUsed": "{{value}}% used",
@@ -5625,6 +5626,13 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
+    },
+    "keptAccount": {
+      "continueWith": "Continue with {{account}}",
+      "removed": "Account removed",
+      "sendWith": "Send with {{account}}",
+      "signedOutOnHost": "{{account}} is signed out on {{host}}.",
+      "signedOut": "{{account}} is signed out."
     },
     "install": {
       "title": "Install {{agent}} to start chatting",

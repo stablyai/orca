@@ -1154,6 +1154,7 @@
       "autoContinue": "Continuer automatiquement",
       "autoContinueFailed": "Impossible de modifier la reprise automatique. Réessayez.",
       "providerAccounts": "Compte {{agent}}",
+      "claudeAccountNote": "Déplace cette discussion et définit le compte des nouvelles discussions Claude.",
       "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
       "accountOutUntil": "Quota épuisé jusqu’à {{time}}",
       "continuesAt": "Reprise prévue · {{time}}",
@@ -2000,6 +2001,13 @@
       "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
       "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat.",
       "openInItems": "Ouvrir dans Éléments"
+    },
+    "keptAccount": {
+      "continueWith": "Continuer avec {{account}}",
+      "removed": "Compte supprimé",
+      "sendWith": "Envoyer avec {{account}}",
+      "signedOutOnHost": "{{account}} est déconnecté sur {{host}}.",
+      "signedOut": "{{account}} est déconnecté."
     },
     "install": {
       "title": "Installez {{agent}} pour commencer à discuter",

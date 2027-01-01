@@ -1107,6 +1107,7 @@
       "autoContinue": "自動再開",
       "autoContinueFailed": "自動再開の設定を変更できませんでした。もう一度お試しください。",
       "providerAccounts": "{{agent}} アカウント",
+      "claudeAccountNote": "このチャットを移動し、新しい Claude チャットで使うアカウントを設定します。",
       "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
       "accountOutUntil": "上限に到達 · {{time}} に再開可能",
       "continuesAt": "{{time}} に再開予定",
@@ -1938,6 +1939,13 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "keptAccount": {
+      "continueWith": "{{account}} で続行",
+      "removed": "アカウントが削除されました",
+      "sendWith": "{{account}} で送信",
+      "signedOutOnHost": "{{host}} で {{account}} はサインアウトしています。",
+      "signedOut": "{{account}} はサインアウトしています。"
     },
     "install": {
       "title": "チャットを始めるには {{agent}} をインストールしてください",

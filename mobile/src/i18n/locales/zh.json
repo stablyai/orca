@@ -1036,6 +1036,7 @@
       "autoContinue": "自动继续",
       "autoContinueFailed": "无法更改自动继续设置。请重试。",
       "providerAccounts": "{{agent}} 账户",
+      "claudeAccountNote": "移动此对话，并设置新 Claude 对话使用的账号。",
       "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",
       "accountOutUntil": "额度已用完，{{time}} 恢复",
       "continuesAt": "将于 {{time}} 继续",
@@ -1868,6 +1869,13 @@
       "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
       "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
       "openInItems": "在“事项”中打开"
+    },
+    "keptAccount": {
+      "continueWith": "使用 {{account}} 继续",
+      "removed": "账户已移除",
+      "sendWith": "使用 {{account}} 发送",
+      "signedOutOnHost": "{{account}} 已在 {{host}} 上退出登录。",
+      "signedOut": "{{account}} 已退出登录。"
     },
     "install": {
       "title": "安装 {{agent}} 以开始聊天",

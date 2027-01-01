@@ -31,6 +31,9 @@ import type { QueueBatchControl } from '#shared/agent-session/view/structured-ag
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow, useQueuedCommandStopSheet } from './MobileQueuedMessageCardRow'
+import type { KeptChat } from '#shared/agent-session/view/kept-chat-account-hooks'
+import { MobileKeptAccountLine } from './MobileKeptAccountLine'
+import { MobileNativeChatNoticeContext } from '../../transcript/notices/mobile-native-chat-notice-context'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
 import { MobileQueuedDeleteAll } from './MobileQueuedDeleteAll'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
@@ -108,6 +111,8 @@ export type MobileNativeChatQueuedMessagesProps = {
   agentWorking?: boolean
   /** Sending into the running turn cancels it first: Send warns before interrupting. */
   steerInterrupts?: boolean
+  /** Why these messages wait for the chat's own account. */
+  kept?: KeptChat
 }
 
 export function MobileNativeChatQueuedMessages({
@@ -129,7 +134,8 @@ export function MobileNativeChatQueuedMessages({
   steerHeld: hostHolds = false,
   headLight,
   agentWorking = false,
-  steerInterrupts = false
+  steerInterrupts = false,
+  kept
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
   const botPaused = useContext(MobileBotPausedContext)
   const steerHeld = hostHolds || botPaused
@@ -145,6 +151,7 @@ export function MobileNativeChatQueuedMessages({
   const commandStop = useQueuedCommandStopSheet(cards, { busyIds, run }, t)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   // Folded by default above a prompt card, open above the composer; a choice holds until that changes.
+  const { hostName, accountSignIn } = useContext(MobileNativeChatNoticeContext)
   const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
   const [openChoice, setOpenChoice] = useState<{ open: boolean; abovePrompt: boolean } | null>(null)
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
@@ -326,6 +333,7 @@ export function MobileNativeChatQueuedMessages({
           count={cards.length}
           unsent={!!unsentCopy}
           paused={pause != null}
+          notSent={kept?.notSent}
           open={showAll}
           foldable={foldable}
           attention={attention}
@@ -373,13 +381,26 @@ export function MobileNativeChatQueuedMessages({
             }}
           </MobileQueuedMessageScrollList>
         ) : null}
+        {kept?.account ? (
+          <MobileKeptAccountLine
+            account={kept.account}
+            hostName={hostName}
+            place="chat"
+            signInSaved={accountSignIn?.signInSaved}
+            sending={kept.sending}
+            onSend={kept.send}
+          />
+        ) : null}
       </MobileNativeChatQueueFrame>
       {commandStop.sheet}
       <ActionSheetModal
         visible={menuCard !== undefined}
         title={menuCard?.line}
         actions={[
-          ...(menuCard && !menuCard.waitsForAgent && !(agentWorking && menuCard.automationRun)
+          ...(menuCard &&
+          !menuCard.stuck &&
+          !menuCard.waitsForAgent &&
+          !(agentWorking && menuCard.automationRun)
             ? [
                 {
                   id: 'sendNow',

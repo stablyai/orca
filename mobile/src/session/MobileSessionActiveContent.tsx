@@ -33,10 +33,7 @@ import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
-import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
-import { useHostProfile } from '../host-catalog/use-host-profile'
-import { useHostDisplay } from '../host-descriptors/use-host-display'
+import type { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { useAnnounceShownToast } from '../components/feedback/use-toast-announcer'
 import { MobileSessionContentState } from './MobileSessionContentState'
@@ -49,9 +46,22 @@ import type { MobileSessionActiveContentController } from './mobile-session-acti
 
 export function MobileSessionActiveContent(props: {
   controller: MobileSessionActiveContentController
+  /** The line above the keys says why this terminal has not started. */
+  accountLineShown: boolean
+  chatAccounts: ReturnType<typeof useChatAccountSignIn>
+  hostTitle: string
+  /** Null where the phone lacks the name of the server that runs this workspace. */
+  hostName: string | null
   onTerminalHeightChange: (height: number) => void
 }) {
-  const { controller, onTerminalHeightChange } = props
+  const {
+    controller,
+    chatAccounts,
+    accountLineShown,
+    hostTitle,
+    hostName,
+    onTerminalHeightChange
+  } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
@@ -131,22 +141,11 @@ export function MobileSessionActiveContent(props: {
     useMobileSessionContentKeyboardLift(controller, terminalFrame.height)
   const openUrlInOrca = useOpenUrlInOrca(controller, true)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
-  const hostProfile = useHostProfile(hostId)
-  const hostTitle = useHostDisplay(hostProfile).title
   const nativeChatHostOutage = useMobileSessionNativeChatHostOutage(controller, hostTitle, t)
   const nativeChatImageSource = useMemo(
     () => (client ? { client, worktreeId } : undefined),
     [client, worktreeId]
   )
-  const openNativeChatAccounts = useOpenHostAccounts(controller.route.router, hostId)
-  // Accounts open on the paired host, so a chat another server runs offers none.
-  const chatAccounts = useChatAccountSignIn({
-    client,
-    onPairedHost: executionHost === undefined,
-    hostName: hostTitle,
-    onSignedIn: showToast,
-    openAccounts: openNativeChatAccounts
-  })
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
@@ -262,7 +261,9 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activePendingTerminalTab ? (
-      pendingTerminalAccountRefusal ? (
+      accountLineShown ? (
+        <View style={styles.terminalFrame} />
+      ) : pendingTerminalAccountRefusal ? (
         <MobileTerminalAccountRefusal
           refusal={pendingTerminalAccountRefusal}
           onRetry={retryRefusedTerminal}
@@ -439,7 +440,7 @@ export function MobileSessionActiveContent(props: {
                         }
                         keyboardInset={keyboardLift}
                         // A workspace routed to another server stops with that server, whose name the phone lacks.
-                        hostName={executionHost === undefined && hostProfile ? hostTitle : null}
+                        hostName={hostName}
                         onOpenUrlInOrca={openUrlInOrca}
                         linkOpenMode={controller.terminalPreferences.linkOpenMode}
                         hostOutage={nativeChatHostOutage}
@@ -455,7 +456,6 @@ export function MobileSessionActiveContent(props: {
               </MobileAgentMessageProvider>
             </MobileNativeChatDictationPreviewContext.Provider>
             {terminalLinks.terminalLinkSheet}
-            {chatAccounts.sheet}
           </ChatDockHeightContext>
         )}
       </View>

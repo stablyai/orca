@@ -297,7 +297,9 @@ function QueuedMessageCardContents({
           ) : null}
         </View>
         <ReadFirst style={styles.iconColumns}>
-          {sendInMenuOnly || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
+          {sendInMenuOnly ||
+          card.stuck ||
+          !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts
