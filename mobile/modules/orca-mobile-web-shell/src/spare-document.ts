@@ -18,6 +18,18 @@ type SpareDocumentModule = {
 const spareModule = (): SpareDocumentModule | null =>
   requireOptionalNativeModule<SpareDocumentModule>('OrcaMobileWebShell')
 
+const windowModule = () =>
+  requireOptionalNativeModule<{ getWindowInfo?: () => { secondary?: boolean } }>('OrcaMultiWindow')
+
+// Launch cover and launch page belong to the main window; a secondary window must not consume or replace them.
+function isSecondaryWindow(): boolean {
+  try {
+    return windowModule()?.getWindowInfo?.().secondary === true
+  } catch {
+    return false
+  }
+}
+
 // Boot a page from `directory` under `sessionId` and park it, invisible, until a screen claims it. With a
 // `pathname` it also loads that screen's code while it waits.
 // False when native declined: a phone under 4 GB, the app not active, a page document shown, or an iOS
@@ -45,16 +57,25 @@ export async function discardSpareDocument(): Promise<void> {
 
 // Lifts the launch cover. Only a picture of Home can return a tap.
 export async function liftLaunchCover(): Promise<{ x: number; y: number } | null> {
+  if (isSecondaryWindow()) {
+    return null
+  }
   return (await spareModule()?.liftLaunchCover?.()) ?? null
 }
 
 // Whether the cover shows Home as it was last left, rather than the logo.
 export function launchCoverIsPicture(): boolean {
+  if (isSecondaryWindow()) {
+    return false
+  }
   return spareModule()?.launchCoverIsPicture?.() ?? false
 }
 
 // Takes a picture of the window for the next launch; a note with `picture` uses it.
 export function keepLaunchPicture(): void {
+  if (isSecondaryWindow()) {
+    return
+  }
   spareModule()?.keepLaunchPicture?.()
 }
 
@@ -71,5 +92,8 @@ type LaunchPageNote = {
 // The page native starts at the next launch, before this code runs; null for none. Used up by that launch,
 // so name it again once it has drawn.
 export function rememberLaunchPage(note: LaunchPageNote | null): void {
+  if (isSecondaryWindow()) {
+    return
+  }
   spareModule()?.rememberLaunchPage?.(note === null ? null : JSON.stringify(note))
 }

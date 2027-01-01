@@ -55,7 +55,7 @@ private class MobileWebShellParking(context: Context) : FrameLayout(context) {
  * the view that adopts it: a parked page stops asking for init, so its ready is answered from here.
  */
 internal class MobileWebShellSpare(
-  activity: Activity,
+  val activity: Activity,
   val directory: String,
   val sessionId: String,
   /** The screen it waits for, whose code it loads meanwhile; null when any could open. */
@@ -112,14 +112,19 @@ internal class MobileWebShellSpare(
 }
 
 /**
- * At most one document booted ahead of its screen, only while no computer's page is shown. Main thread only.
- * Parked attached under the content, not detached: a detached WebView took 0.3–1.9 s to paint after 30 s, vs 0.2 s.
+ * At most one document booted ahead of its screen per window, only while no computer's page is shown there.
+ * Main thread only. Parked attached under the content, not detached: a detached WebView took 0.3–1.9 s to
+ * paint after 30 s, vs 0.2 s.
  */
 internal object MobileWebShellSparePool {
-  private var parked: MobileWebShellSpare? = null
-  private var claimed: MobileWebShellSpare? = null
-  private val shown: MutableSet<MobileWebShellDocument> =
-    Collections.newSetFromMap(WeakHashMap())
+  private val parked = WeakHashMap<Activity, MobileWebShellSpare>()
+  private val claimed = HashMap<String, MobileWebShellSpare>()
+  private val shown = WeakHashMap<Activity, MutableSet<MobileWebShellDocument>>()
+
+  private fun shownFor(activity: Activity): MutableSet<MobileWebShellDocument> =
+    shown.getOrPut(activity) {
+      Collections.newSetFromMap(WeakHashMap<MobileWebShellDocument, Boolean>())
+    }
 
   /** Whether a spare for [directory] is parked after the call; never on a small phone or beside a page. */
   fun prepare(
@@ -131,67 +136,86 @@ internal object MobileWebShellSparePool {
     /** Something hides the window, so the page may draw for real while it waits. */
     covered: Boolean = false
   ): Boolean {
-    if (!inForeground() || cannotAffordSpare(activity) || shown.any { it.webView != null && !it.isAppPage }) return false
-    val current = parked
+    if (!inForeground() || cannotAffordSpare(activity) || shownFor(activity).any { it.webView != null && !it.isAppPage }) return false
+    val current = parked[activity]
     if (current != null && current.directory == directory && current.document.isUsable && current.canShow(pathname)) {
       return true
     }
     val decor = activity.window?.decorView as? ViewGroup ?: return false
     // A claim no view adopted was abandoned; it must not outlive the spare that replaces it.
-    discardAll()
+    discardFor(activity)
     val spare = MobileWebShellSpare(activity, directory, sessionId, pathname, init)
     val webView = spare.document.webView ?: return false
     if (covered) spare.parking.alpha = 1f
     spare.parking.addView(webView, FrameLayout.LayoutParams(MATCH, MATCH))
     decor.addView(spare.parking, 0, FrameLayout.LayoutParams(MATCH, MATCH))
-    parked = spare
+    parked[activity] = spare
     spare.document.apply(directory, sessionId, bridgeEnabled = true)
     // A load that failed at once has already discarded it.
-    return parked === spare
+    return parked[activity] === spare
   }
 
-  /** The parked spare's session id for a screen opening [directory], handed out once. */
-  fun claim(directory: String, screen: String?): String? {
-    val spare = parked ?: return null
+  /** The parked spare's session id for a screen opening [directory] in [activity], handed out once. */
+  fun claim(activity: Activity, directory: String, screen: String?): String? {
+    val spare = parked[activity] ?: return null
     if (spare.directory != directory || !spare.document.isUsable || !spare.canShow(screen)) return null
-    parked = null
-    claimed = spare
-    main.postDelayed({ if (claimed === spare) discard(spare) }, CLAIM_EXPIRY_MS)
+    parked.remove(activity)
+    claimed[spare.sessionId] = spare
+    main.postDelayed({
+      if (claimed[spare.sessionId] === spare) MobileWebShellSparePool.discard(spare)
+    }, CLAIM_EXPIRY_MS)
     return spare.sessionId
   }
 
-  /** The claimed spare when [sessionId] names it, else a fresh document, which leaves no room for a spare. */
+  /** The claimed spare when [sessionId] names it, else a fresh document. */
   fun document(
+    activity: Activity?,
     context: Context,
     sessionId: String,
     sink: MobileWebShellDocumentSink
   ): MobileWebShellDocument {
-    val spare = claimed
-    val document = if (spare != null && spare.sessionId == sessionId && spare.document.isUsable) {
-      claimed = null
+    val spare = claimed.remove(sessionId)
+    val document = if (
+      spare != null && spare.document.isUsable && (activity == null || spare.activity === activity)
+    ) {
       spare.document.webView?.let { spare.parking.removeView(it) }
       removeEmptyParking(spare.parking)
       spare.handOver(sink)
       spare.document
     } else {
-      discardAll()
+      if (spare != null) discard(spare)
       MobileWebShellDocument(context).also { it.sink = sink }
     }
-    shown += document
+    if (activity != null) shownFor(activity).add(document)
     return document
   }
 
-  /** Memory pressure, the app leaving the foreground, files going away, or Home without a claim. */
+  /** Memory pressure, the app leaving the foreground, or files going away. */
   fun discardAll() {
-    listOfNotNull(parked, claimed).forEach(MobileWebShellSpare::destroy)
-    parked = null
-    claimed = null
+    val spares = (parked.values + claimed.values).distinct()
+    parked.clear()
+    claimed.clear()
+    spares.forEach(MobileWebShellSpare::destroy)
+  }
+
+  /** A window is gone: only its own spare is discarded. */
+  fun discardFor(activity: Activity) {
+    parked.remove(activity)?.destroy()
+    val iterator = claimed.entries.iterator()
+    while (iterator.hasNext()) {
+      val spare = iterator.next().value
+      if (spare.activity === activity) {
+        iterator.remove()
+        spare.destroy()
+      }
+    }
+    shown.remove(activity)
   }
 
   fun discard(spare: MobileWebShellSpare) {
     when {
-      parked === spare -> parked = null
-      claimed === spare -> claimed = null
+      parked[spare.activity] === spare -> parked.remove(spare.activity)
+      claimed[spare.sessionId] === spare -> claimed.remove(spare.sessionId)
       else -> return
     }
     spare.destroy()

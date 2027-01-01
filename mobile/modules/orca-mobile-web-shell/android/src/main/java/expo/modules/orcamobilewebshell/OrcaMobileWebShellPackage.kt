@@ -19,6 +19,12 @@ class OrcaMobileWebShellPackage : Package {
   ): List<ReactActivityLifecycleListener> = listOf(
     object : ReactActivityLifecycleListener {
       override fun onCreate(activity: Activity, savedInstanceState: Bundle?) {
+        // A secondary window is launched into an existing app: it neither shows the launch cover nor
+        // consumes the main window's launch note, and its pages are prepared by its own runtime.
+        if (activity.intent?.getBooleanExtra("orca.multiWindow.secondary", false) == true) {
+          activity.window?.let(MobileWebShellKeyboardMotion::observe)
+          return
+        }
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.TIRAMISU) {
           // Android 13 can hand the app a null splash surface during a custom exit animation.
           activity.splashScreen.clearOnExitAnimationListener()

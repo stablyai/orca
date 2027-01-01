@@ -1,5 +1,6 @@
 package expo.modules.orcamobilewebshell
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -21,19 +22,22 @@ class OrcaMobileWebShellModule : Module() {
   private val main = Handler(Looper.getMainLooper())
   // Kept so teardown unregisters from the same context after React has let go of it.
   private var callbacksContext: Context? = null
+  // This module belongs to one window's React runtime; its spare document lives in that window only.
+  private var windowActivity: Activity? = null
+  private fun spareActivity(): Activity? = windowActivity ?: appContext.currentActivity
 
   // A spare is the first thing to give back: nothing is shown by it. UI_HIDDEN, above RUNNING_LOW, is
   // the app leaving the foreground; an activity pause is not, since a notification tap or deep link
   // pauses it on the way to the screen that would claim the spare.
   private val memoryCallbacks = object : ComponentCallbacks2 {
     override fun onTrimMemory(level: Int) {
-      if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) discardSpare()
+      if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) discardAllSpares()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) = Unit
 
     @Deprecated("Deprecated in Java")
-    override fun onLowMemory() = discardSpare()
+    override fun onLowMemory() = discardAllSpares()
   }
 
   private fun presentInViewer(
@@ -62,8 +66,28 @@ class OrcaMobileWebShellModule : Module() {
   }
 
   // Callbacks and OnDestroy can run off the main thread, and the pool's WebViews must not.
-  private fun discardSpare() {
+  private fun discardAllSpares() {
     main.post { MobileWebShellSparePool.discardAll() }
+  }
+
+  private fun discardSpare() {
+    val activity = spareActivity()
+    main.post {
+      if (activity != null) {
+        MobileWebShellSparePool.discardFor(activity)
+      } else {
+        MobileWebShellSparePool.discardAll()
+      }
+    }
+  }
+
+  private fun discardSpareDocument() {
+    val activity = spareActivity()
+    main.post {
+      if (activity != null) {
+        MobileWebShellSparePool.discardFor(activity)
+      }
+    }
   }
 
   override fun definition() = ModuleDefinition {
@@ -74,6 +98,10 @@ class OrcaMobileWebShellModule : Module() {
         it.registerComponentCallbacks(memoryCallbacks)
       }
       (appContext.reactContext as? ReactContext)?.addExtraWindowEventListener(MobileWebShellKeyboardMotion.sheets)
+    }
+
+    OnActivityEntersForeground {
+      windowActivity = appContext.currentActivity
     }
 
     OnDestroy {
@@ -110,15 +138,18 @@ class OrcaMobileWebShellModule : Module() {
 
     AsyncFunction("prepareSpareDocument") { directory: String, sessionId: String, pathname: String? ->
       val activity = appContext.currentActivity ?: return@AsyncFunction false
+      windowActivity = activity
       MobileWebShellSparePool.prepare(activity, directory, sessionId, pathname)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("claimSpareDocument") { directory: String, pathname: String? ->
-      MobileWebShellSparePool.claim(directory, pathname)
+      val activity = appContext.currentActivity ?: windowActivity ?: return@AsyncFunction null
+      windowActivity = activity
+      MobileWebShellSparePool.claim(activity, directory, pathname)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("discardSpareDocument") {
-      MobileWebShellSparePool.discardAll()
+      discardSpareDocument()
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("liftLaunchCover") {

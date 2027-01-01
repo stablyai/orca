@@ -11,8 +11,8 @@ import expo.modules.kotlin.views.ExpoView
 @SuppressLint("ViewConstructor")
 internal class OrcaMobileWebShellView(
   context: Context,
-  appContext: AppContext
-) : ExpoView(context, appContext), MobileWebShellDocumentSink {
+  private val moduleAppContext: AppContext
+) : ExpoView(context, moduleAppContext), MobileWebShellDocumentSink {
   private val onLoadState by EventDispatcher<Map<String, Any>>()
   private val onBridgeMessage by EventDispatcher<Map<String, Any>>()
   private val onExternalNavigation by EventDispatcher<Map<String, Any>>()
@@ -47,7 +47,8 @@ internal class OrcaMobileWebShellView(
   }
 
   private fun hostDocument(): MobileWebShellDocument {
-    val document = MobileWebShellSparePool.document(context, sessionId, this)
+    val document =
+      MobileWebShellSparePool.document(moduleAppContext.currentActivity, context, sessionId, this)
     addView(document.webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     // Why: Chromium reports an unpaused, never-attached WebView as visible, and a screen pushed under another never attaches.
     if (!isAttachedToWindow) document.pause()
