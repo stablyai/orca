@@ -47,7 +47,7 @@ export function editorTabContentTypeForMode(mode: OpenFile['mode']): EditorTabCo
     : 'editor'
 }
 
-export const PULL_REQUEST_TAB_ID_SUFFIX = '::pull-request'
+const PULL_REQUEST_TAB_ID_SUFFIX = '::pull-request'
 
 export function pullRequestTabId(worktreeId: string): string {
   return `${worktreeId}${PULL_REQUEST_TAB_ID_SUFFIX}`

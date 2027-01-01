@@ -234,6 +234,7 @@ export function bindBrowserPageWebviewListeners({
         : {}),
       canGoBack,
       canGoForward,
+      replacedEntry: kind === 'in-page' ? metadata.replacedEntry : undefined,
       ...(metadata.loadError
         ? { loadError: metadata.loadError }
         : kind === 'navigation'

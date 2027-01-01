@@ -6,6 +6,7 @@ import { isOrcaSessionId, type OrcaSessionId } from '../identity/orca-session-ad
 import type { OrchestrationPartyIdentity } from '../../orchestration/mailbox/orchestration-party-identity'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import { AGENT_TYPE_MAX_LENGTH } from '../../agent-status/contracts/agent-status-field-normalization'
+import { CUSTOM_ACP_AGENT_ID_MAX_LENGTH } from '../../acp/custom-acp-agent-id'
 import {
   openEnum,
   salvagedField,
@@ -180,7 +181,10 @@ const senderSchema = lazyZodSchema(() =>
       orcaSessionId: orcaSessionIdSchema.nullable()
     }),
     // Any bounded string: a kind a newer build knows still draws as its first letter.
-    agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH)),
+    agent: salvagedOptional(
+      'agent',
+      z.string().min(1).max(Math.max(AGENT_TYPE_MAX_LENGTH, CUSTOM_ACP_AGENT_ID_MAX_LENGTH))
+    ),
     relation: salvagedOptional('relation', z.enum(['worker', 'coordinator', 'none'])),
     toConversation: salvagedOptional('toConversation', z.literal(true)),
     answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1)),

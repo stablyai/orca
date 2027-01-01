@@ -70,6 +70,11 @@ export const BridgeAppFactsSchema = z.object({
   /** Where the user tapped the picture this launch opened with, in the page's px. */
   launchTap: salvagedOptional('launchTap', z.object({ x: z.number(), y: z.number() })).optional(),
   sentWorkspaces: salvagingArray(sentWorkspaceSchema).optional(),
+  /** The tab another screen went back to Home for. */
+  homeTab: salvagedOptional(
+    'homeTab',
+    z.object({ tab: z.string().min(1).max(64), at: z.number() })
+  ).optional(),
   /** What was last put away in a session, for the Home it goes back to. */
   putAside: salvagedOptional('putAside', ThreadPutAsideNoticeSchema).optional()
 })
@@ -106,6 +111,8 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('dismiss-sent-workspace'), id: z.number().int() }),
   // The page showed `putAside`, so no other screen shows it again.
   z.strictObject({ action: z.literal('put-aside-shown'), expect: z.string() }),
+  // Home went to the tab `homeTab` asked for, so a page that restarts doesn't go there again.
+  z.strictObject({ action: z.literal('home-tab-shown'), at: z.number() }),
   z.strictObject({
     action: z.literal('set-appearance'),
     value: z.enum(['system', 'light', 'dark'])

@@ -1,5 +1,5 @@
 import { cn } from '@/lib/class-names'
-import { CheckRowsLoading } from '@/components/right-sidebar/checks-panel/presentation/checks-list-loading'
+import { CheckRowsLoading } from '@/components/github/checks-list-loading'
 
 const bar = 'block shrink-0 rounded bg-muted-foreground/15'
 // Why: a fast read never flashes bars; reduced motion skips the fade and shows them at once.

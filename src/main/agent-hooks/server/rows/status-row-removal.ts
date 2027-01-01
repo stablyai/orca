@@ -92,7 +92,7 @@ export class StatusRowRemoval {
       refused.expectedStatus &&
       row.receivedAt <= refused.expectedStatus.receivedAt &&
       row.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-      conversationAgentOf(row.payload.agentType) === refused.agent &&
+      conversationAgentOf(row.payload.agentType, row.payload.harness) === refused.agent &&
       agentProviderSessionsEqual(refused.agent, row.providerSession, refused.providerSession)
     ) {
       this.drop(ownerKey, { preserveResumeIdentity: false })
