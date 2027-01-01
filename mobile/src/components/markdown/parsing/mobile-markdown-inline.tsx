@@ -6,6 +6,7 @@ import {
   botWorkTopicOfLink,
   type BotWorkTopic
 } from '../../../../../src/shared/bots/settings/bot-work-intro'
+import { isNativeChatConversationScheme } from '../../../../../src/shared/native-chat/links/native-chat-conversation-link'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import {
@@ -270,10 +271,11 @@ function renderPhrasing(
     }
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
-      // `item:<n>` where nothing opens items stays words, as desktop draws it.
+      // `item:<n>` / bot-settings links without handlers, and `conversation://` links on mobile, stay plain words.
       const inert =
         (!ctx.onOpenItem && botItemReferenceNumber(node.url) !== null) ||
-        (!ctx.onOpenBotSettings && botWorkTopicOfLink(node.url) !== null)
+        (!ctx.onOpenBotSettings && botWorkTopicOfLink(node.url) !== null) ||
+        isNativeChatConversationScheme(node.url)
       if (only?.type === 'inlineCode') {
         return renderInlineCode(
           key,

@@ -20,8 +20,6 @@ import {
   markdownNodeDirection
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
-import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
-import { rehypeChatEmojiShortcodes } from '#shared/markdown/rehype-chat-emoji-shortcodes'
 import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
@@ -40,17 +38,12 @@ import {
   CommentMarkdownCarouselImageContext,
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
-import {
-  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
-  remarkNativeChatFileDestinations
-} from './native-chat-markdown-file-destinations'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
+import { withNativeChatMarkdownExtensions } from './native-chat-markdown-extensions'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
-import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
-  createNativeChatMentionExtension,
   NativeChatMentionEveryoneContext,
   NativeChatMentionNamesContext,
   NativeChatSlackPeopleContext,
@@ -104,59 +97,9 @@ type NativeChatMarkdownProps = Omit<
   renderImages?: boolean
 }
 
-const NO_NAMES: readonly string[] = []
-
 const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
   <NativeChatMarkdownImage src={image.src} alt={image.alt} />
 )
-
-/** Every chat surface rewrites `file:` destinations before sanitize can drop them. */
-function withFileDestinations(
-  visualExtension: CommentMarkdownExtension | undefined,
-  mentionNames: readonly string[] | null,
-  everyone = true,
-  slackMentions = false,
-  slackPeople: ChatPeople | null = null
-): CommentMarkdownExtension {
-  const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
-  const mentions = names
-    ? createNativeChatMentionExtension(
-        names,
-        everyone && names.length > 0,
-        slackMentions,
-        slackPeople
-      )
-    : null
-  // Mentions draw their spans over a visual's, as the merge below already lets them.
-  const items = createNativeChatItemLinkExtension(
-    mentions?.components.span ?? visualExtension?.components.span
-  )
-  return {
-    remarkPlugins: [
-      ...(visualExtension?.remarkPlugins ?? []),
-      remarkCodexFileCitations,
-      remarkNativeChatFileDestinations,
-      ...(mentions?.remarkPlugins ?? []),
-      ...items.remarkPlugins
-    ],
-    rehypePlugins: [...(visualExtension?.rehypePlugins ?? []), rehypeChatEmojiShortcodes],
-    extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
-      ? visualExtension.extraFlowSyntaxMarkers
-      : [],
-    sanitizeAttributes: {
-      ...visualExtension?.sanitizeAttributes,
-      ...mentions?.sanitizeAttributes,
-      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY, 'dataGithubRef'],
-      span: [
-        'dataNativeChatFileText',
-        ...(visualExtension?.sanitizeAttributes.span ?? []),
-        ...(mentions?.sanitizeAttributes.span ?? []),
-        ...(items.sanitizeAttributes.span ?? [])
-      ]
-    },
-    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
-  }
-}
 
 type MarkdownElementProps = { node?: { tagName: string }; children?: ReactNode }
 
@@ -270,7 +213,7 @@ function createNativeChatImageExtension(
   documentVariant: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
-  const chat = withFileDestinations(
+  const chat = withNativeChatMarkdownExtensions(
     visualExtension,
     mentionNames,
     everyone,
