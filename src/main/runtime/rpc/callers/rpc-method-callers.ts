@@ -23,6 +23,8 @@ export type RpcTeammateReach = {
   /** Whether a team Member, who may use the agent but not change it, may call it too, held to the
    *  agent's chats and Home (teammate-call-admission.ts). Unsaid, they may not. */
   readonly member?: boolean
+  /** Opens with the levels (`bot-levels-release.ts`); until then refused to every teammate. */
+  readonly withLevels?: true
 }
 
 /** The reaches a team Member has too, never on the host's window. */
@@ -37,7 +39,8 @@ export const MEMBER_OWN: RpcTeammateReach = { class: 'own', hostWindow: 'none', 
 export const FULL_ACCESS_SCOPED: RpcTeammateReach = {
   class: 'scoped',
   hostWindow: 'none',
-  member: false
+  member: false,
+  withLevels: true
 }
 
 /** `accountWide` is refused too, whatever `share` says: it would change the owner's other agents. */

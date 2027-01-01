@@ -1,4 +1,5 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
 import { ownersRequestOnly } from './bots/access/owner-turn'
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
@@ -17,7 +18,11 @@ import {
   choosesOfferedProjects,
   teammateProjectChoices
 } from '../../../bots/workspaces/bot-project-choices'
-import { refuseTeammateBotUpdate } from '../../../bots/team-share/teammate-bot-update'
+import {
+  NOT_FOR_AGENTS,
+  NOT_FOR_AGENTS_REFUSAL,
+  refuseTeammateBotUpdate
+} from '../../../bots/team-share/teammate-bot-update'
 import { syncBotHomePermission } from '../../../bots/workspaces/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/skills/bot-skill-projects'
 import {
@@ -38,23 +43,11 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 type BotUpdateField = keyof BotUpdateParams['updates']
 
-const OWNERS_ALONE: readonly BotUpdateField[] = [
-  'members',
-  'addMembers',
-  'removeMember',
-  'removeMembers',
-  'permissionMode'
-]
-
-/** Not for a teammate without the bot's settings, nor for an agent. */
 const PROJECT_FIELDS: readonly BotUpdateField[] = [
   'projectId',
   'projectSecretGrants',
   'skillProjects'
 ]
-
-const changesAny = (updates: BotUpdateParams['updates'], fields: readonly BotUpdateField[]) =>
-  fields.some((field) => updates[field] !== undefined)
 
 /** An edit made under another project than the bot has now. An older Orca of the owner's doesn't say which
  *  it was made under; that counts only once a teammate chose the project, which its window may not show yet. */
@@ -63,6 +56,9 @@ function refuseMisplacedEdit(
   current: Bot,
   isTeammate: boolean
 ): void {
+  if (!isBotLevelsReleased()) {
+    return
+  }
   if (forProjectId !== undefined && forProjectId !== (current.projectId ?? null)) {
     throw new InvalidArgumentError('This bot’s project just changed. Try again.')
   }
@@ -99,8 +95,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (changesAny(u, OWNERS_ALONE) || changesAny(u, PROJECT_FIELDS)) {
-    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  if (NOT_FOR_AGENTS.some((field) => u[field] !== undefined)) {
+    ownerOnly(context, NOT_FOR_AGENTS_REFUSAL)
   }
   if (share) {
     refuseTeammateBotUpdate(share, u)
@@ -134,7 +130,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     refuseMisplacedEdit(params, current, isTeammate)
     if (
       isTeammate &&
-      changesAny(u, PROJECT_FIELDS) &&
+      PROJECT_FIELDS.some((field) => u[field] !== undefined) &&
       !choosesOfferedProjects(u, current, teammateProjectChoices(context.runtime, current))
     ) {
       throw new InvalidArgumentError('This project can’t be chosen from your computer.')

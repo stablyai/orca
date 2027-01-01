@@ -1,6 +1,7 @@
 // What a teammate may change of a shared bot through `bots.update`. Every field is named here, so a new
 // one is decided before it builds; the other methods that change a bot ask `teammateMayChangeBot` or
 // carry FULL_ACCESS_SCOPED.
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {
@@ -59,14 +60,37 @@ const REFUSALS = {
   settings: 'Update Orca on this computer to change this bot’s settings.'
 }
 
+/** Never an agent's own to change. Nor any teammate's before the levels, which took all but these and the
+ *  connectors'. */
+export const NOT_FOR_AGENTS: readonly (keyof BotUpdates)[] = [
+  'members',
+  'addMembers',
+  'removeMember',
+  'removeMembers',
+  'permissionMode',
+  'projectId',
+  'projectSecretGrants',
+  'skillProjects'
+]
+
+export const NOT_FOR_AGENTS_REFUSAL =
+  'Only your owner changes your Who can ask or permissions, in Orca.'
+
 export function refuseTeammateBotUpdate(scope: BotShareCallerScope, updates: BotUpdates): void {
+  const released = isBotLevelsReleased()
+  if (!released && NOT_FOR_AGENTS.some((field) => updates[field] !== undefined)) {
+    throw new InvalidArgumentError(NOT_FOR_AGENTS_REFUSAL)
+  }
   const changes = new Set(
     Object.entries(TEAMMATES_WHO_CHANGE).flatMap(([field, who]) =>
       Reflect.get(updates, field) === undefined ? [] : [who]
     )
   )
   const refused = (['owner', 'connector', 'settings'] as const).find(
-    (who) => changes.has(who) && !(who === 'settings' && teammateMayChangeBot(scope))
+    (who) =>
+      changes.has(who) &&
+      (who === 'connector' || released) &&
+      !(who === 'settings' && teammateMayChangeBot(scope))
   )
   if (refused) {
     throw new InvalidArgumentError(REFUSALS[refused])
