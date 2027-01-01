@@ -54,6 +54,43 @@ function permissionRejection(input: {
       }
 }
 
+/** Turns the stream's bytes into event texts; refuses more waiting text than one answer may have. */
+function createEventFrames() {
+  const lines = new SearchSubprocessLineAccumulator(MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES)
+  let pendingBytes = 0
+  let frameBytes = 0
+  let data: string[] = []
+  return {
+    push: (chunk: Uint8Array): string[] => {
+      pendingBytes += chunk.byteLength
+      const frames: string[] = []
+      const withinLimit = lines.push(Buffer.from(chunk), (rawLine) => {
+        const bytes = Buffer.byteLength(rawLine) + 1
+        pendingBytes -= bytes
+        frameBytes += bytes
+        if (frameBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
+          throw new Error('OpenCode text generation exceeded its output limit')
+        }
+        const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+        if (!line) {
+          if (data.length) {
+            frames.push(data.join('\n'))
+          }
+          data = []
+          frameBytes = 0
+        } else if (line.startsWith('data:')) {
+          data.push(line.slice(5).trimStart())
+        }
+      })
+      if (!withinLimit || frameBytes + pendingBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
+        throw new Error('OpenCode text generation exceeded its output limit')
+      }
+      return frames
+    },
+    clear: () => lines.clear()
+  }
+}
+
 export function openCodeTextTaskEvents(input: {
   version: 'v1' | 'v2'
   url: string
@@ -171,45 +208,19 @@ export function openCodeTextTaskEvents(input: {
     }
     const reader = response.body.getReader()
     streamDone = (async () => {
-      const lines = new SearchSubprocessLineAccumulator(MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES)
-      let pendingBytes = 0
-      let frameBytes = 0
-      let data: string[] = []
+      const frames = createEventFrames()
       try {
         for (;;) {
           const chunk = await reader.read()
           if (chunk.done) {
             throw new Error('OpenCode event stream closed before completion')
           }
-          pendingBytes += chunk.value.byteLength
-          const frames: string[] = []
-          const withinLimit = lines.push(Buffer.from(chunk.value), (rawLine) => {
-            const bytes = Buffer.byteLength(rawLine) + 1
-            pendingBytes -= bytes
-            frameBytes += bytes
-            if (frameBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
-              throw new Error('OpenCode text generation exceeded its output limit')
-            }
-            const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
-            if (!line) {
-              if (data.length) {
-                frames.push(data.join('\n'))
-              }
-              data = []
-              frameBytes = 0
-            } else if (line.startsWith('data:')) {
-              data.push(line.slice(5).trimStart())
-            }
-          })
-          if (!withinLimit || frameBytes + pendingBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
-            throw new Error('OpenCode text generation exceeded its output limit')
-          }
-          for (const frame of frames) {
+          for (const frame of frames.push(chunk.value)) {
             await onEvent(JSON.parse(frame))
           }
         }
       } finally {
-        lines.clear()
+        frames.clear()
         await reader.cancel().catch(() => {})
         reader.releaseLock()
       }
