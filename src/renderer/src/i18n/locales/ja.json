@@ -29803,6 +29803,12 @@
       "updateRuntime": "ワークスペースのリンクを変更するには、リモートランタイムを更新してください",
       "updateRuntimeSafely": "ワークスペースのリンクを安全に変更するには、リモートランタイムを更新してください"
     },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} で #{{number}} を確認できませんでした。",
+      "more": "ほか {{count}} 件",
+      "pickOne": "#{{number}} は {{repos}} にあります。1 つ選んでください。",
+      "pickFound": "見つかった項目を使うには、それを選んでください。"
+    },
     "activity": {
       "active": "アクティブ",
       "working": "作業中",
@@ -35508,7 +35514,7 @@
       "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
       "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
       "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
-      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルのいずれかを別のプログラムがまだ開いている可能性があるため、何も削除されていません。そのプログラムを閉じてから、もう一度お試しください。",
       "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {

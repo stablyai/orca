@@ -237,6 +237,7 @@ export class RuntimeWorkspaceSessionController {
     for (const hostId of hostIds) {
       sessionsByHostId.set(hostId, store.getWorkspaceSession(hostId))
     }
+    this.candidateCache.retainHosts(sessionsByHostId)
     const executionSessionHostIds = [...sessionsByHostId.keys()].filter(isExecutionHostPartition)
     const expiredLeaseTabIdsByWorktree = !includeAllPersistedWorktrees
       ? this.deps.collectRecentExpiredSshLeaseTabIdsByWorktree?.()

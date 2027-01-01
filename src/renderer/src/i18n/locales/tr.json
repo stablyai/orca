@@ -29827,6 +29827,12 @@
       "updateRuntime": "Çalışma alanı bağlantılarını değiştirmek için uzak çalışma zamanını güncelleyin",
       "updateRuntimeSafely": "Çalışma alanı bağlantılarını güvenle değiştirmek için uzak çalışma zamanını güncelleyin"
     },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} içinde #{{number}} kontrol edilemedi.",
+      "more": "{{count}} tane daha",
+      "pickOne": "#{{number}} şuralarda var: {{repos}}. Birini seçin.",
+      "pickFound": "Bulunan sonucu kullanmak için seçin."
+    },
     "activity": {
       "active": "Etkin",
       "done": "Tamamlandı",
@@ -34328,7 +34334,7 @@
       "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
       "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
       "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
-      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Bir program dosyalarından birini hâlâ açık tutuyor olabilir, bu yüzden hiçbir şey silinmedi. Programı kapatıp yeniden deneyin.",
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "google": {
