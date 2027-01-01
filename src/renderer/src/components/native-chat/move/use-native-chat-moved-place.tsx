@@ -222,7 +222,11 @@ function useReadRun(
   state: 'locked' | 'moved' | undefined,
   shown: boolean
 ): ChatMoveRun | undefined {
-  const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeChatMoveRuns(listener, sessionId),
+    [sessionId]
+  )
+  const run = useSyncExternalStore(subscribe, () => readChatMoveRun(sessionId))
   // Opening it again asks again.
   useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
   const over = run?.result?.state === 'moved' || run?.result?.state === 'released'

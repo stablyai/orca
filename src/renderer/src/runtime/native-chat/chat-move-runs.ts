@@ -1,3 +1,4 @@
+import { createStructuredAgentSessionStatusDispatch } from './status/structured-agent-session-status-dispatch'
 import type {
   ChatMoveResult,
   ChatMoveStartParams
@@ -16,7 +17,7 @@ export type ChatMoveRun = {
 
 // By source session, outside the pane: a move goes on while another chat is shown.
 const runs = new Map<string, ChatMoveRun>()
-const listeners = new Set<() => void>()
+const listeners = createStructuredAgentSessionStatusDispatch()
 
 function setRun(sessionId: string, run: ChatMoveRun | undefined): void {
   if (run) {
@@ -24,16 +25,13 @@ function setRun(sessionId: string, run: ChatMoveRun | undefined): void {
   } else {
     runs.delete(sessionId)
   }
-  listeners.forEach((listener) => listener())
+  listeners.emit([sessionId])
 }
-
-export const hasChatMoveRuns = () => runs.size > 0
 
 export const readChatMoveRun = (sessionId: string) => runs.get(sessionId)
 
-export function subscribeChatMoveRuns(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+export function subscribeChatMoveRuns(listener: () => void, sessionId: string): () => void {
+  return listeners.subscribeSession(sessionId, listener)
 }
 
 /** Forgets an answer; a request that still runs stays. */
