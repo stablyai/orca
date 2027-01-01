@@ -135,6 +135,9 @@ const darkColors = {
   // Desktop's `--chat-diff-*`: decoration mixed toward foreground for tinted rows.
   chatDiffAdded: '#a5ccac',
   chatDiffRemoved: '#d68273',
+  // Desktop's `--diff-*-background`, for a bot's changed lines.
+  textDiffAddedBg: 'rgba(129, 184, 139, 0.16)',
+  textDiffRemovedBg: 'rgba(199, 78, 57, 0.18)',
 
   // GitHub's Primer dark syntax palette (prettylights); type is its built-in orange, tag covers keys and tag names.
   syntaxComment: '#8b949e',
@@ -245,6 +248,8 @@ const lightColors: MobilePalette = {
   diffFoldText: '#0969da',
   chatDiffAdded: '#415a0b',
   chatDiffRemoved: '#7c0808',
+  textDiffAddedBg: 'rgba(88, 124, 12, 0.13)',
+  textDiffRemovedBg: 'rgba(173, 7, 7, 0.11)',
 
   // GitHub's Primer light syntax palette (prettylights).
   syntaxComment: '#59636e',

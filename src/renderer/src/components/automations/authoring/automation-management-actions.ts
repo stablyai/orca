@@ -28,7 +28,7 @@ export function createAutomationManagementActions({
   const { settings } = store
   const {
     selectAutomationId,
-    selectedRowKey,
+    selectedRowKeyRef,
     setSelectedAutomationRunPageId,
     setActivePaneTab,
     setIsDetailOpen,
@@ -148,7 +148,8 @@ export function createAutomationManagementActions({
           { rowKey: row.key, automationId: row.automation.id },
           () => deleteAutomationForTarget(row.automation, automationHostTargetFor(row))
         )
-        if (result.ok && selectedRowKey === row.key) {
+        // Why: the user may have opened another automation while this delete was pending.
+        if (result.ok && selectedRowKeyRef.current === row.key) {
           selectAutomationId(null)
           setIsDetailOpen(false)
           setSelectedAutomationRunPageId(null)
