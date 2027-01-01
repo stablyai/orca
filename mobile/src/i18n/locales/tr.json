@@ -6206,7 +6206,7 @@
       "versusBase": "{{base}} ile karşılaştır"
     },
     "diff": {
-      "truncatedPreview": "... mobil önizleme için diff kısaltıldı ...",
+      "truncatedPreview": "… mobil önizleme için diff kısaltıldı …",
       "noFinalNewline": "Dosya sonunda yeni satır yok"
     },
     "reviewErrors": {
