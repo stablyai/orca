@@ -2,6 +2,7 @@
 // Cloud does the work as the workspace's Orca app, under the bot's own name.
 import type * as z from 'zod'
 import { botLinearWorkspaces, type Bot, type BotLinearLink } from '#shared/bot-types'
+import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
@@ -27,7 +28,7 @@ import { botOfCaller } from '../access/bot-of-caller'
 import { workspaceOfConversation } from '../access/bot-stamped-askers'
 import { botOfWorkerChat } from '../github/bot-of-worker-chat'
 import { orcaSignInServer } from '../hosts/orca-sign-in-server'
-import { turnPersonOf, whomByAccess, whomReadIsFor } from '../turns/bot-read-for'
+import { turnPersonOf, whomReadIsFor } from '../turns/bot-read-for'
 import { linearWorksAs } from './bot-linear-works-as'
 
 type Context = Pick<RpcContext, 'runtime' | 'signal'>
@@ -168,8 +169,7 @@ function callingBot({ runtime }: Context): Caller | null {
     run: async () => {
       // Not by who asked alone: the turn that started it may have been held to somebody else too.
       const { actsFor = [] } = botOfWorkerChat(bots, orchestration, sessionId) ?? {}
-      const isOwners = whomByAccess(runtime, bot.id, actsFor).kind === 'owner'
-      return { turnFor: isOwners ? 'owner' : 'someone_else' }
+      return { turnFor: actsForOwner(actsFor) ? 'owner' : 'someone_else' }
     }
   }
 }
