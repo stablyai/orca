@@ -22,10 +22,8 @@ import { BrowserPageAnnotationTray } from './browser-page-annotation-tray'
 import { BrowserPageGrabToast } from './grab/browser-page-grab-toast'
 import type { BrowserAnnotationDraft } from './delivery/pending-browser-annotation-card'
 import { BrowserAnnotateSelectionOverlays } from './browser-annotate-selection-overlays'
-import {
-  browserAnnotationDraftKey,
-  useBrowserAnnotationDrafts
-} from './delivery/use-browser-annotation-drafts'
+import { useBrowserAnnotationDrafts } from './delivery/use-browser-annotation-drafts'
+import { useCarriedAnnotationDraftKey } from './delivery/use-carried-annotation-draft-key'
 import type { useBrowserPageAnnotationSend } from './delivery/use-browser-page-annotation-send'
 import type { useBrowserPageGrabAnnotations } from './grab/use-browser-page-grab-annotations'
 import { BrowserAnnotateToolPalette } from './palette/BrowserAnnotateToolPalette'
@@ -121,19 +119,12 @@ export function BrowserGuestAnnotateOverlays({
   const activeTool = toolSwitch?.activeTool ?? null
   const notesPageId = toolSwitch?.toolTargetId ?? grab.browserPageId ?? ''
   const documentOwner = toolSwitch?.drawOwner ?? notesPageId
-  const draftOwner = `${worktreeId}\n${documentOwner}`
-  // Picking more closes the card and moves its visual anchor, but continues the same draft.
-  const [draftAnchor, setDraftAnchor] = useState<{ owner: string; key: string } | null>(null)
-  const retainedDraftKey =
-    draftAnchor &&
-    activeTool === 'annotate' &&
-    draftAnchor.owner === draftOwner &&
-    selectedPayloads.some((payload) => browserAnnotationDraftKey(payload) === draftAnchor.key)
-      ? draftAnchor.key
-      : null
-  const pendingDraftKey = pendingAnnotationPayload
-    ? (retainedDraftKey ?? browserAnnotationDraftKey(pendingAnnotationPayload))
-    : null
+  const { pendingDraftKey, carryDraft } = useCarriedAnnotationDraftKey(
+    `${worktreeId}\n${documentOwner}`,
+    activeTool === 'annotate',
+    pendingAnnotationPayload,
+    selectedPayloads
+  )
   const drafts = useBrowserAnnotationDrafts(
     toolSwitch,
     currentUrl,
@@ -141,9 +132,6 @@ export function BrowserGuestAnnotateOverlays({
     selectedPayloads,
     grab.cancelledByNavigation || !canPickElements
   )
-  if (draftAnchor && retainedDraftKey === null) {
-    setDraftAnchor(null)
-  }
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)
   }
@@ -350,11 +338,7 @@ export function BrowserGuestAnnotateOverlays({
         onDraftChange={onPendingDraftChange}
         onClearDraft={drafts.remove}
         onPickMore={() => {
-          setDraftAnchor(
-            pendingDraftKey !== null && drafts.get(pendingDraftKey)
-              ? { owner: draftOwner, key: pendingDraftKey }
-              : null
-          )
+          carryDraft(drafts.get(pendingDraftKey) ? pendingDraftKey : null)
           grabAnnotations.handlePickMoreElements()
         }}
       />
