@@ -66,11 +66,12 @@ export function MobileDiffReviewFilesSheet({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
     const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+    const matches = (path: string) =>
+      includesComposedSearchText(foldSearchText(path), composedQuery)
     const entries: TreeEntry[] = queue
       .filter(
-        (item) =>
-          !composedQuery.lower ||
-          includesComposedSearchText(foldSearchText(item.filePath), composedQuery)
+        ({ filePath, oldPath }) =>
+          !composedQuery.lower || matches(filePath) || (oldPath !== undefined && matches(oldPath))
       )
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.

@@ -34,7 +34,7 @@ function normalizeExternalEditorUrl(value: string): string | null {
 
 type RichMarkdownEditorLinkAction =
   | { kind: 'external'; url: string }
-  | { kind: 'file'; pathText: string }
+  | { kind: 'file'; pathText: string; anchor?: string }
   | { kind: 'none' }
 
 /** Route an editor link tap: web/mailto links open externally, file links route to the host opener, and unsafe schemes are dropped. */
@@ -44,11 +44,12 @@ export function classifyRichMarkdownEditorLink(rawUrl: string): RichMarkdownEdit
     return { kind: 'external', url }
   }
   const route = routeMarkdownHref(rawUrl)
-  return route.kind === 'file' ? { kind: 'file', pathText: route.pathText } : { kind: 'none' }
+  return route.kind === 'file' ? route : { kind: 'none' }
 }
 
 export function useMobileRichMarkdownEditorController({
   content,
+  savedFrom,
   editable,
   onChange,
   onFormatStateChange,
@@ -70,10 +71,15 @@ export function useMobileRichMarkdownEditorController({
   )
 
   useEffect(() => {
-    if (readyRef.current && currentEditorContentRef.current !== content) {
-      applyContent(content)
+    if (!readyRef.current || currentEditorContentRef.current === content) {
+      return
     }
-  }, [applyContent, content])
+    if (currentEditorContentRef.current === savedFrom) {
+      currentEditorContentRef.current = content
+      return
+    }
+    applyContent(content)
+  }, [applyContent, content, savedFrom])
 
   useEffect(() => {
     if (readyRef.current) {
@@ -103,7 +109,7 @@ export function useMobileRichMarkdownEditorController({
         if (action.kind === 'external') {
           onOpenLink(action.url)
         } else if (action.kind === 'file') {
-          onOpenFile?.(action.pathText)
+          onOpenFile?.(action.pathText, action.anchor)
         }
         return
       }

@@ -10,11 +10,11 @@ import {
 const ORCA_PACKAGE_MARKER_MAX_BYTES = 1_024
 export const PACKAGE_TYPE_MARKER_MAX_BYTES = 32
 
-export type AppImageRuntimeIdentity = {
+type AppImageRuntimeIdentity = {
   appImagePath: string
 }
 
-export type OpenAppImageRuntimeIdentity = AppImageRuntimeIdentity & {
+type OpenAppImageRuntimeIdentity = AppImageRuntimeIdentity & {
   descriptor: AppImageDescriptor
 }
 

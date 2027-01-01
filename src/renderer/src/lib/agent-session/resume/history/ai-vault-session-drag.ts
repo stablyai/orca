@@ -3,6 +3,7 @@ import {
   type AiVaultAgent,
   type AiVaultSessionTitleKind
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultChatFolder } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import {
@@ -29,6 +30,8 @@ export type AiVaultSessionDragPayload = {
   codexHome?: string | null
   // Repinning rebuilds from cwd: null means no cd, absent means an older payload lacks recoverable cwd.
   sessionCwd?: string | null
+  /** For a chat in WSL: what the drop asks its host about the folder. */
+  chatFolder?: AiVaultChatFolder
   // Why: drag/drop resume must preserve planned env mutations/default args, not just the command.
   env?: Record<string, string>
   envToDelete?: string[]
@@ -118,6 +121,8 @@ function isSerializedPayload(value: unknown): value is SerializedAiVaultSessionD
     (payload.sessionCwd === undefined ||
       payload.sessionCwd === null ||
       isNonEmptyString(payload.sessionCwd)) &&
+    (payload.chatFolder === undefined ||
+      (isStringRecord(payload.chatFolder) && isNonEmptyString(payload.chatFolder.cwd))) &&
     (payload.env === undefined || isStringRecord(payload.env)) &&
     (payload.envToDelete === undefined || isEnvDeletionList(payload.envToDelete)) &&
     (payload.launchConfig === undefined || isLaunchConfig(payload.launchConfig)) &&
@@ -203,6 +208,7 @@ export function readAiVaultSessionDragData(
       sessionExecutionHostId,
       codexHome,
       sessionCwd,
+      chatFolder,
       env,
       envToDelete,
       launchConfig,
@@ -219,6 +225,7 @@ export function readAiVaultSessionDragData(
       ...(sessionExecutionHostId ? { sessionExecutionHostId } : {}),
       ...(codexHome !== undefined ? { codexHome } : {}),
       ...(sessionCwd !== undefined ? { sessionCwd } : {}),
+      ...(chatFolder ? { chatFolder } : {}),
       ...(env ? { env } : {}),
       ...(envToDelete ? { envToDelete } : {}),
       ...(launchConfig ? { launchConfig } : {}),

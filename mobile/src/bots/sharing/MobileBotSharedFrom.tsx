@@ -1,6 +1,6 @@
 // Settings' View original, for an agent made from a copy link: whose copy it is and when, and the original it was
 // made from, read-only while the link still serves it. The desktop's BotSharedFromLine.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -15,6 +15,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
 import { useMobileTeamSharingOffered } from '../shared-agents/use-shared-agent-views'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import type { SettingsFeature, SettingsRootPage } from '../settings/MobileBotSettingsRoot'
 import { botShareErrorMessage } from './bot-share-copy'
 import { reviewPhoneBotShare, type PhoneShareReview } from './bot-share-receive-operations'
@@ -106,11 +107,12 @@ function OriginalPage(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, online } = props
+  const connected = useContext(BotHostConnectedContext)
   const { shareId, versionId } = props.from
   const [read, setRead] = useState<Read>({ kind: 'loading' })
   const [nav, setNav] = useState<ReviewPage[]>([])
   useEffect(() => {
-    if (!client || !online) {
+    if (!client || !connected) {
       return
     }
     let live = true
@@ -126,7 +128,7 @@ function OriginalPage(props: {
     return () => {
       live = false
     }
-  }, [client, online, shareId, versionId])
+  }, [client, connected, shareId, versionId])
   useBackClaim(() => {
     if (nav.length > 0) {
       setNav((current) => current.slice(0, -1))

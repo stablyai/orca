@@ -71,7 +71,7 @@ export function PRStatusStrip({
     checksSummary:
       item.checksSummary ?? (brokenCount > 0 ? summarizeProviderChecks(checks) : undefined)
   }
-  const { canMutateState, canMergeWithRepoContext, mergeMethods } = actions
+  const { canMutateState, canMergeWithRepoContext, mergeUnverified, mergeMethods } = actions
 
   // Why: merged, closed and draft reuse the header chip's fill so both read as the same state.
   let dotClass = getSolidStateTone(actionItem)
@@ -145,11 +145,11 @@ export function PRStatusStrip({
           })
         : presentation.label
     tooltip = presentation.tooltip === label ? null : presentation.tooltip
-    const mergeDisabled =
-      !canMergeWithRepoContext || actions.mergePending || !presentation.directMergeAvailable
+    const writeBlocked = !canMergeWithRepoContext || actions.mergePending
+    const mergeDisabled = writeBlocked || mergeUnverified || !presentation.directMergeAvailable
     const autoMerge = presentation.autoMergeAction
-    const primaryDisabled =
-      !canMergeWithRepoContext || actions.mergePending || (!autoMerge && mergeDisabled)
+    const autoMergeDisabled = writeBlocked || (mergeUnverified && autoMerge?.kind === 'enable')
+    const primaryDisabled = autoMerge ? autoMergeDisabled : mergeDisabled
     const primaryLabel =
       autoMerge?.label ?? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
     // Why: with failing checks, Fix checks is the primary and a green merge would read as safe.
@@ -173,36 +173,46 @@ export function PRStatusStrip({
               {/* Why: the label can truncate, so hover or keyboard focus shows the full action name. */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant={mergeVariant}
-                    size="toolbar"
-                    className="min-w-0 shrink"
-                    disabled={primaryDisabled}
-                    onClick={() =>
-                      autoMerge
-                        ? actions.setAutoMerge(presentation)
-                        : actions.merge(mergeMethods.defaultMethod, mergeDisabled)
-                    }
+                  {/* The span receives tooltip pointer events when the merge button is disabled. */}
+                  <span
+                    className={cn(
+                      'inline-flex min-w-0 shrink focus-within:relative focus-within:z-20 [&>button]:rounded-r-none',
+                      primaryDisabled && 'cursor-not-allowed'
+                    )}
                   >
-                    {actions.mergePending ? (
-                      <LoaderCircle className="size-3.5 animate-spin" />
-                    ) : (
-                      <GitMerge className="size-3.5" />
-                    )}
-                    {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
-                    <span className={cn('truncate', !autoMerge && '@max-lg:hidden')}>
-                      {primaryLabel}
-                    </span>
-                    {autoMerge ? null : (
-                      <span className="hidden @max-lg:inline">
-                        {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
+                    <Button
+                      type="button"
+                      variant={mergeVariant}
+                      size="toolbar"
+                      className="min-w-0 shrink"
+                      disabled={primaryDisabled}
+                      onClick={() =>
+                        autoMerge
+                          ? actions.setAutoMerge(presentation)
+                          : actions.merge(mergeMethods.defaultMethod, mergeDisabled)
+                      }
+                    >
+                      {actions.mergePending ? (
+                        <LoaderCircle className="size-3.5 animate-spin" />
+                      ) : (
+                        <GitMerge className="size-3.5" />
+                      )}
+                      {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
+                      <span className={cn('truncate', !autoMerge && '@max-lg:hidden')}>
+                        {primaryLabel}
                       </span>
-                    )}
-                  </Button>
+                      {autoMerge ? null : (
+                        <span className="hidden @max-lg:inline">
+                          {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
+                        </span>
+                      )}
+                    </Button>
+                  </span>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={6}>
-                  {primaryLabel}
+                  {primaryDisabled && chip.kind === 'checking'
+                    ? presentation.tooltip
+                    : primaryLabel}
                 </TooltipContent>
               </Tooltip>
               <DropdownMenuTrigger asChild>
@@ -221,7 +231,7 @@ export function PRStatusStrip({
               {autoMerge ? (
                 <>
                   <DropdownMenuItem
-                    disabled={!canMergeWithRepoContext || actions.mergePending}
+                    disabled={autoMergeDisabled}
                     onSelect={() => actions.setAutoMerge(presentation)}
                   >
                     <GitMerge className="size-4" />

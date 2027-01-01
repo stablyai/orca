@@ -18,6 +18,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotMemoryBody, MobileBotMemoryEditPage, type MemoryActions } from './MobileBotMemory'
+import { MobileBotMemoryHistory } from './MobileBotMemoryHistory'
 import { useBotHomeFile, useBotMemoryTopics, type BotHomeFileRead } from './use-bot-home-files'
 import { failToast } from '../../components/feedback/fail-toast'
 
@@ -136,6 +137,13 @@ export function MobileBotSoulPage(
                   />
                 </SettingsSection>
               ) : null}
+              <MobileBotMemoryHistory
+                client={props.client}
+                botId={props.bot.id}
+                version={text}
+                disabled={!props.online}
+                actions={null}
+              />
             </>
           )
         }}
@@ -155,7 +163,7 @@ export function MobileBotMemoryPage(
 ) {
   const { client, bot } = props
   const memory = useBotHomeFile(client, bot.folderWorkspaceId, MEMORY_FILE, props.reads)
-  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames)
+  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames, props.reads)
   return <MemoryEditor {...props} memory={memory} topics={topics} />
 }
 

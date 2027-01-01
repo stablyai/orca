@@ -220,6 +220,7 @@ const COPY: Record<
   chatMoveInProgress: () =>
     translate('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
+  gitIndexLocked: () => translate('automations.runFailures.gitIndexLocked', EN.gitIndexLocked),
   precheckDidNotExit: (params) =>
     withSeconds(params, (seconds) =>
       translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })

@@ -4,7 +4,7 @@ import { cachedRolloutConfig, resolveRolloutFlag } from '../updater/rollout/roll
 /** Which process owns the macOS menu-bar item; null while none is shown. */
 export type MenuBarHost = 'helper' | 'in-process' | 'in-process-fallback' | 'helper-gave-up'
 /** Who owns the icon for this launch; 'off' after started helpers kept failing. */
-export type LaunchMenuBarHost = 'helper' | 'in-process' | 'off'
+type LaunchMenuBarHost = 'helper' | 'in-process' | 'off'
 
 let listener: ((host: MenuBarHost | null) => void) | null = null
 let current: MenuBarHost | null = null

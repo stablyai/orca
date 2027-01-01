@@ -45,6 +45,8 @@ type MobileStateViewProps = {
   onRetry?: (() => void) | null
   /** Keeps the content centred above a floating bottom bar. */
   bottomInset?: number
+  /** Announces status title and message changes without including child controls or progress. */
+  liveRegion?: 'none' | 'polite' | 'assertive'
   /** Full-width content under the message, such as a list of choices. */
   children?: ReactNode
 }
@@ -61,6 +63,7 @@ export function MobileStateView({
   loading = false,
   onRetry,
   bottomInset = 0,
+  liveRegion,
   children
 }: MobileStateViewProps) {
   const styles = useThemedStyles(stylesSheet)
@@ -78,8 +81,21 @@ export function MobileStateView({
       ) : (
         iconElement
       )}
-      <Text style={loading ? styles.message : styles.title}>{title}</Text>
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+      {liveRegion ? (
+        <View
+          style={styles.liveStatus}
+          accessibilityLiveRegion={liveRegion}
+          aria-live={liveRegion === 'none' ? 'off' : liveRegion}
+        >
+          <Text style={loading ? styles.message : styles.title}>{title}</Text>
+          {message ? <Text style={styles.message}>{message}</Text> : null}
+        </View>
+      ) : (
+        <>
+          <Text style={loading ? styles.message : styles.title}>{title}</Text>
+          {message ? <Text style={styles.message}>{message}</Text> : null}
+        </>
+      )}
       {loading && onRetry !== null ? <SlowWait onRetry={onRetry} /> : null}
       {details ? <MobileStateDetails details={details} /> : null}
       {action && secondaryAction ? (
@@ -173,6 +189,14 @@ export function MobileStateButton({
   )
 }
 
+// A finger's 44 pt around one small line; the page ignores hitSlop.
+const detailsTarget = {
+  paddingVertical: 13,
+  marginVertical: -13,
+  paddingHorizontal: 12,
+  marginHorizontal: -12
+} as const
+
 export function MobileStateDetails({
   details,
   style
@@ -186,9 +210,8 @@ export function MobileStateDetails({
   return (
     <>
       <Pressable
-        style={({ pressed }) => pressed && pressedStyle}
+        style={({ pressed }) => [detailsTarget, pressed && pressedStyle]}
         onPress={() => setOpen(!open)}
-        hitSlop={8}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
@@ -226,12 +249,14 @@ export function MobileLoadErrorState({
   title,
   onRetry,
   action,
+  secondaryAction,
   bottomInset
 }: {
   error: unknown
   title?: string
   onRetry?: (() => void) | null
   action?: MobileStateAction | null
+  secondaryAction?: MobileStateAction | null
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
@@ -249,6 +274,7 @@ export function MobileLoadErrorState({
             ? { label: t('common.retry', 'Retry'), onPress: onRetry }
             : null
       }
+      secondaryAction={secondaryAction}
       bottomInset={bottomInset}
     />
   )
@@ -298,6 +324,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.xl,
+    gap: STATE_GAP
+  },
+  liveStatus: {
+    alignItems: 'center',
     gap: STATE_GAP
   },
   // Empty until it is needed, so it takes back the gap its place would add.

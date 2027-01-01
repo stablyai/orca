@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { parseRetryAfterHeaderMs } from '../../../network/retry-after-header'
+import { isCanonicalHttpsOrigin } from '../canonical-https-origin'
 import type { MobileRelayEndpoint } from '../mobile-relay-credential-contract'
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 
@@ -165,14 +166,5 @@ async function postResolve(
     throw controller.signal.aborted ? new RelayDirectorResolveTimeoutError(timeoutMs) : error
   } finally {
     clearTimeout(timer)
-  }
-}
-
-function isCanonicalHttpsOrigin(value: string): boolean {
-  try {
-    const parsed = new URL(value)
-    return parsed.protocol === 'https:' && parsed.origin === value
-  } catch {
-    return false
   }
 }

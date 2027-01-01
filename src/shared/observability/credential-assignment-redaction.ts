@@ -23,7 +23,7 @@ const FIELD_END = new RegExp(String.raw`${END_OF_LINE}|(?=[ \t]*[,;}\]]|[ \t]+[\
 // A truncated field can run into the opening quote of the next credential.
 const TRAILING_LABEL = /(?:^|[\s,;&{]{1,8})([\w-]+)[ \t]*[:=][ \t]*(?:\\?["'])?$/
 const CREDENTIAL_NAME =
-  /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
+  /(?:apikey|token|secret|password|passphrase|bearer|authorization|privkey|privatekey|secretkey|secretaccesskey)$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
 // Upper case only, so names such as first_pass and old_pwd stay readable.
 const SHORT_PASSWORD_NAME = /_(?:PASS|PWD|PASSWD|passwd)$/

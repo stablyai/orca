@@ -34,10 +34,12 @@ import { startDesktopBrowserHub } from './browser-hub-startup'
 import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
-import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { mainProcessState as state } from './main-process-state'
 import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
-import { followNativeSettingChanges } from './native-setting-subscriptions'
+import {
+  followHttp1CompatibilityMode,
+  followNativeSettingChanges
+} from './native-setting-subscriptions'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { updateHookTransport } from '../agent-hooks/installation/agent-hook-host-settings'
@@ -228,18 +230,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   LazyWslHookRelay.setWslHookRelaySettingsResolver(() => state.store?.getSettings() ?? null)
   logStartupMilestone('store-loaded')
-  // Refresh the tiny pre-ready marker so next launch avoids reparsing settings.
-  writeHttp1CompatibilityMarker(
-    canonicalUserDataPath,
-    nativeSettings.getSettings().electronHttp1CompatibilityMode === true,
-    profile.profile.id
-  )
+  followHttp1CompatibilityMode(nativeSettings, canonicalUserDataPath, profile.profile.id)
   setDefaultWslDistroOverride(store.getSettings().terminalWindowsWslDistro ?? null)
-  followNativeSettingChanges(nativeSettings, {
-    canonicalUserDataPath,
-    profileId: profile.profile.id,
-    hangWatchdog
-  })
+  followNativeSettingChanges(nativeSettings, hangWatchdog)
   store.onSettingsChanged((updates, settings) => {
     if ('terminalWindowsWslDistro' in updates) {
       setDefaultWslDistroOverride(settings.terminalWindowsWslDistro ?? null)

@@ -144,6 +144,7 @@ describe('AgentBrowserEmulationCommands.setDevice with viewer viewport ownership
     } as unknown as BrowserManager
 
     emulation = new AgentBrowserEmulationCommands({
+      assertCommandAdmission: () => {},
       browserManager,
       connectDeviceSession: (name, current) => helperCommands.connectDeviceSession(name, current),
       createPageUnavailableError: (name) =>
@@ -157,7 +158,9 @@ describe('AgentBrowserEmulationCommands.setDevice with viewer viewport ownership
       ) =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches AgentBrowserBridgeParts executor signature for agent-browser JSON replies.
         helperCommands.exec(name, commandArgs, options) as Promise<Reply>,
+      getWebContents: () => guest ?? null,
       requireTargetWebContents: () => guest!,
+      resolveCommandTarget: () => ({ browserPageId: TAB_ID, webContentsId: GUEST_ID }),
       sessions: { get: (name: string) => sessions.get(name) }
     })
   })

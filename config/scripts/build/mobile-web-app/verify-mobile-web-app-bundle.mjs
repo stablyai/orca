@@ -46,8 +46,9 @@ export function mobileWebAppBundleMaxAssets(
 // 4.5 MiB covers the 10 translated locale chunks: ~4.11 MiB as of 2026-12-11, ~3.73 MiB once each was
 // scoped to the keys the page's own modules name (mobile-web-locale-catalog-scope.mjs).
 // +0.25 MiB for the words of the app's own screens (Home, Settings), at 4,807,360 bytes (2026-12-28).
+// +0.125 MiB at 4,969,387 bytes, 11 KB under the fence after three days of new words (2026-12-31).
 export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 10
-export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.75 * 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.875 * 1024 * 1024
 // A budget, not a frame limit: the host sends a catalog as plain JSON in one reply (gzipped when the phone
 // reads compressed frames) under the 4 MiB REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES. This keeps the first-paint
 // read short and the page's gzipped stored copy under DEVICE_STORE_MAX_VALUE_LENGTH.
@@ -70,7 +71,13 @@ export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 // +64 KiB when main reached 13,137,419, ~20 KB more than two hours before (2026-12-30).
 // +256 KiB when main crossed it at 13,191,402, with ~35 phone fixes of ~4 KB each in review (2026-12-30).
 // +96 KiB at 13,395,633 for the last ~15 of those fixes; to come back down to the real size after them.
-export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 944 * 1024
+// +128 KiB at 13,525,524 after the iOS 27 look (#97293), for ~12 crash fixes in review; same promise.
+// +16 KiB for updating a computer from the Feed (13,028 bytes, #96900) with main at 13,668,020 (2026-12-31).
+// +64 KiB at 13,687,132 for the last crash fixes before the release; to come back down after them (2026-12-31).
+// +64 KiB for the iPhone Duo: its side strip and the opened, two-sided Home, at 13,766,460 (2026-12-31).
+// +64 KiB at 13,815,901, 12 KB under the fence, with more iPhone Duo screens in review (2026-12-31).
+// +64 KiB at 13,877,407, 16 KB under the fence at ~5 KB an hour (2026-12-31).
+export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 1344 * 1024
 // What only the app's own screens (Home, Settings) load; phones fetch it once per page update.
 export const MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES = 1024 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES = 1024 * 1024

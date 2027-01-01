@@ -25,13 +25,19 @@ import {
 } from '../../navigation/push-motion'
 import { useInnerPageSwipe, type InnerPageSwipe } from '../../navigation/use-inner-page-swipe'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
+import { RouteLeftContext, RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { GLASS_ON } from '../glass/glass-surface'
 import { layout } from '../../theme/mobile-theme'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
-import { CoveredSheetPage, PagerScrollContext } from '../nav-bar/sheet-page-scroll'
+import {
+  CoveredSheetPage,
+  PagerScrollContext,
+  SheetFillContext
+} from '../nav-bar/sheet-page-scroll'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
+import { useBesideStart } from '../../layout/list-beside'
+import { NavRailTab } from '../../layout/nav-rail-scope'
 import { InsideBottomDrawerContext } from './bottom-drawer-modal-host-scope'
 import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
 
@@ -46,6 +52,8 @@ type Props = {
   dismissible?: boolean
   /** Asked for a close `dismissible` holds back, e.g. to offer dropping unsaved edits. */
   onDismissBlocked?: () => void
+  /** Stands in the content's place while set, e.g. whether to drop unsaved edits. */
+  question?: ReactNode
   dragContentToDismiss?: boolean
   contentScrollable?: boolean
   // Stable outer frame keeps docked input above keyboard while results reflow; content-sized sheets move it on every list change.
@@ -64,14 +72,14 @@ type Props = {
 const SHOWN = 'shown'
 const sheetKey = () => SHOWN
 
-export function BottomDrawer({ visible, onClose, onAfterClose, children, ...drawerProps }: Props) {
-  // A closing sheet leaves as it was: its parent has often cleared what the children draw.
-  const shown = useRef(children)
-  useLayoutEffect(() => {
-    if (visible) {
-      shown.current = children
-    }
-  })
+export function BottomDrawer({
+  visible,
+  onClose,
+  onAfterClose,
+  question,
+  children,
+  ...drawerProps
+}: Props) {
   // Closed drawers render nothing to avoid Reanimated/Gesture setup in hot paths even when parent mounts them.
   return (
     <KeyedBottomDrawer
@@ -81,8 +89,7 @@ export function BottomDrawer({ visible, onClose, onAfterClose, children, ...draw
       onClose={onClose}
       onAfterClose={onAfterClose}
     >
-      {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
-      {() => (visible ? children : shown.current)}
+      {() => question ?? children}
     </KeyedBottomDrawer>
   )
 }
@@ -194,15 +201,31 @@ export function OptionPager(props: {
   fill?: boolean
   /** With `fill`, inside a sheet's side margin: the pages slide over it and keep it themselves. */
   inset?: boolean
+  /** With `fill`: the page stands beside the main view's own list, which stays in use. Open it with `show`. */
+  beside?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
   const [mainHeight, setMainHeight] = useState<number | null>(null)
+  // The most a sheet shows at once: held any taller, a short page could be scrolled out of sight.
+  const sheetRoom = useContext(SheetFillContext)?.height ?? Infinity
   const { slide, swipe, reducedMotion } = props.pager
   const pageOpen = props.page !== null
   const box = useRef<HostInstance>(null)
   const [held, setHeld] = useState(false)
-  useInnerPageSwipe({ box, slide, swipe, onHold: setHeld }, pageOpen && !reducedMotion)
+  const { beside = false } = props
+  const { start } = useBesideStart()
+  useInnerPageSwipe({ box, slide, swipe, onHold: setHeld }, pageOpen && !reducedMotion && !beside)
+  useLayoutEffect(() => {
+    // A Back swipe that brought the list back leaves the page where the finger let go.
+    if (beside && pageOpen) {
+      slide.value = 0
+    }
+  }, [beside, pageOpen, slide])
+  const screenLeft = useContext(RouteLeftContext)
+  const pageLeft = useCallback(() => screenLeft() || swipe.current.closing, [screenLeft, swipe])
+  const page = <RouteLeftContext value={pageLeft}>{props.page}</RouteLeftContext>
+  const inSheet = useContext(InsideBottomDrawerContext)
   const lifted = held && LIFTED
   // A page that fills a screen scrolls itself.
   const { place, offset } = usePagePlace(pageOpen && !props.fill)
@@ -215,7 +238,7 @@ export function OptionPager(props: {
     [slide, width, reducedMotion]
   )
   // The main list drifts left and dims under the page, like the screen under an iOS push.
-  const under = reducedMotion ? 0 : 1
+  const under = reducedMotion || beside ? 0 : 1
   const mainStyle = useAnimatedStyle(
     () => ({
       opacity: GLASS_ON && !props.fill ? slide.value : 1,
@@ -239,22 +262,23 @@ export function OptionPager(props: {
       >
         <Animated.View
           style={[styles.fill, props.inset && styles.gutter, lifted, mainStyle]}
-          pointerEvents={pageOpen ? 'none' : 'auto'}
-          aria-hidden={pageOpen}
+          pointerEvents={pageOpen && !beside ? 'none' : 'auto'}
+          aria-hidden={pageOpen && !beside}
         >
-          {props.main}
+          <NavRailTab shown={!pageOpen}>{props.main}</NavRailTab>
           {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
         </Animated.View>
         {pageOpen && (
           <Animated.View
             style={[
               styles.fillPage,
-              props.inset && [styles.gutter, styles.moving],
+              beside && { left: start },
+              props.inset && [styles.gutter, inSheet ? styles.moving : styles.movingPage],
               lifted,
               pageStyle
             ]}
           >
-            {props.page}
+            {page}
           </Animated.View>
         )}
       </View>
@@ -266,7 +290,7 @@ export function OptionPager(props: {
       style={[
         styles.pager,
         styles.overGutter,
-        pageOpen && mainHeight !== null && { minHeight: mainHeight }
+        pageOpen && mainHeight !== null && { minHeight: Math.min(mainHeight, sheetRoom) }
       ]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
@@ -284,7 +308,7 @@ export function OptionPager(props: {
       </Animated.View>
       {pageOpen && (
         <Animated.View style={[styles.gutter, styles.page, lifted, pageStyle]}>
-          {props.page}
+          {page}
         </Animated.View>
       )}
     </View>
@@ -545,5 +569,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Opaque while two levels overlap, as the pager's page is.
   moving: { backgroundColor: GLASS_ON ? undefined : colors.sheetSurface },
+  // Over a whole screen rather than in a sheet.
+  movingPage: { backgroundColor: GLASS_ON ? undefined : colors.panelPage },
   fillPage: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase }
 }))
