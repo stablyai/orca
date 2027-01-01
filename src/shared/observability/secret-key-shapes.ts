@@ -85,7 +85,8 @@ const ANY_KEY = `(?:${KINDS.map((kind) => `(${SHAPES[kind]})`).join('|')})`
 const FIND_ALL = new RegExp(`(?<![A-Za-z0-9])${ANY_KEY}`, 'g')
 // The last character of a written-out `\n`, `\u0022`, `\x22`, `%2F` or `%252F` is not a word the key is part of.
 // Only JSON's letters count: after any other, a backslash is more likely a Windows path's.
-const ESCAPE = '(?:\\\\(?:[bfnrt]|u[\\dA-Fa-f]{4}|x[\\dA-Fa-f]{2})|%(?:25){0,3}[\\dA-Fa-f]{2})'
+export const ESCAPE =
+  '(?:\\\\(?:[bfnrt]|u[\\dA-Fa-f]{4}|x[\\dA-Fa-f]{2})|%(?:25){0,3}[\\dA-Fa-f]{2})'
 const FIND_AFTER_ESCAPE = new RegExp(`(${ESCAPE})(${ANY_KEY})`, 'g')
 // Such a key stays when more is joined on. Its match may hold the start of the next key, address, label or path,
 // and the rules that run after this list would then miss those.
