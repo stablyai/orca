@@ -10,7 +10,8 @@ import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle
 import type { JournalWriterEffect } from '../journal-writer-effects'
 import type {
   JournalReopenFloor,
-  JournalStopSettle
+  JournalStopSettle,
+  ReleasedLimit
 } from '../queued-messages/queued-message-pause-marks'
 import type { JournalAutomaticSubmissionFacts } from '../journal-automatic-submission'
 
@@ -30,7 +31,7 @@ export type JournalWriterHostFacts = {
   /** Orchestration senders (by `journalMailSenderKey`) and whether their mail or Task is still owed. */
   mail?: JournalMailCustody
   /** The exact failed turn whose quota cleared without an automatic continue. */
-  releasedMailTurn?: string
+  releasedMailTurn?: ReleasedLimit
   /** The handover answer, asked only after the writer validated the consumed card. */
   owed?: QueuedMessageOwed
   goals?: JournalGoalAttachmentSnapshot

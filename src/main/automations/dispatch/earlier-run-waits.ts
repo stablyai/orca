@@ -1,11 +1,19 @@
+import {
+  isUsageLimitChatOpen,
+  usageLimitAsleep
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { botHome } from '#shared/bots/chats/bot-home-of'
-import { queuePauseHolding } from '../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
+import {
+  failureHoldsMail,
+  queuePauseHolding
+} from '../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   readUsageLimitCandidateSessions,
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  usageLimitWaitEnds
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveLineageRunningSession } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -27,9 +35,32 @@ async function turnWaitingAtLimit(chat: string): Promise<string | null> {
   return waits === 'pending' ? cut!.turnItemId : null
 }
 
-/** Whether this open run waits for usage. Throws when its chat can't be read. */
-export async function runWaitsAtLimit(run: Pick<AutomationRun, 'chatSessionId'>): Promise<boolean> {
-  return run.chatSessionId !== null && (await turnWaitingAtLimit(run.chatSessionId)) !== null
+/** Whether a later event needs its own run: this one waits at a limit, in a closed chat, or behind a
+ *  clear or a restart, which only a later turn frees. Throws when its chat can't be read. */
+export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  const chat = open.chatSessionId
+  if (!chat) {
+    return false
+  }
+  if (!host || (await turnWaitingAtLimit(chat))) {
+    return true
+  }
+  const { queuedMessages } = (await host.conversation(chat)).journal
+  const ids = (['run-message', 'reuse-send'] as const).map((sentAs) =>
+    automationRunOperationId(open, sentAs)
+  )
+  const cards = await Promise.all(ids.map((id) => queuedMessages.get(id)))
+  const closed = !isUsageLimitChatOpen(host.deps.store, chat)
+  const pauses = await queuedMessages.pauses()
+  return cards.some((card) => {
+    if (card?.state !== 'waiting') {
+      return false
+    }
+    const pause = queuePauseHolding(pauses, card)
+    const heldForTurn = pause?.reason === 'cleared' || pause?.reason === 'restarted'
+    return closed || pause?.usageLimit === true || heldForTurn
+  })
 }
 
 /** Whether a shared chat's limit wait is one of these runs' own, back through its continues. */
@@ -95,10 +126,26 @@ export async function earlierRunWaitsInChat(
       return false
     }
     const messageId = automationRunOperationId(last, 'run-message')
-    const { queuedMessages } = (await host.conversation(sessionId)).journal
+    const { queuedMessages, reads } = (await host.conversation(sessionId)).journal
     const card = await queuedMessages.get(messageId)
     if (card?.state === 'waiting') {
-      return card.holdReason === null && !queuePauseHolding(await queuedMessages.pauses(), card)
+      const { store, usageLimitAutoContinue: auto } = host.deps
+      const pauses = await queuedMessages.pauses()
+      const waitEnds =
+        isUsageLimitChatOpen(store, sessionId) &&
+        !usageLimitAsleep(auto, store.getRecord(sessionId)) &&
+        // No cut is read while a send, such as the Continue, is on its way.
+        (usageLimitWaitEnds(await reads.usageLimitCut()) ||
+          (await reads.pendingSubmissions()).length > 0)
+      const limits = pauses.filter(
+        (pause) => waitEnds && (failureHoldsMail(pause) || (pause.released && !pause.eventsRun))
+      )
+      const limit = queuePauseHolding(limits, card)
+      // A restart during the limit wait adds its own pause, which does not end that wait.
+      const others = pauses.filter(
+        (pause) => pause !== limit && !(limit && pause.reason === 'restarted')
+      )
+      return card.holdReason === null && !queuePauseHolding(others, card)
     }
     const sentAs = card?.consumedAs ?? messageId
     const rows = await host.reads.automationRun(sessionId, messageId, [sentAs])

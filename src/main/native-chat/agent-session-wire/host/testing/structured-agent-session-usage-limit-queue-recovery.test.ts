@@ -3,10 +3,12 @@ import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-s
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
+import { allowBotChatRestartWake } from '../../../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
+  hostTestAttachParams,
   hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -22,6 +24,7 @@ import {
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   completeContinue,
+  completeTurn,
   LIMITED,
   publishedQueue,
   queueActions,
@@ -310,27 +313,41 @@ it('redraws a held run when the limit’s mark comes or goes under an unchanged 
   expect(shown(queue({}))).toEqual(['mine', 'too'])
 })
 
-it('keeps Orca messages a Clear holds out of the cards, also at a limit', async () => {
-  const chat = await relaunchedChat()
-  const { current, fence, host, journal } = chat
-  const actions = queueActions(chat)
-  chat.setEnabled(false)
-  const run = await actions.queue('nightly run', { origin: 'automation-run' })
-  const answer = await actions.queue('card answer', { origin: 'card-answer' })
-  const mine = await actions.queue('mine')
-  expect((await publishedQueue(host)).shown).toEqual([run, answer, mine])
-  await journal.write({
-    kind: 'context-clear',
-    boundary: { operationId: 'clear-1', afterFence: fence(), clearedAt: NOW }
-  })
-  const { messages, shown } = await publishedQueue(host)
-  expect(messages.map(({ queuePaused }) => queuePaused)).toEqual([true, true, true])
-  expect(await current.queuePause()).toBeNull()
-  expect(shown).toEqual([mine])
-  for (const id of [run, answer]) {
-    expect(await journal.queuedMessages.get(id)).toMatchObject({ state: 'waiting' })
+it.each([
+  { name: 'automation event', opts: { origin: 'automation-run' as const } },
+  { name: 'agent message', opts: { mail: true } }
+])(
+  'clearing at a limit lets a waiting $name go on while keeping a person’s message held until the next turn',
+  async ({ opts }) => {
+    const chat = await relaunchedChat()
+    const { current, fence, host, journal, pass } = chat
+    const actions = queueActions(chat)
+    const mine = await actions.queue('mine')
+    const auto = await actions.queue('auto-work', opts)
+    const before = current.dispatch.mock.calls.length
+    const fields = { command: 'clear' as const }
+    expect(
+      await host.conversationCommand(QUEUED_RIG_CALLER, {
+        envelope: {
+          ...current.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId()),
+          expectedRuntimeFence: fence()
+        },
+        ...fields
+      })
+    ).toMatchObject({ ok: true })
+    await eventually(async () => expect((await current.handoff(auto))?.handedOverAt).toBeDefined())
+    await completeTurn(current, journal, fence, await current.handoffId(auto), NOW + 2_000, 'auto')
+    expect(await journal.queuedMessages.get(mine)).toMatchObject({ state: 'waiting' })
+    expect((await publishedQueue(host)).shown).toEqual([mine])
+    expect(await current.queuePause()).toBeNull()
+    expect(await pass(65_000, reading(0, NOW + 65_000))).toEqual([])
+    expect(current.dispatch.mock.calls.slice(before)).toHaveLength(1)
+    const next = current.send('new turn', undefined, { fence: fence() })
+    expect(await next.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+    await completeTurn(current, journal, fence, next.id, NOW + 70_000, 'person')
+    await eventually(async () => expect((await current.handoff(mine))?.handedOverAt).toBeDefined())
   }
-})
+)
 
 it('keeps the other cards of a limited queue as they are when Edit opens and closes', async () => {
   const chat = await relaunchedChat()
@@ -586,3 +603,70 @@ it('refuses a continue when startup proves a new launch before the journal accep
   expect(store.getRecord(SESSION)?.launchedAccount?.fence).toBe(fence)
   expect(await journal.reads.submission(attempted!)).toBeUndefined()
 }, 90_000)
+
+it.each([true, false])(
+  'drains held automation runs in order after a restart when the wait gives up (chat open: %s)',
+  async (open) => {
+    allowBotChatRestartWake(() => true)
+    onTestFinished(() => allowBotChatRestartWake(null))
+    const chat = await relaunchedChat(undefined, {
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    })
+    const draft = await queueActions(chat).queue('my draft')
+    for (const label of ['ev1', 'ev2', 'ev3']) {
+      expect(
+        await chat.current.send(label, undefined, {
+          internal: true,
+          origin: 'automation-run',
+          fence: chat.fence()
+        }).result
+      ).toMatchObject({ ok: true, value: { queued: expect.anything() } })
+    }
+    await chat.rest()
+    await chat.current.crashRestartHostFromDisk()
+    chat.setEnabled(false)
+    const { host } = chat.current
+    const fence = () => chat.current.store.getRecord(SESSION)!.lease.runtimeFence
+    if (open) {
+      if (!(await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence()))).ok) {
+        expect(await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence()))).toMatchObject({
+          ok: true
+        })
+      }
+    } else {
+      await host.usageLimitContinue.recoverUnopenedRoots()
+    }
+    const from = chat.current.dispatch.mock.calls.length
+    chat.at(30_000, null)
+    await host.usageLimitContinue.tick()
+    expect(chat.current.dispatch.mock.calls.slice(from)).toEqual([])
+    for (const t of [65_000, 80_000, 95_000]) {
+      chat.at(t, reading(0, NOW + t))
+      await host.usageLimitContinue.tick()
+    }
+    for (let i = 0; i < 3; i += 1) {
+      await eventually(() =>
+        expect(chat.current.dispatch.mock.calls.length).toBeGreaterThanOrEqual(from + i + 1)
+      )
+      const id = chat.current.dispatch.mock.calls[from + i]![0].clientMessageId
+      await completeTurn(
+        chat.current,
+        (await host.conversation(SESSION)).journal,
+        fence,
+        id,
+        NOW + 95_000 + i,
+        `ev-${i}`
+      )
+    }
+    const labels = chat.current.dispatch.mock.calls.slice(from).map(([c]) =>
+      c.body.blocks
+        .find((b) => b.type === 'text')
+        ?.text.split('\n')
+        .at(-1)
+    )
+    expect(labels).toEqual(['ev1', 'ev2', 'ev3'])
+    expect(
+      await (await host.conversation(SESSION)).journal.queuedMessages.get(draft)
+    ).toMatchObject({ state: 'waiting' })
+  }
+)

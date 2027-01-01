@@ -35,6 +35,7 @@ export type DerivedQueuePause = {
   usageLimit?: true
   /** That limit's quota came back with nobody continuing, so the host let mail and Tasks past it. */
   released?: true
+  eventsRun?: true
   /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
    *  answer on, new posts included, and goes on past any other pause. */
   room?: 'waits' | 'goes-on'
@@ -98,6 +99,7 @@ export const pausesAtUsageLimit = (pauses: readonly DerivedQueuePause[]): boolea
 export type QueuePauseFacts = {
   epoch: string
   marks: JournalQueuePauseMarks
+  clearDivider?: number
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
   mailHeldSequence?: number
@@ -106,6 +108,7 @@ export type QueuePauseFacts = {
   /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
   released?: true
+  eventsRun?: true
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
@@ -119,6 +122,7 @@ export type QueuePauseFacts = {
 export type QueuePauseContext = QueuePauseFacts & {
   pauses: readonly DerivedQueuePause[]
   clearMembers: ReadonlySet<string>
+  closed: number
 }
 
 /** Boundaries are independent of row revisions; exact clear membership is prepared only when changed. */
@@ -144,7 +148,8 @@ export function createQueuePauseContext(
       ...(input.limitAwaitsContinue === false ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
       ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {}),
-      ...(input.released ? { released: true as const } : {})
+      ...(input.released ? { released: true as const } : {}),
+      ...(input.eventsRun ? { eventsRun: true as const } : {})
     })
   }
   const cleared = marks.cleared
@@ -160,6 +165,7 @@ export function createQueuePauseContext(
       reason: 'restarted',
       since: { epoch, sequence },
       ...(sequence === input.mailHeldSequence ? { orchestrationRuns: true as const } : {}),
+      ...(input.eventsRun && sequence > closed ? { eventsRun: true as const } : {}),
       ...roomPause(input, sequence > closed)
     })
   }
@@ -167,7 +173,7 @@ export function createQueuePauseContext(
   if (lost > 0) {
     pauses.push({ reason: 'restarted', since: { epoch, sequence: lost }, lostConversation: true })
   }
-  return { ...input, pauses, clearMembers }
+  return { ...input, pauses, clearMembers, closed }
 }
 
 const roomPause = (input: QueuePauseFacts, waits: boolean): Pick<DerivedQueuePause, 'room'> =>
@@ -192,9 +198,14 @@ function contextPauseHolds(
   if (pause.reason === 'cleared') {
     return context.clearMembers.has(card.messageId ?? '') && heldSince(pause, card, context)
   }
-  return (
-    queuedBefore(pause, card) && (pause.reason !== 'restarted' || heldSince(pause, card, context))
-  )
+  if (pause.reason !== 'restarted') {
+    return queuedBefore(pause, card)
+  }
+  const cleared =
+    card.unattended &&
+    card.queuedAt?.epoch === context.epoch &&
+    Math.max(card.queuedAt.sequence, context.closed) < (context.clearDivider ?? 0)
+  return !cleared && queuedBefore(pause, card) && heldSince(pause, card, context)
 }
 
 /** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
@@ -227,7 +238,7 @@ export function deriveQueuePauses(
 
 function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseFacts): boolean {
   const accepted =
-    pause.lostConversation || card.unattended === false || card.body?.origin === 'automation-run'
+    pause.lostConversation || card.unattended === false
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
       : input.latestAcceptedTurnSequence
   return pause.since!.sequence > Math.max(accepted, input.marks.resumedSequence)
@@ -240,7 +251,9 @@ export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean
   if (
     pause.reason === 'stopped'
       ? orchestrationMailNotice(from)
-      : pause.orchestrationRuns && isOrchestrationMessage(from)
+      : (pause.orchestrationRuns && isOrchestrationMessage(from)) ||
+        (card.body?.origin === 'automation-run' &&
+          (pause.eventsRun || (pause.orchestrationRuns && pause.reason === 'restarted')))
   ) {
     return false
   }

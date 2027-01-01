@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { botMessageBody } from '../../bots/runs/bot-run-message-body'
@@ -10,7 +11,10 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendFailedTurn,
+  appendUsageLimitedTurn
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -168,16 +172,20 @@ const hitLimit = (chat: QueuedMessageTestRig, sendId: string) =>
   })
 
 // Skipping behind a held queue would end the automation for good: only its next run gets it going.
-it.each(['failed turn', 'Stop'])('never counts a run a %s holds as waiting', async (end) => {
-  rig = await createQueuedMessageTestRig()
+it.each(['failed turn', 'Stop', 'restart'])('ignores a %s-held run', async (end) => {
+  rig = await createQueuedMessageTestRig({ restartable: true })
   setStructuredAgentSessionHost(rig.host)
   const ahead = await rig.workingSend()
   await sendRunPrompt(rig)
   expect(await nextSlotSkipped()).toBe(true)
   if (end === 'Stop') {
     await rig.stop()
+  } else if (end === 'restart') {
+    await restartAgain(rig)
+    await rig.host.tabs.setSessionTabVisibility(SESSION, true)
   } else {
-    await hitLimit(rig, ahead)
+    const turn = { fence: 1, name: `failed-${ahead}`, userItemId: agentJournalSubmissionKey(ahead) }
+    await appendFailedTurn(rig.journal(), turn, agentSessionFailureFact('providerExited'))
     await rig.settleAccepted(ahead, 'failed')
   }
   expect(await rig.drafts()).toMatchObject([{ messageId, state: 'waiting' }])

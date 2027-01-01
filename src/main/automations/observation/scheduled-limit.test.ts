@@ -28,7 +28,7 @@ import {
   appendUsageLimitedTurn
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
-import { runWaitsAtLimit } from '../dispatch/earlier-run-waits'
+import { eventNeedsOwnRun } from '../dispatch/earlier-run-waits'
 import {
   clearChat,
   HOUR,
@@ -405,7 +405,7 @@ it.each([
   t.host.deps.chatPaused = () => paused
   const tick = () => t.host.usageLimitContinue.tick()
   const checks = () =>
-    Promise.all([slotSkipped([run]), slotSkipped([run], 'chat'), runWaitsAtLimit(run)])
+    Promise.all([slotSkipped([run]), slotSkipped([run], 'chat'), eventNeedsOwnRun(run)])
   setStructuredAgentSessionHost(t.host)
   const awaitOpen = trackDispositionChecks(t.host)
   let wakes = 0

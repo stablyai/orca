@@ -1,3 +1,4 @@
+import type { ReleasedLimit } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { start } from './structured-agent-session-host-background'
@@ -11,8 +12,8 @@ type MockSession = {
   child: null
   journal: {
     queuedMessages: {
-      mailRelease?: { turnItemId: string; current: () => boolean }
-      readonly releasedMailTurn: string | undefined
+      mailRelease?: { limit: ReleasedLimit; current: () => boolean }
+      readonly releasedMailTurn: ReleasedLimit | undefined
       waitingCount: () => number
       pauses: () => Promise<{ reason: string }[]>
     }
@@ -82,7 +83,7 @@ function createMailHoldSweepHarness(
                 if (this.mailRelease && !this.mailRelease.current()) {
                   this.mailRelease = undefined
                 }
-                return this.mailRelease?.turnItemId
+                return this.mailRelease?.limit
               },
               waitingCount: () => (emptySet.has(id) ? 0 : 1),
               pauses: async () => []
@@ -103,7 +104,7 @@ function createMailHoldSweepHarness(
                 if (this.mailRelease && !this.mailRelease.current()) {
                   this.mailRelease = undefined
                 }
-                return this.mailRelease?.turnItemId
+                return this.mailRelease?.limit
               },
               waitingCount: () => (emptySet.has(id) ? 0 : 1),
               pauses: async () => []

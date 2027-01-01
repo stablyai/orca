@@ -1,3 +1,4 @@
+import type { ReleasedLimit } from '../queued-messages/queued-message-pause-marks'
 import type { JournalSendAdmissionResult } from '../journal-send-admission'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { copyJournalCurrentWorkAuthority } from '../status/journal-observer-read'
@@ -64,7 +65,7 @@ export async function writeJournalAutomaticSubmission(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
   { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers,
-  queue?: { readonly releasedMailTurn?: string }
+  queue?: { readonly releasedMailTurn?: ReleasedLimit }
 ) {
   for (;;) {
     // A custody or admission round trip may outlive the setting or account that released mail.

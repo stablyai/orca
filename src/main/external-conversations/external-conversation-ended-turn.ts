@@ -35,6 +35,7 @@ import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
   continuedMessages?: AgentJournalRenderItem[]
+  continuedByHand?: true
   originOpener?: AgentJournalRenderItem | null
   /** The openers of the other turns whose background work the same reply answers. */
   otherOriginOpeners?: (AgentJournalRenderItem | null | undefined)[]
@@ -96,19 +97,24 @@ async function continuedMessages(
 ) {
   const reads = await journal
   const seen = new Set<string>()
+  let manual = false
   while (true) {
     const send = await reads.acceptedSendOfRow(opener.itemId)
     const parent = send?.continuesTurnItemId
-    if (send?.origin !== 'host' || !parent || seen.has(parent)) {
+    if (!parent || seen.has(parent) || (send?.origin !== 'host' && send?.origin !== 'client')) {
       return
     }
+    manual ||= send.origin === 'client'
     seen.add(parent)
     const turn = await reads.turnAttribution(parent, cursor.sequence)
     if (turn.cursor.epoch !== cursor.epoch || !turn.opener || !turn.messages) {
       return
     }
     if (!isNativeChatUsageLimitContinue(turn.opener.body)) {
-      return turn.messages
+      return manual &&
+        (turn.opener.body.kind !== 'message' || turn.opener.body.origin !== 'automation-run')
+        ? undefined
+        : { messages: turn.messages, manual }
     }
     if (turn.messages.length !== 1) {
       return
@@ -179,7 +185,8 @@ export async function endedTurn(
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
-    ...(continued ? { continuedMessages: continued } : {}),
+    ...(continued ? { continuedMessages: continued.messages } : {}),
+    ...(continued?.manual ? { continuedByHand: true as const } : {}),
     ...(originOpener === undefined ? {} : { originOpener }),
     ...(otherOriginOpeners.length ? { otherOriginOpeners } : {}),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),

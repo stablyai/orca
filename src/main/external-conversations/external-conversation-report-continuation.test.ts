@@ -108,7 +108,7 @@ describe('report turn continuation keeps its connector thread link', () => {
     }
   )
 
-  async function startLocal(mode: string) {
+  async function startLocal(mode: string, runStatus: { value: string } = { value: 'dispatched' }) {
     const r = rig!
     const body: AgentJournalMessageItem = {
       kind: 'message',
@@ -135,10 +135,15 @@ describe('report turn continuation keeps its connector thread link', () => {
         },
         event: { ...event, source: 'slack' }
       }
+      const run = {
+        id: 'run',
+        chatSessionId: SESSION_ID,
+        resultsTo: 'thread',
+        trigger: 'event',
+        event
+      }
       Object.assign(r.store, {
-        getAutomationRunsSnapshot: () => [
-          { id: 'run', chatSessionId: SESSION_ID, resultsTo: 'thread', trigger: 'event', event }
-        ]
+        getAutomationRunsSnapshot: () => [{ ...run, status: runStatus.value }]
       })
       r.seam().adoptRun(
         THREAD,
@@ -224,12 +229,15 @@ describe('report turn continuation keeps its connector thread link', () => {
         'quit during read',
         'superseded',
         'manual',
-        ...(mode === 'event' ? ['steered', 'steered Continue'] : [])
+        ...(mode === 'event'
+          ? ['manual dispatched', 'manual completed', 'host failed', 'steered', 'steered Continue']
+          : [])
       ].map((action) => ({ mode, action }))
     )
   )('settles a held $mode turn on $action', async ({ mode, action }) => {
     const r = rig!
-    const opener = await startLocal(mode)
+    const runStatus = { value: 'dispatched' }
+    const opener = await startLocal(mode, runStatus)
     if (action.startsWith('steered')) {
       r.admitMessage(
         'steer',
@@ -237,8 +245,12 @@ describe('report turn continuation keeps its connector thread link', () => {
         { answeredInTurn: { turnItemId: action === 'steered' ? 't1' : 't2', via: 'steer' } }
       )
     }
-    let notice: 'held' | 'superseded' | 'moved' | undefined =
+    const answered = action.startsWith('manual ') || action === 'host failed'
+    let notice: 'held' | 'superseded' | 'moved' | number | undefined =
       action === 'manual' ? undefined : action.startsWith('steered') ? 'moved' : 'held'
+    if (answered) {
+      notice = RESETS_AT
+    }
     const first = Promise.withResolvers<undefined>()
     const noticeAt = async () => (action === 'quit during read' ? first.promise : notice)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch verdict is read.
@@ -253,6 +265,11 @@ describe('report turn continuation keeps its connector thread link', () => {
       })
       if (notice === 'held') {
         expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+      }
+      if (mode === 'event' && (action === 'manual' || action === 'host failed')) {
+        runStatus.value = 'dispatch_failed'
+      } else if (action === 'manual completed') {
+        runStatus.value = 'completed'
       }
       if (action.startsWith('quit')) {
         r.seam().flushSlackHolds()
@@ -269,7 +286,7 @@ describe('report turn continuation keeps its connector thread link', () => {
         }
         const c = await usageLimitContinue('t1', NOW + 1100)
         const next = r.admitMessage(c.envelope.clientOperationId, c.body, {
-          origin: action === 'manual' ? 'client' : 'host',
+          origin: action.startsWith('manual') ? 'client' : 'host',
           continuesTurnItemId: c.usageLimitContinuationOfTurnItemId
         })
         r.startTurn(next, NOW + 1200)
@@ -284,11 +301,13 @@ describe('report turn continuation keeps its connector thread link', () => {
       if (action === 'steered Continue') {
         expect(r.postedThreadReplies().turnEndedMessages).toEqual([])
       }
-      expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
-        action === 'restart'
-          ? { stopReason: 'success', lastAssistantMessage: 'answer' }
-          : { stopReason: 'failure', failure: { category: 'usage_limit' } }
-      ])
+      const ok = { stopReason: 'success', lastAssistantMessage: 'answer' }
+      const fail = { stopReason: 'failure', failure: { category: 'usage_limit' } }
+      expect(r.postedThreadReplies().turnEndedEvents).toMatchObject(
+        answered
+          ? [{ stopReason: 'failure', resumes: true }, ok]
+          : [action === 'restart' ? ok : fail]
+      )
     } finally {
       setStructuredAgentSessionHost(null)
     }

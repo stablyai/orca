@@ -123,7 +123,8 @@ function slackEventEligible(turn: EndedChatTurn, limited: boolean, resumed: bool
 function answersSlackEvent(
   store: ChatTurnsDeps['store'],
   link: LinkedConversation['link'],
-  run: AgentJournalMessageItem['automationRun']
+  run: AgentJournalMessageItem['automationRun'],
+  byHand = false
 ) {
   if (
     link.bot?.kind !== 'bot' ||
@@ -138,6 +139,7 @@ function answersSlackEvent(
     saved?.trigger === 'event' &&
     saved.resultsTo === 'thread' &&
     saved.chatSessionId === link.sessionId &&
+    (!byHand || saved.status !== 'dispatch_failed') &&
     !saved.handledInTurn &&
     !saved.event?.threadOwner &&
     saved.event?.conversation?.source === 'slack' &&
@@ -213,7 +215,7 @@ export async function settleReadTurnEnd(input: {
     if (body?.kind === 'message' && body.origin === 'automation-run') {
       if (
         slackEventEligible(turn, limited, prior?.length === 1) &&
-        answersSlackEvent(deps.store, link, body.automationRun)
+        answersSlackEvent(deps.store, link, body.automationRun, turn.continuedByHand)
       ) {
         return endSlackSwitch(end, turn, {
           words: originEnd.words(replied),

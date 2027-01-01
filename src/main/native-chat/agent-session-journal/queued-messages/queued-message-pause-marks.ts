@@ -1,6 +1,9 @@
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent, JournalTombstoneRow } from '../durable-rows/journal-row-schema'
 
+/** The limited turn whose wait is over; `mailOnly` when a hand-picked account frees mail but not events. */
+export type ReleasedLimit = { turnItemId: string; mailOnly?: true }
+
 /** Why cards were reopened: a restart, a close, split Send-all, mail released past a failure, or a
  *  restart that lost the conversation they were written for. */
 export type JournalQueueReopenCause = 'restart' | 'close' | 'split' | 'mail' | 'lost-conversation'

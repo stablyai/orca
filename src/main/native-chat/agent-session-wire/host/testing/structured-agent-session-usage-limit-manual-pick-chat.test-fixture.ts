@@ -51,8 +51,11 @@ export async function manualPickChat({
   continueOn = true,
   endUnknown = false,
   model,
-  window
+  window,
+  rewinds
 }: {
+  /** The provider can carry out a rewind. */
+  rewinds?: true
   window?: AgentSessionUsageLimitWindow
   continueOn?: boolean
   endUnknown?: boolean
@@ -98,6 +101,7 @@ export async function manualPickChat({
   })
   const current = await createQueuedMessageTestRig({
     sessionId,
+    ...(rewinds ? { rewind: async () => ({ ok: true as const }) } : {}),
     now: () => clock,
     restartable: true,
     accountKey: () => selected,
