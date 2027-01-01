@@ -145,7 +145,7 @@ export function cliPositionalArgument(flag: string, value: string): string {
 }
 
 export const accountFlag = (account: string, serverFlag?: string) =>
-  ` --account ${quoteCliCommandArgument(account)}${serverFlag ? ` ${serverFlag}` : ''}`
+  ` ${cliFlagArgument('account', account)}${serverFlag ? ` ${serverFlag}` : ''}`
 
 export function pageFlags(
   token: string,

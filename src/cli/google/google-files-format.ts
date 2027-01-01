@@ -72,7 +72,7 @@ export function formatDriveList(
   return [
     capToolOutput(
       [
-        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`${resolveInvokedCliCommand()} drive read <id>\` opens one.`,
+        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`${resolveInvokedCliCommand()} drive read <id>${accountFlag(view.account, serverFlag)}\` opens one.`,
         untrustedContent('files as Drive lists them', view.files.map(fileLine).join('\n'))
       ].join('\n'),
       'Pass --limit for fewer.'
