@@ -102,6 +102,7 @@ export function releaseWebglCanvasBackingWhileHidden(
   const restoreNow = (): void => {
     release.cancelFrontBufferFlush?.()
     release.frontBufferFlushed = false
+    release.frontBufferFlushRegrowthRetries = 0
     clearSyncSettleSubscription()
     cancelStaggeredRestore(release)
     if (release.released || release.atlasShrunk) {
@@ -256,6 +257,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     atlasShrunk: false,
     released: false,
     frontBufferFlushed: false,
+    frontBufferFlushRegrowthRetries: 0,
     tracked: true,
     lastDevicePixelSize: null,
     canRelease,

@@ -43,6 +43,7 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
   atlasShrunk: boolean
   released: boolean
   frontBufferFlushed: boolean
+  frontBufferFlushRegrowthRetries: number
   tracked: boolean
   canRelease: () => boolean
   onBeforeRestore?: () => void

@@ -2,6 +2,7 @@ import { getWindowHiddenDeadline, invokeBestEffort } from './terminal-webgl-wind
 import type { CanvasReleaseRecord } from './terminal-webgl-canvas-observers'
 
 const flushSinksByDocument = new WeakMap<Document, { element: HTMLDivElement; refCount: number }>()
+const MAX_FRONT_BUFFER_FLUSH_REGROWTH_RETRIES = 1
 
 const FRONT_BUFFER_FLUSH_SINK_CSS =
   'position:fixed;left:0;top:0;width:1px;height:1px;z-index:2147483647;pointer-events:none;overflow:hidden;'
@@ -51,6 +52,7 @@ export function startHiddenWebglFrontBufferFlush(
   if (
     release.frontBufferFlushed ||
     release.flushingFrontBuffer ||
+    release.frontBufferFlushRegrowthRetries > MAX_FRONT_BUFFER_FLUSH_REGROWTH_RETRIES ||
     getWindowHiddenDeadline() !== null ||
     !gl ||
     gl.isContextLost?.() ||
@@ -160,6 +162,9 @@ export function startHiddenWebglFrontBufferFlush(
       invokeBestEffort(() => view.cancelAnimationFrame(pending))
     }
     release.cancelFrontBufferFlush = null
+    // Check before zeroing: a mid-flush resize or display-scale change can grow the backing back to full size.
+    const maxFlushBackingPx = Math.ceil(view.devicePixelRatio > 0 ? view.devicePixelRatio : 1) + 1
+    const grewDuringFlush = canvas.width > maxFlushBackingPx || canvas.height > maxFlushBackingPx
     try {
       canvas.width = 0
       canvas.height = 0
@@ -179,7 +184,14 @@ export function startHiddenWebglFrontBufferFlush(
       release.flushParent = null
     }
     if (markFlushed) {
-      release.frontBufferFlushed = true
+      if (!grewDuringFlush) {
+        release.frontBufferFlushed = true
+      } else {
+        release.frontBufferFlushRegrowthRetries += 1
+        if (release.frontBufferFlushRegrowthRetries <= MAX_FRONT_BUFFER_FLUSH_REGROWTH_RETRIES) {
+          release.syncHiddenState()
+        }
+      }
     }
   }
 
