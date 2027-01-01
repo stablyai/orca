@@ -6,7 +6,7 @@ import {
 } from '#shared/browser/identity/browser-user-agent-mode'
 
 /** Read synchronously before Electron ready: worker identity uses a process-global default. */
-export const BROWSER_IDENTITY_MODE_FILE = 'browser-identity-mode.json'
+const BROWSER_IDENTITY_MODE_FILE = 'browser-identity-mode.json'
 export const BROWSER_IDENTITY_MODE_VERSION = 1
 
 export type BrowserIdentityModeRecord = {

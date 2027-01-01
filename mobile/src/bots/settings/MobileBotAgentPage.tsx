@@ -3,13 +3,13 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { RotateCcw } from 'lucide-react-native'
-import { isBotAgent, type BotAgent } from '../../../../src/shared/bot-types'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import {
   botLaunchFromChoices,
   botLaunchWithPicks,
   type BotLaunch
-} from '../../../../src/shared/bots/chats/bot-launch'
-import { modelPickerSections } from '../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
+} from '#shared/bots/chats/bot-launch'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -117,6 +117,7 @@ export function MobileBotAgentPage(props: {
                 <CheckRow
                   key={choice.id}
                   label={choice.label}
+                  wrapTitle
                   detail={choice.description}
                   radio
                   checked={choice.id === selectedModelId}
@@ -212,6 +213,7 @@ export function MobileBotAgentPage(props: {
             <DrillRow
               label={t('bots.settings.model', 'Model')}
               value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
+              valueLines={3}
               disabled={props.disabled}
               onPress={() => setPicking('model')}
             />

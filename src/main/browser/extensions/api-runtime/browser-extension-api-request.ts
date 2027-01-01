@@ -43,7 +43,7 @@ const invokeRequestSchema = lazyZodSchema(() =>
   ])
 )
 
-export type BrowserExtensionListenTarget =
+type BrowserExtensionListenTarget =
   | { kind: 'worker'; context: WorkerContext }
   | { kind: 'frame'; webContents: Electron.WebContents; frame: Electron.WebFrameMain }
 

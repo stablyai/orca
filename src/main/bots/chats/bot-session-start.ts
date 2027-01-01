@@ -15,6 +15,6 @@ export type BotSessionStart = {
       actsFor?: BotConversationActsFor
     }
   // A chat with a tab names whom it acts for before it starts, which names whose tab it is.
-  | { background?: undefined; actsFor: BotConversationActsFor }
+  | { background?: undefined; actsFor: BotConversationActsFor; tabGroupId?: string }
 ) &
   InProcessCreateOptions

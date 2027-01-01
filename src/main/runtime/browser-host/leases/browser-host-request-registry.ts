@@ -21,7 +21,7 @@ type PendingAnswer = {
   resolve: (answer: Answer) => void
 }
 
-export type RequestedBrowserHost = { browserHostClientId: string; pairedDeviceId: string }
+type RequestedBrowserHost = { browserHostClientId: string; pairedDeviceId: string }
 
 /** The asked desktop never answered; it may be asleep or its window unresponsive. */
 export class BrowserHostUnresponsiveError extends Error {

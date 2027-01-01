@@ -3,10 +3,7 @@ import { hashKey, QueryClient, QueryClientProvider } from '@tanstack/react-query
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../src/shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import {
   createFakeRpcClient,
   rpcSuccess

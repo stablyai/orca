@@ -5,7 +5,7 @@ import { RELAY_PROTOCOL_LIMITS } from '@orca-cloud/relay-contract/protocol-limit
 import type WebSocket from 'ws'
 import { ControlRenewalBatch } from '../../control-leases/control-renewal-batch.js'
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
-import { percentile } from '../../observability/relay-observability.js'
+import { percentile } from '../../observability/latency-samples.js'
 import { sendFrame } from './control-frames.js'
 import { releaseActivitySettled } from './deferred-releases.js'
 import type { HostSeats } from './host-seats.js'

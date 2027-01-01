@@ -74,6 +74,22 @@ export function mergeDesktopOverlayIntoSession(
     browserTabsByWorktree[wsKey] = browserTabs.map((tab) => {
       const overlayPages = desktopOverlay.browserPagesByWorkspace?.[tab.id]
       if (!overlayPages || overlayPages.length === 0) {
+        const existingPages = browserPagesByWorkspace[tab.id]
+        const overlayNotes = desktopOverlay.browserAnnotationsByPageId
+        if (existingPages && existingPages.length > 0 && overlayNotes) {
+          let changed = false
+          const withNotes = existingPages.map((page) => {
+            const notes = overlayNotes[page.id]
+            if (!notes?.length || page.annotations?.length) {
+              return page
+            }
+            changed = true
+            return { ...page, annotations: [...notes] }
+          })
+          if (changed) {
+            browserPagesByWorkspace[tab.id] = withNotes
+          }
+        }
         return tab
       }
       browserPagesByWorkspace[tab.id] = overlayPages.map((page) => ({

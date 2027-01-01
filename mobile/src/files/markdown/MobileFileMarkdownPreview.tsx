@@ -4,8 +4,14 @@ import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { useRef } from 'react'
-import { ScrollView, type ScrollViewInstance } from 'react-native'
+import {
+  ScrollView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { PendingHeading } from '../../components/markdown/links/use-mobile-markdown-heading-anchors'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import {
@@ -16,6 +22,7 @@ import type { MobilePreviewMode } from '../preview/documents/MobilePreviewSource
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useMarkdownPreviewPlace } from './use-markdown-preview-place'
 
 type Props = {
   mode: MobilePreviewMode
@@ -47,9 +54,35 @@ export function MobileFileMarkdownPreview({
   const styles = useThemedStyles(filePreviewStylesSheet)
   const insets = useSafeAreaInsets()
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const pendingAnchor = useRef<PendingHeading | undefined>(
+    initialAnchor ? { anchor: initialAnchor } : undefined
+  )
+  const drawn = withFrontMatterAsCode(content)
+  const { blockViews, onContentSizeChange, stopFollowing } = useMarkdownPreviewPlace({
+    scrollView: scrollRef,
+    content: drawn,
+    shown: mode === 'preview',
+    pendingAnchor
+  })
+  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const pending = pendingAnchor.current
+    if (!pending) {
+      return
+    }
+    // A heading near the end can only scroll as far as the last screenful.
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent
+    const limit = Math.max(0, contentSize.height - layoutMeasurement.height)
+    if (pending.top === undefined || Math.abs(Math.min(pending.top, limit) - contentOffset.y) > 1) {
+      stopFollowing()
+    }
+  }
   return mode === 'preview' ? (
     <ScrollView
-      key={relativePath}
+      onPointerDown={stopFollowing}
+      onKeyDownCapture={stopFollowing}
+      onScroll={initialAnchor ? onScroll : undefined}
+      scrollEventThrottle={initialAnchor ? 16 : undefined}
+      onContentSizeChange={onContentSizeChange}
       ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={[
@@ -59,11 +92,12 @@ export function MobileFileMarkdownPreview({
     >
       {truncated ? <MobileFilePreviewTruncatedNote byteLength={byteLength} /> : null}
       <MobileMarkdown
-        content={withFrontMatterAsCode(content)}
+        content={drawn}
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
         scrollView={scrollRef}
-        initialAnchor={initialAnchor}
+        initialAnchor={initialAnchor ? pendingAnchor : undefined}
+        blockViews={blockViews}
         documentImages={worktreeId !== undefined}
         renderImage={
           worktreeId

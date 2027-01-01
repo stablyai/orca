@@ -1,0 +1,28 @@
+import { useAppStore } from '@/store'
+import { moveChatDraft } from '@/lib/agent-session/launch/structured-chat-moved-project'
+import { executionHostIdForStructuredTarget as hostOf } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+
+const silent = () => {}
+const feedback = { unavailable: silent, gone: silent, hostCannotOpen: silent, notLocated: silent }
+export async function followMovedChat(
+  from: { sessionId: string; tabId?: string },
+  sessionId: string,
+  target: RuntimeClientTarget
+): Promise<'opened' | 'deleted' | 'failed'> {
+  const mod = await import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+  const address = `orca_session_id:${sessionId}`
+  const party = { address, terminalHandle: null, orcaSessionId: null }
+  const res = await mod.openDesktopStructuredSession(
+    { kind: 'sender', party, messageIds: [] },
+    { target, allowPairedRedirect: false, feedback }
+  )
+  if (res.kind !== 'opened') {
+    return res.kind === 'failed' && res.failure.reason === 'gone' ? 'deleted' : 'failed'
+  }
+  await moveChatDraft({ ...res.target, executionHostId: hostOf(target) }, from.sessionId)
+  if (from.tabId) {
+    useAppStore.getState().closeUnifiedTab(from.tabId, { recordInteraction: false })
+  }
+  return 'opened'
+}

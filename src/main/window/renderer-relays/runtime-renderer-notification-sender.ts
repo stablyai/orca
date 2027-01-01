@@ -1,6 +1,4 @@
-export type RuntimeRendererGraphFailureReason =
-  | 'renderer-frame-unavailable'
-  | 'renderer-process-gone'
+type RuntimeRendererGraphFailureReason = 'renderer-frame-unavailable' | 'renderer-process-gone'
 
 export function createRuntimeRendererNotificationSender(args: {
   isWindowDestroyed: () => boolean

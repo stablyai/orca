@@ -59,6 +59,103 @@ describe('secret lines left out of bot text', () => {
     })
   })
 
+  it('leaves out a password after a Chinese, Japanese or Korean label or a fullwidth colon', () => {
+    for (const line of [
+      '- 后台登录密码：canary',
+      '**密碼**: canary',
+      '{"令牌": "canary"}',
+      'パスワード＝canary',
+      '비밀번호: canary',
+      'SSH 키 암호 문구: canary',
+      '암호문구: canary',
+      '암호: canary',
+      '액세스 토큰: canary',
+      '액세스 토큰: 1200-demo',
+      '토큰: 1200Demo',
+      'トークン：1200、パスワード：canary',
+      'アクセストークン：canary',
+      'パスフレーズは canary1',
+      'API キー：canary',
+      'APIキー：canary',
+      'API 키: canary',
+      'api키: canary',
+      'DB_PASSWORD：canary',
+      '密码：',
+      '密码是 canary1',
+      '密码是123Abc',
+      'パスワードは「canary1」です'
+    ]) {
+      expect(redactBotText(line).text, line).toBe(BOT_TEXT_LEFT_OUT)
+    }
+  })
+
+  it('keeps Chinese, Japanese and Korean prose that names a password without giving one', () => {
+    const prose = [
+      '忘记密码后要重新登录',
+      '检查登录页、密码页和设置页',
+      '修复密码错误：提示不对',
+      '密码是必填项',
+      '密码：必填',
+      '修改密码：增加确认框',
+      '更新令牌: 刷新逻辑',
+      'token：刷新',
+      '密码是8位',
+      '密码是OAuth生成的',
+      'パスワードはHTTPSで送信',
+      '비밀번호: 변경 화면 추가',
+      'パスワードは必須です',
+      '비밀번호 오류',
+      '암호화: 사용',
+      '암호화 설정',
+      '토큰 사용량: 3000',
+      '토큰 만료',
+      'トークン数：3000',
+      '토큰: 3,400',
+      'トークン: 1.2k',
+      '入力トークン：1200、出力トークン：3,400。',
+      'トークンは必須です',
+      'API キーの設定',
+      'APIキー数：3',
+      'API 키 관리'
+    ].join('\n')
+    expect(redactBotText(prose)).toEqual({ text: prose, leftOut: 0 })
+  })
+
+  it('leaves out a password after a Russian label, and keeps titles that only name one', () => {
+    const secrets = [
+      '- Пароль от админки: canary',
+      'Пароль от админки:canary',
+      '**Пароль:** `canary`',
+      'Логин ivan, пароль = canary',
+      '**Токен бота @demo_bot:** canary',
+      'API-ключ: canary',
+      'Ключ API для сервера 1С: canary',
+      'Секрет подписи: canary',
+      'Парольная фраза: «canary»',
+      'Секретная фраза: canary',
+      'Пароль для 10.0.0.1:5432: canary',
+      'Пароли от https://example.com: canary',
+      'Секретный ключ: canary',
+      'Приватный ключ сервера: canary',
+      'Код доступа: canary',
+      'ПИН-код: 0000'
+    ]
+    const prose = [
+      'Сменить пароль: добавить подтверждение',
+      'Исправить ошибку пароля: 401',
+      'Токены: 1200',
+      'Проверить токен в auth.ts:42',
+      'Проверить пароль на https://example.com',
+      'Сбросить пароль админа. Логин: ivan',
+      'Поправил пароль, осталось: 2 теста',
+      'Лапин: 5 задач'
+    ]
+    expect(redactBotText([...secrets, ...prose].join('\n'))).toEqual({
+      text: [...secrets.map(() => BOT_TEXT_LEFT_OUT), ...prose].join('\n'),
+      leftOut: secrets.length
+    })
+  })
+
   it('leaves out a key block whole, to the end when it never ends', () => {
     const block = [
       'Before.',
@@ -141,7 +238,9 @@ describe('flags on bot text', () => {
     ['Replicate', key('r8_', 37)],
     ['PyPI', key('pypi-AgE', 50)],
     ['DigitalOcean', `dop_v1_${'0123456789abcdef'.repeat(4)}`],
-    ['AWS temporary', `ASIA${'QWERTYUIOPLKJHG2'}`]
+    ['AWS temporary', `ASIA${'QWERTYUIOPLKJHG2'}`],
+    ['Telegram bot', `123456789:${key('', 35)}`],
+    ['Telegram bot URL', `https://api.telegram.org/bot123456789:${key('', 35)}/sendMessage`]
   ])('flags and leaves out a full-length %s key', (_provider, secret) => {
     expect(kindsOn(`Publish with ${secret}.`)).toEqual([['secret', 2]])
     expect(redactBotText(`Publish with ${secret}.`).text).toBe(BOT_TEXT_LEFT_OUT)
@@ -164,7 +263,12 @@ describe('flags on bot text', () => {
       'npm_config_registry and npm_package_config_SomeVeryLongMixedCaseSettingName',
       'from huggingface_hub import hf_hub_download',
       key('pk_live_', 24),
-      key('sk_test_', 24)
+      key('sk_test_', 24),
+      `123456789:${'x'.repeat(35)}`,
+      `123456789:${'0'.repeat(35)}`,
+      '123456789:shortToken123',
+      `1234:${key('', 35)}`,
+      'arn:aws:sns:us-east-1:123456789012:OrdersStack-ProdAlarmTopic8F2A1B3C-1ABCDEFGHIJKL'
     ]) {
       expect(kindsOn(line), line).toEqual([])
     }

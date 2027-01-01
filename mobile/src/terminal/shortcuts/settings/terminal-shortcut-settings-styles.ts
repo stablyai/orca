@@ -1,4 +1,4 @@
-import { spacing, typography } from '../../../theme/mobile-theme'
+import { spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 import { LIST_ROW_PADDING } from '../../../components/list/ListGroup'
 
@@ -18,20 +18,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   rowLabel: {
-    fontSize: 15,
+    ...type.rowTitle,
     color: colors.textPrimary
   },
-  rowLabelEmphasis: {
-    fontWeight: '500'
-  },
   rowValue: {
-    fontSize: 15,
+    ...type.rowValue,
     color: colors.textSecondary
-  },
-  rowSublabel: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    fontFamily: typography.monoFamily,
-    marginTop: 2
   }
 }))

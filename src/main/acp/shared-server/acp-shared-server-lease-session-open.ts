@@ -23,7 +23,7 @@ export function extractSessionIdFromResult(result: unknown): string | null {
 
 /** Proves teardown only on confirmed root exit or a successful `session/close` reply — never on a
  *  dead transport whose OS process may still be running. */
-export async function closeSharedServerLeaseSession(
+async function closeSharedServerLeaseSession(
   host: AcpSharedServerHost,
   sessionId: string | null,
   timeoutMs: number

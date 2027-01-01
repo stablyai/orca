@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { ensureTerminalAndTypeMarker } from './multi-window-golden-terminal-probes'
 import { readShellPidInTerminal } from './multi-window-pane-move-probes'
 

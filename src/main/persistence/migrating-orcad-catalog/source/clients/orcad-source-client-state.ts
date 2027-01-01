@@ -22,7 +22,7 @@ import {
 } from '../catalog/orcad-source-scope'
 import { paneBelongsToTabs } from '#shared/workspace-session/workspace-session-pane-ownership'
 
-export type OrcadMigrationSourceClientStateInspection = {
+type OrcadMigrationSourceClientStateInspection = {
   payload: OrcadMigrationClientStatePayload | undefined
   /** Duplicate closes are folded into the existing workspace-session blocker. */
   blockedCount: number

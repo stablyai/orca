@@ -5,7 +5,7 @@ import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
+import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
@@ -172,6 +172,13 @@ function TeamsPublished({
         {t(
           'bots.teams.published.cantAdd',
           'Can’t find it, or can’t add it? Your Teams admin has to make {{name}} available to people, and in some companies only a team’s owner may add apps.',
+          { name: bot.name }
+        )}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {t(
+          'bots.teams.published.wait',
+          '{{name}} may not answer right away. Teams can take up to a day to make a new app work for everyone.',
           { name: bot.name }
         )}
       </p>

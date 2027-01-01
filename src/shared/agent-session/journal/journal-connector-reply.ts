@@ -1,4 +1,5 @@
 import type { ConnectorFailure } from '../../connectors/connector-cloud-contract'
+import { isLocalChatAppSource } from '../../connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../connector-work-link-contract'
 
 /** How an admitted connector request ended, as the machine that ran it says. */
@@ -37,14 +38,9 @@ export type JournalConnectorReplyReader = {
   ): Promise<JournalConnectorReplyRow[]>
 }
 
-/** Slack, Discord, Teams, Telegram, Feishu/Lark and iMessage conversations are answered through the outbox; others keep their turn's end. */
+/** Slack's, Discord's, Teams' and this computer's own chat apps are answered through the outbox; others keep their turn's end. */
 export const answersThroughOutbox = (source: string): boolean =>
-  source === 'slack' ||
-  source === 'discord' ||
-  source === 'teams' ||
-  source === 'telegram' ||
-  source === 'lark' ||
-  source === 'imessage'
+  source === 'slack' || source === 'discord' || source === 'teams' || isLocalChatAppSource(source)
 
 /** Who may still settle a row: a cut a continuation is owed, and the committed
  *  continuation message that claimed it. A restart cut names a turn or a send; a usage-limit cut
@@ -75,6 +71,12 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   acknowledged?: true
 }
 
+/** `turnStartedAt` of a fixed line of Orca's own, before any turn: it ends none, and shows as a system note. */
+export const SYSTEM_NOTE_TURN = 0
+
+export const isSystemNote = (fill: Pick<JournalConnectorReplyFill, 'turnStartedAt'>): boolean =>
+  fill.turnStartedAt === SYSTEM_NOTE_TURN
+
 /** A filled reply written directly into the outbox (e.g. a local connector's worker-report turn end). */
 export type JournalConnectorFilledReply = {
   account: string
@@ -82,6 +84,8 @@ export type JournalConnectorFilledReply = {
   conversation: { source: string; externalId: string }
   sessionId: string
   prose: string
+  /** How a command Orca ran for a chat app ended, where not well; its line is still the prose. */
+  outcome?: 'failed' | 'cancelled'
   filledAt: number
   turnStartedAt?: number
   bindingId?: string

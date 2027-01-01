@@ -2,14 +2,22 @@ import path from 'node:path'
 import ts from 'typescript-api'
 
 const SHARED = 'src/shared/'
-// Metro, the cloud packages and src/packages do not see the root manifest that defines `#shared/*`.
-const ALIASED_ROOTS = /^src\/(?:main|preload|renderer|cli|wsl-guest)\//
-// electron-vite's config loader externalizes `#` specifiers, and the config imports these.
+// The root manifest defines `#shared/*`, mobile/tsconfig.json for mobile; the cloud packages and src/packages see neither.
+const ALIASED_ROOTS = /^(?:mobile|tests|src\/(?:main|preload|renderer|cli|wsl-guest))\//
+// electron-vite's config loader externalizes `#` specifiers, and its configs import these, directly or not.
 const LOADED_BY_ELECTRON_VITE_CONFIG = new Set([
   'src/main/memory/host-malloc-tunables.ts',
   'src/main/pty/host-env/inherited-orca-identity-env.ts',
   'src/main/pty/host-env/spawn-env-keys.ts',
-  'src/main/startup/process-failure/bootstrap-fatal-exit-guard.ts'
+  'src/main/startup/process-failure/bootstrap-fatal-exit-guard.ts',
+  'tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts',
+  'tests/tools/native-chat-lab/launch/lab-profile.ts'
+])
+// A cloud test, the desktop web typecheck and the e2e typecheck read these without mobile's mapping.
+const READ_OUTSIDE_MOBILE = new Set([
+  'mobile/src/pairing/mobile-relay-invite-director.ts',
+  'mobile/src/transport/connection/mobile-runtime-client-capabilities.ts',
+  'mobile/src/worktree/agent-lineage/worktree-agent-child-rows.ts'
 ])
 const SOURCE = /\.[cm]?tsx?$/
 // Its generator writes the import.
@@ -22,7 +30,8 @@ export function canAliasSharedImports(file) {
     ALIASED_ROOTS.test(file) &&
     SOURCE.test(file) &&
     !GENERATED.test(file) &&
-    !LOADED_BY_ELECTRON_VITE_CONFIG.has(file)
+    !LOADED_BY_ELECTRON_VITE_CONFIG.has(file) &&
+    !READ_OUTSIDE_MOBILE.has(file)
   )
 }
 

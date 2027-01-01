@@ -16,7 +16,7 @@ const HOLDER_ANSWER_TIMEOUT_MS = 15_000
 const UNMARK_ATTEMPTS = 2
 
 /** The distro never confirmed an abandoned holder's mark was cleared, so installing is unsafe. */
-export class InstallLockUnmarkError extends Error {
+class InstallLockUnmarkError extends Error {
   constructor(cause: unknown) {
     super(
       'Orca couldn’t set up its install in this distro because the distro stopped answering, so it stopped. Try connecting again.',
@@ -30,9 +30,7 @@ export class InstallLockUnmarkError extends Error {
 export type InstallLockHolder = { lost: Promise<void>; release(): void }
 
 /** `fenceable`: the holder file exists in a lock this owner holds, so commands can still be fenced. */
-export type InstallLockHolderStart =
-  | { holder: InstallLockHolder }
-  | { holder: null; fenceable: boolean }
+type InstallLockHolderStart = { holder: InstallLockHolder } | { holder: null; fenceable: boolean }
 
 /** Without a confirmed holder the lock is left unmarked, so contenders keep the age rules. */
 export async function startInstallLockHolder(

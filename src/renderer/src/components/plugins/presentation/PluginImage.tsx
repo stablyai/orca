@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import type { PluginHostImage } from '../../../../../shared/plugins/images/plugin-image-url'
+import type { PluginHostImage } from '#shared/plugins/images/plugin-image-url'
 
 /** A verified plugin picture that fills its positioned parent: a shimmer while it downloads, and
  *  `fallback` when there is none or it can't load. */

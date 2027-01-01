@@ -2,9 +2,9 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   ANTIGRAVITY_LIST_TIMEOUT_MS,
   callAntigravityAccounts

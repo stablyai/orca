@@ -21,6 +21,7 @@ export function startRestingQuestionReconciler(
       ...reads
     },
     notifyReminder: () => {},
+    readable: () => true,
     notices,
     holds,
     sessionParty: (sessionId) => `session:${sessionId}`,

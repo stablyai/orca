@@ -1,7 +1,7 @@
-import type { AgentJournalMessageItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
-import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
 import { mobileDraftImageOfBlock } from '../../input/queued-messages/mobile-queued-message-edit-draft'
 import {
   readMobileNativeChatDraftInputs,

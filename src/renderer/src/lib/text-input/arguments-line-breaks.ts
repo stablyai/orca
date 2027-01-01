@@ -5,7 +5,7 @@ const WHITESPACE = /\s/
 /** Puts pasted arguments on one line, so words on two lines stay two words. */
 export function joinArgumentLines(text: string): string {
   const joined = text.replace(
-    /('[^']*'|"(?:\\[^]|[^"\\])*")|(\\[^\S\r\n](?=[\r\n]))|\\[^\r\n]|(?<=\s)[\\`^](?=[\r\n])/g,
+    /('[^']*'|"(?:\\[^]|[^"\\])*")|(\\[^\S\r\n](?=[\r\n]))|\\[^\r\n]|(?<!\S)[\\`^](?=[\r\n])/g,
     (part: string, quoted?: string, escapedSpaceAtEnd?: string) => {
       if (quoted) {
         // Shells differ on signs inside quotes, so none is removed there; `\` joins lines only in double quotes.
@@ -28,10 +28,7 @@ function joinLines(text: string, quoting: 'single' | 'double' | 'unquoted'): str
     if (WHITESPACE.test(before) || WHITESPACE.test(after)) {
       return ''
     }
-    if (
-      before === '\\' &&
-      (quoting === 'double' || (quoting === 'unquoted' && isBackslashEscaped(all, at)))
-    ) {
+    if (quoting !== 'single' && isBackslashEscaped(all, at)) {
       return ''
     }
     return ' '

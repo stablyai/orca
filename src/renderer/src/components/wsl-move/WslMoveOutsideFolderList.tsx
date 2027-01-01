@@ -2,7 +2,7 @@ import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
-import type { WslMoveOutsideFolders } from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import type { WslMoveOutsideFolders } from '#shared/wsl-move/wsl-move-repo-folders'
 import { closeWslMoveDialog } from './wsl-move-dialog-close'
 
 const FOLDERS_NAMED = 3

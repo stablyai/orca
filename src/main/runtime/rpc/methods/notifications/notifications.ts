@@ -18,7 +18,7 @@ import {
   NotificationSetThreadSnoozeParams,
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
-} from '../../../../../shared/rpc-contract/notifications/notifications-params'
+} from '#shared/rpc-contract/notifications/notifications-params'
 
 // Use a per-process counter so same-millisecond subscriptions cannot collide.
 let notificationsSubscriptionSeq = 0
@@ -150,9 +150,14 @@ export const NOTIFICATION_METHODS = [
       if (context.plugin || !isPersonCaller(context)) {
         throw new InvalidArgumentError('Only a person can snooze thread notifications.')
       }
-      return {
-        applied: setThreadNotificationSnooze(context.runtime.parts.host.requireStore(), params)
+      const { host, threads } = context.runtime.parts
+      const result = setThreadNotificationSnooze(host.requireStore(), params, {
+        standing: threads.standingRequests(params.paneKey)
+      })
+      if (result.applied && params.snooze) {
+        threads.keepLook(params.paneKey)
       }
+      return result
     }
   }),
   defineMethod({

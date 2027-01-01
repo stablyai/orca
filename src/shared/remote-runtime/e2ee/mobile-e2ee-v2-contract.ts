@@ -1,14 +1,14 @@
 import { isPlainRecord } from '../../validation/plain-record'
 import { concatBytes } from './e2ee-byte-arrays'
 
-export const MOBILE_E2EE_V2_PROTOCOL = 'orca-mobile-e2ee'
-export const MOBILE_E2EE_V2_TRANSCRIPT_DOMAIN = 'orca-mobile-e2ee/v2/transcript'
+const MOBILE_E2EE_V2_PROTOCOL = 'orca-mobile-e2ee'
+const MOBILE_E2EE_V2_TRANSCRIPT_DOMAIN = 'orca-mobile-e2ee/v2/transcript'
 
 export type MobileE2EETransport = 'direct' | 'relay'
 export type MobileE2EEPayloadKind = 'text' | 'binary'
 export type MobileE2EEV2Cipher = 'xsalsa20-poly1305' | 'aes-256-gcm'
 
-export type MobileE2EEV2Context = {
+type MobileE2EEV2Context = {
   protocol: typeof MOBILE_E2EE_V2_PROTOCOL
   initiator: 'mobile'
   responder: 'desktop'
@@ -43,7 +43,7 @@ export type MobileE2EEV2Ready = {
   context: MobileE2EEV2Context
 }
 
-export type MobileE2EEV2Handshake = {
+type MobileE2EEV2Handshake = {
   hello: MobileE2EEV2Hello
   ready: MobileE2EEV2Ready
   clientPublicKey: Uint8Array

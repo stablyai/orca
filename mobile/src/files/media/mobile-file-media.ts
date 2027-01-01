@@ -1,4 +1,4 @@
-import { MEDIA_FILE_MIME_TYPES } from '../../../../src/shared/file-preview/media-mime-types'
+import { MEDIA_FILE_MIME_TYPES } from '#shared/file-preview/media-mime-types'
 import { mobileImageMimeType } from '../preview/mobile-artifact-kind'
 import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 
@@ -27,7 +27,7 @@ export type MobileWorktreeFileMedia = {
   mimeType: string
 }
 
-export type MobileTerminalArtifactFileMedia = {
+type MobileTerminalArtifactFileMedia = {
   source: 'terminalArtifact'
   artifact: MobileTerminalArtifactPreviewSource
   mimeType: string

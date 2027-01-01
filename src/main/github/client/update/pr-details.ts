@@ -9,6 +9,11 @@ import {
 } from '../../repositories/github-api-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import type {
+  GitHubDescriptionEdit,
+  GitHubDescriptionNotSaved
+} from '#shared/work-items/issue-mutation-types'
+import { resolveDescriptionBody } from '../../issues/issue-update'
 
 async function patchPullRequest(
   repository: GitHubApiRepository,
@@ -67,11 +72,11 @@ export async function updatePRTitle(
 export async function updatePRDetails(
   repoPath: string,
   prNumber: number,
-  updates: { title?: string; body?: string },
+  updates: { title?: string; body?: string } & GitHubDescriptionEdit,
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | ({ ok: false; error: string } & GitHubDescriptionNotSaved)> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -90,8 +95,17 @@ export async function updatePRDetails(
     }
     payload.title = title
   }
-  if (updates.body !== undefined) {
-    payload.body = updates.body
+  const description = await resolveDescriptionBody(
+    ownerRepo,
+    `pulls/${prNumber}`,
+    updates,
+    ghOptions
+  )
+  if (!description.ok) {
+    return description
+  }
+  if (description.body !== undefined) {
+    payload.body = description.body
   }
   if (payload.title === undefined && payload.body === undefined) {
     return { ok: true }

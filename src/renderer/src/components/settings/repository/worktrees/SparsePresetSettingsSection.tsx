@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCcw } from 'lucide-react'
-import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -250,7 +250,10 @@ export function SparsePresetSettingsSection({
           </div>
         ) : null}
 
-        {draft?.mode === 'new' ? <div className="py-3">{draftEditor}</div> : null}
+        {/* Another window can delete the preset being edited, and its row with it. */}
+        {draft && !sortedPresets.some((preset) => preset.id === draft.presetId) ? (
+          <div className="py-3">{draftEditor}</div>
+        ) : null}
 
         {presets === undefined ? (
           <div className="py-4 text-sm text-muted-foreground">

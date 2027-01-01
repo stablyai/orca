@@ -9,7 +9,7 @@ import { resolvePinnedFederatedServer } from '../../runtime/orchestration/legacy
 import type { BotWorkWorker, BotWorkWorkspace } from './bot-work-types'
 import { botWorkWorkspaceName } from './bot-work-workspace-show'
 
-export type BotWorkRemoteRuntime = {
+type BotWorkRemoteRuntime = {
   parts: {
     orchestration: Pick<
       RuntimeOrchestrationPart,

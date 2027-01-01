@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 import {
   getMobileColorScheme,
   paletteForScheme,
@@ -7,8 +7,12 @@ import {
   type MobilePalette
 } from './mobile-theme'
 
+/** For parts on a ground of their own, such as a terminal's; null is the app's scheme. */
+export const GroundColorSchemeContext = createContext<MobileColorScheme | null>(null)
+
 export function useMobileColorScheme(): MobileColorScheme {
-  return useSyncExternalStore(subscribeMobileColorScheme, getMobileColorScheme)
+  const app = useSyncExternalStore(subscribeMobileColorScheme, getMobileColorScheme)
+  return useContext(GroundColorSchemeContext) ?? app
 }
 
 // One frozen palette per scheme, so a scheme change is a new value React Compiler can track.

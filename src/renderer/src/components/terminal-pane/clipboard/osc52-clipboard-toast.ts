@@ -45,7 +45,7 @@ export function showOsc52ClipboardBlockedToast(): void {
   hasShownOsc52ClipboardBlockedToast = true
 }
 
-export function showOsc52ClipboardFailedToast(): void {
+function showOsc52ClipboardFailedToast(): void {
   if (hasShownOsc52ClipboardFailedToast) {
     return
   }

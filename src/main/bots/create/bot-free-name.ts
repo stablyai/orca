@@ -1,4 +1,4 @@
-import { newBotName } from '../../../shared/bot-types'
+import { newBotName } from '#shared/bot-types'
 
 /** A new bot's name: `requested`, or with none "New bot" numbered past the others; refuses one
  *  another bot holds, in any case. */
