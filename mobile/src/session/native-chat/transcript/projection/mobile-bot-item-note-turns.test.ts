@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
+import type { MobileNativeChatTurnRow } from './use-mobile-native-chat-row-props'
 import {
   foldBotTurnNotes,
   orderBotTurnAsks,
@@ -219,17 +220,27 @@ it('keeps quiet completion receipt rows out of collapsed update groups', () => {
     msg('n_c', 'system', { botItemNote: statusNote('w4', 'i4', 'planned', 'working') }),
     msg('n_d', 'system', { botItemNote: statusNote('w5', 'i5', 'planned', 'working') })
   ]
-  const stub = () => ({
+  const stub = (): MobileNativeChatTurnRow => ({
     turnStatus: null,
+    turnExpanded: false,
+    activeTurnIsWorking: false,
+    withoutMeta: false,
+    trailingRun: false,
+    mayStillGrow: false,
+    reasoningIsLive: false,
+    reasoningExpanded: false,
+    onToggleReasoning: () => {},
+    userMessageOpen: false,
+    onToggleUserMessage: () => {},
     hasReceipt: false,
     workRun: undefined,
     joinsWorkRun: false,
     foldedAway: false
   })
-  expect(mobileBotUpdateGroups(rows, stub as never, null, [], undefined).has('n_done')).toBe(true)
+  expect(mobileBotUpdateGroups(rows, stub, null, [], undefined).has('n_done')).toBe(true)
   const kept = mobileBotUpdateGroups(
     rows,
-    stub as never,
+    stub,
     null,
     [],
     undefined,
