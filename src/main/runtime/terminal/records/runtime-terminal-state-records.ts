@@ -125,6 +125,8 @@ export function teammateOfPty(
 }
 
 export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
+  /** Output up to here comes live although a reply's copy holds it, so that copy is not stored. */
+  tailOwedThrough?: number
   readonly ptyId: string
   readonly incarnationId: PtyIncarnationId | null
   readonly worktreeId: string
