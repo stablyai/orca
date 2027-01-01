@@ -8,6 +8,7 @@ import type { PeerMailConversationRow } from '../../db/federation/peer-mail-stor
 import type { MessageRow } from '../../db/orchestration-records'
 import { presentImportedPeerItem } from '../../mailbox/formatting/imported-peer-item-presentation'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
+import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { peerMailLocalRecipient } from './peer-mail-delivery'
 import {
   stripPeerMailSenderBotIdentity,
@@ -19,6 +20,9 @@ import {
 } from '../../db/bot-requests/bot-request-outcomes'
 import { settlePeerQuestionsOut } from './peer-questions-out'
 
+/** `teammate`: whose computer it came from, when that is not one's own. */
+export type PeerReplySource = { verifiedHostId?: string | null; teammate?: BotRequestPerson }
+
 /** Stores a reply on a conversation this Orca opened, once; a replay finds the stored row. Pulled
  *  from a paired server, or returned by a paired computer whose agents this Orca's agents asked. */
 export function storePeerReply(
@@ -27,7 +31,7 @@ export function storePeerReply(
   conversation: PeerMailConversationRow,
   messageId: string,
   payload: z.infer<typeof PeerMailRelayPayload>,
-  options?: { verifiedHostId?: string | null; stripBotIdentity?: boolean }
+  options?: PeerReplySource
 ): MessageRow | undefined {
   const handle = peerMailLocalRecipient(runtime, conversation)
   // Peer-mail replies come home to this Orca's own sender handle, never a terminal agent's id.
@@ -37,14 +41,12 @@ export function storePeerReply(
     handle,
     noSenderToRefuse: true
   })
-  const sender = options?.stripBotIdentity
-    ? stripPeerMailSenderBotIdentity(payload.sender)
-    : payload.sender
+  const sender = options?.teammate ? stripPeerMailSenderBotIdentity(payload.sender) : payload.sender
   const runtimeId = runtime.parts.host.getRuntimeId()
   const snapshotOptions: PeerMailSenderSnapshotOptions = {
     ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
-    verifiedHostId: options?.stripBotIdentity ? undefined : options?.verifiedHostId,
-    teammate: options?.stripBotIdentity === true
+    verifiedHostId: options?.teammate ? undefined : options?.verifiedHostId,
+    teammate: options?.teammate !== undefined
   }
   const { from, body, ...carried } = presentImportedPeerItem(
     { kind: 'peer_mail', ...payload, sender },
@@ -54,8 +56,11 @@ export function storePeerReply(
     to: recipient.ok ? recipient.to : handle,
     runId: recipient.ok ? recipient.runId : undefined
   }
+  let answersRequest = false
   const stored = db.peerMail.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
+    // An answer goes on with the work that asked, whoever's that is; anything else is the teammate's.
+    teammateAsker: () => (answersRequest ? undefined : options?.teammate),
     remoteParty: payload.fromAddress,
     message: {
       id: messageId,
@@ -70,7 +75,7 @@ export function storePeerReply(
     },
     // The reply and the question it settles commit together, so a replay finds both done.
     onFirstStore: () => {
-      settlePeerQuestionsOut(db, conversation.conversation_id, payload)
+      answersRequest = settlePeerQuestionsOut(db, conversation.conversation_id, payload)
       if (!payload.botAnswer || payload.notice || !payload.threadId) {
         return undefined
       }
@@ -102,7 +107,7 @@ export function storePulledPeerReply(
   db: OrchestrationDb,
   environmentId: string,
   item: { conversationId: string; messageId: string; payload: string },
-  options?: { verifiedHostId?: string | null; stripBotIdentity?: boolean }
+  options?: PeerReplySource
 ): MessageRow | undefined {
   const conversation = db.peerMail.getPeerMailConversation(item.conversationId)
   const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))

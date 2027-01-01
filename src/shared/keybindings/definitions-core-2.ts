@@ -186,6 +186,20 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Shift+T'])
   },
   {
+    id: 'tab.focusNextPane',
+    title: 'Focus next pane (all types)',
+    ...tabCycle,
+    searchKeywords: ['shortcut', 'split', 'group', 'editor', 'pane', 'focus', 'next'],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'tab.focusPreviousPane',
+    title: 'Focus previous pane (all types)',
+    ...tabCycle,
+    searchKeywords: ['shortcut', 'split', 'group', 'editor', 'pane', 'focus', 'previous'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'tab.nextSameType',
     title: 'Next tab (same type)',
     ...tabCycle,

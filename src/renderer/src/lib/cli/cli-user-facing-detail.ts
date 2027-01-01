@@ -17,6 +17,12 @@ const KNOWN_CLI_DETAILS: {
     fallback: 'The bundled CLI launcher is missing from this Orca build.'
   },
   {
+    test: 'Orca is running from a temporary folder left by a failed update. Reinstall Orca to use the CLI in other terminals.',
+    key: 'auto.lib.cli.detail.failedUpdateCopy',
+    fallback:
+      'Orca is running from a temporary folder left by a failed update. Reinstall Orca to use the CLI in other terminals.'
+  },
+  {
     test: 'CLI registration is not implemented on this platform.',
     key: 'auto.lib.cli.detail.platformUnsupported',
     fallback: 'CLI registration is not implemented on this platform.'

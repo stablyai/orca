@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { Text } from 'react-native'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
+  automationResultWords,
   sentPostLine,
   type AutomationResultNote
 } from '../../../../../src/shared/bots/automations/bot-automation-result-note'
@@ -38,7 +39,7 @@ export function MobileNativeChatAutomationResultRow({
   const said =
     note.outcome === 'sentHere'
       ? sentPostLine(note).replace(/\s*:$/, '')
-      : mobileNativeChatFirstLine(note.result)
+      : mobileNativeChatFirstLine(automationResultWords(note))
   // What it said, once it finished; else its trigger and how it stood.
   const preview = finished ? said || say('finished') : [label, say('couldNotFinish')].join(' · ')
   return (
