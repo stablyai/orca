@@ -19,16 +19,16 @@ export const createCommentCachePatchAction = (
     )
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prCommentsCacheSuffix(prNumber, options?.prRepo),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     // Retire any read begun before this mutation so its stale list cannot write back to the cache.
     invalidateActiveCommentsRequests(cacheKey)
     set((state) => {
