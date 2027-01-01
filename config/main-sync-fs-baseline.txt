@@ -219,7 +219,6 @@
 3 src/main/kiro/hook-service.ts
 1 src/main/kiro/standalone-hooks.ts
 3 src/main/lib/hidden-probe-cwd.ts
-3 src/main/linear/accounts/linear-legacy-viewer-store.ts
 1 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 1 src/main/managed-data-accounts/credential-capture.ts
 18 src/main/managed-data-accounts/profile-removal.ts
@@ -367,7 +366,6 @@
 1 src/main/qoder/workspace-trust.ts
 1 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 2 src/main/rate-limits/providers/grok/grok-auth.ts
-2 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-attachment-wiring.ts

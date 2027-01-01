@@ -61,7 +61,7 @@ export type RendererShutdownCheckpointService = {
   ): RendererCheckpointStage
 }
 
-export type ShutdownCheckpointOwnershipFence = {
+type ShutdownCheckpointOwnershipFence = {
   ownerOf: (workspace: WorkspaceIdentity) => string
   shareOf?: WorkspaceShareLookup
   updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void

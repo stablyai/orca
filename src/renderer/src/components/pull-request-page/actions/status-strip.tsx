@@ -71,7 +71,7 @@ export function PRStatusStrip({
     checksSummary:
       item.checksSummary ?? (brokenCount > 0 ? summarizeProviderChecks(checks) : undefined)
   }
-  const { canMutateState, canMergeWithRepoContext, mergeMethods } = actions
+  const { canMutateState, canMergeWithRepoContext, mergeUnverified, mergeMethods } = actions
 
   // Why: merged, closed and draft reuse the header chip's fill so both read as the same state.
   let dotClass = getSolidStateTone(actionItem)
@@ -145,11 +145,11 @@ export function PRStatusStrip({
           })
         : presentation.label
     tooltip = presentation.tooltip === label ? null : presentation.tooltip
-    const mergeDisabled =
-      !canMergeWithRepoContext || actions.mergePending || !presentation.directMergeAvailable
+    const writeBlocked = !canMergeWithRepoContext || actions.mergePending
+    const mergeDisabled = writeBlocked || mergeUnverified || !presentation.directMergeAvailable
     const autoMerge = presentation.autoMergeAction
-    const primaryDisabled =
-      !canMergeWithRepoContext || actions.mergePending || (!autoMerge && mergeDisabled)
+    const autoMergeDisabled = writeBlocked || (mergeUnverified && autoMerge?.kind === 'enable')
+    const primaryDisabled = autoMerge ? autoMergeDisabled : mergeDisabled
     const primaryLabel =
       autoMerge?.label ?? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
     // Why: with failing checks, Fix checks is the primary and a green merge would read as safe.
@@ -231,7 +231,7 @@ export function PRStatusStrip({
               {autoMerge ? (
                 <>
                   <DropdownMenuItem
-                    disabled={!canMergeWithRepoContext || actions.mergePending}
+                    disabled={autoMergeDisabled}
                     onSelect={() => actions.setAutoMerge(presentation)}
                   >
                     <GitMerge className="size-4" />

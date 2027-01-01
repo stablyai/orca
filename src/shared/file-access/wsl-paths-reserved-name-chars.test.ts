@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolveCallerLocalPath } from './caller-local-path'
 import {
   joinWslUncGitPath,
   parseWslUncPath,
@@ -34,6 +35,32 @@ describe('Linux names with characters a Windows path cannot hold', () => {
     expect(toWindowsWslDrivePath('/mnt/c/../home')).toBeNull()
     expect(toWindowsWslPath('/mnt/c/../home', 'Ubuntu')).toBe(
       '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\..\\home'
+    )
+  })
+
+  it('encodes Linux filename characters when resolving a WSL caller path', () => {
+    const localhost = String.raw`\\wsl.localhost\Ubuntu\home\u\proj`
+    const dollar = String.raw`\\wsl$\Ubuntu\home\u\proj`
+    expect(resolveCallerLocalPath('/home/u/a\\b.txt', localhost, 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\a\uF05Cb.txt'
+    )
+    expect(resolveCallerLocalPath('/home/u/a:b.txt', localhost, 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\a\uF03Ab.txt'
+    )
+    expect(resolveCallerLocalPath('/home/u/a*b.txt', dollar, 'Ubuntu')).toBe(
+      '\\\\wsl$\\Ubuntu\\home\\u\\a\uF02Ab.txt'
+    )
+    expect(resolveCallerLocalPath('/home/u/a?b.txt', dollar, 'Ubuntu')).toBe(
+      '\\\\wsl$\\Ubuntu\\home\\u\\a\uF03Fb.txt'
+    )
+    expect(
+      resolveCallerLocalPath('/home/u/proj/../other/a\\b', String.raw`C:\work`, 'Ubuntu')
+    ).toBe('\\\\wsl.localhost\\Ubuntu\\home\\u\\other\\a\uF05Cb')
+    expect(resolveCallerLocalPath('/home/u/plain file.txt', localhost, 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\home\\u\\plain file.txt'
+    )
+    expect(resolveCallerLocalPath('/mnt/c/work/a\\b.txt', localhost, 'Ubuntu')).toBe(
+      'C:\\work\\a\uF05Cb.txt'
     )
   })
 })

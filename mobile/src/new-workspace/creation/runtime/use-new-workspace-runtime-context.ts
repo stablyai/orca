@@ -1,5 +1,6 @@
 import { optionalSettingsRead } from '../../../settings/mobile-settings-read-operations'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { RpcAcceptedResult } from '../../../transport/rpc/rpc-accepted-result'
 import { readAcrossReconnect } from '../../../transport/rpc/read-across-reconnect'
@@ -213,7 +214,7 @@ export function useNewWorkspaceRuntimeContext(
           'installed'
         ) === true
       const linearStatus = settledValue(linearRes, taskLinearStatusRead.interpret)
-      const linearConnected = linearStatus?.connected === true
+      const linearConnected = linearStatus != null && hasUsableLinearAccess(linearStatus)
       const linearWorkspaceId = linearConnected
         ? resolveLinearStatusWorkspaceId(linearStatus)
         : null

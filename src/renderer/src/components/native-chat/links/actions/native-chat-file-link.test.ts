@@ -89,8 +89,9 @@ describe('resolveNativeChatFileLink', () => {
   it.each([
     ['File "/src/app.py", line 12, in main', 12, null],
     ['"/src/app.ts":12:5 fails', 12, 5],
-    ["near line 12 of file '/src/app.ts'", 12, null]
-  ])('opens the quoted path in %s at the line after the quote', (value, line, column) => {
+    ["near line 12 of file '/src/app.ts'", 12, null],
+    ['/src/app.ts(12,5): error TS2322: nope', 12, 5]
+  ])('opens the path in %s at the line written around it', (value, line, column) => {
     type Node = { type: string; url?: string; value?: string; children?: Node[] }
     const tree: Node = { type: 'root', children: [{ type: 'text', value }] }
     linkNativeChatFilePaths(tree, () => true)
@@ -102,5 +103,27 @@ describe('resolveNativeChatFileLink', () => {
         runtimeEnvironmentId: null
       })
     ).toMatchObject({ line, column })
+  })
+
+  it('reads `(12,5)` after a path in inline code as a position, after the name as written', () => {
+    type Node = { type: string; url?: string; value?: string; children?: Node[] }
+    const open = (value: string, ...files: string[]): unknown => {
+      const tree: Node = { type: 'root', children: [{ type: 'inlineCode', value }] }
+      linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
+      return resolveNativeChatFileLink(tree.children?.[0]?.url ?? '', {
+        worktreeId: 'w',
+        worktreePath: '/src',
+        runtimeEnvironmentId: null
+      })
+    }
+    expect(open('/src/app.ts(12,5)', '/src/app.ts')).toMatchObject({
+      absolutePath: '/src/app.ts',
+      line: 12,
+      column: 5
+    })
+    expect(open('/src/my app.ts(12,5)', '/src/my app.ts', '/src/my app.ts(12,5)')).toMatchObject({
+      absolutePath: '/src/my app.ts(12,5)',
+      line: null
+    })
   })
 })

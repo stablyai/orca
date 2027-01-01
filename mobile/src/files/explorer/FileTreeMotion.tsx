@@ -14,6 +14,7 @@ import {
   EASE_OUT_CSS,
   SHEET_CURVE
 } from '../../components/motion/sheet-motion-values'
+import { noteRowsMoving } from '../../platform/repeat-tap'
 import type { FileExplorerRow } from './file-tree'
 import { fileTreePlace, keepFileTreePlace } from './file-tree-place'
 
@@ -261,6 +262,7 @@ export class FileTreeMotion extends Component<Props> {
   }
 
   private slide(rows: readonly MovingRow[], bottom: number, duration: number) {
+    noteRowsMoving(duration)
     // Rows off to somewhere far below only need to clear the screen, at a speed the eye can follow.
     const reach = bottom - Math.min(...rows.map(({ from, top }) => Math.min(from, top)))
     for (const { node, from, top } of rows) {

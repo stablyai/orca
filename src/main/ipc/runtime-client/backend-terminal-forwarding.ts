@@ -1,6 +1,5 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -8,15 +7,22 @@ import {
   type BackendTerminalInvokeChannel,
   type BackendTerminalNotifyChannel
 } from '#shared/backend/backend-runtime-contract'
+import {
+  validateTerminalViewAttributes,
+  type TerminalViewAttributes
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
 import { admitResourceView } from './backend-resource-view'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
+import { coreIpcError } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+import { isPersonsAct } from './backend-repeatable-reads'
 
 type BackendTerminalForwarder = {
   register(): void
+  readTerminalViewAttributes(): TerminalViewAttributes | undefined
+  onConnectionChanged(connected: boolean): void
   dispose(): void
 }
 
@@ -44,16 +50,27 @@ function isTrustedTerminalAttentionSender(
   )
 }
 
+/** Only a person closing a terminal marks its check; the timed checks on this channel never wait. */
+const isCloseCheck = (channel: BackendTerminalInvokeChannel, arg: unknown): boolean =>
+  channel === 'pty:inspectProcess' &&
+  typeof arg === 'object' &&
+  arg !== null &&
+  'closing' in arg &&
+  arg.closing === true
+
 /**
- * Forwards Row 5 terminal process identity, spawn/attach, inspection, and restoration IPC channels
+ * Forwards terminal process identity, spawn/attach, inspection, and restoration IPC channels
  * from Electron main to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
- * In-flight calls fail once when the backend dies and are never replayed.
+ * A call already sent when the backend dies fails once and is never replayed; an unsent one waits.
  */
 export function createBackendTerminalForwarder(
   backend: BackendRuntimeControlClient,
   options: BackendTerminalForwarderOptions
 ): BackendTerminalForwarder {
   const activeControllers = new Set<AbortController>()
+  let connected = false
+  let viewAttributes: TerminalViewAttributes | undefined
+  let pendingViewAttributes = false
 
   const forwardInvoke = async (
     channel: BackendTerminalInvokeChannel,
@@ -102,7 +119,8 @@ export function createBackendTerminalForwarder(
           ...(watchedResourceWindow ? { resourceViewVisible: true } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
-        controller.signal
+        controller.signal,
+        { holdUntilBack: isPersonsAct(channel) || isCloseCheck(channel, args[0]) }
       )
     } catch (error) {
       if (
@@ -113,12 +131,7 @@ export function createBackendTerminalForwarder(
       ) {
         throw controller.signal.reason
       }
-      if (isBackendUnavailable(error)) {
-        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
-          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
-        })
-      }
-      throw error
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime.signal.removeEventListener('abort', abortCall)
@@ -131,6 +144,16 @@ export function createBackendTerminalForwarder(
     }
   }
 
+  const notify = (
+    channel: BackendTerminalNotifyChannel,
+    args: unknown[],
+    senderId: number
+  ): void => {
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, { channel, args, senderId })
+      .catch(() => {})
+  }
+
   const forwardNotify = (
     channel: BackendTerminalNotifyChannel,
     event: IpcMainEvent,
@@ -140,13 +163,18 @@ export function createBackendTerminalForwarder(
       return
     }
     options.trackSender(event.sender)
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
-      .catch(() => {})
+    if (channel === 'pty:terminalViewAttributes') {
+      const attributes = validateTerminalViewAttributes(args[0])
+      if (!attributes) {
+        return
+      }
+      viewAttributes = attributes
+      if (!connected) {
+        pendingViewAttributes = true
+        return
+      }
+    }
+    notify(channel, args, event.sender.id)
   }
 
   const removeHandlers = (): void => {
@@ -169,7 +197,22 @@ export function createBackendTerminalForwarder(
       }
     },
 
+    readTerminalViewAttributes() {
+      pendingViewAttributes = false
+      return viewAttributes
+    },
+
+    onConnectionChanged(next): void {
+      connected = next
+      // Only a change since bootstrap needs a separate notification.
+      if (connected && pendingViewAttributes && viewAttributes) {
+        pendingViewAttributes = false
+        notify('pty:terminalViewAttributes', [viewAttributes], 0)
+      }
+    },
+
     dispose(): void {
+      viewAttributes = undefined
       for (const controller of activeControllers) {
         controller.abort()
       }

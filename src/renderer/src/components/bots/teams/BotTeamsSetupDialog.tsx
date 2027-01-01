@@ -11,7 +11,7 @@ import {
   cancelConnectorConnect,
   startTeamsSetup,
   useConnectorConnect
-} from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { botTeamsCompanies, type Bot } from '#shared/bot-types'

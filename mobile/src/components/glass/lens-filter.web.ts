@@ -20,7 +20,8 @@ function bendMap(width: number, height: number): string {
   const h = Math.round((height + 2 * LENS_BLEED) * MAP_DENSITY)
   canvas.width = w
   canvas.height = h
-  const context = canvas.getContext('2d')
+  // Kept in memory: read back from the graphics chip, it held the page still under the first touch.
+  const context = canvas.getContext('2d', { willReadFrequently: true })
   if (!context) {
     return ''
   }

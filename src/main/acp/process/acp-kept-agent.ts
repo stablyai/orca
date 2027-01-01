@@ -89,7 +89,7 @@ export function acpRelayLaunchIdentity(
 
 /**
  * Starts a chat's agent under the terminal daemon, or reattaches the one it kept running, so it
- * outlives a restart. Null: relaying isn't available here, and the caller launches as today. A
+ * outlives a restart. Null: relaying isn't available here, and the caller starts the agent itself. A
  * kept agent whose session can't be restored from what was kept is ended rather than reloaded (a
  * reload replays history and may replace the live session), and the chat cold-starts.
  */
@@ -178,7 +178,7 @@ export async function launchRelayedAcpAgent(
       kept: relayed.child.attachResult?.kept?.map((line) => line.name) ?? null
     })
     // Ended like any agent the host had to stop: the chat's turn settles and its next message
-    // starts the agent again, reopening the session (with catch-up) as today.
+    // starts the agent again, reopening the session (with catch-up).
     if (relayed.child.exited === null) {
       await relayed.managed.close().catch(() => undefined)
     }
