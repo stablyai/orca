@@ -84,7 +84,7 @@ export function wslHostFailureReason(error: unknown): WslHostFailureReason {
 }
 
 /** Set when a command of the set-up got no answer within its limit. */
-export function wslHostHangOf(error: unknown): { hang?: WslHostHang } {
+function wslHostHangOf(error: unknown): { hang?: WslHostHang } {
   for (const node of sshFailureChain(error)) {
     const hang = execHangOf(node)
     if (hang) {
