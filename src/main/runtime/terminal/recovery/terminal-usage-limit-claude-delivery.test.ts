@@ -127,25 +127,36 @@ describe('Claude terminal limit delivery', () => {
     }
   )
 
-  it('drops a waiting failure when the replacement title was already working before a new prompt', async () => {
-    const followup = Promise.withResolvers<boolean>()
-    await run(
-      { followup: { deliver: () => followup.promise } },
-      async (trigger, news, alerts, setCurrent) => {
-        const done = movedToDone()
-        news.observe({ ...done, from: 'done', to: 'rest', transition: null })
-        await vi.advanceTimersByTimeAsync(10_000)
-        expect(alerts).toEqual([])
-        news.observe({ ...heldEnd, kind: 'seeded', workspace: done.workspace, fromTitle: true })
-        setCurrent(makeRow({ state: 'working', turnStartedAt: Date.now(), mainAgent: undefined }))
-        news.observe({ ...heldEnd, heldFailure: undefined })
-        followup.resolve(false)
-        await trigger.awaitLimitSwitch(done.paneKey, NOW - 1000)
-        await vi.advanceTimersByTimeAsync(0)
-        expect(alerts).toEqual([])
-      }
-    )
-  })
+  it.each([
+    { label: 'before the quiet period', promptAt: 8_000, turnClock: NOW + 8_000 },
+    { label: 'after the quiet period', promptAt: 12_000, turnClock: NOW + 12_000 },
+    { label: 'at the failure clock', promptAt: 12_000, turnClock: NOW - 1_000 },
+    { label: 'after a clock rollback', promptAt: 12_000, turnClock: NOW - 3_000 }
+  ])(
+    'drops the waiting failure on a title-first prompt $label',
+    async ({ promptAt, turnClock }) => {
+      const followup = Promise.withResolvers<boolean>()
+      await run(
+        {
+          row: makeRow({ turnStartedAt: NOW - 2_000 }),
+          followup: { deliver: () => followup.promise }
+        },
+        async (trigger, news, alerts, setCurrent) => {
+          const done = movedToDone()
+          news.observe({ ...done, from: 'done', to: 'rest', transition: null })
+          news.observe({ ...heldEnd, kind: 'seeded', workspace: done.workspace, fromTitle: true })
+          await vi.advanceTimersByTimeAsync(promptAt)
+          expect(alerts).toEqual([])
+          setCurrent(makeRow({ state: 'working', turnStartedAt: turnClock, mainAgent: undefined }))
+          news.observe({ ...heldEnd, heldFailure: undefined })
+          followup.resolve(false)
+          await trigger.awaitLimitSwitch(done.paneKey, NOW - 1000)
+          await vi.advanceTimersByTimeAsync(Math.max(0, 10_000 - promptAt))
+          expect(alerts).toEqual([])
+        }
+      )
+    }
+  )
 
   it('drops an evicted switch failure when the pane is no longer placed', async () => {
     vi.useRealTimers()

@@ -39,7 +39,6 @@ type TerminalAgentTurnNewsDeps<Prepared> = {
 
 type PendingFinish = {
   heldTurn?: number
-  switchEndedAt?: number
   /** Waiting out a finish's quiet window. */
   quiet: { cancel: () => void } | null
 }
@@ -161,10 +160,6 @@ export class TerminalAgentTurnNews<Prepared> {
     if (!row || row.state !== 'working' || !worktreeId) {
       return
     }
-    const switchEndedAt = this.pendingByPane.get(paneKey)?.switchEndedAt
-    if (switchEndedAt !== undefined && (row.turnStartedAt ?? 0) > switchEndedAt) {
-      this.cancelPending(paneKey)
-    }
     const turnCompletedAt = this.leadTurnEndedAt(row)
     if (turnCompletedAt === undefined || this.deps.allClearOnly) {
       if (this.pendingByPane.get(paneKey)?.heldTurn !== undefined) {
@@ -230,7 +225,8 @@ export class TerminalAgentTurnNews<Prepared> {
       return
     }
     const prepared = preparedAtHold ?? this.deps.prepare({ paneKey, worktreeId, row })
-    if (!waitOutQuiet && !(row.state === 'done' && row.mainAgent?.limitSwitchRegistered)) {
+    const registeredFailure = row.state === 'done' && row.mainAgent?.limitSwitchRegistered
+    if (!waitOutQuiet && !registeredFailure) {
       this.deps.deliver(prepared, row)
       return
     }
@@ -249,18 +245,23 @@ export class TerminalAgentTurnNews<Prepared> {
         return
       }
       const latest = this.deps.readHookRow(paneKey)
+      if (
+        registeredFailure &&
+        latest?.state === 'working' &&
+        latest.turnStartedAt !== undefined &&
+        latest.turnStartedAt !== switchRow.turnStartedAt
+      ) {
+        return
+      }
       const sameTurn = latest?.state === row.state && latest.stateStartedAt === row.stateStartedAt
       this.deps.deliver(prepared, sameTurn ? latest : row)
     }
     pending.quiet = this.deps.setTimer(() => {
       pending.quiet = null
       const decision =
-        this.pendingByPane.get(paneKey) === pending &&
-        row.state === 'done' &&
-        row.mainAgent?.limitSwitchRegistered
+        this.pendingByPane.get(paneKey) === pending && registeredFailure
           ? this.deps.awaitLimitSwitch?.(paneKey, switchRow)
           : null
-      pending.switchEndedAt = decision ? (switchRow.turnEndedAt ?? row.stateStartedAt) : undefined
       void (decision ? decision.then(settle, () => settle(true)) : settle(true))
     }, agentDoneQuietMs(row))
   }
