@@ -283,7 +283,8 @@ class BotGitHub {
       this.standIns.set(sessionId, true)
       return noGitHubEnv(env, this.bots.connectorGitHubInstallations?.appUser() ?? null)
     }
-    const added = bot && takesAppSignIn(agent) ? await this.standInEnv(bot, env) : {}
+    const added =
+      bot && takesAppSignIn(agent) ? await this.standInEnv(bot, env, connected, isTeams) : {}
     const { GH_TOKEN, GITHUB_TOKEN } = { ...env, ...added }
     const isUsed = Object.keys(added).length > 0 && !GH_TOKEN && !GITHUB_TOKEN
     this.standIns.set(sessionId, isUsed)
@@ -305,10 +306,11 @@ class BotGitHub {
 
   private async standInEnv(
     bot: Pick<Bot, 'id'>,
-    env: Readonly<Record<string, string | undefined>>
+    env: Readonly<Record<string, string | undefined>>,
+    connected: ConnectedGitHubAccount | null | undefined,
+    isTeams: boolean
   ): Promise<Record<string, string>> {
-    const connected = await this.connectedTo(bot)
-    const neverPerson = await this.isNeverItsPerson(bot)
+    const neverPerson = connected !== undefined || isTeams
     if (!neverPerson) {
       const hasItsOwnGh = GH_SETTINGS.some((name) => env[name] && env[name] !== process.env[name])
       if (!env.ORCA_CLI_COMMAND || hasItsOwnGh || !(await botWorksAsApp(this.deps, bot.id))) {
