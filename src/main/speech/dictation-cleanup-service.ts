@@ -20,7 +20,10 @@ import { generateDictationCleanup } from '../text-generation/requests/dictation-
 import { textGenerationFailureCodeFields } from '#shared/text-generation/text-generation-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
 import { isCloudVoiceBlockedByTeam } from './voice-team-policy'
-import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
+import {
+  cancelLocalGeneration,
+  runCancelableLocalGeneration
+} from '../text-generation/execution/source-control-generation-lanes'
 import { dictationConverterFor } from './dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 
@@ -52,15 +55,25 @@ export async function cleanUpDictatedText(
     return { status: 'off' }
   }
   const startedAt = Date.now()
-  const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
-  const timer = setTimeout(() => stop.resolve('timed-out'), DICTATION_CLEANUP_TIMEOUT_MS)
-  if (input.requestId) {
-    skipsByRequest.set(input.requestId, () => stop.resolve('canceled'))
-  }
-  let stopped = false
   const cwd = cleanupFolder()
   // Cleanups share the folder, so each gets its own cancel lane; a skip or timeout stops only its own agent.
   const laneId = randomUUID()
+  const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
+  let stopReason: 'timed-out' | 'canceled' | null = null
+  const currentStopReason = (): 'timed-out' | 'canceled' | null => stopReason
+  const requestStop = (reason: 'timed-out' | 'canceled'): void => {
+    if (stopReason !== null) {
+      return
+    }
+    stopReason = reason
+    stop.resolve(reason)
+    cancelLocalGeneration('dictation-cleanup', cwd, laneId)
+  }
+  const timer = setTimeout(() => requestStop('timed-out'), DICTATION_CLEANUP_TIMEOUT_MS)
+  const skip = (): void => requestStop('canceled')
+  if (input.requestId) {
+    skipsByRequest.set(input.requestId, skip)
+  }
   try {
     const resolved = resolveTextGenerationParams(settings, undefined, 'dictationCleanup')
     if (!resolved.ok) {
@@ -72,11 +85,15 @@ export async function cleanUpDictatedText(
     }
     const { params } = resolved
     const prepared = await Promise.race([
-      prepareLocalCommitMessageAgentEnv(params.agentId, deps.getAgentEnvResolvers()),
-      stop.promise
+      stop.promise,
+      prepareLocalCommitMessageAgentEnv(params.agentId, deps.getAgentEnvResolvers())
     ])
     if (typeof prepared === 'string') {
       return { status: prepared }
+    }
+    const stoppedBeforeFolder = currentStopReason()
+    if (stoppedBeforeFolder !== null) {
+      return { status: stoppedBeforeFolder }
     }
     if (!prepared.ok) {
       return {
@@ -85,26 +102,45 @@ export async function cleanUpDictatedText(
         ...textGenerationFailureCodeFields(prepared)
       }
     }
-    await mkdir(cwd, { recursive: true })
-    const generation = generateDictationCleanup({
-      text: input.text,
-      voice: settings.voice,
-      terms: input.terms,
-      params,
-      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) },
-      shouldExecute: () => !isCloudVoiceBlockedByTeam()
-    })
-    // Cleanup can return Simplified even when the original transcript was Traditional.
-    const converter =
-      settings.voice &&
-      dictationConverterFor(getCatalogModel(input.modelId || settings.voice.sttModel), {
-        ...settings.voice,
-        uiLanguage: settings.uiLanguage
-      })
-    const result = await Promise.race([Promise.all([generation, converter]), stop.promise])
+    // Register the cancel lane before mkdir so a skip or timeout lands without launching an agent.
+    const run = runCancelableLocalGeneration(
+      'dictation-cleanup',
+      cwd,
+      async (isCanceled) => {
+        await mkdir(cwd, { recursive: true })
+        if (isCanceled() || currentStopReason() !== null) {
+          return null
+        }
+        const generation = generateDictationCleanup({
+          text: input.text,
+          voice: settings.voice,
+          terms: input.terms,
+          params,
+          target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) },
+          shouldExecute: () =>
+            !isCanceled() && currentStopReason() === null && !isCloudVoiceBlockedByTeam()
+        })
+        // Cleanup can return Simplified even when the original transcript was Traditional.
+        const converter =
+          settings.voice &&
+          dictationConverterFor(getCatalogModel(input.modelId || settings.voice.sttModel), {
+            ...settings.voice,
+            uiLanguage: settings.uiLanguage
+          })
+        return Promise.all([generation, converter])
+      },
+      laneId
+    )
+    const result = await Promise.race([stop.promise, run])
     if (typeof result === 'string') {
-      stopped = true
       return { status: result }
+    }
+    const stoppedDuringRun = currentStopReason()
+    if (stoppedDuringRun !== null) {
+      return { status: stoppedDuringRun }
+    }
+    if (!Array.isArray(result)) {
+      return { status: 'canceled' }
     }
     const [outcome, convert] = result
     if (!outcome.success) {
@@ -126,11 +162,10 @@ export async function cleanUpDictatedText(
     return { status: 'failed', reason: errorMessage(error) }
   } finally {
     clearTimeout(timer)
-    if (input.requestId) {
+    if (input.requestId && skipsByRequest.get(input.requestId) === skip) {
       skipsByRequest.delete(input.requestId)
     }
-    // Stops the agent still running after a timeout or a skip.
-    if (stopped) {
+    if (currentStopReason() !== null) {
       cancelLocalGeneration('dictation-cleanup', cwd, laneId)
     }
   }

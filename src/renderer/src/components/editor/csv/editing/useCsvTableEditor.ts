@@ -8,7 +8,13 @@ import {
   type CsvCellSelection
 } from '../grid/csv-cell-selection'
 import { useCsvClipboard } from './clipboard/useCsvClipboard'
-import { csvSourceRow, remapCsvInspectionSelection, type CsvInspectionView } from './csv-inspection'
+import {
+  csvRowChange,
+  csvSourceRow,
+  remapCsvInspectionSelection,
+  type CsvInspectionView,
+  type CsvRowChange
+} from './csv-inspection'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -32,6 +38,7 @@ export function useCsvTableEditor({
   onContentChange,
   onSave,
   onStructureChange,
+  onRowsRestore,
   onColumnWidthsRestore,
   viewStateOwner,
   isDirty,
@@ -44,7 +51,11 @@ export function useCsvTableEditor({
   inspectionRows: number[] | null
   onContentChange?: (content: string) => void
   onSave?: (content: string) => Promise<boolean>
-  onStructureChange: (mutation: CsvTableMutation) => CsvColumnWidthChange | undefined
+  onStructureChange: (
+    mutation: CsvTableMutation,
+    changedSource: string
+  ) => CsvColumnWidthChange | undefined
+  onRowsRestore: (change: CsvRowChange, restoredSource: string) => void
   onColumnWidthsRestore: (widths: CsvColumnWidths) => void
 }) {
   const t = useTranslate()
@@ -102,6 +113,7 @@ export function useCsvTableEditor({
     ownerId,
     selection,
     inspectionRows,
+    onRowsRestore,
     onColumnWidthsRestore,
     apply: (source, restoredSelection) => {
       setSelectionView((previous) => ({
@@ -137,9 +149,12 @@ export function useCsvTableEditor({
       if (source !== document.source) {
         setSelectionView((previous) => ({ ...previous, locallyAppliedSource: source }))
         onContentChange(source)
-        const columnWidths = onStructureChange(mutation ?? cellMutation)
-        history.record(document.source, typed)
-        history.record(typed, source, columnWidths)
+        const columnWidths = onStructureChange(mutation ?? cellMutation, source)
+        history.record(document.source, typed, { rowChange: csvRowChange(cellMutation) })
+        history.record(typed, source, {
+          rowChange: mutation && csvRowChange(mutation),
+          columnWidths
+        })
         if (mutation?.kind === 'move-column') {
           setSelected((previous) =>
             remapCsvSelectionAfterColumnMove(previous, mutation.from, mutation.to)

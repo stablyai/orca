@@ -26,7 +26,7 @@ import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
+import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
@@ -41,6 +41,7 @@ import {
   atLatestTurnEnd,
   botChatWorking,
   finishBotHandoffs,
+  passedOnForEnded,
   type HandoffRecovery
 } from './bot-handoff-end'
 
@@ -303,9 +304,9 @@ async function settleBotRequests(
       why === 'ended'
         ? open.filter((id) => {
             const record = botRequestRecord(db, id)
-            // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
+            // While its parent is open, a chain child stays open so its sender waits instead of redoing it.
             if (record?.answersRequest !== undefined && !record.group) {
-              return false
+              return recovery !== undefined && passedOnForEnded(db, id)
             }
             // A parent yields while a linked child request is still open; child settlement wakes it.
             return (

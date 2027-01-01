@@ -27,8 +27,9 @@ import {
 } from '@/lib/workspace/references/worktree-attachment-editing'
 import {
   getWorkspaceAttachmentSourceContext,
+  isWorkspaceAttachmentLinked,
   matchesWorkspaceAttachmentQuery,
-  isWorkspaceAttachmentLinked
+  preserveWorkspaceAttachmentFragment
 } from '@/lib/workspace/references/workspace-attachment-source-result'
 
 import type { WorkspaceAttachmentComposerProps } from './WorkspaceAttachmentComposer'
@@ -62,8 +63,9 @@ export function WorkspaceAttachmentSearch({
     [props.repo, props.workspace]
   )
   const repos = useMemo(() => (props.repo ? [props.repo] : []), [props.repo])
+  const parsedDirect = parseWorkspaceAttachmentInput(query, kind)
   const add = (item: WorkspaceAttachment): void => {
-    if (!props.onAdd(item)) {
+    if (!props.onAdd(preserveWorkspaceAttachmentFragment(parsedDirect, item))) {
       return
     }
     onQueryChange('')
@@ -116,7 +118,6 @@ export function WorkspaceAttachmentSearch({
     }
   }
   const rows = controller.rows
-  const parsedDirect = parseWorkspaceAttachmentInput(query, kind)
   const resolvedDirectRow =
     !controller.isQueryStale && parsedDirect
       ? rows.find((row) => {

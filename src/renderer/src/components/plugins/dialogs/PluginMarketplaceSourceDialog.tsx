@@ -21,6 +21,8 @@ import { managedCatalogLabel } from '../presentation/plugin-author'
 type PluginMarketplaceSourceDialogProps = {
   open: boolean
   sources: readonly PluginMarketplaceHostSourceState[]
+  loading?: boolean
+  loadError?: string | null
   onOpenChange: (open: boolean) => void
   onChanged: () => Promise<void>
 }
@@ -33,6 +35,8 @@ function sourceError(cause: unknown, fallback: string): string {
 export function PluginMarketplaceSourceDialog({
   open,
   sources,
+  loading = false,
+  loadError = null,
   onOpenChange,
   onChanged
 }: PluginMarketplaceSourceDialogProps): React.JSX.Element {
@@ -216,9 +220,29 @@ export function PluginMarketplaceSourceDialog({
             {t('auto.components.settings.PluginMarketplaceSourceDialog.configured', 'Sources')}
           </p>
           {sources.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
-              {t('auto.components.settings.PluginMarketplaceSourceDialog.empty', 'No sources yet')}
-            </p>
+            loading ? (
+              <p
+                role="status"
+                className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground"
+              >
+                <Loader2 className="size-3 animate-spin" />
+                {t('common.loading', 'Loading…')}
+              </p>
+            ) : loadError ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-destructive"
+              >
+                {loadError}
+              </p>
+            ) : (
+              <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
+                {t(
+                  'auto.components.settings.PluginMarketplaceSourceDialog.empty',
+                  'No sources yet'
+                )}
+              </p>
+            )
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
               {sources.map((source) => {

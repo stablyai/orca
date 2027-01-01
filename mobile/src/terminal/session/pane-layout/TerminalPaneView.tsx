@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { AppState, StyleSheet, View, Pressable } from 'react-native'
+import { AppState, StyleSheet, View, Pressable, type HostInstance } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
@@ -21,6 +21,7 @@ import { MobileSessionDockOverlapContext } from '../../../session/mobile-session
 import { MobileNativeChatFloatingControls } from '../../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { useDockKeysRide } from '../accessory-keys/dock-keys-motion'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
+import { useReadFirst } from '../../../components/bottom-drawer/ReadFirst'
 import { MotionView } from '../../../components/motion/css-transition'
 import { useKeyboardFollow, useKeyboardResize } from '../../../components/motion/keyboard-follow'
 import type {
@@ -35,11 +36,14 @@ import { terminalFrameStyle } from '../../webview/terminal-webview-frame-styles'
 import { MobileSplitPaneHeadingContent } from '../../../session/tabs/MobileSplitPaneHeadingContent'
 import type { TerminalResumeState } from '../streaming/terminal-stream-resume'
 import { TerminalFirstOutput } from './TerminalFirstOutput'
+import { forgetTerminalScreen, noteTerminalScreen } from '../../input-delivery/terminal-question'
 
 const PANE_HEADING_HEIGHT = 44
 
 type TerminalPaneViewProps = {
   handle: string
+  /** What its agent waits for an answer to: a tap can click one. */
+  asks: string | null
   active: boolean
   visible?: boolean
   splitIndex?: number
@@ -85,6 +89,7 @@ type TerminalPaneViewProps = {
 
 export function TerminalPaneView({
   handle,
+  asks,
   active,
   visible = active,
   splitIndex,
@@ -124,6 +129,7 @@ export function TerminalPaneView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useEffect(() => () => onDocumentReleased(handle), [handle, onDocumentReleased])
+  useEffect(() => () => forgetTerminalScreen(handle), [handle])
   useLayoutEffect(() => () => onLeave(handle), [handle, onLeave])
   // A terminal that failed to load shows its own Retry there instead.
   const [failed, setFailed] = useState(false)
@@ -147,6 +153,8 @@ export function TerminalPaneView({
     )
     return () => subscription.remove()
   }, [])
+  const viewportRef = useRef<HostInstance>(null)
+  useReadFirst(viewportRef, asks)
   const webViewRef = useRef<TerminalWebViewHandle | null>(null)
   const setRef = useCallback(
     (ref: TerminalWebViewHandle | null) => {
@@ -219,6 +227,7 @@ export function TerminalPaneView({
         </Pressable>
       )}
       <View
+        ref={viewportRef}
         style={[
           // The gutter is the terminal's own ground, so the text keeps off the screen edges.
           terminalFrameStyle(terminalTheme),
@@ -268,6 +277,7 @@ export function TerminalPaneView({
               onTextScaleChange={onTextScaleChange}
               onCellBoxChange={() => onCellBoxChange(handle)}
               onScrolledUpChange={setScrolledUp}
+              onQuestion={(asks, readable) => noteTerminalScreen(handle, asks, readable)}
             />
           </MotionView>
         </View>
@@ -284,6 +294,7 @@ export function TerminalPaneView({
           style={[StyleSheet.absoluteFill, jumpFollow, dockRide('transform')]}
         >
           <MobileNativeChatFloatingControls
+            staysOver
             showJumpToTail={visible && scrolledUp}
             onJumpToTail={() => webViewRef.current?.scrollToBottom()}
           />

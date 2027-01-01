@@ -1,4 +1,5 @@
 // Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
+import { isEscapedAt } from './markdown-plain-delimiters'
 import {
   isSpacedFileDestination,
   isWindowsRouteDestination,
@@ -70,10 +71,22 @@ function matchParens(text: string) {
   return { closes, routeSeparators, unmatchedOpen: opens[0] }
 }
 
-/** Finds the offset after `>` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
-function findAngleDestinationEnd(text: string, destStart: number): number | undefined {
+/** A later destination starts with an unescaped `<`, which always stops this scan. */
+function findAngleDestinationEnd(
+  text: string,
+  destStart: number,
+  preview = false
+): number | undefined {
   ANGLE_STOP_RE.lastIndex = destStart + 1
-  const match = ANGLE_STOP_RE.exec(text)
+  let match = ANGLE_STOP_RE.exec(text)
+  while (
+    preview &&
+    match &&
+    (match[0] === '<' || match[0] === '>') &&
+    isEscapedAt(text, match.index)
+  ) {
+    match = ANGLE_STOP_RE.exec(text)
+  }
   if (!match || match[0] !== '>' || match.index === destStart + 1) {
     return undefined
   }
@@ -101,46 +114,59 @@ function findSpacedFileDestinationClose(text: string, destStart: number): number
 
 function hasUnescapedBangBefore(text: string, index: number, minStart: number): boolean {
   const bang = index - 1
-  if (bang < minStart || text.charCodeAt(bang) !== 33) {
-    return false
-  }
-  let slashes = 0
-  for (let i = bang - 1; i >= 0 && text.charCodeAt(i) === 92; i -= 1) {
-    slashes += 1
-  }
-  return slashes % 2 === 0
+  return bang >= minStart && text.charCodeAt(bang) === 33 && !isEscapedAt(text, bang)
 }
 
 type InlineLinkOptions = {
   includeImages?: boolean
   allowEmptyLabel?: boolean
+  /** For label-only previews, accept padded and empty destinations. */
+  previewLabels?: boolean
   allowTitles?: boolean
   allowSpacedFileDestinations?: boolean
 }
 type LinkDestination = { urlEnd: number; close: number; isAngle: boolean; isSpaced: boolean }
+
+/** A title on its own or an angle-bracket address has its own closing rules. */
+function readDelimitedDestination(
+  text: string,
+  open: number,
+  destStart: number,
+  options?: InlineLinkOptions
+): LinkDestination | undefined {
+  if (options?.previewLabels && options.allowTitles && destStart > open + 1) {
+    const close = titleClose(text, open + 1)
+    if (close !== undefined) {
+      return { urlEnd: destStart, close, isAngle: false, isSpaced: false }
+    }
+  }
+  if (text.charCodeAt(destStart) !== 60) {
+    return undefined
+  }
+  // A malformed angle destination falls through to bare parsing so local paths still unwrap.
+  const urlEnd = findAngleDestinationEnd(text, destStart, options?.previewLabels)
+  if (urlEnd === undefined) {
+    return undefined
+  }
+  const close =
+    text[urlEnd] === ')' ? urlEnd : options?.allowTitles ? titleClose(text, urlEnd) : undefined
+  return close === undefined ? undefined : { urlEnd, close, isAngle: true, isSpaced: false }
+}
 
 /** Reads where a link's URL and the link itself end. Ask in rising order, so searches resume. */
 function linkDestinationReader(
   text: string,
   { closes, routeSeparators, unmatchedOpen }: ReturnType<typeof matchParens>,
   options?: InlineLinkOptions
-): (linkStart: number, destStart: number) => LinkDestination | undefined {
+): (linkStart: number, destStart: number, open: number) => LinkDestination | undefined {
   const routeFolders =
     options?.allowSpacedFileDestinations && routeSeparators.size > 0 && text.includes('\\)')
   let stop = -1
   let titledClose: number | undefined
-  return (linkStart, destStart) => {
-    // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
-    const angleEnd =
-      text.charCodeAt(destStart) === 60 ? findAngleDestinationEnd(text, destStart) : undefined
-    if (angleEnd !== undefined) {
-      let angleClose: number | undefined = angleEnd
-      if (text[angleEnd] !== ')') {
-        angleClose = options?.allowTitles ? titleClose(text, angleEnd) : undefined
-      }
-      if (angleClose !== undefined) {
-        return { urlEnd: angleEnd, close: angleClose, isAngle: true, isSpaced: false }
-      }
+  return (linkStart, destStart, open) => {
+    const delimited = readDelimitedDestination(text, open, destStart, options)
+    if (delimited) {
+      return delimited
     }
     // Why: destStart only grows, so the whitespace search resumes rather than rescans.
     if (stop < destStart) {
@@ -148,9 +174,15 @@ function linkDestinationReader(
       stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
       titledClose = options?.allowTitles ? titleClose(text, stop) : undefined
     }
-    const close = closes.get(destStart - 1)
-    if (titledClose !== undefined && titledClose === close && stop > destStart) {
-      return { urlEnd: stop, close, isAngle: false, isSpaced: false }
+    const close = closes.get(open)
+    // A quoted title can contain a lone parenthesis. Its own closing quote and
+    // final ')' delimit the preview unless the destination already ended.
+    if (
+      titledClose !== undefined &&
+      stop > destStart &&
+      (titledClose === close || (options?.previewLabels && (close === undefined || close > stop)))
+    ) {
+      return { urlEnd: stop, close: titledClose, isAngle: false, isSpaced: false }
     }
     if (close === undefined || stop < close) {
       if (
@@ -182,7 +214,7 @@ function linkDestinationReader(
         }
       }
     }
-    return end === destStart
+    return end === destStart && !options?.previewLabels
       ? undefined
       : { urlEnd: end, close: end, isAngle: false, isSpaced: false }
   }
@@ -203,11 +235,17 @@ export function replaceInlineLinks(
   let last = 0
   const openRe = options?.allowEmptyLabel ? ANY_LINK_OPEN_RE : LINK_OPEN_RE
   for (const match of text.matchAll(openRe)) {
-    const destStart = match.index + match[0].length
+    const open = match.index + match[0].length - 1
     if (match.index < last) {
       continue
     }
-    const destination = readDestination(match.index, destStart)
+    let destStart = open + 1
+    if (options?.previewLabels) {
+      while (text[destStart] === ' ' || text[destStart] === '\t') {
+        destStart++
+      }
+    }
+    const destination = readDestination(match.index, destStart, open)
     if (!destination) {
       continue
     }
