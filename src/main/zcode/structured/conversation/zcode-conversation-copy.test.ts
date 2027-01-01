@@ -106,3 +106,62 @@ it('keeps the files a dropped turn made when a rewind forks the ZCode conversati
     ['assistant', 9]
   ])
 })
+
+it('answers official MCP auth requests with -32000 during a fork', async () => {
+  const errorCodes: (number | string)[] = []
+  const noop = () => {}
+  const answer = (method: string): unknown => {
+    if (method === 'session/messages') {
+      return {
+        messages: [{ info: { role: 'user', messageId: 'u1', time: { created: 1 } }, parts: [] }]
+      }
+    }
+    return {}
+  }
+  const fork = createZcodeForkForRewind({
+    resolveWorkspacePath: async () => root,
+    resolveEnvironment: async () => ({ HOME: root, USERPROFILE: root }),
+    resolveCommandSettings: () => ({
+      agentCmdOverrides: { zcode: JSON.stringify(process.execPath) }
+    }),
+    openConnection: (_launch, handlers) => ({
+      pid: 1,
+      closed: false,
+      spawned: Promise.resolve(),
+      stderrTail: () => '',
+      request: async <T = unknown>(method: string) => {
+        if (method === 'session/resume') {
+          handlers?.onRequest?.('interaction/requestOfficialMcpAuthHeaders', {}, 42)
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double returns the JSON-RPC reply each caller's generic T expects
+        return answer(method) as T
+      },
+      notify: noop,
+      respond: noop,
+      respondWithError: (_id, code) => {
+        errorCodes.push(code)
+      },
+      pauseReading: noop,
+      resumeReading: noop,
+      close: async () => true,
+      forceClose: async () => true
+    })
+  })
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fork reads only these three record fields
+  const record = {
+    accountHome: zcodeStorageHome(join(root, '.zcode')),
+    location: { workspaceId: 'w1' },
+    providerHandleChain: [
+      { handle: { transport: 'zcode-app-server', agent: 'zcode', nativeId: 'source' } }
+    ]
+  } as unknown as AgentSessionRecord
+
+  await fork({
+    record,
+    beforeMessage: { sessionId: 'source', uuid: 'u1' },
+    rewindOperationId: 'rewind-mcp-auth'
+  })
+
+  expect(errorCodes).toEqual([-32000])
+})

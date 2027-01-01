@@ -203,6 +203,10 @@ async function withDisposableZcodeBackend<T>(
           connection.respond(id, buildZcodeProviderRuntimeHeadersReply(params, account).response)
           return
         }
+        if (method === 'interaction/requestOfficialMcpAuthHeaders') {
+          connection.respondWithError(id, -32000, 'Official MCP auth is unavailable during fork')
+          return
+        }
         connection.respondWithError(id, -32601, `Unsupported request during fork: ${method}`)
       }
     },
