@@ -82,9 +82,11 @@ export function GitLabItemDialogView({
         onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
         onEscapeKeyDown={(event) => {
           // Radix sees Escape before the inline details form, so leave it to cancel the edit.
+          // A save disables the fields, which drops focus to the page.
           if (
-            event.target instanceof Element &&
-            event.target.closest('[data-gitlab-details-editor]')
+            detailsEditing.detailsSaving ||
+            (event.target instanceof Element &&
+              event.target.closest('[data-gitlab-details-editor]'))
           ) {
             event.preventDefault()
           }
