@@ -46,10 +46,10 @@ import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 import {
   BOT_GITHUB_ACCOUNT_ENV,
   NO_ACCOUNT,
+  noteChatStart,
   noteStartedAccount,
   startedAccount
 } from './started-github-account'
-import { noteChatStart } from '../../runtime/orchestration/workers/launch/worker-without-github-mark'
 
 type HostBots = {
   records: Pick<BotController, 'shareRoles' | 'list'>

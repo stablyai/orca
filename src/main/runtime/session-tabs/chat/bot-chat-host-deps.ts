@@ -4,13 +4,14 @@ import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structu
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
-import { NO_ACCOUNT, noteStartedAccount } from '../../../bots/github/started-github-account'
+import {
+  NO_ACCOUNT,
+  noteChatStart,
+  noteStartedAccount
+} from '../../../bots/github/started-github-account'
 import { gitHubIsHandledOutside } from '../../../bots/github/bot-github-sign-in'
 import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
-import {
-  chatStartsWithoutGitHub,
-  noteChatStart
-} from '../../orchestration/workers/launch/worker-without-github-mark'
+import { chatStartsWithoutGitHub } from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { assertAuthorStillInChat } from '../../../bots/team-share/waiting-message-author'
