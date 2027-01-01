@@ -60,9 +60,10 @@ import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
 import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
 import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
+import { keepOwnPluginPages } from '#shared/ui-chrome/window-chrome-ui-state'
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
 import {
@@ -233,6 +234,10 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
         hydrated.acknowledgedAgentsByPaneKey = nextWriteBaseline.acknowledgedAgentsByPaneKey
         hydrated.activityClearedAtByPaneKey = nextWriteBaseline.activityClearedAtByPaneKey
         hydrated.manuallyUnreadTurnsByPaneKey = nextWriteBaseline.manuallyUnreadTurnsByPaneKey
+        if (previousBaseline && isMainWindow()) {
+          // Another window saves the lists it loaded, which can predate this window's plugin page changes.
+          Object.assign(hydrated, keepOwnPluginPages(hydrated, s))
+        }
         Object.assign(hydrated, pending, localMarks)
         // In-flight fields too: a flip-back to the baseline value diffs empty.
         for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {

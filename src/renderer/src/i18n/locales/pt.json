@@ -736,6 +736,7 @@
     },
     "loadingActivity": "Carregando atividade…",
     "loadingBots": "Carregando bots…",
+    "loadingThreads": "Carregando threads…",
     "createProject": {
       "errors": {
         "nameEmpty": "O nome não pode estar vazio",

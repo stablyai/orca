@@ -43,6 +43,7 @@ import {
 } from './monaco-markdown-selection-annotation'
 import { findNearestQuotedLines } from './nearest-quoted-lines'
 import { appStoreActions } from '@/store/actions'
+import { useNoteBoxInUseRef } from '@/components/diff-comments/use-note-box-in-use'
 
 export type MarkdownCommentPopoverState = Omit<
   MonacoMarkdownSelectionAnnotationTarget,
@@ -50,6 +51,8 @@ export type MarkdownCommentPopoverState = Omit<
 > & {
   selectedText?: string
   body?: string
+  /** That text was being typed when the view left, so the box takes the keyboard back. */
+  inUse?: boolean
   onBodyChange?: (body: string) => void
 }
 
@@ -68,6 +71,7 @@ function useMarkdownCommentTarget(
   const [popover, show, ownerRef] = target
   const bodyRef = useRef('')
   const savingRef = useRef(0)
+  const inUseRef = useNoteBoxInUseRef(editorContainerRef)
   const initialBody = useEffectEvent(() => popover?.body ?? '')
   const startLine = popover?.startLine ?? popover?.lineNumber
   useEffect(() => {
@@ -76,7 +80,12 @@ function useMarkdownCommentTarget(
   const keepNote = useEffectEvent(() => {
     const captured = ownerRef.current
     if (popover && captured && !savingRef.current && bodyRef.current.trim()) {
-      const draft = { ...popover, owner: captured, body: bodyRef.current }
+      const draft = {
+        ...popover,
+        owner: captured,
+        body: bodyRef.current,
+        inUse: inUseRef.current
+      }
       keptNotes.set(noteKey(viewStateKey, captured), draft)
     }
   })

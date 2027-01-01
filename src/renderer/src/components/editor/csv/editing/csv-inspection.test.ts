@@ -29,6 +29,14 @@ it('keeps distinct exponents when scores round to zero or infinity', () => {
   ])
 })
 
+it('sorts scientific notation with a Unicode minus in the coefficient or exponent', () => {
+  // Finnish exports use a decimal comma and U+2212 for both signs.
+  const rows = [['reading'], ['−2,5E−4'], ['1E−5'], ['−5E−3'], ['2E−3']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'fi-FI', ';')).toEqual([
+    3, 1, 2, 4
+  ])
+})
+
 it('sorts Swiss franc amounts with straight and curly thousands separators by value', () => {
   const rows = [['price'], ["CHF\u00a01'250.500"], ['CHF 99.000'], ['CHF 5.250'], ['CHF 1’000.250']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])
@@ -63,6 +71,50 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   ]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 3, 1])
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
+})
+
+it('sorts amounts with the code of a currency whose symbol is known by value', () => {
+  for (const code of 'AUD BRL CAD CZK DKK HKD JPY NOK NZD PLN SEK'.split(' ')) {
+    const rows = [['total'], [`${code} 1,250.50`], [`${code} 75.00`], [`-900.00 ${code}`]]
+    expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 1])
+  }
+})
+
+it('sorts amounts with direction marks around the sign and currency by value', () => {
+  // Hebrew number and USD formats insert invisible marks to position the sign and symbol.
+  const rows = [
+    ['amount', 'price'],
+    ['\u200e-5', '\u200f\u200e-5.00\u00a0\u200f$'],
+    ['20', '\u200f20.00\u00a0\u200f$'],
+    ['\u200e-25', '\u200f\u200e-25.00\u00a0\u200f$']
+  ]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'he-IL')).toEqual([
+    3, 1, 2
+  ])
+  expect(csvInspectionRows(rows, '', { column: 1, direction: 'descending' }, 'he-IL')).toEqual([
+    2, 1, 3
+  ])
+})
+
+it('keeps padded numbers numeric through runs of direction marks', () => {
+  const rows = [
+    ['amount', 'price'],
+    ['-5\u200e\u200f', '\u200e $-1.500'],
+    ['\u200e -5e1', '$-2.500'],
+    ['20', '$3.000']
+  ]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3])
+  expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 1, 3])
+})
+
+it('sorts amounts with a fullwidth minus sign by value', () => {
+  // Why: CJK exports write negative signs as U+FF0D; without it the whole column sorts as text.
+  const rows = [['amount'], ['－0.5'], ['－0.25'], ['－300'], ['300'], ['1200']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([
+    3, 1, 2, 4, 5
+  ])
+  const currency = [['amount'], ['－$1.500'], ['－$2.500'], ['$3.000']]
+  expect(csvInspectionRows(currency, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3])
 })
 
 function filteredRows(

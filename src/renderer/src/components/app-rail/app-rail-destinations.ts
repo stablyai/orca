@@ -7,6 +7,7 @@ import {
   shouldShowMobileButton,
   shouldShowSkillsButton
 } from '@/components/sidebar/chrome/SidebarNav'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
 import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
 import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
@@ -100,7 +101,7 @@ export function activateRailDestination(id: AppRailDestinationId): void {
       useAppStore.getState().closeSettingsPage()
     }
     const state = useAppStore.getState()
-    if (state.activeView === id) {
+    if (state.activeView === id && !selectOpenPluginPage(state)) {
       return
     }
     DESTINATION_OPEN[id](state)
