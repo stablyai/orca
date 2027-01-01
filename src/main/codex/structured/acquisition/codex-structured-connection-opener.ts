@@ -22,6 +22,7 @@ import {
   spawnCodexAppServerConnection,
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
+import { withGitHubAccount } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
 import { trackSeparateCodexServer } from '../../app-server/codex-separate-server-telemetry'
 import {
@@ -84,6 +85,7 @@ export function codexConnectionOpener(
     | 'appBoundGrants'
     | 'ephemeral'
     | 'threadConfig'
+    | 'commandEnv'
     | 'launchAccount'
     | 'checkNamed'
   >,
@@ -117,7 +119,8 @@ export function codexConnectionOpener(
   const launchOwn = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
     ...(appBound ? { only: 'reattach' as const } : {}),
-    toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
+    toolsKey: async () =>
+      withGitHubAccount(await codexLaunchToolsKey(launch.threadConfig), launch.commandEnv)
   })
   const own = (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen => {
     const mode = wantsShared ? 'fallback' : 'dedicated'

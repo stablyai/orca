@@ -2,6 +2,7 @@ import type { ProviderRelayKeepSpec } from '../../daemon/protocol/daemon-provide
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { readClaudeReportedPermissionMode } from '../structured/startup/claude-structured-init-proof'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
+import { withGitHubAccount } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
@@ -65,9 +66,10 @@ export function claudeKeptLaunchSparesTasks(child: RelayedProviderChild): boolea
   return noteWords(child).includes(TASK_STOPS_NOTE)
 }
 
-/** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */
-export function claudeLaunchToolsKey(
-  servers: Readonly<Record<string, McpServerConfig>> | undefined
+/** The key of the MCP servers and the GitHub account a Claude launch gives its agent (none: 'none'). */
+export async function claudeLaunchToolsKey(
+  servers: Readonly<Record<string, McpServerConfig>> | undefined,
+  env?: Record<string, string>
 ): Promise<string> {
   const identities = Object.entries(servers ?? {}).map(([name, config]): McpServerIdentity => ({
     name,
@@ -75,7 +77,7 @@ export function claudeLaunchToolsKey(
     ...('url' in config ? { url: config.url, headers: config.headers } : {}),
     ...('command' in config ? { command: config.command, args: config.args, env: config.env } : {})
   }))
-  return mcpServerSetKey(identities)
+  return withGitHubAccount(await mcpServerSetKey(identities), env)
 }
 
 /** The kept agent launched with other MCP servers than `currentKey` names; one whose note keys
@@ -160,10 +162,11 @@ export type ClaudeKeptLaunchOutgrown = (
 export async function claudeKeptLaunchOutgrown(
   child: RelayedProviderChild,
   launch: { mcpServers?: Readonly<Record<string, McpServerConfig>> },
-  appBound?: true
+  appBound?: true,
+  env?: Record<string, string>
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
-  const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
+  const key = await claudeLaunchToolsKey(launch.mcpServers, env).catch(() => '')
   const owed =
     appBound === true ||
     claudeKeptToolsOutgrown(child, key) ||

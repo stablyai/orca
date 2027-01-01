@@ -3,13 +3,14 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
-import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { botGitHubOf, NO_ACCOUNT, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
 import { gitHubIsHandledOutside } from '../../../bots/github/bot-github-sign-in'
 import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
 import {
   chatStartsWithoutGitHub,
   noteChatStart
 } from '../../orchestration/workers/launch/worker-without-github-mark'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { assertAuthorStillInChat } from '../../../bots/team-share/waiting-message-author'
 import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
@@ -38,6 +39,12 @@ export function botChatHostDeps(
 ) {
   const { host, orchestration, bots, mail, chats } = deps
   const wired = wireBotSessions(deps, store, wire)
+  const gitHub = botGitHubOf(bots)
+  const botOfChat = async (sessionId: string) => {
+    const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
+    const worker = botOfWorkerChat(bots, orchestration, sessionId)
+    return worker?.working ? worker.bot : botOfSession(bots.records, sessionId)
+  }
   return {
     owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
       bots.botItems.owedCommentAttachmentUploads(stateDirectory, root),
@@ -46,11 +53,10 @@ export function botChatHostDeps(
     launchTools: {
       ...wired.launchTools,
       changed: async (sessionId: string) =>
-        botGitHubOf(bots).startedWithOtherAccount(sessionId) ||
+        (await gitHub.hasOtherAccount(sessionId, () => botOfChat(sessionId))) ||
         (await wired.launchTools.changed(sessionId)),
       outdated: (sessionId: string) =>
-        botGitHubOf(bots).startedWithOtherAccount(sessionId) ||
-        wired.launchTools.outdated(sessionId)
+        gitHub.mayHaveOtherAccount(sessionId) || wired.launchTools.outdated(sessionId)
     },
     suggestFromLook: (sessionId: string, input: SuggestInput) =>
       suggestFromLook(bots.lookAround, sessionId, input),
@@ -69,7 +75,6 @@ export function botChatHostDeps(
       const db = orchestration.getExistingOrchestrationDbForReceipts()
       const isWithout = db !== null && chatStartsWithoutGitHub(db, record.sessionId)
       noteChatStart(record.sessionId, isWithout)
-      const gitHub = botGitHubOf(bots)
       gitHub.noteStart(record.sessionId, null)
       if (isWithout) {
         return noGitHubEnv(env)
@@ -77,20 +82,17 @@ export function botChatHostDeps(
       if (wired.readOnlySession(record.sessionId)) {
         return {}
       }
-      const homeBot = botOfHomeWorkspace(bots.records.list(), record.location.workspaceId)
+      const isApart = !sharesToolProcess(record.provider) && !gitHubIsHandledOutside(env)
       if (!(await gitHub.mayChangeChats())) {
-        gitHub.noteStart(record.sessionId, sharesToolProcess(record.provider) ? null : homeBot)
+        gitHub.noteStart(record.sessionId, isApart ? NO_ACCOUNT : null)
         return {}
       }
       const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
       const worker = botOfWorkerChat(bots, orchestration, record.sessionId)
-      const bot = homeBot ?? (worker?.working ? worker.bot : null)
-      if (
-        bot &&
-        !sharesToolProcess(record.provider) &&
-        !gitHubIsHandledOutside(env) &&
-        (await gitHub.isNeverItsPerson(bot))
-      ) {
+      const bot =
+        botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
+        (worker?.working ? worker.bot : null)
+      if (bot && isApart && (await gitHub.isNeverItsPerson(bot))) {
         noteChatStart(record.sessionId, true)
       }
       return gitHub.launchEnv(record.sessionId, bot, record.provider, env)

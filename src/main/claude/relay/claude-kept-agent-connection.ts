@@ -171,7 +171,7 @@ export async function openKeptClaudeAgentConnection(
     return null
   }
   const { managed, child } = relayed
-  const launchOutgrown = await claudeKeptLaunchOutgrown(child, launch.options, appBound)
+  const launchOutgrown = await claudeKeptLaunchOutgrown(child, launch.options, appBound, launch.env)
   const reattachedStdout = handlers.onReattach?.()
   // Ahead of every replayed or pending line, so a waiting request reads the mode Claude confirmed.
   const mode = feedClaudeKeptModeLines(child, handlers.onStdout)

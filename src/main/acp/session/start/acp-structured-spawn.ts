@@ -1,3 +1,4 @@
+import { withGitHubAccount } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { sharedLaunchAccountKey, restartSpawnGuard } from './acp-restart-account'
 export { restartKeptAccount } from './acp-restart-account'
 import { directProviderSpawnAdmission } from '../../../provider-relay/provider-relay-route'
@@ -113,7 +114,9 @@ export async function spawnAcpStructuredConnection(input: {
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(
           { ...input, assertRestart, launchAccountKey: sharedLaunchAccountKey(launch) },
-          kept,
+          kept.toolsKey
+            ? { ...kept, toolsKey: withGitHubAccount(kept.toolsKey, launch.env) }
+            : kept,
           processLaunch
         )
       )

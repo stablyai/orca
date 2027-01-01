@@ -325,25 +325,25 @@ it("knows an open chat that started with another account than its bot's", async 
   const start = () => gitHub.launchEnv('chat', { id: 'scout' }, 'cursor', {})
   const connect = (userId: string) =>
     gitHub.accounts.connect('scout', { userId, login: `bot-${userId}` }, { token: 't' }, () => true)
-  const isOld = () => gitHub.startedWithOtherAccount('chat')
+  const isOld = () => gitHub.hasOtherAccount('chat', async () => ({ id: 'scout' }))
   try {
     await start()
-    expect(isOld()).toBe(false)
+    expect(await isOld()).toBe(false)
     for (const change of [
       () => connect('1'),
       () => connect('2'),
       () => gitHub.disconnect('scout')
     ]) {
       await change()
-      expect(isOld()).toBe(true)
+      expect(await isOld()).toBe(true)
       await start()
-      expect(isOld()).toBe(false)
+      expect(await isOld()).toBe(false)
     }
     // Signing in again as the same account reaches the chat at its next command.
     await connect('2')
     await start()
     await connect('2')
-    expect(isOld()).toBe(false)
+    expect(await isOld()).toBe(false)
   } finally {
     _resetSecretStoreForTests()
     await rm(home, { recursive: true, force: true })

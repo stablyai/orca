@@ -37,6 +37,7 @@ import {
 } from './github-accounts'
 import {
   BOT_GIT_PARAMETERS,
+  BOT_GITHUB_ACCOUNT_ENV,
   NEVER_PERSON_GIT_PARAMETERS,
   neverPersonSshEnv,
   NO_GITHUB_GIT_PARAMETERS,
@@ -64,6 +65,8 @@ const NO_TOKENS = { GH_TOKEN: '', GITHUB_TOKEN: '' }
 // Until the cloud has named the app's user; no person's name on GitHub can have the brackets.
 const APP_UNREAD = 'orca-bots[bot]'
 
+export const NO_ACCOUNT = 'none'
+
 const byHost = new WeakMap<HostBots, BotGitHub>()
 
 export function botGitHubOf(bots: HostBots): BotGitHub {
@@ -77,9 +80,8 @@ class BotGitHub {
   private readonly signIns: BotGitHubSignIns
   private firstAnswer: Promise<unknown> | null = null
   private readonly standIns = new BoundedMap<string, boolean>({ maxEntries: 500 })
-  private readonly startedWith = new BoundedMap<string, { botId: string; account: string }>({
-    maxEntries: 2_000
-  })
+  // Every chat, as a forgotten one would keep an account that is no longer its bot's.
+  private readonly started = new Map<string, { account: string | null; revision: number }>()
   readonly accounts: GitHubAccounts
   readonly connects: GitHubAccountConnects
 
@@ -238,28 +240,41 @@ class BotGitHub {
     return this.standIns.get(sessionId) === true
   }
 
-  /** The account its bot had when the chat's agent started; no bot, or an agent that gets nothing of it:
-   *  none to compare. */
-  noteStart(
-    sessionId: string,
-    bot: Pick<Bot, 'id'> | null,
-    account?: ConnectedGitHubAccount | null
-  ): void {
-    if (bot) {
-      this.startedWith.set(sessionId, { botId: bot.id, account: accountKey(account) })
-    } else {
-      this.startedWith.delete(sessionId)
-    }
+  /** While this is off, any later change counts. */
+  private startRevision(): number {
+    return this.mayUseConnected() ? this.accounts.revision : -1
   }
 
-  /** The bot's account was connected, changed or taken off since the chat's agent started. */
-  startedWithOtherAccount(sessionId: string): boolean {
-    const started = this.startedWith.get(sessionId)
-    if (!started || !this.mayUseConnected()) {
+  /** What the chat's agent was started with: the account its environment names; null: it never has one. */
+  noteStart(sessionId: string, account: string | null, revision = this.startRevision()): void {
+    this.started.set(sessionId, { account, revision })
+  }
+
+  /** No I/O: whether any bot's account changed since the chat's agent started. */
+  mayHaveOtherAccount(sessionId: string): boolean {
+    return (
+      this.mayUseConnected() && this.started.get(sessionId)?.revision !== this.accounts.revision
+    )
+  }
+
+  /** Whether the chat's next start would name another account than its agent was started with. */
+  async hasOtherAccount(
+    sessionId: string,
+    botOfChat: () => Promise<Pick<Bot, 'id'> | null>
+  ): Promise<boolean> {
+    if (!this.mayHaveOtherAccount(sessionId)) {
       return false
     }
-    const known = this.accounts.knownByBot()
-    return known !== undefined && accountKey(known.get(started.botId)) !== started.account
+    const { revision } = this.accounts
+    const { account } = this.started.get(sessionId) ?? { account: NO_ACCOUNT }
+    if (account !== null) {
+      const bot = await botOfChat()
+      if (accountNamed(bot ? await this.connectedTo(bot) : undefined) !== account) {
+        return true
+      }
+    }
+    this.noteStart(sessionId, account, revision)
+    return false
   }
 
   /** What a chat's environment gains over `env`; nothing where the computer's own gh is used. */
@@ -274,21 +289,25 @@ class BotGitHub {
       return {}
     }
     // Accounts that can't be read count as one: never its person's sign-in by mistake.
+    const revision = this.startRevision()
     const connected = bot ? await this.connectedTo(bot) : undefined
-    // Before the environment is made: a change in between makes this start look old, never current.
-    this.noteStart(sessionId, sharesToolProcess(agent) ? null : bot, connected)
     const isConnected = connected !== undefined
+    const account = sharesToolProcess(agent) ? null : accountNamed(connected)
+    this.noteStart(sessionId, account, revision)
+    const named: Record<string, string> =
+      isConnected && account ? { [BOT_GITHUB_ACCOUNT_ENV]: account } : {}
     const isTeams = bot !== null && !sharesToolProcess(agent) && (await this.isTeams(bot))
     if (bot && this.hasNoGitHub(bot, agent, isConnected, isTeams)) {
       this.standIns.set(sessionId, true)
-      return noGitHubEnv(env, this.bots.connectorGitHubInstallations?.appUser() ?? null)
+      const appUser = this.bots.connectorGitHubInstallations?.appUser() ?? null
+      return { ...noGitHubEnv(env, appUser), ...named }
     }
     const added =
       bot && takesAppSignIn(agent) ? await this.standInEnv(bot, env, connected, isTeams) : {}
     const { GH_TOKEN, GITHUB_TOKEN } = { ...env, ...added }
     const isUsed = Object.keys(added).length > 0 && !GH_TOKEN && !GITHUB_TOKEN
     this.standIns.set(sessionId, isUsed)
-    return added
+    return { ...added, ...named }
   }
 
   /** A team's bot, and one with an account of its own: its person's gh, keys and name aren't for it. */
@@ -358,8 +377,9 @@ export function noGitHubEnv(
       }
 }
 
-const accountKey = (account: ConnectedGitHubAccount | null | undefined): string =>
-  account === undefined ? 'none' : (account?.userId ?? 'unreadable')
+/** As a chat's environment names it. */
+const accountNamed = (account: ConnectedGitHubAccount | null | undefined): string =>
+  account === undefined ? NO_ACCOUNT : (account?.userId ?? 'unreadable')
 
 /** Before any name git is set to: a connected account's commits are its own, a team's bot's the app's. */
 function commitsAs(user: GitHubAppUser | null): Record<string, string> {
