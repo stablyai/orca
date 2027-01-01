@@ -103,7 +103,7 @@ export async function addLocalPathsForGeneration({
     return 'cancelled'
   }
   if (skippedCount > 0) {
-    showSkippedBatchFoldersToast({ paths, firstUntried, pickedPaths, skippedCount })
+    showSkippedBatchFoldersToast({ paths, firstUntried, pickedPaths })
   }
   if (shouldDeferGitRepoReady && firstProject) {
     if (!isGitRepoKind(firstProject)) {

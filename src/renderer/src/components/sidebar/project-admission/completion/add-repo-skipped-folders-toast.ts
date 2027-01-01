@@ -21,13 +21,11 @@ export function showWslFoldersNotAddedToast(count: number): void {
 export function showSkippedBatchFoldersToast({
   paths,
   firstUntried,
-  pickedPaths,
-  skippedCount
+  pickedPaths
 }: {
   paths: readonly string[]
   firstUntried: number
   pickedPaths: readonly string[]
-  skippedCount: number
 }): void {
   const title = translate(
     'auto.components.sidebar.useAddRepoLocalFolderFlow.skippedBatchFolders',
@@ -42,8 +40,9 @@ export function showSkippedBatchFoldersToast({
     const short = middleEllipsis(name, (part) => part.length <= 20, locale)
     return `#${position.toLocaleString(locale)} ${short}`.trimEnd()
   })
-  const remaining = skippedCount - labels.length
-  if (labels.length > 0 && remaining > 0) {
+  // Folders skipped earlier for individual review were already attempted.
+  const remaining = paths.length - firstUntried - labels.length
+  if (remaining > 0) {
     labels.push(`+${remaining.toLocaleString(locale)}`)
   }
   toast.info([title, ...labels].join(' · '), {
