@@ -2547,6 +2547,7 @@
       },
       "noLinearBots": "Linear 上還沒有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "checking": "檢查中",
         "unknown": "無法檢查",
         "unlinked": "未連結",
@@ -33724,7 +33725,6 @@
     "hover": {
       "asksQuestion": "正在等待你的回答",
       "wantsApproval": "需要你的核准",
-      "signIn": "需要你登入",
       "access": "已要求存取權限",
       "review": "檢視",
       "openHome": "開啟 {{name}} 的 Home",
@@ -33805,15 +33805,12 @@
     "needs": {
       "access": "{{person}} 申請了存取權限",
       "chat": "你與 {{name}} 的對話",
-      "connector": "{{name}} 需要你重新登入或修復。",
       "fixConnector": "開啟 {{name}}",
       "open": "開啟",
       "openRun": "開啟執行紀錄",
       "permission": "需要權限",
       "runSignIn": "需登入後才能執行。",
       "waiting": "等待你處理",
-      "signIn": "{{name}} 需要你登入。",
-      "signInAgain": "{{name}} 需要你重新登入。",
       "actionFor": "{{action}}：{{title}}",
       "worker": "工作者：{{name}}",
       "permissionTool": "權限 · {{tool}}",

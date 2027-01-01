@@ -1655,6 +1655,7 @@
       },
       "noLinearBots": "Linear 上还没有 bots",
       "githubStatus": {
+        "ipAllowList": "被 IP 允许列表阻止",
         "checking": "检查中",
         "unknown": "无法检查",
         "unlinked": "未关联",
@@ -33190,15 +33191,12 @@
     "needs": {
       "chat": "你与 {{name}} 的聊天",
       "access": "{{person}} 请求访问权限",
-      "connector": "{{name}} 需要你重新登录或进行修复",
       "fixConnector": "打开 {{name}}",
       "open": "打开",
       "openRun": "打开运行",
       "permission": "需要权限",
       "runSignIn": "需要你登录后才能运行",
       "waiting": "等待你处理",
-      "signIn": "{{name}} 需要你登录",
-      "signInAgain": "{{name}} 需要你重新登录",
       "actionFor": "{{action}}：{{title}}",
       "worker": "工作者：{{name}}",
       "permissionTool": "权限 · {{tool}}",
@@ -33593,7 +33591,6 @@
     "hover": {
       "asksQuestion": "等待你的回答",
       "wantsApproval": "需要你批准",
-      "signIn": "需要你登录",
       "access": "请求访问权限",
       "needsYouHeading_other": "{{count}} 件事需要你",
       "moreAsks_other": "还有 {{count}} 个请求",

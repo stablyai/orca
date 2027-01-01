@@ -5680,6 +5680,7 @@
         "undo": "Rückgängig gemacht"
       },
       "githubStatus": {
+        "ipAllowList": "Durch IP-Allowlist blockiert",
         "notInstalled": "Orca nicht installiert",
         "unlinked": "Nicht verknüpft"
       },
@@ -8784,11 +8785,9 @@
       "actionFor": "{{action}}: {{title}}",
       "open": "Öffnen",
       "access": "{{person}} hat um Zugriff gebeten",
-      "fixConnector": "{{name}} öffnen",
+      "appsNeedYou": "{{count}} Apps brauchen dich",
       "pairedAsk": "{{from}} möchte {{name}} eine Nachricht senden",
-      "connectorFix": "Anmelden oder Problem beheben",
       "questions": "{{count}} Fragen",
-      "signInApps": "Bei {{count}} Apps anmelden",
       "listSeparator": ", ",
       "sent": "„{{answer}}“ gesendet",
       "answer": "Antworten…",

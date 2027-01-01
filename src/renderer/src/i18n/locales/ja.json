@@ -1596,6 +1596,7 @@
       },
       "noLinearBots": "Linear 上のボットはまだありません",
       "githubStatus": {
+        "ipAllowList": "IP 許可リストによりブロック",
         "checking": "確認中",
         "unknown": "確認できません",
         "unlinked": "未リンク",
@@ -33980,7 +33981,6 @@
     "hover": {
       "asksQuestion": "回答を待っています",
       "wantsApproval": "承認を求めています",
-      "signIn": "サインインが必要です",
       "access": "アクセスをリクエストしました",
       "review": "確認",
       "openHome": "{{name}} のホームを開く",
@@ -34061,15 +34061,12 @@
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",
       "chat": "{{name}} とのチャット",
-      "connector": "{{name}} への再サインインまたは修正が必要です。",
       "fixConnector": "{{name}} を開く",
       "open": "開く",
       "openRun": "実行を開く",
       "permission": "承認が必要",
       "runSignIn": "サインインが必要なため、実行できませんでした。",
       "waiting": "あなたの操作待ち",
-      "signIn": "{{name}} にサインインしてください。",
-      "signInAgain": "{{name}} に再度サインインしてください。",
       "actionFor": "{{action}}：{{title}}",
       "worker": "ワーカー：{{name}}",
       "permissionTool": "承認 · {{tool}}",

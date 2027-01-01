@@ -5876,6 +5876,7 @@
       },
       "addConnector": "Добавить коннектор",
       "githubStatus": {
+        "ipAllowList": "Заблокировано списком разрешённых IP-адресов",
         "notInstalled": "Orca не установлена",
         "unlinked": "Не привязано"
       },
@@ -8946,16 +8947,14 @@
     },
     "needs": {
       "access": "{{person}} просит доступ",
+      "appsNeedYou": "Приложения ждут вас: {{count}}",
       "permission": "Нужно разрешение",
       "waiting": "Ждёт вас",
       "whereItRuns": "{{need}} · откройте там, где он работает",
       "actionFor": "{{action}}: {{title}}",
       "open": "Открыть",
-      "fixConnector": "Открыть {{name}}",
       "questions": "Вопросов: {{count}}",
       "pairedAsk": "{{from}} хочет написать {{name}}",
-      "connectorFix": "Войти или исправить",
-      "signInApps": "Войдите в приложения: {{count}}",
       "listSeparator": ", ",
       "sent": "Отправлено «{{answer}}»",
       "answer": "Ответить…",

@@ -5604,6 +5604,7 @@
         "undo": "復原"
       },
       "githubStatus": {
+        "ipAllowList": "被 IP 允許清單封鎖",
         "notInstalled": "未安裝 Orca",
         "unlinked": "未連結"
       },
@@ -8747,11 +8748,9 @@
       "actionFor": "{{action}}：{{title}}",
       "open": "開啟",
       "access": "{{person}} 申請了存取權限",
-      "fixConnector": "開啟 {{name}}",
+      "appsNeedYou": "{{count}} 個應用程式需要你",
       "pairedAsk": "{{from}} 想傳訊息給 {{name}}",
-      "connectorFix": "登入或修正",
       "questions": "{{count}} 個問題",
-      "signInApps": "登入 {{count}} 個應用程式",
       "listSeparator": "、",
       "sent": "已傳送「{{answer}}」",
       "answer": "回答…",

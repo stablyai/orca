@@ -2681,6 +2681,7 @@
       },
       "noLinearBots": "No bots on Linear yet",
       "githubStatus": {
+        "ipAllowList": "Blocked by IP allow list",
         "checking": "Checking",
         "unknown": "Can’t check",
         "unlinked": "Not linked",
@@ -34887,15 +34888,12 @@
     "needs": {
       "access": "{{person}} asked for access",
       "chat": "Your chat with {{name}}",
-      "connector": "{{name}} needs you to sign in again or fix it.",
       "fixConnector": "Open {{name}}",
       "open": "Open",
       "openRun": "Open run",
       "permission": "Permission needed",
       "runSignIn": "Couldn’t run until you sign in.",
       "waiting": "Waiting for you",
-      "signIn": "{{name}} needs you to sign in.",
-      "signInAgain": "{{name}} needs you to sign in again.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Permission · {{tool}}",
@@ -35556,7 +35554,6 @@
     "hover": {
       "asksQuestion": "Waiting for your answer",
       "wantsApproval": "Wants your approval",
-      "signIn": "Needs you to sign in",
       "access": "Asked for access",
       "needsYouHeading_one": "1 thing needs you",
       "needsYouHeading_other": "{{count}} things need you",

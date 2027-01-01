@@ -2,7 +2,7 @@
 // title on one line; what it asks in the hover card. The row body opens where it was asked; hover or focus shows the same action
 // named. Asks have no checkbox, age or status menu: answering happens where they were asked.
 import { createContext, memo, useContext, useId } from 'react'
-import { ChevronRight, CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
+import { CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -46,7 +46,8 @@ function NeedGlyph({ kind }: { kind: NeedKind }): React.JSX.Element {
 type NeedAction = {
   label: string
   onOpen: () => void
-  /** The label already names the row ("Open GitHub"), so it is the whole accessible name. */
+  /** The label already names the row ("Open GitHub"): it is the whole accessible name, and no
+   *  hover button repeats it. */
   named?: boolean
 }
 
@@ -54,6 +55,7 @@ export function NeedRow({
   kind,
   title,
   detail,
+  status = null,
   worker = null,
   number = null,
   host = null,
@@ -65,6 +67,8 @@ export function NeedRow({
   title: string
   /** What it asks, after the worker's name; truncates first. */
   detail: string
+  /** What is wrong, where an item row has its age. */
+  status?: string | null
   /** The worker that asks, named first when the row takes its item's title. */
   worker?: string | null
   /** The item's number when the row takes its item's title. */
@@ -114,13 +118,14 @@ export function NeedRow({
   )
   const text = (
     <>
-      <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
-      {action?.named ? (
-        <span className="flex min-w-0 items-center gap-1 text-xs font-medium">
-          <span className="truncate">{action.label}</span>
-          <ChevronRight className="size-3 shrink-0" />
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-16 flex-1 truncate text-[13px] leading-5 text-foreground">
+          {title}
         </span>
-      ) : null}
+        {status ? (
+          <span className="min-w-0 truncate text-xs text-muted-foreground">{status}</span>
+        ) : null}
+      </span>
       {place ? (
         <span className="block truncate text-xs leading-4 text-muted-foreground">{place}</span>
       ) : null}
@@ -166,7 +171,7 @@ export function NeedRow({
         {place ? `${place} · ` : null}
         {facts}
       </span>
-      {action || skip ? (
+      {(action && !action.named) || skip ? (
         // The body is the row's tab stop and name; this shows its action, fading over the title.
         <span className={cn(BOT_ITEM_ROW_HOVER_ACTIONS, 'gap-0.5')}>
           {skip ? (
@@ -180,7 +185,7 @@ export function NeedRow({
               {skip.label}
             </Button>
           ) : null}
-          {action ? (
+          {action && !action.named ? (
             <Button
               variant="ghost"
               size="xs"
