@@ -129,7 +129,7 @@ function namingHarness(logger: StructuredAgentSessionLogger, clock: { now: numbe
     })
   }
 
-  return { naming, run }
+  return { naming, run, records }
 }
 
 beforeEach(() => {
@@ -156,6 +156,12 @@ describe('chat naming logs through the production logger', () => {
   afterEach(() => {
     capture.restore()
     expectNoMarkers([...capture.records, ...capture.calls])
+  })
+
+  it('refuses a name regeneration that cannot run under the chat copy', () => {
+    const { naming, records } = namingHarness(capture.logger, capture.clock)
+    records.set(SESSION_A, { ...namingRecord(SESSION_A), agentCopy: 'claude.work' })
+    expect(naming.regenerate(SESSION_A)).toBe(false)
   })
 
   it('keeps each failure distinct and suppresses repeats across sessions', async () => {
