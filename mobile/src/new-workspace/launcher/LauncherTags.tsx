@@ -8,6 +8,7 @@ import { SelectionIcon } from '../source-selection/presentation/SmartWorkspaceSo
 import type { LauncherTag } from './LauncherBox'
 import { launcherStylesSheet, TAG_ICON_SIZE } from './launcher-styles'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 
 const SHOWN_FILES = 3
 
@@ -36,10 +37,12 @@ function TagIcon({ kind }: { kind: LauncherTag['kind'] }) {
 
 function Tag({
   tag,
+  place,
   locked,
   leaving
 }: {
   tag: LauncherTag
+  place: number
   locked: boolean
   leaving: (open: () => void) => () => void
 }) {
@@ -62,7 +65,8 @@ function Tag({
     </>
   )
   return (
-    <View style={styles.tag}>
+    // Once more for each place it moves to: the next one's cross lies where the last one was.
+    <ReadFirst key={place} alike style={styles.tag}>
       {tag.onPress ? (
         <Pressable
           onPress={leaving(tag.onPress)}
@@ -88,7 +92,7 @@ function Tag({
           <X size={TAG_ICON_SIZE} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }
 
@@ -109,13 +113,17 @@ export function LauncherTags({
   // Only files fold: a source or a note is never sent unseen, and an upload shows it is running.
   const files = tags.filter(isFile)
   const folded = files.length - SHOWN_FILES
+  const shownFiles = open ? files : files.slice(0, SHOWN_FILES)
+  const others = tags.filter((tag) => !isFile(tag) && tag.kind !== 'upload')
+  const uploads = tags.filter((tag) => tag.kind === 'upload')
+  const inOrder = [...others, ...shownFiles, ...uploads]
   const row = (tag: LauncherTag) => (
-    <Tag key={tag.key} tag={tag} locked={locked} leaving={leaving} />
+    <Tag key={tag.key} tag={tag} place={inOrder.indexOf(tag)} locked={locked} leaving={leaving} />
   )
   return (
     <View style={styles.tags}>
-      {tags.filter((tag) => !isFile(tag) && tag.kind !== 'upload').map(row)}
-      {(open ? files : files.slice(0, SHOWN_FILES)).map(row)}
+      {others.map(row)}
+      {shownFiles.map(row)}
       {folded > 0 ? (
         <View style={styles.tag}>
           <Pressable
@@ -136,7 +144,7 @@ export function LauncherTags({
           </Pressable>
         </View>
       ) : null}
-      {tags.filter((tag) => tag.kind === 'upload').map(row)}
+      {uploads.map(row)}
     </View>
   )
 }

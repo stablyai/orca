@@ -43,7 +43,7 @@ export type NativeChatSlackMirror = {
   link: ExternalConversationLink
   /** Some message of this chat is in the thread. */
   anyPosted: boolean
-  /** False only when the change surely did not take. */
+  /** False only when the change surely did not take and no later press replaced it. */
   setOn: (on: boolean) => Promise<boolean>
   post: (itemId: string, action: 'retry' | 'dismiss' | 'delete') => Promise<boolean>
   status: () => Promise<SlackMirrorStatus | null>
@@ -100,6 +100,7 @@ export function useNativeChatSlackMirror(
       anyPosted: Object.values(kept.mirrorPosts ?? {}).some((post) => post.state === 'posted'),
       setOn: (on) =>
         setSlackMirrorSwitch({
+          chat: { hostId, botId, sessionId },
           on,
           send: async () => (await call('connector.slackMirror.set', { sessionId, on })).ok,
           readBack: readLink,

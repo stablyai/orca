@@ -2,6 +2,7 @@
 import { botMemoryLineFact } from '../../bot-memory-line-fact'
 import type { BotMemoryLine } from '../../bot-memory-lines'
 import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
+import type { BotChangedRow } from '../wishes/bot-wish-text-change'
 import type { BotMemoryHistoryView } from './bot-memory-history'
 
 /** The row's mark: what kind of change it was. */
@@ -10,6 +11,18 @@ export type BotMemoryHistoryKind = 'tidy-up' | 'undo' | 'edit' | 'forget' | 'add
 /** The line without its bullet, for the opened change. */
 export function botMemoryHistoryLine({ line }: BotMemoryLine): string {
   return line.replace(/^\s*[-*]\s+/, '').trim()
+}
+
+/** The opened change, line by line. */
+export function botMemoryHistoryRows({
+  removed,
+  added
+}: BotMemoryHistoryView['change']): BotChangedRow[] {
+  const row = (kind: 'old' | 'new') => (entry: BotMemoryLine) => ({
+    kind,
+    parts: [{ text: botMemoryHistoryLine(entry) }]
+  })
+  return [...removed.map(row('old')), ...added.map(row('new'))]
 }
 
 export function botMemoryHistoryKind({ by, change }: BotMemoryHistoryView): BotMemoryHistoryKind {
@@ -28,8 +41,11 @@ export function botMemoryHistoryKind({ by, change }: BotMemoryHistoryView): BotM
 /** What changed, in a few words. */
 export function botMemoryHistorySummary(
   t: BotChatTranslate,
-  { by, change }: BotMemoryHistoryView
+  { by, change, title }: BotMemoryHistoryView
 ): string {
+  if (title) {
+    return title
+  }
   const { added, removed } = change
   // One row for the whole night, so it says so rather than naming one change.
   if (by.kind === 'tidy-up') {
@@ -73,7 +89,7 @@ export function botMemoryHistorySummary(
 /** Who made it, and whether it can be undone. */
 export function botMemoryHistoryAuthor(t: BotChatTranslate, row: BotMemoryHistoryView): string {
   const author = authorOf(t, row)
-  return row.undoable
+  return row.undoable || row.title !== undefined
     ? author
     : t('settings.bots.memoryHistory.secret', '{{author}} · Can’t be undone: it held a secret', {
         author
@@ -97,6 +113,16 @@ function authorOf(t: BotChatTranslate, { by, chat }: BotMemoryHistoryView): stri
         chat: named
       })
     case 'owner':
+      if (by.approved) {
+        return t(
+          'settings.bots.memoryHistory.approved',
+          'Approved by {{name}}, asked for by {{asker}}',
+          {
+            name: by.approved.by ?? t('settings.bots.memoryHistory.theOwner', 'the owner'),
+            asker: by.approved.askedBy ?? t('settings.bots.memoryHistory.somebody', 'somebody')
+          }
+        )
+      }
       return by.via === 'cli'
         ? t('settings.bots.memoryHistory.cli', 'From the Orca CLI')
         : t('settings.bots.memoryHistory.owner', 'You, in Settings')

@@ -329,7 +329,8 @@ async function mailBotItemChanges(
         uid: item.uid,
         number: item.number,
         eventId: botItemEventId(event.id),
-        kind: event.kind
+        kind: event.kind,
+        ...(event.actor.kind === 'owner' ? { byPerson: true } : {})
       })),
       ...(itemOwner ? { itemOwner } : {}),
       ...(ownerSourced ? { ownerSourced: true } : {}),

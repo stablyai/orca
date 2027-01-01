@@ -7,6 +7,7 @@ import type {
   AgentChildWorkOutcome
 } from '#shared/agent-status/child-work/agent-status-child-work'
 import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
@@ -37,7 +38,7 @@ export type ZcodeSubagentObserver = (evidence: AgentChildWorkEvidence) => void
 
 function toolInputPreview(input: unknown): string | undefined {
   if (typeof input === 'string') {
-    return input.slice(0, 160)
+    return sliceAtGraphemeCodeUnitLimit(input, 160)
   }
   const rec = asRecord(input)
   if (!rec) {
@@ -52,7 +53,7 @@ function toolInputPreview(input: unknown): string | undefined {
     readString(rec.query) ??
     readString(rec.url) ??
     readString(rec.description)
-  return candidate ? candidate.slice(0, 160) : undefined
+  return candidate ? sliceAtGraphemeCodeUnitLimit(candidate, 160) : undefined
 }
 
 function mapEndedStatus(status: string | undefined): AgentChildWorkOutcome {
@@ -295,11 +296,12 @@ export class ZcodeSubagentTracker {
     const kind = readString(payload.kind)
     const toolName = readString(payload.toolName) ?? 'tool'
     const isEnd = kind === 'result' || kind === 'error'
+    const inputPreview = isEnd ? undefined : toolInputPreview(payload.input)
     child.operation = isEnd
       ? null
       : {
           toolName,
-          ...(toolInputPreview(payload.input) ? { input: toolInputPreview(payload.input) } : {}),
+          ...(inputPreview ? { input: inputPreview } : {}),
           basis: 'open',
           observedAt: at
         }
@@ -471,7 +473,7 @@ export class ZcodeSubagentTracker {
       })
       events.push(...projected.events)
       if (projected.lastText) {
-        child.lastMessage = projected.lastText.slice(0, 500)
+        child.lastMessage = sliceAtGraphemeCodeUnitLimit(projected.lastText, 500)
       }
     }
     return events
@@ -502,7 +504,7 @@ export class ZcodeSubagentTracker {
     child.outcome = outcome
     child.operation = null
     if (lastMessage) {
-      child.lastMessage = lastMessage.slice(0, 500)
+      child.lastMessage = sliceAtGraphemeCodeUnitLimit(lastMessage, 500)
     }
     this.emit({
       type: 'ended',
