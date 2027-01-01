@@ -27,6 +27,7 @@ const ANCHOR_TAG_NAME_PATTERN = /^a[\t\n\f\r />]/i
 const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
 const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
 const DIGIT_PATTERN = /[0-9]/
+const IMAGE_MARKER_START = '[Image '
 export const INLINE_PHRASING_WRAPPERS: ReadonlySet<string> = new Set([
   'emphasis',
   'strong',
@@ -69,6 +70,10 @@ function isEmbeddedGitHubReference(
   const next = value[end]
   if (!next) {
     return false
+  }
+  // `[Image #1]` names an attached image, not an issue.
+  if (next === ']' && value.startsWith(IMAGE_MARKER_START, index - IMAGE_MARKER_START.length)) {
+    return true
   }
   if (next === '#') {
     return true
