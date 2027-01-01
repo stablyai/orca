@@ -204,6 +204,9 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
       const ended = service.views()
       expect(ended.map((view) => view.ended)).toEqual(one.stays ? [true] : [])
       expect(JSON.stringify(ended)).not.toContain('Acme')
+      // Saved like any row's place, else a drag past it fails and the others keep a wrong order.
+      expect(service.setSidebarOrder(environmentId, 2)).toBe(one.stays ? 'changed' : null)
+      expect(service.views().map((view) => view.sidebarOrder)).toEqual(one.stays ? [2] : [])
       account = 'grace'
       expect(service.views()).toEqual([])
       account = 'ada'
