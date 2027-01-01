@@ -125,7 +125,9 @@ function ConnectSteps({
                   ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
                   : view.reason === 'notSaved'
                     ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
-                    : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
+                    : view.reason === 'unclear'
+                      ? t('bots.errors.generic', 'Something went wrong. Try again.')
+                      : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
             </span>
           </DialogDescription>
         ) : (

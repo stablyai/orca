@@ -18,7 +18,8 @@ export type BotGitHubConnectCalls = {
   cancel: (connectId: string) => Promise<unknown>
 }
 
-type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved'
+/** `unclear`: the computer didn't say why. */
+type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'unclear'
 
 export type BotGitHubConnectView =
   | { kind: 'starting' }
@@ -70,7 +71,7 @@ export class BotGitHubConnectRun {
     this.connectId = null
     this.show({ kind: 'signed-in', login, using: true })
     // Without an answer only the bot's page can say, so it is shown again rather than a failure.
-    const { connected, reason = 'notSaved' } = await this.calls
+    const { connected, reason = 'unclear' } = await this.calls
       .use(connectId)
       .catch((): BotGitHubConnectUsed => ({ connected: true }))
     this.mayHaveChanged()
