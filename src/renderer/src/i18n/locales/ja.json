@@ -24828,7 +24828,8 @@
         "removed": "アカウントが削除されました",
         "sendWith": "{{account}} で送信",
         "signInOnHost": "{{host}} で {{account}} にサインインしてください。",
-        "signedOutOnHost": "{{host}} で {{account}} はサインアウトしています。"
+        "signedOutOnHost": "{{host}} で {{account}} はサインアウトしています。",
+        "continueWith": "{{account}} で続行"
       }
     },
     "tab": {

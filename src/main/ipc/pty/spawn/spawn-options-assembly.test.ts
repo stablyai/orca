@@ -3,7 +3,7 @@ import {
   createSequencedSetupAgentCommands,
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence
 } from '#shared/agent-launch/startup/setup-agent-sequencing'
-import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
+import { checkNamedPane, checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { prepareSavedPtyResume } from './spawn-resume'
 import { createDaemonPtyEnvironment } from '../../../daemon/pty-subprocess/spawn-environment'
@@ -597,7 +597,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       shell: 'cmd' | 'powershell' | 'posix' = 'posix',
       platform: NodeJS.Platform = 'linux',
       forkParentSessionId?: string,
-      paste = false
+      paste = false,
+      pane?: string
     ) => {
       const plan = buildAgentResumeStartupPlan({
         agent: 'claude',
@@ -620,7 +621,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
         env: plan.env,
         resumeProviderSession: providerSession,
         resumeOrigin: 'saved',
-        shellOverride
+        shellOverride,
+        ...(pane && { tabId: 'tab', leafId: id })
       })
       await prepareRuntimePtySpawn(ctx)
       stubPlatform(platform)
@@ -831,6 +833,10 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     rmSync(join(home, 'settings.json'))
     accounts.removeAccount('a')
     await expect(cold()).rejects.toMatchObject({ reason: 'removed' })
+    await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
+    await checkNamedPane(accounts, providerSession, pick, stubPlatform, (pane) =>
+      resume(undefined, undefined, undefined, false, pane)
+    )
     await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
   } finally {
     accounts.uninstall()

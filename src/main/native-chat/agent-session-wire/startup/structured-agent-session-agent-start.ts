@@ -249,7 +249,7 @@ async function runStart(
     if (!result.ok && !aborted && !expired) {
       const record = context.deps.store.getRecord(sessionId)
       const bound = context.sessions.get(sessionId)?.restartSelection
-      keptStartFailure(record, result, acquisitionError, accountFence, startedFor, bound)
+      await keptStartFailure(record, result, acquisitionError, accountFence, startedFor, bound)
     }
     return result
   }

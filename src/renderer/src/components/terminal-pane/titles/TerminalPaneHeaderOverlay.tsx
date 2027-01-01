@@ -21,6 +21,7 @@ import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHe
 import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
+import { TerminalPaneAccountLine } from './TerminalPaneAccountLine'
 import { PaneHandOffButton } from '../../pane-header/PaneHandOffButton'
 import {
   PaneHeaderButtons,
@@ -189,6 +190,13 @@ export default function TerminalPaneHeaderOverlay({
     })
     const shownButtons = available.filter((button) => !hiddenButtons.includes(button))
     const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
+    const headerStyle = {
+      left: overlayRect.left,
+      top: overlayRect.top,
+      width: overlayRect.width,
+      '--pane-title-top': `${overlayRect.top}px`,
+      '--orca-pane-title-bg': chatHeader?.titleBg
+    }
     return (
       <TerminalPaneHeaderDropSurface
         destination={{ pane, tabId, worktreeId, cwd, managerRef, paneTransportsRef }}
@@ -215,12 +223,7 @@ export default function TerminalPaneHeaderOverlay({
             onPaneTitleContextMenu(event, pane.id)
           }
         }}
-        style={{
-          left: overlayRect.left,
-          top: overlayRect.top,
-          width: overlayRect.width,
-          ['--orca-pane-title-bg' as string]: chatHeader?.titleBg
-        }}
+        style={headerStyle}
       >
         {isEditing ? (
           <ImeInput
@@ -360,6 +363,11 @@ export default function TerminalPaneHeaderOverlay({
                 <PaneHeaderEndButtons {...paneEndActions(pane.id)} />
               </PaneHeaderButtons>
             ) : null}
+            <TerminalPaneAccountLine
+              paneKey={makePaneKey(tabId, pane.leafId)}
+              worktreeId={worktreeId}
+              visible={terminalContentVisible}
+            />
           </>
         )}
       </TerminalPaneHeaderDropSurface>

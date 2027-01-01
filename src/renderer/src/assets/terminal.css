@@ -440,6 +440,23 @@
   container-type: inline-size;
 }
 
+.pane-title-overlay-layer:has([data-kept-account] [data-account-sign-in]) {
+  container-type: size;
+}
+
+.pane-title-bar [data-kept-account] > div:has([data-account-sign-in]) {
+  --above: var(--pane-title-top, 0px);
+  --below: calc(100cqh - var(--above) - var(--orca-pane-title-height));
+  --open-up: max(0, sign(var(--above) - var(--below)));
+  translate: 0 calc(-1 * var(--open-up) * (100% + var(--orca-pane-title-height)));
+  max-height: max(var(--above), var(--below));
+  overflow-y: auto;
+}
+
+.pane-title-bar:has([data-kept-account] [data-account-sign-in]) {
+  z-index: 1;
+}
+
 .pane-title-bar[data-pane-header] {
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
@@ -466,6 +483,44 @@
 .pane-title-bar[data-pane-header] .pane-title-labels:has(~ .pane-title-recent-images) {
   flex: 1 1 auto;
   min-width: min(40%, calc(var(--spacing) * 16));
+}
+
+/* Beside the account line its address shortens first, then the title goes, whole, and leaves its icon. */
+.pane-title-bar[data-pane-header] .pane-title-main:has(~ [data-kept-account]) {
+  flex: 1 1000 calc(var(--spacing) * 17);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-width: 14px;
+  height: var(--orca-pane-title-height);
+
+  & > .pane-title-lead {
+    height: var(--orca-pane-title-height);
+  }
+
+  & > .pane-title-labels {
+    flex: 1 1 calc(var(--spacing) * 12);
+  }
+}
+
+/* The terminal's own colors may be dark in a light app, and the other way round. */
+.pane-title-bar [data-kept-account] {
+  flex: 1000 1 min-content;
+  min-width: 0;
+  max-width: max-content;
+
+  /* Still read aloud, but out of the button's way. */
+  &[data-icon-only] > [data-kept-account-text] {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  & > :is(button, p, span) {
+    --foreground: var(--orca-pane-title-button-hover-fg);
+    --accent-foreground: var(--orca-pane-title-button-hover-fg);
+    --accent: var(--orca-pane-title-separator);
+    --muted-foreground: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 74%, transparent);
+    --background: transparent;
+  }
 }
 
 .pane-title-bar[data-pane-header] .pane-title-text {
