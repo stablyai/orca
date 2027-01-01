@@ -121,7 +121,7 @@ export class HermesChildRoster {
   readonly messageCursors: Record<string, number> = {}
 
   constructor(
-    private readonly rootSessionId: string,
+    private readonly input: { providerSessionId: string; carriedChildIds?: readonly string[] },
     private readonly enqueue: (payload: Record<string, unknown>) => void
   ) {}
 
@@ -147,6 +147,17 @@ export class HermesChildRoster {
         startedReported: true,
         hasMoreMessages: false
       })
+      for (const id of this.input.carriedChildIds ?? []) {
+        if (id === snapshot.id || id === snapshot.subagentId) {
+          this.enqueue({
+            type: 'status',
+            rootSessionId: this.input.providerSessionId,
+            childSessionId: id,
+            state: snapshot.state,
+            ...(snapshot.error ? { error: snapshot.error } : {})
+          })
+        }
+      }
       return false
     }
 
@@ -154,7 +165,7 @@ export class HermesChildRoster {
       // Older Orca builds used this id, and a kept agent may still carry that row as running.
       this.enqueue({
         type: 'status',
-        rootSessionId: this.rootSessionId,
+        rootSessionId: this.input.providerSessionId,
         childSessionId: snapshot.subagentId,
         state: 'unverifiable'
       })
@@ -206,7 +217,7 @@ export class HermesChildRoster {
     for (const update of updates) {
       this.enqueue({
         type: 'update',
-        rootSessionId: this.rootSessionId,
+        rootSessionId: this.input.providerSessionId,
         childSessionId: child.id,
         ...(child.parentId ? { parentSessionId: child.parentId } : {}),
         ...(child.label ? { label: child.label } : {}),
@@ -309,7 +320,7 @@ export class HermesChildRoster {
     child.reportedTokens = child.tokens
     this.enqueue({
       type: 'status',
-      rootSessionId: this.rootSessionId,
+      rootSessionId: this.input.providerSessionId,
       childSessionId: child.id,
       ...(child.parentId ? { parentSessionId: child.parentId } : {}),
       ...(child.label ? { label: child.label } : {}),
