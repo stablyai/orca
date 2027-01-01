@@ -10,6 +10,7 @@ import {
   type LiveCwdLink,
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
+import { openTerminalForFileLink } from './terminal-file-link-terminal'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -266,7 +267,13 @@ export function buildFileLinkActions(
             })
         }
       : null
-  const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
+  const terminalRow = {
+    label: t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal'),
+    run: () => openTerminalForFileLink(mappedPath, fileContext, deps)
+  }
+  const secondaryActions = [downloadRow, openInGroupRow, terminalRow, revealRow].filter(
+    (row) => row !== null
+  )
   const canPreviewRemoteHtml =
     !worktreeRoot &&
     !canOpenWithSystemDefault &&
