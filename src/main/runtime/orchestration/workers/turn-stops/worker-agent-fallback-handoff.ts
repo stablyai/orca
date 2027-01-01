@@ -12,6 +12,7 @@ import {
 import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestration/worker/start/launch/recorded-worker-launch-options'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-brief'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { WorkerStopPresence, WorkerTurnStop } from './worker-turn-stop-report'
@@ -57,6 +58,14 @@ export function planWorkerAgentFallback(
 ): Omit<WorkerAgentFallbackMove, 'report' | 'deliver'> | null {
   const trigger = workerFallbackTrigger(stop)
   if (!trigger) {
+    return null
+  }
+  // The resumed worker may have read its brief since the sign-in screen was observed.
+  if (
+    stop.reason === 'start-blocked' &&
+    dispatch.brief_fetched_at &&
+    parseDispatchBriefContext(dispatch.brief_context)?.briefOnResume
+  ) {
     return null
   }
   const ended = workerFallbackAfterEnd(stop)

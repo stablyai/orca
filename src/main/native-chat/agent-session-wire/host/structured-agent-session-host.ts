@@ -171,6 +171,7 @@ export class StructuredAgentSessionHost {
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
       closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.tabs),
       childWorkOpen: this.clientDelivery.childWorkOpen,
+      tellTurnEnd: this.clientDelivery.reobserveTurnEnd,
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)

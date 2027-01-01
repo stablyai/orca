@@ -62,6 +62,11 @@ export async function failNeverReady(
   if (worker?.state !== 'starting' || worker.stage !== WORKER_AWAITING_AGENT_STAGE) {
     return
   }
+  // A resumed worker may have fetched the brief during the final screen read.
+  if (start.readiness.carriedPrompt?.hasFetchedBrief()) {
+    await start.handOver()
+    return
+  }
   // The terminal stays open, so worker-release must find it as this worker's to close it.
   try {
     start.bindTerminal()
@@ -71,7 +76,7 @@ export async function failNeverReady(
   const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    `${why}, so Orca never typed its brief.`
+    start.readiness.carriedPrompt ? `${why}.` : `${why}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(
     db,

@@ -62,4 +62,44 @@ describe('encodeTerminalKeyForModes', () => {
       '\x1b[13;5u'
     )
   })
+
+  it('preserves multi-modifier Enter chords in Kitty and modifyOtherKeys panes and falls back in legacy mode', () => {
+    const cases = [
+      { ctrl: false, alt: true, shift: true, modifier: 4, legacy: '\x1b\r' },
+      { ctrl: true, alt: false, shift: true, modifier: 6, legacy: '\r' },
+      { ctrl: true, alt: true, shift: false, modifier: 7, legacy: '\x1b\r' },
+      { ctrl: true, alt: true, shift: true, modifier: 8, legacy: '\x1b\r' }
+    ]
+    const modifyOtherKeys = { ...MODES, modifyOtherKeys: 2 }
+    const kittyModes = { ...modifyOtherKeys, kittyKeyboardFlags: 1 }
+
+    for (const entry of cases) {
+      const chord = createTerminalKeyChordInput({
+        key: 'enter',
+        ctrl: entry.ctrl,
+        alt: entry.alt,
+        shift: entry.shift
+      })!.bytes
+      const expectedKitty = `\x1b[13;${entry.modifier}u`
+      const expectedModifyOtherKeys = `\x1b[27;${entry.modifier};13~`
+
+      expect(chord).toBe(expectedKitty)
+      expect(encodeTerminalKeyForModes(chord, kittyModes, 'win32')).toBe(expectedKitty)
+      expect(encodeTerminalKeyForModes(expectedKitty, kittyModes, 'win32')).toBe(expectedKitty)
+      expect(terminalLiveAccessoryInputEndsLine(expectedKitty)).toBe(true)
+
+      expect(encodeTerminalKeyForModes(chord, modifyOtherKeys, 'linux')).toBe(
+        expectedModifyOtherKeys
+      )
+      expect(encodeTerminalKeyForModes(expectedModifyOtherKeys, modifyOtherKeys, 'linux')).toBe(
+        expectedModifyOtherKeys
+      )
+      expect(terminalLiveAccessoryInputEndsLine(expectedModifyOtherKeys)).toBe(true)
+
+      expect(encodeTerminalKeyForModes(chord, MODES, 'linux')).toBe(entry.legacy)
+      expect(encodeTerminalKeyForModes(chord, MODES, 'win32')).toBe(entry.legacy)
+      expect(encodeTerminalKeyForModes(chord, undefined)).toBe(entry.legacy)
+      expect(terminalLiveAccessoryInputEndsLine(entry.legacy)).toBe(true)
+    }
+  })
 })

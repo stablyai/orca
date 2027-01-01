@@ -150,6 +150,38 @@ describe('a worker start waiting on a startup prompt', () => {
     return started
   }
 
+  it('keeps the start when a resumed worker reads its brief during the final screen read', async () => {
+    vi.useFakeTimers()
+    const { db, dispatchId, identity, bindTerminal } = startingDispatch()
+    let fetched = false
+    vi.mocked(startReport.readWorkerStartScreen).mockImplementationOnce(async () => {
+      fetched = true
+      return ''
+    })
+    awaitWorkerAgentInBackground({
+      runtime: promptPane(() => 'codex-trust-workspace').runtime,
+      db,
+      dispatchId,
+      terminalHandle: identity.handle,
+      readiness: {
+        agent: 'codebuddy',
+        reusesTerminal: false,
+        carriedPrompt: { hasFetchedBrief: () => fetched, onBriefFetched: () => () => {} }
+      },
+      setup: SETUP,
+      launchedAt: Date.now(),
+      blockedReason: 'codex-trust-workspace',
+      handOver: async () => {
+        bindTerminal()
+        db.workerDispatches.markWorkerDispatchReady(dispatchId)
+      },
+      bindTerminal,
+      fail: async () => {}
+    })
+    await vi.advanceTimersByTimeAsync(11 * 60_000)
+    expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('ready')
+  })
+
   it('never binds a process that replaced the one the start created', async () => {
     const replaced = 'pty-live:33333333-3333-4333-8333-333333333333'
     const { db, dispatchId, identity } = await neverReady(replaced)
