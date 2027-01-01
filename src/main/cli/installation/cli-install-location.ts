@@ -2,7 +2,6 @@ import { realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
   isExecutableFile,
-  isPathInsideOrEqual,
   samePathEntry,
   splitPathEntries,
   uniquePathEntries
@@ -13,7 +12,7 @@ import {
 } from '../packaged-assets/bundled-cli-launcher-path'
 import { isSameDirectoryEntry } from './cli-command-filesystem-transaction'
 import type { CliCommandInspection } from './cli-command-inspection'
-import { DEV_COMMAND_NAME } from './cli-install-constants'
+import { DEV_COMMAND_NAME, LINUX_TERMINAL_SHIM_DIR } from './cli-install-constants'
 import type { CliInstallEnvironment } from './cli-install-environment'
 import type { InstallSpec } from './cli-installer-contracts'
 
@@ -116,11 +115,16 @@ export class CliInstallLocation {
     ) {
       return null
     }
+    const terminalShim = join(
+      this.environment.userDataPath,
+      LINUX_TERMINAL_SHIM_DIR,
+      LINUX_CLI_COMMAND_NAME
+    )
     for (const commandPath of this.getPathCommandCandidates(defaultCommandPath)) {
       // Only the first command found runs, except Orca's own terminal shim and launcher folder.
       if (
         !(await isExecutableFile(commandPath)) ||
-        isPathInsideOrEqual(this.environment.userDataPath, commandPath) ||
+        (await isSameDirectoryEntry(commandPath, terminalShim)) ||
         (await isSameDirectoryEntry(commandPath, launcherPath))
       ) {
         continue
