@@ -22,7 +22,11 @@ import {
 } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
-import { BOT_ITEM_WAITED_FOR_CLOSED_WHY, waitersLine } from './bot-item-waits-for-item'
+import {
+  BOT_ITEM_WAITED_FOR_CLOSED_WHY,
+  WAITERS_NAMED,
+  waitersLine
+} from './bot-item-waits-for-item'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
@@ -102,12 +106,9 @@ export function botItemChangeMail(
       return `- Item ${item.number} has waited 3 days${on}. Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
     if (isWaitedForClosed(event)) {
-      const closed = Number(event.data.closed)
-      const waited = lines.filter(
-        (line) => isWaitedForClosed(line.event) && line.event.data.closed === closed
-      )
+      const waited = waitedForSame(lines, event)
       const waiters = waitersLine(
-        closed,
+        Number(event.data.closed),
         waited.map((line) => line.item.number)
       )
       return waited[0].event === event
@@ -336,6 +337,21 @@ function isWaitingCheckBack(event: BotItemEventRecord): boolean {
 
 const isWaitedForClosed = (event: BotItemEventRecord): boolean =>
   event.actor.kind === 'orca' && event.actor.why === BOT_ITEM_WAITED_FOR_CLOSED_WHY
+
+const waitedForSame = <T extends Pick<Change, 'event'>>(
+  changes: readonly T[],
+  { data }: BotItemEventRecord
+): T[] =>
+  changes.filter(({ event }) => isWaitedForClosed(event) && event.data.closed === data.closed)
+
+/** The changes a mail's payload lists, which the bot reads too: of many that waited for one item, only
+ *  those its line names. */
+export const botItemMailPayloadChanges = (changes: readonly Change[]): Change[] =>
+  changes.filter(
+    (change) =>
+      !isWaitedForClosed(change.event) ||
+      waitedForSame(changes, change.event).indexOf(change) < WAITERS_NAMED
+  )
 
 function str(value: unknown): string | null {
   return typeof value === 'string' ? value : null

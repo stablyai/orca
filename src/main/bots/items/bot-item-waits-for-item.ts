@@ -22,7 +22,8 @@ const toldClosed = (column: string): string => `(SELECT MAX(told.${column}) FROM
 export const TOLD_CLOSED_SQL = toldClosed('id')
 export const TOLD_CLOSED_AT_SQL = toldClosed('created_at')
 
-const WAITERS_NAMED = 5
+/** How many of those that waited for one item its close names. */
+export const WAITERS_NAMED = 5
 
 /** Which items waited for item `closed`, in one line however many. */
 export function waitersLine(closed: number, waiters: readonly number[]): string {

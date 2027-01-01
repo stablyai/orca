@@ -77,7 +77,8 @@ export class BotItemSteps {
     const here = this.db
       .prepare(
         `SELECT uid FROM items WHERE status = 'waiting'
-           AND uid IN (SELECT item_uid FROM item_links WHERE kind = 'item' AND ref = ?)`
+           AND uid IN (SELECT item_uid FROM item_links WHERE kind = 'item' AND ref = ?)
+           ORDER BY number`
       )
       .all(String(closed.number))
       .flatMap((row) => this.tables.get(String(row.uid)) ?? [])

@@ -32,6 +32,7 @@ import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-it
 import {
   botItemChangeMail,
   botItemMailImages,
+  botItemMailPayloadChanges,
   botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
@@ -325,7 +326,7 @@ async function mailBotItemChanges(
       ({ event }) => event.actor.kind === 'owner' && !event.actor.person
     )
     const payload = JSON.stringify({
-      botItems: owed.changes.map(({ event, item }) => ({
+      botItems: botItemMailPayloadChanges(owed.changes).map(({ event, item }) => ({
         uid: item.uid,
         number: item.number,
         eventId: botItemEventId(event.id),
