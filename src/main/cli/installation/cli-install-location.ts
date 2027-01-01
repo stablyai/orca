@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import {
   isExecutableFile,
   samePathEntry,
@@ -121,6 +121,10 @@ export class CliInstallLocation {
       LINUX_CLI_COMMAND_NAME
     )
     for (const commandPath of this.getPathCommandCandidates(defaultCommandPath)) {
+      // A terminal can start anywhere, so an earlier relative entry can shadow the package.
+      if (!isAbsolute(commandPath)) {
+        return null
+      }
       // Only the first command found runs, except Orca's own terminal shim and launcher folder.
       if (
         !(await isExecutableFile(commandPath)) ||
@@ -143,7 +147,8 @@ export class CliInstallLocation {
     const commandName = basename(defaultCommandPath)
     if (this.environment.platform === 'linux') {
       // Empty PATH components search the current directory. Preserve spaces and symlink/.. segments.
-      const entries = this.environment.processPathEnv?.split(':') ?? []
+      const entries =
+        (this.environment.shellPath ?? this.environment.processPathEnv)?.split(':') ?? []
       return uniquePathEntries(
         'linux',
         entries.map((entry) => `${entry || '.'}/${commandName}`)
