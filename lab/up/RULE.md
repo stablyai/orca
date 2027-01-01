@@ -585,3 +585,13 @@ intact if every terminal that came back short has at least 4,900 unbroken lines 
 run says nothing.
 
 A session that stops for a reason outside Orca is repeated once. No added rounds.
+
+## Kept output once more, with the history fix in main (2027-01-01)
+
+main 87963dc8e9d1 (it has #100348) against the PR at 10e541b052d2. The lead asked to repeat the failed and the undecided rows: loss in fix alone on both systems, the window block on Linux, and the visible terminal drawn and all 20
+filled on Windows. Sessions as in "Old and new services on either side", 3.2 MB per terminal, only `main` and `fix`, 12 pairs per system, the order within a pair alternating.
+
+Rules and limits are those of that section, unchanged: in fix alone every terminal needs at least 4,900 unbroken lines and no gap; time by the 95% interval of the 12 pairs, UNDECIDED is not a pass. All time rows are judged
+again, because the code is new, and only these sessions count, not pooled with the earlier ones. The mixed cells are not repeated.
+
+A session that stops for a reason outside Orca is repeated once. No added rounds.
