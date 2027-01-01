@@ -164,6 +164,8 @@ export type AccountsPaneSectionModel = {
   systemCodexNeedsSignIn: boolean
   systemCodexMissingSignIn: boolean
   systemCodexIdentity: CodexRateLimitAccountsState['systemDefault']
+  showDuplicateCodexCliLogin?: boolean
+  setShowDuplicateCodexCliLogin?: (show: boolean) => void
   activeCodexAuthWarning: 'missing-sign-in' | 'stale-sign-in' | null
   activeCodexAccountId: string | null
   codexConfigSync: CodexConfigSyncStatus | null

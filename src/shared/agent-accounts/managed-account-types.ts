@@ -108,6 +108,7 @@ export type CodexSystemDefaultIdentity = {
   email: string | null
   providerAccountId: string | null
   workspaceLabel: string | null
+  workspaceAccountId?: string | null
 }
 
 export type CodexRateLimitAccountsState = {

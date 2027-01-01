@@ -157,6 +157,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'usagePercentageDisplay',
   'statusBarUsageMode',
   'usageMachine',
+  'showDuplicateCodexCliLogin',
   'statusBarUsageFormat',
   'dismissedUpdateVersion',
   'dismissedUnexpectedSignoutVersion',

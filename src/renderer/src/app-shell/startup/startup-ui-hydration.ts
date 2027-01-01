@@ -63,6 +63,7 @@ export function getStartupErrorFallbackUI(uiHydrated: boolean): PersistedUIState
     hideDetachedHeadWorkspaces: false,
     hidePoppedOutWorkspaces: false,
     alwaysShowDefaultBranchWorkspace: true,
+    showDuplicateCodexCliLogin: false,
     hideAutomationGeneratedWorkspaces: false,
     filterRepoIds: [],
     collapsedGroups: [],

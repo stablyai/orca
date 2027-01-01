@@ -222,6 +222,8 @@ export type PersistedUIState = {
   statusBarUsageMode?: StatusBarUsageMode
   /** Machine the usage popover shows; null or absent follows the focused workspace. */
   usageMachine?: UsageMachine
+  /** Show the Codex CLI login row even when it duplicates a saved account; display-only, absent = false. */
+  showDuplicateCodexCliLogin?: boolean
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
   dismissedUpdateVersion: string | null

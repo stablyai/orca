@@ -162,6 +162,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
           usageMachine: normalizeUsageMachine(ui.usageMachine),
+          showDuplicateCodexCliLogin: ui.showDuplicateCodexCliLogin === true,
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
           ...hydratePet(ui),
           dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,

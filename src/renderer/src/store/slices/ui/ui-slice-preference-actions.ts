@@ -298,6 +298,9 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       window.api.ui.set({ usageMachine }).catch(console.error)
       set({ usageMachine })
     },
+    showDuplicateCodexCliLogin: false,
+    // Persisted via usePersistedUIWriter so pending/in-flight toggles survive stale UI broadcasts.
+    setShowDuplicateCodexCliLogin: (show) => set({ showDuplicateCodexCliLogin: show }),
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)

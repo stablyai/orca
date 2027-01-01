@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { codexCliReadingIndicatesSignOut } from '#shared/agent-accounts/codex/codex-cli-login-duplicate'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
+import type {
+  InactiveAccountUsage,
+  ProviderRateLimits
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -46,6 +51,34 @@ import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CODEX_ACCOUNTS: CodexRateLimitAccountsState = emptyCodexAccountsState()
 
+export function isHostSystemDefaultSignInRequired(
+  codex: ProviderRateLimits,
+  accountState: CodexRateLimitAccountsState,
+  requestedTarget: CodexStatusRuntimeTarget,
+  inactiveCodexAccounts: readonly InactiveAccountUsage[]
+): boolean {
+  const hostTarget: CodexStatusRuntimeTarget = { runtime: 'host', wslDistro: null }
+  const hostActiveSelection = getCodexStatusSelection(accountState, hostTarget)
+  const liveAuthFailure = codex.usageMetadata?.authFailureAccount
+  const liveReadingAccount = codex.usageMetadata?.readingAccount
+  const liveBelongsToHostSystem = liveAuthFailure
+    ? liveAuthFailure.accountId === null && liveAuthFailure.runtime === 'host'
+    : liveReadingAccount
+      ? liveReadingAccount.accountId === null && liveReadingAccount.runtime === 'host'
+      : hostActiveSelection === null && requestedTarget.runtime === 'host'
+  if (
+    liveBelongsToHostSystem &&
+    codexCliReadingIndicatesSignOut(codex, { includeStaleToken: true })
+  ) {
+    return true
+  }
+  const systemUsageId = hostSystemDefaultUsageId('codex', hostTarget)
+  const inactiveReading = systemUsageId
+    ? inactiveCodexAccounts.find((entry) => entry.accountId === systemUsageId)?.rateLimits
+    : undefined
+  return codexCliReadingIndicatesSignOut(inactiveReading)
+}
+
 export function useCodexSwitcherController(
   codex: ProviderRateLimits,
   ownerUsage: OwnerUsageRateLimits,
@@ -65,6 +98,7 @@ export function useCodexSwitcherController(
   const refreshCodexRateLimitsForTarget = appStoreActions.refreshCodexRateLimitsForTarget
   const fetchInactiveCodexAccountUsage = appStoreActions.fetchInactiveCodexAccountUsage
   const settings = useAppStoreKey('settings', (settings) => getCodexSwitcherSettings(settings))
+  const showDuplicateCodexCliLogin = useAppStoreKey('showDuplicateCodexCliLogin')
   const { target: runtimeTarget, wslHostDistro } = owner
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
@@ -252,7 +286,14 @@ export function useCodexSwitcherController(
     includeFallbackWsl:
       wslHostDistro !== null ||
       (!hasActiveRuntimeEnvironment && shouldIncludeSettingsWslRuntime(settings)),
-    hostLabel: providerAccountHostLabel
+    hostLabel: providerAccountHostLabel,
+    showDuplicateCliLogin: showDuplicateCodexCliLogin,
+    systemDefaultNeedsSignIn: isHostSystemDefaultSignInRequired(
+      codex,
+      accountState,
+      requestedTarget,
+      inactiveCodexAccounts
+    )
   })
   const authFailureAccount = codex.usageMetadata?.authFailureAccount
   // A default WSL reading can identify a concrete recovery account without pinning the runtime.

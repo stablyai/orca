@@ -17,6 +17,8 @@ type DesktopOnlyWritableUIState =
   | 'hiddenWslMovedProjectKeys'
   // The usage machine pick names this desktop's hosts, which a paired client's catalog does not share.
   | 'usageMachine'
+  // Display-only desktop toggle for revealing a duplicate Codex CLI login row.
+  | 'showDuplicateCodexCliLogin'
   // The desktop's folders; paired clients read them through the bot list and keep their own.
   | 'botSidebarFolders'
 

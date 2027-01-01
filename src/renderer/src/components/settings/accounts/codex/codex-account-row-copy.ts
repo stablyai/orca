@@ -14,6 +14,7 @@ export function codexAccountRowCopy({
   account,
   accounts,
   plan,
+  alsoCliLoginLabel,
   scopeRuntimeLabel,
   isRemoteScope,
   t,
@@ -22,6 +23,7 @@ export function codexAccountRowCopy({
   account: CodexRateLimitAccountsState['accounts'][number]
   accounts: CodexRateLimitAccountsState['accounts']
   plan: string | null
+  alsoCliLoginLabel?: string | null
   scopeRuntimeLabel: string
   isRemoteScope: boolean
   t: Translate
@@ -42,7 +44,7 @@ export function codexAccountRowCopy({
   ])
   return {
     name,
-    facts: accountFacts([detail, plan]),
+    facts: accountFacts([detail, alsoCliLoginLabel, plan]),
     email: namedEmail,
     identity,
     menuLabel: account.displayName || isWsl || detail ? identity : name,
