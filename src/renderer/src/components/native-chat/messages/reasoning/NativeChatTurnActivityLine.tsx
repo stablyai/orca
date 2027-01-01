@@ -286,7 +286,6 @@ export function NativeChatTurnActivityLine({
         aria-atomic="true"
         data-native-chat-activity-line=""
         data-native-chat-turn-activity="true"
-        data-state="closed"
       >
         <NativeChatCompactionRow state="running" label={label} />
       </div>

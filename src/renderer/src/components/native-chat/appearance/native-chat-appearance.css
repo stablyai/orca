@@ -175,29 +175,6 @@
   }
 }
 
-/* Keep the live line at its resting inset as new rows scroll underneath it. */
-[data-native-chat-following-growth]
-  [data-native-chat-transcript-column]
-  > [data-native-chat-activity-line][data-state='closed']:last-child {
-  --line-inset: var(--native-chat-end-room, calc(var(--spacing) * 6));
-  position: sticky;
-  bottom: var(--line-inset);
-  z-index: 1;
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: calc(var(--spacing) * -4) 0 calc(-1 * var(--line-inset));
-    z-index: -1;
-    background: linear-gradient(
-      to bottom,
-      transparent,
-      var(--chat-canvas) calc(var(--spacing) * 4)
-    );
-    pointer-events: none;
-  }
-}
-
 /* Registered so find reads the fade as px. */
 @property --native-chat-dock-fade {
   syntax: '<length>';

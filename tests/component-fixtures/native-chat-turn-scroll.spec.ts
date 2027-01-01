@@ -100,20 +100,44 @@ const ENDING_TURNS = [ENDINGS.slice(0, 4), ENDINGS.slice(4)].map((endings) => ({
 }))
 const compact: Step = { play: 'compact' }
 const compacted: Step = { play: 'compacted' }
+// A compaction can end with no finished row before the next command.
+const COMPACTING: Step[] = [
+  say(),
+  shortReply('Checking.'),
+  compact,
+  tool,
+  shortReply('- one\n- two'),
+  compact,
+  compacted,
+  tool
+]
+// By text size. The second takes in the finished "Context compacted" row.
+const COMPACTING_GAPS = new Map([
+  [14, [8, 78]],
+  [18, [10.3, 102.5]],
+  [28, [11.4, 168.8]]
+])
+// The live line stayed pinned over the row above it while the page rose to make room.
+const LIVE_LINES: Step[] = [
+  shortReply("I'll check the existing utilities, then run the tests."),
+  think,
+  say(),
+  think,
+  shortReply('- one\n- two'),
+  think,
+  shortReply(CODE),
+  think,
+  tool,
+  { play: 'roster' },
+  think,
+  shortReply('Running them now.'),
+  tool
+]
 const TURNS: Record<string, Step[]> = {
+  'live lines under every kind of row': LIVE_LINES,
   'plain, list and heading endings': ENDING_TURNS[0]!.steps,
   'quote, table and code endings': ENDING_TURNS[1]!.steps,
-  // A compaction can end with no finished row before the next command.
-  'compacting under a reply': [
-    say(),
-    shortReply('Checking.'),
-    compact,
-    tool,
-    shortReply('- one\n- two'),
-    compact,
-    compacted,
-    tool
-  ],
+  'compacting under a reply': COMPACTING,
   'one-line replies above commands': SHORT_REPLIES,
   'mixed turn': TURN,
   'a thought, then one-line replies': [
@@ -162,6 +186,10 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   workingSpace: number
   restingSpace: number
   lostThoughtFrames: number
+  /** The most of a row that the one below it, backdrop included, covered in any painted frame of each step. */
+  overlaps: string[]
+  /** Painted frames with a live line, so that `overlaps` cannot be empty for want of one. */
+  liveLineFrames: number
   /** From the end of each reply's last block to the command under it, as the agent works. */
   commandGaps: number[]
   /** The same once the turn ends, with its fold opened. */
@@ -238,6 +266,11 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   let readsThought = false
   let waiting = ''
   let lostThoughtFrames = 0
+  const overlaps = new Map<string, number>()
+  let covered = 0
+  let hasLiveLine = false
+  let liveLineFrames = 0
+  let lastReply: string | null = null
   const replies: string[] = []
   const commandGaps: number[] = []
   const commandGap = (reply: string) => {
@@ -259,6 +292,25 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     ].map((each) => each.getBoundingClientRect().bottom)
     return column.getBoundingClientRect().bottom - Math.max(...drawn)
   }
+  /** Where a row starts to paint, its backdrop included. */
+  const paintedTop = (row: Element) => {
+    const backdrop = getComputedStyle(row, '::before')
+    const reach = backdrop.content === 'none' ? 0 : Number.parseFloat(backdrop.top) || 0
+    return row.getBoundingClientRect().top + Math.min(0, reach)
+  }
+  const readOverlap = () => {
+    const drawn = [
+      ...column.querySelectorAll('[data-native-chat-row-key], [data-native-chat-activity-line]')
+    ]
+    covered = 0
+    for (const [index, row] of drawn.entries()) {
+      const above = drawn[index - 1]
+      if (above && !above.contains(row)) {
+        covered = Math.max(covered, above.getBoundingClientRect().bottom - paintedTop(row))
+      }
+    }
+    hasLiveLine = column.querySelector('[data-native-chat-activity-line]') !== null
+  }
   // Reads in the render step, after the page's own size observers and right before the paint. Read
   // later, a commit not painted yet looks like a jump. Sizes those observers change deliver again.
   const read = () => {
@@ -276,6 +328,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       }
     }
     tops = next
+    readOverlap()
     folds = column.querySelectorAll(
       'button[data-native-chat-turn-status="settled"][aria-expanded="false"]'
     ).length
@@ -292,6 +345,10 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   const frame = () => {
     // The last read of the frame before is what that frame painted.
     if (tops !== null) {
+      if (covered > 0.6) {
+        overlaps.set(step, Math.max(covered, overlaps.get(step) ?? 0))
+      }
+      liveLineFrames += hasLiveLine ? 1 : 0
       if (tops.size === 0) {
         emptySamples += 1
       }
@@ -341,6 +398,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     const id = `step-${index}`
     step = `${id} ${played.play}`
     if (played.play === 'say') {
+      lastReply = id
       for (let end = played.chunk ?? 60; end < played.words.length; end += played.chunk ?? 60) {
         put(id, 'assistant', text(played.words.slice(0, end)), 'running')
         await wait(played.holdAt !== undefined && end >= played.holdAt ? 600 : 50)
@@ -419,10 +477,12 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       await wait(60)
     }
     workingSpace = Math.max(workingSpace, isWorking ? space : 0)
-    const above = steps[index - 1]?.play === 'think' ? index - 2 : index - 1
-    if (played.play === 'tool' && steps[above]?.play === 'say') {
-      replies.push(`step-${above}`)
-      commandGaps.push(commandGap(`step-${above}`))
+    if (played.play === 'tool' && lastReply !== null) {
+      replies.push(lastReply)
+      commandGaps.push(commandGap(lastReply))
+      lastReply = null
+    } else if (!['say', 'think', 'compact', 'compacted'].includes(played.play)) {
+      lastReply = null
     }
   }
   isWorking = false
@@ -448,6 +508,8 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     workingSpace,
     restingSpace,
     lostThoughtFrames,
+    overlaps: [...overlaps].map(([at, px]) => `${px.toFixed(1)} px at ${at}`),
+    liveLineFrames,
     commandGaps,
     settledGaps
   }
@@ -460,12 +522,15 @@ type Setting = { width: number; reducedMotion?: 'reduce'; fontSize?: number }
 const SETTINGS: Setting[] = [{ width: 320 }, { width: 560 }]
 
 for (const [name, steps] of Object.entries(TURNS)) {
-  const settings = [...SETTINGS]
+  const settings: Setting[] =
+    steps === LIVE_LINES
+      ? SETTINGS.flatMap((each) => [13, 28].map((fontSize) => ({ ...each, fontSize })))
+      : [...SETTINGS]
   if (steps.at(-1)?.play === 'end') {
     // Reduced motion folds a turn without the snapshot that otherwise holds it open.
     settings.push(...SETTINGS.map((each) => ({ ...each, reducedMotion: 'reduce' as const })))
   }
-  if (name === 'a thought, then one-line replies' || name === 'compacting under a reply') {
+  if (name === 'a thought, then one-line replies' || steps === COMPACTING) {
     // Above 20px, message text outgrows the spacing around it.
     settings.push({ width: 320, fontSize: 18 }, { width: 320, fontSize: 28 })
   }
@@ -499,13 +564,22 @@ for (const [name, steps] of Object.entries(TURNS)) {
       }
       expect(played.drops).toEqual([])
       expect(played.lostThoughtFrames).toBe(0)
+      expect(played.overlaps).toEqual([])
       expect(played.workingSpace).toBeLessThanOrEqual(played.restingSpace + 0.6)
       if (endings) {
         expect(played.commandGaps).toEqual(endings.gaps)
         expect(played.settledGaps).toEqual(endings.gaps)
+      } else if (steps === COMPACTING) {
+        expect(played.commandGaps.length).toBeGreaterThan(0)
+        expect(played.commandGaps.map((gap) => Math.round(gap * 10) / 10)).toEqual(
+          COMPACTING_GAPS.get(setting.fontSize ?? 14)
+        )
       } else if (!steps.some((step) => step.play === 'say' && step.words.includes('```'))) {
         // A reply of any length stands equally far above its command.
         expect(Math.max(...played.commandGaps) - Math.min(...played.commandGaps)).toBeLessThan(0.6)
+      }
+      if (steps === LIVE_LINES) {
+        expect(played.liveLineFrames).toBeGreaterThan(100)
       }
       if (steps === SHORT_REPLIES) {
         expect(played.commandGaps).toHaveLength(5)
