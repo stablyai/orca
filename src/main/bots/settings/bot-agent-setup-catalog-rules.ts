@@ -39,10 +39,14 @@ export type CatalogContext =
   | { kind: 'uncatalogued'; catalogAgent: string }
 
 type LiveCtx = Extract<CatalogContext, { kind: 'live' }>
-type OptionTarget =
-  | { kind: 'live'; ctx: LiveCtx; matched: ListedModelMatch | null; label: string }
-  | { kind: 'static'; offered: readonly CatalogOption[]; label: string }
-  | { kind: 'uncatalogued' }
+type LiveTarget = {
+  kind: 'live'
+  ctx: LiveCtx
+  matched: ListedModelMatch | null
+  label: string
+}
+type StaticTarget = { kind: 'static'; offered: readonly CatalogOption[]; label: string }
+type OptionTarget = LiveTarget | StaticTarget | { kind: 'uncatalogued' }
 
 function fail(message: string): never {
   throw new InvalidArgumentError(message)
@@ -82,6 +86,89 @@ function unlistedError(
     .join(' ')
 }
 
+function listedEffortRefusal(
+  agent: BotAgent,
+  value: string,
+  { ctx, matched, label }: LiveTarget,
+  cliHints: boolean
+): string | undefined {
+  const ca = ctx.catalogAgent
+  const row = matched?.row
+  if (matched?.impliedEffort && normEffort(ca, value) !== normEffort(ca, matched.impliedEffort)) {
+    return cliHints
+      ? `Model "${label}" already includes effort "${matched.impliedEffort}"; omit --effort or use "${matched.row.id}" with --effort ${value}.`
+      : `Model "${label}" already includes effort "${matched.impliedEffort}"; clear effort or choose "${matched.row.id}" instead.`
+  }
+  const offered = row ? acceptedModelEfforts(row).map((c) => c.value) : unknownModelEfforts(ca)
+  if (
+    row?.effortsKnown === false &&
+    (confirmsListedEffortAtSend(ca) || ca === 'pi' || !offered.length)
+  ) {
+    return `Reasoning effort for model "${label}" on ${agent} could not be confirmed by the host catalog.`
+  }
+  if (!offered.length) {
+    return row
+      ? `Model "${label}" on ${agent} does not support reasoning effort.`
+      : `Cannot verify effort "${value}" for ${agent} without a default model; ${cliHints ? 'pass --model' : 'select a model'} as well.`
+  }
+  return offered.includes(value) || offered.includes(normEffort(ca, value))
+    ? undefined
+    : `Model "${label}" on ${agent} does not support effort "${value}". Supported efforts: ${offered.join(', ')}.`
+}
+
+function unknownModelEfforts(catalogAgent: string): string[] {
+  const effort = getAgentSessionOptionLaunchCatalog(catalogAgent)?.unknownModelOptions?.find(
+    (o) => o.id === 'effort'
+  )
+  return effort?.kind.type === 'select' ? effort.kind.choices.map((c) => c.value) : []
+}
+
+function listedOptionRefusal(
+  agent: BotAgent,
+  key: string,
+  value: string,
+  { ctx, matched, label }: LiveTarget
+): string | undefined {
+  const row = matched?.row
+  if (
+    key === 'fastMode' &&
+    value === 'true' &&
+    (!ctx.fastModeSupported || (row && row.supportsFastMode !== true))
+  ) {
+    return `Model "${label}" on ${agent} does not support fastMode.`
+  }
+  if (
+    key === 'serviceTier' &&
+    row &&
+    value !== 'default' &&
+    !row.serviceTiers?.some((t) => t.value === value)
+  ) {
+    return `Model "${label}" on ${agent} does not support serviceTier "${value}".`
+  }
+  return undefined
+}
+
+function builtInOptionRefusal(
+  agent: BotAgent,
+  key: string,
+  value: string,
+  { offered, label }: StaticTarget
+): string | undefined {
+  // Only a live listing advertises ultracode; Claude ignores it on models without it.
+  if (agent === 'claude' && key === 'ultracode' && (value === 'true' || value === 'false')) {
+    return undefined
+  }
+  const opt = offered.find((entry) => entry.id === key)
+  if (!opt) {
+    return `Model "${label}" on ${agent} does not support option "${key}".`
+  }
+  return opt.kind.type === 'select' &&
+    opt.kind.choices.length > 0 &&
+    !opt.kind.choices.some((c) => c.value === value)
+    ? `Model "${label}" on ${agent} does not support ${key} "${value}". Supported values: ${opt.kind.choices.map((c) => c.value).join(', ')}.`
+    : undefined
+}
+
 function optionRefusal(
   agent: BotAgent,
   key: string,
@@ -94,74 +181,12 @@ function optionRefusal(
     return `Agent "${agent}" does not support option "${key}".`
   }
   if (target.kind === 'live') {
-    const { ctx, matched, label } = target
-    const row = matched?.row
-    if (key === 'effort') {
-      const ca = ctx.catalogAgent
-      if (
-        matched?.impliedEffort &&
-        normEffort(ca, value) !== normEffort(ca, matched.impliedEffort)
-      ) {
-        return cliHints
-          ? `Model "${label}" already includes effort "${matched.impliedEffort}"; omit --effort or use "${matched.row.id}" with --effort ${value}.`
-          : `Model "${label}" already includes effort "${matched.impliedEffort}"; clear effort or choose "${matched.row.id}" instead.`
-      }
-      const fb = row
-        ? undefined
-        : getAgentSessionOptionLaunchCatalog(ca)?.unknownModelOptions?.find(
-            (o) => o.id === 'effort'
-          )
-      const offered = row
-        ? acceptedModelEfforts(row).map((c) => c.value)
-        : fb?.kind.type === 'select'
-          ? fb.kind.choices.map((c) => c.value)
-          : []
-      if (
-        row?.effortsKnown === false &&
-        (confirmsListedEffortAtSend(ca) || ca === 'pi' || !offered.length)
-      ) {
-        return `Reasoning effort for model "${label}" on ${agent} could not be confirmed by the host catalog.`
-      }
-      if (!offered.length) {
-        return row
-          ? `Model "${label}" on ${agent} does not support reasoning effort.`
-          : `Cannot verify effort "${value}" for ${agent} without a default model; ${cliHints ? 'pass --model' : 'select a model'} as well.`
-      }
-      if (!offered.includes(value) && !offered.includes(normEffort(ca, value))) {
-        return `Model "${label}" on ${agent} does not support effort "${value}". Supported efforts: ${offered.join(', ')}.`
-      }
-    }
-    if (
-      key === 'fastMode' &&
-      value === 'true' &&
-      (!ctx.fastModeSupported || (row && row.supportsFastMode !== true))
-    ) {
-      return `Model "${label}" on ${agent} does not support fastMode.`
-    }
-    if (
-      key === 'serviceTier' &&
-      row &&
-      value !== 'default' &&
-      !row.serviceTiers?.some((t) => t.value === value)
-    ) {
-      return `Model "${label}" on ${agent} does not support serviceTier "${value}".`
-    }
-    return undefined
+    return key === 'effort'
+      ? listedEffortRefusal(agent, value, target, cliHints)
+      : listedOptionRefusal(agent, key, value, target)
   }
   if (target.kind === 'static') {
-    // Only a live listing advertises ultracode; Claude ignores it on models without it.
-    if (agent === 'claude' && key === 'ultracode' && (value === 'true' || value === 'false')) {
-      return undefined
-    }
-    const opt = target.offered.find((entry) => entry.id === key)
-    if (!opt) {
-      return `Model "${target.label}" on ${agent} does not support option "${key}".`
-    }
-    return opt.kind.type === 'select' &&
-      opt.kind.choices.length > 0 &&
-      !opt.kind.choices.some((c) => c.value === value)
-      ? `Model "${target.label}" on ${agent} does not support ${key} "${value}". Supported values: ${opt.kind.choices.map((c) => c.value).join(', ')}.`
-      : undefined
+    return builtInOptionRefusal(agent, key, value, target)
   }
   return key === 'effort' && value.toLowerCase() === 'default'
     ? `${cliHints ? 'Use --effort default to clear effort' : 'Clear the effort setting'} instead of saving literal "default".`
