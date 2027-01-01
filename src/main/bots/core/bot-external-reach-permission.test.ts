@@ -144,41 +144,33 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
     expect(afterIMessage?.externalReachAutoDowngradeNotice?.reason).toBe('connector')
   })
 
-  it('defaults external-input bot runs to ask in resolveBotPermissionMode unless explicitly overridden', () => {
+  it('keeps pre-existing Full-access bots unchanged in resolveBotPermissionMode while clamping automation overrides to the bot setting', () => {
     const legacyBot = makeTestBot({
       agent: 'claude',
       permissionMode: 'full-access',
       google: true
     })
-    const optedInBot = makeTestBot({
+    const askBot = makeTestBot({
       agent: 'claude',
-      permissionMode: 'full-access',
-      allowExternalFullAccess: true,
+      permissionMode: 'ask',
       google: true
     })
     const settings = { agentPermissionDefault: 'full-access' as const }
 
-    expect(resolveBotPermissionMode(settings, legacyBot, { externalInput: true })).toBe('ask')
-    expect(
-      resolveBotPermissionMode(settings, legacyBot, {
-        externalInput: true,
-        explicitPermissionMode: 'full-access',
-        explicitPermissionModeOwnerAuthorized: true
-      })
-    ).toBe('full-access')
-    expect(
-      resolveBotPermissionMode(settings, legacyBot, {
-        externalInput: true,
-        explicitPermissionMode: 'full-access'
-      })
-    ).toBe('ask')
-    expect(resolveBotPermissionMode(settings, optedInBot, { externalInput: true })).toBe(
-      'full-access'
-    )
+    // Pre-existing Full-access bot (allowExternalFullAccess undefined) is not silently downgraded on event runs.
     expect(resolveBotPermissionMode(settings, legacyBot)).toBe('full-access')
+    expect(resolveBotPermissionMode(settings, legacyBot, { explicitPermissionMode: 'ask' })).toBe(
+      'ask'
+    )
+
+    // Ask bot clamps any wider saved automation permission mode down to ask.
+    expect(resolveBotPermissionMode(settings, askBot)).toBe('ask')
+    expect(
+      resolveBotPermissionMode(settings, askBot, { explicitPermissionMode: 'full-access' })
+    ).toBe('ask')
   })
 
-  it('auto-downgrades custom ACP bots with declared Ask and Full access modes in update and syncExternalReach', async () => {
+  it('auto-downgrades custom ACP bots with declared Ask and Full access modes in create, update, and syncExternalReach', async () => {
     const customAcp: CustomAcpAgentConfig = {
       id: 'my-acp',
       name: 'My ACP',
@@ -207,6 +199,82 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
     })
     expect(afterAutomation?.permissionMode).toBe('ask')
     expect(afterAutomation?.externalReachAutoDowngradeNotice?.reason).toBe('automation')
+
+    // Newly created custom ACP bot stays unpinned while private via makeBot, then downgrades on attach.
+    const savedBots: Bot[] = []
+    const botsGroup = {
+      id: 'pg-bots',
+      name: 'Bots',
+      parentPath: '/nonexistent-bots-root',
+      parentGroupId: null,
+      createdFrom: 'manual' as const,
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const createStore = partialRuntimeStore({
+      getSettings: () => ({ agentPermissionDefault: 'full-access', customAcpAgents: [customAcp] }),
+      getBots: () => savedBots,
+      getBotsIncludingPending: () => savedBots,
+      saveBot: (...bots: Bot[]) => {
+        for (const bot of bots) {
+          const idx = savedBots.findIndex((entry) => entry.id === bot.id)
+          if (idx !== -1) {
+            savedBots[idx] = bot
+          } else {
+            savedBots.push(bot)
+          }
+        }
+      },
+      removeBot: () => false,
+      getProjectGroups: () => [botsGroup],
+      createProjectGroup: () => botsGroup,
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: () => null,
+      flushPendingOrThrowAsync: async () => {}
+    })
+    const createController = new BotController({
+      getStore: () => createStore,
+      notifyBotsWritten: vi.fn(),
+      createFolderWorkspace: async ({ name, folderPath, projectGroupId }) => ({
+        id: 'fw-new',
+        name,
+        folderPath,
+        projectGroupId,
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 1,
+        createdAt: 1,
+        updatedAt: 1
+      }),
+      deleteFolderWorkspace: vi.fn(),
+      deleteBotAutomations: vi.fn(),
+      botsRoot: () => '/nonexistent-bots-root',
+      slackIconsRoot: () => '/nonexistent-slack-icons',
+      shareRolesFile: () => '/nonexistent-share-roles.json',
+      filesystem: {
+        ...localBotHomeFilesystem,
+        reserveDirectory: async () => true,
+        makeDirectory: async () => {},
+        writeText: async () => true,
+        readText: async () => null,
+        fileMissing: async () => true
+      }
+    })
+    const createdCustom = await createController.create({
+      name: 'Custom External Bot',
+      agent: 'my-acp'
+    })
+    expect(createdCustom.permissionMode).toBeUndefined()
+    const attachedCustom = await createController.update(createdCustom.id, { google: true })
+    expect(attachedCustom.permissionMode).toBe('ask')
+    expect(attachedCustom.externalReachAutoDowngradeNotice?.reason).toBe('connector')
   })
 
   it('still downgrades when two external sources attach while an earlier controller operation holds the queue, without downgrading legacy external bots', async () => {
@@ -386,11 +454,22 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
     expect(afterConnector.permissionMode).toBe('ask')
   })
 
-  it('bounds agent-created bot automation permissions at create time and at launch while preserving owner-authorized overrides', async () => {
-    const askBot = makeTestBot({ id: 'bot-1', agent: 'claude', permissionMode: 'ask' })
+  it('rejects automation permissions wider than the bot setting, awaits external-reach downgrade on create, and allows unrelated edits on legacy automations', async () => {
+    const askBot = makeTestBot({ id: 'bot-ask', agent: 'claude', permissionMode: 'ask' })
+    const privateFullBot = makeTestBot({
+      id: 'bot-private',
+      agent: 'claude',
+      permissionMode: 'full-access',
+      google: true
+    })
+    const cleanPrivateBot = makeTestBot({
+      id: 'bot-clean',
+      agent: 'claude',
+      permissionMode: 'full-access'
+    })
     const state: PersistedState = {
       ...getDefaultPersistedState('/tmp'),
-      bots: [askBot],
+      bots: [askBot, privateFullBot, cleanPrivateBot],
       automations: []
     }
     const ops = {
@@ -399,14 +478,62 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
       flush: () => {},
       recordCreated: () => {}
     }
+    // Pre-existing legacy automation saved with full-access on an Ask bot.
+    const legacyAuto = createAutomation(ops, {
+      name: 'Legacy check',
+      prompt: 'Old prompt',
+      agentId: 'claude',
+      bot: { botId: 'bot-ask', runsIn: 'new', resultsTo: 'chat' },
+      launchSetupPatch: { choices: { permissionMode: 'full-access' } },
+      projectId: '',
+      workspaceMode: 'existing',
+      workspaceId: 'folder:bot-ask',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1
+    })
     const store = partialRuntimeStore({
       getSettings: () => ({ agentPermissionDefault: 'full-access' }),
       getBots: () => state.bots ?? [],
       getBotsIncludingPending: () => state.bots ?? [],
+      saveBot: (...bots: Bot[]) => {
+        state.bots = (state.bots ?? []).map(
+          (entry) => bots.find((candidate) => candidate.id === entry.id) ?? entry
+        )
+      },
       listAutomations: () => state.automations ?? [],
       createAutomation: (input, options) => createAutomation(ops, input, options),
       updateAutomation: (id, updates, options) => updateAutomation(ops, id, updates, options),
-      flushPendingOrThrowAsync: async () => {}
+      flushPendingOrThrowAsync: async () => {},
+      getFolderWorkspaces: () => [],
+      updateFolderWorkspace: () => null,
+      removeBot: () => false,
+      getProjectGroups: () => [],
+      createProjectGroup: () => {
+        throw new Error('unused')
+      }
+    })
+    const botController = new BotController({
+      getStore: () => store,
+      notifyBotsWritten: vi.fn(),
+      createFolderWorkspace: vi.fn(),
+      deleteFolderWorkspace: vi.fn(),
+      deleteBotAutomations: vi.fn(),
+      externalReachContext: (botId) => ({
+        hasExternalAutomations: (state.automations ?? []).some(
+          (entry) => entry.enabled && entry.bot?.botId === botId && (entry.on?.length ?? 0) > 0
+        ),
+        imessageConnected: false
+      }),
+      botsRoot: () => '/nonexistent-bots-root',
+      slackIconsRoot: () => '/nonexistent-slack-icons',
+      shareRolesFile: () => '/nonexistent-share-roles.json',
+      filesystem: {
+        ...localBotHomeFilesystem,
+        readText: async () => {
+          throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+        }
+      }
     })
     const automationController = new RuntimeAutomationController(store, {
       showRepo: async () => {
@@ -416,62 +543,94 @@ describe('host BotController external-reach auto-downgrade enforcement', () => {
         throw new Error('unused')
       }
     })
+    automationController.webhooks.set({
+      advertised: () => true,
+      signedOut: () => false,
+      settle: async ({ next }) => ({ on: [...next], operationId: undefined }),
+      saved: () => {},
+      abandoned: () => {}
+    })
+    automationController.onBotExternalAutomationChanged = async (botId, transition) => {
+      await botController.syncExternalReach(
+        botId,
+        transition === 'gained' ? { gained: 'automation' } : {}
+      )
+    }
 
-    // Bot-scoped caller (not owner-authorized) with an Ask patch succeeds and launches in Ask.
+    // Ask patch on an Ask bot succeeds and launches in Ask.
     const askAuto = await automationController.create({
       name: 'Safe check',
       prompt: 'Check status',
       agentId: 'claude',
-      bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' },
+      bot: { botId: 'bot-ask', runsIn: 'new', resultsTo: 'chat' },
       launchSetupPatch: { choices: { permissionMode: 'ask' } },
       rrule: 'FREQ=DAILY',
       dtstart: 1
     })
-    expect(askAuto.bot?.permissionOverrideAuthorized).toBeUndefined()
     expect(
       resolveBotPermissionMode({ agentPermissionDefault: 'full-access' }, askBot, {
-        explicitPermissionMode: askAuto.launchPreferences?.permissionMode,
-        explicitPermissionModeOwnerAuthorized: askAuto.bot?.permissionOverrideAuthorized === true
+        explicitPermissionMode: askAuto.launchPreferences?.permissionMode
       })
     ).toBe('ask')
 
-    // Bot-scoped caller with a Full-access patch is refused at create time.
+    // Full-access patch on an Ask bot is unconditionally rejected at create and update time.
     await expect(
       automationController.create({
         name: 'Escalation attempt',
         prompt: 'Run shell',
         agentId: 'claude',
-        bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' },
+        bot: { botId: 'bot-ask', runsIn: 'new', resultsTo: 'chat' },
         launchSetupPatch: { choices: { permissionMode: 'full-access' } },
         rrule: 'FREQ=DAILY',
         dtstart: 1
       })
-    ).rejects.toThrow(/owner/i)
+    ).rejects.toThrow(/wider than its bot/i)
 
-    // Bot-scoped caller updating an existing automation to Full access is also refused.
     await expect(
       automationController.update(askAuto.id, {
         launchSetupPatch: { choices: { permissionMode: 'full-access' } }
       })
-    ).rejects.toThrow(/owner/i)
+    ).rejects.toThrow(/wider than its bot/i)
 
-    // Owner-authorized create with Full-access patch succeeds, stamps authorization, and launches in Full access.
-    const ownerAuto = await automationController.create({
-      name: 'Owner override',
-      prompt: 'Run trusted task',
+    // Creating an external-input automation with full-access on a private Full-access bot is rejected
+    // because adding external reach auto-downgrades that bot to ask.
+    await expect(
+      automationController.create({
+        name: 'Webhook escalation',
+        prompt: 'Read hook',
+        agentId: 'claude',
+        bot: { botId: 'bot-clean', runsIn: 'new', resultsTo: 'chat' },
+        on: [{ id: 'wh-wh_0000000000000001', source: 'webhook', event: 'call', rev: 1 }],
+        launchSetupPatch: { choices: { permissionMode: 'full-access' } },
+        rrule: 'FREQ=DAILY',
+        dtstart: 1
+      })
+    ).rejects.toThrow(/wider than its bot/i)
+
+    // Creating an external-input automation without a wider patch awaits syncExternalReach so the bot
+    // is already downgraded to ask before create() resolves.
+    await automationController.create({
+      name: 'Mail watch',
+      prompt: 'Read mail',
       agentId: 'claude',
-      bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' },
-      launchSetupPatch: { choices: { permissionMode: 'full-access' } },
-      ownerAuthorizedPermission: true,
+      bot: { botId: 'bot-clean', runsIn: 'new', resultsTo: 'chat' },
+      on: [{ id: 'wh-wh_0000000000000002', source: 'webhook', event: 'call', rev: 1 }],
       rrule: 'FREQ=DAILY',
       dtstart: 1
     })
-    expect(ownerAuto.bot?.permissionOverrideAuthorized).toBe(true)
+    const downgradedCleanBot = state.bots?.find((entry) => entry.id === 'bot-clean')
+    expect(downgradedCleanBot?.permissionMode).toBe('ask')
+
+    // Unrelated edit (prompt) on a legacy automation with stale full-access on an Ask bot succeeds,
+    // while launch still clamps it to ask.
+    const editedLegacy = await automationController.update(legacyAuto.id, {
+      prompt: 'Updated prompt'
+    })
+    expect(editedLegacy.prompt).toBe('Updated prompt')
     expect(
       resolveBotPermissionMode({ agentPermissionDefault: 'full-access' }, askBot, {
-        explicitPermissionMode: ownerAuto.launchPreferences?.permissionMode,
-        explicitPermissionModeOwnerAuthorized: ownerAuto.bot?.permissionOverrideAuthorized === true
+        explicitPermissionMode: editedLegacy.launchPreferences?.permissionMode
       })
-    ).toBe('full-access')
+    ).toBe('ask')
   })
 })

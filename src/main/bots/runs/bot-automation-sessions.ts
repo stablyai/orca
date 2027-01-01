@@ -167,9 +167,7 @@ export function botAutomationSessions(
         actsFor,
         beforeFirstMessage,
         beforeDelivery,
-        externalInput,
-        explicitPermissionMode,
-        explicitPermissionModeOwnerAuthorized
+        explicitPermissionMode
       }
     ) => {
       const clientMessageId = run?.messageId ?? randomUUID()
@@ -193,7 +191,7 @@ export function botAutomationSessions(
         actsFor,
         sessionId,
         { beforeFirstMessage, beforeDelivery: delivering },
-        { externalInput, explicitPermissionMode, explicitPermissionModeOwnerAuthorized }
+        { explicitPermissionMode }
       )
       return send
     },
@@ -211,7 +209,7 @@ export function botAutomationSessions(
             text,
             undefined,
             withoutConversation(run),
-            permission?.externalInput && deps.ensureSafeChatPermission
+            deps.ensureSafeChatPermission
               ? (sessionId) => deps.ensureSafeChatPermission!(bot, sessionId, permission)
               : undefined
           )
@@ -235,7 +233,7 @@ export function botAutomationSessions(
           text,
           undefined,
           run,
-          permission?.externalInput && deps.ensureSafeChatPermission
+          deps.ensureSafeChatPermission
             ? (sessionId) => deps.ensureSafeChatPermission!(bot, sessionId, permission)
             : undefined
         )
@@ -260,17 +258,8 @@ export function runtimeBotAutomationSessions(
         userConversationName: title,
         actsFor,
         ...gates,
-        ...(permission?.externalInput !== undefined
-          ? { externalInput: permission.externalInput }
-          : {}),
         ...(permission?.explicitPermissionMode !== undefined
           ? { explicitPermissionMode: permission.explicitPermissionMode }
-          : {}),
-        ...(permission?.explicitPermissionModeOwnerAuthorized !== undefined
-          ? {
-              explicitPermissionModeOwnerAuthorized:
-                permission.explicitPermissionModeOwnerAuthorized
-            }
           : {}),
         sessionId,
         ...options

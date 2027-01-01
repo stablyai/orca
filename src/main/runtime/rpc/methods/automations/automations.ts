@@ -29,7 +29,6 @@ import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, rulesFromClient } from '../../automation-rules-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
-  isOwnerDirectAutomationCaller,
   targetInCallerChat,
   editedFor,
   refuseCheckFromAnother,
@@ -178,20 +177,11 @@ export const AUTOMATION_METHODS = [
       await assertBotGroupRoomAutomationCaller(theirs, caller, context)
       const bot = theirs && (await withWhomItIsFor(context, caller, theirs, params.precheck))
       const { plugin } = context
-      const ownerAuthorizedPermission = !plugin && isOwnerDirectAutomationCaller(context, caller)
-      const input = {
-        ...params,
-        bot,
-        ...(ownerAuthorizedPermission ? { ownerAuthorizedPermission: true } : {}),
-        ...(await resultPlaceAskers(context, caller, bot))
-      }
+      const input = { ...params, bot, ...(await resultPlaceAskers(context, caller, bot)) }
       const automation = plugin
         ? await context.runtime.parts.commands.automations.create(
             // Provenance comes from the in-process caller only; params cannot claim it.
-            {
-              ...input,
-              createdBy: { kind: 'plugin', pluginKey: plugin.key, name: plugin.name }
-            },
+            { ...input, createdBy: { kind: 'plugin', pluginKey: plugin.key, name: plugin.name } },
             undefined,
             // A plugin disabled while the target resolved must not leave an automation it owns.
             plugin.assertActive
@@ -218,12 +208,10 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.parts.commands.automations.show(params.id, expectedOwner)
       await assertBotGroupRoomAutomationCaller(current.bot, caller, context)
-      const ownerAuthorizedPermission = isOwnerDirectAutomationCaller(context, caller)
       const automation = await context.runtime.parts.commands.automations.update(
         params.id,
         {
           ...params.updates,
-          ...(ownerAuthorizedPermission ? { ownerAuthorizedPermission: true } : {}),
           ...(await editedFor(context, caller, current, params.updates)),
           on: rulesFromClient(current, params.updates, context),
           ...(await resultPlaceAskers(

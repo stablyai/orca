@@ -107,6 +107,7 @@ export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
   private sharesWrite: Promise<void> | null = null
+  private deletingBotId: string | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
   private readonly externalReach = new BotExternalReachTracker()
 
@@ -205,6 +206,10 @@ export class BotController {
     botId: string,
     change: { gained?: BotExternalReachReason }
   ): Promise<Bot | null> {
+    // Avoid re-entering the serialized queue while `delete(botId)` is tearing down that bot's automations.
+    if (this.deletingBotId === botId) {
+      return Promise.resolve(null)
+    }
     this.externalReach.enqueueGain(botId, change.gained)
     return this.serialize(async () => {
       const store = this.deps.getStore()
@@ -530,7 +535,12 @@ export class BotController {
       // After the checks that refuse a delete; a failure leaves the bot, and its logins, to retry.
       await this.deps.forgetLogins?.(botId)
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
-      await this.deps.deleteBotAutomations(botId)
+      this.deletingBotId = botId
+      try {
+        await this.deps.deleteBotAutomations(botId)
+      } finally {
+        this.deletingBotId = null
+      }
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.

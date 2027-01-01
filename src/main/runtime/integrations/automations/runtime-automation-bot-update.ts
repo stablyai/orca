@@ -28,7 +28,7 @@ import {
   requireAutomationBot,
   withCheckedBotChat
 } from './runtime-automation-target'
-import { resolveBotAutomationUpdatePermission } from './runtime-automation-bot-permission'
+import { assertBotAutomationUpdatePermission } from './runtime-automation-bot-permission'
 
 /** Whose automation it is was stamped from the chat that made it; an edit never changes it. Whom its
  *  runs are for changes only as `editedFor` says. */
@@ -36,13 +36,12 @@ function withSavedHome(
   target: AutomationBotTarget,
   saved: AutomationBotTarget
 ): AutomationBotTarget {
-  const { home: _sent, isFor: now, permissionOverrideAuthorized: _auth, ...rest } = target
+  const { home: _sent, isFor: now, ...rest } = target
   const isFor = now ?? saved.isFor
   return {
     ...rest,
     ...(saved.home ? { home: saved.home } : {}),
-    ...(isFor && isFor.kind !== 'owner' ? { isFor } : {}),
-    ...(saved.permissionOverrideAuthorized ? { permissionOverrideAuthorized: true } : {})
+    ...(isFor && isFor.kind !== 'owner' ? { isFor } : {})
   }
 }
 
@@ -55,6 +54,7 @@ type BotAutomationLookups = Pick<
   | 'placeRefs'
   | 'resultPlaces'
   | 'botChat'
+  | 'botHasOtherExternalReach'
 >
 
 /** The rules and bot target a new automation is saved with, looked up for its bot. */
@@ -130,7 +130,14 @@ export async function patchBotAutomationUpdate(
       patch.on = people && (await lookups.localTriggerRefs(bot, people, current.on))
     }
   }
-  resolveBotAutomationUpdatePermission(store, current, bot, updates, patch)
+  assertBotAutomationUpdatePermission(
+    store,
+    current,
+    bot,
+    updates,
+    patch,
+    bot ? lookups.botHasOtherExternalReach(bot.id) : false
+  )
   Object.assign(
     patch,
     await withPatchPlaceRefs(

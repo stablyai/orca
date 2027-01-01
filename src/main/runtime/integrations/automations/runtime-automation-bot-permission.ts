@@ -1,4 +1,4 @@
-// Enforces owner authorization for bot-owned automation permission overrides at create and update time.
+// Ensures bot-owned automations can never configure a permission mode wider than their bot's setting.
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
@@ -14,8 +14,9 @@ import type { AutomationLaunchSetup } from '#shared/automations/launch/automatio
 import type { Bot } from '#shared/bot-types'
 import {
   automationConsumesExternalInput,
+  botHasExternalAutomations,
+  evaluateExternalReachAutoDowngrade,
   permissionModeExceedsCeiling,
-  resolveBotAutomationPermissionMode,
   resolveEffectiveBotPermissionMode
 } from '#shared/bots/permissions/bot-external-reach-policy'
 import { botDeclaredPermissionModes } from '../../../bots/bot-permission-mode'
@@ -26,8 +27,8 @@ import type {
 } from './runtime-automation-run-context'
 import { botAutomationAgent } from './runtime-automation-target'
 
-const OWNER_ONLY_PERMISSION_ESCALATION_ERROR =
-  "Only the owner can set an automation's permission mode higher than the bot's permission mode."
+const AUTOMATION_WIDER_THAN_BOT_ERROR =
+  "An automation's permission mode cannot be wider than its bot's permission mode."
 
 function requestedAutomationPermissionMode(
   agentId: Automation['agentId'],
@@ -40,44 +41,49 @@ function requestedAutomationPermissionMode(
   return fromArgs ?? setup.launchPreferences?.permissionMode
 }
 
-function botAutomationCeiling(
-  store: RuntimeStore,
-  bot: Bot,
-  agentId: Automation['agentId'],
+function botAutomationEffectiveCeiling(input: {
+  store: RuntimeStore
+  bot: Bot
+  agentId: Automation['agentId']
   on: readonly AutomationEventTrigger[] | undefined
-): AgentChatPermissionChoice | null {
+  enabled: boolean
+  imessageConnected: boolean
+}): AgentChatPermissionChoice | null {
+  const { store, bot, agentId, on, enabled, imessageConnected } = input
   const settings = store.getSettings()
   const declaredModes = botDeclaredPermissionModes(settings, agentId)
   const scopedBot = { ...bot, agent: agentId }
-  return (
-    resolveBotAutomationPermissionMode({
-      bot: scopedBot,
-      externalInput: automationConsumesExternalInput({ on: on ? [...on] : undefined }),
-      settings,
-      declaredModes
-    }) ?? resolveEffectiveBotPermissionMode(scopedBot, settings, declaredModes)
-  )
+  const hadExternalAutoBefore = botHasExternalAutomations(bot.id, store.listAutomations())
+  const willHaveExternalAuto =
+    enabled && automationConsumesExternalInput({ on: on ? [...on] : undefined })
+  // Creating/enabling a private bot's first external automation auto-downgrades the bot to ask, so
+  // validate requested permission modes against the post-downgrade ceiling.
+  const postPolicy =
+    !hadExternalAutoBefore && willHaveExternalAuto
+      ? evaluateExternalReachAutoDowngrade({
+          previous: scopedBot,
+          next: scopedBot,
+          settings,
+          declaredModes,
+          previousContext: { hasExternalAutomations: false, imessageConnected },
+          nextContext: { hasExternalAutomations: true, imessageConnected }
+        })
+      : null
+  const effectiveBot = postPolicy?.downgraded
+    ? { ...scopedBot, permissionMode: postPolicy.permissionMode }
+    : scopedBot
+  return resolveEffectiveBotPermissionMode(effectiveBot, settings, declaredModes)
 }
 
-function withPermissionOverrideAuthorization(
-  target: AutomationBotTarget,
-  authorized: boolean
-): AutomationBotTarget {
-  const { permissionOverrideAuthorized: _prev, ...rest } = target
-  return authorized ? { ...rest, permissionOverrideAuthorized: true } : rest
-}
-
-/** Validates and stamps host-only owner permission authorization for a newly created bot automation. */
-export function resolveBotAutomationCreatePermission(
+/** Refuses creating a bot automation whose explicit permission mode is wider than its bot's setting. */
+export function assertBotAutomationCreatePermission(
   store: RuntimeStore,
   bot: Bot,
   botTarget: AutomationBotTarget,
   on: readonly AutomationEventTrigger[] | undefined,
-  input: Pick<
-    RuntimeAutomationCreateInput,
-    'launchSetupPatch' | 'extraAgentArgs' | 'ownerAuthorizedPermission'
-  >
-): AutomationBotTarget {
+  input: Pick<RuntimeAutomationCreateInput, 'launchSetupPatch' | 'extraAgentArgs' | 'enabled'>,
+  imessageConnected = false
+): void {
   const agentId = botAutomationAgent(botTarget, bot)
   const setup = applyAutomationLaunchSetupPatch({
     agentId,
@@ -86,37 +92,38 @@ export function resolveBotAutomationCreatePermission(
   })
   const requested = requestedAutomationPermissionMode(agentId, setup)
   if (requested === undefined) {
-    return withPermissionOverrideAuthorization(botTarget, false)
+    return
   }
-  if (input.ownerAuthorizedPermission === true) {
-    return withPermissionOverrideAuthorization(botTarget, true)
-  }
-  const ceiling = botAutomationCeiling(store, bot, agentId, on)
+  const ceiling = botAutomationEffectiveCeiling({
+    store,
+    bot,
+    agentId,
+    on,
+    enabled: input.enabled ?? true,
+    imessageConnected
+  })
   if (permissionModeExceedsCeiling(requested, ceiling)) {
-    throw new Error(OWNER_ONLY_PERMISSION_ESCALATION_ERROR)
+    throw new Error(AUTOMATION_WIDER_THAN_BOT_ERROR)
   }
-  return withPermissionOverrideAuthorization(botTarget, false)
 }
 
-/** Validates and updates host-only owner permission authorization when a bot automation is edited. */
-export function resolveBotAutomationUpdatePermission(
+/** Refuses editing a bot automation's launch setup (or retargeting it) to a permission wider than its bot's setting.
+ *  Unrelated edits (prompt, schedule, name, enabled) on a legacy automation with stale saved permissions are allowed
+ *  and remain clamped to the bot's setting at launch time. */
+export function assertBotAutomationUpdatePermission(
   store: RuntimeStore,
   current: Automation & { bot: AutomationBotTarget },
   bot: Bot | undefined,
-  updates: Pick<
-    RuntimeAutomationUpdateInput,
-    'launchSetupPatch' | 'extraAgentArgs' | 'ownerAuthorizedPermission'
-  >,
-  patch: AutomationUpdateInput
+  updates: Pick<RuntimeAutomationUpdateInput, 'launchSetupPatch' | 'extraAgentArgs'>,
+  patch: AutomationUpdateInput,
+  imessageConnected = false
 ): void {
   const mutatesLaunch =
     updates.launchSetupPatch !== undefined || updates.extraAgentArgs !== undefined
   const movedBot = patch.bot !== undefined && patch.bot.botId !== current.bot.botId
-  const nextOn = patch.on ?? current.on
-  const addedExternalTrigger =
-    patch.on !== undefined &&
-    automationConsumesExternalInput({ on: nextOn }) &&
-    !automationConsumesExternalInput(current)
+  if (!bot || (!mutatesLaunch && !movedBot)) {
+    return
+  }
   const agentId = patch.agentId ?? current.agentId
   const nextSetup = mutatesLaunch
     ? applyAutomationLaunchSetupPatch(
@@ -129,29 +136,18 @@ export function resolveBotAutomationUpdatePermission(
       )
     : automationCanonicalLaunchSetup(current)
   const requested = requestedAutomationPermissionMode(agentId, nextSetup)
-  const baseTarget = patch.bot ?? current.bot
   if (requested === undefined) {
-    if (baseTarget.permissionOverrideAuthorized) {
-      patch.bot = withPermissionOverrideAuthorization(baseTarget, false)
-    }
     return
   }
-  if (updates.ownerAuthorizedPermission === true) {
-    if (mutatesLaunch || current.bot.permissionOverrideAuthorized) {
-      patch.bot = withPermissionOverrideAuthorization(baseTarget, true)
-    }
-    return
-  }
-  if (!mutatesLaunch && !movedBot && !addedExternalTrigger) {
-    return
-  }
-  if (bot) {
-    const ceiling = botAutomationCeiling(store, bot, agentId, nextOn)
-    if (permissionModeExceedsCeiling(requested, ceiling)) {
-      throw new Error(OWNER_ONLY_PERMISSION_ESCALATION_ERROR)
-    }
-  }
-  if (mutatesLaunch || movedBot || addedExternalTrigger) {
-    patch.bot = withPermissionOverrideAuthorization(baseTarget, false)
+  const ceiling = botAutomationEffectiveCeiling({
+    store,
+    bot,
+    agentId,
+    on: patch.on ?? current.on,
+    enabled: patch.enabled ?? current.enabled,
+    imessageConnected
+  })
+  if (permissionModeExceedsCeiling(requested, ceiling)) {
+    throw new Error(AUTOMATION_WIDER_THAN_BOT_ERROR)
   }
 }

@@ -8,9 +8,7 @@ import type { Bot } from '#shared/bot-types'
 import { resolveBotAutomationPermissionMode } from '#shared/bots/permissions/bot-external-reach-policy'
 
 type ResolveBotPermissionOptions = {
-  externalInput?: boolean
   explicitPermissionMode?: AgentChatPermissionChoice
-  explicitPermissionModeOwnerAuthorized?: boolean
 }
 
 export function botDeclaredPermissionModes(
@@ -23,15 +21,13 @@ export function botDeclaredPermissionModes(
 
 export function resolveBotPermissionMode(
   settings: NewChatPermissionSettings,
-  bot: Pick<Bot, 'agent' | 'permissionMode' | 'allowExternalFullAccess'>,
+  bot: Pick<Bot, 'agent' | 'permissionMode'>,
   options?: ResolveBotPermissionOptions
 ): string | undefined {
   return resolveBotAutomationPermissionMode({
     bot,
     settings,
     declaredModes: botDeclaredPermissionModes(settings, bot.agent),
-    externalInput: options?.externalInput,
-    explicitPermissionMode: options?.explicitPermissionMode,
-    explicitPermissionModeOwnerAuthorized: options?.explicitPermissionModeOwnerAuthorized
+    explicitPermissionMode: options?.explicitPermissionMode
   })
 }

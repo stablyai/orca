@@ -1,7 +1,4 @@
-import {
-  automationConsumesExternalInput,
-  automationExplicitPermissionMode
-} from '#shared/bots/permissions/bot-external-reach-policy'
+import { automationExplicitPermissionMode } from '#shared/bots/permissions/bot-external-reach-policy'
 import type { BotAutomationPermissionContext } from '../bots/runs/bot-automation-chat-permission'
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
@@ -302,9 +299,7 @@ export function createBotAutomationDispatcher(
         runBot = botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store)
       }
       const permission: BotAutomationPermissionContext = {
-        externalInput: automationConsumesExternalInput(automation, run),
-        explicitPermissionMode: automationExplicitPermissionMode(automation),
-        explicitPermissionModeOwnerAuthorized: automation.bot?.permissionOverrideAuthorized === true
+        explicitPermissionMode: automationExplicitPermissionMode(automation)
       }
       send =
         destination.kind === 'session'

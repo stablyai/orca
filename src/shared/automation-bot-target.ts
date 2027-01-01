@@ -52,7 +52,4 @@ export type AutomationBotTarget = {
   /** Whom its runs read and start work for, when a turn for someone who may only ask made it; its posts
    *  and results stay the owner's. Host-set only. Older hosts drop it. */
   isFor?: BotRequestAsker
-  /** True when the owner (never an agent, plugin or teammate) explicitly set this automation's
-   *  permission mode override. Host-set only. Older hosts drop it. */
-  permissionOverrideAuthorized?: true
 }

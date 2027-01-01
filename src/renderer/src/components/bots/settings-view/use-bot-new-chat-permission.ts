@@ -14,6 +14,7 @@ import { chatAsksNoApprovals } from '#shared/agent-launch/permissions/agent-chat
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { Bot } from '#shared/bot-types'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botAgentPermissionSupport } from '../bot-agent-permission-support'
 
 export type BotHostPermissionState =
   | { status: 'ready'; settings: NewChatPermissionSettings | null }
@@ -93,10 +94,12 @@ export function useBotDefaultPermission(
   if (hostPermission.status !== 'ready') {
     return { status: 'unknown' }
   }
+  const declaredModes =
+    options?.declaredModes ?? botAgentPermissionSupport(bot.agent, bot.hostId)?.modes
   const resolved = resolveNewChatPermissionForSettings(
     bot.agent,
     hostPermission.settings,
-    options?.declaredModes
+    declaredModes
   )
   return resolved ? { status: 'ready', ...resolved } : { status: 'unknown' }
 }

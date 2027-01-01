@@ -1,6 +1,7 @@
 // Carry a bot's Permissions choice into its existing Home chats and group seats, through the composer pill's own path.
 import { isAgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
 import type { Bot } from '#shared/bot-types'
+import { botDeclaredPermissionModes } from '../bot-permission-mode'
 import type { BotHomeFollowChanges } from '../core/bot-controller-store'
 import {
   readBotGroupPermissionSessions,
@@ -78,7 +79,7 @@ async function applyBotPermission(
     ...(groupLookup.readable ? { activeGroupSessionIds: groupSessionIds } : {})
   }
   try {
-    const settings = bot.permissionMode ? null : runtime.parts.host.requireStore().getSettings()
+    const settings = runtime.parts.host.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
       : await (await import('../hosts/bot-structured-host')).requireStructuredHost(runtime)
@@ -107,7 +108,12 @@ async function applyBotPermission(
       if (!record || entry === 'picked') {
         continue
       }
-      const mode = configuredChatPermissionMode(record.provider, bot.permissionMode, settings)
+      const mode = configuredChatPermissionMode(
+        record.provider,
+        bot.permissionMode,
+        settings,
+        botDeclaredPermissionModes(settings, record.provider)
+      )
       if (!mode) {
         continue
       }

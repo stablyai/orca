@@ -290,13 +290,11 @@ describe('Slack thread automation adoption propagates validated slackPlace', () 
   })
 })
 
-describe('external-input automation permissions on existing-chat destinations', () => {
-  it('propagates external-input permission context to sendToBotChat and sendToChat and refuses delivery when safe permission cannot be applied', async () => {
+describe('bot automation permission ceiling on existing-chat destinations', () => {
+  it('propagates explicitPermissionMode to existing-chat destinations and enforces safe permission before delivery', async () => {
     const receivedPermissions: {
       method: string
-      externalInput?: boolean
       explicitPermissionMode?: string
-      explicitPermissionModeOwnerAuthorized?: boolean
     }[] = []
     const send = { sessionId: 'side-chat', clientMessageId: 'm-1', fingerprint: 'f' }
     const sessions: BotAutomationSessions = {
@@ -385,18 +383,17 @@ describe('external-input automation permissions on existing-chat destinations', 
     expect(receivedPermissions).toEqual([
       {
         method: 'sendToBotChat',
-        externalInput: true,
-        explicitPermissionMode: 'full-access',
-        explicitPermissionModeOwnerAuthorized: false
+        explicitPermissionMode: 'full-access'
       }
     ])
 
-    // Also verify botAutomationSessions enforces safe chat permission before delivering into a side chat, and aborts delivery on failure.
+    // Verify botAutomationSessions enforces safe chat permission before delivering into side chats and Home chats, and aborts on failure.
     const { botAutomationSessions } = await import('../bots/runs/bot-automation-sessions')
     const order: string[] = []
     const wrapped = botAutomationSessions({
       chats: {
-        sendToChat: async () => {
+        sendToChat: async (_botId, _of, _text, _from, _run, beforeDeliver) => {
+          await beforeDeliver?.('home-chat')
           order.push('sendToChat')
           return {
             sessionId: 'home-chat',
@@ -431,10 +428,9 @@ describe('external-input automation permissions on existing-chat destinations', 
         order.push(`enforce:${sessionId}`)
       }
     })
-    await wrapped.sendToBotChat(bot, 'side-chat', 'hello', undefined, undefined, {
-      externalInput: true
-    })
-    expect(order).toEqual(['enforce:side-chat', 'sendToSession'])
+    await wrapped.sendToBotChat(bot, 'side-chat', 'hello', undefined, undefined, {})
+    await wrapped.sendToChat(bot, 'owner', 'hello home', undefined, {})
+    expect(order).toEqual(['enforce:side-chat', 'sendToSession', 'enforce:home-chat', 'sendToChat'])
 
     const refusedOrder: string[] = []
     const failing = botAutomationSessions({
@@ -475,29 +471,31 @@ describe('external-input automation permissions on existing-chat destinations', 
       }
     })
     await expect(
-      failing.sendToBotChat(bot, 'side-chat', 'hello', undefined, undefined, {
-        externalInput: true
-      })
+      failing.sendToBotChat(bot, 'side-chat', 'hello', undefined, undefined, {})
     ).rejects.toThrow('cannot enforce Ask')
     expect(refusedOrder).toEqual([])
   })
 
-  it('switches a Full-access existing side chat to ask via host.mutations.setOption and refuses when setOption fails', async () => {
+  it('enforces bot ceiling on existing Full-access chats via host.mutations.setOption without silently downgrading pre-existing Full-access bots', async () => {
     const { enforceExistingChatAutomationPermission } =
       await import('../bots/runs/bot-automation-chat-permission')
     const setOptionCalls: { key: string; value: string; sessionId: string }[] = []
     let setOptionOk = true
+    let readOnly = false
+    let chatProvider = 'claude'
     const fakeHost = {
       deps: {
         store: {
-          readOnly: false,
+          get readOnly() {
+            return readOnly
+          },
           deletedChats: { hasSession: () => false },
           isSessionUnreadable: () => false,
           getRecord: (id: string) =>
             id === 'side-chat'
               ? {
                   sessionId: 'side-chat',
-                  provider: 'claude',
+                  provider: chatProvider,
                   permissionMode: 'full-access',
                   lease: { runtimeFence: 1 }
                 }
@@ -520,48 +518,81 @@ describe('external-input automation permissions on existing-chat destinations', 
     }
     const override = {
       host: async () => fakeHost,
-      getSettings: () => ({ agentPermissionDefault: 'full-access' as const })
+      getSettings: () => ({
+        agentPermissionDefault: 'full-access' as const,
+        customAcpAgents: [
+          {
+            id: 'custom-acp',
+            name: 'Custom ACP',
+            command: 'custom-acp',
+            args: [],
+            permissionModes: { ask: 'ask', 'full-access': 'yolo' }
+          }
+        ]
+      })
     }
     const askBot = makeTestBot({ id: 'bot-1', agent: 'claude', permissionMode: 'ask' })
+    const legacyFullAccessBot = makeTestBot({
+      id: 'bot-2',
+      agent: 'claude',
+      permissionMode: 'full-access',
+      google: true
+    })
 
+    // Ask bot targeting an existing Full-access side chat switches it to ask (even when automation saved full-access).
     await enforceExistingChatAutomationPermission(
       null,
       askBot,
       'side-chat',
-      { externalInput: true },
+      { explicitPermissionMode: 'full-access' },
       override
     )
     expect(setOptionCalls).toEqual([
       { sessionId: 'side-chat', key: 'permissionMode', value: 'ask' }
     ])
 
-    // When setOption fails, the existing-chat run is refused instead of running in Full access.
+    // Refuses delivery when setOption fails or store is read-only.
     setOptionOk = false
     await expect(
-      enforceExistingChatAutomationPermission(
-        null,
-        askBot,
-        'side-chat',
-        { externalInput: true },
-        override
-      )
-    ).rejects.toThrow(/Ask for approval/)
+      enforceExistingChatAutomationPermission(null, askBot, 'side-chat', {}, override)
+    ).rejects.toThrow(/permission/)
+    setOptionOk = true
+    readOnly = true
+    await expect(
+      enforceExistingChatAutomationPermission(null, askBot, 'side-chat', {}, override)
+    ).rejects.toThrow(/permission/)
+    readOnly = false
 
-    // Owner-opted-in bot skips forced downgrade.
+    // Pre-existing legacy Full-access bot (allowExternalFullAccess undefined) does NOT silently switch existing chats.
     setOptionCalls.length = 0
-    const optedInBot = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      permissionMode: 'full-access',
-      allowExternalFullAccess: true
-    })
     await enforceExistingChatAutomationPermission(
       null,
-      optedInBot,
+      legacyFullAccessBot,
       'side-chat',
-      { externalInput: true },
+      {},
       override
     )
     expect(setOptionCalls).toEqual([])
+
+    // Full-access bot with automation narrowed to ask switches an existing Full-access chat to ask.
+    await enforceExistingChatAutomationPermission(
+      null,
+      legacyFullAccessBot,
+      'side-chat',
+      { explicitPermissionMode: 'ask' },
+      override
+    )
+    expect(setOptionCalls).toEqual([
+      { sessionId: 'side-chat', key: 'permissionMode', value: 'ask' }
+    ])
+
+    // Custom ACP bot on ask targeting a Full-access custom ACP side chat enforces ask.
+    setOptionCalls.length = 0
+    chatProvider = 'custom-acp'
+    const customAskBot = makeTestBot({ id: 'bot-3', agent: 'custom-acp', permissionMode: 'ask' })
+    await enforceExistingChatAutomationPermission(null, customAskBot, 'side-chat', {}, override)
+    expect(setOptionCalls).toEqual([
+      { sessionId: 'side-chat', key: 'permissionMode', value: 'ask' }
+    ])
   })
 })

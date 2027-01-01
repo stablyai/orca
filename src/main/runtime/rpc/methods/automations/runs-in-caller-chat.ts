@@ -13,11 +13,7 @@ import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller, isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import type { BotRequestAsker, BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { isAnother, whomByAccess, whomCallerWorksFor } from '../../../../bots/turns/bot-read-for'
-import {
-  actingTeammateOf,
-  botShareAsker,
-  botShareScopeOf
-} from '../../../../bots/team-share/bot-share-chats'
+import { actingTeammateOf, botShareAsker } from '../../../../bots/team-share/bot-share-chats'
 import { openerOf, runningTurnOf } from '../../../../bots/turns/bot-turn-for'
 import { isTheirs } from '../../../../bots/team-share/teammate-automations'
 import { fromOwnersTerminal } from '../bots/access/owner-turn'
@@ -90,23 +86,6 @@ export async function withCallerHome(
   }
   const home = (await memberInTurn(runtime, caller, bot.id)) ?? botHomeOfChat(runtime, bot, caller)
   return home === 'owner' ? target : { ...target, home: home.accountId }
-}
-
-/** Only the human owner in their own Orca window or paired device (never an agent, CLI, plugin, or teammate)
- *  may authorize a bot automation permission override above the bot's own ceiling. */
-export function isOwnerDirectAutomationCaller(
-  context: Pick<
-    RpcContext,
-    'caller' | 'callerScope' | 'plugin' | 'orchestrationCompatibilityEvidence'
-  >,
-  caller: string | undefined
-): boolean {
-  return (
-    isPersonRpcCaller(context) &&
-    !botShareScopeOf(context) &&
-    caller === undefined &&
-    !context.orchestrationCompatibilityEvidence?.agentSessionId
-  )
 }
 
 /** A person's window or device, which someone who may only ask doesn't have, or the owner's shell with no

@@ -60,8 +60,13 @@ export class RuntimeAutomationController {
   botChat: BotChatLookup = async () => null
   /** Told which prompts a delete withdrew from a chat; set with the runtime, which owns the rooms. */
   promptsWithdrawn: AutomationDelete.PromptsWithdrawn = async () => {}
+  /** True when the bot already has an out-of-record external reach source (such as iMessage). */
+  botHasOtherExternalReach: (botId: string) => boolean = () => false
   /** Notifies bot permission policy when a bot gains or loses all enabled external-input automations. */
-  onBotExternalAutomationChanged: (botId: string, transition: 'gained' | 'lost') => void = () => {}
+  onBotExternalAutomationChanged: (
+    botId: string,
+    transition: 'gained' | 'lost'
+  ) => Promise<void> | void = () => {}
 
   constructor(
     private readonly store: RuntimeStore | null,
@@ -141,7 +146,7 @@ export class RuntimeAutomationController {
       { assertAutomationBotAtWrite, botAutomationAgent, resolveAutomationCreateTarget },
       { botAutomationCreateRules },
       { defaultAutomationLaunchSetup },
-      { resolveBotAutomationCreatePermission }
+      { assertBotAutomationCreatePermission }
     ] = await Promise.all([
       import('./runtime-automation-target'),
       import('./runtime-automation-bot-update'),
@@ -157,15 +162,21 @@ export class RuntimeAutomationController {
     )
     const launch = await defaultAutomationLaunchSetup(store, target, input, this.resolvers)
     beforeWrite?.()
-    const { on: rules, bot: rawBotTarget } = await botAutomationCreateRules(this, bot, input)
-    const botTarget =
-      bot && rawBotTarget
-        ? resolveBotAutomationCreatePermission(store, bot, rawBotTarget, rules, {
-            launchSetupPatch: launch.launchSetupPatch,
-            extraAgentArgs: launch.extraAgentArgs,
-            ownerAuthorizedPermission: input.ownerAuthorizedPermission
-          })
-        : rawBotTarget
+    const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
+    if (bot && botTarget) {
+      assertBotAutomationCreatePermission(
+        store,
+        bot,
+        botTarget,
+        rules,
+        {
+          launchSetupPatch: launch.launchSetupPatch,
+          extraAgentArgs: launch.extraAgentArgs,
+          enabled: input.enabled
+        },
+        this.botHasOtherExternalReach(bot.id)
+      )
+    }
     const chosen = destination ?? input.destination
     const hadExternalBefore = bot
       ? botHasExternalAutomations(bot.id, store.listAutomations())
@@ -205,7 +216,7 @@ export class RuntimeAutomationController {
       )
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       if (bot && !hadExternalBefore && botHasExternalAutomations(bot.id, store.listAutomations())) {
-        this.onBotExternalAutomationChanged(bot.id, 'gained')
+        await this.onBotExternalAutomationChanged(bot.id, 'gained')
       }
       return automation
     })
@@ -305,7 +316,7 @@ export class RuntimeAutomationController {
         resolvedRepo
       })
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-      this.notifyExternalAutomationChanges(store, hadExternalByBot)
+      await this.notifyExternalAutomationChanges(store, hadExternalByBot)
       return automation
     })
   }
@@ -316,7 +327,7 @@ export class RuntimeAutomationController {
     const hadExternalByBot = this.snapshotBotExternalAutomations(store, entries)
     const results = await BatchUpdate.updateRuntimeAutomations(store, entries)
     if (store && results.some((result) => 'automation' in result)) {
-      this.notifyExternalAutomationChanges(store, hadExternalByBot)
+      await this.notifyExternalAutomationChanges(store, hadExternalByBot)
     }
     return results
   }
@@ -361,7 +372,7 @@ export class RuntimeAutomationController {
       this.store &&
       !botHasExternalAutomations(botId, this.store.listAutomations())
     ) {
-      this.onBotExternalAutomationChanged(botId, 'lost')
+      await this.onBotExternalAutomationChanged(botId, 'lost')
     }
     return result
   }
@@ -378,15 +389,15 @@ export class RuntimeAutomationController {
       this.store &&
       !botHasExternalAutomations(botId, this.store.listAutomations())
     ) {
-      this.onBotExternalAutomationChanged(botId, 'lost')
+      await this.onBotExternalAutomationChanged(botId, 'lost')
     }
     return result
   }
 
-  private notifyExternalAutomationChanges(
+  private async notifyExternalAutomationChanges(
     store: RuntimeStore,
     hadExternalByBot: ReadonlyMap<string, boolean>
-  ): void {
+  ): Promise<void> {
     if (hadExternalByBot.size === 0) {
       return
     }
@@ -394,9 +405,9 @@ export class RuntimeAutomationController {
     for (const [botId, hadBefore] of hadExternalByBot) {
       const hasAfter = botHasExternalAutomations(botId, automations)
       if (!hadBefore && hasAfter) {
-        this.onBotExternalAutomationChanged(botId, 'gained')
+        await this.onBotExternalAutomationChanged(botId, 'gained')
       } else if (hadBefore && !hasAfter) {
-        this.onBotExternalAutomationChanged(botId, 'lost')
+        await this.onBotExternalAutomationChanged(botId, 'lost')
       }
     }
   }

@@ -41,7 +41,6 @@ import {
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { botAgentPermissionSupport } from '@/components/bots/bot-agent-permission-support'
 import {
-  agentChatPermissionModes,
   chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
@@ -137,7 +136,7 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
   if (chatAsksNoApprovals(bot.agent)) {
     return warn(nativeChatPermissionModeLabel('full-access', t))
   }
-  const support = agentChatPermissionModes(bot.agent)
+  const support = botAgentPermissionSupport(bot.agent, bot.hostId)
   const pinned =
     support && bot.permissionMode
       ? savedChatPermissionMode(support, bot.permissionMode)

@@ -37,13 +37,16 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-function makeAutomationRpcRuntime(
-  create: ReturnType<typeof vi.fn>,
-  update: ReturnType<typeof vi.fn>,
-  remove: ReturnType<typeof vi.fn>
-): OrcaRuntimeService {
+it.each([
+  ['theirs', DANA, { isFor: DANA }],
+  ['the owner’s', { kind: 'owner' }, {}]
+])('saves one as %s', async (_, whom, kept) => {
+  whomCallerWorksFor.mockResolvedValue(whom)
+  const create = vi.fn(async (input: object) => ({ ...saved, ...input }))
+  const remove = vi.fn(async (id: string) => ({ removed: true, id }))
+  const update = vi.fn(async (_id: string, updates: object) => ({ ...saved, ...updates }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saving one from a chat of no listed bot reads only these fields.
-  return {
+  const runtime = {
     parts: {
       bots: {
         records: {
@@ -68,17 +71,6 @@ function makeAutomationRpcRuntime(
       }
     }
   } as unknown as OrcaRuntimeService
-}
-
-it.each([
-  ['theirs', DANA, { isFor: DANA }],
-  ['the owner’s', { kind: 'owner' }, {}]
-])('saves one as %s', async (_, whom, kept) => {
-  whomCallerWorksFor.mockResolvedValue(whom)
-  const create = vi.fn(async (input: object) => ({ ...saved, ...input }))
-  const remove = vi.fn(async (id: string) => ({ removed: true, id }))
-  const update = vi.fn(async (_id: string, updates: object) => ({ ...saved, ...updates }))
-  const runtime = makeAutomationRpcRuntime(create, update, remove)
   const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
   const call = async (method: string, params: object) =>
     await dispatcher.dispatch(
@@ -210,75 +202,4 @@ it('believes the chat Orca verified over the one a call names', async () => {
     const params = { id: 'auto-1', updates: {}, callerSessionId: CHAT } as never
     await expect(method.handler(params, context)).rejects.toThrow(LOOK_AROUND_REFUSAL)
   }
-})
-
-it('marks ownerAuthorizedPermission only for direct owner desktop/paired-device callers, never bot-scoped CLI or plugins', async () => {
-  whomCallerWorksFor.mockResolvedValue({ kind: 'owner' })
-  const create = vi.fn(async (input: object) => ({ ...saved, ...input }))
-  const update = vi.fn(async (_id: string, updates: object) => ({ ...saved, ...updates }))
-  const runtime = makeAutomationRpcRuntime(create, update, vi.fn())
-  const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
-  const baseCreate = {
-    name: 'Check',
-    prompt: 'Run check',
-    agentId: 'claude',
-    workspaceMode: 'existing',
-    rrule: 'FREQ=DAILY',
-    dtstart: 1,
-    bot,
-    launchSetupPatch: { choices: { permissionMode: 'full-access' } }
-  }
-
-  // Bot-scoped local CLI caller: never owner-authorized.
-  await dispatcher.dispatch(
-    {
-      id: 'r1',
-      authToken: 't',
-      method: 'automation.create',
-      params: { ...baseCreate, callerSessionId: CHAT }
-    },
-    { caller: { kind: 'local-cli' } }
-  )
-  expect(create.mock.lastCall?.[0]).not.toHaveProperty('ownerAuthorizedPermission')
-
-  // Desktop owner window without callerSessionId: owner-authorized.
-  await dispatcher.dispatch(
-    { id: 'r2', authToken: 't', method: 'automation.create', params: baseCreate },
-    { caller: { kind: 'desktop' } }
-  )
-  expect(create.mock.lastCall?.[0]).toEqual(
-    expect.objectContaining({ ownerAuthorizedPermission: true })
-  )
-
-  // Bot-scoped update vs desktop owner update.
-  await dispatcher.dispatch(
-    {
-      id: 'r3',
-      authToken: 't',
-      method: 'automation.update',
-      params: {
-        id: 'auto-1',
-        callerSessionId: CHAT,
-        updates: { launchSetupPatch: { choices: { permissionMode: 'full-access' } } }
-      }
-    },
-    { caller: { kind: 'local-cli' } }
-  )
-  expect(update.mock.lastCall?.[1]).not.toHaveProperty('ownerAuthorizedPermission')
-
-  await dispatcher.dispatch(
-    {
-      id: 'r4',
-      authToken: 't',
-      method: 'automation.update',
-      params: {
-        id: 'auto-1',
-        updates: { launchSetupPatch: { choices: { permissionMode: 'full-access' } } }
-      }
-    },
-    { caller: { kind: 'desktop' } }
-  )
-  expect(update.mock.lastCall?.[1]).toEqual(
-    expect.objectContaining({ ownerAuthorizedPermission: true })
-  )
 })

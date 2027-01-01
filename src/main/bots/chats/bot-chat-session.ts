@@ -265,9 +265,7 @@ export async function startBotSession(
   }
   const settings = () => runtime.parts.host.requireStore().getSettings()
   const permissionMode = resolveBotPermissionMode(settings(), bot, {
-    externalInput: input.externalInput,
-    explicitPermissionMode: input.explicitPermissionMode,
-    explicitPermissionModeOwnerAuthorized: input.explicitPermissionModeOwnerAuthorized
+    explicitPermissionMode: input.explicitPermissionMode
   })
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)

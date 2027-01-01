@@ -9,12 +9,8 @@ export type BotSessionStart = {
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true
-  /** True when the run consumes untrusted external input (webhooks, mail, calendar, app events). */
-  externalInput?: boolean
-  /** Explicit per-automation permission mode override when configured. */
+  /** Explicit per-automation permission mode when configured (always bounded by the bot's setting). */
   explicitPermissionMode?: AgentChatPermissionChoice
-  /** True only when the owner explicitly authorized the automation's permission override. */
-  explicitPermissionModeOwnerAuthorized?: boolean
 } & (
   | {
       background: true
