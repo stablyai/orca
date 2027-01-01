@@ -130,7 +130,6 @@ function readLogin(
   const read = fetchActiveClaudeRateLimits({
     signal: options.signal,
     authPreparation,
-    skipPlanWait: authPreparation.runtime === 'wsl',
     explicit: options.explicit === true,
     requestedAt: options.requestedAt,
     paceBeforeDispatch: options.paceBeforeDispatch,

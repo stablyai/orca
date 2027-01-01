@@ -1,4 +1,4 @@
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { isRecord } from '#shared/validation/record'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { readClaudePlanType } from './claude-oauth-credentials'
@@ -44,8 +44,7 @@ export async function readClaudePlanAndRefresh(
   credentialPlan: string | undefined,
   token: string,
   account: ClaudeUsageAccount | undefined,
-  signal: AbortSignal | undefined,
-  skipWait?: boolean
+  signal: AbortSignal | undefined
 ): Promise<string | undefined> {
   let login = planByLogin.get(loginKey)
   // A credential that names another plan is newer than the last lookup.
@@ -68,15 +67,12 @@ export async function readClaudePlanAndRefresh(
       }
     )
   }
-  if (!skipWait && login.lookup && waitAgainAt <= Date.now()) {
-    const answered = await withTimeout(
-      login.lookup.then(() => true),
-      ANSWER_WAIT_MS,
-      false
-    )
-    if (!answered) {
-      waitAgainAt = Date.now() + PROFILE_RETRY_MS
-    }
+  if (
+    login.lookup &&
+    waitAgainAt <= Date.now() &&
+    !(await withTimeoutResult(login.lookup, ANSWER_WAIT_MS)).ok
+  ) {
+    waitAgainAt = Date.now() + PROFILE_RETRY_MS
   }
   return login.profilePlan ?? credentialPlan
 }
