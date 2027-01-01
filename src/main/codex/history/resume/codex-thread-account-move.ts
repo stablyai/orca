@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import { realpath, rename, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
+import { startSpan } from '../../../observability/tracer'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
@@ -26,7 +28,11 @@ async function replaceStaleTarget(targetPath: string, install: () => Promise<voi
   try {
     await install()
   } catch (error) {
-    await rename(backup, targetPath).catch(() => undefined)
+    await rename(backup, targetPath).catch((restoreError: unknown) => {
+      startSpan('codex.threadMove.restore', { attributes: { keptAs: basename(backup) } }).fail(
+        errnoCodeOrUnknown(restoreError)
+      )
+    })
     throw error
   }
   await unlink(backup).catch(() => undefined)
