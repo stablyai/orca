@@ -1,5 +1,9 @@
 // `orca worktree ps` as text: per workspace, what an agent reading it needs to tell what the work is
 // and where it stands: its name, project, owner bot, PR and issue, and each agent's last exchange.
+import {
+  composeWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '#shared/worktree/host-qualified-identity'
 import type {
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsResult,
@@ -166,17 +170,23 @@ function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: numb
   ]
 }
 
+type LineageNames = {
+  parents: ReadonlyMap<HostScopedWorktreeKey, string>
+  children: ReadonlyMap<HostScopedWorktreeKey, string>
+}
+
 // Which workspace started which: a coordinator's own exchanges rarely say what its children work on.
-function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, string>): string[] {
+function lineageLines(row: RuntimeWorktreePsSummary, names: LineageNames): string[] {
+  const key = (id: string) => composeWorktreeHostIdentity(row.hostId, id)
   // The sidebar's precedence: worktree, then folder workspace, then another machine.
   const parent =
-    (row.parentWorktreeId ? names.get(row.parentWorktreeId) : undefined) ??
+    (row.parentWorktreeId ? names.parents.get(key(row.parentWorktreeId)) : undefined) ??
     row.workspaceLineage?.parentWorkspaceKey ??
     (row.crossStoreParent
       ? `${row.crossStoreParent.parent.workspaceKey} on another machine`
       : undefined)
   const children = row.childWorktreeIds ?? []
-  const named = children.flatMap((id) => names.get(id) ?? []).slice(0, CHILDREN_NAMED)
+  const named = children.flatMap((id) => names.children.get(key(id)) ?? []).slice(0, CHILDREN_NAMED)
   const more = children.length - named.length
   const list = named.length ? `: ${named.join(', ')}${more ? ` and ${more} more` : ''}` : ''
   return [
@@ -187,7 +197,7 @@ function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, 
   ]
 }
 
-function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>): string {
+function formatRow(row: PsRow, now: number, names: LineageNames): string {
   const owner = row.botHome ? `home of bot ${row.bot}` : row.bot ? `under bot ${row.bot}` : null
   const active = ago(worktreePsLastActive(row), now)
   const header = [
@@ -227,7 +237,8 @@ export function formatWorktreePs(
     Omit<RuntimeWorktreePsResult, 'worktrees'> & { worktrees: PsRow[] }
   >,
   now = Date.now(),
-  otherBots: readonly BotRosterEntry[] = []
+  otherBots: readonly BotRosterEntry[] = [],
+  beforeSince?: readonly RuntimeWorktreePsSummary[]
 ): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.worktrees.length === 0) {
@@ -235,9 +246,21 @@ export function formatWorktreePs(
       ? `No worktrees found.\n\n${formatOtherBots(otherBots)}\n\n${scope}`
       : `No worktrees found.\n${scope}`
   }
-  const names = new Map(
-    result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])
+  const children = new Map(
+    result.worktrees.map((row) => [
+      composeWorktreeHostIdentity(row.hostId, row.worktreeId),
+      row.displayName || row.branch
+    ])
   )
+  // Only parent hints may use older rows already returned to this caller.
+  const parents = beforeSince ? new Map(children) : children
+  for (const row of beforeSince ?? []) {
+    if (row.hostId && !row.isArchived) {
+      const key = composeWorktreeHostIdentity(row.hostId, row.worktreeId)
+      parents.set(key, row.displayName || row.branch)
+    }
+  }
+  const names = { parents, children }
   const body = [
     ...result.worktrees.map((row) => formatRow(row, now, names)),
     ...(otherBots.length ? [formatOtherBots(otherBots)] : [])
