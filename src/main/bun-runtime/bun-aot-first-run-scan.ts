@@ -5,7 +5,8 @@ import process from 'node:process'
 import { runProcess } from '@orca/process-host'
 import {
   resolveDesktopBunAotRuntimePath,
-  setBunAotHelpersHeld
+  setBunAotHelpersHeld,
+  setProvenBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '#shared/timers/unref-timer'
 import {
@@ -94,6 +95,7 @@ export async function holdBunAotHelpersForFirstRunScan(
       env: pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
     })
     if (result.code === 0) {
+      setProvenBunAotRuntimePath(binaryPath)
       await recordFirstRunScan(userDataPath, binary)
     }
   }
