@@ -97,17 +97,26 @@ export function expectModelRecoveryTelemetry() {
   expect(validate('automatic_account_switch_continued', onwardContinued!).ok).toBe(true)
 }
 
+export const waitingScenarios = [
+  'again-a',
+  'model-pick',
+  'peer-move',
+  'slow-peer',
+  'ten',
+  'a-first',
+  'b-first',
+  'restart',
+  'worker',
+  'mail',
+  'manual'
+] as const
 export type ModelRefusalScenario =
-  | 'slow-peer'
-  | 'ten'
-  | 'restart'
-  | 'worker'
-  | 'mail'
-  | 'manual'
+  | (typeof waitingScenarios)[number]
+  | 'again-c'
+  | 'denied'
+  | 'budget'
   | 'twice'
   | 'long-quota'
-  | 'a-first'
-  | 'b-first'
   | 'fallback-to-c'
   | 'unconfirmed-refusal'
   | 'reset-during-prepare'

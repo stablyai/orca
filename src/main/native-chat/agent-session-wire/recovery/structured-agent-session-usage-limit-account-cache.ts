@@ -225,19 +225,19 @@ export function timedQuota(
   }
   const failed = usageLimitCutLaunch(record, failure.fence).accountId
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
+  const moved = auto.launchAccountId?.(record) !== failed
   if (
     !failed ||
-    (!cut.afterModelRefusal &&
-      auto.launchAccountId?.(record) !== failed &&
-      followMove(deps, id, cut)) ||
-    (deps.accountSwitch?.active() &&
+    (moved && !cut.afterModelRefusal && followMove(deps, id, cut)) ||
+    (failed !== cut.launchAccount?.accountId &&
+      deps.accountSwitch?.active() &&
       adapter &&
       (cut.turnEndedAt ?? 0) > adapter.after() &&
       adapter.onwardAccount?.(`${id}:${switchFreeIdentity(cut)}`, record, failed))
   ) {
     return cut
   }
-  if (cut.afterModelRefusal && cut.launchAccount && cut.resetsAt !== undefined) {
+  if (moved && cut.afterModelRefusal && cut.launchAccount && cut.resetsAt !== undefined) {
     return { ...cut, signedOut: undefined }
   }
   return {

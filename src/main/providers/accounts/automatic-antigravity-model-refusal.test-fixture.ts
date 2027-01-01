@@ -1,17 +1,14 @@
 import {
   type ModelRefusalScenario,
+  waitingScenarios,
   failReplacementModel,
   createAgyHarness,
   tracked,
   expectModelRecoveryTelemetry
 } from './automatic-antigravity-account-switch.test-support'
 import { expect, vi } from 'vitest'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { appendRefusalTurn } from './automatic-antigravity-account-switch.test-fixture'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
@@ -44,16 +41,7 @@ const DAY = 24 * HOUR
 export async function runModelRefusalFallback(scenario: ModelRefusalScenario, inherited = false) {
   let [now, vaultReads, prepareFired] = [NOW, 0, false]
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
-  const waiting = [
-    'slow-peer',
-    'ten',
-    'a-first',
-    'b-first',
-    'restart',
-    'worker',
-    'mail',
-    'manual'
-  ].includes(scenario)
+  const waiting = waitingScenarios.some((name) => name === scenario)
   const background = scenario === 'worker' || scenario === 'mail'
   const slow = scenario === 'slow-peer'
   const pause = Promise.withResolvers<void>()
@@ -62,7 +50,11 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
   const refusedSessions = new Set<string>()
   let refusals = 0
   const cutReset =
-    waiting || scenario === 'twice' || scenario === 'long-quota'
+    waiting ||
+    scenario === 'twice' ||
+    scenario === 'long-quota' ||
+    scenario === 'again-c' ||
+    scenario === 'budget'
       ? NOW + (scenario === 'b-first' ? 4 : 2) * HOUR
       : scenario === 'reset-during-prepare'
         ? NOW + 5_000
@@ -111,6 +103,7 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
     after: () => (seeded ? automaticAccountSwitchAfter(h.settings(), 'antigravity') : Infinity),
     idle: () => true,
     stateKey: () => selectedId() ?? '',
+    followHostMove: h.followHostMove,
     targetHold: switchTargetHold('antigravity', h.settings, () => h.rateLimits),
     recordModelRefusal: agyModelRefusalRecorder(h.settings, (patch) =>
       Object.assign(h.settings(), patch)
@@ -193,42 +186,8 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
     }
     const { journal } = await host.conversation(SESSION)
     const appendLimit = async (sessionId: string) => {
-      const { journal } = await host.conversation(sessionId)
-      const fence = store.getRecord(sessionId)!.lease.runtimeFence
-      const turn = {
-        provider: 'legacy' as const,
-        agent: 'antigravity',
-        sessionId,
-        recordId: 'turn-1'
-      }
-      const turnItemId = agentJournalItemKey(turn)
       now += 10
-      await journal.appendItem(
-        turn,
-        {
-          kind: 'turn',
-          turnId: 'turn-1',
-          providerTurnId: 'turn-1',
-          state: 'completed',
-          outcome: 'failure',
-          startedAt: NOW,
-          completedAt: NOW + 1
-        },
-        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-      await journal.appendItem(
-        { provider: 'orca', clientMessageId: 'turn-1-limit' },
-        {
-          kind: 'status',
-          ...agentSessionFailureWords(
-            agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: cutReset } }),
-            { surface: 'row' }
-          )
-        },
-        { fence, turnScope: { kind: 'turn', turnItemId } }
-      )
-
-      return turn
+      await appendRefusalTurn(rig, sessionId, NOW, cutReset, scenario === 'denied')
     }
     const ids = [SESSION]
     if (scenario === 'ten' || slow) {
@@ -256,7 +215,7 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         ids.push(sessionId)
       }
     }
-    const turn = await appendLimit(SESSION)
+    await appendLimit(SESSION)
     for (const id of ids.slice(1)) {
       await appendLimit(id)
     }
@@ -337,46 +296,67 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       await tick()
       await waitForSecondRefusal()
     }
-    if (scenario === 'long-quota') {
-      await tick()
-      await tick()
-      await eventually(() => expect(delivered).toHaveLength(1))
-      const id = delivered[0].id
+    const limitAgain = async (hours: number) => {
+      const id = delivered.at(-1)!.id
       await rig.settleAccepted(id, id)
-      const current = store.getRecord(SESSION)!.lease.runtimeFence
-      const second = { ...turn, recordId: 'later' }
-      await journal.appendItem(
-        second,
-        {
-          kind: 'turn',
-          turnId: 'later',
-          userItemId: agentJournalSubmissionKey(id),
-          state: 'completed',
-          outcome: 'failure',
-          startedAt: now,
-          completedAt: now + 1
-        },
-        { fence: current, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-      await journal.appendItem(
-        { provider: 'orca', clientMessageId: 'later-limit' },
-        {
-          kind: 'status',
-          ...agentSessionFailureWords(
-            agentSessionFailureFact('usageLimitReached', {
-              usageLimit: { resetsAt: NOW + 107 * HOUR }
-            }),
-            { surface: 'row' }
-          )
-        },
-        { fence: current, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(second) } }
-      )
+      await appendRefusalTurn(rig, SESSION, now, now + hours * HOUR, false, id)
       await tick()
       await tick()
-      const state = await host.readUsageLimitContinue(SESSION)
-      expect([selectedId(), state?.continueAt ?? state?.resetsAt]).toEqual(['a', cutReset])
-      await tick(cutReset + 16_000 - now)
-      await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c', 'a']))
+    }
+    if (
+      scenario === 'denied' ||
+      scenario === 'long-quota' ||
+      scenario === 'again-c' ||
+      scenario === 'budget'
+    ) {
+      await tick()
+      if (scenario === 'denied') {
+        await tick(16_000)
+      }
+      await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c']))
+
+      if (scenario === 'denied') {
+        return
+      }
+      if (scenario === 'long-quota') {
+        await limitAgain(107)
+        const state = await host.readUsageLimitContinue(SESSION)
+        expect([selectedId(), state?.continueAt ?? state?.resetsAt]).toEqual(['a', cutReset])
+        await tick(cutReset + 16_000 - now)
+        await eventually(() => expect(delivered.map((d) => d.account)).toEqual(['c', 'a']))
+        return
+      }
+      for (let n = 1; n <= 5; n++) {
+        const hours = scenario === 'again-c' && n > 1 ? 5 : 1
+        const due = now + hours * HOUR
+        await limitAgain(hours)
+        if (n > 1) {
+          expect((await journal.reads.usageLimitSweepCut())?.chain).toBe(n)
+        }
+        if (n === 5) {
+          break
+        }
+        const state = await host.readUsageLimitContinue(SESSION)
+        expect(state?.continueAt ?? state?.resetsAt).toBe(due)
+        await tick(due - now - 1)
+        expect(delivered).toHaveLength(n)
+        await tick(16_001)
+        await eventually(() => expect(delivered).toHaveLength(n + 1))
+        if (scenario === 'again-c' && n === 3) {
+          break
+        }
+      }
+      if (scenario === 'budget') {
+        host.usageLimitContinue.dispose()
+        await rig.crashRestartHostFromDisk()
+        listVisible = vi.spyOn(rig.store, 'listVisibleSessionIds')
+      }
+      await tick(NOW + 12 * HOUR - now)
+      for (let pass = 0; pass < 5; pass++) {
+        await tick(10_000)
+      }
+      await tick()
+      expect(delivered).toHaveLength(scenario === 'budget' ? 5 : 4)
       return
     }
     if (waiting || scenario === 'twice') {
@@ -391,6 +371,21 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         host.usageLimitContinue.dispose()
         await rig.crashRestartHostFromDisk()
         listVisible = vi.spyOn(rig.store, 'listVisibleSessionIds')
+      }
+      if (scenario === 'peer-move') {
+        await tick(HOUR)
+        await h.service.selectAccount('c')
+        AGY_HOST_SELECTION.note(h.vault())
+      }
+      if (scenario === 'model-pick') {
+        const option = { key: 'model', value: 'gemini-flash' }
+        const envelope = {
+          ...rig.envelope(option, 'agentSession.setOption', hostTestOperationId()),
+          expectedRuntimeFence: store.getRecord(SESSION)!.lease.runtimeFence
+        }
+        expect(
+          (await host.mutations.setOption(QUEUED_RIG_CALLER, { envelope, ...option })).ok
+        ).toBe(true)
       }
       let card: string | undefined
       if (scenario === 'mail') {
@@ -420,7 +415,11 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
         AGY_HOST_SELECTION.note(h.vault())
       }
       const failed = scenario === 'twice' || scenario === 'manual' ? 2 : 1
-      for (let minute = 1; minute < 120; minute += scenario === 'a-first' ? 1 : 30) {
+      for (
+        let minute = scenario === 'peer-move' ? 61 : 1;
+        minute < 120;
+        minute += scenario === 'a-first' ? 1 : 30
+      ) {
         await tick(NOW + minute * 60_000 - now)
       }
       expect([refusals, delivered.length]).toEqual([failed, 0])
@@ -429,6 +428,17 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       }
       await tick(NOW + 2 * HOUR + 16_000 - now)
       await eventually(() => expect(delivered).toHaveLength(1))
+      if (scenario === 'again-a') {
+        const due = now + 3 * HOUR
+        await limitAgain(3)
+        expect((await host.readUsageLimitContinue(SESSION))?.resetsAt).toBe(due)
+        await tick(due + 16_000 - now)
+        await eventually(() => expect(delivered).toHaveLength(2))
+        return
+      }
+      if (scenario === 'model-pick') {
+        expect(delivered[0].model).toBe('gemini-flash')
+      }
       await tick()
       await tick()
       if (card) {
@@ -459,7 +469,7 @@ export async function runModelRefusalFallback(scenario: ModelRefusalScenario, in
       const userItemId = agentJournalSubmissionKey(delivered[0].id)
       const current = store.getRecord(SESSION)!.lease.runtimeFence
       await journal.appendItem(
-        { ...turn, recordId: 'turn-2' },
+        { provider: 'legacy', agent: 'antigravity', sessionId: SESSION, recordId: 'turn-2' },
         { kind: 'turn', turnId: 'turn-2', state: 'running', userItemId },
         { fence: current, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )

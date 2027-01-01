@@ -19,6 +19,7 @@ import type { JournalStatusItem } from './status/journal-status-items'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
+  hostContinueRejectionCause,
   hostUsageLimitContinueTag,
   unsentContinueTag,
   usageLimitContinueTag,
@@ -271,7 +272,7 @@ export function readUsageLimitChain(
     previous: JournalStatusItem,
     limit: AgentSessionUsageLimit
   ) => boolean
-): Pick<HostUsageLimitCut, 'chain' | 'refused'> | null {
+): Pick<HostUsageLimitCut, 'chain' | 'refused' | 'afterModelRefusal'> | null {
   const refused: NonNullable<HostUsageLimitCut['refused']> = []
   const note = (item: JournalStatusItem['item'], limit: AgentSessionUsageLimit) => {
     const launch = state.itemLaunchAccount(item.itemId)
@@ -284,6 +285,7 @@ export function readUsageLimitChain(
   let current = state.displayed(turnItemId)
   let currentPosition = initialPosition
   let chain = 0
+  let afterModelRefusal: true | undefined
   let inputBound = Infinity
   const commands = commandTurnsByBody((id) => state.displayed(id)?.body ?? null)
   while (current && chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT) {
@@ -299,6 +301,9 @@ export function readUsageLimitChain(
     }
     const openerKeys = new Set([userItemId, agentJournalSubmissionKey(input.clientMessageId)])
     const maxRows = budget?.remaining
+    const ptr = input.usageLimitContinuation
+    const switched =
+      !acceptPredecessor && ptr?.resetFromSwitch && ptr.turnItemId.startsWith('legacy:antigravity:')
     const prevScan = scanJournalRequestBoundary(
       state
         .select({
@@ -318,12 +323,18 @@ export function readUsageLimitChain(
       budget,
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
-        isJournalSqlSkippedRequestRow(
-          state,
-          candidate.item,
-          commands,
-          (send) => unsentContinueTag(send) === tag
-        )
+        isJournalSqlSkippedRequestRow(state, candidate.item, commands, (send) => {
+          if (switched && hostUsageLimitContinueTag(send) === tag) {
+            const cause = hostContinueRejectionCause(send)
+            if (chain === 0 && cause === 'model-unavailable') {
+              afterModelRefusal = true
+            }
+            if (cause) {
+              return true
+            }
+          }
+          return unsentContinueTag(send) === tag
+        })
     )
     if (prevScan.kind === 'bounded') {
       return null
@@ -341,16 +352,23 @@ export function readUsageLimitChain(
       previous.position,
       currentPosition
     )
-    if (!limit) {
+    // A switch may answer a denial with no reset, or answer the same root on several accounts.
+    if (switched) {
+      const opener = readAgentJournalTurn(previous.item.body)?.userItemId
+      if (
+        previous.item.itemId !== ptr.turnItemId &&
+        hostUsageLimitContinueTag(inputForUserItem(state, opener)) !== tag
+      ) {
+        break
+      }
+    } else if (
+      !limit ||
+      !matchesLimit(input, previous.item.itemId, limit, tag) ||
+      (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit))
+    ) {
       break
     }
-    if (!matchesLimit(input, previous.item.itemId, limit, tag)) {
-      break
-    }
-    if (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit)) {
-      break
-    }
-    if (!acceptPredecessor) {
+    if (limit && !acceptPredecessor) {
       note(previous.item, limit)
     }
     chain++
@@ -358,7 +376,11 @@ export function readUsageLimitChain(
     currentPosition = previous.position
     inputBound = ordinal
   }
-  return { chain, ...(refused.length && { refused }) }
+  return {
+    chain,
+    ...(afterModelRefusal && { afterModelRefusal }),
+    ...(refused.length && { refused })
+  }
 }
 
 export function readJournalSqlOrcaStopCut(

@@ -248,7 +248,7 @@ export class UsageLimitAccountHolds {
     const move = this.movedSince.get(id)
     return (
       !cut.signedOut &&
-      !cut.switchOnly &&
+      (!cut.switchOnly || !!cut.modelRefused) &&
       this.movesAccount(id, cut) &&
       move?.targetHold?.(now) !== undefined
     )

@@ -210,12 +210,7 @@ export function rememberModelRefusal(
 ): boolean {
   const failure = cut.modelRefused
   const adapter = auto?.automaticSwitchAdapters?.get('antigravity')
-  if (
-    !failure ||
-    record?.provider !== 'antigravity' ||
-    record.options?.model !== failure.model ||
-    !adapter?.recordModelRefusal
-  ) {
+  if (!failure || record?.provider !== 'antigravity' || !adapter?.recordModelRefusal) {
     return false
   }
   const model =
@@ -243,7 +238,8 @@ export function rememberModelRefusal(
     return false
   }
   const key = `${record.sessionId}:${switchFreeIdentity(cut)}`
-  return adapter.recordModelRefusal(id, model, key, failure.at, now)
+  const revisit = AGY_HOST_SELECTION.target() === id && (cut.resetsAt ?? Infinity) <= now
+  return adapter.recordModelRefusal(id, model, key, failure.at, now, revisit)
 }
 
 export function signedOutCutFence(

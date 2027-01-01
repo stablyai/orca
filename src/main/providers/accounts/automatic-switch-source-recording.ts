@@ -294,7 +294,7 @@ export function agyModelRefusalRecorder(
   settings: () => AutomaticAccountSwitchSettings,
   save: (patch: AccountSwitchStatePatch) => void
 ): NonNullable<AutomaticSwitchAdapter['recordModelRefusal']> {
-  return (account, model, cutId, at, now) => {
+  return (account, model, cutId, at, now, revisit) => {
     const s = settings()
     const payer = codec.hostCooldownPayer('antigravity', account)
     const key =
@@ -310,7 +310,7 @@ export function agyModelRefusalRecorder(
     }
     const handled = readAutomaticAccountSwitchHandledCuts(s, 'antigravity')
     const walk = readHandledSwitchRoot(handled, cutId)
-    const drop = walk.present && (!walk.visited.has(account) || walk.stopped)
+    const drop = walk.present && (revisit || !walk.visited.has(account) || walk.stopped)
     if (drop || (previous?.[key] ?? 0) < until) {
       save({
         accountCooldowns: {

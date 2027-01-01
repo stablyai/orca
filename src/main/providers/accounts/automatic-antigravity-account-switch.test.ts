@@ -1,5 +1,6 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
 import { createAgyHarness, root } from './automatic-antigravity-account-switch.test-support'
+import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { expect, it } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -89,6 +90,12 @@ it.each([
 })
 
 it.each([
+  'again-c',
+  'budget',
+  'again-a',
+  'denied',
+  'model-pick',
+  'peer-move',
   'slow-peer',
   'ten',
   'a-first',
@@ -529,4 +536,33 @@ it('keeps burst Antigravity refusals under 60 s blocked through the recorder unt
     reasons: [expect.objectContaining({ reason: 'all-cooling-down' })]
   })
   expect(h.vault().selectedAccountId).toBe('b')
+})
+
+it('keeps earlier resets separate for two models in the same quota group', async () => {
+  const h = await createAgyHarness()
+  h.settings().accountCooldowns = {
+    antigravity: {
+      'v1:m:b:a.gemini': NOW + HOUR,
+      [`v1:m:b:a.model.${MODEL}`]: NOW + DAY,
+      'v1:m:c:a.gemini': NOW + 3 * HOUR
+    }
+  }
+  const rl = {
+    cachedUsageRevision: () => 1,
+    cachedAntigravityAccounts: () =>
+      ['a', 'b', 'c'].map((accountId) => ({
+        accountId,
+        active: accountId === 'a',
+        email: null,
+        rateLimits: null
+      })),
+    cachedAccountUsage: () => new Map()
+  }
+  const deps = usageLimitAutoContinueSwitchDeps(h.settings, () => rl)
+  const reset = (model: string) =>
+    deps.earliestSwitchResetAt(
+      { provider: 'antigravity', options: { model }, launchedAccount: { accountId: 'a' } },
+      NOW
+    )
+  expect([reset(MODEL), reset('gemini-flash')]).toEqual([NOW + 3 * HOUR, NOW + HOUR])
 })

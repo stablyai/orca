@@ -143,7 +143,8 @@ function resolveSwitchedContinueRoot(
   state: JournalSqlStatusContext,
   head: NonNullable<ReturnType<typeof failedContinueOpener>>,
   headPosition: JournalStatusItem['position'],
-  floor: number
+  floor: number,
+  afterModelRefusal?: true
 ): HostUsageLimitCut | null {
   const ptr = head.input.usageLimitContinuation
   if (
@@ -166,16 +167,6 @@ function resolveSwitchedContinueRoot(
     return null
   }
   const fence = state.itemFence(ptr.turnItemId)
-  let afterModelRefusal: true | undefined
-  if (head.cause === 'quota') {
-    for (const row of state.select({ kind: 'users', after: rootPos, before: headPosition })) {
-      const previous = failedContinueOpener(state, row, floor)
-      if (previous?.cause === 'model-unavailable' && previous.tag === head.tag) {
-        afterModelRefusal = true
-        break
-      }
-    }
-  }
   const base = {
     ...(afterModelRefusal && { afterModelRefusal }),
     ...((head.cause === 'model-unavailable' || afterModelRefusal) && {
@@ -263,7 +254,19 @@ export function readJournalSqlSignedOutContinue(
     }
   }
   if (head.input.usageLimitContinuation?.resetFromSwitch === true) {
-    return resolveSwitchedContinueRoot(state, head, headItem.position, floor)
+    const spent =
+      quota ??
+      (head.turnItemId && isAgyTurn(id) ? readUsageLimitChain(state, id, headItem.position) : null)
+    if (spent && spent.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT) {
+      return null
+    }
+    return resolveSwitchedContinueRoot(
+      state,
+      head,
+      headItem.position,
+      floor,
+      quota?.afterModelRefusal
+    )
   }
   if (head.cause !== 'signed-out') {
     return null

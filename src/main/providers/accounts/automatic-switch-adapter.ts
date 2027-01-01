@@ -295,7 +295,8 @@ export type AutomaticSwitchAdapter = {
     model: string,
     cutId: string,
     at: number,
-    now: number
+    now: number,
+    revisit?: boolean
   ): boolean
   liveAccount?(
     id: string | null | undefined,
