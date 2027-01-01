@@ -179,6 +179,13 @@ it("holds its workers to the same while their task is open, and leaves a person'
   // The owner asked, in a chat that is held to somebody who may only ask.
   actsFor({ kind: 'owner' }, { kind: 'person', source: 'slack', userId: 'U_DANA', role: 'member' })
   expect(await usedBy(WORKER)).toMatchObject({ turnFor: 'someone_else' })
+  // A teammate with full access gets what the owner gets.
+  const { shareRoles } = mail.runtime.parts.bots.records
+  const access = vi.spyOn(shareRoles, 'accessOf').mockReturnValue('full')
+  actsFor({ kind: 'person', source: 'orca', userId: 'acct_lee', role: 'member' })
+  expect(await usedBy(WORKER)).toMatchObject({ turnFor: 'owner' })
+  access.mockRestore()
+  expect(await usedBy(WORKER)).toMatchObject({ turnFor: 'someone_else' })
   actsFor({ kind: 'owner' }, { kind: 'unknown' })
   expect(await usedBy(WORKER)).toMatchObject({ turnFor: 'someone_else' })
   asked.mockClear()
