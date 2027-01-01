@@ -73,7 +73,7 @@ describe('findReusableEmptyBotChat permissionMode matching', () => {
           { getRecord: () => ({ provider: 'claude' }) },
           { agent: 'claude', permissionMode: undefined },
           () => true,
-          { launchOptions: () => ({}), permissionMode: () => undefined }
+          { launchOptions: () => ({}), permissionMode: () => undefined, fellBackToAsk: () => false }
         )
       expect(pick(['now-active', 'still-empty'])).toBe('still-empty')
       expect(pick(['now-active'])).toBeNull()
@@ -97,7 +97,7 @@ describe('claims of alwaysNew starts', () => {
       { getRecord: () => ({ provider: 'claude' }) },
       { agent: 'claude', permissionMode: undefined },
       () => true,
-      { launchOptions: () => ({}), permissionMode: () => undefined }
+      { launchOptions: () => ({}), permissionMode: () => undefined, fellBackToAsk: () => false }
     ) === chatId
 
   afterEach(() => {

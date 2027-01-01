@@ -23,7 +23,7 @@ const claimedNewChats = new Map<string, { botId: string; state: 'starting' | 'st
 
 /** Whether a chat is empty right now, by the same fields `botChatRecordEmpty` reads.
  *  Null when the host has no record of it, undefined while there is no host to ask. */
-export function currentBotChatEmpty(chatId: string): boolean | null | undefined {
+function currentBotChatEmpty(chatId: string): boolean | null | undefined {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return undefined
