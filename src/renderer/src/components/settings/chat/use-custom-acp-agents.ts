@@ -57,8 +57,8 @@ function applyRegistryUpdate(
 
 type AcpMutationTarget = {
   ownerKey: string
-  /** Null until this host's list was read: saving replaces the whole list. */
-  loadedAgents: CustomAcpAgentConfig[] | null
+  /** Saving replaces the whole list, so each save starts from what the host has now. */
+  readSaved: () => Promise<CustomAcpAgentConfig[] | null>
   update: (value: CustomAcpAgentConfig[]) => Promise<boolean>
   hostLabel: string
   environmentId: string | null
@@ -88,7 +88,7 @@ export function useCustomAcpAgentsController({
   const runtimeId = environmentId ? (verified?.runtimeId ?? undefined) : null
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
 
-  const { setting, update } = useHostSetting({
+  const { setting, update, readSaved } = useHostSetting({
     owner: hostScope.target,
     settingKey: 'customAcpAgents',
     localSettings: settings,
@@ -143,7 +143,7 @@ export function useCustomAcpAgentsController({
 
   const currentMutationTarget = (): AcpMutationTarget => ({
     ownerKey,
-    loadedAgents: setting.state === 'ready' ? setting.value : null,
+    readSaved,
     update,
     hostLabel,
     environmentId,
@@ -158,8 +158,7 @@ export function useCustomAcpAgentsController({
   ): Promise<void> => {
     const previous = writeChainByOwnerRef.current.get(dest.ownerKey) ?? Promise.resolve()
     const run = previous.then(async () => {
-      const current =
-        dest.loadedAgents && (agentsByOwnerRef.current.get(dest.ownerKey) ?? dest.loadedAgents)
+      const current = await dest.readSaved()
       const next = current && mutate(current)
       if (!next || !(await dest.update(next))) {
         throw new Error(getHostSettingUpdateFailedMessage(dest.hostLabel, t))
