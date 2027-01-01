@@ -8,7 +8,6 @@ import {
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useLocalHostRename, useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { useAppStore } from '@/store/index'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -276,8 +275,12 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
         }
       },
       readSaved: async () => {
-        const saved = useAppStore.getState().settings
-        return saved && resolveHostOwnedSetting(saved, settingKey)
+        try {
+          return resolveHostOwnedSetting(await window.api.settings.get(), settingKey)
+        } catch (error) {
+          toast.error(updateFailedMessage, { description: errorMessage(error) })
+          return null
+        }
       }
     }
   }
