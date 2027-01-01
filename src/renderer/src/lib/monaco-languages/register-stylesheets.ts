@@ -51,12 +51,12 @@ function withErrorMessages(language: MonarchLanguage): MonarchLanguage {
       errorMessage: [
         // A `#{` in a string can close on a later line, as in `)}";`.
         [
-          /^\s*\)*\}(?:(?:\\.|#\{[^{}]*\}|[^"{};@\\])*"|(?:\\.|#\{[^{}]*\}|[^'{};@\\])*')(?=\s*(?:[;+)]|$))/,
+          /^\s*\)*\}(?:(?:\\.|#\{[^{}]*\}|[^"{};@\\])*"|(?:\\.|#\{[^{}]*\}|[^'{};@\\])*')(?=\s*(?:[;+)}]|\/[/*]|$))/,
           'string'
         ],
         // The `;` is not written yet: only a line that can go on the message stays in it.
         [
-          /^(?!\s*(?:[);]|\/\/|(?:\+\s*)?(?:["'(]|(?:[\w-]+\.)?\$(?![^\s"']*\s*:)|\w[\w.-]*\(|$)))/,
+          /^(?!\s*(?:[);]|\/\/|(?:\+\s*)?(?:["'(]|(?:[\w-]+\.)?\$(?![^\s"']*\s*:)|\w[\w.-]*\(|[\d.]+\s*$|$)))/,
           { token: '', next: '@pop' }
         ],
         // `#{}` in a string can hold quotes of its own. An unclosed quote ends with its line.
