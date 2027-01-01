@@ -77,6 +77,7 @@ function owner(
         ? overrides.resumeWorkOnRestart()
         : (overrides.resumeWorkOnRestart ?? true),
     reopen: overrides.reopen ?? (async () => ({ handle: 'term_resumed' })),
+    startPane: async () => true,
     closeTerminal: overrides.closeTerminal ?? (async () => undefined),
     reportResting: overrides.reportResting ?? (async () => undefined),
     reportContinueWithheld: async () => undefined,

@@ -102,6 +102,32 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     return true
   }
 
+  /** The pane's terminal host crashed under a running app. Main starts the pane again, since a window
+   *  does so only once the pane is shown. False with the setting off: the caller reports the loss. */
+  restartInPlace(
+    dispatchId: string,
+    paneKey: string,
+    lostIncarnation: string | null,
+    fail: () => void
+  ): boolean {
+    // Crashed again before its agent came back: the first start's wait reports it, with no second start.
+    if (this.held.has(dispatchId)) {
+      return true
+    }
+    if (
+      !this.deps.resumeWorkOnRestart() ||
+      this.isOffered(dispatchId) ||
+      !this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail)
+    ) {
+      return false
+    }
+    const worker = this.held.get(dispatchId)
+    if (worker) {
+      void this.startHeldPane(dispatchId, paneKey, worker)
+    }
+    return true
+  }
+
   /** Main's restart of a pane stops `lostIncarnation`, the process its worker `dispatchId` runs in:
    *  the worker waits from the stop on for the agent the restart resumes, whichever of that
    *  process's exit and the replacement's bind comes first. Returns the release for a stop that did
@@ -320,6 +346,26 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   private inPlaceExpiry(dispatchId: string, worker: HeldWorker): { cancel: () => void } {
     const expire = () => (worker.offered ? this.removeHeld(dispatchId) : this.giveUp(dispatchId))
     return this.deps.setTimer(expire, IN_PLACE_RESTART_RESUME_WAIT_MS)
+  }
+
+  private async startHeldPane(
+    dispatchId: string,
+    paneKey: string,
+    worker: HeldWorker
+  ): Promise<void> {
+    const { worktreeId, session } = worker.claim
+    const started = await this.deps
+      .startPane(worktreeId, paneKey, session)
+      .catch((error: unknown) => {
+        console.warn('[orchestration] restarting a worker pane after a host crash failed', {
+          dispatchId,
+          error
+        })
+        return false
+      })
+    if (!started && this.held.get(dispatchId) === worker) {
+      this.giveUp(dispatchId)
+    }
   }
 
   private isOffered(dispatchId: string): boolean {

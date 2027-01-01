@@ -27,6 +27,8 @@ export type TerminalWorkerRestartResumeDeps = {
     session: WorkerResumeSession,
     mutationId: string
   ) => Promise<{ handle: string } | null>
+  /** Starts the pane again in its conversation, never as a shell or a fresh agent; false when it is gone. */
+  startPane: (worktreeId: string, paneKey: string, session: WorkerResumeSession) => Promise<boolean>
   terminalAuthority: (
     handle: string
   ) => { paneKey: string; processIncarnation: string; hostScope?: string } | null
