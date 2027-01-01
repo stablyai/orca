@@ -11,6 +11,7 @@ import { NetworkInterfacePicker } from './NetworkInterfacePicker'
 import { MobilePairingConnectionOptions } from './pairing/MobilePairingConnectionOptions'
 import { RelayCellLine, relayCellLabel } from './pairing/RelayCellLine'
 import { MachineNameField } from '../machine-identity/MachineNameField'
+import { MobilePairingQr } from './MobilePairingQr'
 import { MobilePairingLocalPathSwitch } from './MobilePairingLocalPathSwitch'
 import { useMobilePairingRelayLocalPath } from './use-mobile-pairing-relay-local-path'
 import { MobileRelayMintFailureNotice } from './mobile-relay-mint-failure-notice'
@@ -34,40 +35,6 @@ function pairDeviceHeading(t: Translate = translate): string {
     return t('auto.components.mobile.MobileHero.pairThisPc', 'Pair this PC.')
   }
   return t('auto.components.mobile.MobileHero.pairThisComputer', 'Pair this computer.')
-}
-
-function emptyPairingQrMessage(
-  args: {
-    relayMintFailure: MobileRelayMintFailure | null
-    canGeneratePairing: boolean
-    connectionMode: MobilePairingConnectionMode
-    pairingQrError: boolean
-    pairingUrl: string | null
-  },
-  t: Translate = translate
-): string {
-  if (args.relayMintFailure != null) {
-    return t('auto.components.mobile.MobileHero.noRelayCode', 'No pairing code available')
-  }
-  if (!args.canGeneratePairing && args.connectionMode === 'automatic') {
-    return t(
-      'auto.components.mobile.MobileHero.qrSignInRequired',
-      'Sign in to create a Relay pairing code'
-    )
-  }
-  if (args.pairingQrError && args.pairingUrl != null) {
-    return t(
-      'auto.components.mobile.MobileHero.qrRenderFailed',
-      'QR couldn’t be rendered. Copy the pairing code instead.'
-    )
-  }
-  if (!args.canGeneratePairing) {
-    return t('auto.components.mobile.MobileHero.noPairingCode', 'No pairing code available')
-  }
-  return t(
-    'auto.components.mobile.MobileHero.qrGeneratePrompt',
-    'Generate a pairing code to continue'
-  )
 }
 
 const MAX_ENLARGED_QR_PX = 256
@@ -172,19 +139,6 @@ export function MobileHeroPairingStep({
   // A browser client can edit neither the name nor the local connection.
   const showAdvanced = hasLocalNetwork || showRelayCell
   const signInEmail = usePhoneSignInEmail()
-  const emptyQrMessage =
-    !pairLoading && pairQrDataUrl == null
-      ? emptyPairingQrMessage(
-          {
-            relayMintFailure,
-            canGeneratePairing,
-            connectionMode,
-            pairingQrError,
-            pairingUrl
-          },
-          t
-        )
-      : null
 
   useEffect(() => {
     const pairingReady = pairingUrl != null && !pairLoading
@@ -252,32 +206,15 @@ export function MobileHeroPairingStep({
             )}
           </p>
         </div>
-        <div className="mp-pairing-qr">
-          <div className="mp-qr mp-qr-large" aria-busy={pairLoading}>
-            {pairQrDataUrl ? (
-              <img
-                src={pairQrDataUrl}
-                alt={t('auto.components.mobile.MobileHero.27735e5f4e', 'Pairing QR')}
-                className={cn(pairLoading && 'mp-qr-refreshing')}
-              />
-            ) : null}
-            {pairLoading ? (
-              <span className="mp-qr-loading">
-                {t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')}
-              </span>
-            ) : null}
-            {emptyQrMessage != null ? (
-              <span className="mp-qr-empty text-center text-xs text-muted-foreground px-3">
-                {emptyQrMessage}
-              </span>
-            ) : null}
-          </div>
-          <span className="sr-only" role="status" aria-live="polite">
-            {pairQrDataUrl != null && !pairLoading
-              ? t('auto.components.mobile.MobileHero.pairingCodeReady', 'Pairing code ready')
-              : ''}
-          </span>
-        </div>
+        <MobilePairingQr
+          dataUrl={pairQrDataUrl}
+          loading={pairLoading}
+          relayMintFailure={relayMintFailure}
+          canGeneratePairing={canGeneratePairing}
+          connectionMode={connectionMode}
+          pairingQrError={pairingQrError}
+          pairingUrl={pairingUrl}
+        />
         <div className="mp-pairing-actions">
           {pairingQrError ? (
             <p
