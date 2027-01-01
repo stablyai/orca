@@ -13,7 +13,7 @@ import { CodexAppServerFrameSizeError } from './codex-app-server-frame-size-erro
 
 /** Codex's answer to a start request is final unless Codex declared it temporary; its transport
  *  ending with no answer once output drained is an unanswered start. */
-export const codexStartupAnswer: AgentSessionStartAnswer = (cause) => {
+const codexStartupAnswer: AgentSessionStartAnswer = (cause) => {
   if (cause instanceof CodexAppServerRequestError) {
     return temporaryCodexStartupAnswer(cause) ? 'temporary' : 'final'
   }
@@ -38,7 +38,7 @@ export function codexAcquireFailure(error: unknown): unknown {
 }
 
 /** Only declarations whose provider contract permits replay of a start. */
-export function temporaryCodexStartupAnswer(error: CodexAppServerRequestError): boolean {
+function temporaryCodexStartupAnswer(error: CodexAppServerRequestError): boolean {
   const message = error.providerDiagnostic?.text ?? error.message
   if (error.code === -32001 && message === 'Server overloaded; retry later.') {
     return true
