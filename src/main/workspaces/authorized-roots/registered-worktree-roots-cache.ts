@@ -106,7 +106,7 @@ export function invalidateAuthorizedRootsCache(): void {
 }
 
 /** `onlyDirty` is the ensure path; an explicit rebuild still re-lists every repo. */
-export async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = false): Promise<void> {
+async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = false): Promise<void> {
   synchronizeOwners(store)
   const generation = invalidationGeneration
   const pending = [...currentOwners]

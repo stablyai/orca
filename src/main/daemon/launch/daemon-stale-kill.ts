@@ -22,7 +22,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 const KILL_POLL_MS = 100
 
 /** Inject probe verdicts because non-socket errno differs across platforms (macOS ENOTSOCK, Linux refused). */
-export type StaleDaemonKillOptions = {
+type StaleDaemonKillOptions = {
   /** null means the caller observed no owner before probing. */
   expectedOwner?: incarnation.DaemonPidOwner | null
   /** A hung authenticated launch requires independent argv and OS start-time evidence. */

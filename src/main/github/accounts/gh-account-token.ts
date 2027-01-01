@@ -237,7 +237,7 @@ async function readGhAccountToken(
 }
 
 /** Drops ambient GH_TOKEN/GH_HOST/GH_REPO so a bound call cannot inherit the globally active login. */
-export function stripAmbientGhTokenEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function stripAmbientGhTokenEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const next = { ...env }
   for (const key of AMBIENT_GH_ENV_KEYS) {
     delete next[key]
