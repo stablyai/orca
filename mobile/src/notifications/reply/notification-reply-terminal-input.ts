@@ -1,4 +1,4 @@
-import { TERMINAL_EMPTY_DRAFT_RESERVATION_CAPABILITY } from '../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { TERMINAL_EMPTY_DRAFT_RESERVATION_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 
 export function notificationReplyTerminalClient(): { id: 'orca-cli'; type: 'desktop' } {
   return { id: 'orca-cli', type: 'desktop' }
