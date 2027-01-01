@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
@@ -49,6 +50,7 @@ export function SkillInstallDialog({
   initialLink?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const pendingSkillShareId = useAppStoreKey('pendingSkillShareId')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
@@ -143,6 +145,16 @@ export function SkillInstallDialog({
 
   /** Skip the paste step while a caller-supplied link resolves, until preview or error arrives. */
   const resolvingInitialLink = initialLinkPending && !preview && !error
+
+  useEffect(() => {
+    if (!open || !pendingSkillShareId) {
+      return
+    }
+    const activeShareId = preview?.shareId ?? parseSkillShareId(link)
+    if (pendingSkillShareId === activeShareId) {
+      appStoreActions.clearPendingSkillShare()
+    }
+  }, [link, open, pendingSkillShareId, preview?.shareId])
 
   // A supplied link opens directly on review rather than asking the user to paste it again.
   useEffect(() => {
