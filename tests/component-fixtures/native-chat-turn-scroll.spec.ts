@@ -4,48 +4,101 @@ import type {
   NativeChatMessage
 } from '../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
-import {
-  COMPACTING,
-  COMPACTING_GAPS,
-  ENDING_TURNS,
-  LIVE_LINES,
-  SHORT_REPLIES,
-  THINKING_RETURNS,
-  TURN,
-  TURNS,
-  WAITS,
-  playSheetWait,
-  playWait,
-  type Step
-} from './native-chat-turn-scroll-scenarios'
 
 // PR #71605: the page fell up to 33 px each time text or a call took the live line's place.
 // Allowed to move down, so left out: the fold and Stop at a turn's end, a retry as it clears, a
 // question that opens or is answered, and a waiting message as the agent takes it (7 px).
+type Step =
+  | { play: 'say'; words: string; chunk?: number; holdAt?: number; thenMs?: number }
+  | { play: 'think'; open?: true }
+  | { play: 'quick'; calls?: number }
+  | { play: 'tool' | 'agent' | 'roster' | 'task' | 'image' | 'compact' | 'compacted' }
+  | { play: 'open-run' | 'scroll-away' | 'queue' | 'end' }
+
+const PARAGRAPH =
+  'The importer reads each row once, checks its columns and writes the result to the new table. '
+const say = (words = PARAGRAPH.repeat(3), chunk?: number): Step => ({ play: 'say', words, chunk })
+
+const TURN: Step[] = [
+  say(),
+  { play: 'tool' },
+  say(),
+  { play: 'think' },
+  say(),
+  { play: 'image' },
+  say(),
+  { play: 'tool' },
+  { play: 'tool' },
+  { play: 'quick' },
+  // A first word that comes in pieces, then a reply that opens on code: both have text before they draw any.
+  say('Understood, it is fine.', 2),
+  { play: 'tool' },
+  say('```ts\nconst a = 1\n```\n', 5)
+]
+
+const CODE = '```ts\nconst a = 1\n```\n'
+const p = (play: Exclude<Step['play'], 'say' | 'quick'>): Step => ({ play })
+const [think, tool, end, roster] = [p('think'), p('tool'), p('end'), p('roster')] as const
+const [cmp, compacted] = [p('compact'), p('compacted')] as const
+const r = (words: string, thenMs?: number): Step => ({ play: 'say', words, thenMs })
+const ok = say('OK.')
+const seq = (...parts: Step[][]): Step[] => parts.flat()
+// A working reply was as tall as Thinking even with a row below it, 6 px more than a longer one gets.
+const SHORT_REPLIES = seq(
+  [r('Checking.'), tool, r('Checking again.', 0), tool, r('Once more.', 250), tool],
+  [say(PARAGRAPH.repeat(2)), tool, r('Asking a helper.'), roster, r('Thinking it over.')],
+  [think, tool, r('Reading on.'), p('queue'), tool, r('Done.'), end]
+)
+// A list, heading, quote, table or code block has its own margin below it, which the gap must take in, not add to.
+// In two turns, so that every row of an opened one is mounted.
+const endTurn = (...list: [string, number][]) => ({
+  gaps: list.map(([, gap]) => gap),
+  steps: [...list.flatMap(([words]) => [r(words), tool]), end]
+})
+const ENDING_TURNS = [
+  endTurn(['Plain words.', 8], ['- one\n- two', 10], ['1. one\n2. two', 10], ['# Title', 10]),
+  endTurn(['> A quote.', 12], ['| a | b |\n|---|---|\n| 1 | 2 |', 12], [CODE, 12])
+]
+// A compaction can end with no finished row before the next command.
+const COMPACTING = [say(), r('Checking.'), cmp, tool, r('- one\n- two'), cmp, compacted, tool]
+// By text size. The second takes in the finished "Context compacted" row.
+const COMPACT_GAPS: Record<number, number[]> = { 14: [8, 78], 18: [10.3, 102.5], 28: [11.4, 168.8] }
+// The live line stayed pinned over the row above it while the page rose to make room.
+const LIVE_LINES = seq(
+  [r("I'll check the existing utilities, then run the tests."), think, say(), think],
+  [r('- one\n- two'), think, r(CODE), think, tool, roster, think, r('Running them now.'), tool]
+)
+const THINKING_RETURNS = [r('Checking.'), roster, p('image'), compacted, r('Running them now.')]
+const SHORT_THOUGHTS = [think, say('OK.', 2), think, r('Done.'), tool, say(), think, tool]
+const FENCE_HOLD: Step = { play: 'say', words: CODE, chunk: 3, holdAt: 6 }
+const TURNS: Record<string, Step[]> = {
+  'Thinking returns after rows land above it': THINKING_RETURNS,
+  'live lines under every kind of row': LIVE_LINES,
+  'plain, list and heading endings': ENDING_TURNS[0]!.steps,
+  'quote, table and code endings': ENDING_TURNS[1]!.steps,
+  'compacting under a reply': COMPACTING,
+  'one-line replies above commands': SHORT_REPLIES,
+  'mixed turn': TURN,
+  'a thought, then one-line replies': SHORT_THOUGHTS,
+  'a reply that opens on a fence and stops': [think, FENCE_HOLD, tool],
+  'text, a thought, then calls': [say(), think, tool, tool, think, tool],
+  'an opened group through pauses': [tool, p('open-run'), think, tool, think, ok],
+  'ten quick calls': [say(), { play: 'quick', calls: 10 }, ok],
+  'an opened thought, then the first call': [{ play: 'think', open: true }, tool, tool],
+  'thoughts under a subagent row after a command': [tool, roster, think, think],
+  'thoughts under a background task after a command': [tool, p('task'), think, think],
+  'subagent calls': [p('agent'), p('agent'), tool],
+  'a silent first reply': [say('NO_REPLY', 3), end],
+  'a silent reply after a call': [tool, say('NO_REPLY', 3), end],
+  'a silent reply after a thought': [think, say('NO_REPLY', 3), end],
+  'a queued message below': [think, p('queue'), tool, think, tool, ok],
+  'a finished reply held until the fold': [tool, ok, end],
+  'a call under code, held until the fold': [say(CODE), tool, ok, end],
+  'a call under code, read from further up': [say(), say(CODE), tool, ok, p('scroll-away'), end]
+}
 
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
-async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolean }): Promise<{
-  comparedFrames: number
-  emptySamples: number
-  unsharedTransitions: number
-  upwardPx: number
-  scrollDelta: number
-  drops: string[]
-  /** The most empty space seen under the last thing drawn, while the agent works and after. */
-  workingSpace: number
-  restingSpace: number
-  lostThoughtFrames: number
-  /** The most of a row that the one below it, backdrop included, covered in any painted frame of each step. */
-  overlaps: string[]
-  /** Painted frames with a live line, so that `overlaps` cannot be empty for want of one. */
-  liveLineFrames: number
-  /** From the end of each reply's last block to the command under it, as the agent works. */
-  commandGaps: number[]
-  /** The same once the turn ends, with its fold opened. */
-  settledGaps: number[]
-  /** How long Thinking took to return to rest after a row landed above it. */
-  thinkingReturns: { step: string; ms: number }[]
-}> {
+async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolean }) {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
   let isWorking = true
@@ -104,63 +157,48 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   const drops: string[] = []
   let before: Map<string, number> | null = null
   let tops: Map<string, number> | null = null
-  let foldsBefore = 0
-  let folds = 0
+  let [foldsBefore, folds, covered] = [0, 0, 0]
   let ticks = 0
   let comparedFrames = 0
   let emptySamples = 0
   let unsharedTransitions = 0
   let upwardPx = 0
   let step = ''
-  let workingSpace = 0
-  let restingSpace = 0
-  let readsThought = false
+  const m = { workingSpace: 0, restingSpace: 0, lostThoughtFrames: 0, liveLineFrames: 0 }
+  let [readsThought, hasLiveLine] = [false, false]
   let waiting = ''
-  let lostThoughtFrames = 0
-  const overlaps = new Map<string, number>()
-  let covered = 0
-  let hasLiveLine = false
-  let liveLineFrames = 0
   let lastReply: string | null = null
-  const replies: string[] = []
-  const commandGaps: number[] = []
+  const overlaps = new Map<string, number>()
+  const [replies, commandGaps]: [string[], number[]] = [[], []]
   const thinkingReturns: { step: string; ms: number }[] = []
   let returnWatch: { step: string; movedAt: number | null; waitForReveal: boolean } | null = null
+  const THOUGHT = 'Look at the reader first.'
+  const ROW_SEL = '[data-native-chat-row-key],[data-native-chat-activity-line]'
+  const column = document.querySelector('[data-native-chat-transcript-column]')!
   const bottomGap = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
   const commandGap = (reply: string) => {
-    const lastBlock = scroller.querySelector(
-      `[data-native-chat-find-entry="${reply}"] > :last-child`
+    const last = scroller.querySelector(`[data-native-chat-find-entry="${reply}"] > :last-child`)!
+    const cmd = [...column.querySelectorAll('[data-native-chat-tool-run-state]')].find(
+      (each) => last.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING
     )!
-    const command = [...column.querySelectorAll('[data-native-chat-tool-run-state]')].find(
-      (each) => lastBlock.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING
-    )!
-    return command.getBoundingClientRect().top - lastBlock.getBoundingClientRect().bottom
+    return cmd.getBoundingClientRect().top - last.getBoundingClientRect().bottom
   }
-  const THOUGHT = 'Look at the reader first.'
-  const column = document.querySelector('[data-native-chat-transcript-column]')!
   const spaceBelow = () => {
-    const drawn = [
-      ...column.querySelectorAll(
-        '[data-native-chat-row-key], [data-native-chat-activity-line], [data-native-chat-message-id]'
-      )
-    ].map((each) => each.getBoundingClientRect().bottom)
-    return column.getBoundingClientRect().bottom - Math.max(...drawn)
-  }
-  /** Where a row starts to paint, its backdrop included. */
-  const paintedTop = (row: Element) => {
-    const backdrop = getComputedStyle(row, '::before')
-    const reach = backdrop.content === 'none' ? 0 : Number.parseFloat(backdrop.top) || 0
-    return row.getBoundingClientRect().top + Math.min(0, reach)
+    const bottoms = [...column.querySelectorAll(`${ROW_SEL},[data-native-chat-message-id]`)].map(
+      (el) => el.getBoundingClientRect().bottom
+    )
+    return column.getBoundingClientRect().bottom - Math.max(...bottoms)
   }
   const readOverlap = () => {
-    const drawn = [
-      ...column.querySelectorAll('[data-native-chat-row-key], [data-native-chat-activity-line]')
-    ]
+    const drawn = [...column.querySelectorAll(ROW_SEL)]
     covered = 0
     for (const [index, row] of drawn.entries()) {
       const above = drawn[index - 1]
       if (above && !above.contains(row)) {
-        covered = Math.max(covered, above.getBoundingClientRect().bottom - paintedTop(row))
+        const bg = getComputedStyle(row, '::before')
+        const reach = bg.content === 'none' ? 0 : Number.parseFloat(bg.top) || 0
+        const top = row.getBoundingClientRect().top + Math.min(0, reach)
+        covered = Math.max(covered, above.getBoundingClientRect().bottom - top)
       }
     }
     hasLiveLine = column.querySelector('[data-native-chat-activity-line]') !== null
@@ -187,7 +225,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       'button[data-native-chat-turn-status="settled"][aria-expanded="false"]'
     ).length
     if (readsThought && !column.textContent.includes(THOUGHT)) {
-      lostThoughtFrames += 1
+      m.lostThoughtFrames += 1
     }
   }
   const observer = new ResizeObserver(read)
@@ -202,7 +240,7 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       if (covered > 0.6) {
         overlaps.set(step, Math.max(covered, overlaps.get(step) ?? 0))
       }
-      liveLineFrames += hasLiveLine ? 1 : 0
+      m.liveLineFrames += hasLiveLine ? 1 : 0
       if (tops.size === 0) {
         emptySamples += 1
       }
@@ -290,21 +328,14 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       document.querySelector<HTMLElement>('[data-native-chat-tool-run-state="live"]')!.click()
     } else if (played.play === 'queue') {
       waiting = id
-      rows.push({
-        id,
-        role: 'user',
-        blocks: text('And the writer?'),
-        source: 'transcript',
-        timestamp: Date.now(),
-        unsent: true
-      })
+      const base = { id, role: 'user', source: 'transcript', unsent: true } as const
+      rows.push({ ...base, blocks: text('And the writer?'), timestamp: Date.now() })
       show()
     } else if (played.play === 'scroll-away') {
       scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -60, bubbles: true }))
       scroller.scrollTop -= 60
       // The reader's own scroll is no jump.
-      before = null
-      tops = null
+      before = tops = null
     } else if (played.play === 'end') {
       isWorking = false
       show()
@@ -353,12 +384,12 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
       thinkingReturns.push({ step: returnWatch.step, ms: performance.now() - returnWatch.movedAt })
     }
     returnWatch = null
-    workingSpace = Math.max(workingSpace, isWorking ? space : 0)
+    m.workingSpace = Math.max(m.workingSpace, isWorking ? space : 0)
     if (played.play === 'tool' && lastReply !== null) {
       replies.push(lastReply)
       commandGaps.push(commandGap(lastReply))
-      lastReply = null
-    } else if (!['say', 'think', 'compact', 'compacted'].includes(played.play)) {
+    }
+    if (!['say', 'think', 'compact', 'compacted'].includes(played.play)) {
       lastReply = null
     }
   }
@@ -366,10 +397,11 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
   show()
   recording = false
   await wait(600)
-  restingSpace = spaceBelow()
+  m.restingSpace = spaceBelow()
   if (opensFold) {
-    const bars = [...column.querySelectorAll<HTMLElement>('button[data-native-chat-turn-status]')]
-    bars.at(-1)!.click()
+    ;[...column.querySelectorAll<HTMLElement>('button[data-native-chat-turn-status]')]
+      .at(-1)!
+      .click()
     await wait(600)
   }
   const settledGaps = opensFold ? replies.map(commandGap) : []
@@ -382,11 +414,8 @@ async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolea
     upwardPx,
     scrollDelta: scroller.scrollTop - startScrollTop,
     drops,
-    workingSpace,
-    restingSpace,
-    lostThoughtFrames,
+    ...m,
     overlaps: [...overlaps].map(([at, px]) => `${px.toFixed(1)} px at ${at}`),
-    liveLineFrames,
     commandGaps,
     settledGaps,
     thinkingReturns
@@ -433,24 +462,19 @@ for (const [name, steps] of Object.entries(TURNS)) {
       }
       const endings = ENDING_TURNS.find((turn) => turn.steps === steps)
       const played = await page.evaluate(playTurn, { steps, opensFold: endings !== undefined })
-      expect(played.emptySamples).toBe(0)
-      expect(played.unsharedTransitions).toBe(0)
+      expect(played).toMatchObject({ emptySamples: 0, unsharedTransitions: 0, drops: [] })
+      expect(played).toMatchObject({ lostThoughtFrames: 0, overlaps: [] })
       expect(played.comparedFrames).toBeGreaterThan(40)
       if (steps === TURN) {
         expect(played.upwardPx).toBeGreaterThan(100)
         expect(played.scrollDelta).toBeGreaterThan(100)
       }
-      expect(played.drops).toEqual([])
-      expect(played.lostThoughtFrames).toBe(0)
-      expect(played.overlaps).toEqual([])
       expect(played.workingSpace).toBeLessThanOrEqual(played.restingSpace + 0.6)
       if (endings) {
-        expect(played.commandGaps).toEqual(endings.gaps)
-        expect(played.settledGaps).toEqual(endings.gaps)
+        expect([played.commandGaps, played.settledGaps]).toEqual([endings.gaps, endings.gaps])
       } else if (steps === COMPACTING) {
-        expect(played.commandGaps.length).toBeGreaterThan(0)
         expect(played.commandGaps.map((gap) => Math.round(gap * 10) / 10)).toEqual(
-          COMPACTING_GAPS.get(setting.fontSize ?? 14)
+          COMPACT_GAPS[setting.fontSize ?? 14]
         )
       } else if (!steps.some((step) => step.play === 'say' && step.words.includes('```'))) {
         // A reply of any length stands equally far above its command.
@@ -470,6 +494,107 @@ for (const [name, steps] of Object.entries(TURNS)) {
   }
 }
 
+type Wait = { scrollUp: number } | { chipRoom: string } | { endsAfterMs: number }
+
+/** Plays a chat's wait for its newest messages; reads the loading text against the last row in every frame. */
+async function playWait(wait: Wait): Promise<{
+  /** Farthest the last row stood from its place before the wait. */
+  moved: number
+  gaps: number[]
+  /** Whether the end fade dims the text once it rests. */
+  dimmed: boolean
+}> {
+  const frame = () => new Promise(requestAnimationFrame)
+  const messages = Array.from({ length: 24 }, (_, index): NativeChatMessage => ({
+    id: `kept-${index}`,
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    blocks: [{ type: 'text', text: 'The importer reads each row once and checks its columns.' }],
+    source: 'transcript',
+    state: 'completed',
+    timestamp: Date.parse('2026-12-04T09:00:00Z') + index * 30_000,
+    journalPosition: { sequence: index + 1, index: 0 },
+    journalRevision: 1
+  }))
+  const show = (readCurrent: boolean) => {
+    const showTurn: unknown = Reflect.get(window, 'showTurn')
+    if (typeof showTurn === 'function') {
+      showTurn({ messages, isWorking: false, readCurrent })
+    }
+  }
+  const lastRowBottom = () =>
+    [...document.querySelectorAll('[data-native-chat-row-key]')].at(-1)?.getBoundingClientRect()
+      .bottom ?? 0
+  const textBox = () => {
+    const line = document.querySelector('[data-native-chat-latest-loading]')
+    const words = line && document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()
+    if (!words) {
+      return null
+    }
+    const range = document.createRange()
+    range.selectNode(words)
+    return range.getBoundingClientRect()
+  }
+  show(true)
+  for (let count = 0; count < 20; count += 1) {
+    await frame()
+  }
+  const restingAt = lastRowBottom()
+  let moved = 0
+  const gaps: number[] = []
+  const watch = async (until: () => boolean, still = true) => {
+    while (!until()) {
+      const text = textBox()
+      if (text) {
+        gaps.push(text.top - lastRowBottom())
+      }
+      if (still) {
+        moved = Math.max(moved, Math.abs(lastRowBottom() - restingAt))
+      }
+      await frame()
+    }
+  }
+  const after = (ms: number) => {
+    const end = performance.now() + ms
+    return () => performance.now() > end
+  }
+  show(false)
+  if ('endsAfterMs' in wait) {
+    await watch(after(wait.endsAfterMs))
+    show(true)
+    // Past the text's own time on screen.
+    await watch(after(700))
+    return { moved, gaps, dimmed: false }
+  }
+  await watch(() => textBox() !== null)
+  const scroller = document.querySelector('[data-native-chat-scroll]')!
+  if ('scrollUp' in wait) {
+    scroller.scrollTop -= wait.scrollUp
+  } else {
+    // What the worker chip sets on the message list as it appears.
+    document
+      .querySelector('[data-transcript-controls]')!
+      .parentElement!.style.setProperty('--native-chat-worker-chip-room', wait.chipRoom)
+  }
+  // Scrolling away takes the text off a frame later.
+  await watch(after(200), false)
+  const fade = Number.parseFloat(
+    getComputedStyle(scroller).getPropertyValue('--native-chat-dock-fade')
+  )
+  const clearTo = scroller.getBoundingClientRect().bottom - fade
+  const fades = scroller.querySelector('[data-native-chat-latest-loading]') !== null
+  return { moved, gaps, dimmed: fades && (textBox()?.bottom ?? 0) > clearTo }
+}
+
+// The loading text was drawn over the scroller and covered the last reply's buttons.
+const WAITS: Wait[] = [
+  { scrollUp: 0 },
+  { scrollUp: 10 },
+  { scrollUp: 30 },
+  { scrollUp: 48 },
+  { chipRoom: '26px' },
+  { endsAfterMs: 150 },
+  { endsAfterMs: 2000 }
+]
 for (const wait of WAITS) {
   test(`the loading line covers and moves nothing, ${JSON.stringify(wait)}`, async ({ page }) => {
     const id = encodeURIComponent('native-chat/viewport/scroll/NativeChatTurnScroll:turn')
@@ -510,6 +635,70 @@ test.describe('a long translation in a narrow chat', () => {
     })
   }
 })
+
+/** Shows and hides the loading text in a subagent's sheet while its reader stands at the very end. */
+async function playSheetWait(): Promise<{
+  reserve: number
+  growth: number
+  moved: number
+  pastEnd: number
+  clipped: number
+}> {
+  const frame = () => new Promise(requestAnimationFrame)
+  const settle = async () => {
+    for (let count = 0; count < 20; count += 1) {
+      await frame()
+    }
+  }
+  const messages = Array.from({ length: 24 }, (_, index): NativeChatMessage => ({
+    id: `sheet-${index}`,
+    role: 'assistant',
+    agentId: 'helper',
+    blocks: [{ type: 'text', text: 'The importer reads each row once and checks its columns.' }],
+    source: 'transcript',
+    state: 'completed',
+    timestamp: Date.parse('2026-12-04T09:00:00Z') + index * 30_000
+  }))
+  const show = (readCurrent: boolean) => {
+    const showTurn: unknown = Reflect.get(window, 'showTurn')
+    if (typeof showTurn === 'function') {
+      showTurn({ messages, isWorking: false, readCurrent, sheetAgentId: 'helper' })
+    }
+  }
+  const text = () => document.querySelector('[data-native-chat-latest-loading] > div')
+  const lastRowBottom = () =>
+    [...document.querySelectorAll('[data-native-chat-row-key]')].at(-1)!.getBoundingClientRect()
+      .bottom
+  show(true)
+  await settle()
+  const scroller = document.querySelector('[data-native-chat-scroll]')!
+  scroller.scrollTop = scroller.scrollHeight
+  await settle()
+  const restingAt = lastRowBottom()
+  const height = scroller.scrollHeight
+  const outer = document.querySelector('[data-native-chat-transcript-column]')!.parentElement!
+  const reserve = Number.parseFloat(getComputedStyle(outer).paddingBottom)
+  show(false)
+  while (!text()) {
+    await frame()
+  }
+  const growth = scroller.scrollHeight - height
+  let moved = Math.abs(lastRowBottom() - restingAt)
+  // A reader who keeps scrolling down reaches any height the text added.
+  scroller.scrollTop = scroller.scrollHeight
+  await settle()
+  moved = Math.max(moved, Math.abs(lastRowBottom() - restingAt))
+  const line = text()!
+  const pastEnd = line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom
+  const clipped = line.scrollHeight - line.clientHeight
+  show(true)
+  while (text()) {
+    await frame()
+  }
+  await settle()
+  moved = Math.max(moved, Math.abs(lastRowBottom() - restingAt))
+  return { reserve, growth, moved, pastEnd, clipped }
+}
 
 // The sheet's end padding grew slower than message text, so above 13px the loading text reached past it.
 for (const locale of ['en', 'es']) {
