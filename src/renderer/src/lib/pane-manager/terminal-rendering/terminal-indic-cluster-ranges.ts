@@ -15,7 +15,7 @@ const INDIC_CLUSTER = new RegExp(
 // Mn-only clusters (e.g. কু) already render in their single base cell.
 const SPANS_MULTIPLE_CELLS = new RegExp(`\\p{Mc}|[${VIRAMAS}]\\u200D?\\p{L}`, 'u')
 
-export function containsIndicScriptText(text: string): boolean {
+function containsIndicScriptText(text: string): boolean {
   for (let index = 0; index < text.length; index++) {
     const unit = text.charCodeAt(index)
     if (unit >= INDIC_SCAN_FLOOR && unit <= INDIC_SCAN_CEILING) {

@@ -3,12 +3,12 @@ import { ReceiptHistory } from './agent-cli-receipt-history'
 import { admitLocal } from './agent-cli-local-update'
 import { agentCliAutoUpdateOffer, cachedTarget, localOffer } from './agent-cli-auto-update-offer'
 import { allowed, consentWrite } from './agent-cli-consent'
-import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
+import type { AutoRunRequest } from '#shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   effectiveAgentCliUpdateMode,
   type AgentCliAutoUpdateState
-} from '../../shared/updater/agent-cli-update-mode'
+} from '#shared/updater/agent-cli-update-mode'
 import {
   getActiveAgentCliPolicy,
   captureAgentCliPolicy
@@ -249,7 +249,9 @@ export function createAgentCliAutoUpdate(
         })
         if (!disposed && allowed(fence)) {
           changed?.(
-            result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
+            result.ok
+              ? { ...update, status: 'succeeded', version: result.version }
+              : { ...update, status: 'failed', detail }
           )
         }
         return terminal

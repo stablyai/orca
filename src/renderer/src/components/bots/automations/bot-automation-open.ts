@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AutomationListBotFilter } from '@/store/slices/ui/automations-page-location'
 
 /** Opens an automation, or one of its runs, on the Automations page of the host that has it. */

@@ -9,6 +9,7 @@ import {
   PAIRING_CODE_MAX_CHARACTERS,
   PAIRING_INPUT_MAX_CHARACTERS
 } from './mobile-pairing-protocol-limits'
+import { stripOuterWrappers } from './pasted-pairing-code'
 import { isPlainRecord } from '../../validation/plain-record'
 
 export type PairingCodeParseFailureReason =
@@ -156,18 +157,6 @@ export function parsePairingCodeDetailed(input: string): ParsePairingCodeDetaile
     return { ok: true, offer: validated.data }
   }
   return { ok: false, reason: classifyInvalidPairingPayload(raw) }
-}
-
-function stripOuterWrappers(value: string): string {
-  let start = 0
-  while (start < value.length && `'"\`<`.includes(value.charAt(start))) {
-    start += 1
-  }
-  let end = value.length
-  while (end > start && `'"\`>`.includes(value.charAt(end - 1))) {
-    end -= 1
-  }
-  return value.slice(start, end)
 }
 
 function hasSurroundingQuotesOrExtraText(trimmed: string): boolean {

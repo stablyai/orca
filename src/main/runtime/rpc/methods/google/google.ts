@@ -35,6 +35,8 @@ import { googleCallerAccount } from '../../google-caller-api'
 import { botGoogleAccess } from '#shared/google/google-bot-accounts'
 import { tellBotCardAnswer } from '../bots/requests/offer-answer'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
+import { endSignInWithAccess } from '../../../../bots/team-share/bot-share-chats'
 
 const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
 
@@ -111,7 +113,7 @@ export const GOOGLE_METHODS = [
     name: 'google.status',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: GoogleStatusParams,
     handler: async (params, context): Promise<GoogleStatusView> => {
       const connect = await google()
@@ -177,13 +179,20 @@ export const GOOGLE_METHODS = [
       refuseFromBot(botToken, ctx)
       // Only a person at this host sees a browser opened here; a paired device opens its own.
       const here = ctx.caller?.kind === 'local-cli' || ctx.caller?.kind === 'desktop'
-      return (await google()).startSignIn(flowOwner(ctx), {
+      const connect = await google()
+      const flow = await connect.startSignIn(flowOwner(ctx), {
         ...(callerLoopbackPort !== undefined ? { callerLoopbackPort } : {}),
         ...(account ? { loginHint: account } : {}),
         ...(services ? { services } : {}),
         ...(currentApp ? { currentApp } : {}),
         openBrowser: here && callerLoopbackPort === undefined
       })
+      endSignInWithAccess(ctx, {
+        id: flow.flowId,
+        isOpen: () => connect.isSigningIn(flow.flowId),
+        end: () => connect.cancelSignIn(flowOwner(ctx), flow.flowId)
+      })
+      return flow
     }
   }),
   defineMethod({

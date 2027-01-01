@@ -1,4 +1,4 @@
-import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { RELEASE_SYNCHRONIZED_OUTPUT } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import {
   safeFit,
@@ -13,16 +13,17 @@ import {
 } from '../../snapshots/terminal-snapshot-replay-paint'
 
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
-import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+import { CURSOR_SHOW_SEQUENCE } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   FOCUS_REPORTING_DISABLE_SEQUENCE
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
+} from '#shared/terminal/protocol/input-modes/terminal-focus-reports'
 import {
   parsedViewportShowsParkedCursorAgentScreen,
   terminalHasFocusReportingEnabled,
   terminalOwnsDomFocus
 } from '../reattach/cursor-agent-reattach-screen'
+import { resizePaneForReplay } from '../reattach/reattach-grid-fit'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
@@ -169,18 +170,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       }
       // Replay wraps/cursor moves require host geometry; wrong-grid clipping can persist forever on idle TUIs.
       const sourceGrid = resolvePositiveTerminalDimensions(snapshotCols, snapshotRows)
-      if (
-        sourceGrid &&
-        (session.pane.terminal.cols !== sourceGrid.cols ||
-          session.pane.terminal.rows !== sourceGrid.rows)
-      ) {
-        // Do not forward parsing-only resize; destination fit owns the host’s real grid.
-        session.suppressStructuralReplayPtyResize = true
-        try {
-          session.pane.terminal.resize(sourceGrid.cols, sourceGrid.rows)
-        } finally {
-          session.suppressStructuralReplayPtyResize = false
-        }
+      if (sourceGrid && resizePaneForReplay(session, sourceGrid.cols, sourceGrid.rows)) {
         replayedAtSourceGrid = true
       }
       // Authoritative empty clearing frames must also retire prior agent-screen evidence.

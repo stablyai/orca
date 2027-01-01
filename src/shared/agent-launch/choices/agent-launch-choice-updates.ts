@@ -35,9 +35,9 @@ export function agentLaunchChoiceUpdates(
   const permissionMode = resolveAgentPermission(agent, settings).choice
   const storedArgs = settings.agentDefaultArgs?.[agent]
   const userArgs = input.userArgs ?? storedArgs ?? ''
+  const permissionPatch = input.patch?.permissionMode
   // A flag typed along with this pick is the user's own; only a stored one is a leftover.
-  const replacesStoredFlag =
-    input.patch?.permissionMode && liftAgentPermissionArgs(agent, storedArgs).choice
+  const replacesStoredFlag = permissionPatch && liftAgentPermissionArgs(agent, storedArgs).choice
   const result = reconcileAgentChoiceArgs({
     agent,
     userArgs: replacesStoredFlag ? liftAgentPermissionArgs(agent, userArgs).args : userArgs,
@@ -73,6 +73,7 @@ export function agentLaunchChoiceUpdates(
       (settings.agentDefaultArgs?.[agent]?.trim() ?? '')
   const nextPermission =
     result.choices.permissionMode ?? (removedPermission ? 'own' : permissionMode)
+  const pickedPermission = permissionPatch && result.choices.permissionMode === permissionPatch
   const choices = { ...settings.agentLaunchChoices }
   const model = normalizeAgentModelOptionChoices(result.choices)
   if (model) {
@@ -86,9 +87,10 @@ export function agentLaunchChoiceUpdates(
       ...settings.agentDefaultArgs,
       [agent]: result.userArgs
     }),
-    ...(input.patch?.permissionMode === 'default'
+    // An explicit pick is stored even when it equals the inherited value, so a later global change can't move it.
+    ...(permissionPatch === 'default'
       ? applyAgentPermissionOverrides(settings, [agent], 'default')
-      : nextPermission !== permissionMode
+      : pickedPermission || nextPermission !== permissionMode
         ? applyAgentPermissionOverrides(settings, [agent], nextPermission)
         : {})
   }

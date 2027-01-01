@@ -5,12 +5,9 @@ import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
 import { useState, useRef } from 'react'
-import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type {
-  LinearCustomViewSummary,
-  LinearProjectSummary
-} from '../../../../../shared/linear/project-types'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearCustomViewSummary, LinearProjectSummary } from '#shared/linear/project-types'
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
 export function useTaskPageLinearContextState(
   groups: Pick<TaskPageGroups, 'taskPage' | 'sourceHosts'>

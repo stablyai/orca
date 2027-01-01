@@ -13,7 +13,8 @@ import {
 } from '#shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botTeamsCalls } from './bot-connector-host-calls'
-import { botRefKey, type BotRef } from './bot-hosts'
+import { botsExpect, subscribeToBotChanges } from './bot-catalog-snapshot'
+import type { BotRef } from './bot-hosts'
 import { createConnectorHostState } from './connector-host-state'
 import { hostConnectorAccount } from './signed-in-orca-account'
 
@@ -25,7 +26,7 @@ export type BotTeamsView =
 
 /** `setUp`: this window may set a bot up there, which a teammate can't on every cloud.
  *  `failed`: nobody can say, which is not on. */
-export type TeamsOffer =
+type TeamsOffer =
   | { status: 'loading' }
   | { status: 'on'; setUp: boolean }
   | { status: 'off' }
@@ -156,6 +157,9 @@ function createTeamsState(bot: BotRef): TeamsState {
   const state: TeamsState = createConnectorHostState<BotTeamsView>({
     loading: LOADING,
     connector: 'teams',
+    // Deleted from its own settings, it is still shown when the list changes. Not at once: React may take
+    // the same state up again right away.
+    onUnused: () => queueMicrotask(dropDeletedBots),
     ask: async (hostId) => {
       const last = state.read(hostId)
       const next = await askTeams(bot)
@@ -193,14 +197,34 @@ function createTeamsState(bot: BotRef): TeamsState {
   return state
 }
 
-const states = new Map<string, TeamsState>()
+const states = new Map<ExecutionHostId, Map<string, TeamsState>>()
+let droppingDeleted = false
+
+/** Once a computer no longer lists a bot, nothing is kept of it. */
+function dropDeletedBots(): void {
+  for (const [hostId, onHost] of states) {
+    for (const [id, state] of onHost) {
+      if (!botsExpect(hostId, (bot) => bot.id === id) && state.release()) {
+        onHost.delete(id)
+      }
+    }
+  }
+}
 
 function stateOf(bot: BotRef): TeamsState {
-  const key = botRefKey(bot)
-  let state = states.get(key)
+  let onHost = states.get(bot.hostId)
+  if (!onHost) {
+    onHost = new Map()
+    states.set(bot.hostId, onHost)
+  }
+  if (!droppingDeleted) {
+    droppingDeleted = true
+    subscribeToBotChanges(dropDeletedBots)
+  }
+  let state = onHost.get(bot.id)
   if (!state) {
     state = createTeamsState({ hostId: bot.hostId, id: bot.id })
-    states.set(key, state)
+    onHost.set(bot.id, state)
   }
   return state
 }
@@ -210,6 +234,9 @@ const subscribeToNone = (): (() => void) => () => {}
 export const readBotTeams = (bot: BotRef): BotTeamsView => stateOf(bot).read(bot.hostId)
 export const refreshBotTeams = (bot: BotRef): Promise<BotTeamsView> =>
   stateOf(bot).refresh(bot.hostId)
+/** Asks again for every bot of a computer whose Teams state some surface read. */
+export const refreshHostBotTeams = (hostId: ExecutionHostId): Promise<unknown> =>
+  Promise.all([...(states.get(hostId)?.values() ?? [])].map((state) => state.refresh(hostId)))
 
 /** The bot's Teams state, asked for when shown unless kept; `shown` false only follows it. */
 export function useBotTeams(bot: BotRef | null, shown = true): BotTeamsView {

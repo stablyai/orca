@@ -16,7 +16,7 @@ import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   pluginRepositoryHostName,
   pluginRepositoryPageUrl
-} from '../../../../../shared/plugins/catalog/plugin-repository-link'
+} from '#shared/plugins/catalog/plugin-repository-link'
 import type { PluginAuthor } from '../presentation/plugin-author'
 import {
   pluginAuthorGithubUrl,
@@ -93,9 +93,7 @@ export function PluginDetailInfo({
   const intlLocale = useIntlLocale()
   const plugin = entry.installed
   const listing = entry.listing
-  const rollbackVersion = usePluginRollbackVersion(
-    plugin?.source?.kind === 'marketplace' ? plugin.pluginKey : null
-  )
+  const rollbackVersion = usePluginRollbackVersion(plugin)
   const installCount = usePluginInstallCount(entry)
   const updated = formatPluginReleaseDate(listing?.updatedAt, intlLocale)
   const license = plugin?.license ?? listing?.license

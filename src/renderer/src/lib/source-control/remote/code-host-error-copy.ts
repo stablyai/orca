@@ -1,12 +1,14 @@
 import { translate } from '@/i18n/i18n'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
+import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
 import {
   CODE_HOST_FAILURE_COPY as EN,
   type CodeHostFailureCode
-} from '../../../../../shared/source-control/code-host-failure-copy'
+} from '#shared/source-control/code-host-failure-copy'
 import {
   REVIEW_START_POINT_FAILURE_COPY as START_EN,
   type ReviewStartPointFailureCode
-} from '../../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+} from '#shared/worktree/hosted-review/review-start-point-failure-copy'
 
 // null = required detail missing; caller shows the host's English `error`.
 const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null> = {
@@ -163,6 +165,9 @@ export function codeHostErrorText(
 export function codeHostErrorText(
   failure: CodeHostFailureLike & { error?: string }
 ): string | undefined {
+  if (failure.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE) {
+    return outcomeUnknownText()
+  }
   if (!isCodeHostFailureCode(failure.errorCode)) {
     return failure.error
   }

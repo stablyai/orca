@@ -20,18 +20,18 @@ import { WebhookSecretDialog } from '@/components/bots/webhooks/WebhookSecretDia
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../shared/bot-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WebhookSummary } from '../../../../shared/rpc-contract/webhooks-params'
-import { NATIVE_CHAT_SECRET_PROPS } from '../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import type { Bot } from '#shared/bot-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
+import { NATIVE_CHAT_SECRET_PROPS } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
-import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
+import type { BotCardCopyValues } from '#shared/native-chat/bot-cards/bot-card-copy'
 import {
   WEBHOOK_CARD_COPY as COPY,
   webhookCardBodyView,
   webhookCardShows,
   type WebhookCardSay
-} from '../../../../shared/bots/connectors/webhook-card-view'
+} from '#shared/bots/connectors/webhook-card-view'
 
 const PIECES: Record<keyof typeof COPY, (t: Translate, values?: BotCardCopyValues) => string> = {
   title: (t) => t('bots.webhooks.card.title', COPY.title),

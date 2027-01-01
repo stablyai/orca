@@ -8,11 +8,11 @@ import { settleJournalLazyOutputs } from '../output/journal-stored-output'
 
 const JOURNAL_BEGIN_RETRIES = 2
 
-export type JournalSqlBatchOutcome<Value> =
+type JournalSqlBatchOutcome<Value> =
   | { committed: true; value: Value }
   | { committed: false; error: unknown }
 
-export type JournalSqlBatchResult<Value> = {
+type JournalSqlBatchResult<Value> = {
   outcomes: JournalSqlBatchOutcome<Value>[]
 }
 

@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { ExecutionHostVmState } from '../../../../../../shared/execution-host/execution-host-health'
+import type { ExecutionHostVmState } from '#shared/execution-host/execution-host-health'
 import {
   getVmStateLabel,
   VmStateTooltipBody,

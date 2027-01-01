@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   WebhookCallShow,
   WebhookCalls,
@@ -11,7 +11,7 @@ import {
   WebhookSample,
   WebhookSecret,
   WebhooksList
-} from '../../../../shared/rpc-contract/webhooks-params'
+} from '#shared/rpc-contract/webhooks-params'
 import { deleteAutomationRecordingCancelledWait } from '../../../bots/automations/bot-wait-cancel'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { dropWebhookRule } from '../../../webhooks/webhook-hooks'
@@ -20,7 +20,7 @@ import { defineMethod } from '../core'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
-  const service = runtime.getWebhooks()
+  const service = runtime.parts.commands.automations.getWebhooks()
   if (!service) {
     throw new Error('webhooks_unavailable')
   }
@@ -103,7 +103,7 @@ export const WEBHOOK_METHODS = [
       { runtime }
     ): Promise<RpcResultByMethod['webhooks.pause']> => {
       const automation = webhooks(runtime).automationOf(hookId)
-      await runtime.updateAutomation(automation.id, { enabled: !paused })
+      await runtime.parts.commands.automations.update(automation.id, { enabled: !paused })
       return { paused, pending: await webhooks(runtime).lifecyclePending(hookId) }
     }
   }),
@@ -116,7 +116,7 @@ export const WEBHOOK_METHODS = [
     handler: async ({ hookId }, { runtime }): Promise<RpcResultByMethod['webhooks.delete']> => {
       // The cloud deletes the hook once nothing here lists its rule.
       await dropWebhookRule<Promise<unknown>>(webhooks(runtime).automationOf(hookId), {
-        setTriggers: (id, on) => runtime.updateAutomation(id, { on }),
+        setTriggers: (id, on) => runtime.parts.commands.automations.update(id, { on }),
         remove: (id) => deleteAutomationRecordingCancelledWait(runtime, id, undefined)
       })
       return { removed: true, pending: await webhooks(runtime).lifecyclePending(hookId) }

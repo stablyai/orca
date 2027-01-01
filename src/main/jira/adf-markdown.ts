@@ -139,14 +139,17 @@ function joinBlocks(blocks: MarkdownBlock[]): string {
 function renderBlocks(content: unknown, options?: AdfToMarkdownOptions): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = []
   let delimiter: '.' | ')' = '.'
+  let bullet: '-' | '+' = '-'
   for (const node of asArray(content)) {
-    const block = renderBlock(node, options, delimiter)
+    const block = renderBlock(node, options, delimiter, bullet)
     if (!block.text) {
       continue
     }
     blocks.push(block)
-    // Blank lines alone don't separate ordered lists with the same Markdown delimiter.
-    delimiter = asRecord(node).type === 'orderedList' && delimiter === '.' ? ')' : '.'
+    // Blank lines alone don't separate lists with the same Markdown marker.
+    const type = asRecord(node).type
+    bullet = type === 'bulletList' && bullet === '-' ? '+' : '-'
+    delimiter = type === 'orderedList' && delimiter === '.' ? ')' : '.'
   }
   return blocks
 }
@@ -185,15 +188,16 @@ function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOp
 
 function renderList(
   record: JiraAdfRecord,
-  marker: '-' | '.' | ')',
+  marker: '-' | '+' | '.' | ')',
   options?: AdfToMarkdownOptions
 ): string {
+  const ordered = marker === '.' || marker === ')'
   const order = asRecord(record.attrs).order
   const start =
-    marker !== '-' && typeof order === 'number' && Number.isInteger(order) && order >= 0 ? order : 1
+    ordered && typeof order === 'number' && Number.isInteger(order) && order >= 0 ? order : 1
   return asArray(record.content)
     .map((item, index) =>
-      renderListItem(item, marker === '-' ? '- ' : `${start + index}${marker} `, options)
+      renderListItem(item, ordered ? `${start + index}${marker} ` : `${marker} `, options)
     )
     .join('\n')
 }
@@ -251,7 +255,8 @@ function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions)
 function renderBlock(
   node: unknown,
   options?: AdfToMarkdownOptions,
-  delimiter: '.' | ')' = '.'
+  delimiter: '.' | ')' = '.',
+  bullet: '-' | '+' = '-'
 ): MarkdownBlock {
   if (typeof node === 'string') {
     return { kind: 'block', text: node }
@@ -279,7 +284,7 @@ function renderBlock(
     }
   }
   if (type === 'bulletList') {
-    return { kind: 'list', text: renderList(record, '-', options) }
+    return { kind: 'list', text: renderList(record, bullet, options) }
   }
   if (type === 'orderedList') {
     return { kind: 'list', text: renderList(record, delimiter, options) }

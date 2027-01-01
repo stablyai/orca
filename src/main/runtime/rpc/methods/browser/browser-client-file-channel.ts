@@ -5,8 +5,8 @@ import {
   BrowserClientFileChannelBeginParams,
   BrowserClientFileChannelReadParams,
   BrowserClientFileChannelWriteParams
-} from '../../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { getBrowserClientDownloadTransferStore } from '../../../browser/downloads/browser-client-download-transfer-store'
 import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/runtime-browser-page-registry'
 import {
@@ -178,10 +178,10 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         }
       }
       const claimed = beginClientDownload(params.transferId, start, () =>
-        runtime.cleanupSubscription(watch)
+        runtime.parts.events.subscriptions.cleanup(watch)
       )
       if (claimed) {
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           watch,
           () =>
             void abortClaimedClientDownload(

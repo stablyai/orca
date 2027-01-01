@@ -5,5 +5,7 @@ import { newWorkspaceOverlayHref } from '../../../src/new-workspace/new-workspac
 // Native overlay hosts the page’s Create Workspace drawer over its caller.
 export default function NewWorkspaceRoute() {
   const params = useLocalSearchParams<{ hostId?: string | string[] }>()
-  return <Redirect href={newWorkspaceOverlayHref([firstParam(params.hostId)])} />
+  return (
+    <Redirect href={newWorkspaceOverlayHref([firstParam(params.hostId)], { overHost: true })} />
+  )
 }

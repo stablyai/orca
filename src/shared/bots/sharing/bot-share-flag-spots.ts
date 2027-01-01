@@ -17,7 +17,7 @@ export type BotShareFlagSpot = {
 type Named = readonly { name: string }[]
 
 /** What placing a flag reads of a candidate. */
-export type BotShareFlagSource = {
+type BotShareFlagSource = {
   automationIds: { schedules: readonly string[]; eventSuggestions: readonly string[] }
   /** Files whose shared lines aren't the home file's: no line of theirs opens in the home. */
   rewritten?: readonly string[]

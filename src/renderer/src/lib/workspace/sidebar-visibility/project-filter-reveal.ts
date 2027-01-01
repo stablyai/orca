@@ -1,9 +1,9 @@
 import type { AppState } from '@/store/types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   indexHiddenProjects,
   withoutHiddenFilterRepoIds
-} from '../../../../../shared/project/catalog/hidden-projects'
+} from '#shared/project/catalog/hidden-projects'
 
 export type ProjectFilterRevealState = Pick<
   AppState,

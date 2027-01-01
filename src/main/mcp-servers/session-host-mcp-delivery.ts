@@ -3,13 +3,13 @@
 import type {
   AgentSessionMcpOrcaServer,
   AgentSessionMcpResult
-} from '../../shared/agent-session/options/protocol/agent-session-mcp'
-import { BoundedMap } from '../../shared/collections/bounded-map'
-import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-mcp-server-presentation'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { ORCA_MCP_SOURCE } from '#shared/agent-session/view/agent-session-mcp-server-presentation'
 import type { SessionMcpTools } from './session-mcp-tools'
 import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import { SIGN_IN_NEEDED } from '../bots/tool-relay/bot-tool-relay-sign-in-answer'
-import { HOST_COPY } from '../../shared/host-copy/host-copy'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 
 const delivered = new BoundedMap<string, ReadonlySet<string>>({ maxEntries: 2_000 })
 /** Chats whose agent ignores a session's servers: no host-list edit is theirs. */

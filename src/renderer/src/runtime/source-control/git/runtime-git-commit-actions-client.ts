@@ -1,8 +1,5 @@
-import type { GitAbortOperationRequest } from '../../../../../shared/git/status/git-status-types'
-import type {
-  GitCommitAction,
-  GitCommitActionResult
-} from '../../../../../shared/git/commands/git-commit-action'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import type { GitCommitAction, GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'

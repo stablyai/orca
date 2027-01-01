@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
@@ -9,13 +9,14 @@ import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
+import { useHostWorkspaceDirectory } from './use-host-workspace-directory'
 import { useTranslate } from '@/i18n/use-translate'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
+} from '#shared/worktree/visibility/external-worktree-visibility'
 
 type RepositoryWorktreeDefaultsUpdate = Pick<Repo, 'worktreeBasePath' | 'worktreeBaseRef'> & {
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
@@ -41,6 +42,7 @@ export function RepositoryWorktreeDefaultsSection({
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectId = useId()
+  const hostWorkspaceDirectory = useHostWorkspaceDirectory(repo, settings)
   const editedLocationRepoRef = useRef<string | null>(null)
   const {
     identity: [externalWorktreesSearch, baseSearch, locationSearch]
@@ -66,6 +68,28 @@ export function RepositoryWorktreeDefaultsSection({
       return
     }
     await refreshRepo(repo.id)
+  }
+  const saveLocation = async (text: string): Promise<void> => {
+    // Saving makes the host create the folder, so a visit without an edit saves nothing.
+    if (editedLocationRepoRef.current !== repo.id) {
+      return
+    }
+    const typed = typedPathForHostOrRefuse(text.trim(), getRepoExecutionHostId(repo))
+    if (typed === null) {
+      return
+    }
+    const worktreeBasePath = typed || undefined
+    // Skip unchanged paths because main still prepares the root and may touch the filesystem.
+    if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
+      return
+    }
+    if ((await updateRepo(repo.id, { worktreeBasePath })) === false) {
+      const field = t('auto.components.settings.RepositoryPane.5ff7788414', 'Worktree location')
+      // Names both, because the answer can come after its page was left.
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'), {
+        description: `${repo.displayName} · ${field}`
+      })
+    }
   }
   return (
     <>
@@ -184,29 +208,12 @@ export function RepositoryWorktreeDefaultsSection({
         <RepoSettingsDraftInput
           repoId={repo.id}
           storeValue={repo.worktreeBasePath ?? ''}
-          placeholder={settings?.workspaceDir ?? ''}
+          placeholder={hostWorkspaceDirectory}
           onTextChange={() => {
             editedLocationRepoRef.current = repo.id
           }}
-          onBlur={(e) => {
-            // Saving makes the host create the folder, so a visit without an edit saves nothing.
-            if (editedLocationRepoRef.current !== repo.id) {
-              return
-            }
-            const typed = typedPathForHostOrRefuse(
-              e.currentTarget.value.trim(),
-              getRepoExecutionHostId(repo)
-            )
-            if (typed === null) {
-              return
-            }
-            const worktreeBasePath = typed || undefined
-            // Skip unchanged paths because main still prepares the root and may touch the filesystem.
-            if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
-              return
-            }
-            updateRepo(repo.id, { worktreeBasePath })
-          }}
+          onBlur={(e) => void saveLocation(e.currentTarget.value)}
+          onWindowClose={saveLocation}
           className="h-9 text-sm"
         />
         <p className="text-xs text-muted-foreground">

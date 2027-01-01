@@ -1,12 +1,12 @@
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { PublishedTerminal } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedTerminal } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   PublishedPaneBinding,
   WorkspaceLayoutRecordChange
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
 type Owner = {

@@ -10,11 +10,11 @@ import type {
 } from '../journal/codex-structured-journal-contracts'
 import { codexRefusedPromptIdentity } from '../journal/codex-frame-row-write'
 import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   codexNonMessageIdentity,
@@ -30,7 +30,11 @@ import { appResourceUri } from '../mcp-apps/codex-mcp-apps'
 export type SavedTurnTiming = (
   turnId: string,
   empty: boolean
-) => Promise<Omit<CodexKeptTurnState, 'id' | 'running'>>
+) => Promise<
+  Omit<CodexKeptTurnState, 'id' | 'running'> & {
+    savedOutcome?: ReturnType<typeof readAgentJournalTurnOutcome>
+  }
+>
 
 /** A saved turn row's start and opener; none when unread (its end then writes Codex's facts). */
 export function savedTurnTiming(
@@ -53,6 +57,8 @@ export function savedTurnTiming(
             .catch(() => null)
         : null
     return {
+      savedOutcome:
+        turn.state === 'running' || turn.endInferred ? null : readAgentJournalTurnOutcome(turn),
       ...(refusal?.kind === 'status' ? { refusedPrompt: true as const } : {}),
       ...(startedAt !== undefined ? { startedAt } : {}),
       // Earliest: no opener read in this run can predate the one the live run saw.

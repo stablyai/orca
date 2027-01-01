@@ -3,16 +3,16 @@ import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   applyActivityMarkPatch,
   type ActivityMarkPatch,
   type ActivityMarks
-} from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 import { startActivityMarkHostSync } from './activity-mark-host-sync'
-import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
 import {
   noteRemoteActivityMarksChanged,
   readHostActivityMarks,

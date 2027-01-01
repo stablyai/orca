@@ -4,7 +4,7 @@
  * (UTF-8 strings, buffer bytes), so a
  * message this admits is one the host can admit too.
  */
-export const PRELOAD_PLUGIN_FRAME_LANES = {
+const PRELOAD_PLUGIN_FRAME_LANES = {
   /** Every ordinary message: the host's shared panel message cap. */
   shared: { maxBytes: 64 * 1024 + 1024 },
   /** `files.saveAs` carries a whole file (64 MiB plus envelope). */
@@ -20,7 +20,7 @@ export const PRELOAD_PLUGIN_FRAME_LANES = {
   }
 }
 
-export const PRELOAD_PLUGIN_FRAME_RATE = {
+const PRELOAD_PLUGIN_FRAME_RATE = {
   maxMessages: 600,
   maxBytes: 160 * 1024 * 1024,
   perMs: 10_000
@@ -30,7 +30,7 @@ const DEFAULT_WALK = { maxNodes: 10_000, maxDepth: 100 }
 const textEncoder = new TextEncoder()
 
 /** UTF-8 bytes of strings plus buffer bytes; stops (returning more than `stopAfter`) once over. */
-export function measurePluginFrameMessageBytes(
+function measurePluginFrameMessageBytes(
   message: unknown,
   stopAfter: number,
   walk: { maxNodes: number; maxDepth: number } = DEFAULT_WALK

@@ -2,7 +2,7 @@
 import type {
   ConnectorTelegramPeopleResult,
   ConnectorTelegramPerson
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { TelegramHostService } from './telegram-host-service'
 

@@ -9,6 +9,7 @@ import { piModelOptionIdRefusal } from '../../../../../../shared/agent-session/o
 import { parseBotAvatar, randomMascotAvatar } from '../../../../../../shared/bot-avatar'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
 import type { BotAgent } from '../../../../../../shared/bot-types'
+import { unknownBotAgentRefusal } from '#shared/bots/core/bot-agents'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
   botCreateOfferBody,
@@ -219,7 +220,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     if (!bot) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }
-    if (runtime.lookAround.botOfLook(callerSessionId)) {
+    if (runtime.parts.bots.lookAround.botOfLook(callerSessionId)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     const wanted = proposal.name.toLowerCase()
@@ -241,7 +242,12 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     }
     const agent = proposal.agent ?? bot.agent
     const model = proposal.launch?.model
-    const refusal = agent === 'pi' && model ? piModelOptionIdRefusal(model) : undefined
+    const { customAcpAgents } = runtime.parts.host.requireStore().getSettings()
+    // A server that the offer names knows its own agents and is asked below.
+    const refusal =
+      (on === undefined && proposal.agent
+        ? unknownBotAgentRefusal(proposal.agent, customAcpAgents)
+        : undefined) ?? (agent === 'pi' && model ? piModelOptionIdRefusal(model) : undefined)
     if (refusal) {
       throw new InvalidArgumentError(refusal)
     }

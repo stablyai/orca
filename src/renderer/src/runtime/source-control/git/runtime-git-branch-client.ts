@@ -1,10 +1,11 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { translate } from '@/i18n/i18n'
-import type { BranchSwitchTarget } from '../../../../../shared/git/branch-switch-target'
+import type { BranchSwitchTarget } from '#shared/git/branch-switch-target'
 import type {
   RuntimeGitLocalBranches,
   RuntimeGitSwitchResult,
   RuntimeRepoSearchRefs
-} from '../../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -26,7 +27,7 @@ export async function switchRuntimeGitBranch(
         })
       : callRuntimeRpc(context.target, 'git.switchBranch', params))
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_254)) {
       throw new Error(
         translate(
           'sourceControl.branchPicker.updateHost',

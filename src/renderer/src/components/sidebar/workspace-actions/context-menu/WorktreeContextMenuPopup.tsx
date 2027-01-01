@@ -75,10 +75,10 @@ export function WorktreeContextMenuPopup({
     folderWorkspaceId,
     handleAssignWorkspaceStatus,
     handleCloseAutoFocus,
-    handleCloseTerminals,
+    handleSleep,
     handleDelete,
     handleRemoveParentLink,
-    handleRename,
+    handleEditDetails,
     handleSleepSubtree,
     handleSleepSubtreeWithVm,
     handleTogglePin,
@@ -95,24 +95,27 @@ export function WorktreeContextMenuPopup({
     sleepableWorktrees,
     subtreeSleepableWorktrees,
     suppressOpeningPointerEvent,
+    threadDeleteCount,
     worktree,
     workspaceStatuses
   } = model
   const t = useTranslate()
   const markerMenu = windowMarker && !isMultiContext
-  // Closing its threads takes the "No project" card away, so it is not pinned, filed or removed.
+  // Closing its threads takes a "No project" card away, so it is not pinned or filed.
   const isThreadHome = !isMultiContext && isThreadHomeWorktree(worktree)
+  // The folder that older threads share holds several of them, so only a thread of its own is deleted.
+  const deletable = !isThreadHome || threadDeleteCount > 0
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
       !openedFromAgentRow &&
       !markerMenu &&
-      !isThreadHome &&
+      deletable &&
       !contextDeletePending &&
       shouldShowWorktreeContextMenuDeleteShortcut({
         isMultiContext,
         worktree,
-        batchDeleteCount: batchDeleteWorktrees.length
+        batchDeleteCount: batchDeleteWorktrees.length + threadDeleteCount
       }),
     onDelete: handleDelete
   })
@@ -123,7 +126,7 @@ export function WorktreeContextMenuPopup({
       sleepDisabled={deletingContext || sleepableWorktrees.length === 0}
       descendantCount={lineageDescendantCount}
       subtreeSleepDisabled={deletingSubtree || subtreeSleepableWorktrees.length === 0}
-      onSleep={handleCloseTerminals}
+      onSleep={handleSleep}
       onSleepSubtree={handleSleepSubtree}
     />
   )
@@ -136,7 +139,6 @@ export function WorktreeContextMenuPopup({
           agentRow={agentRow}
           worktreeId={worktree.id}
           openedFromKeyboard={openedFromKeyboard}
-          onClose={() => onMenuOpenChange(false)}
           className={cn('min-w-52', contentClassName)}
           sideOffset={0}
           align="start"
@@ -179,7 +181,7 @@ export function WorktreeContextMenuPopup({
                     (deletingSubtree &&
                       subtreeSleepableWorktrees.some((target) => target.id !== worktree.id))
                   }
-                  onSleep={handleCloseTerminals}
+                  onSleep={handleSleep}
                   hasActiveDescendants={subtreeSleepableWorktrees.some(
                     (target) => target.id !== worktree.id
                   )}
@@ -201,13 +203,13 @@ export function WorktreeContextMenuPopup({
               )}
               {!openedFromAgentRow && (
                 <>
-                  {isThreadHome ? null : <WorktreeContextMenuDeleteItems model={model} />}
+                  {deletable ? <WorktreeContextMenuDeleteItems model={model} /> : null}
                   <DropdownMenuSeparator />
                 </>
               )}
               {!isMultiContext && (
                 <>
-                  <DropdownMenuItem onSelect={handleRename} disabled={isDeleting}>
+                  <DropdownMenuItem onSelect={handleEditDetails} disabled={isDeleting}>
                     <Pencil className="size-3.5" />
                     {t('auto.components.sidebar.WorktreeContextMenu.editDetails', 'Edit Details…')}
                   </DropdownMenuItem>

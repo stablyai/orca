@@ -1,20 +1,20 @@
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   CONNECTOR_TURN_ACTIVITY_LIMITS,
   type ConnectorTurnActivity,
   type ConnectorTurnActivityStep
-} from '../../shared/connectors/connector-turn-activity-contract'
+} from '#shared/connectors/connector-turn-activity-contract'
 import {
   connectorTurnActivityLine,
   connectorTurnActivityStepTitle,
   type ConnectorTurnCommand
-} from '../../shared/connectors/connector-turn-activity-line'
+} from '#shared/connectors/connector-turn-activity-line'
 import {
   nativeChatTaskListTool,
   type NativeChatTaskList
-} from '../../shared/native-chat/input/task-lists/native-chat-task-list'
-import { isCommandToolName } from '../../shared/native-chat/tools/native-chat-tool-activity'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list'
+import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConversationPane } from './external-conversation-types'
 
 // A thread's status is one message edited in place: slower than its source's edit limit, and slow

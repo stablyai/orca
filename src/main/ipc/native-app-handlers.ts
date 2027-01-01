@@ -1,13 +1,11 @@
 import { hostname } from 'node:os'
 import { app, ipcMain } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
-import { ANIMATION_OFFLOAD_STATUS_CHANNEL } from '#shared/app-lifecycle/animation-offload-contract'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
-import { readAnimationOffloadStatus } from '../startup/animation-offload/animation-offload'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { setBeforeRelaunchHook } from '../startup/quit/app-relaunch'
@@ -18,7 +16,7 @@ import {
 import { rebuildSystemTrayMenu } from '../tray/system-tray'
 import { resolveSenderWindow } from '../window/app-window-routing'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
-import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
+import { readCommandStdout } from '../keyboard/macos-keyboard-input-source'
 import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-keyboard-layout-change-notifications'
 import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
@@ -28,7 +26,7 @@ import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
 export type NativeAppSettingsSource = Pick<NativeSettingsProjection, 'getSettings'>
 
 export type RegisterNativeAppHandlersOptions = {
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
   onQuit?: () => void
 }
@@ -40,7 +38,6 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:getMacosUpgradeSupport',
   'app:getLocalHostname',
   'app:getIdentity',
-  ANIMATION_OFFLOAD_STATUS_CHANNEL,
   'wsl:resolveMappedDrivePath',
   'wsl:resolveDriveMountPaths',
   'app:getKeyboardInputSourceId',
@@ -90,7 +87,6 @@ export function registerNativeAppHandlers(
     )
   )
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
-  ipcMain.handle(ANIMATION_OFFLOAD_STATUS_CHANNEL, readAnimationOffloadStatus)
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
     return {
@@ -130,7 +126,7 @@ export function registerNativeAppHandlers(
     }
     try {
       // Focus-in probes must not block the main loop.
-      const { readKeyboardInputSourceId } = await import('./keyboard/macos-keyboard-input-source')
+      const { readKeyboardInputSourceId } = await import('../keyboard/macos-keyboard-input-source')
       const trimmed = (await readKeyboardInputSourceId())?.trim() ?? ''
       return trimmed.length > 0 ? trimmed : null
     } catch {
@@ -139,7 +135,7 @@ export function registerNativeAppHandlers(
     }
   })
   ipcMain.handle('app:getKeyboardLayoutSnapshot', async () =>
-    (await import('./keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
+    (await import('../keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
   )
   ipcMain.handle('app:setWindowMaterialSuppressed', (event, suppressed: unknown) => {
     const window = isFullTrustUIRenderer(event.sender) ? resolveSenderWindow(event.sender) : null

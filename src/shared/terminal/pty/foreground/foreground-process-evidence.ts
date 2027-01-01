@@ -1,5 +1,5 @@
 /** Metadata attached to a host process-table observation. */
-export type ForegroundEvidenceObservation = {
+type ForegroundEvidenceObservation = {
   authorityGeneration: string
   observationEpoch: number
   /** Worst-case capture age on the observing host’s clock, including TTL-shared snapshot staleness.
@@ -20,7 +20,7 @@ export type ForegroundProcessEvidence =
   | ({ verdict: 'unverifiable'; reason: string } & ForegroundEvidenceObservation)
 
 /** Host-owned identity fences returned by the inspect-process RPC. */
-export type HostObservation = ForegroundEvidenceObservation & {
+type HostObservation = ForegroundEvidenceObservation & {
   /** Host PTY key echoed from the request. */
   ptyId: string
   /** Incarnation of the managed PTY on the execution host. */

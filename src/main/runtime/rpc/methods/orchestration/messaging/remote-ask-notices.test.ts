@@ -4,7 +4,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { startRestingQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler.test-fixture'
-import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { remoteAskNotices, retryRemoteAskNotices } from './remote-ask-notices'
 
 const call = vi.hoisted(() => ({ send: vi.fn() }))
@@ -13,7 +13,6 @@ vi.mock('../../../../orchestration/federation/remote-owned/remote-owned-calls', 
 }))
 
 const COORDINATOR = testOrcaSessionId('33333333-3333-4333-8333-333333333333')
-const UNREACHABLE = Object.assign(new Error('offline'), { code: 'remote_runtime_unavailable' })
 
 describe("a paired worker's question its coordinator here stopped on", () => {
   let db: OrchestrationDb
@@ -83,18 +82,23 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'dropped', awaiting: null })
   })
 
-  it('keeps it owed while that computer is unreachable, and sends it on its next pull', async () => {
-    call.send.mockRejectedValueOnce(UNREACHABLE).mockResolvedValue({})
-    const reconciler = start()
-    const id = askedFromBox()
-    db.inbox.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
-    await decided(reconciler)
-    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: null, awaiting: 1 })
+  it.each(['remote_runtime_unavailable', 'runtime_idle_stopped'])(
+    "keeps it owed on %s, and sends it on that computer's next pull",
+    async (code) => {
+      call.send
+        .mockRejectedValueOnce(Object.assign(new Error('offline'), { code }))
+        .mockResolvedValue({})
+      const reconciler = start()
+      const id = askedFromBox()
+      db.inbox.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
+      await decided(reconciler)
+      expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: null, awaiting: 1 })
 
-    retryRemoteAskNotices('env_box')
-    await decided(reconciler)
+      retryRemoteAskNotices('env_box')
+      await decided(reconciler)
 
-    expect(call.send).toHaveBeenCalledTimes(2)
-    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
-  })
+      expect(call.send).toHaveBeenCalledTimes(2)
+      expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
+    }
+  )
 })

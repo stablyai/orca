@@ -1,7 +1,7 @@
 import { getPaletteSupportingAccessibilityLabel } from './worktree-palette-evidence'
 import type { PaletteSearchResult, PaletteSupportingText } from './worktree-palette-search'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { createRecognizedPaletteRank } from '../../../../../../shared/palette-match/palette-document'
+import type { Worktree } from '#shared/worktree/types'
+import { createRecognizedPaletteRank } from '#shared/palette-match/palette-document'
 
 /**
  * A pasted task URL is a recognized exact intent, so its rows lead every section

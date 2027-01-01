@@ -1,23 +1,23 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getSmartGitHubSubmitResolution,
   getSmartGitHubSubmitIntent,
   lookupSmartGitHubSubmitItem
 } from '@/lib/work-items/github/smart-github-submit'
-import { getForkPushWarning } from '../../../../../shared/new-workspace/fork-push-warning'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
+import { getForkPushWarning } from '#shared/new-workspace/fork-push-warning'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import {
   lookupGitHubWorkItemForSource,
   lookupGitHubWorkItemByOwnerRepoForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   type PendingSmartGitHubSubmitResolution,
   getGitHubLinkedWorkItemIdentity
@@ -46,6 +46,7 @@ export function useGitHubSubmitResolution(
     setName
   } = groups.sourceContextState
   const {
+    baseBranch,
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
@@ -71,7 +72,7 @@ export function useGitHubSubmitResolution(
           selectedRepo &&
           selectedRepoIsGit
         ) {
-          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection)
+          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection, baseBranch)
         }
         const startPointSelection = reviewSelection?.kind === 'github-pr' ? reviewSelection : null
         const linkedWorkItemIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItem)
@@ -254,6 +255,7 @@ export function useGitHubSubmitResolution(
       setStartFromResetHint(null)
       return resolution
     }, [
+      baseBranch,
       folderSourceRepos,
       isProjectGroupTarget,
       linkedWorkItem,

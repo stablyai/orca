@@ -8,11 +8,11 @@ const toastMocks = vi.hoisted(() => ({
 vi.mock('sonner', () => ({
   toast: toastMocks
 }))
-import { TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/runtime-terminal-file-path'
+import { TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-terminal-file-path'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../../../../shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/protocol/protocol-version'
 import type { DocPreviewGrantLocation } from '@/lib/browser/documents/doc-preview-grants'
 import {
   installRuntimeFileClientEnvironment,

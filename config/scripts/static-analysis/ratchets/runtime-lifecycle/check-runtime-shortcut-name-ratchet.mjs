@@ -1,24 +1,31 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 import { sourceImportPath } from '../../../workspace/source-imports/source-import-path.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // `runtime.<name>` is a shortcut that hides which controller of which part does the work. The members of
 // the `*CommandSurface` types are the shortcuts still offered. They are resolved from syntax, because
 // loading the main process's types would take many seconds.
+// Most names left may stay: moving them only lengthens the call, and Linear's would lose its lazy load.
 
 const BASELINE_PATH = 'config/runtime-shortcut-name-baseline.txt'
 const SURFACES_FILE = 'src/main/runtime/construction/runtime-installed-command-surfaces.ts'
 const SURFACES_TYPE = 'RuntimeInstalledCommandSurfaces'
 
-const HIDDEN_MODIFIERS = new Set([
-  ts.SyntaxKind.PrivateKeyword,
-  ts.SyntaxKind.ProtectedKeyword,
-  ts.SyntaxKind.StaticKeyword
-])
+let hiddenModifiers
+function getHiddenModifiers(ts) {
+  return (hiddenModifiers ??= new Set([
+    ts.SyntaxKind.PrivateKeyword,
+    ts.SyntaxKind.ProtectedKeyword,
+    ts.SyntaxKind.StaticKeyword
+  ]))
+}
 const union = (sets) => new Set(sets.flatMap((set) => [...set]))
 const without = (all, removed) => new Set([...all].filter((name) => !removed.has(name)))
 
@@ -30,24 +37,28 @@ function readableName(member) {
   return member.name.text
 }
 
-function declaredMembers(members) {
+function declaredMembers(ts, members) {
+  const hidden = getHiddenModifiers(ts)
   return members
     .filter(
       (member) =>
         !ts.isConstructorDeclaration(member) &&
         !ts.isClassStaticBlockDeclaration(member) &&
         !(member.name && ts.isPrivateIdentifier(member.name)) &&
-        !member.modifiers?.some(({ kind }) => HIDDEN_MODIFIERS.has(kind))
+        !member.modifiers?.some(({ kind }) => hidden.has(kind))
     )
     .map(readableName)
 }
 
-function parameterProperties(members) {
+function parameterProperties(ts, members) {
   const parameters = members.find(ts.isConstructorDeclaration)?.parameters ?? []
-  return declaredMembers(parameters.filter(({ modifiers }) => modifiers?.length))
+  return declaredMembers(
+    ts,
+    parameters.filter(({ modifiers }) => modifiers?.length)
+  )
 }
 
-function surfaceResolver(root) {
+function surfaceResolver(root, ts) {
   const parsed = new Map()
   const parse = (file) => {
     if (!parsed.has(file)) {
@@ -97,7 +108,11 @@ function surfaceResolver(root) {
         .map((parent) =>
           declarationNames(find(parent.expression.text, file), parent.typeArguments ?? [], here)
         )
-      return union([declaredMembers(node.members), parameterProperties(node.members), ...inherited])
+      return union([
+        declaredMembers(ts, node.members),
+        parameterProperties(ts, node.members),
+        ...inherited
+      ])
     }
     throw new Error(`${file}: cannot count the members of ${node.name.text}.`)
   }
@@ -114,7 +129,7 @@ function surfaceResolver(root) {
       return new Set([node.literal.text])
     }
     if (ts.isTypeLiteralNode(node)) {
-      return new Set(declaredMembers(node.members))
+      return new Set(declaredMembers(ts, node.members))
     }
     if (ts.isMappedTypeNode(node)) {
       return names(node.typeParameter.constraint, scope)
@@ -124,7 +139,7 @@ function surfaceResolver(root) {
       while (ts.isAsExpression(value) || ts.isSatisfiesExpression(value)) {
         value = value.expression
       }
-      return new Set(declaredMembers(value.properties))
+      return new Set(declaredMembers(ts, value.properties))
     }
     if (ts.isTypeReferenceNode(node)) {
       const name = node.typeName.text
@@ -143,21 +158,69 @@ function surfaceResolver(root) {
     throw new Error(`${scope.file}: cannot count the names in \`${node.getText()}\`.`)
   }
 
-  return { find, names }
+  return { find, names, parsedFiles: () => [...parsed.keys()].sort() }
+}
+
+function digestFiles(root, files, maxMtimeMs = null) {
+  const hasher = createHash('sha256')
+  try {
+    for (const file of files) {
+      const fullPath = path.join(root, file)
+      const bytes = fs.readFileSync(fullPath)
+      // Checked after the read, so an edit in between cannot name the old result.
+      if (maxMtimeMs !== null) {
+        const info = fs.statSync(fullPath)
+        if (Math.max(info.ctimeMs, info.mtimeMs) >= maxMtimeMs) {
+          return null
+        }
+      }
+      hasher.update(`${file}\0`)
+      hasher.update(bytes)
+      hasher.update('\0')
+    }
+    return hasher.digest('base64url')
+  } catch {
+    return null
+  }
 }
 
 /** Shortcut names per file that declares a `*CommandSurface` type. */
 export function collectShortcutNameCounts(root = process.cwd()) {
-  const { find, names } = surfaceResolver(root)
+  const cache = openCloneResultCache(root, {
+    name: 'runtime-shortcut-name-v1',
+    disableVariable: 'ORCA_FILE_COUNTS_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 256
+  })
+  const depFiles = cache.get('deps')
+  if (depFiles) {
+    const digest = digestFiles(root, depFiles)
+    const cached = digest ? cache.get(`counts\0${digest}`) : undefined
+    if (cached !== undefined) {
+      cache.save()
+      return new Map(cached)
+    }
+  }
+  const startedAt = Date.now()
+  const ts = getTypeScript()
+  const { find, names, parsedFiles } = surfaceResolver(root, ts)
   const { type } = find(SURFACES_TYPE, SURFACES_FILE).node
   const surfaces = ts.isIntersectionTypeNode(type) ? type.types : [type]
   const scope = { file: SURFACES_FILE, types: new Map() }
-  return new Map(
+  const counts = new Map(
     surfaces.map((surface) => [
       find(surface.typeName.text, SURFACES_FILE).file,
       names(surface, scope).size
     ])
   )
+  const files = parsedFiles()
+  const digest = digestFiles(root, files, startedAt)
+  if (digest) {
+    cache.set('deps', files)
+    cache.set(`counts\0${digest}`, [...counts])
+  }
+  cache.save()
+  return counts
 }
 
 export function main(root = process.cwd(), arg = undefined) {

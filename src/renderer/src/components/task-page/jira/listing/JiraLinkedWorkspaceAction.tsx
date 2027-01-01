@@ -1,6 +1,6 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { ArrowRight, Layers } from 'lucide-react'
 import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
 import { SendToBotMenuItem } from '@/components/bots/send-to-bot/TaskStartSplit'
@@ -14,8 +14,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type { Worktree } from '#shared/worktree/types'
 
 export function JiraLinkedWorkspaceAction({
   issue,

@@ -3,10 +3,13 @@ import { useAppStore } from '@/store/index'
 import { queueWorktreeActivation, type MobileWake } from './worktree-activation-queue'
 import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import {
-  parsePtySessionId,
   PTY_SESSION_ID_SEPARATOR,
   windowsDriveSeparatorKey
 } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import {
+  movedPtyWorkspace,
+  workspaceOfPtyId
+} from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
@@ -99,7 +102,7 @@ function hasStructuredSession(store: ActivationStore, worktreeId: string): boole
 }
 
 function sessionBelongsToWorkspace(sessionId: string, worktreeId: string): boolean {
-  const mintedFor = parsePtySessionId(sessionId).worktreeId
+  const mintedFor = workspaceOfPtyId(sessionId)
   if (
     mintedFor !== null &&
     windowsDriveSeparatorKey(mintedFor) === windowsDriveSeparatorKey(worktreeId)
@@ -109,6 +112,7 @@ function sessionBelongsToWorkspace(sessionId: string, worktreeId: string): boole
   const scope = parseWorkspaceKey(worktreeId)
   return (
     scope?.type === 'folder' &&
+    !movedPtyWorkspace(sessionId) &&
     sessionId.startsWith(`${worktreeId}${PTY_SESSION_ID_SEPARATOR}`) &&
     sessionId.length > worktreeId.length + PTY_SESSION_ID_SEPARATOR.length
   )

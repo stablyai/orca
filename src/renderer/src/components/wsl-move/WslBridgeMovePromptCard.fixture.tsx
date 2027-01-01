@@ -46,3 +46,12 @@ function downloading(totalBytes: number | null) {
 
 export const downloadingNode = downloading(57_600_000)
 export const downloadingNodeUnknownSize = downloading(null)
+
+const afterNotNow = (wslBridgeOffline: boolean, projects: number, distro = DISTRO) =>
+  defineFixture({
+    width: 280,
+    store: { wslBridgeOffline },
+    render: () => <WslBridgeMovePromptCard prompt={{ distro, projects, askedBefore: true }} />
+  })
+export const afterNotNowLapsed = afterNotNow(false, 3)
+export const afterNotNowLapsedOffline = afterNotNow(true, 1, 'Ubuntu 24.04 company image')

@@ -1,4 +1,4 @@
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import {
   getMarkdownDocumentIndex,
   type MarkdownDocumentIndex

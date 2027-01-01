@@ -4,9 +4,9 @@ import type { ScheduledTask } from './wsl-transcript-fs-scheduled-task'
 
 const ROUTE_RETRY_DELAY_MULTIPLIER = 2
 // A short first strike lets a cold-booting distro recover on the next poll.
-export const WSL_TRANSCRIPT_FS_ROUTE_QUARANTINE_BASE_MS = 5_000
+const WSL_TRANSCRIPT_FS_ROUTE_QUARANTINE_BASE_MS = 5_000
 // Let infrequent slow wakes restart at base delay rather than inherit yesterday’s strikes.
-export const WSL_TRANSCRIPT_FS_ROUTE_STRIKE_DECAY_MS = 5 * 60_000
+const WSL_TRANSCRIPT_FS_ROUTE_STRIKE_DECAY_MS = 5 * 60_000
 const MAX_BLOCKED_ROUTES = 512
 
 type RouteQuarantine = { until: number; strikes: number; setAt: number }

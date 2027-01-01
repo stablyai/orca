@@ -4,10 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { captureGitHubImageUpload } from '@/components/github/github-image-upload'
 import { useAppStore } from '@/store/index'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type {
-  GitHubCommentResult,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import type { GitHubCommentResult, PRComment } from '#shared/github/comments/comment-types'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { PRCommentsList } from './comments-list'
 import { useChecksPanelCommentMutations } from './use-checks-panel-comment-mutations'

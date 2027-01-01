@@ -13,7 +13,7 @@ import type {
 
 const DEVICE_CAP_LOCK_PREFIX = 'orca-push-device-cap:'
 
-export type PushDeviceRegistration = {
+type PushDeviceRegistration = {
   registrationId: string
   hostFingerprint: string
   deviceId: string
@@ -23,7 +23,7 @@ export type PushDeviceRegistration = {
   dead: boolean
 }
 
-export type PushDeviceUpsertResult =
+type PushDeviceUpsertResult =
   | { ok: true; registrationId: string }
   | { ok: false; reason: 'too_many_devices' }
 

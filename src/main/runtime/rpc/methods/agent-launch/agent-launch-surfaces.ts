@@ -1,3 +1,4 @@
+import { isAgentCommand } from '../../callers/agent-command'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
@@ -99,6 +100,8 @@ export function agentLaunchSurfaceFactory(
             true)
       const created = await createStructuredAgentSessionForWorktree({
         runtime: context.runtime,
+        // A person's chat without a picked model starts on the last one, as in agentSession.create.
+        seedSource: isPersonRpcCaller(context) && !seeded?.model ? 'chat' : 'configured',
         ensureHost: async () => {
           await context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           const host = requireInstalledHost()
@@ -188,10 +191,11 @@ export function agentLaunchSurfaceFactory(
         `id:${worktreeId}`,
         context.callerScope
       )
+      const byAgent = await isAgentCommand(context)
       const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
-        // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
-        wslUserAct: true,
+        // A launch a person asked for (CLI, window or paired client) is the user's act.
+        ...(byAgent ? {} : { wslUserAct: true as const }),
         ...(signal ? { signal } : {}),
         // Let the runtime build the configured launcher: agent ids are not commands (cursor uses cursor-agent).
         startupAgent: agent,

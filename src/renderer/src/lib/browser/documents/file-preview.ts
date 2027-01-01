@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-web-client'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useCallback } from 'react'
 import { useShallow } from '@/store/shallow'
 import { basename } from '@/lib/path'
@@ -40,11 +41,12 @@ import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-sli
 export const filePreviewKeys = [...workspaceOwnerKeys, 'sshTargetLabels'] as const
 type FilePreviewState = Pick<AppState, (typeof filePreviewKeys)[number]>
 
-export type PreviewableLanguage = 'html'
+type PreviewableLanguage = 'html'
 
-function localFilePreviewUrl(filePath: string, hash?: string): string {
+export function localFilePreviewUrl(filePath: string, hash?: string): string {
   const url = absolutePathToFileUri(filePath)
-  return hash ? `${url}${hash}` : url
+  // Why: tab reuse and refresh compare this with the loaded URL, whose fragment is percent-encoded.
+  return hash ? new URL(`${url}${hash}`).href : url
 }
 
 function getLocalFilePreviewPlan(
@@ -126,6 +128,9 @@ export function canShowWorkspaceFileBrowserAction(
   filePath: string,
   hostId?: ExecutionHostId
 ): boolean {
+  if (workspaceMemberReason(state, worktreeId)) {
+    return false
+  }
   if (isServerTemplateFilePath(filePath)) {
     return false
   }

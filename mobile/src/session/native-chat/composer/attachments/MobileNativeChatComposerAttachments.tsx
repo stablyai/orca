@@ -7,13 +7,16 @@ import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mo
 import {
   ActivityIndicator,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  View
+  View,
+  type HostInstance
 } from 'react-native'
 import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import {
   concentricRadius,
   radii,
@@ -28,7 +31,7 @@ import type { PendingNativeChatImage } from './mobile-native-chat-image-attachme
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
-import { useContext, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -67,7 +70,7 @@ function ComposerImageThumb({
   index: number
   numbered: boolean
   imageSource: MobileNativeChatImageSource | undefined
-  onOpen: (uri: string, label: string) => void
+  onOpen: (uri: string, label: string, thumbnail: () => unknown) => void
   onRemove?: (id: string) => void
 }): React.JSX.Element {
   const colors = useMobileColors()
@@ -75,34 +78,46 @@ function ComposerImageThumb({
   const t = useMobileTranslation()
   const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
   const [containedUri, setContainedUri] = useState<string | null>(null)
+  const thumb = useRef<HostInstance>(null)
   const label = imageLabel(image.path, t)
+  const fit = containedUri === uri ? 'contain' : 'cover'
+  const onSize = (width: number, height: number) =>
+    setContainedUri(shouldContainCoverThumbnail(width, height) ? uri : null)
 
   return (
-    <View style={styles.thumb}>
+    <ReadFirst alike style={styles.thumb}>
       {uri ? (
         <Pressable
+          ref={thumb}
           style={({ pressed }) => [styles.thumbButton, pressed && pressedStyle]}
           accessibilityRole="button"
           accessibilityLabel={label}
           accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
-          onPress={() => onOpen(uri, label)}
+          onPress={() => onOpen(uri, label, () => thumb.current)}
         >
-          <Image
-            source={{ uri }}
-            style={styles.thumbImage}
-            resizeMode={containedUri === uri ? 'contain' : 'cover'}
-            onLoad={({ nativeEvent }) => {
-              const target = 'target' in nativeEvent ? nativeEvent.target : null
-              const browserImage =
-                typeof HTMLImageElement !== 'undefined' && target instanceof HTMLImageElement
-                  ? target
-                  : null
-              const width = nativeEvent.source?.width ?? browserImage?.naturalWidth ?? 0
-              const height = nativeEvent.source?.height ?? browserImage?.naturalHeight ?? 0
-              setContainedUri(shouldContainCoverThumbnail(width, height) ? uri : null)
-            }}
-            onError={onError}
-          />
+          {Platform.OS === 'web' ? (
+            // React Native Web forwards the load event after decode, when its target can be null.
+            <img
+              src={uri}
+              alt=""
+              draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: fit, pointerEvents: 'none' }}
+              onLoad={({ currentTarget }) =>
+                onSize(currentTarget.naturalWidth, currentTarget.naturalHeight)
+              }
+              onError={onError}
+            />
+          ) : (
+            <Image
+              source={{ uri }}
+              style={styles.thumbImage}
+              resizeMode={fit}
+              onLoad={({ nativeEvent: { source } }) =>
+                onSize(source?.width ?? 0, source?.height ?? 0)
+              }
+              onError={onError}
+            />
+          )}
         </Pressable>
       ) : (
         <View style={styles.thumbFallback} accessible accessibilityLabel={label}>
@@ -129,7 +144,7 @@ function ComposerImageThumb({
           onPress={() => onRemove(image.id)}
         />
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }
 
@@ -164,6 +179,7 @@ export function MobileNativeChatComposerAttachments({
     readonly id: string
     readonly uri: string
     readonly label: string
+    readonly thumbnail: () => unknown
   } | null>(null)
   const activeLocalPreview =
     !openImage && localPreview !== null && images.some((image) => image.id === localPreview.id)
@@ -175,11 +191,11 @@ export function MobileNativeChatComposerAttachments({
   if (images.length === 0 && files.length === 0) {
     return null
   }
-  const openPreview = (id: string, uri: string, label: string): void => {
+  const openPreview = (id: string, uri: string, label: string, thumbnail: () => unknown): void => {
     if (openImage) {
-      openImage({ uri, label })
+      openImage({ uri, label, thumbnail })
     } else {
-      setLocalPreview({ id, uri, label })
+      setLocalPreview({ id, uri, label, thumbnail })
     }
   }
   const pastedText = t('chat.textAttachmentPreview.pastedText', 'Pasted text')
@@ -199,17 +215,17 @@ export function MobileNativeChatComposerAttachments({
             index={index}
             numbered={numbered}
             imageSource={resolvedImageSource}
-            onOpen={(uri, label) => openPreview(image.id, uri, label)}
+            onOpen={(...picture) => openPreview(image.id, ...picture)}
             onRemove={onRemoveImage}
           />
         ))}
         {files.map((file) => (
-          <View key={file.id} style={styles.fileCard}>
+          <ReadFirst alike key={file.id} style={styles.fileCard}>
             <View style={styles.fileIcon}>
               <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
             </View>
             <Pressable
-              style={styles.fileText}
+              style={({ pressed }) => [styles.fileText, pressed && pressedStyle]}
               disabled={!file.path || !onOpenFile}
               accessibilityRole="button"
               onPress={() => file.path && onOpenFile?.(file.path)}
@@ -241,13 +257,14 @@ export function MobileNativeChatComposerAttachments({
                 onPress={() => onRemoveFile(file.id)}
               />
             ) : null}
-          </View>
+          </ReadFirst>
         ))}
       </ScrollView>
       {activeLocalPreview ? (
         <MobileImageViewer
           uri={activeLocalPreview.uri}
           label={activeLocalPreview.label}
+          thumbnail={activeLocalPreview.thumbnail}
           actions={MobileImageViewerActions}
           onClose={() => setLocalPreview(null)}
         />

@@ -1,3 +1,4 @@
+import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import type { RuntimeFilePreviewResult } from '#shared/file-content/runtime-file-read'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
@@ -12,7 +13,7 @@ import type { DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { remoteFileRequest } from '#shared/file-access/remote-file-locator'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
-import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { GrantedRemoteFilePreviewAddress } from '../../media/remote-file-preview-reader'
 
 const TIMEOUT_MS = 15_000
@@ -31,7 +32,7 @@ function isFilePreview(value: unknown): value is RuntimeFilePreviewResult {
   )
 }
 
-export type DocPreviewTerminalRead =
+type DocPreviewTerminalRead =
   | { grantedFile: GrantedRemoteFilePreviewAddress }
   | { workspaceParams: RuntimeDocPreviewReadParams }
 
@@ -41,7 +42,7 @@ export async function readDocPreviewGrantedFile(
   intent: DocPreviewReadIntent
 ): Promise<RuntimeFilePreviewResult> {
   const { method, params } = remoteFileRequest(address.worktree, address, 'preview')
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
     method,
@@ -69,14 +70,12 @@ export async function readDocPreviewTerminalFile(
   const owner = grant.owner
   const root = getRuntimeEnvironmentRegistryRoot()
   // A relayed WSL host's calls are checked on its paired machine's pairing.
-  const environment = await resolveEnvironment(
-    root,
-    parseRelayedWslHostEnvironmentId(owner.environmentId)?.pairedEnvironmentId ??
-      owner.environmentId
-  )
-  const revision = environment.pairingRevision ?? environment.createdAt
+  const environment = desktopServerCalls
+    ? null
+    : await resolveEnvironment(root, pairingEnvironmentId(owner.environmentId))
+  const revision = environment?.pairingRevision ?? environment?.createdAt
   const call = async (method: string, params: unknown): Promise<unknown> => {
-    const response = await callRuntimeEnvironment(
+    const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
       root,
       owner.environmentId,
       method,
@@ -143,7 +142,7 @@ export async function readDocPreviewTerminalFile(
         worktree: owner.worktreeSelector,
         grantId: target.grantId,
         absolutePath: targetPath,
-        expectedEnvironmentPairingRevision: revision
+        expectedEnvironmentPairingRevision: intent.pairing?.revision ?? revision
       }
     }
   }

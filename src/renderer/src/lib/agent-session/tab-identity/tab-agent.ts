@@ -1,16 +1,13 @@
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
 import {
   firstTabAgentExcludingLeaf,
   selectCompletedTabAgentPanes,
   selectLiveTabAgentPanes
 } from './tab-agent-status-index'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
 export type TabHookAgents = {
   focusedPaneKey: string | null
