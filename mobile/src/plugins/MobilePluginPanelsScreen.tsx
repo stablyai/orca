@@ -152,16 +152,18 @@ export function MobilePluginPanelsScreen() {
 function FilledPage({
   title,
   onBack,
+  keepBack,
   children
 }: {
   title: string
   onBack: () => void
+  keepBack?: boolean
   children: ReactNode
 }) {
   const styles = useThemedStyles(settingsScreenStylesSheet)
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <SettingsNavBar title={title} onBack={onBack} />
+      <SettingsNavBar title={title} onBack={onBack} keepBack={keepBack} />
       <View style={{ flex: 1 }}>{children}</View>
     </SafeAreaView>
   )
@@ -243,8 +245,9 @@ function PanelPage({
       />
     )
   }
+  // The panel is state on the Plugins route, so beside the computer's list only this Back leads to Plugins.
   return (
-    <FilledPage title={panel.title} onBack={onBack}>
+    <FilledPage title={panel.title} onBack={onBack} keepBack>
       {body}
     </FilledPage>
   )

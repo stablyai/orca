@@ -21,7 +21,16 @@ type SettingsNavBarProps = {
 }
 
 /** A settings screen's top bar: Back, the centred title, and up to two buttons. */
-export function SettingsNavBar({ title, onBack, trailing, center }: SettingsNavBarProps) {
+export function SettingsNavBar({
+  title,
+  onBack,
+  trailing,
+  center,
+  keepBack = false
+}: SettingsNavBarProps & {
+  /** Back closes something this screen opened in place, not a route, so it shows beside the list too. */
+  keepBack?: boolean
+}) {
   const t = useMobileTranslation()
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   // Beside Settings' list the list is where Back leads.
@@ -33,7 +42,7 @@ export function SettingsNavBar({ title, onBack, trailing, center }: SettingsNavB
       <NavBar
         style={settingsScreenStyles.bar}
         leading={
-          besideList && !deeper ? null : (
+          besideList && !deeper && !keepBack ? null : (
             <NavBarButton
               icon={ChevronLeft}
               accessibilityLabel={t('common.back', 'Back')}

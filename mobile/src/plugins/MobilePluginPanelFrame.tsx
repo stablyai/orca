@@ -31,7 +31,7 @@ import type { MobileColorScheme } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /** The desktop's panel tokens, from the palette chat visuals already map to desktop names. */
-export function phonePanelTheme(colorScheme: MobileColorScheme): PluginFrameTheme {
+function phonePanelTheme(colorScheme: MobileColorScheme): PluginFrameTheme {
   const tokens: Record<string, string> = mobileNativeChatVisualTheme(colorScheme).tokens
   return {
     colorScheme,
