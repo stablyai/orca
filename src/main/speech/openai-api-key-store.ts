@@ -159,9 +159,6 @@ async function decryptOrLegacyPlaintext(raw: Buffer): Promise<string> {
   try {
     return await unsealElectronSyncSecret(raw)
   } catch (error) {
-    if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
-      throw error
-    }
     if (classifyUnenvelopedCredential(raw) === 'plaintext') {
       return raw.toString('utf8')
     }
