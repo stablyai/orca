@@ -80,6 +80,10 @@ const STATIC_TITLE_COPY = {
   'tab.reopenClosed': () => translate('keybindings.title.tabReopenClosed', 'Reopen closed tab'),
   'tab.moveLeft': () => translate('keybindings.title.tabMoveLeft', 'Move active tab left'),
   'tab.moveRight': () => translate('keybindings.title.tabMoveRight', 'Move active tab right'),
+  'tab.focusNextPane': () =>
+    translate('keybindings.title.tabFocusNextPane', 'Focus next pane (all types)'),
+  'tab.focusPreviousPane': () =>
+    translate('keybindings.title.tabFocusPreviousPane', 'Focus previous pane (all types)'),
   'tab.nextSameType': () => translate('keybindings.title.tabNextSameType', 'Next tab (same type)'),
   'tab.previousSameType': () =>
     translate('keybindings.title.tabPreviousSameType', 'Previous tab (same type)'),

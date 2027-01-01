@@ -30925,6 +30925,8 @@
       "tabReopenClosed": "Reabrir pestaña cerrada",
       "tabMoveLeft": "Mover pestaña activa a la izquierda",
       "tabMoveRight": "Mover pestaña activa a la derecha",
+      "tabFocusNextPane": "Enfocar el panel siguiente (todos los tipos)",
+      "tabFocusPreviousPane": "Enfocar el panel anterior (todos los tipos)",
       "tabNextSameType": "Pestaña siguiente (mismo tipo)",
       "tabPreviousSameType": "Pestaña anterior (mismo tipo)",
       "tabNextAllTypes": "Pestaña siguiente (todos los tipos)",

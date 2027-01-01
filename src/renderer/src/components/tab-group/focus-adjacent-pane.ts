@@ -1,10 +1,15 @@
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
+import { focusFrontPane } from './front-pane-focus'
 import { resolveTabGroupEdgesById } from './panel/tab-group-frame'
 
 export function terminalPanesInLayoutOrder(tabId: string, panes: ManagedPane[]): ManagedPane[] {
@@ -24,7 +29,8 @@ export function terminalPanesInLayoutOrder(tabId: string, panes: ManagedPane[]):
 export function getAdjacentPaneFocus(
   worktreeId: string,
   source: { groupId: string } | { terminalId: string },
-  direction: 'next' | 'previous'
+  direction: 'next' | 'previous',
+  allTypes = false
 ): (() => void) | undefined {
   const state = useAppStore.getState()
   const layout = state.layoutByWorktree[worktreeId]
@@ -49,11 +55,36 @@ export function getAdjacentPaneFocus(
   for (let step = 1; step < ids.length; step++) {
     const id = ids[(index + (direction === 'next' ? step : -step) + ids.length) % ids.length]
     const tab = activeTab(id)
-    if (tab?.contentType !== 'agent-session' && tab?.contentType !== 'terminal') {
+    if (!tab) {
+      continue
+    }
+    const frontSurface = isEditorTabContentType(tab.contentType) || tab.contentType === 'browser'
+    if (
+      tab.contentType !== 'agent-session' &&
+      tab.contentType !== 'terminal' &&
+      !(allTypes && frontSurface)
+    ) {
       continue
     }
     return () => {
+      // A rich editor holding focus suppresses the destination composer's focus request.
+      if (allTypes && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
       appStoreActions.focusGroup(worktreeId, id)
+      if (frontSurface) {
+        requestAnimationFrame(() => {
+          const current = useAppStore.getState()
+          const visible =
+            worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+              ? selectFloatingWorkspacePanelVisible(current)
+              : selectWorkspaceShown(current, worktreeId)
+          if (visible && current.getActiveTab(worktreeId)?.id === tab.id) {
+            focusFrontPane(worktreeId, null, { waitForContent: true })
+          }
+        })
+        return
+      }
       if (tab.contentType === 'agent-session') {
         requestNativeChatComposerFocus(tab.id)
         return

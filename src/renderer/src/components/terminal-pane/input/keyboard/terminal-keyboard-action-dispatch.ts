@@ -133,7 +133,7 @@ export function dispatchTerminalShortcutAction(
     const sibling = panes[index + (forward ? 1 : -1)]
     const crossGroup = sibling
       ? undefined
-      : getAdjacentPaneFocus(worktreeId, { terminalId: tabId }, action.direction)
+      : getAdjacentPaneFocus(worktreeId, { terminalId: tabId }, action.direction, action.allTypes)
     if (!crossGroup && panes.length < 2) {
       return
     }

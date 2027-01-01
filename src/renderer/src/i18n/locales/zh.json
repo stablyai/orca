@@ -30444,6 +30444,8 @@
       "tabReopenClosed": "重新打开已关闭的标签页",
       "tabMoveLeft": "将活动标签页左移",
       "tabMoveRight": "将活动标签页右移",
+      "tabFocusNextPane": "聚焦下一个窗格（所有类型）",
+      "tabFocusPreviousPane": "聚焦上一个窗格（所有类型）",
       "tabNextSameType": "下一个标签页（同类型）",
       "tabPreviousSameType": "上一个标签页（同类型）",
       "tabNextAllTypes": "下一个标签页（所有类型）",

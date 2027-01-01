@@ -30345,6 +30345,8 @@
       "tabReopenClosed": "닫은 탭 다시 열기",
       "tabMoveLeft": "활성 탭을 왼쪽으로 이동",
       "tabMoveRight": "활성 탭을 오른쪽으로 이동",
+      "tabFocusNextPane": "다음 창에 포커스 (모든 유형)",
+      "tabFocusPreviousPane": "이전 창에 포커스 (모든 유형)",
       "tabNextSameType": "다음 탭(같은 유형)",
       "tabPreviousSameType": "이전 탭(같은 유형)",
       "tabNextAllTypes": "다음 탭(모든 유형)",

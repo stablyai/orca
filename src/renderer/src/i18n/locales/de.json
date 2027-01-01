@@ -30889,6 +30889,8 @@
       "tabReopenClosed": "Geschlossenen Tab erneut öffnen",
       "tabMoveLeft": "Aktiven Tab nach links verschieben",
       "tabMoveRight": "Aktiven Tab nach rechts verschieben",
+      "tabFocusNextPane": "Nächsten Bereich fokussieren (alle Typen)",
+      "tabFocusPreviousPane": "Vorherigen Bereich fokussieren (alle Typen)",
       "tabNextSameType": "Zum nächsten Tab wechseln (gleicher Typ)",
       "tabPreviousSameType": "Zum vorherigen Tab wechseln (gleicher Typ)",
       "tabNextAllTypes": "Zum nächsten Tab wechseln (alle Typen)",

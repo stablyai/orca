@@ -30925,6 +30925,8 @@
       "tabReopenClosed": "Rouvrir l'onglet fermé",
       "tabMoveLeft": "Déplacer l'onglet actif vers la gauche",
       "tabMoveRight": "Déplacer l'onglet actif vers la droite",
+      "tabFocusNextPane": "Activer le volet suivant (tous les types)",
+      "tabFocusPreviousPane": "Activer le volet précédent (tous les types)",
       "tabNextSameType": "Onglet suivant (même type)",
       "tabPreviousSameType": "Onglet précédent (même type)",
       "tabNextAllTypes": "Onglet suivant (tous types)",

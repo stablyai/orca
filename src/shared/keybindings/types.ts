@@ -76,6 +76,8 @@ export type KeybindingActionId =
   | 'tab.reopenClosed'
   | 'tab.moveLeft'
   | 'tab.moveRight'
+  | 'tab.focusNextPane'
+  | 'tab.focusPreviousPane'
   | 'tab.nextSameType'
   | 'tab.previousSameType'
   | 'tab.nextAllTypes'

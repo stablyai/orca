@@ -30923,6 +30923,8 @@
       "tabReopenClosed": "Reopen closed tab",
       "tabMoveLeft": "Move active tab left",
       "tabMoveRight": "Move active tab right",
+      "tabFocusNextPane": "Focus next pane (all types)",
+      "tabFocusPreviousPane": "Focus previous pane (all types)",
       "tabNextSameType": "Next tab (same type)",
       "tabPreviousSameType": "Previous tab (same type)",
       "tabNextAllTypes": "Next tab (all types)",

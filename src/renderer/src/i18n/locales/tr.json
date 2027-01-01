@@ -30447,6 +30447,8 @@
       "tabReopenClosed": "Kapatılan sekmeyi yeniden aç",
       "tabMoveLeft": "Etkin sekmeyi sola taşı",
       "tabMoveRight": "Etkin sekmeyi sağa taşı",
+      "tabFocusNextPane": "Sonraki bölmeye odaklan (tüm türler)",
+      "tabFocusPreviousPane": "Önceki bölmeye odaklan (tüm türler)",
       "tabNextSameType": "Sonraki sekme (aynı tür)",
       "tabPreviousSameType": "Önceki sekme (aynı tür)",
       "tabNextAllTypes": "Sonraki sekme (tüm türler)",

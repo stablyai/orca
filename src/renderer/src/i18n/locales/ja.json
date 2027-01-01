@@ -30331,6 +30331,8 @@
       "tabReopenClosed": "閉じたタブを再度開く",
       "tabMoveLeft": "アクティブなタブを左に移動",
       "tabMoveRight": "アクティブなタブを右に移動",
+      "tabFocusNextPane": "次のペインにフォーカス（すべての種類）",
+      "tabFocusPreviousPane": "前のペインにフォーカス（すべての種類）",
       "tabNextSameType": "次のタブ（同じ種類）",
       "tabPreviousSameType": "前のタブ（同じ種類）",
       "tabNextAllTypes": "次のタブ（すべての種類）",
