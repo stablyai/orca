@@ -150,7 +150,7 @@ async function streamUploadThroughMain(
   transfer.signal.addEventListener('abort', cancel, { once: true })
   try {
     await window.api.fs.uploadExternalFileToRuntime({ ...request, uploadId })
-    // Progress events are throttled, so the last one may not have been sent.
+    // No progress event is sent for the last slice.
     transfer.onProgress(request.expected.byteLength)
   } finally {
     transfer.signal.removeEventListener('abort', cancel)
@@ -176,7 +176,11 @@ export async function ensureRuntimeDirectory(
     const absolutePath = joinPath(context.worktreePath ?? '', current)
     session.assertCurrent()
     if (
-      await runtimePathExists(context, absolutePath, session.expectedEnvironmentPairingRevision)
+      await runtimePathExists(
+        context,
+        absolutePath,
+        session.expectedEnvironmentPairingRevision
+      ).finally(session.throwIfCancelled)
     ) {
       continue
     }
@@ -224,7 +228,7 @@ export async function ensureRuntimeDropStagingIgnored(
         context,
         joinPath(context.worktreePath ?? '', ignoreRelativePath),
         session.expectedEnvironmentPairingRevision
-      )
+      ).finally(session.throwIfCancelled)
     ) {
       return
     }

@@ -6,8 +6,6 @@ import {
 
 const RUNTIME_UPLOAD_PROGRESS_CHANNEL = 'fs:runtimeUploadProgress'
 
-const PROGRESS_SEND_INTERVAL_MS = 100
-
 type UploadSender = Pick<WebContents, 'id' | 'send' | 'isDestroyed'>
 
 // Keyed by sender too, so one window can never cancel another window's upload.
@@ -17,7 +15,7 @@ function uploadKey(senderId: number, uploadId: string): string {
   return `${senderId}:${uploadId}`
 }
 
-/** Registers one file upload for cancel and throttled progress; call `end` when it settles. */
+/** Registers one file upload for cancel and progress; call `end` when it settles. */
 export function trackRuntimeUpload(
   sender: UploadSender,
   uploadId: string
@@ -25,15 +23,12 @@ export function trackRuntimeUpload(
   const key = uploadKey(sender.id, uploadId)
   const controller = new AbortController()
   activeUploads.set(key, controller)
-  let sentAt = 0
   return {
     signal: controller.signal,
     reportProgress: (sentBytes) => {
-      const now = Date.now()
-      if (now - sentAt < PROGRESS_SEND_INTERVAL_MS || sender.isDestroyed()) {
+      if (sender.isDestroyed()) {
         return
       }
-      sentAt = now
       const event: RuntimeUploadProgressEvent = { uploadId, sentBytes }
       sender.send(RUNTIME_UPLOAD_PROGRESS_CHANNEL, event)
     },

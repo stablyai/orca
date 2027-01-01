@@ -34,6 +34,8 @@ export type RuntimeFileImportSession = {
   expectedEnvironmentConnectionGeneration: number
   expectedEnvironmentRuntimeId: string
   assertCurrent: () => void
+  /** Throws once nothing is left to upload, so setup sends no further write. */
+  throwIfCancelled?: () => void
 }
 
 async function getRuntimeFileMutationStatus(

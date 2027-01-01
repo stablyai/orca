@@ -20,7 +20,8 @@ type TempFileHost = {
 }
 
 /** Runs `remove` for a transfer's temp file; a host it did not reach is asked once it is back.
- *  A refusal is final: `reportRefusal` throws it for a caller with no other failure to show. */
+ *  A refusal is final: `reportRefusal` throws it, or this window's own refusal to ask, for a caller
+ *  with no other failure to show. */
 export async function removeRuntimeTempFile(
   host: TempFileHost,
   params: { worktree: string; relativePath: string; recursive: boolean },
@@ -57,6 +58,8 @@ export async function removeRuntimeTempFile(
     const stopWaiting = subscribeRuntimeHostContactRegained(environmentId, () => void removeLate())
     if (runtimeHostContactRegainedSince(contactAtStart, environmentId)) {
       void removeLate()
+    } else if (reportRefusal && !hostNotReached(error)) {
+      throw error
     }
   }
 }

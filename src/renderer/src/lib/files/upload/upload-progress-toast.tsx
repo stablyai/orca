@@ -57,6 +57,7 @@ export function showUploadProgressToast(fileCount: number): UploadProgressToast 
   let rows: UploadRow[] = []
   let renderedAt = 0
   let closed = false
+  let trailingRender: ReturnType<typeof setTimeout> | undefined
 
   // Created on first use by either side, so an X clicked while a file waits still reaches its upload.
   const sourceController = (index: number): AbortController =>
@@ -68,6 +69,7 @@ export function showUploadProgressToast(fileCount: number): UploadProgressToast 
   }
   const close = (): void => {
     closed = true
+    clearTimeout(trailingRender)
     toast.dismiss(id)
   }
   const cancelAll = (): void => {
@@ -88,11 +90,13 @@ export function showUploadProgressToast(fileCount: number): UploadProgressToast 
     render()
   }
   const render = (): void => {
+    clearTimeout(trailingRender)
+    trailingRender = undefined
     // A late progress event must not reopen a toast that Cancel or completion closed.
     if (closed) {
       return
     }
-    renderedAt = Date.now()
+    renderedAt = performance.now()
     const remainingMs =
       rows.length > 0
         ? estimateTimeLeft(
@@ -113,6 +117,14 @@ export function showUploadProgressToast(fileCount: number): UploadProgressToast 
     })
   }
 
+  // Every render redraws all rows, so a drop of many small files must not render per file.
+  const renderSoon = (): void => {
+    trailingRender ??= setTimeout(
+      render,
+      Math.max(0, PROGRESS_RENDER_INTERVAL_MS - (performance.now() - renderedAt))
+    )
+  }
+
   render()
   return {
     signal: controller.signal,
@@ -127,14 +139,12 @@ export function showUploadProgressToast(fileCount: number): UploadProgressToast 
         return
       }
       updateRow(index, { sent: sentBytes, status: 'uploading' })
-      if (row.status === 'waiting' || Date.now() - renderedAt >= PROGRESS_RENDER_INTERVAL_MS) {
-        render()
-      }
+      renderSoon()
     },
     onDone: (index, outcome) => {
       // Also corrects a cancelled row: its file landed before the cancel, or failed for its own reason.
       updateRow(index, { status: outcome })
-      render()
+      renderSoon()
     },
     close
   }

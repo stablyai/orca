@@ -318,3 +318,19 @@ it('reports a cancelled file the host refuses to remove, not one it will be aske
     { sourcePath: '/local/refused.bin', status: 'failed', reason: 'EACCES: permission denied' }
   ])
 })
+
+it('reports a cancelled file this window refuses to remove while the host stays connected', async () => {
+  const ownerChanged = new Error("Couldn't determine which host owns this workspace.")
+  await expect(
+    removeRuntimeTempFile(
+      {
+        target: { kind: 'environment', environmentId: 'server' },
+        expectedEnvironmentPairingRevision: undefined
+      },
+      { worktree: 'id:folder:app', relativePath: '.orca-upload-1', recursive: false },
+      readRuntimeHostContact('server'),
+      () => Promise.reject(ownerChanged),
+      true
+    )
+  ).rejects.toBe(ownerChanged)
+})

@@ -86,11 +86,20 @@ export async function importExternalPathsToRuntime(
   const expectedEnvironmentConnectionGeneration = getRuntimeEnvironmentConnectionGeneration(
     target.environmentId
   )
+  const transfer = options?.transfer
   const expectedEnvironmentRuntimeId = await assertRuntimeFileMutationCapability(
     target,
     expectedEnvironmentPairingRevision,
     options?.wake
-  )
+  ).catch((error: unknown) => {
+    if (!transfer?.signal.aborted) {
+      throw error
+    }
+  })
+  // Cancelled before anything was read or sent: skip the scan, and a failed probe is no failure.
+  if (transfer?.signal.aborted || expectedEnvironmentRuntimeId === undefined) {
+    return { results: [] }
+  }
   const assertImportSessionCurrent = createRuntimeImportSessionGuard(
     target.environmentId,
     expectedEnvironmentPairingRevision,
@@ -98,43 +107,53 @@ export async function importExternalPathsToRuntime(
     options?.assertCurrent,
     expectedEnvironmentRuntimeId
   )
+  let uploadSignals: AbortSignal[] = []
   const importSession: RuntimeFileImportSession = {
     target,
     expectedEnvironmentPairingRevision,
     expectedEnvironmentConnectionGeneration,
     expectedEnvironmentRuntimeId,
-    assertCurrent: assertImportSessionCurrent
+    assertCurrent: assertImportSessionCurrent,
+    throwIfCancelled: () => {
+      if (uploadSignals.every((signal) => signal.aborted)) {
+        uploadSignals[0]?.throwIfAborted()
+      }
+    }
   }
   importSession.assertCurrent()
   const staged = await window.api.fs.stageExternalPathsForRuntimeUpload({
     sourcePaths,
     nameExtensionlessImages: options?.nameExtensionlessImages
   })
-  const transfer = options?.transfer
   if (transfer?.signal.aborted) {
     return { results: staged.sources.filter((source) => source.status !== 'staged') }
   }
   importSession.assertCurrent()
-  transfer?.onStart(
-    staged.sources.flatMap((source) =>
-      source.status === 'staged'
-        ? [
-            {
-              sourcePath: source.sourcePath,
-              name: source.name,
-              byteLength: stagedRuntimeUploadByteLength(source)
-            }
-          ]
-        : []
+  const uploads = staged.sources.filter((source) => source.status === 'staged')
+  if (transfer) {
+    uploadSignals = uploads.map((_, index) =>
+      AbortSignal.any([transfer.signal, transfer.sourceSignal(index)])
     )
-  )
+    transfer.onStart(
+      uploads.map((source) => ({
+        sourcePath: source.sourcePath,
+        name: source.name,
+        byteLength: stagedRuntimeUploadByteLength(source)
+      }))
+    )
+  }
   let stagedIndex = -1
   const results: ImportItemResult[] = []
   const reservedNames = new Set<string>()
 
   // Nothing to upload: creating the destination would leave an empty folder on the host.
-  if (staged.sources.some((source) => source.status === 'staged')) {
-    await ensureRuntimeDirectory(context, destinationDir, importSession)
+  if (uploads.length > 0) {
+    await ensureRuntimeDirectory(context, destinationDir, importSession).catch((error: unknown) => {
+      // All cancelled: the loop below skips every source.
+      if (!isAbortSignalReason(uploadSignals[0], error)) {
+        throw error
+      }
+    })
     await ensureRuntimeDropStagingIgnored(context, destinationDir, importSession)
     // The ignore step swallows a stale session; re-check before results that never reach the host.
     importSession.assertCurrent()
@@ -146,8 +165,7 @@ export async function importExternalPathsToRuntime(
       continue
     }
     const index = ++stagedIndex
-    const uploadSignal =
-      transfer && AbortSignal.any([transfer.signal, transfer.sourceSignal(index)])
+    const uploadSignal = uploadSignals.at(index)
     // Cancelled while it waited: nothing was sent for it.
     if (uploadSignal?.aborted) {
       continue
@@ -165,7 +183,7 @@ export async function importExternalPathsToRuntime(
               context,
               joinPath(destinationDir, n),
               importSession.expectedEnvironmentPairingRevision
-            )) || reservedNames.has(n)
+            ).finally(() => uploadSignal?.throwIfAborted())) || reservedNames.has(n)
           )
         },
         { isDirectory: source.kind === 'directory' }

@@ -54,7 +54,7 @@ export type ExternalFileSliceStreamArgs = {
   signal?: AbortSignal
   /** Stops between slices, never during one: the caller then deletes the destination, and a write still in flight could recreate it. */
   cancelSignal?: AbortSignal
-  /** Source bytes the destination has acknowledged so far. */
+  /** Source bytes the destination has acknowledged so far; the last slice is the call's return. */
   onProgress?: (sentBytes: number) => void
   maxFileBytes: number
   /** Names the ceiling in the refusal, e.g. "per-file remote import limit". */
@@ -153,7 +153,9 @@ export async function streamExternalFileSlices(
           )
         }
         offset += read
-        args.onProgress?.(offset)
+        if (offset < totalBytes) {
+          args.onProgress?.(offset)
+        }
       }
     }
 
