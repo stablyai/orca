@@ -119,7 +119,11 @@ async function callOwnerShow(
       parts: {
         bots: {
           botItems: host,
-          records: { assertEnabled: () => {}, list: () => [BOT] }
+          records: {
+            departures: { leaving: () => new Set() },
+            assertEnabled: () => {},
+            list: () => [BOT]
+          }
         },
         orchestration: { openedDb, orchestrationDbPath }
       }
