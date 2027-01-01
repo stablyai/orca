@@ -23662,7 +23662,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automatizaciones",
-        "itemsSender": "Elementos",
         "backgroundTasksSender": "Tareas en segundo plano",
         "sideChatSender": "Chat lateral",
         "unnamedSender": "un agente",
@@ -35873,6 +35872,7 @@
         "view": "Ver invitación",
         "sharedWithYou": "{{owner}} lo compartió contigo",
         "uses": "Usa",
+        "ownChats": "Tienes tus propios chats en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en el equipo de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "pausesThere": "Se pausa mientras ese equipo está apagado."
@@ -36432,6 +36432,8 @@
       "noMatch": "Sin coincidencias para {{query}}",
       "owner": "Propietario",
       "peopleWithAccess": "Personas con acceso",
+      "accessWarningTeam": "Las personas con las que compartes pueden tener el mismo acceso que tú a {{host}} y a tus cuentas.",
+      "fullAccess": "Acceso total",
       "remove": "Quitar",
       "removePerson": "Quitar a {{name}}",
       "resendInvite": "Reenviar invitación",
@@ -36451,6 +36453,7 @@
       "discardTitleOne": "¿Descartar invitación?",
       "discardTitleMany": "¿Descartar {{count}} invitaciones?",
       "removeAccess": {
+        "stillTeam": "{{firstName}} puede volver a obtener {{agent}} a través del equipo.",
         "title": "¿Quitar el acceso de {{name}}?",
         "body": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en tu equipo se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan.",
         "confirm": "Quitar acceso"
@@ -36470,7 +36473,17 @@
         "confirm": "Dar acceso",
         "warning": "Tendrán el mismo acceso que tienes tú en este equipo."
       },
-      "teammate": "Compañero"
+      "teammate": "Compañero",
+      "everyone": {
+        "title": "Todo el equipo",
+        "tooMany": "{{team}} tiene demasiadas personas. Un bot se puede compartir con un máximo de {{max}}.",
+        "paused": "En pausa porque Orca no puede comprobar ahora quién está en {{team}}.",
+        "unreadable": "Orca no puede leer ahora quién tiene {{agent}} a través del equipo.",
+        "leftOutOne": "1 persona de {{team}} aún no tiene {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
+        "leftOutMany": "{{people}} personas de {{team}} aún no tienen {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
+        "what": "Los miembros de {{team}} pueden usar {{agent}}. Sus administradores también pueden cambiarlo y usar {{host}}."
+      },
+      "member": "Miembro"
     },
     "sharingPage": {
       "teammates": "Compañeros",

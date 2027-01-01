@@ -326,7 +326,10 @@ export function MobileSessionHeaderMoreMenu({
             onPress: () =>
               tab.type === 'markdown'
                 ? controller.markdownActions.discardMarkdownLocalContent(tab)
-                : void controller.documentReaders.readFileTab(tab, true)
+                : void controller.documentReaders.readFileTab(tab, true, {
+                    // Offline, a remount would trade a playable preview for an error.
+                    refreshMedia: controller.connection.connState === 'connected'
+                  })
           }
         ]
       }

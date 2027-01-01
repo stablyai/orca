@@ -158,6 +158,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
     const headless = this.headlessTerminals.get(ptyId)
     const { connection } = providerSequence
     const sameStream = connection !== undefined && headless?.attachedConnection === connection
+    if (headless && sameStream) {
+      // Output during the attach built this model from the short screen, before the daemon counted as owner.
+      headless.providerOwnsScrollback =
+        this.deps.ptyHost.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
+    }
     if (synchronized.snapshotMayCoverMissingState && !sameStream) {
       // Why: bytes can cross the control and stream sockets around attach, so the model may be partial
       // until a full renderer or provider snapshot is available.

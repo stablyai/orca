@@ -419,6 +419,18 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   return rows
 }
 
+/** The approved requests that changed its SOUL.md, newest first; none from a host too old to keep them. */
+export const readBotSoulHistory = (bot: BotRef): Promise<BotMemoryHistoryView[]> =>
+  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(
+    ({ rows }) => rows,
+    (error: unknown) => {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+        return []
+      }
+      throw error
+    }
+  )
+
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
   callBotRpc(bot, 'bots.memory.undo', { botId: bot.id, id }).then(({ undone }) => undone)
