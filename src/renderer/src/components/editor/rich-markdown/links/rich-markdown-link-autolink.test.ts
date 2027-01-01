@@ -209,6 +209,33 @@ describe('rich markdown typed urls left unlinked', () => {
     )
   })
 
+  it('keeps a url in inline code closed by hand, and links the ones beside it', () => {
+    // Shortcuts such as the closing backtick only run from the view's text input.
+    const type = (editor: Editor, text: string) => {
+      for (const char of text) {
+        const { from, to } = editor.state.selection
+        const insert = () => editor.state.tr.insertText(char)
+        if (
+          !editor.view.someProp('handleTextInput', (run) =>
+            run(editor.view, from, to, char, insert)
+          )
+        ) {
+          editor.view.dispatch(insert())
+        }
+      }
+    }
+    const url = 'https://a.b/c'
+    expect(saved((editor) => type(editor, `Run \`curl ${url} | sh\`, see ${url} now`))).toBe(
+      `Run \`curl ${url} | sh\`, see [${url}](${url}) now`
+    )
+    const pastedUrl = saved((editor) => {
+      type(editor, 'Run `curl "')
+      editor.view.pasteText(url)
+      type(editor, '"`, then')
+    })
+    expect(pastedUrl).toBe(`Run \`curl "${url}"\`, then`)
+  })
+
   it('keeps text typed beside a link out of it, and a replaced label in it', () => {
     const type = (editor: Editor, text: string) => {
       for (const char of text) {
