@@ -71,15 +71,9 @@ export function useGrabToastState({
   overlayViewport?: BrowserOverlayViewport
 }) {
   const grabToastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const toastShownViewportRef = useRef<BrowserOverlayViewport | undefined>(undefined)
   const toastBaselineGuestRef = useRef<BrowserOverlayViewport['guest']>(undefined)
-  const overlayViewportRef = useRef(overlayViewport)
+  const lastGuestRef = useRef<BrowserOverlayViewport['guest']>(undefined)
   const [grabToast, setGrabToast] = useState<BrowserPageGrabToastState | null>(null)
-
-  // Kept current without making showGrabToast change identity: callers re-run copy effects on a new callback.
-  useEffect(() => {
-    overlayViewportRef.current = overlayViewport
-  })
 
   useEffect(() => () => clearTimeout(grabToastTimerRef.current), [])
 
@@ -111,18 +105,14 @@ export function useGrabToastState({
   }, [dismissGrabToast, grabToast, scroller])
 
   // The guest bridge reports its scroll events and the target's live rect; a moved target retires the toast at once.
-  // Only reports that arrive after the toast was placed count: an older report may still carry a scroll flag.
+  // Pane-only overlay updates keep the same guest object, so only a new guest report counts as movement.
   useEffect(() => {
-    if (
-      !grabToast?.payload ||
-      grabToast.type === 'error' ||
-      !overlayViewport ||
-      overlayViewport === toastShownViewportRef.current
-    ) {
+    const guest = overlayViewport?.guest
+    if (!guest || guest === lastGuestRef.current) {
       return
     }
-    const guest = overlayViewport.guest
-    if (!guest) {
+    lastGuestRef.current = guest
+    if (!grabToast?.payload || grabToast.type === 'error') {
       return
     }
     // The first position after the message appears is the baseline; scrolling before the message
@@ -149,8 +139,7 @@ export function useGrabToastState({
       )
       claimGrabToast()
       clearTimeout(grabToastTimerRef.current)
-      toastShownViewportRef.current = overlayViewportRef.current
-      toastBaselineGuestRef.current = overlayViewportRef.current?.guest
+      toastBaselineGuestRef.current = undefined
       setGrabToast({ message, type, x, y, below, payload: payload ?? null, copied })
       grabToastTimerRef.current = setTimeout(() => dismissGrabToast(), 2000)
     },
