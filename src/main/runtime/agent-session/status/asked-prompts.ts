@@ -9,7 +9,7 @@ const LOOK_AFTER_MS = 50
 const MAX_ASKED = 32
 // Why String.raw: the orcad bundle must stay ASCII.
 const DRAWN_RE = new RegExp(String.raw`[\u2500-\u259F]+`, 'g')
-const tidy = (text: string): string => text.replace(DRAWN_RE, '').replace(/\s+/g, ' ').trim()
+const tidy = (text: string): string => text.replace(DRAWN_RE, '').trim()
 
 type Prompt = Pick<AgentStatusEntry, 'toolName' | 'toolInput'> & { interactivePrompt: string }
 
@@ -128,6 +128,14 @@ export class AskedPrompts {
   }
 }
 
+/** A row ends at blanks, or in a word too long for it. */
+function spellPart(part: string): string {
+  if (part.trim() !== '') {
+    return Array.from(part, escapeRegex).join('\\n?')
+  }
+  return /[^ ]/.test(part) ? '\\s+' : `(?: {${part.length}}|\\n)`
+}
+
 /** Whether rows of the question spell out what was asked, from the start of one to the end of another. */
 function isShown(question: string, interactivePrompt: string): boolean {
   const approval = parseNativeChatApprovalEnvelope(interactivePrompt)
@@ -142,9 +150,8 @@ function isShown(question: string, interactivePrompt: string): boolean {
     const folders = approval && approval.tool !== 'Bash' ? words.split(/[\\/]/).slice(0, -1) : []
     const starts = [0, ...folders.map((_, at) => folders.slice(0, at + 1).join('/').length + 1)]
     return starts.some((start) => {
-      // A row ends at a blank, or in a word too long for it.
-      const parts = spelled.slice(start).split(' ')
-      const text = parts.map((part) => Array.from(part, escapeRegex).join('\\n?')).join('\\s')
+      const parts = spelled.slice(start).match(/ +(?!\s)|\s+|\S+/g) ?? []
+      const text = parts.map(spellPart).join('')
       // `$ ls`, `url: https://...` and `Read(/etc/hosts)` stand for what follows the label.
       const row = new RegExp(`^(?:\\$ |url: |\\w+\\()?${text}${isCut ? '' : '\\)?$'}`, 'm')
       return text !== '' && row.test(rows)

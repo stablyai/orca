@@ -35,7 +35,7 @@ export function readTerminalQuestion(screen: readonly string[]): string | null |
   if (codex && top === -1) {
     return undefined
   }
-  const question = above.slice(Math.max(top, 0)).map((row) => row.replace(/\s+/g, ' ').trim())
+  const question = above.slice(Math.max(top, 0)).map((row) => row.trim())
   return question.join('\n').replace(COUNTDOWN_RE, '') || undefined
 }
 
