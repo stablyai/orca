@@ -18,7 +18,12 @@ import {
   SharedBotHostStore,
   type SharedBotHostEntry
 } from './shared-bot-host-store'
-import { applySharedBotMine, sharedBotRequests, usableHere } from './shared-bot-mine-apply'
+import {
+  applySharedBotMine,
+  setSharedBotHostSidebarOrder,
+  sharedBotRequests,
+  usableHere
+} from './shared-bot-mine-apply'
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
 import { SharedBotOwnersLeft } from './shared-bot-owners-left'
@@ -178,6 +183,15 @@ export class SharedBotHosts {
     return removed
   }
 
+  /** Saves this viewer's sidebar order for a shared agent, one that ended included; null when unknown. */
+  setSidebarOrder(environmentId: string, sidebarOrder: number): 'unchanged' | 'changed' | null {
+    return (
+      setSharedBotHostSidebarOrder(this.store, environmentId, sidebarOrder) ??
+      this.ownersLeftHere()?.place(environmentId, sidebarOrder) ??
+      null
+    )
+  }
+
   /** A host's own answer to a call the paired path took to it. */
   noteAnswer(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
     if (this.ownersLeft.hear(environmentId, method, response)) {
@@ -258,7 +272,7 @@ export class SharedBotHosts {
     await this.ready()
     const entry = this.entryFor(environmentId)
     if (!entry) {
-      return this.unsharedAnswer(environmentId, method)
+      return this.store.wasRemoved(environmentId) ? sharedBotUnshared(method) : null
     }
     if (method === 'agentSession.send') {
       this.linkFor(entry).dialHeldNow()
@@ -274,12 +288,8 @@ export class SharedBotHosts {
     method: string
   ): Promise<RuntimeRpcResponse<unknown> | null> {
     await this.ready()
-    return this.entryFor(environmentId) ? null : this.unsharedAnswer(environmentId, method)
-  }
-
-  private unsharedAnswer(environmentId: string, method: string) {
-    return this.store.wasRemoved(environmentId)
-      ? sharedBotUnshared(method, this.ownersLeftHere()?.reasonOf(environmentId))
+    return !this.entryFor(environmentId) && this.store.wasRemoved(environmentId)
+      ? sharedBotUnshared(method)
       : null
   }
 
@@ -291,7 +301,7 @@ export class SharedBotHosts {
   ): Promise<RuntimeRpcResponse<unknown>> {
     const reached = await this.reachShared(environmentId)
     if (!reached) {
-      return sharedBotUnshared(method, this.ownersLeftHere()?.reasonOf(environmentId))
+      return sharedBotUnshared(method)
     }
     return callHoldingHost(this.held, reached.entry, reached.link, method, params, send)
   }

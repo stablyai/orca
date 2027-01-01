@@ -5,6 +5,10 @@ import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import {
+  dispatchWithoutGitHub,
+  cannotKeepGitHubApart
+} from '../../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import type { WorkerStartInput } from '../worker-start-input'
@@ -84,6 +88,9 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (dispatchWithoutGitHub(args.db, args.dispatchId)) {
+        throw cannotKeepGitHubApart(agent)
+      }
       recordSurfaceStage(args, worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       if (args.mode.mode === 'structured') {

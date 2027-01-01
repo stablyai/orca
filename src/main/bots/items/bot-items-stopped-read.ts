@@ -14,6 +14,8 @@ export type BotStoppedItemsQuery = BotStoppedItemsScope & {
   /** Stops to leave out, but for those of the items in `again`. */
   said: readonly number[]
   again: readonly string[]
+  /** Dispatches and automations that look live: items linking one come last. */
+  live: readonly string[]
   now: number
   limit: number
 }
@@ -33,7 +35,8 @@ export function readChatsWithWork(db: SyncDatabase, scope: BotStoppedItemsScope)
     .map((row) => String(row.chat_id))
 }
 
-/** The longest stopped first, by when work was last put behind them. */
+/** The longest stopped first, by when work was last put behind them. `+ref` looks through an item's own
+ *  links; the index would try every live ref for each item. */
 export function readStoppedItems(
   db: SyncDatabase,
   columns: string,
@@ -62,7 +65,9 @@ export function readStoppedItems(
        FROM found AS items
        WHERE stop NOT IN (SELECT value FROM json_each(?))
          OR uid IN (SELECT value FROM json_each(?))
-       ORDER BY stop LIMIT ?`
+       ORDER BY EXISTS (SELECT 1 FROM item_links
+           WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')
+             AND +ref IN (SELECT value FROM json_each(?))), stop LIMIT ?`
     )
     .all(
       query.botId,
@@ -71,6 +76,7 @@ export function readStoppedItems(
       query.now,
       JSON.stringify(query.said),
       JSON.stringify(query.again),
+      JSON.stringify(query.live),
       query.limit
     )
     .map((row) => ({ item: itemRecordOf(row), stop: Number(row.stop), at: Number(row.at) }))
