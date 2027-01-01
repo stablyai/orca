@@ -1,5 +1,7 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../../credentials/api-key-file-unreadable-error'
+import { isSecretUnavailableError } from '../../../credentials/protected-secret-async-cache'
 import type { OpenCodeGoApiKeyResolution } from '../../providers/opencode-go/opencode-go-api-key-source'
 import { applyOpenCodeGoApiKeyErrorFallback } from '../opencode-go-credential-fallback'
 import type { OpenCodeGoRateLimitConfig, OpenCodeGoResolvedConfig } from '../service-types'
@@ -41,7 +43,10 @@ export class OpenCodeGoUsage {
       }
     } catch (error) {
       // Transient key-file failure supplies no verdict; skip this cycle without blaming credentials.
-      if (error instanceof ApiKeyFileUnreadableError) {
+      if (
+        error instanceof ApiKeyFileUnreadableError ||
+        (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error))
+      ) {
         return { ...config, apiKey: '', apiKeyError: null, apiKeyReadSkipped: true }
       }
       // Cookie/store fallback remains usable when the saved key cannot decrypt.

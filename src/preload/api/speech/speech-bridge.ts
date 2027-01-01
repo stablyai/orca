@@ -48,6 +48,13 @@ function retire(sessionId: string, run = recordings.get(sessionId)): void {
     audioPorts.delete(sessionId)
   }
 }
+function failRecording(sessionId: string): void {
+  dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+  // Skip synthetic stopped if a listener synchronously started a replacement on the same id.
+  if (!recordings.has(sessionId)) {
+    dispatchStream('speech:stopped', [{ sessionId }])
+  }
+}
 if (documentIpcEnabled) {
   backendUsageTransport.onConnectionChanged((connected) => {
     if (!connected) {
@@ -57,11 +64,7 @@ if (documentIpcEnabled) {
       }
       for (const [sessionId, run] of lost) {
         if (run.ready) {
-          dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
-          // Skip synthetic stopped if a listener synchronously started a replacement on the same id.
-          if (!recordings.has(sessionId)) {
-            dispatchStream('speech:stopped', [{ sessionId }])
-          }
+          failRecording(sessionId)
         }
       }
     }
@@ -290,7 +293,7 @@ export const speechApi = {
       }
       if (!sendStream({ t: 'speech', c: 'speech:feedAudio', p: [bytes, sampleRate, sessionId] })) {
         retire(sessionId, run)
-        dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+        failRecording(sessionId)
       } else if (run.remainingCloudSamples !== undefined) {
         // The document stream accepts only 16 kHz PCM, so this is also the upload sample count.
         run.remainingCloudSamples -= samples.length

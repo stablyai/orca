@@ -11,7 +11,8 @@ import {
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from './electron-sync-secret-sealing'
-import { isSecretUnavailableError } from './protected-secret-async-cache'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { isSecretUnavailableError, secretUnavailableError } from './protected-secret-async-cache'
 import { join } from 'node:path'
 import { isUnreadableError } from '#shared/secure-storage/secure-file'
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
@@ -78,7 +79,7 @@ export function createEncryptedApiKeyFileStore({
         return { exists: false }
       }
       cachedApiKey = null
-      if (isUnreadableError(error)) {
+      if (isDesktopCoreOwnerBackend() || isUnreadableError(error)) {
         console.warn(`[${logScope}] failed to read API key file`, error)
         throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
       }
@@ -115,7 +116,9 @@ export function createEncryptedApiKeyFileStore({
       return envelope.payload.toString('utf8')
     }
     if (!(liveAvailable ?? isElectronSyncEncryptionAvailable())) {
-      throw new Error(`${providerLabel} API key could not be decrypted`)
+      throw isDesktopCoreOwnerBackend()
+        ? secretUnavailableError(`${providerLabel} API key could not be decrypted`)
+        : new Error(`${providerLabel} API key could not be decrypted`)
     }
     return unsealElectronSyncSecret(envelope.payload)
   }
@@ -185,7 +188,8 @@ export function createEncryptedApiKeyFileStore({
       current.signature !== null &&
       cachedApiKey !== null &&
       cachedApiKey.path === keyPath &&
-      cachedApiKey.signature === current.signature
+      cachedApiKey.signature === current.signature &&
+      !(isDesktopCoreOwnerBackend() && liveAvailable === false)
     ) {
       return cachedApiKey.value
     }
@@ -217,7 +221,7 @@ export function createEncryptedApiKeyFileStore({
         if (raw === null && (code === 'ENOENT' || code === 'ENOTDIR')) {
           return null
         }
-        if (raw === null && isUnreadableError(error)) {
+        if (raw === null && (isDesktopCoreOwnerBackend() || isUnreadableError(error))) {
           console.warn(`[${logScope}] failed to read API key file`, error)
           throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
         }

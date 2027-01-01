@@ -46,11 +46,20 @@ function decodeBase64Ciphertext(ciphertext: string): Buffer {
   return buffer
 }
 
-function isUnavailableError(error: unknown): error is Error {
-  return (
-    error instanceof SafeStorageWithheldError ||
-    (error instanceof Error && error.message.startsWith('secrets_unavailable:'))
-  )
+function findUnavailableError(error: unknown): Error | null {
+  const seen = new Set<Error>()
+  let current: unknown = error
+  while (current instanceof Error && !seen.has(current)) {
+    seen.add(current)
+    if (
+      current instanceof SafeStorageWithheldError ||
+      current.message.startsWith('secrets_unavailable:')
+    ) {
+      return current
+    }
+    current = current.cause
+  }
+  return null
 }
 
 /** Main-process secrets host served only over the private backend control port; fails closed and never rewrites ciphertext. */
@@ -103,8 +112,9 @@ export function createDesktopSecretsHost(
         }
         return { ciphertext: sealed.toString('base64') }
       } catch (error) {
-        if (isUnavailableError(error)) {
-          throw error
+        const unavailable = findUnavailableError(error)
+        if (unavailable) {
+          throw unavailable
         }
         throw new Error('secrets_seal_failed')
       }
@@ -131,8 +141,9 @@ export function createDesktopSecretsHost(
           shouldReEncrypt: Boolean(opened.shouldReEncrypt)
         }
       } catch (error) {
-        if (isUnavailableError(error)) {
-          throw error
+        const unavailable = findUnavailableError(error)
+        if (unavailable) {
+          throw unavailable
         }
         throw new Error('secrets_unseal_failed')
       }

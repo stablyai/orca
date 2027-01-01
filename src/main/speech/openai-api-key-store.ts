@@ -1,4 +1,9 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  isSecretUnavailableError,
+  secretUnavailableError
+} from '../credentials/protected-secret-async-cache'
 import {
   inCredentialFileOrder,
   credentialFileExists,
@@ -123,7 +128,19 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
           ? await decryptOrLegacyPlaintext(raw)
           : plaintextOnly(raw)
       return cachedOpenAiSpeechApiKey
-    } catch {
+    } catch (error) {
+      if (isDesktopCoreOwnerBackend()) {
+        if (isSecretUnavailableError(error)) {
+          throw error
+        }
+        if (
+          available === false &&
+          error instanceof Error &&
+          error.message === 'sealed by another secret store'
+        ) {
+          throw secretUnavailableError('OpenAI API key could not be decrypted')
+        }
+      }
       throw new Error('OpenAI API key could not be decrypted')
     }
   })
@@ -142,6 +159,9 @@ async function decryptOrLegacyPlaintext(raw: Buffer): Promise<string> {
   try {
     return await unsealElectronSyncSecret(raw)
   } catch (error) {
+    if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
+      throw error
+    }
     if (classifyUnenvelopedCredential(raw) === 'plaintext') {
       return raw.toString('utf8')
     }
