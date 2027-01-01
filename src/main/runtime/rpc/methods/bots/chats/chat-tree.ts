@@ -70,13 +70,17 @@ function chatTreeViewerOf(
     : { person: { accountId: share.accountId }, ownerName: hostOwnerName() }
 }
 
-/** What a Member's status leaves out that they are still listed: others' automations. */
-function automationsOnly(
+/** What a Member is still listed of others' work: automations, for their status to leave out, and the
+ *  chats shared with them, which aren't theirs to manage. */
+function listedToMember(
   others: Readonly<Record<string, BotOthersWork>>
 ): Record<string, BotOthersWork> {
   const nothing = { chatIds: [], paneKeys: [], dispatchIds: [], workspaces: [] }
   return Object.fromEntries(
-    Object.entries(others).map(([id, { automationIds }]) => [id, { ...nothing, automationIds }])
+    Object.entries(others).map(([id, { automationIds, sharedChatIds }]) => [
+      id,
+      { ...nothing, automationIds, ...(sharedChatIds ? { sharedChatIds } : {}) }
+    ])
   )
 }
 
@@ -161,7 +165,7 @@ export const BOT_CHAT_TREE_METHODS = [
         sources: context.runtime
       })
       return botShareMemberOf(context)
-        ? { ...work, othersWork: automationsOnly(work.othersWork) }
+        ? { ...work, othersWork: listedToMember(work.othersWork) }
         : work
     }
   }),

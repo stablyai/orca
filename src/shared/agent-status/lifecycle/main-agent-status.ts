@@ -16,6 +16,8 @@ export type AgentMainAgentStatus = {
   stopping?: true
   /** The host watches Claude's transcript for the end of a shell this idle lead waits on. Older hosts omit it. */
   shellEndWatched?: true
+  /** Live notification hint for this failed turn only. */
+  limitSwitchRegistered?: true
   /** When the main agent’s state began (ms); the row’s stateStartedAt dates its combined state and can differ while children run. */
   stateStartedAt: number
 }
@@ -70,6 +72,7 @@ export function mainAgentStatusEqual(
     structuralValuesEqualIgnoringUndefined(a.failure?.usageLimit, b.failure?.usageLimit) &&
     a.stopping === b.stopping &&
     a.shellEndWatched === b.shellEndWatched &&
+    a.limitSwitchRegistered === b.limitSwitchRegistered &&
     a.stateStartedAt === b.stateStartedAt
   )
 }

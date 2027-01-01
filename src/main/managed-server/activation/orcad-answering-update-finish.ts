@@ -1,6 +1,6 @@
 /** Finishes an update whose app went away once the new server was up: it records what already runs, and never stops or starts a server. */
-import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
-import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
+import { RemoteInstallLockBusyError } from '../install/install-lock/remote-install-lock'
+import { orcadLivenessProvenExited } from '../install/launch/orcad-remote-launch'
 import {
   planOrcadTransactionRecovery,
   type OrcadActivationTransaction
