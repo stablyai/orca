@@ -57,15 +57,6 @@ function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
   return new Set(a).size === s.size && a.every((c) => s.has(c))
 }
 
-function readGlobalDispatchers(): readonly unknown[] {
-  return UNDICI_GLOBAL_DISPATCHER_SYMBOLS.map((sym) => Reflect.get(globalThis, sym))
-}
-
-function hasCustomGlobalDispatcher(): boolean {
-  const current = readGlobalDispatchers()
-  return current.some((value, index) => value !== startupGlobalDispatchers[index])
-}
-
 function parseCurrentCerts(pems: readonly string[]): { pem: string; cert: X509Certificate }[] {
   return pems.flatMap((pem) => {
     try {
@@ -97,6 +88,15 @@ function mergeSystemCerts(bundled: readonly string[], system: readonly string[])
     found.forEach(({ pem }) => merged.add(pem))
   }
   return [...merged]
+}
+
+function readGlobalDispatchers(): readonly unknown[] {
+  return UNDICI_GLOBAL_DISPATCHER_SYMBOLS.map((sym) => Reflect.get(globalThis, sym))
+}
+
+function hasCustomGlobalDispatcher(): boolean {
+  const current = readGlobalDispatchers()
+  return current.some((value, index) => value !== startupGlobalDispatchers[index])
 }
 
 function resolveOsTrustCa(): readonly string[] | undefined {
