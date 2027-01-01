@@ -104,6 +104,27 @@ function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | nu
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null
 }
 
+/** A PostCompact hook's message to the person; other successful hooks stay silent. */
+function codexCompactHookWarningRow(payload: unknown): AgentJournalPlainStatusItem | null {
+  const run = isPlainRecord(payload) && isPlainRecord(payload.run) ? payload.run : null
+  if (run?.eventName !== 'postCompact' || run.status !== 'completed') {
+    return null
+  }
+  const entries: unknown[] = Array.isArray(run.entries) ? run.entries : []
+  const warnings = entries.flatMap((entry) => {
+    const text = isPlainRecord(entry) && entry.kind === 'warning' ? hookText(entry.text) : null
+    return text ? [text] : []
+  })
+  return warnings.length > 0
+    ? {
+        kind: 'status',
+        tone: 'warning',
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+        text: warnings.join('\n')
+      }
+    : null
+}
+
 /** A Stop hook's message Codex passed to the agent, which goes on working because of it. */
 function codexHookPromptRow(payload: unknown): AgentJournalPlainStatusItem | null {
   const fragments: unknown[] =
@@ -136,6 +157,13 @@ export function unhandledProviderFrameJournalItem(
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     }
+  }
+  const compactWarning =
+    provider === 'codex' && kind === 'notification:hook/completed'
+      ? codexCompactHookWarningRow(payload)
+      : null
+  if (compactWarning) {
+    return { body: compactWarning, classification: 'timeline-substantive' }
   }
   const hookPrompt =
     provider === 'codex' && kind === 'item:hookPrompt' ? codexHookPromptRow(payload) : null
