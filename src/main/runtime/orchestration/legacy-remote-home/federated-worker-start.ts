@@ -6,6 +6,7 @@ import {
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '#shared/orchestration/orchestration-rpc-contract'
@@ -97,6 +98,16 @@ export async function startFederatedWorker(
     throw new OrchestrationError(
       'capability_unsupported',
       `Connected server ${server.name} does not support orchestration federation.`
+    )
+  }
+  if (
+    params.kind !== undefined &&
+    !status.capabilities?.includes(ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${server.name} does not support worker roles. No effects were applied.`,
+      { effectsApplied: false }
     )
   }
   const launchPlan = resolveFederatedWorkerLaunchPreferences({

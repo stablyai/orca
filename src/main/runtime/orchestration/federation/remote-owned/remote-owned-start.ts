@@ -6,7 +6,8 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -91,6 +92,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     run: _run,
     on: _on,
     task: _task,
+    kind: _kind,
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
@@ -128,6 +130,17 @@ export async function startRemoteOwnedWorker(
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
+  const kindSupported =
+    params.kind !== undefined || Boolean(existingTask?.kind)
+      ? await serverSupports(runtime, server, ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY)
+      : false
+  if (params.kind !== undefined && !kindSupported) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${server.name} does not support worker roles. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,
@@ -186,7 +199,9 @@ export async function startRemoteOwnedWorker(
   )
   const baseParams = {
     ...options,
-    ...(task.kind ? { kind: task.kind } : {}),
+    ...(kindSupported && (task.kind === 'worker' || task.kind === 'reviewer')
+      ? { kind: task.kind }
+      : {}),
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }

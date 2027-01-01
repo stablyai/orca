@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
@@ -63,7 +64,10 @@ type PairedServer = {
 
 type QueuedState = Pick<RemoteOwnedWorkerState, 'dispatch' | 'task'>
 
-async function withPairedServer(test: (paired: PairedServer) => Promise<void>): Promise<void> {
+async function withPairedServer(
+  test: (paired: PairedServer) => Promise<void>,
+  options: { capabilities?: readonly string[] } = {}
+): Promise<void> {
   const home = createWorkerReleaseFixture()
   const server = createWorkerReleaseFixture()
   try {
@@ -83,7 +87,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
         if (method === 'status.get') {
           return {
             runtimeId: 'rt_server',
-            capabilities: [
+            capabilities: options.capabilities ?? [
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
               ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
             ]
@@ -487,5 +491,62 @@ it('frees a Task for a retry when its abandon proves the worker failed, and stil
       status: 'failed',
       result: 'missing credentials'
     })
+  })
+})
+
+it('sends a worker role to a server that advertises it and keeps the role on both Tasks', async () => {
+  await withPairedServer(
+    async (paired) => {
+      const started = await paired.startOnServer(
+        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+        'req_reviewer'
+      )
+      if (
+        !isStartReceipt(started) ||
+        !('taskId' in started) ||
+        typeof started.taskId !== 'string'
+      ) {
+        throw new Error('expected a start receipt from the server')
+      }
+      expect(paired.server.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+      expect(paired.home.db.tasks.getTask(started.taskId)?.kind).toBe('reviewer')
+    },
+    {
+      capabilities: [
+        ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+        ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+        ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+      ]
+    }
+  )
+})
+
+it('refuses an explicit worker role on a server that does not advertise it before any start', async () => {
+  await withPairedServer(async ({ home, server, startOnServer }) => {
+    await expect(
+      startOnServer(
+        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+        'req_no_role'
+      )
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
+    const call = vi.mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
+    expect(call.mock.calls.some(([, method]) => method === 'orchestration.workerStart')).toBe(false)
+    expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
+    expect(home.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+    expect(server.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+  })
+})
+
+it('starts an unmarked worker on a server that does not advertise worker roles', async () => {
+  await withPairedServer(async (paired) => {
+    const started = await paired.startOnServer(
+      { spec: 'Ship the schema fields', agent: 'codex' },
+      'req_no_role'
+    )
+    if (!isStartReceipt(started) || !('taskId' in started) || typeof started.taskId !== 'string') {
+      throw new Error('expected a start receipt from the server')
+    }
+    expect(Object(lastServerStartPayload(paired.home))).not.toHaveProperty('kind')
+    expect(paired.server.db.tasks.getTask(started.taskId)?.kind).toBeNull()
   })
 })

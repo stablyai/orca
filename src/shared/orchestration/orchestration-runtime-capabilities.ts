@@ -10,6 +10,9 @@ export const ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY =
   'orchestration.worker-stop-helpers.v1' as const
 export const ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY =
   'orchestration.worker-launch-preferences.v1' as const
+/** worker-start records an explicit worker or reviewer role on its Task for worktree ps. */
+export const ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY =
+  'orchestration.worker-start-kind.v1' as const
 export const ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY =
   'orchestration.federation-structured-read.v1' as const
 export const ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY =
@@ -98,6 +101,7 @@ export const ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY =
   'orchestration.check-dispatch.v1' as const
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY,
   ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY,
