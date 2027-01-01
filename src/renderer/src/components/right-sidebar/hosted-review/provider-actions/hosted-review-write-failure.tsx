@@ -1,9 +1,11 @@
 import { toast } from 'sonner'
+import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type HostedReviewWriteFailure = {
-  kind: 'permission' | 'network' | 'other'
+type HostedReviewWriteFailure = {
+  kind: 'permission' | 'network' | 'unconfirmed' | 'other'
   /** One short line the person can act on; null when the provider gave nothing better. */
   cause: string | null
   /** The provider's own text, kept for the Details disclosure. */
@@ -24,6 +26,9 @@ export function classifyHostedReviewWriteFailure(
 ): HostedReviewWriteFailure {
   const raw = failure.message?.trim() || null
   const code = failure.errorCode ?? ''
+  if (code === BACKEND_OUTCOME_UNKNOWN_CODE) {
+    return { kind: 'unconfirmed', cause: outcomeUnknownText(), details: null }
+  }
   // A coded failure's text is Orca's own sentence, not the provider's, so it is never the Details.
   const details = code ? null : raw
   if (
@@ -70,12 +75,16 @@ function FailureDescription({ failure }: { failure: HostedReviewWriteFailure }) 
   )
 }
 
-/** A refused permission offers no Retry: trying again can't succeed until access changes. */
+/** No Retry for a refused permission, which can't succeed, or for a change that may have been made. */
 export function toastHostedReviewWriteFailure(
   title: string,
   failure: HostedReviewWriteFailure,
   retry: (() => void) | null
 ): void {
+  if (failure.kind === 'unconfirmed') {
+    toast.error(outcomeUnknownText())
+    return
+  }
   toast.error(title, {
     description:
       failure.cause || failure.details ? <FailureDescription failure={failure} /> : undefined,

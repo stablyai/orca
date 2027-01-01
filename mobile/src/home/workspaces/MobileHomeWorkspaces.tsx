@@ -203,16 +203,6 @@ export function MobileHomeWorkspaces(props: {
   }
 
   const emptyState = (): ReactElement => {
-    const trimmed = search.trim()
-    if (trimmed) {
-      return (
-        <WorkspacesEmpty
-          title={t('homeWorkspaces.noMatches', 'No workspaces match “{{query}}”', {
-            query: trimmed
-          })}
-        />
-      )
-    }
     if (hosts.length === 0) {
       return (
         <WorkspacesEmpty
@@ -238,6 +228,16 @@ export function MobileHomeWorkspaces(props: {
         <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
       ) : (
         <MobileHomeTabOffline icon={FolderGit2} />
+      )
+    }
+    const trimmed = search.trim()
+    if (trimmed) {
+      return (
+        <WorkspacesEmpty
+          title={t('homeWorkspaces.noMatches', 'No workspaces match “{{query}}”', {
+            query: trimmed
+          })}
+        />
       )
     }
     return listed.activeFilterCount > 0 ? (

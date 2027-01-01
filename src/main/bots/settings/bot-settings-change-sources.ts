@@ -1,4 +1,4 @@
-import { googleSetupRuns } from '../../google/google-setup-runs'
+import { onGoogleSetupRunChanged } from '../../google/google-setup-change-events'
 import { onBotToolSignInChanged } from '../tools/bot-tool-sign-in-changed'
 import { onBotToolCredentialEnded } from '../tools/bot-tool-credential-ended'
 
@@ -7,7 +7,7 @@ import { onBotToolCredentialEnded } from '../tools/bot-tool-credential-ended'
  *  sign-in replaced). Returns the stops. */
 export function watchBotSettingsChangeSources(changed: (botId?: string) => void): (() => void)[] {
   return [
-    googleSetupRuns().onChange((run) => changed(run.botId)),
+    onGoogleSetupRunChanged((botId) => changed(botId)),
     onBotToolSignInChanged(() => changed()),
     onBotToolCredentialEnded(() => changed())
   ]

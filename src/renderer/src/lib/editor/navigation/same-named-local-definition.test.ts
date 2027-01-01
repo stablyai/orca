@@ -39,14 +39,56 @@ it('opens the visible one of several same-named local definitions', async () => 
     'def ^out(): ...\n\nclass A:\n    def ^out(): ...\n    del out\n    |out()\n',
     'def run():\n    def ^out(): ...\n    def inner():\n        nonlocal out\n        def ^out(): ...\n        |out()\n'
   ]
+  const csharp = [
+    'class A { void M(int limit) { Func<object, int> f = obj => obj is int limit ? |limit : 0; } }',
+    'class A { void M(int ^limit) { Func<int> f = () => { Func<object, int> g = o => o is int limit ? limit : 0; return |limit; }; } }',
+    'int limit = 1;\n#if DEBUG\nclass A : |limit {}\n#endif\nclass ^limit {}',
+    'int ^limit=1;\n#if DEBUG\nUse(|limit);\n#endif',
+    'class RuleAttribute : System.Attribute { public int ^limit; } class A { void M(int limit) { [Rule(|limit = 1)] void Local() {} } }',
+    'class A { int limit; int[] a; int this[int ^limit] => a[|limit]; }',
+    'class A { int limit; int M(int n) { switch (n) { case 0: int ^limit = 2; return limit; default: |limit = 3; return limit; } } }',
+    'class A { int limit; int M() {\n#if DEBUG\nint ^limit = 1;\nreturn |limit;\n#else\nreturn 2;\n#endif\n} }',
+    'class A { int ^limit; int M() {\n#if DEBUG\nint limit = 1;\nreturn limit;\n#else\nreturn |limit;\n#endif\n} }',
+    'class Quota { int limit; Quota(int ^limit) { this.limit = |limit; } }',
+    'class Quota { int ^limit; Quota(int limit) { this.|limit = limit; } }',
+    'class A { int limit; int Read() { int ^limit = 4; return |limit; } }',
+    'class A { int ^limit; void Run() { if (ok) { int limit = 1; } Use(|limit); } }',
+    'class A { int ^limit; void Run(int limit) { Use(|limit: limit); } }',
+    'class A { int ^limit; A Copy(int limit) => new A { |limit = limit }; }',
+    'class A { int limit; int Read(int ^limit) => |limit; }',
+    'class A { int ^limit; bool Match(int limit, A obj) => obj is { |limit: 1 }; }',
+    'class ^limit {} class A { limit Copy(limit limit, object obj) => obj as |limit; }',
+    'class A { int limit; void Run() { items.Select(^limit => |limit + 1); } }',
+    'class A { int limit; void Run() { foreach (int ^limit in items) Use(|limit); } }',
+    'class A { int ^limit; void Run() { foreach (int limit in items) {} Use(|limit); } }',
+    'class A { int limit; void Run() { int ^limit = 2, count = |limit; } }',
+    'class A { int limit; void Run() { for (int ^limit = 0; |limit < 4; limit++) {} } }',
+    'class A { int limit; void Run() { try {} catch (Exception ^limit) { Log(|limit); } } }',
+    'class A { int limit; void Run(int ^limit) { int Get() => |limit; } }',
+    'class A { const int limit = 1; bool M(object o) { const int ^limit = 2; return o is |limit + 1; } }',
+    'class ^limit {} class A { bool Match(int limit, object obj) => obj is |limit(1, 2) && true; }',
+    'class ^limit {} class A { bool M(object o, bool b) { const int limit = 2; return o is |limit && b; } }',
+    'class ^limit {} class A { int M(int limit, object o, bool b) => o is |limit && b ? 1 : 2; }'
+  ]
+  const php = [
+    '<?php function greet(^$name) { return function () use (|$name) { return $name; }; }',
+    '<?php function greet(^$name) { return function () use (&$name) { return |$name; }; }',
+    '<?php function greet(^$name) { return function () use ($name) { return function () use ($name) { return |$name; }; }; }',
+    '<?php function greet($name) { return function () use ($other) { return |$name; }; }',
+    '<?php function greet($name) { return function () { return function () use (|$name) {}; }; }'
+  ]
   const actual: string[] = []
   const expected: string[] = []
-  for (const marked of [...typescript, ...javascript, ...python]) {
+  for (const marked of [...typescript, ...javascript, ...python, ...csharp, ...php]) {
     const [languageId, extension] = python.includes(marked)
       ? ['python', 'py']
       : javascript.includes(marked)
         ? ['javascript', 'js']
-        : ['typescript', 'ts']
+        : csharp.includes(marked)
+          ? ['csharp', 'cs']
+          : php.includes(marked)
+            ? ['php', 'php']
+            : ['typescript', 'ts']
     const before = marked.slice(0, marked.indexOf('|')).replaceAll('^', '').split('\n')
     const sourceText = marked.replace(/[|^]/g, '')
     const filePath = `/repo/a.${extension}`
@@ -61,7 +103,7 @@ it('opens the visible one of several same-named local definitions', async () => 
         lineText: sourceText.split('\n')[before.length - 1],
         lineNumber: before.length,
         column: before.at(-1)!.length + 1,
-        symbolName: 'out'
+        symbolName: languageId === 'csharp' ? 'limit' : languageId === 'php' ? '$name' : 'out'
       },
       {
         searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),

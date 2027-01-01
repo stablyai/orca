@@ -1,3 +1,4 @@
+import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import {
@@ -68,6 +69,7 @@ export function createBackendRuntimeControl(args: {
   documentLifecycle: BackendDocumentSenderLifecycle
   dispatcher: RpcDispatcher
   upkeep: { start: () => void }
+  hostedBrowser: { invoke: (params: unknown, signal: AbortSignal) => Promise<unknown> }
   updateBrowserRows: (params: unknown) => Promise<null>
   browserHost?: RuntimeBrowserCommandHost
   backendTelemetry?: BackendTelemetryHost
@@ -97,6 +99,9 @@ export function createBackendRuntimeControl(args: {
 
   return {
     async invokeControl(method, params, signal, binding, ports) {
+      if (method === HOSTED_BROWSER) {
+        return args.hostedBrowser.invoke(params, signal)
+      }
       if (method === BACKEND_BROWSER_VIEWER) {
         return receiveBrowserViewerMessage(params)
       }
