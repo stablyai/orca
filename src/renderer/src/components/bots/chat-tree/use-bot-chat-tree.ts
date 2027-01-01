@@ -10,6 +10,7 @@ import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
   orderBotChats,
+  type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
@@ -230,6 +231,16 @@ export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
     [tree.chats, tree.workspaceChats, tree.workspaceChatsByHost]
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
+}
+
+/** One chat of a shared bot, by the session its tab shows; null for a bot shared with nobody. */
+export function useBotChatOfSession(bot: Bot | null, sessionId: string): BotChatTreeChat | null {
+  const shared = bot?.shareViewer || bot?.shares?.length ? bot : null
+  const read = useBotHostRead(chatTreeRead, shared)
+  return (
+    read?.chats.find((chat) => chat.chatId === sessionId || chat.liveSessionId === sessionId) ??
+    null
+  )
 }
 
 export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []

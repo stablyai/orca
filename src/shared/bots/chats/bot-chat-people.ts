@@ -40,13 +40,23 @@ function pickHas(pick: BotChatPersonPick, whose: BotChatWhose): boolean {
   }
 }
 
+/** Shared with a person, a chat is one of theirs, with all its workers. */
+function isSharedWithPick(pick: BotChatPersonPick, { sharedWith }: BotChatTreeChat): boolean {
+  return (
+    pick.kind === 'person' &&
+    sharedWith !== undefined &&
+    (sharedWith.everyone === true ||
+      sharedWith.people.some((person) => person.accountId === pick.person.accountId))
+  )
+}
+
 /** The chat as the pick shows it: only the pick's workers (each by its own Run's starter), under the
  *  chat when the chat or any of its workers, sent or not (`workPeople`), is the pick's; null when none is. */
 export function botChatOfPick(
   pick: BotChatPersonPick,
   chat: BotChatTreeChat
 ): BotChatTreeChat | null {
-  if (pick.kind === 'everyone') {
+  if (pick.kind === 'everyone' || isSharedWithPick(pick, chat)) {
     return chat
   }
   const whose = botChatWhose(chat)

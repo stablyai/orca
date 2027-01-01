@@ -36612,6 +36612,13 @@
       "wordsGo": "„{{words}}“ von {{name}} entfällt.",
       "today": "Heutige Zeile",
       "declines": "Der Wunsch von {{name}} wird abgelehnt."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Mit allen geteilt, die {{name}} haben",
+      "everyone": "Alle, die {{name}} haben",
+      "note": "Sie können alles lesen und mitschreiben.",
+      "share": "Chat teilen",
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
     }
   },
   "plugins": {
