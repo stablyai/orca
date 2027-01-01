@@ -1,6 +1,8 @@
 import { projectPRCheckOwner } from '../../../../../../shared/github/checks/complete-pr-check-owner'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
+import { useAppStore } from '@/store'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import { sortWorkItemsByRecency } from '../../../../../../shared/work-items/work-item-order'
 import { getRegistryMergedTaskPageGitHubWorkItem } from './task-page-github-work-item-mutation-composition'
@@ -13,6 +15,7 @@ import {
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import type { PendingCreatedIssueEntry } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
 
 export function patchTaskPageGitHubWorkItemPages(
@@ -91,6 +94,21 @@ export function reapplyPendingTaskPageGitHubMutationsToCache(args: {
   }
 }
 
+/** Later edits can take a created issue out of the filter, so its current facts decide. */
+function createdIssueStillMatchesFilter({ item, filter }: PendingCreatedIssueEntry): boolean {
+  const current = getRegistryMergedTaskPageGitHubWorkItem(
+    useAppStore.getState().githubTaskCache?.projectItem(item) ?? item,
+    resolveItemSourceScope(item.repoId, item.id)
+  )
+  return taskCreatedIssueMatchesFilter({
+    ...filter,
+    state: current.state,
+    title: current.title,
+    labels: current.labels,
+    assigneeLogins: (current.assignees ?? []).map((assignee) => assignee.login)
+  }).match
+}
+
 /** Full-replace flat list: overlay + retain pending/confirmed-omitted rows. */
 export function materializeTaskPageItemList(args: {
   networkItems: readonly GitHubWorkItem[]
@@ -105,7 +123,11 @@ export function materializeTaskPageItemList(args: {
   releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
   // Why page zero only: the created row stands in for page one of the current query until search catches up.
   const createdEntries =
-    args.pageIndex === 0 ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey) : []
+    args.pageIndex === 0
+      ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey).filter(
+          createdIssueStillMatchesFilter
+        )
+      : []
   const createdKeys = new Set(createdEntries.map((entry) => entry.itemKey))
   // Created rows come last so a copy already on the page, with its later edits, wins.
   for (const item of [...args.previousItems, ...createdEntries.map((entry) => entry.item)]) {

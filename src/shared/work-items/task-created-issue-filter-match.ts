@@ -1,3 +1,4 @@
+import type { GitHubWorkItem } from '../github/work-items/work-item-types'
 import { parseTaskQuery } from './task-query'
 import { tokenizeTaskSearchQuery } from './search-query-tokens'
 
@@ -23,6 +24,7 @@ export type TaskCreatedIssueFilterMatchInput = {
    * runtime/SSH target, or no viewer read yet) declines every identity-dependent filter.
    */
   identityLogin: string | null
+  state: GitHubWorkItem['state']
   title: string
   body: string
   labels: readonly string[]
@@ -79,11 +81,14 @@ export function taskCreatedIssueMatchesFilter(
   input: TaskCreatedIssueFilterMatchInput
 ): TaskCreatedIssueFilterMatch {
   const parsed = parseTaskQuery(input.query)
-  // A new issue is an open, unmerged, non-draft issue authored by the identity account.
+  // A created issue is never a PR, merged or a draft, and the identity account authored it.
   if (parsed.scope === 'pr' || parsed.draft) {
     return { match: false, reason: 'created-skip-filter-mismatch' }
   }
   if (parsed.state === 'closed' || parsed.state === 'merged') {
+    return { match: false, reason: 'created-skip-filter-mismatch' }
+  }
+  if (parsed.state === 'open' && input.state !== 'open') {
     return { match: false, reason: 'created-skip-filter-mismatch' }
   }
   if (parsed.reviewRequested !== null || parsed.reviewedBy !== null) {

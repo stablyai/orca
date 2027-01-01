@@ -4,6 +4,7 @@ import { taskCreatedIssueMatchesFilter } from './task-created-issue-filter-match
 // Why: the created-issue insert must never show a row the current search would exclude;
 // any qualifier we cannot evaluate for a brand-new issue degrades to "don't insert".
 const created = {
+  state: 'open' as const,
   title: 'Login button broken',
   body: 'The login button does nothing on Safari.',
   labels: ['bug'],
@@ -141,6 +142,7 @@ describe('taskCreatedIssueMatchesFilter', () => {
         taskCreatedIssueMatchesFilter({
           query,
           identityLogin: 'alice',
+          state: 'open',
           title: 'Relogin loop',
           body: 'A SafariOnly quirk',
           labels: [],

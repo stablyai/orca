@@ -237,7 +237,7 @@ export function setSoftHiddenItemKeys(keys: Iterable<string>): void {
 export function updateSoftHiddenItemKey(itemKey: string, hide: boolean): void {
   if (hide) {
     softHiddenItemKeys.add(itemKey)
-    // An edit took the created issue out of the filter; a refresh must not bring it back.
+    // Without a task record, a hard refresh forgets the edit that hid the row, so it must not come back.
     pendingCreatedIssueByKey.delete(itemKey)
   } else {
     softHiddenItemKeys.delete(itemKey)
@@ -266,7 +266,6 @@ export function logTaskPageGitHubCreatedIssue(record: {
   repoId: string
   itemId: string
   reason: string
-  query?: string
 }): void {
   console.debug('task-created-issue', { ...record, version: 1 })
 }

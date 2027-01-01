@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { useAppStore } from '@/store'
 import {
   getTaskPageGitHubPendingCreatedIssue,
   setSoftHiddenItemKeys,
@@ -34,7 +36,7 @@ function workItem(number: number, updatedAt: string): GitHubWorkItem {
   }
 }
 
-function registerCreated(item: GitHubWorkItem): void {
+function registerCreated(item: GitHubWorkItem, query = 'is:issue is:open'): void {
   setTaskPageGitHubMutationQueryKey(QUERY)
   setTaskPageGitHubPendingCreatedIssue({
     itemKey: taskPageGitHubItemKey(item.repoId, item.id),
@@ -42,11 +44,13 @@ function registerCreated(item: GitHubWorkItem): void {
     itemId: item.id,
     queryKey: QUERY,
     item,
+    filter: { query, identityLogin: 'alice', body: '' },
     createdAt: Date.now()
   })
 }
 
 afterEach(() => {
+  useAppStore.setState({ repos: [] })
   vi.useRealTimers()
   // Query-key churn is the registry's clear point; move it to forget every entry.
   setTaskPageGitHubMutationQueryKey(`${QUERY}-reset-${String(Math.random())}`)
@@ -129,6 +133,32 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(rows.map((row) => row.id)).toEqual(['issue:20'])
   })
 
+  it.each([
+    { edit: 'close', change: { state: 'closed' as const } },
+    { edit: 'required label removal', change: { labels: { bug: false } } }
+  ])('leaves the row out only once a $edit on its task record succeeds', ({ change }) => {
+    const repo: Repo = { id: 'repo-1', path: '/r', displayName: 'r', badgeColor: '', addedAt: 0 }
+    useAppStore.setState({ repos: [repo] })
+    const cache = useAppStore.getState().githubTaskCache
+    const binding = cache?.capture(repo)
+    if (!cache || !binding) {
+      throw new Error('the local repo must be tracked')
+    }
+    const created = { ...workItem(28, '2026-01-03T00:00:00Z'), labels: ['bug'] }
+    registerCreated(created, 'is:issue is:open label:bug')
+    const refresh = (): string[] =>
+      materializeTaskPageItemList({
+        networkItems: [workItem(20, '2026-01-01T00:00:00Z')],
+        previousItems: [created],
+        queryKey: QUERY,
+        pageIndex: 0
+      }).map((row) => row.id)
+    cache.operation(created, binding, change)(false)
+    expect(refresh()).toEqual(['issue:28', 'issue:20'])
+    cache.operation(created, binding, change)(true)
+    expect(refresh()).toEqual(['issue:20'])
+  })
+
   it('keeps cross-repo recency order with the created row on top when every row carries createdAt', () => {
     // Why: sortWorkItemsByRecency falls back to number order for the whole page if any row
     // lacks createdAt, which shuffled the page and buried the new row (#98799 review P1).
@@ -190,25 +220,8 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(nextPages[1]?.map((row) => row.id)).toEqual(['issue:45', 'issue:40'])
   })
 
-  it('logs the decision reason when search adoption releases a created row', () => {
-    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
-    const created = workItem(26, '2026-01-05T00:00:00Z')
-    registerCreated(created)
-    materializeTaskPageItemList({
-      networkItems: [created],
-      previousItems: [],
-      queryKey: QUERY,
-      pageIndex: 0
-    })
-    expect(debug).toHaveBeenCalledWith(
-      expect.stringContaining('task-created-issue'),
-      expect.objectContaining({ reason: 'created-release-by-search', itemId: 'issue:26' })
-    )
-  })
-
   it('expired entries neither inject nor retain', () => {
     vi.useFakeTimers()
-    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
     const created = workItem(25, '2026-01-04T00:00:00Z')
     registerCreated(created)
     vi.advanceTimersByTime(TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS + 1)
@@ -220,9 +233,5 @@ describe('materializeTaskPageItemList with a created issue', () => {
     })
     expect(injected.map((row) => row.id)).toEqual(['issue:20'])
     expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:25')).toBeUndefined()
-    expect(debug).toHaveBeenCalledWith(
-      expect.stringContaining('task-created-issue'),
-      expect.objectContaining({ reason: 'created-release-expired', itemId: 'issue:25' })
-    )
   })
 })

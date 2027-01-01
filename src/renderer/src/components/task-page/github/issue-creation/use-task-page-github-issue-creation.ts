@@ -33,20 +33,20 @@ function retainCreatedIssueInList(args: {
   body: string
   queryKey: string
 }): void {
-  const record = {
-    repoId: args.stub.repoId,
-    itemId: args.stub.id,
-    query: args.appliedTaskSearch
-  }
+  const record = { repoId: args.stub.repoId, itemId: args.stub.id }
   if (!args.selectedRepos.some((repo) => repo.id === args.targetRepoId)) {
     logTaskPageGitHubCreatedIssue({ ...record, reason: 'created-skip-repo-unselected' })
     return
   }
-  const decision = taskCreatedIssueMatchesFilter({
+  const filter = {
     query: args.appliedTaskSearch,
     identityLogin: args.identityLogin,
+    body: args.body
+  }
+  const decision = taskCreatedIssueMatchesFilter({
+    ...filter,
+    state: args.stub.state,
     title: args.stub.title,
-    body: args.body,
     labels: args.stub.labels,
     assigneeLogins: (args.stub.assignees ?? []).map((assignee) => assignee.login)
   })
@@ -60,6 +60,7 @@ function retainCreatedIssueInList(args: {
     itemId: args.stub.id,
     queryKey: args.queryKey,
     item: args.stub,
+    filter,
     createdAt: Date.now()
   })
 }
