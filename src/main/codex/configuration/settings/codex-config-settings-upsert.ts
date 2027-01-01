@@ -10,7 +10,7 @@ import {
   withCrLine,
   withTrailingCr
 } from '../toml/config-toml-line-scan'
-import { parseTomlKeyPath, parseTomlTableHeaderPath } from '../toml/config-toml-key-path'
+import { parseTomlTableHeaderPath, readAssignedTomlKeyPath } from '../toml/config-toml-key-path'
 import { findTablePlacement } from './codex-config-table-placement'
 
 // Qualify table keys so baseline/update entries cannot collide with top-level settings.
@@ -70,67 +70,74 @@ function applyPromotedSettings(content: string, updates: Map<string, string>): s
 function upsertTopLevelSettingsInContent(content: string, updates: Map<string, string>): string {
   const { bom, text } = splitByteOrderMark(content)
   const lines = text.split('\n')
-  let state = createTomlLineScanState()
-  let preambleEnd = lines.length
-  let inPreamble = true
-  const keyLineIndexes = new Map<string, number>()
-  const tableDefinedKeys = new Set<string>()
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? ''
-    if (isTomlStructuralLine(state)) {
-      const header = getTomlTableHeader(line)
-      if (header) {
-        if (inPreamble) {
-          preambleEnd = index
-          inPreamble = false
-        }
-        const first = parseTomlTableHeaderPath(header)?.segments[0]
-        if (first && updates.has(first)) {
-          tableDefinedKeys.add(first)
-        }
-      } else if (inPreamble) {
-        const parsed = parseTomlKeyPath(line)
-        if (parsed && line[parsed.end] === '=') {
-          const key = parsed.segments[0]
-          if (parsed.segments.length === 1 && updates.has(key)) {
-            keyLineIndexes.set(key, index)
-          } else if (parsed.segments.length > 1) {
-            // Root dotted keys implicitly define `key` as a table.
-            tableDefinedKeys.add(key)
-          }
-        }
-      }
-    }
-    state = updateTomlLineScanState(state, line)
-  }
-
+  const { endIndex, keyLineIndexes, tableKeys } = findTopLevelKeys(lines, updates)
   // Preserve CRLF on inserted lines to avoid mixed endings in Windows configs.
   const usesCrlf = text.includes('\r\n')
   const insertions: string[] = []
   for (const [key, raw] of updates) {
     // A root scalar cannot coexist with a table of the same name.
-    if (tableDefinedKeys.has(key)) {
+    if (tableKeys.has(key)) {
       continue
     }
     const existingIndex = keyLineIndexes.get(key)
     const rendered = `${key} = ${raw}`
     if (existingIndex !== undefined) {
-      lines[existingIndex] = lines[existingIndex]?.endsWith('\r') ? `${rendered}\r` : rendered
+      lines[existingIndex] = withTrailingCr(lines[existingIndex]!, rendered)
     } else {
-      insertions.push(usesCrlf ? `${rendered}\r` : rendered)
+      insertions.push(withCrLine(rendered, usesCrlf))
     }
   }
   if (insertions.length > 0) {
-    let insertAt = preambleEnd
-    while (insertAt > 0 && (lines[insertAt - 1] ?? '').trim() === '') {
-      insertAt -= 1
-    }
-    if (insertAt === preambleEnd && preambleEnd < lines.length) {
-      insertions.push(usesCrlf ? '\r' : '')
+    const insertAt = indexAfterContent(lines, endIndex)
+    if (insertAt === endIndex && endIndex < lines.length) {
+      insertions.push(withCrLine('', usesCrlf))
     }
     lines.splice(insertAt, 0, ...insertions)
   }
   return `${bom}${joinPreservingTrailingNewline(lines, usesCrlf)}`
+}
+
+type TopLevelKeys = {
+  /** The first table header, or the end of the file. */
+  endIndex: number
+  keyLineIndexes: Map<string, number>
+  /** Keys a header or a dotted key defines as a table. */
+  tableKeys: Set<string>
+}
+
+function findTopLevelKeys(lines: string[], updates: ReadonlyMap<string, string>): TopLevelKeys {
+  const found: TopLevelKeys = {
+    endIndex: lines.length,
+    keyLineIndexes: new Map(),
+    tableKeys: new Set()
+  }
+  let state = createTomlLineScanState()
+  let inPreamble = true
+  for (const [index, line] of lines.entries()) {
+    if (isTomlStructuralLine(state)) {
+      const header = getTomlTableHeader(line)
+      if (header) {
+        if (inPreamble) {
+          found.endIndex = index
+          inPreamble = false
+        }
+        const first = parseTomlTableHeaderPath(header)?.segments[0]
+        if (first && updates.has(first)) {
+          found.tableKeys.add(first)
+        }
+      } else if (inPreamble) {
+        const [key, ...deeper] = readAssignedTomlKeyPath(line)
+        if (key !== undefined && deeper.length > 0) {
+          // Root dotted keys implicitly define `key` as a table.
+          found.tableKeys.add(key)
+        } else if (key !== undefined && updates.has(key)) {
+          found.keyLineIndexes.set(key, index)
+        }
+      }
+    }
+    state = updateTomlLineScanState(state, line)
+  }
+  return found
 }
 
 /** Preserve existing key form; otherwise use the bare table, dotted preamble, then a new EOF table. */
