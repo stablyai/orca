@@ -59,7 +59,7 @@ export class RuntimeRepositorySettingsController {
     return await this.deps.resolveRepo(repoSelector)
   }
 
-  async setBaseRef(repoSelector: string, baseRef: string): Promise<Repo> {
+  async setBaseRef(repoSelector: RuntimeRepoSelector, baseRef: string): Promise<Repo> {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
@@ -91,7 +91,7 @@ export class RuntimeRepositorySettingsController {
     return updated
   }
 
-  async update(repoSelector: string, updates: RepoUpdate): Promise<Repo> {
+  async update(repoSelector: RuntimeRepoSelector, updates: RepoUpdate): Promise<Repo> {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)

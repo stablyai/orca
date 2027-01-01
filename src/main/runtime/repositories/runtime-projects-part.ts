@@ -22,6 +22,7 @@ import type {
 import { teardownFolderWorkspacePtys } from '../workspaces/removal/folder-workspace-pty-teardown'
 import { countRepoTerminalsNotKnownExited } from '../workspaces/removal/project-removal-impact'
 import { RuntimeProjectGroupController } from './runtime-project-group-controller'
+import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { RuntimeProjects, RuntimeProjectsDeps } from './runtime-projects-contract'
 import { RuntimeRepositoryCommands } from './runtime-repository-commands'
 
@@ -132,7 +133,7 @@ export class RuntimeProjectsPart implements RuntimeProjects {
   }
 
   async searchRepoRefs(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     query: string,
     limit = REPO_SEARCH_REFS_DEFAULT_LIMIT,
     selectorForm: RepoSearchRefSelectorForm = 'canonical',

@@ -49,7 +49,12 @@ async function resolveTargetRepo(
       worktree: target.workspace
     })
   ).result.worktree
-  const { repo } = (await client.call('repo.show', { repo: `id:${worktree.repoId}` })).result
+  const { repo } = (
+    await client.call('repo.show', {
+      repo: `id:${worktree.repoId}`,
+      ...(worktree.hostId ? { repoHostId: worktree.hostId } : {})
+    })
+  ).result
   return { repo, worktreeId: worktree.id }
 }
 

@@ -142,17 +142,27 @@ function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: numb
   ]
 }
 
+function lineageNameKey(hostId: string | undefined, worktreeId: string): string {
+  return `${hostId ?? ''}\0${worktreeId}`
+}
+
 // Which workspace started which: a coordinator's own exchanges rarely say what its children work on.
-function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, string>): string[] {
+function lineageLines(
+  row: RuntimeWorktreePsSummary,
+  namesByHost: ReadonlyMap<string, string>,
+  uniqueNames: ReadonlyMap<string, string>
+): string[] {
+  const nameOf = (id: string): string | undefined =>
+    namesByHost.get(lineageNameKey(row.hostId, id)) ?? uniqueNames.get(id)
   // The sidebar's precedence: worktree, then folder workspace, then another machine.
   const parent =
-    (row.parentWorktreeId ? names.get(row.parentWorktreeId) : undefined) ??
+    (row.parentWorktreeId ? nameOf(row.parentWorktreeId) : undefined) ??
     row.workspaceLineage?.parentWorkspaceKey ??
     (row.crossStoreParent
       ? `${row.crossStoreParent.parent.workspaceKey} on another machine`
       : undefined)
   const children = row.childWorktreeIds ?? []
-  const named = children.flatMap((id) => names.get(id) ?? []).slice(0, CHILDREN_NAMED)
+  const named = children.flatMap((id) => nameOf(id) ?? []).slice(0, CHILDREN_NAMED)
   const more = children.length - named.length
   const list = named.length ? `: ${named.join(', ')}${more ? ` and ${more} more` : ''}` : ''
   return [
@@ -163,7 +173,13 @@ function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, 
   ]
 }
 
-function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>): string {
+function formatRow(
+  row: PsRow,
+  now: number,
+  namesByHost: ReadonlyMap<string, string>,
+  uniqueNames: ReadonlyMap<string, string>,
+  ambiguousIds: ReadonlySet<string>
+): string {
   const owner = row.botHome ? `home of bot ${row.bot}` : row.bot ? `under bot ${row.bot}` : null
   const active = ago(worktreePsLastActive(row), now)
   const header = [
@@ -176,10 +192,14 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
   const links = linkLine(row)
   const agents = worktreePsAgents(row)
   const annotation = workspaceAnnotationOf(row)
+  const hostFlag =
+    row.hostId && ambiguousIds.has(row.worktreeId)
+      ? ` --host ${quoteCliCommandArgument(row.hostId)}`
+      : ''
   return [
     header,
-    `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
-    ...lineageLines(row, names),
+    `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${hostFlag}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
+    ...lineageLines(row, namesByHost, uniqueNames),
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
     ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : [noAgentLine(row)]),
     ...(links ? [links] : []),
@@ -211,11 +231,23 @@ export function formatWorktreePs(
       ? `No worktrees found.\n\n${formatOtherBots(otherBots)}\n\n${scope}`
       : `No worktrees found.\n${scope}`
   }
-  const names = new Map(
-    result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])
-  )
+  const counts = new Map<string, number>()
+  const namesByHost = new Map<string, string>()
+  for (const row of result.worktrees) {
+    counts.set(row.worktreeId, (counts.get(row.worktreeId) ?? 0) + 1)
+    namesByHost.set(lineageNameKey(row.hostId, row.worktreeId), row.displayName || row.branch)
+  }
+  const ambiguousIds = new Set<string>()
+  const uniqueNames = new Map<string, string>()
+  for (const row of result.worktrees) {
+    if ((counts.get(row.worktreeId) ?? 0) > 1) {
+      ambiguousIds.add(row.worktreeId)
+    } else {
+      uniqueNames.set(row.worktreeId, row.displayName || row.branch)
+    }
+  }
   const body = [
-    ...result.worktrees.map((row) => formatRow(row, now, names)),
+    ...result.worktrees.map((row) => formatRow(row, now, namesByHost, uniqueNames, ambiguousIds)),
     ...(otherBots.length ? [formatOtherBots(otherBots)] : [])
   ].join('\n\n')
   const bodyWithScope = `${body}\n\n${scope}`

@@ -193,7 +193,7 @@ function selectEnclosingRepoOnHost(
   cwd: string,
   hostId: ExecutionHostId,
   callerWorktreeId?: string
-): string | undefined {
+): { repoId: string; repoHostId?: ExecutionHostId } | undefined {
   const currentPath = resolvePath(cwd)
   const enclosing = enclosingCandidatesOnHost(
     catalog.filter((row) => !isFolderRow(row) && !projectGroupIdFromRepoId(row.repoId)),
@@ -231,7 +231,10 @@ function selectEnclosingRepoOnHost(
       }
     )
   }
-  return matches[0]?.repoId
+  const first = matches[0]
+  return first?.repoId
+    ? { repoId: first.repoId, ...(first.hostId ? { repoHostId: first.hostId } : {}) }
+    : undefined
 }
 
 export function selectWorktreeCreateCwdContext(
@@ -239,9 +242,14 @@ export function selectWorktreeCreateCwdContext(
   cwd: string,
   inferRepo: boolean,
   inferParent = true
-): { parentWorktree?: HostScopedWorktreeSelection; parentAmbiguous?: true; repoId?: string } {
+): {
+  parentWorktree?: HostScopedWorktreeSelection
+  parentAmbiguous?: true
+  repoId?: string
+  repoHostId?: ExecutionHostId
+} {
   const hostId = getCallerExecutionHostId()
-  const repoId = inferRepo
+  const inferredRepo = inferRepo
     ? selectEnclosingRepoOnHost(catalog, cwd, hostId, process.env.ORCA_WORKTREE_ID)
     : undefined
   const owners = inferParent
@@ -249,7 +257,8 @@ export function selectWorktreeCreateCwdContext(
     : []
   const selections = owners.length ? worktreeSelections(owners.slice(0, 1), catalog) : []
   return {
-    repoId,
+    repoId: inferredRepo?.repoId,
+    ...(inferredRepo?.repoHostId ? { repoHostId: inferredRepo.repoHostId } : {}),
     parentWorktree: selections[0],
     ...(owners.length > 1 ? { parentAmbiguous: true as const } : {})
   }

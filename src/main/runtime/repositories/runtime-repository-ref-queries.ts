@@ -19,15 +19,17 @@ import {
   WslGitSkippedError
 } from '../../git/command-runner/host-routing/local-git-runtime-route'
 
+import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
+
 type RuntimeRepositoryRefQueryDependencies = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
 }
 
 export class RuntimeRepositoryRefQueries {
   constructor(private readonly deps: RuntimeRepositoryRefQueryDependencies) {}
 
   async search(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     query: string,
     limit: number,
     selectorForm: RepoSearchRefSelectorForm = 'canonical',
@@ -86,7 +88,7 @@ export class RuntimeRepositoryRefQueries {
   }
 
   async getDefault(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     /** `wakeWslDistro`: a client's Retry, a user act that may start the stopped distro. */
     options: { wakeWslDistro?: boolean } = {}
   ): Promise<BaseRefDefaultResult> {

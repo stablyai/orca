@@ -62,14 +62,13 @@ export const RepoCloneCancellable = lazyZodSchema(() =>
 )
 
 export const RepoSetBaseRef = lazyZodSchema(() =>
-  z.object({
-    repo: requiredString('Missing repo selector'),
+  RepoWithHost.extend({
     // A padded ref never resolves, so create would silently fall back to the default branch.
     ref: requiredString('Missing base ref').pipe(z.string().trim().min(1, 'Missing base ref'))
   })
 )
 
-export const RepoUpdate = createRepoUpdateSchema(RepoSelector.shape)
+export const RepoUpdate = createRepoUpdateSchema(RepoWithHost.shape)
 
 /** `repo.setHidden`: sidebar-only; `repoHostId` picks one host's copy of a repo id set up on several. */
 export const RepoSetHidden = lazyZodSchema(() =>
@@ -94,7 +93,7 @@ const SetupHooksCreateSourceParam = lazyZodSchema(() =>
 
 /** See `repoHooksCheckIsBackground`: only `wakeWslDistro` may open a stopped WSL distro. */
 export const RepoHooksCheck = lazyZodSchema(() =>
-  RepoSelector.extend({
+  RepoWithHost.extend({
     background: z.boolean().optional(),
     wakeWslDistro: OptionalBoolean,
     createSource: SetupHooksCreateSourceParam
@@ -110,15 +109,14 @@ export const RepoHooksRead = lazyZodSchema(() =>
 
 /** `wakeWslDistro`: the user's Retry, which may start a stopped WSL distro; older hosts drop it. */
 export const RepoBaseRefDefault = lazyZodSchema(() =>
-  RepoSelector.extend({
+  RepoWithHost.extend({
     wakeWslDistro: OptionalBoolean
   })
 )
 
 export const RepoSearchRefs = lazyZodSchema(() =>
-  z.object({
+  RepoWithHost.extend({
     namespace: z.literal('remote').optional(),
-    repo: requiredString('Missing repo selector'),
     query: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : undefined))

@@ -39,7 +39,10 @@ export async function assertGitLabLinkFlagProjectsMatch(
     if (context?.provider === 'gitlab' && identity?.provider === 'gitlab' && identity.webUrl) {
       project = parseRemoteProjectRefCandidate(identity.webUrl)
     }
-    repoTarget = { repo: `id:${result.result.worktree.repoId}` }
+    repoTarget = {
+      repo: `id:${result.result.worktree.repoId}`,
+      ...(result.result.worktree.hostId ? { repoHostId: result.result.worktree.hostId } : {})
+    }
   } else {
     repoTarget = target
   }

@@ -183,7 +183,7 @@ export const REPO_METHODS = [
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
         await context.runtime.updateRepo(
-          params.repo,
+          hostQualifiedRepoSelector(params.repo, params.repoHostId),
           params.updates as Parameters<typeof context.runtime.updateRepo>[1]
         ),
         context
@@ -229,7 +229,10 @@ export const REPO_METHODS = [
     params: RepoSetBaseRef,
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
-        await context.runtime.setRepoBaseRef(params.repo, params.ref),
+        await context.runtime.setRepoBaseRef(
+          hostQualifiedRepoSelector(params.repo, params.repoHostId),
+          params.ref
+        ),
         context
       )
     })
@@ -240,7 +243,9 @@ export const REPO_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoBaseRefDefault,
     handler: async (params, { runtime }) =>
-      runtime.getRepoBaseRefDefault(params.repo, { wakeWslDistro: params.wakeWslDistro === true })
+      runtime.getRepoBaseRefDefault(hostQualifiedRepoSelector(params.repo, params.repoHostId), {
+        wakeWslDistro: params.wakeWslDistro === true
+      })
   }),
   defineMethod({
     name: 'repo.searchRefs',
@@ -250,7 +255,7 @@ export const REPO_METHODS = [
     handler: async (params, { runtime, clientCapabilities, signal }) =>
       projectRepoSearchRefsForClient(
         await runtime.parts.projects.searchRepoRefs(
-          params.repo,
+          hostQualifiedRepoSelector(params.repo, params.repoHostId),
           params.query,
           params.limit,
           repoSearchRefSelectorForm(clientCapabilities),
@@ -276,7 +281,7 @@ export const REPO_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoHooksCheck,
     handler: async (params, { runtime }) =>
-      runtime.checkRepoHooks(params.repo, {
+      runtime.checkRepoHooks(hostQualifiedRepoSelector(params.repo, params.repoHostId), {
         background: repoHooksCheckIsBackground(params),
         createSource: params.createSource
       })

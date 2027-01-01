@@ -113,7 +113,7 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
   }
 
   async checkRepoHooks(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     options: { background?: boolean; createSource?: SetupHooksCreateSource } = {}
   ) {
     const repo = await this.deps.resolveRepo(repoSelector)

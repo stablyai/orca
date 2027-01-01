@@ -25,8 +25,8 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     path: ['repo', 'show'],
     summary: 'Show one registered repo',
     rootHelp: { section: 'Repos' },
-    usage: 'orca repo show --repo <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo']
+    usage: 'orca repo show --repo <selector> [--host <host>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'host']
   },
   {
     path: ['repo', 'set'],
@@ -37,10 +37,11 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
       summary: "Clear a repo's GitHub link, or set worktree visibility or browser profile"
     },
     usage:
-      'orca repo set --repo <selector> [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
+      'orca repo set --repo <selector> [--host <host>] [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
+      'host',
       'upstream',
       'external-worktree-visibility',
       'browser-profile'
@@ -82,14 +83,15 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     path: ['repo', 'set-base-ref'],
     summary: "Set the repo's default base ref for future worktrees",
     rootHelp: { section: 'Repos' },
-    usage: 'orca repo set-base-ref --repo <selector> --ref <ref> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'ref']
+    usage: 'orca repo set-base-ref --repo <selector> --ref <ref> [--host <host>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'ref', 'host']
   },
   {
     path: ['repo', 'search-refs'],
     summary: 'Search branch/tag refs within a repo',
     rootHelp: { section: 'Repos' },
-    usage: 'orca repo search-refs --repo <selector> --query <text> [--limit <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'query', 'limit']
+    usage:
+      'orca repo search-refs --repo <selector> --query <text> [--limit <n>] [--host <host>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'query', 'limit', 'host']
   }
 ]

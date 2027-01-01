@@ -107,13 +107,16 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatRepoShow)
   },
   'repo show': async ({ flags, client, json }) => {
+    const host = await resolveHostFlagTarget(flags, client)
     const result = await client.call('repo.show', {
-      repo: getRequiredStringFlag(flags, 'repo')
+      repo: getRequiredStringFlag(flags, 'repo'),
+      ...(host ? { repoHostId: host.id } : {})
     })
     printResult(result, json, formatRepoShow)
   },
   'repo set': async ({ flags, client, json }) => {
     const repo = getRequiredStringFlag(flags, 'repo')
+    const host = await resolveHostFlagTarget(flags, client)
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
     const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
@@ -143,6 +146,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         : await resolveBrowserProfileFlag(client, browserProfile, followUpServerFlag(flags))
     const result = await client.call('repo.update', {
       repo,
+      ...(host ? { repoHostId: host.id } : {}),
       updates: {
         ...(upstream === undefined ? {} : { upstream: null }),
         ...(visibility === undefined
@@ -168,17 +172,21 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo hide': (context) => setRepoHidden(context, true),
   'repo unhide': (context) => setRepoHidden(context, false),
   'repo set-base-ref': async ({ flags, client, json }) => {
+    const host = await resolveHostFlagTarget(flags, client)
     const result = await client.call('repo.setBaseRef', {
       repo: getRequiredStringFlag(flags, 'repo'),
-      ref: getRequiredStringFlag(flags, 'ref')
+      ref: getRequiredStringFlag(flags, 'ref'),
+      ...(host ? { repoHostId: host.id } : {})
     })
     printResult(result, json, formatRepoShow)
   },
   'repo search-refs': async ({ flags, client, json }) => {
+    const host = await resolveHostFlagTarget(flags, client)
     const result = await client.call('repo.searchRefs', {
       repo: getRequiredStringFlag(flags, 'repo'),
       query: getRequiredStringFlag(flags, 'query'),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+      limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
+      ...(host ? { repoHostId: host.id } : {})
     })
     printResult(result, json, formatRepoRefs)
   }

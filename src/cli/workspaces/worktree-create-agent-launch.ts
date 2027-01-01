@@ -10,6 +10,8 @@ import {
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import {
   callAgentLaunch,
@@ -118,7 +120,13 @@ export async function createWorktreeWithAgent(args: {
     ),
     launch.operationId !== undefined
   )
-  const worktree = await showLaunchedWorktree(client, launched.result.worktreeId)
+  const worktree = await showLaunchedWorktree(
+    client,
+    launched.result.worktreeId,
+    typeof create.repoHostId === 'string'
+      ? (canonicalExecutionHostId(create.repoHostId) ?? undefined)
+      : undefined
+  )
   const setupWarning = await folderSetupUnsupportedWarning(
     client,
     launched.result.worktreeId,
@@ -151,11 +159,13 @@ export async function createWorktreeWithAgent(args: {
 /** Reporting, never a reason to fail: the agent already runs, and a retry would start a second. */
 async function showLaunchedWorktree(
   client: RuntimeClient,
-  worktreeId: string
+  worktreeId: string,
+  hostId?: ExecutionHostId
 ): Promise<ShownWorktree | undefined> {
   try {
     const shown = await client.call('worktree.show', {
-      worktree: `id:${worktreeId}`
+      worktree: `id:${worktreeId}`,
+      ...(hostId ? { hostId } : {})
     })
     return shown.result.worktree
   } catch {

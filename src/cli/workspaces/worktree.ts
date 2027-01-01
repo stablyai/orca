@@ -148,7 +148,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const activate = flags.get('activate') === true || flags.get('run-hooks') === true
     const name = getRequiredStringFlag(flags, 'name')
     const { selectedGitMemberIds, ...repoTarget } = cwdContext.repoId
-      ? { repo: `id:${cwdContext.repoId}` }
+      ? {
+          repo: `id:${cwdContext.repoId}`,
+          ...(cwdContext.repoHostId ? { repoHostId: cwdContext.repoHostId } : {})
+        }
       : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace).catch(
           (error: unknown) => {
             throw memberResolutionError(error, flags, retryRequestId, agentLaunch?.operationId)
