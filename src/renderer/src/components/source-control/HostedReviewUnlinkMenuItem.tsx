@@ -31,7 +31,8 @@ export function HostedReviewUnlinkMenuItem({
       <TooltipTrigger asChild>
         <DropdownMenuItem
           disabled={disabled}
-          aria-disabled={disabledReason ? true : undefined}
+          // Passed only with a reason: an undefined value would erase the one `disabled` sets.
+          {...(disabledReason ? { 'aria-disabled': true } : {})}
           onSelect={disabledReason ? (event) => event.preventDefault() : onSelect}
         >
           <Unlink className="size-3.5" />
