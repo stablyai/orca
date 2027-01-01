@@ -1,4 +1,5 @@
 import type { SearchMatch } from '#shared/file-search/code-search-types'
+import { dropPartialSearchPreviewGrapheme } from '#shared/file-search/search-match-line-parts'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Lines whose text up to the match end fits a 220px sidebar keep their start. */
@@ -37,5 +38,5 @@ export function getSearchMatchPreviewParts(match: SearchMatch): SearchMatchPrevi
   const startsOnWord = ENDS_OUTSIDE_WORD.test(before.slice(Math.max(0, start - 2), start))
   const keepsTail = startsOnWord || boundary === -1 || STARTS_UNSPACED.test(tail)
   const context = keepsTail ? tail.replace(/^\p{M}+/u, '') : tail.slice(boundary)
-  return { before: `…${context}`, ...parts }
+  return { before: `…${dropPartialSearchPreviewGrapheme(before, context)}`, ...parts }
 }

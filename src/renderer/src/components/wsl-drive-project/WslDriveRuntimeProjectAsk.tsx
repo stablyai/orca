@@ -22,7 +22,7 @@ import {
   withoutWorktrees,
   worktreesInDistro
 } from './wsl-worktrees-in-distro'
-import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
+import { useHoldWslSidebarAsk } from '../wsl-move/sidebar-prompts/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import {

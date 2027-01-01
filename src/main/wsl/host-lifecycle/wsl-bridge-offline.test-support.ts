@@ -2,7 +2,7 @@
 import { ready } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
 import type { Repo } from '#shared/repository/repo-types'
 import { wslBridgeHoldProjectRoots } from './wsl-bridge-hold-project-roots'
-import type { WslBridgeProjectRoots } from './wsl-host-setup-failures'
+import type { WslBridgeProjectRoots } from './setup-failures/wsl-host-setup-failures'
 import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorState } from '#shared/wsl-move/wsl-move-orchestrator-types'
 

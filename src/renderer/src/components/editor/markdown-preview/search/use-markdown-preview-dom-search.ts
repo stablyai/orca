@@ -6,6 +6,7 @@ import {
   clearMarkdownPreviewSearchHighlights,
   setActiveMarkdownPreviewSearchMatch
 } from './markdown-preview-search'
+import { revealMatchInsideDetails } from './markdown-preview-match-details'
 import { getMarkdownPreviewAnchorScrollTop } from '../viewport/markdown-preview-anchor-navigation'
 
 function revealMatch(match: Range): void {
@@ -35,6 +36,7 @@ export function useMarkdownPreviewDomSearch(
 ): void {
   const {
     bodyRef,
+    rootRef,
     searchInstanceRef,
     isSearchOpen,
     matchesRef,
@@ -97,8 +99,17 @@ export function useMarkdownPreviewDomSearch(
       activeMatchIndex
     )
     const active = matchesRef.current[activeMatchIndex]
-    if (active) {
-      revealMatch(active)
+    if (active && rootRef.current) {
+      return revealMatchInsideDetails(rootRef.current, active, () => revealMatch(active))
     }
-  }, [activeMatchIndex, disabled, matchCount, matchesRef, searchInstanceRef, searchRevision])
+    return undefined
+  }, [
+    activeMatchIndex,
+    disabled,
+    matchCount,
+    matchesRef,
+    rootRef,
+    searchInstanceRef,
+    searchRevision
+  ])
 }

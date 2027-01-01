@@ -35,10 +35,14 @@ export const buildStopKeyboard = (id: string): TelegramInlineKeyboardMarkup => (
   inline_keyboard: [[{ text: 'Stop', callback_data: `s:${id.slice(0, 48)}`, style: 'danger' }]]
 })
 
+const MAX_LABEL_CHARS = 64
+
 export function buildPromptKeyboard(
   token: string,
   options: readonly { id: string; label: string }[],
-  isApproval: boolean
+  isApproval: boolean,
+  prefix = 'p',
+  maxLabelChars = MAX_LABEL_CHARS
 ): TelegramInlineKeyboardMarkup {
   const rows: TelegramInlineKeyboardMarkup['inline_keyboard'] = []
   for (let i = 0; i < options.length; i += 2) {
@@ -47,8 +51,8 @@ export function buildPromptKeyboard(
         const look = isApproval ? approvalLook(opt) : undefined
         const style = look && (look === 'bad' ? 'danger' : 'success')
         return {
-          text: sliceAtCodeUnitLimit(opt.label, 64),
-          callback_data: `p:${token}:${i + off}`.slice(0, 64),
+          text: sliceAtCodeUnitLimit(opt.label, maxLabelChars),
+          callback_data: `${prefix}:${token}:${i + off}`.slice(0, 64),
           ...(style ? { style } : {})
         }
       })
@@ -82,15 +86,28 @@ export async function postTelegramPrompt(
   }
   const token = randomBytes(4).toString('hex')
   const isApproval = prompt.kind === 'approval'
-  const { masked, text, how } = connectorPromptText(prompt, isPrivateTelegramChatId(target.chatId))
+  const prompted = connectorPromptText(prompt, isPrivateTelegramChatId(target.chatId))
+  const { masked, how } = prompted
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
+  // A button cuts a long choice, so the message lists them all in full.
+  const listed =
+    !masked &&
+    prompt.kind === 'question' &&
+    options.some(({ label }) => label.length > MAX_LABEL_CHARS && !prompted.text.includes(label))
+  const numbered = options.map((option, i) => ({ ...option, label: `${i + 1}. ${option.label}` }))
+  const text = listed
+    ? `${prompted.text}\n\n${numbered.map(({ label }) => label).join('\n')}`
+    : prompted.text
   const orcaOnly = !masked && options.length === 0
   const msg = await client.sendMessage({
     chatId: target.chatId,
     text: orcaOnly ? promptWithStatus(text, how) : cutTelegramPrompt(text),
     parseMode: orcaOnly ? 'HTML' : undefined,
     messageThreadId: target.threadId,
-    replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
+    replyMarkup:
+      masked || orcaOnly
+        ? undefined
+        : buildPromptKeyboard(token, listed ? numbered : options, isApproval)
   })
   if (masked) {
     return null

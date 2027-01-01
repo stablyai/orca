@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import {
   AgentModelCatalogFailures,
   AgentModelCatalogListingStoppedError,
@@ -7,12 +8,16 @@ import {
 import { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import { refreshAgentModelCatalogListing, type InFlightListing } from './agent-model-catalog-lister'
 import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
+import { createAgentModelCatalogService } from './agent-model-catalog-service'
+import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
+import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import { AgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   withMissingProviderExecutable,
   withProviderSpawnAbsence
 } from '../../provider-process/provider-executable-missing'
 import { setActiveSink } from '../../observability/tracer'
+import * as telemetryClient from '../../telemetry/client'
 
 function captureDiscoverySpans(): unknown[] {
   const records: unknown[] = []
@@ -55,6 +60,7 @@ function runListing(
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   setActiveSink(null)
 })
 
@@ -153,5 +159,155 @@ describe('agentModelCatalogProbeUnavailability and discovery spans (#46415)', ()
         exit: { _tag: 'Success' }
       })
     ])
+  })
+})
+
+const testModels = (ids: string[]): AgentModelCatalogSuccess => ({
+  origin: 'probe',
+  complete: true,
+  models: ids.map((id, index) => ({ id, label: id, isDefault: index === 0, efforts: [] }))
+})
+
+function createRelistHarness(
+  probes: NonNullable<Parameters<typeof createAgentModelCatalogService>[0]['probes']>
+) {
+  const events: Record<string, unknown>[] = []
+  vi.spyOn(telemetryClient, 'track').mockImplementation((name, props) => {
+    if (name === 'model_catalog_relist') {
+      expect(eventSchemas.model_catalog_relist.safeParse(props).success).toBe(true)
+      events.push(props)
+    }
+    return true
+  })
+  const service = createAgentModelCatalogService({
+    store: new AgentModelCatalogStore(),
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'HOME', path: '/test-home' }),
+    probes
+  })
+  return { events, service }
+}
+
+describe('model_catalog_relist regressions', () => {
+  it('prevents Retry telemetry from missing held unavailable failures or counting healthy refreshes', async () => {
+    let runs = 0
+    const { events, service } = createRelistHarness({
+      antigravity: async () => {
+        const error = [
+          new AgentModelCatalogProbeError('agy exited 1', 'exit'),
+          new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' }),
+          new AgentModelCatalogProbeError('agy missing', 'spawn', true)
+        ][runs++]
+        if (error) {
+          throw error
+        }
+        return testModels(['gemini-flash'])
+      }
+    })
+    try {
+      const read = { agent: 'antigravity', waitForListing: true } as const
+      expect(await service.read(read)).toEqual({ origin: 'unknown' })
+      expect(await service.read(read)).toEqual({ origin: 'unknown' })
+      await service.read({ ...read, relist: true })
+      await service.read({ ...read, relist: true })
+      expect(await service.read({ ...read, relist: true })).toMatchObject({ origin: 'probe' })
+      await service.read({ ...read, relist: true })
+
+      expect(runs).toBe(5)
+      expect(events).toEqual([
+        { agent_kind: 'antigravity', outcome: 'not_signed_in' },
+        { agent_kind: 'antigravity', outcome: 'cli_missing' },
+        { agent_kind: 'antigravity', outcome: 'succeeded' }
+      ])
+    } finally {
+      await service.stop()
+    }
+  })
+
+  it('prevents saved rows from reporting succeeded on failed or stopped relists while counting early fresh rows', async () => {
+    const lateFinish = Promise.withResolvers<void>()
+    let codexRuns = 0
+    let opencodeRuns = 0
+    let claudeMissing = false
+    let claudeRuns = 0
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const { events, service } = createRelistHarness({
+      codex: async () => {
+        const run = ++codexRuns
+        if (run === 1) {
+          return testModels(['gpt-5'])
+        }
+        if (run === 4) {
+          throw new AgentModelCatalogListingStoppedError('launch gate stopped listing')
+        }
+        throw new AgentModelCatalogProbeError('codex exited 1', 'exit')
+      },
+      opencode: async (_home, options) => {
+        if (++opencodeRuns === 2) {
+          options?.publish?.({ ...testModels(['opencode-partial']), complete: false })
+          await lateFinish.promise
+          return testModels(['opencode-full'])
+        }
+        throw new AgentModelCatalogProbeError('opencode exited 1', 'exit')
+      },
+      claude: Object.assign(async () => testModels([]), {
+        resolve: async () => {
+          const command = claudeMissing ? 'claude' : '/opt/claude'
+          return {
+            inputStamp: `s-${command}`,
+            identity: { command },
+            run: async () => {
+              if (claudeMissing) {
+                throw new AgentModelCatalogUnavailableError({ reason: 'cliMissing' })
+              }
+              if (++claudeRuns === 1) {
+                return testModels(['claude-saved'])
+              }
+              await lateFinish.promise
+              return testModels(['claude-new'])
+            }
+          }
+        }
+      })
+    })
+    try {
+      const codexRead = { agent: 'codex', waitForListing: true } as const
+      await service.read(codexRead)
+      await service.read({ ...codexRead, relist: true })
+      expect(await service.read({ ...codexRead, relist: true })).toMatchObject({ origin: 'probe' })
+      expect(await service.read({ ...codexRead, relist: true })).toMatchObject({ origin: 'probe' })
+
+      const opencodeRead = { agent: 'opencode', waitForListing: true } as const
+      await service.read(opencodeRead)
+      expect(await service.read({ ...opencodeRead, relist: true })).toMatchObject({
+        origin: 'probe',
+        listingInProgress: true
+      })
+
+      const claudeRead = { agent: 'claude', waitForListing: true } as const
+      await service.read(claudeRead)
+      now += 10
+      claudeMissing = true
+      await service.read({ ...claudeRead, relist: true })
+      now += 10
+      claudeMissing = false
+      expect(await service.read({ ...claudeRead, relist: true })).toMatchObject({
+        origin: 'probe',
+        listingInProgress: true
+      })
+
+      expect(events).toEqual([
+        { agent_kind: 'codex', outcome: 'failed' },
+        { agent_kind: 'codex', outcome: 'unfinished' },
+        { agent_kind: 'opencode', outcome: 'succeeded' },
+        { agent_kind: 'claude-code', outcome: 'unfinished' }
+      ])
+    } finally {
+      lateFinish.resolve()
+      await service.stop()
+    }
   })
 })
