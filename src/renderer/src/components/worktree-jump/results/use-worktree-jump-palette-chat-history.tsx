@@ -190,6 +190,13 @@ function isOpenable(
   )
 }
 
+function indexChatRoomsByMember(rooms: ReadonlyMap<string, PaletteChatRoom>): Map<string, string> {
+  const members = [...rooms.values()].flatMap(({ id, hostId, sessionIds }) =>
+    sessionIds.map((sessionId) => [paletteChatId(hostId, sessionId), id] as const)
+  )
+  return new Map(members)
+}
+
 /** Saved chats whose names match, as rows; one that another listed row opens is left to that row. */
 export function useWorktreeJumpPaletteChatHistory(input: Input) {
   const { openSession, openingKey, filter, expandedSectionCaps, extraSections } = input
@@ -250,12 +257,7 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
     const found = names.search(query, hostIds, rooms, scope, taken, free)
     return { chats: [...held, ...found.chats], count: held.length + found.count }
   }, [expanded, hostIds, listed, names, query, readPainted, rooms, scope])
-  const roomOfMember = useMemo(() => {
-    const members = [...rooms.values()].flatMap(({ id, hostId, sessionIds }) =>
-      sessionIds.map((sessionId) => [paletteChatId(hostId, sessionId), id] as const)
-    )
-    return new Map(members)
-  }, [rooms])
+  const roomOfMember = useMemo(() => indexChatRoomsByMember(rooms), [rooms])
   // Matches in messages only add rows, so an answer never searches the names again.
   const listable = useCallback(
     (matches: readonly PaletteChat[]) => {
