@@ -9,9 +9,11 @@ import type {
   InstalledTelegramHost,
   TelegramHostService
 } from '../../../telegram/telegram-host-install'
+import { dropOffers } from '../../../bots/connectors/bot-offered-files'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
+import type { BotWishes } from '../../../bots/wishes/bot-wishes'
 import type { BotWorkStores } from './bot-work-stores'
 
 /** The chat apps a bot may be connected to; each is null until this host runs it. */
@@ -30,10 +32,14 @@ type BotLeftovers = {
   lookAround: BotLookAroundStore
   unsettledSessions: UnsettledBotSessions
   work: BotWorkStores
+  wishes: Pick<BotWishes, 'forget'>
   messaging: BotMessagingHosts
 }
 
-export async function leaveBotGroups({ host }: RuntimeBotsDeps, botId: string): Promise<void> {
+export async function leaveBotGroups(
+  { host }: { host: Pick<RuntimeBotsDeps['host'], 'service'> },
+  botId: string
+): Promise<void> {
   const { forgetPairedServerAsksOf } =
     await import('../../orchestration/federation/paired-server-asks/paired-server-ask-removal')
   forgetPairedServerAsksOf(host.service, botId)
@@ -43,14 +49,16 @@ export async function leaveBotGroups({ host }: RuntimeBotsDeps, botId: string): 
 /** Clears what a deleted bot leaves behind. The delete waits for its items and its teammates' access only. */
 export async function forgetDeletedBot(
   { host, workspaceRemoval }: RuntimeBotsDeps,
-  { bots, shares, lookAround, unsettledSessions, work, messaging }: BotLeftovers,
+  { bots, shares, lookAround, unsettledSessions, work, wishes, messaging }: BotLeftovers,
   botId: string
 ): Promise<void> {
   const pendingPicks = shares.picks()
   void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
   lookAround.forget(botId)
+  void dropOffers((offer) => offer.botId === botId).catch(() => undefined)
   unsettledSessions.forget(botId)
   void work.botWork.forgetBot(botId)
+  void wishes.forget(botId).catch(() => undefined)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
   const salvage = hostSalvageStore()
@@ -59,8 +67,18 @@ export async function forgetDeletedBot(
   await workspaceRemoval().teammateWorkspaceEnding.endUnshared()
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
-  void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
+  void forgetOnLark(messaging, botId)?.catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
+}
+
+/** Also while Feishu/Lark is off: nothing starts it again for a bot that is gone. */
+function forgetOnLark({ larkHost, larkHostLifecycle }: BotMessagingHosts, botId: string) {
+  return larkHost
+    ? larkHost.forgetBot(botId)
+    : larkHostLifecycle &&
+        import('../../../lark/lark-credential-store').then(({ LarkCredentialStore }) =>
+          new LarkCredentialStore(larkHostLifecycle.credentialFilePath()).deleteAppsForBot(botId)
+        )
 }
 
 function forgetOnTelegram(

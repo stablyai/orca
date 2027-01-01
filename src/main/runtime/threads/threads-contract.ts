@@ -47,6 +47,10 @@ export type Threads = {
   /** The person chose something for the thread open in this pane. */
   keepLook(paneKey: string): void
   chatTabHidden(sessionId: string): void
+  /** Marks the threads of deleted chats deleted: nothing can open them again. */
+  dropDeletedChats(): void
+  /** Marks closed terminal threads whose conversation a chat now holds deleted: only the chat lists it. */
+  dropAdoptedTerminals(): void
   agentEnded(row: EnrichedAgentHookEventPayload): void
   /** The person opened or read these panes' threads. */
   noteRead(paneKeys: readonly string[]): void

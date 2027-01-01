@@ -1,6 +1,7 @@
 import type { Repo } from '#shared/repository/repo-types'
 import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
 import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 import { getGitRemoteProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
 import { parseRemoteRepo } from '../../right-sidebar/source-control/review/remote-repo'
 
@@ -29,6 +30,16 @@ function githubIdentityFromAvatar(
   return owner && name && rest.length === 0 ? { owner, repo: name } : null
 }
 
+// A dotless SSH host can be just a Host alias from ~/.ssh/config, which is not a website. Without
+// a known web origin there is nothing to link, as in Project Settings.
+function isSshAliasWithoutWebOrigin(repo: RemoteRepo, host: string): boolean {
+  const { remoteUrl, webOrigin } = repo.gitRemoteIdentity ?? {}
+  if (!remoteUrl || webOrigin || /^https?:\/\//i.test(remoteUrl.trim())) {
+    return false
+  }
+  return isUnresolvedSshHostAlias(host)
+}
+
 /** The checkout's own remote; a fork's parent is reported separately by the fork indicator. */
 export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay | null {
   const github = getGitRemoteProviderIdentity(repo) ?? githubIdentityFromAvatar(repo)
@@ -40,7 +51,7 @@ export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay 
       owner: github.owner,
       name: github.repo,
       host,
-      webUrl: buildGitHubRepoUrl(github)
+      webUrl: host && isSshAliasWithoutWebOrigin(repo, host) ? null : buildGitHubRepoUrl(github)
     }
   }
   const remoteUrl = repo.gitRemoteIdentity?.remoteUrl
@@ -54,13 +65,16 @@ export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay 
   const webBaseUrl = parseRemoteRepo(remoteUrl)?.webBaseUrl ?? `https://${normalized}`
   const webOrigin = repo.gitRemoteIdentity?.webOrigin
   const isGitLab = host === 'gitlab.com' || host.startsWith('gitlab.')
+  // The identity key drops the scheme and port that self-hosted http(s) forges need.
+  const resolvedWebUrl = webOrigin
+    ? webBaseUrl.replace(/^https?:\/\/[^/]+/, () => webOrigin)
+    : webBaseUrl
   return {
     provider: isGitLab ? 'gitlab' : 'other',
     slug,
     owner: null,
     name: null,
     host: host === 'gitlab.com' ? null : host,
-    // The identity key drops the scheme and port that self-hosted http(s) forges need.
-    webUrl: webOrigin ? webBaseUrl.replace(/^https?:\/\/[^/]+/, () => webOrigin) : webBaseUrl
+    webUrl: isSshAliasWithoutWebOrigin(repo, host) ? null : resolvedWebUrl
   }
 }

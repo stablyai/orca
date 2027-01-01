@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { StyleSheet, type ViewStyle } from 'react-native'
 import { GLASS_ON } from '../../../components/glass/glass-surface'
+import { roomAround } from '../../../components/motion/room-around'
 import {
   CHAT_UNDER,
   CHAT_UNDER_EVENT,
@@ -16,8 +17,7 @@ const isBox = (node: unknown): node is HTMLElement => node instanceof HTMLElemen
 /** Where the chat is laid out. Drawn, it is elsewhere while its column slides with the keyboard. */
 function laidTop(wrap: HTMLElement, column: HTMLElement): number {
   const place = column.parentElement ?? column
-  const inColumn = wrap.getBoundingClientRect().top - column.getBoundingClientRect().top
-  return place.getBoundingClientRect().top + inColumn
+  return place.getBoundingClientRect().top + roomAround(wrap, column).above
 }
 
 /** The header right above the chat, or null while a banner or another pane stands between them. */
@@ -84,10 +84,7 @@ export function useMobileNativeChatUnderlay(): {
     if (!root || !wrap.current || !holder.current) {
       return
     }
-    const under = Math.max(
-      0,
-      Math.round(root.getBoundingClientRect().bottom - wrap.current.getBoundingClientRect().bottom)
-    )
+    const under = Math.max(0, Math.round(roomAround(wrap.current, root).under))
     // Set on each element: a variable on the list would restyle every message as the composer moves.
     holder.current.style.bottom = `${-under}px`
     const top = laidTop(wrap.current, root)

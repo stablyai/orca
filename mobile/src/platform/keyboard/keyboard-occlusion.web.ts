@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { Keyboard } from 'react-native'
 import { hostOs } from '../host-os.web'
 import { isTextField } from './keyboard-persisting-taps'
 
@@ -47,16 +46,14 @@ function keepOpenForField(event: FocusEvent): void {
   }
 }
 
-/** Closes the keyboard, and what rides it leaves at once: the app can hear of it after the keys have gone. */
-export function dismissKeyboard(): void {
-  Keyboard.dismiss()
+// A frame may hold a field of its own.
+const typesElsewhere = ({ activeElement }: Document): boolean =>
+  isTextField(activeElement) || activeElement instanceof HTMLIFrameElement
+
+/** Android closes the keyboard once no field has the focus, and the app can hear of it after the keys have gone. */
+function closeWithoutField(): void {
   const move = shellKeyboard?.move()
-  if (
-    hostOs() !== 'android' ||
-    move === undefined ||
-    shellHeight() === 0 ||
-    isTextField(document.activeElement)
-  ) {
+  if (move === undefined || shellHeight() === 0 || typesElsewhere(document)) {
     return
   }
   const limit = setTimeout(keepOpen, CLOSING_LIMIT_MS)
@@ -65,11 +62,22 @@ export function dismissKeyboard(): void {
   tellClosing()
 }
 
+function onFocusOut(event: FocusEvent): void {
+  if (event.target instanceof Element && isTextField(event.target)) {
+    // Once the focus has settled: it may be on its way to another field, or back to this one.
+    setTimeout(closeWithoutField, 0)
+  }
+}
+
 // Shell WebViews zero IME insets, so visualViewport does not move; use the shell’s reported height.
 export function publishShellKeyboardSource(source: ShellKeyboardSource | null): void {
   shellKeyboard = source
   // First of its listeners, so the rest read what the app says.
   source?.subscribe(stopClosing)
+  document.removeEventListener('focusout', onFocusOut)
+  if (source !== null && hostOs() === 'android') {
+    document.addEventListener('focusout', onFocusOut)
+  }
 }
 
 // RN Web keyboard events are stubs; measure the visual viewport outside the shell, including offsetTop for scrolling.

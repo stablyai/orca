@@ -2,6 +2,7 @@ import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { FlatList, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import {
@@ -38,6 +39,8 @@ export type LauncherSheetItem =
 type SearchSheetProps = {
   placeholder: string
   onClose: () => void
+  /** Something was typed. */
+  onSearch?: () => void
   /** `query` is trimmed. Return picks the first row while something is typed. */
   children: (query: string) => readonly LauncherSheetItem[]
 }
@@ -66,7 +69,7 @@ export function LauncherSearchSheet({
   )
 }
 
-function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
+function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchSheetProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(launcherStylesSheet)
   const [query, setQuery] = useState('')
@@ -79,7 +82,12 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
       <View style={styles.searchHeader}>
         <MobileSearchField
           value={query}
-          onChangeText={setQuery}
+          onChangeText={(text) => {
+            setQuery(text)
+            if (text.trim()) {
+              onSearch?.()
+            }
+          }}
           placeholder={placeholder}
           accessibilityLabel={placeholder}
           autoFocus
@@ -102,6 +110,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
         </NavBarButtonOnSheetContext>
       </View>
       <View style={styles.results}>
+        <SheetTopFade list={list} />
         <FlatList
           ref={list}
           data={items}

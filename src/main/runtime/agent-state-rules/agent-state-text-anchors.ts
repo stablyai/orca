@@ -20,14 +20,14 @@ export type BlockedTextSignal = {
 
 type TextAnchorHit = { answer: Anchor['answer']; index: number }
 
-export type TextAnchorFinder = (normalized: string) => TextAnchorHit | null
+type TextAnchorFinder = (normalized: string) => TextAnchorHit | null
 
 const NAMED_TEXT_ANCHOR_FINDERS: Record<NamedTextAnchor, (normalized: string) => number | null> = {
   'antigravity-text-composer': findAntigravityComposerIndex
 }
 
 /** Single lines that decide whether an idle anchor can match at all. */
-export type ReadyTrace = {
+type ReadyTrace = {
   start: LineTest
   /** Each must match the start line or a later one. */
   needs: LineTest[]
@@ -119,7 +119,7 @@ function compileEach(anchors: readonly TextAnchor[]): TextAnchorFinder[] {
   return anchors.map(({ when, answer }) => compileTextAnchor(when, answer))
 }
 
-export function compileTextAnchors(files: readonly AgentStateRulesFile[]): {
+function compileTextAnchors(files: readonly AgentStateRulesFile[]): {
   blocked: TextAnchorFinder[]
   prompts: TextAnchorFinder[]
   holds: TextAnchorFinder[]

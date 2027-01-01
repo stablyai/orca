@@ -119,6 +119,128 @@ function sourceFailed(
   )
 }
 
+function detailGhOptions(
+  repoPath: string,
+  repository: GitHubApiRepository,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+) {
+  return {
+    ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
+    ...githubHostExecOptions(repository)
+  }
+}
+
+type DetailEnvelope = z.infer<typeof envelopeSchema>
+type PullRequestFields = NonNullable<
+  NonNullable<DetailEnvelope['data']>['repository']
+>['pullRequest']
+
+async function fetchDetailPage(
+  repository: GitHubApiRepository,
+  prNumber: number,
+  ghOptions: ReturnType<typeof detailGhOptions>,
+  page: { firstPage: boolean; readingReviews: boolean; cursor: string | null | undefined }
+): Promise<DetailEnvelope> {
+  const args = [
+    'api',
+    'graphql',
+    '-f',
+    `query=${detailContextQuery(page.firstPage, page.readingReviews)}`,
+    '-f',
+    `owner=${repository.owner}`,
+    '-f',
+    `repo=${repository.repo}`,
+    '-F',
+    `number=${prNumber}`
+  ]
+  if (page.cursor) {
+    args.push('-f', `after=${page.cursor}`)
+  }
+  noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+  let stdout: string
+  try {
+    stdout = (await ghExecFileAsync(args, ghOptions)).stdout
+  } catch (error) {
+    const partial = extractExecError(error).stdout
+    if (!partial) {
+      throw error
+    }
+    stdout = partial
+  }
+  return envelopeSchema.parse(JSON.parse(stdout))
+}
+
+function addFirstPageFields(
+  result: Partial<PRDetailContext>,
+  envelope: DetailEnvelope,
+  pr: PullRequestFields
+): void {
+  const participants = participantsSchema.safeParse(pr?.participants)
+  if (participants.success && !sourceFailed(envelope, 'pullRequest', 'participants')) {
+    result.participants = participants.data.nodes.flatMap((user) =>
+      user?.login ? [{ ...user, name: user.name ?? null }] : []
+    )
+  }
+  if (typeof pr?.viewerDidAuthor === 'boolean') {
+    result.viewerReview = { didAuthor: pr.viewerDidAuthor }
+  }
+  const metadata = metadataSchema.safeParse(pr)
+  if (
+    metadata.success &&
+    !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid')
+  ) {
+    const { body, headRefOid, baseRefOid } = metadata.data
+    result.metadata = { body, headSha: headRefOid, baseSha: baseRefOid }
+    result.needsRenderedBody = githubBodyImageCandidates(body).size > 0
+  }
+}
+
+/** Adds one page of standing verdicts; returns where to look on for the viewer's own review. */
+function addStandingVerdicts(
+  result: Partial<PRDetailContext>,
+  envelope: DetailEnvelope,
+  pr: PullRequestFields,
+  previousCursor: string | undefined
+): string | undefined {
+  const reviews = opinionatedReviewsSchema.safeParse(pr?.latestOpinionatedReviews)
+  if (!reviews.success || sourceFailed(envelope, 'pullRequest', 'latestOpinionatedReviews')) {
+    return undefined
+  }
+  const { nodes, pageInfo } = reviews.data
+  result.standingVerdicts ??= new Map()
+  for (const review of nodes) {
+    if (review?.author && ['APPROVED', 'CHANGES_REQUESTED'].includes(review.state)) {
+      result.standingVerdicts.set(review.author.login, review.state)
+    }
+  }
+  if (!result.viewerReview) {
+    return undefined
+  }
+  const own = nodes.find((review) => review?.viewerDidAuthor)
+  if (own || pageInfo?.hasNextPage === false) {
+    result.viewerReview.approved = own?.state === 'APPROVED'
+    return undefined
+  }
+  return pageInfo?.endCursor && pageInfo.endCursor !== previousCursor
+    ? pageInfo.endCursor
+    : undefined
+}
+
+function addFilePage(
+  states: Pick<PRFileViewedStatesResult, 'viewedStates' | 'lineCounts'>,
+  nodes: z.infer<typeof filesSchema>['files']['nodes']
+): void {
+  for (const file of nodes) {
+    if (file?.path) {
+      states.lineCounts.set(file.path, { additions: file.additions, deletions: file.deletions })
+    }
+    if (file?.path && file.viewerViewedState) {
+      states.viewedStates.set(file.path, file.viewerViewedState)
+    }
+  }
+}
+
 async function readPRDetailContext(
   repoPath: string,
   prNumber: number,
@@ -129,10 +251,7 @@ async function readPRDetailContext(
   if (!repository) {
     return {}
   }
-  const ghOptions = {
-    ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
-    ...githubHostExecOptions(repository)
-  }
+  const ghOptions = detailGhOptions(repoPath, repository, connectionId, localGitOptions)
   const result: Partial<PRDetailContext> = {}
   const viewedStates = new Map<string, GitHubPRFileViewedState>()
   const lineCounts: PRFileViewedStatesResult['lineCounts'] = new Map()
@@ -146,75 +265,18 @@ async function readPRDetailContext(
       }
       const firstPage = pageIndex === 0
       const readingReviews = !after && !!reviewCursor
-      const args = [
-        'api',
-        'graphql',
-        '-f',
-        `query=${detailContextQuery(firstPage, readingReviews)}`,
-        '-f',
-        `owner=${repository.owner}`,
-        '-f',
-        `repo=${repository.repo}`,
-        '-F',
-        `number=${prNumber}`
-      ]
-      if (reviewCursor || after) {
-        args.push('-f', `after=${after ?? reviewCursor}`)
-      }
-      noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
-      let stdout: string
-      try {
-        stdout = (await ghExecFileAsync(args, ghOptions)).stdout
-      } catch (error) {
-        const partial = extractExecError(error).stdout
-        if (!partial) {
-          throw error
-        }
-        stdout = partial
-      }
-      const envelope = envelopeSchema.parse(JSON.parse(stdout))
+      const envelope = await fetchDetailPage(repository, prNumber, ghOptions, {
+        firstPage,
+        readingReviews,
+        cursor: after ?? reviewCursor
+      })
       const pr = envelope.data?.repository?.pullRequest
       if (firstPage) {
-        const participants = participantsSchema.safeParse(pr?.participants)
-        if (participants.success && !sourceFailed(envelope, 'pullRequest', 'participants')) {
-          result.participants = participants.data.nodes.flatMap((user) =>
-            user?.login ? [{ ...user, name: user.name ?? null }] : []
-          )
-        }
-        if (typeof pr?.viewerDidAuthor === 'boolean') {
-          result.viewerReview = { didAuthor: pr.viewerDidAuthor }
-        }
-        const metadata = metadataSchema.safeParse(pr)
-        if (
-          metadata.success &&
-          !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid')
-        ) {
-          const { body, headRefOid, baseRefOid } = metadata.data
-          result.metadata = { body, headSha: headRefOid, baseSha: baseRefOid }
-          result.needsRenderedBody = githubBodyImageCandidates(body).size > 0
-        }
+        addFirstPageFields(result, envelope, pr)
       }
       if (firstPage || readingReviews) {
-        const reviews = opinionatedReviewsSchema.safeParse(pr?.latestOpinionatedReviews)
-        const previousCursor: string | undefined = reviewCursor
-        reviewCursor = undefined
-        if (reviews.success && !sourceFailed(envelope, 'pullRequest', 'latestOpinionatedReviews')) {
-          const { nodes, pageInfo } = reviews.data
-          result.standingVerdicts ??= new Map()
-          for (const review of nodes) {
-            if (review?.author && ['APPROVED', 'CHANGES_REQUESTED'].includes(review.state)) {
-              result.standingVerdicts.set(review.author.login, review.state)
-            }
-          }
-          if (result.viewerReview) {
-            const own = nodes.find((review) => review?.viewerDidAuthor)
-            if (own || pageInfo?.hasNextPage === false) {
-              result.viewerReview.approved = own?.state === 'APPROVED'
-            } else if (pageInfo?.endCursor && pageInfo.endCursor !== previousCursor) {
-              reviewCursor = pageInfo.endCursor
-            }
-          }
-        }
+        const previousCursor = reviewCursor
+        reviewCursor = addStandingVerdicts(result, envelope, pr, previousCursor)
         if (previousCursor) {
           if (reviewCursor) {
             continue
@@ -226,14 +288,7 @@ async function readPRDetailContext(
       if (!files.success || sourceFailed(envelope, 'viewedPullRequest', 'files', 'id')) {
         break
       }
-      for (const file of files.data.files.nodes) {
-        if (file?.path) {
-          lineCounts.set(file.path, { additions: file.additions, deletions: file.deletions })
-        }
-        if (file?.path && file.viewerViewedState) {
-          viewedStates.set(file.path, file.viewerViewedState)
-        }
-      }
+      addFilePage({ viewedStates, lineCounts }, files.data.files.nodes)
       const page = files.data.files.pageInfo
       if (!page.hasNextPage || pageIndex === 2) {
         result.viewedStates = { pullRequestId: files.data.id, viewedStates, lineCounts }

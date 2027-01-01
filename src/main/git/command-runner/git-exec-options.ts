@@ -1,4 +1,4 @@
-// Bound output to avoid V8 string overflow; match the relay's MAX_GIT_BUFFER.
+// Keeps git output far below V8's maximum string length, past which building the string throws.
 export const DEFAULT_GIT_MAX_BUFFER = 10 * 1024 * 1024
 
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'

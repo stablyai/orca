@@ -28,6 +28,8 @@ import {
   BOTS_ITEMS_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
+import { MobileBotGroupStartFailures } from './MobileBotGroupStartFailures'
+import { useNativeChatFontScale } from '../session/native-chat/preferences/native-chat-text-settings'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
 import { botGroupReplyDraft } from '#shared/bots/groups/bot-group-mentions'
@@ -122,6 +124,7 @@ export function MobileBotGroupRoom({
 }) {
   const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
+  const noticeScale = useNativeChatFontScale()
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
@@ -152,7 +155,7 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { loaded, working, prompts, report, updates } = useMobileBotGroupSessions()
+  const { loaded, working, prompts, startFailures, report, updates } = useMobileBotGroupSessions()
   const [shownPromptId, setShownPromptId] = useState<string | null>(null)
   const [endMark, setEndMark] = useState<HostInstance | null>(null)
   // Back in the app, the room is read again before its posts count as seen.
@@ -332,6 +335,7 @@ export function MobileBotGroupRoom({
                   message={message}
                   pending={pending.find((post) => post.id === message.id)}
                   pendingActions={pendingActions}
+                  waitsFor={connected ? null : hostName}
                   client={client}
                   hostKey={hostBotsKey(hostId, executionHost)}
                   visible={visible && connected}
@@ -365,6 +369,20 @@ export function MobileBotGroupRoom({
           waitingText=""
           hostOutage={(itemsOpen && itemsOnPhone) || !data ? null : outage}
         />
+        {data ? (
+          <MobileBotGroupStartFailures
+            members={readers.map(({ sessionId, agent }) => ({
+              sessionId,
+              agent,
+              name: bots.find(
+                (bot) =>
+                  bot.id === group?.members.find((member) => member.sessionId === sessionId)?.botId
+              )?.name
+            }))}
+            failures={startFailures}
+            fontScale={noticeScale}
+          />
+        ) : null}
         <MobileNativeChatSendErrorBanner
           message={roomError.message}
           onDismiss={() => setError(null)}
@@ -383,7 +401,7 @@ export function MobileBotGroupRoom({
               'bots.groups.composerPlaceholder',
               'Message the group, @ to mention a bot'
             )}
-            disabled={!connected}
+            disabled={!steady}
             onAttachImage={attachPhotos}
             {...{ attachments: [...photos.images], imageSource }}
             onRemoveAttachment={photos.remove}
@@ -396,7 +414,7 @@ export function MobileBotGroupRoom({
                   primary={repliesLabel}
                   warning={false}
                   accessibleName={repliesLabel}
-                  disabled={!group || !connected}
+                  disabled={!group || !steady}
                   onPress={() => {
                     setMenu('replies')
                     // The tap kept the field focused, so the sheet closes the keyboard itself.
@@ -419,12 +437,12 @@ export function MobileBotGroupRoom({
             renderIcon: () => (
               <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
             ),
-            disabled: !connected || startingThread,
+            disabled: !steady || startingThread,
             onPress: () => void startThread()
           },
           closeThread: threads.threadId ? () => threads.closeThread(threads.threadId!) : undefined,
           onManageMembers: () => setMenu('members'),
-          onDelete: group && connected ? () => setMenu('delete') : null
+          onDelete: group && steady ? () => setMenu('delete') : null
         })}
         onClose={() => setMenu(null)}
       />

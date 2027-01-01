@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
 import type {
   RepoSourceControlAiOverrides,
   SourceControlAiSettings
@@ -10,7 +11,7 @@ export type HostedReviewDefaultKey = keyof NonNullable<
 >
 
 export type UseRepositorySourceControlAiGlobalUxArgs = {
-  repoId: string
+  repo: RepoHostTarget
   persistedRepoAi: RepoSourceControlAiOverrides
   settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi' | 'defaultTuiAgent'> | null
   source: SourceControlAiSettings

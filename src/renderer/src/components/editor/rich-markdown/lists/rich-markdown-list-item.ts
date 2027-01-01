@@ -1,9 +1,13 @@
-import { renderNestedMarkdownContent, type JSONContent } from '@tiptap/core'
+import {
+  renderNestedMarkdownContent,
+  type JSONContent,
+  type MarkdownRendererHelpers
+} from '@tiptap/core'
 import { ListItem } from '@tiptap/extension-list'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
-const NUMBER_READ_AS_TEXT = /^(?!1\. *\S)\d+\. /
+const NUMBER_READ_AS_TEXT = /^(?!1[.)] *\S)\d+[.)] /
 
 const isWrappedHtml = (child: JSONContent): boolean =>
   child.type === 'rawMarkdownHtmlInline' && String(child.attrs?.value).includes('\n')
@@ -26,6 +30,35 @@ export function separateFromText(
   return numberReadAsText || (followsText && DASH_ONLY_FIRST_LINE.test(markdown))
     ? `\n${markdown}`
     : markdown
+}
+
+/** Nested lines align under the number or bullet, not under a checkbox. */
+export function renderListItem(
+  node: JSONContent,
+  helpers: MarkdownRendererHelpers,
+  { marker, isOrdered, checkbox = '' }: { marker: string; isOrdered: boolean; checkbox?: string }
+): string {
+  // Tiptap's ordered list parser trims every Unicode space; bullets keep them.
+  const encodeEdges = (markdown: string): string =>
+    isOrdered ? encodeEdgeSpaces(markdown) : markdown
+  return renderNestedMarkdownContent(
+    node,
+    {
+      ...helpers,
+      indent: (line) => ' '.repeat(marker.length) + line,
+      renderChildren: (children) => encodeEdges(helpers.renderChildren(children)),
+      renderChild: (child, index) =>
+        separateFromText(
+          encodeEdges(helpers.renderChild?.(child, index) ?? helpers.renderChildren([child])),
+          child,
+          node.content?.[index - 1]
+        )
+    },
+    `${marker}${checkbox}`,
+    undefined,
+    // Raw HTML holds its own indentation, so more of it would grow with every save.
+    { indentMainContent: !node.content?.[0]?.content?.some(isWrappedHtml) }
+  )
 }
 
 export const RichMarkdownListItem = ListItem.extend({
@@ -63,26 +96,6 @@ export const RichMarkdownListItem = ListItem.extend({
     const isOrdered = context?.parentType === 'orderedList'
     const start = context?.meta?.parentAttrs?.start
     const marker = isOrdered ? `${(Number.isInteger(start) ? start : 1) + context.index}. ` : '- '
-    // Tiptap's ordered list parser trims every Unicode space; bullets keep them.
-    const encodeEdges = (markdown: string): string =>
-      isOrdered ? encodeEdgeSpaces(markdown) : markdown
-    return renderNestedMarkdownContent(
-      node,
-      {
-        ...helpers,
-        indent: (line) => ' '.repeat(marker.length) + line,
-        renderChildren: (children) => encodeEdges(helpers.renderChildren(children)),
-        renderChild: (child, index) =>
-          separateFromText(
-            encodeEdges(helpers.renderChild?.(child, index) ?? helpers.renderChildren([child])),
-            child,
-            node.content?.[index - 1]
-          )
-      },
-      marker,
-      context,
-      // Raw HTML holds its own indentation, so more of it would grow with every save.
-      { indentMainContent: !node.content?.[0]?.content?.some(isWrappedHtml) }
-    )
+    return renderListItem(node, helpers, { marker, isOrdered })
   }
 })

@@ -45,7 +45,7 @@ export type ShareRead = <TSchema extends z.ZodType>(
 export type InviteWakeDeps = {
   /** Absent on a host that reads shares only as a connector. */
   signIn?: InviteWakeSignIn
-  /** The read with a connector token, as before. */
+  /** The read with a connector token. */
   connectorRead: ShareRead
   /** The account reads are made as; null signed out or quitting. */
   account: () => string | null

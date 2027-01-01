@@ -1,10 +1,11 @@
-// What a person can do when a WSL host's setup couldn't download Node.
+// What a person can do when a WSL host's setup failed.
 import { toast, type ExternalToast } from 'sonner'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { openNodeDistMirrorSettings } from '@/ssh/node-dist-mirror-recovery'
 import { nodeMirrorRecoveryLabel } from '@/ssh/ssh-host-node-download-copy'
+import type { WslHostAddRefusalCode } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 type WslHostSetupFailureAction = { id: 'copy' | 'mirror'; label: string; run: () => void }
@@ -33,13 +34,22 @@ export function wslHostSetupFailureActions(
   return actions
 }
 
+/** Only the user can change what these say. */
+const NEEDS_USER: ReadonlySet<string> = new Set<WslHostAddRefusalCode>([
+  'serverManagedOverSsh',
+  'serverPairedByLink',
+  'serverSavedHere'
+])
+
 /** Stays until dismissed when it holds something to act on. */
 function failureToastOptions(failure: SetupFailure): ExternalToast {
   const actions = wslHostSetupFailureActions(failure)
   const copy = actions.find(({ id }) => id === 'copy')
   const mirror = actions.find(({ id }) => id === 'mirror')
   if (!copy && !mirror) {
-    return {}
+    return failure.errorCode && NEEDS_USER.has(failure.errorCode)
+      ? { duration: Number.POSITIVE_INFINITY }
+      : {}
   }
   return {
     duration: Number.POSITIVE_INFINITY,

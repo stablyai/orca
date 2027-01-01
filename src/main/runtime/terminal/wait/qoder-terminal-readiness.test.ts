@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { createDraftPasteReadyScanner } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
 
 const RULE = '─'.repeat(78)
@@ -74,6 +75,34 @@ describe('isQoderComposerReady', () => {
     const rows = [...qoderScreen(SUGGESTION), " 2. No, don't trust and exit"]
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
+
+  it('recognizes the active Chinese composer placeholder and vetoes an active Chinese trust menu without matching scrollback quotes', async () => {
+    expect(isQoderComposerReady(['  输入消息或 @path/to/file'])).toBe(true)
+    const chineseTrustRows = [
+      ...qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键'),
+      ' 2. 不信任并退出'
+    ]
+    expect(await readiness(chineseTrustRows, [7, 4])).toBe(false)
+
+    const quotedPlaceholderWithDraft = qoderScreen(' * rm -rf build and then')
+    quotedPlaceholderWithDraft[1] = '  输入消息或 @path/to/file'
+    expect(await readiness(quotedPlaceholderWithDraft, [7, 25])).toBe(false)
+
+    const quotedTrustAboveReadyComposer = qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键')
+    quotedTrustAboveReadyComposer[1] = ' 2. 不信任并退出'
+    expect(await readiness(quotedTrustAboveReadyComposer, [7, 4])).toBe(true)
+  })
+})
+
+it.each([
+  [
+    'dialog',
+    '你信任此文件夹中的文件吗？\n 1. 信任文件夹\n 2. 不信任并退出',
+    'agent-trust-workspace'
+  ],
+  ['reply quoting its question', '请确认你信任此文件夹后继续', undefined]
+])("reads Qoder's Chinese folder-trust %s", (_name, text, reason) => {
+  expect(findTerminalWaitBlockedSignal(text)?.reason).toBe(reason)
 })
 
 describe('qoder-composer-prompt paste signal', () => {

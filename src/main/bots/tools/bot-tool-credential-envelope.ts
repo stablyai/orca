@@ -180,7 +180,7 @@ export function openEntry(folder: string, id: string, envelope: string): Entry |
 
 // Reads repeat on every tools check; one line per ignored file or entry is enough.
 const warned = new Set<string>()
-export function warnOnce(key: string, message: string): void {
+function warnOnce(key: string, message: string): void {
   if (!warned.has(key)) {
     warned.add(key)
     console.warn(message)

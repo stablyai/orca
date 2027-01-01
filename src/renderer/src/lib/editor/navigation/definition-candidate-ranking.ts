@@ -41,7 +41,8 @@ export function buildDeclarationPattern(
   const beforeKeyword = boundary === 'delimiter' ? '(?:^|\\W)' : '\\b'
   const afterKeyword = boundary === 'delimiter' ? '(?:$|\\W)' : '\\b'
   // An indented const, let or var is mostly a local, and those would fill the cap again.
-  const keyword = `(?:${beforeKeyword}(?:${NAMED_BLOCK_KEYWORDS})|(?:^|\\S\\s+)(?:${VARIABLE_KEYWORDS}))\\s+`
+  // A generator's `*` may touch `function`, the name or both.
+  const keyword = `(?:${beforeKeyword}(?:function\\s*\\*\\s*|(?:${NAMED_BLOCK_KEYWORDS})\\s+)|(?:^|\\S\\s+)(?:${VARIABLE_KEYWORDS})\\s+)`
   const ownerOrReceiver = '(?:[\\w:.]*[:.]|\\([^)\\n]{0,160}\\)\\s*)?'
   const typeParameters = '(?:<[^()\\n]{0,160}>)?'
   const returnType = '(?::(?:[^;=\\n]|=>){0,160})?'
@@ -60,7 +61,7 @@ export function buildDeclarationPattern(
   // In Ruby this shape is a call with a block.
   if (family !== 'ruby') {
     alternatives.push(
-      `^\\s*(?:(?:get|set)\\s+)?(${name})${typeParameters}\\s*\\([^)\\n]{0,160}\\)\\s*${returnType}\\{`
+      `^\\s*(?:(?:get|set)\\s+)?\\*?(${name})${typeParameters}\\s*\\([^)\\n]{0,160}\\)\\s*${returnType}\\{`
     )
   }
   // A C function or method, whose brace may be on the next line. Elsewhere this shape is a call.

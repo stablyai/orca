@@ -8,6 +8,7 @@ import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types
 import type { TerminalAttachmentLaunchResult } from '#shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import { withdrawStartRetry } from '../../render-health/recovery/manual-recovery-offer'
 import { isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
+import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import type { SpawnDeferralReason } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import {
   createTerminalStartupTiming,
@@ -42,6 +43,7 @@ export type TransportOutputCallbacksSession = PaneSessionBase &
   PanePtyIdentity &
   Pick<
     ConnectPanePtySession,
+    | 'runtimeEnvironmentId'
     | 'pendingHiddenSnapshotFit'
     | 'pendingReattachFit'
     | 'transportStreamGeneration'
@@ -67,6 +69,12 @@ export function bindCaptureTransportOutputCallbacks(
   session: TransportOutputCallbacksSession
 ): void {
   const ownerErrors = new Set<string>()
+  // A local retry ends with its stream generation; a paired one lasts until its account lets the pane connect.
+  const endPairedStartRetry = (): void => {
+    if (session.runtimeEnvironmentId) {
+      session.transport.retryPaneOwner = undefined
+    }
+  }
   session.captureTransportOutputCallbacks = (
     onError: (message: string) => void,
     startup: PtyPaneStartup,
@@ -120,11 +128,13 @@ export function bindCaptureTransportOutputCallbacks(
         },
         onConnect: (): void => {
           if (isCurrent()) {
+            endPairedStartRetry()
             session.predictiveEcho?.reset()
             for (const message of ownerErrors) {
               session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
             }
             ownerErrors.clear()
+            session.deps.onPaneStartedRef?.current?.(session.pane.id)
             session.startupTiming?.mark('connected')
             session.reportRemoteRendererSerializerReady()
             // Re-derive the pause bit after a rebind; visibility can change while no PTY is bound.
@@ -164,6 +174,10 @@ export function bindCaptureTransportOutputCallbacks(
             for (const line of message.split('\n')) {
               if (isPaneOwnerRefusal(line)) {
                 ownerErrors.add(line)
+                if (!findDataAccountRefusal(line)) {
+                  // The transport recovers this one itself.
+                  endPairedStartRetry()
+                }
               }
             }
             session.startupTiming?.finish('error')

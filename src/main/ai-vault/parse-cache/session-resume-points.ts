@@ -24,7 +24,7 @@ export function setResumePointMinBytesForTests(bytes?: number): void {
 }
 
 /** Only large Codex and Claude transcripts persist a fold; other formats keep in-memory resumes. */
-export function isResumePointCandidate(candidate: SessionFileCandidate): boolean {
+function isResumePointCandidate(candidate: SessionFileCandidate): boolean {
   const { path, sizeBytes } = candidate.file
   return (
     (candidate.agent === 'codex' || candidate.agent === 'claude') &&

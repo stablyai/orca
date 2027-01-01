@@ -310,6 +310,11 @@ export function readHasBot(): boolean | null {
   return pending ? null : false
 }
 
+/** Whether any bot is listed, or one still may be: a connected host's first read hasn't ended. */
+export function readBotsListedOrPending(): boolean {
+  return flattened.length > 0 || liveHostIds.some((id) => !entryOf(id)?.firstReadEnded)
+}
+
 /**
  * Whether every listed host has answered this session with no bot. A host shown from its kept last
  * read, still pending (offline included) or whose read failed may have bots, so it isn't known.

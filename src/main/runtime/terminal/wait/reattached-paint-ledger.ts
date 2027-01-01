@@ -1,5 +1,6 @@
 // What main saw each agent terminal paint before it quit, so a restart can trust a retained frame
-// without asking a daemon that cannot repaint (Windows ConPTY, protocol before v60) to redraw it.
+// without asking a daemon that cannot repaint (Windows ConPTY, protocol before v60) to redraw it,
+// and whether a person typed there last, which the screen it gets back can't tell.
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -19,8 +20,10 @@ import {
  *  paint was attributed, and the agent then in front when a launch, title or mail recorded it. */
 type ReattachedPaintEntry = {
   incarnationId: string
-  sequence: number
+  sequence?: number
   agent?: string
+  /** A person typed last and pressed no Enter, so text in the agent's input box is theirs. */
+  personTyped?: boolean
   /** When a quit saved it; an entry for a terminal no run attached since is kept this long. */
   savedAt?: number
 }
@@ -43,8 +46,7 @@ function isEntry(value: unknown): value is ReattachedPaintEntry {
     value !== null &&
     'incarnationId' in value &&
     typeof value.incarnationId === 'string' &&
-    'sequence' in value &&
-    Number.isSafeInteger(value.sequence) &&
+    (!('sequence' in value) || Number.isSafeInteger(value.sequence)) &&
     (!('agent' in value) || typeof value.agent === 'string')
   )
 }
@@ -93,6 +95,11 @@ class ReattachedPaintLedger {
     return Promise.race([entry, budget]).finally(() => clearTimeout(timer))
   }
 
+  /** The terminals whose last text a person had typed when a quit saved them. */
+  async readPersonTyped(): Promise<[ptyId: string, entry: ReattachedPaintEntry][]> {
+    return [...(await this.load())].filter(([, entry]) => entry.personTyped === true)
+  }
+
   /** Saves this quit's terminals over the ledger within a small budget. Recent entries for
    *  terminals this run never attached (`tracked` lacks them) are kept for a later start. */
   save(entries: Map<string, ReattachedPaintEntry>, tracked: ReadonlySet<string>): Promise<void> {
@@ -102,6 +109,8 @@ class ReattachedPaintLedger {
     })
     const write = this.load()
       .then((previous) => {
+        // A later read wants what this writes.
+        this.loaded = null
         const now = Date.now()
         const kept = [...previous].filter(
           ([ptyId, entry]) => !tracked.has(ptyId) && now - (entry.savedAt ?? 0) < UNTRACKED_ENTRY_MS
@@ -148,19 +157,25 @@ type PaintLedgerPty = TerminalCommandPaintRecord & {
  *  and the unchanged count proves nothing ran since. A recorded agent must be screen-ruled. */
 export function reattachedPaintEntry(
   pty: PaintLedgerPty,
-  sequence: number | undefined
+  sequence: number | undefined,
+  personTyped: boolean
 ): ReattachedPaintEntry | null {
-  const agent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
-  if (
-    !pty.connected ||
-    !pty.incarnationId ||
-    sequence === undefined ||
-    !pty.commandPaint?.hasAttributedPaint() ||
-    (agent !== null && !(isTuiAgent(agent) && readsTrustedScreen(agent)))
-  ) {
+  const { incarnationId } = pty
+  if (!pty.connected || !incarnationId || sequence === undefined) {
     return null
   }
-  return { incarnationId: pty.incarnationId, sequence, ...(agent ? { agent } : {}) }
+  const agent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
+  const painted =
+    pty.commandPaint?.hasAttributedPaint() === true &&
+    (agent === null || (isTuiAgent(agent) && readsTrustedScreen(agent)))
+  if (!painted && !personTyped) {
+    return null
+  }
+  return {
+    incarnationId,
+    ...(painted ? { sequence, ...(agent ? { agent } : {}) } : {}),
+    ...(personTyped ? { personTyped } : {})
+  }
 }
 
 let ledger: ReattachedPaintLedger | null = null

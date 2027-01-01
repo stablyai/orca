@@ -104,11 +104,14 @@ function serveMergedPullRequest(number: number): string[] {
 }
 
 beforeEach(() => {
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
   headIsEquivalent.mockResolvedValue(false)
 })
 
 afterEach(() => {
   setMainHttpClient(null)
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
 })
 

@@ -54,7 +54,8 @@ export type BotChatTreeActions = {
   openChat: (chat: BotChatTreeChat) => void
   /** False for a chat that can't open now: its row shows disabled, as a worker's that can't. */
   opens?: (chat: BotChatTreeChat) => boolean
-  openWorker: (worker: BotChatTreeWorker) => void
+  /** Absent where a worker can't be opened: its row only shows. */
+  openWorker?: (worker: BotChatTreeWorker) => void
   /** The host is starting or deleting this chat: its row shows so and takes no taps. */
   waits?: (chat: BotChatTreeChat) => boolean
   /** Asks, then deletes the chat; absent where the host can't. */
@@ -136,9 +137,9 @@ const ChatGroup = memo(function ChatGroup({
       : chat.title || t('bots.chats.untitled', 'New chat')
   const label = useMobileBotChatLabel(chat, title)
   // A terminal run with no workspace has nothing the phone can open.
-  const unopenable = chat.run !== undefined && !chat.run.worktreeId
+  const placeless = chat.run !== undefined && !chat.run.worktreeId
   const chatLine = useChatLine(bot, chat, hasWorkers && !open)
-  const line = unopenable
+  const line = placeless
     ? t(
         'bots.chats.terminalRunDesktopOnly',
         'Terminal run · open it in Automations on the computer'
@@ -151,15 +152,17 @@ const ChatGroup = memo(function ChatGroup({
     }
     setShown({ ...shown, finished: next.shown })
   }
+  const { openWorker } = actions
   const worker = (each: BotChatTreeWorker) => (
     <MobileBotWorkerRow
       key={each.key}
       bot={bot}
       worker={each}
-      onOpen={each.worktreeId ? () => actions.openWorker(each) : undefined}
+      onOpen={openWorker && each.worktreeId ? () => openWorker(each) : undefined}
     />
   )
   const opens = actions.opens?.(chat) ?? true
+  const unopenable = placeless || (chat.run !== undefined && !openWorker)
   const waits = actions.waits?.(chat) ?? false
   const openRow = () => openChat(chat, actions)
   return (
@@ -277,7 +280,7 @@ function openChat(chat: BotChatTreeChat, actions: BotChatTreeActions) {
   if (!run) {
     actions.openChat(chat)
   } else if (run.worktreeId) {
-    actions.openWorker({
+    actions.openWorker?.({
       key: chat.chatId,
       title: chat.title,
       state: chat.live === 'idle' ? 'done' : 'running',

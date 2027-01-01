@@ -12,6 +12,9 @@ import { sessionMailTaker } from '../../db/messages/mail-taker'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionPartyReads } from './question-party-facts'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { chatHoldsAgentMail } from '../../../../bots/chats/bot-chat-mail-hold'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
 import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
 import { botAnswerPayload } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
@@ -44,6 +47,19 @@ const AWAITING_OWNER: StructuredAgentSessionStatusState = {
   pendingPromptIds: ['prompt-1']
 }
 
+const FAILED: StructuredAgentSessionStatusState = {
+  summary: { status: 'idle', latestPrompt: 'q' },
+  latestRequest: {
+    kind: 'turn',
+    id: 'turn-1',
+    turnState: 'completed',
+    outcome: 'failure',
+    settledAt: undefined
+  },
+  owesWork: false,
+  pendingPromptIds: []
+}
+
 class Harness {
   dir = mkdtempSync(path.join(tmpdir(), 'passed-on-question-'))
   file = path.join(this.dir, 'orchestration.db')
@@ -52,6 +68,7 @@ class Harness {
   homeRunId: string
   running = new Set<string>()
   awaitingOwner = new Set<string>()
+  failed = new Set<string>()
   slowChatReads = new Set<string>()
   receiving = new Set<string>([HOME_SESSION, OTHER_SESSION, CHARLIE_SESSION])
   deletedBots = new Set<string>()
@@ -98,7 +115,8 @@ class Harness {
   startReconciler(): void {
     const reads: QuestionPartyReads = {
       liveSession: (root) => root,
-      chatRunning: async (sessionId) => this.running.has(sessionId),
+      chatRunning: async (sessionId) =>
+        this.running.has(sessionId) || (this.failed.has(sessionId) ? null : false),
       chatReceiving: (mailbox) => {
         const sessionId = mailbox.startsWith('orca_session_id:')
           ? mailbox.slice('orca_session_id:'.length)
@@ -108,16 +126,21 @@ class Harness {
         return sessionId && this.receiving.has(sessionId) ? sessionId : null
       },
       chatHandingOver: () => false,
+      holdsMail: (sessionId) => chatHoldsAgentMail(this.runtime(), sessionId),
       terminal: () => null,
       terminalHandingOver: () => false,
       botDeleted: (botId) => this.deletedBots.has(botId)
     }
     this.reconciler = new QuestionReconciler(this.db, {
+      readable: () => true,
       reads,
       notices: (taker, messageIds) =>
         botQuestionNotices(this.runtime(), taker, messageIds, async (sessionId) => {
           for (let i = 0; this.slowChatReads.has(sessionId) && i < 60; i++) {
             await Promise.resolve()
+          }
+          if (this.failed.has(sessionId)) {
+            return FAILED
           }
           return this.awaitingOwner.has(sessionId) ? AWAITING_OWNER : null
         }),
@@ -247,10 +270,10 @@ class Harness {
     return admitted.message.id
   }
 
-  answerQuestionFromOther(questionId: string, body: string): void {
+  answerQuestion(questionId: string, body: string, from = OTHER_MAILBOX): void {
     const original = this.db.inbox.getMessageById(questionId)!
     this.db.messages.insertMessage({
-      from: OTHER_MAILBOX,
+      from,
       to: this.askerMailbox,
       subject: `Re: ${original.subject}`,
       body,
@@ -297,7 +320,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.db.inbox.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
     await harness.quiesce()
 
-    harness.answerQuestionFromOther(questionId, 'Reviewed and approved.')
+    harness.answerQuestion(questionId, 'Reviewed and approved.')
     harness.setRunning(OTHER_SESSION, false)
     await harness.quiesce()
 
@@ -465,3 +488,64 @@ describe('question whose taker asked another bot to answer it', () => {
     expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBeNull()
   })
 })
+
+it.each(['timed', 'no time', 'switch ends'])(
+  'tells the asker once that the bot hit its limit, also with mail queued, then passes the answer: %s',
+  async (story) => {
+    const harness = new Harness()
+    const resetsAt = Date.UTC(2100, 0, 1)
+    let switching = story.includes('switch')
+    const host = {
+      deps: {
+        adapter: {},
+        store: {
+          listRecords: () => [],
+          getRecord: () => undefined,
+          listConversations: () => [],
+          getConversation: () => undefined
+        }
+      },
+      conversation: async () => ({
+        journal: {
+          queuedMessages: { failureHolds: async () => true },
+          reads: { usageLimitCut: async () => ({ turnItemId: 'item-1' }) }
+        }
+      }),
+      usageLimitContinue: {
+        switchHoldsEnd: () => switching && 'pending'
+      },
+      readUsageLimitContinue: async () =>
+        story === 'timed' ? { state: 'scheduled', resetsAt } : undefined
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a limited chat is read from only these.
+    setStructuredAgentSessionHost(host as never)
+    try {
+      const questionId = harness.askQuestion()
+      harness.setRunning(HOME_SESSION, true)
+      harness.db.inbox.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
+      harness.askQuestion('Queued meanwhile')
+      harness.failed.add(HOME_SESSION)
+      harness.setRunning(HOME_SESSION, false)
+      await harness.quiesce()
+      if (switching) {
+        expect(harness.askerMessages()).toEqual([])
+        switching = false
+      }
+      harness.reconciler.decideAll()
+      await harness.quiesce()
+      const fact = 'Bravo hit its usage limit before answering.'
+      const time = ` Orca continues it at ${formatUsageLimitResetClock(resetsAt)}.`
+      const told = story === 'timed' ? fact + time : fact
+      expect(harness.askerMessages().map(({ body }) => body)).toEqual([told])
+
+      harness.answerQuestion(questionId, 'Blue.', HOME_MAILBOX)
+      expect(harness.askerMessages().find(({ body }) => body === 'Blue.')?.reply_to).toBe(
+        questionId
+      )
+      expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
+    } finally {
+      setStructuredAgentSessionHost(null)
+      harness.dispose()
+    }
+  }
+)

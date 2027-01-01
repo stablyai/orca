@@ -52,19 +52,10 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
     newExpiry
   })
   const isNew = saved?.fingerprint == null
-  if (!isNew && saved.fingerprint !== fingerprint) {
-    return { registrationId, status: 'error' }
-  }
   const expiresAt = isNew ? newExpiry : Number(saved.expires_at)
-  if (expiresAt <= now) {
-    return { registrationId, status: 'error' }
-  }
-  if (
-    isNew &&
-    !Number(saved?.received) &&
-    Number(saved?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow
-  ) {
-    return { registrationId, status: 'rate_limited' }
+  const refusal = refusalOf(saved, { isNew, fingerprint, expiresAt, now })
+  if (refusal) {
+    return { registrationId, status: refusal }
   }
   const event = isNew ? [eventId, host, kind, fingerprint, now, expiresAt] : null
   if (Number(saved?.received)) {
@@ -90,19 +81,7 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
   const receipt =
     kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
   const receiptId = receipt === 'request' ? batchId : null
-  const stored = withoutText(notification)
-  const batch = [
-    batchId,
-    host,
-    registrationId,
-    kind,
-    JSON.stringify(receipt ? { ...stored, receipt } : stored),
-    now,
-    expiresAt,
-    input.texts?.hold(batchId, notification, expiresAt, now) ?? null,
-    now,
-    place === 'alone' ? now : null
-  ]
+  const batch = batchRow(input, { kind, receipt, expiresAt, place })
   await insertTogether(tx, [
     ...(event ? [{ sql: INSERT_EVENT, params: event }] : []),
     { sql: INSERT_RECIPIENT, params: [recipientEventId, registrationId, now, receiptId] },
@@ -112,6 +91,46 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
     await seatHead(tx, registrationId, now)
   }
   return { registrationId, status: 'queued', ...(receiptId && { receiptId }) }
+}
+
+/** Why a send is refused. An event the host already sent must match it; only new ones count against its quota. */
+function refusalOf(
+  saved: SqlRow | undefined,
+  event: { isNew: boolean; fingerprint: string; expiresAt: number; now: number }
+): 'error' | 'rate_limited' | null {
+  const { isNew, fingerprint, expiresAt, now } = event
+  if (!isNew && saved?.fingerprint !== fingerprint) {
+    return 'error'
+  }
+  if (expiresAt <= now) {
+    return 'error'
+  }
+  const isOverQuota =
+    isNew &&
+    !Number(saved?.received) &&
+    Number(saved?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow
+  return isOverQuota ? 'rate_limited' : null
+}
+
+/** The values of `INSERT_BATCH`. The alert's text goes to memory only, never into the row. */
+function batchRow(
+  { batchId, host, registrationId, notification, now, texts }: Queued,
+  row: { kind: string; receipt: string | undefined; expiresAt: number; place: QueuePlace }
+): unknown[] {
+  const { kind, receipt, expiresAt, place } = row
+  const stored = withoutText(notification)
+  return [
+    batchId,
+    host,
+    registrationId,
+    kind,
+    JSON.stringify(receipt ? { ...stored, receipt } : stored),
+    now,
+    expiresAt,
+    texts?.hold(batchId, notification, expiresAt, now) ?? null,
+    now,
+    place === 'alone' ? now : null
+  ]
 }
 
 const INSERT_EVENT =

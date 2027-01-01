@@ -181,7 +181,16 @@ describe('CdpWsProxy', () => {
   })
 
   // agent-browser would take the thrown error for the element and answer about that.
-  it('fails a lookup whose selector the page cannot parse, and forwards other page errors', async () => {
+  it.each([
+    {
+      problem: 'selector the page cannot parse',
+      invalid: `SyntaxError: Failed to execute 'querySelector' on 'Document': 'text=Save' is not a valid selector.`
+    },
+    {
+      problem: 'XPath prefix the page cannot resolve',
+      invalid: `NamespaceError: Failed to execute 'evaluate' on 'Document': The string '//svg:text' contains unresolvable namespaces.`
+    }
+  ])('fails a lookup whose $problem, and forwards other page errors', async ({ invalid }) => {
     const client = await connect(endpoint)
     const thrown = (className: string, description: string) => ({
       result: { type: 'object', subtype: 'error', className, objectId: '1.2.3' },
@@ -190,7 +199,6 @@ describe('CdpWsProxy', () => {
     const lookup = (id: number) =>
       sendAndReceive(client, { id, method: 'Runtime.evaluate', params: { expression: 'x' } })
 
-    const invalid = `SyntaxError: Failed to execute 'querySelector' on 'Document': 'text=Save' is not a valid selector.`
     mock.webContents.debugger.sendCommand.mockResolvedValue(
       thrown('DOMException', `${invalid}\n    at <anonymous>:1:10`)
     )

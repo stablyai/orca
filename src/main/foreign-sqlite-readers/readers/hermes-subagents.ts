@@ -209,13 +209,13 @@ function resolveChildState(
 
 function sumTokens(segments: readonly SubagentSessionRow[]): number {
   let total = 0
+  // Hermes counts cache reads and writes as input. Reasoning is already part of output.
   for (const seg of segments) {
     total +=
       (seg.input_tokens ?? 0) +
       (seg.output_tokens ?? 0) +
       (seg.cache_read_tokens ?? 0) +
-      (seg.cache_write_tokens ?? 0) +
-      (seg.reasoning_tokens ?? 0)
+      (seg.cache_write_tokens ?? 0)
   }
   return Math.max(0, Math.trunc(total))
 }
@@ -314,6 +314,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
       return {
         id: child.id,
         ...(child.parentId ? { parentId: child.parentId } : {}),
+        ...(child.subagentId ? { subagentId: child.subagentId } : {}),
         segmentIds,
         startedAt,
         ...(endedAt !== undefined ? { endedAt } : {}),

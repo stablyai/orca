@@ -49,7 +49,10 @@ import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
-import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
+import {
+  isCodexSessionAuthRetired,
+  isCodexSessionAuthSwitched
+} from '../launch/codex-auth-retirement'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -214,6 +217,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
   requiresCliUpgradeRestart = cliFreshness.codexCliUpgradeRestart(this.sessions)
   launchAuthRetired = (id: string) => isCodexSessionAuthRetired(this.sessions.get(id))
+  launchAuthSwitched = (id: string) => isCodexSessionAuthSwitched(this.sessions.get(id))
 
   backgroundTaskStops: NonNullable<SessionAdapter['backgroundTaskStops']> = (sessionId) =>
     backgroundStops.codexBackgroundTaskStops(this.sessions.get(sessionId))
@@ -282,7 +286,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 
   rewindSupport: NonNullable<SessionAdapter['rewindSupport']> = (sessionId) =>
-    this.sessions.get(sessionId)?.historyMode === 'legacy'
+    this.teardown.hasLegacyHistory(sessionId)
       ? { supported: false, reason: 'history-not-paginated' }
       : { supported: true }
 
@@ -375,6 +379,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   closeAll = (): Promise<void> => this.teardown.closeAll()
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
     this.teardown.close(input.sessionId)
+  acknowledgeSessionRelease = (sessionId: string): void =>
+    this.teardown.acknowledgeRelease(sessionId)
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.acquisitions.get(sessionId) !== undefined || this.sessions.has(sessionId)
 

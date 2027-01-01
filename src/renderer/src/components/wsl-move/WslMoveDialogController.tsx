@@ -4,21 +4,21 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslMoveDialogStore } from './wsl-move-dialog-store'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
-import { followWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { followWslMoveOrchestratorStatus } from './move-status/wsl-move-orchestrator-status'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
-import { adoptWslMoveProgress } from './wsl-move-run-adoption'
-import { restoreWslMoveFocus } from './wsl-move-focus-restore'
+import { adoptWslMoveProgress } from './move-dialog/wsl-move-run-adoption'
+import { restoreWslMoveFocus } from './move-dialog/wsl-move-focus-restore'
 import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableRenderErrorBoundary'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { useWslMoveQuitGuard } from './use-wsl-move-quit-guard'
-import { noteWslBridgeProjectOpened } from './wsl-bridge-opened-distros'
+import { useWslMoveQuitGuard } from './move-dialog/use-wsl-move-quit-guard'
+import { noteWslBridgeProjectOpened } from './sidebar-prompts/wsl-bridge-opened-distros'
 
 const WslMoveDialogModal = lazy(() =>
-  import('./WslMoveDialogModal').then((m) => ({ default: m.WslMoveDialogModal }))
+  import('./move-dialog/WslMoveDialogModal').then((m) => ({ default: m.WslMoveDialogModal }))
 )
 
 export default function WslMoveDialogController(): React.JSX.Element | null {

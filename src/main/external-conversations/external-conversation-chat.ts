@@ -1,6 +1,7 @@
 // A conversation's native chat (structured session): its deliveries, prompts, turns and Stop.
 import { randomUUID } from 'node:crypto'
 import {
+  askersDeliveryId,
   openerAnswerDeliveryId,
   opensConversationReport
 } from './external-conversation-turn-opener'
@@ -14,7 +15,7 @@ import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lif
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { isBotAgent } from '#shared/bot-types'
 import {
   findLinkForSession,
   sameConversation,
@@ -26,6 +27,7 @@ import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import { refusalOf } from './external-conversation-chain'
@@ -101,7 +103,7 @@ export function liveLinkAgent(
   link: Pick<ExternalConversationLink, 'sessionId' | 'agent'>
 ): ExternalConversationLink['agent'] {
   const live = agentOf?.(link.sessionId)
-  return live && isNativeChatAgent(live) ? live : link.agent
+  return live && isBotAgent(live) ? live : link.agent
 }
 
 /** Live provider of a session on `chats`, or undefined when absent. */
@@ -202,14 +204,31 @@ function runningTurnOpenedByConversationReport(
   return Boolean(opener && link && opensConversationReport(opener.body, link))
 }
 
-/** The single connector delivery the chat's running turn answers, if any. */
+/** The single connector delivery the chat's running turn answers, if any; for work it starts or posts,
+ *  only while that work is for whoever asked it (`workIsFor`). */
 export function runningTurnAnswerDeliveryId(
   chats: ConversationChatHost | undefined,
   sessionId: string,
-  link: Pick<ExternalConversationLink, 'source' | 'externalId'> | undefined
+  link: Pick<ExternalConversationLink, 'source' | 'externalId'> | undefined,
+  workIsFor?: readonly BotRequestAsker[]
 ): string | undefined {
-  const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
-  return opener && link ? openerAnswerDeliveryId(opener.body, link) : undefined
+  const work = currentChat(chats)?.publishedWork(sessionId)
+  const opener = work?.activeTurnOpener
+  if (!opener || !link) {
+    return undefined
+  }
+  if (!workIsFor) {
+    return openerAnswerDeliveryId(opener.body, link)
+  }
+  const theirs = askersDeliveryId(opener.body, link, workIsFor)
+  const begunBy = work?.activeTurnBegunBy?.body
+  if (!begunBy) {
+    return theirs
+  }
+  // Two messages of one person keep the first's id: the cloud credits none sent into a running turn.
+  const began = askersDeliveryId(begunBy, link, workIsFor)
+  const sameWriter = opener.body.kind === 'message' && opener.body.connectorDelivery !== undefined
+  return began && sameWriter ? (theirs ?? began) : began
 }
 
 /** Whether a chat's running turn is its conversation's (conversationOwnsTurn): a delivery it took

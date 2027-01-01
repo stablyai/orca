@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { glassSurface } from '../../components/glass/glass-surface'
+import { NavRailSlot, useNavRail } from '../../layout/nav-rail'
+import { NavBarButton, NavBarButtonGroup } from '../../components/nav-bar/NavBarButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -43,6 +45,20 @@ export function MobileHomeFab(props: {
     [shown, reducedMotion]
   )
 
+  const inRail = useNavRail()
+  if (inRail) {
+    return props.visible ? (
+      <NavRailSlot slot="main">
+        <NavBarButtonGroup rail main>
+          <NavBarButton
+            icon={Plus}
+            accessibilityLabel={props.accessibilityLabel}
+            onPress={props.onPress}
+          />
+        </NavBarButtonGroup>
+      </NavRailSlot>
+    ) : null
+  }
   return (
     <View
       style={[styles.anchor, { bottom: props.bottom }]}

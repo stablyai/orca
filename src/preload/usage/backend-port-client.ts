@@ -241,10 +241,16 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
 export function callDocument(
   method: string,
   params: unknown,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  transfer?: MessagePort
 ): Promise<unknown> {
   const call = (client: BackendPortRpc) =>
-    client.call(method, params, signal, signal ? { idleExempt: true } : undefined)
+    client.call(
+      method,
+      params,
+      signal,
+      transfer ? { transfer } : signal ? { idleExempt: true } : undefined
+    )
   return connection ? call(connection) : connect().then(call)
 }
 

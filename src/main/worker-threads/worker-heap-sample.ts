@@ -15,7 +15,7 @@ const WORKER_HEAP_READ_TIMEOUT_MS = 2_000
 const MB = 2 ** 20
 
 /** Committed heap; when the worker can't answer, the used heap its last send recorded, if any. */
-export type WorkerHeapReading = { bytes: number | null; estimated: boolean }
+type WorkerHeapReading = { bytes: number | null; estimated: boolean }
 
 export async function readWorkerHeap(
   worker: Worker,

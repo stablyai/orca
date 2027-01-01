@@ -1,4 +1,6 @@
 import type { AppState } from '../../../types'
+import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeLayoutPatch } from '../../tabs/worktree-layout-lifecycle'
 import { omitRecordKeys } from './record-key-omission'
 
 /**
@@ -51,6 +53,30 @@ export const HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS = [
   'workspaceUnreadRaisedByMarkers',
   'workspacesMarkedUnreadByUser'
 ] as const satisfies readonly (keyof AppState)[]
+
+/** Fields whose name or record key type says they are keyed by worktree; others must be listed by hand. */
+export type WorktreeKeyedField = {
+  [K in keyof AppState]-?: AppState[K] extends (...args: never[]) => unknown
+    ? never
+    : K extends `${string}ByWorktree` | `${string}ByWorktreeId`
+      ? K
+      : [keyof AppState[K]] extends [never]
+        ? never
+        : [keyof AppState[K]] extends [HostScopedWorktreeKey]
+          ? K
+          : never
+}[keyof AppState]
+
+// A type error here names a field no list mentions; layout fields are removeWorktreeLayout's job.
+type FieldLeftByPurge = Exclude<
+  WorktreeKeyedField,
+  | DirectPerWorktreeRecordKey
+  | (typeof HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS)[number]
+  | keyof WorktreeLayoutPatch
+  | 'rightSidebarTabByWorktree'
+>
+const purgeDropsEveryField: [FieldLeftByPurge] extends [never] ? true : FieldLeftByPurge = true
+void purgeDropsEveryField
 
 /**
  * Every per-worktree record on `AppState` keyed by bare worktree id or workspace key (`worktree:` / `folder:`).

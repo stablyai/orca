@@ -30,7 +30,7 @@ function rememberCapabilityCache(
 }
 
 /** Duplicate/recreated targets share endpoint facts; config aliases remain separate because ssh_config resolves them. */
-export function getWindowsRemoteWriteExecutionHostKey(target: SshTarget): string {
+function getWindowsRemoteWriteExecutionHostKey(target: SshTarget): string {
   if (target.configHost) {
     return `config:${target.configHost}`
   }

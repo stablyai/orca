@@ -90,13 +90,24 @@ export function translateProjectedSessionTabMove(
   if (move.kind === 'split') {
     return { ...move, tabId }
   }
+  // Rows only this viewer sees are in no saved order, so neither an order nor an index may count them.
+  const viewerOnly = new Set(
+    raw.tabs.flatMap((tab) => (tab.type === 'agent-session' && tab.viewerOnly ? [tab.id] : []))
+  )
   if (move.kind === 'move-to-group') {
     return {
       ...move,
       tabId,
       ...(move.index === undefined
         ? {}
-        : { index: translateProjectedInsertionIndex(rawTarget, visibleTarget, move.index) })
+        : {
+            index: translateProjectedInsertionIndex(
+              rawTarget,
+              visibleTarget,
+              move.index,
+              viewerOnly
+            )
+          })
     }
   }
   assertExactVisibleOrder(visibleTarget.tabOrder, move.tabOrder)
@@ -110,7 +121,7 @@ export function translateProjectedSessionTabMove(
     visibleIndex += 1
     return next!
   })
-  return { ...move, tabId, tabOrder }
+  return { ...move, tabId, tabOrder: tabOrder.filter((id) => !viewerOnly.has(id)) }
 }
 
 function resolveProjectedTopLevelTabId(
@@ -129,17 +140,18 @@ function resolveProjectedTopLevelTabId(
 function translateProjectedInsertionIndex(
   raw: RuntimeMobileSessionTabGroup,
   projected: RuntimeMobileSessionTabGroup,
-  requestedIndex: number
+  requestedIndex: number,
+  viewerOnly: ReadonlySet<string>
 ): number {
   const index = Math.max(0, Math.min(requestedIndex, projected.tabOrder.length))
-  if (index === projected.tabOrder.length) {
-    return raw.tabOrder.length
-  }
-  const rawIndex = raw.tabOrder.indexOf(projected.tabOrder[index]!)
+  const rawIndex =
+    index === projected.tabOrder.length
+      ? raw.tabOrder.length
+      : raw.tabOrder.indexOf(projected.tabOrder[index]!)
   if (rawIndex === -1) {
     throw new Error('invalid_tab_order')
   }
-  return rawIndex
+  return raw.tabOrder.slice(0, rawIndex).filter((id) => !viewerOnly.has(id)).length
 }
 
 function assertExactVisibleOrder(current: readonly string[], requested: readonly string[]): void {

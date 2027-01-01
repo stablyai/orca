@@ -70,7 +70,7 @@ export function registerGitLabMergeRequestMutationHandlers(
       return mergeMR(
         repo.path,
         args.iid,
-        args.method ?? 'merge',
+        args.method,
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,

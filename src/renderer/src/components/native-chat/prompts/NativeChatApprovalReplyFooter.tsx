@@ -22,11 +22,13 @@ import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-
  *  on a card that replaced a draft being typed, whose next keys and Enter were meant for the
  *  message; there the field is clicked into. With words typed, `children` are only the decline. */
 export function NativeChatApprovalReplyFooter({
+  answersRef,
   words,
   wrapOptions,
   leading,
   children
 }: {
+  answersRef: React.RefObject<HTMLDivElement | null>
   words: NativeChatApprovalDeclineWords
   wrapOptions: boolean
   /** Sits at the start of the answers' row. */
@@ -59,6 +61,7 @@ export function NativeChatApprovalReplyFooter({
   }
   return (
     <div
+      ref={answersRef}
       data-native-chat-approval-actions="true"
       data-native-chat-dock-pinned=""
       className="@container flex shrink-0 flex-col gap-3"
@@ -69,6 +72,7 @@ export function NativeChatApprovalReplyFooter({
         dir="auto"
         rows={1}
         aria-label={words.placeholder}
+        data-native-chat-prompt-card-words={typed || undefined}
         disabled={words.disabled}
         value={words.value}
         maxLength={APPROVAL_DECLINE_WORDS_MAX_LENGTH}
