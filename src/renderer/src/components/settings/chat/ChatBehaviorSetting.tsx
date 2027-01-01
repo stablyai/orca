@@ -2,6 +2,8 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { nativeChatShowsSelectionPopover } from '../../../../../shared/native-chat/settings/native-chat-selection-popover-setting'
+import { getChatSelectionPopoverSearchEntry } from './chat-selection-popover-search'
 import {
   useChatSettingsOwnPermissions,
   useStructuredAgentSessionHostCapabilityState,
@@ -54,6 +56,7 @@ export function ChatBehaviorSetting({
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ) === 'supported'
   const entries = getChatBehaviorEntriesByKey()
+  const selectionPopover = getChatSelectionPopoverSearchEntry()
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -64,6 +67,7 @@ export function ChatBehaviorSetting({
     entries.idleCompaction,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
+    selectionPopover,
     entries.markNewMessages,
     entries.linkPreviews,
     entries.composerSpellcheck,
@@ -82,6 +86,7 @@ export function ChatBehaviorSetting({
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
+  const showSelectionPopover = nativeChatShowsSelectionPopover(settings)
   const composerDetailsShown = settings.nativeChatComposerDetails === true
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
@@ -204,6 +209,23 @@ export function ChatBehaviorSetting({
           checked={markNewMessages}
           ariaLabel={entries.markNewMessages.title}
           onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...selectionPopover}
+        id={selectionPopover.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={selectionPopover.title}
+          description={selectionPopover.description}
+          checked={showSelectionPopover}
+          ariaLabel={t(
+            'components.settings.nativeChat.selectionPopoverToggleLabel',
+            'Toggle the floating Add to Chat button'
+          )}
+          onChange={() => updateSettings({ nativeChatShowSelectionPopover: !showSelectionPopover })}
         />
       </SearchableSetting>
       <SearchableSetting
