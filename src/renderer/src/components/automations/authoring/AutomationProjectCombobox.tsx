@@ -1,9 +1,8 @@
 import React, { Fragment, useCallback, useMemo, useRef, useState } from 'react'
-import { ChevronsUpDown, Plus, Settings } from 'lucide-react'
+import { ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
@@ -23,8 +22,10 @@ import {
   getAutomationProjectGroups,
   getAutomationProjectRepoDetail,
   hasMultipleAutomationProjectHosts,
+  sharedAutomationProjectNames,
   getAutomationProjectSelectedSource
 } from './automation-project-groups'
+import { AutomationProjectComboboxFooter } from './AutomationProjectComboboxFooter'
 import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { useProjectHostHoverMenu } from './use-project-host-hover-menu'
@@ -88,17 +89,7 @@ export default function AutomationProjectCombobox({
   const selectedRepo =
     !selectedBot && selectedGroup ? getAutomationProjectSelectedSource(selectedGroup, value) : null
   const showHostLabels = useMemo(() => hasMultipleAutomationProjectHosts(repos), [repos])
-  const ambiguousProjectNames = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const group of groups) {
-      counts.set(group.repo.displayName, (counts.get(group.repo.displayName) ?? 0) + 1)
-    }
-    return new Set(
-      groups
-        .filter((group) => (counts.get(group.repo.displayName) ?? 0) > 1)
-        .map((group) => group.repo.displayName)
-    )
-  }, [groups])
+  const ambiguousProjectNames = useMemo(() => sharedAutomationProjectNames(groups), [groups])
   const filteredGroups = useMemo(
     () => filterAutomationProjectGroups(groups, query),
     [groups, query]
@@ -336,61 +327,15 @@ export default function AutomationProjectCombobox({
             </div>
           </CommandList>
           {allowAddProject ? (
-            <div
-              className="border-t border-border p-1"
-              onKeyDown={(event) => {
-                // cmdk's root turns Enter into a select of the highlighted row.
-                if (event.key === 'Enter') {
-                  event.stopPropagation()
-                }
+            <AutomationProjectComboboxFooter
+              isAdding={isAdding}
+              onAddProject={() => void handleAddFolder()}
+              onManageProjects={() => {
+                handleOpenChange(false)
+                onManageProjects(selectedRepo?.id ?? null)
               }}
-            >
-              <button
-                type="button"
-                disabled={isAdding}
-                onClick={() => void handleAddFolder()}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setCommandValue('')}
-                className={cn(
-                  COMBOBOX_MENU_ROW,
-                  'w-full text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50'
-                )}
-              >
-                <Plus className="size-3.5 text-muted-foreground" />
-                <span>
-                  {isAdding
-                    ? t(
-                        'auto.components.automations.AutomationProjectCombobox.adding',
-                        'Adding project…'
-                      )
-                    : t(
-                        'auto.components.automations.AutomationProjectCombobox.addProject',
-                        'Add project'
-                      )}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleOpenChange(false)
-                  onManageProjects(selectedRepo?.id ?? null)
-                }}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setCommandValue('')}
-                className={cn(
-                  COMBOBOX_MENU_ROW,
-                  'w-full text-left hover:bg-accent hover:text-accent-foreground'
-                )}
-              >
-                <Settings className="size-3.5 text-muted-foreground" />
-                <span>
-                  {t(
-                    'auto.components.new.workspace.ProjectCombobox.manageProjects',
-                    'Manage projects'
-                  )}
-                </span>
-              </button>
-            </div>
+              onPointerEnterAction={() => setCommandValue('')}
+            />
           ) : null}
         </Command>
       </PopoverContent>
