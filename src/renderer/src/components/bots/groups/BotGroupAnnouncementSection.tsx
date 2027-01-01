@@ -31,6 +31,7 @@ export function BotGroupAnnouncementSection({
   if (mode === 'checking') {
     return (
       <div role="status" aria-busy="true" className="flex h-24 items-center justify-center">
+        <span className="sr-only">{t('common.loading', 'Loading…')}</span>
         <LoadingSpinner className="size-4" />
       </div>
     )
