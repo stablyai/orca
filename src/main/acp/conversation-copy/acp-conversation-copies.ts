@@ -15,8 +15,10 @@ export class AcpConversationCopies {
 
   copy: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (input) => {
     const gate = this.deps.spec.launchGate?.enter(this.shutdown.signal)
+    const hostSignal = gate?.signal ?? this.shutdown.signal
+    const signal = input.signal ? AbortSignal.any([hostSignal, input.signal]) : hostSignal
     const copy = copyAcpConversation(this.deps, input, {
-      signal: gate?.signal ?? this.shutdown.signal,
+      signal,
       track: (connection) => {
         this.children.retainFailed(randomUUID(), connection)
         this.deps.spec.launchGate?.retain(connection)

@@ -25249,7 +25249,21 @@
         "unknownSourceTooltip": "Başka bir sohbetin çatalı",
         "commandDescription": "Bu sohbeti en son yanıtından çatalla",
         "commandNothing": "Henüz çatallanacak bir yanıt yok.",
-        "commandTakesNoText": "/fork komutunu tek başına gönderin, ardından yeni sohbete yazın."
+        "commandTakesNoText": "/fork komutunu tek başına gönderin, ardından yeni sohbete yazın.",
+        "confirmTitle": "Bu sohbet çatallansın mı?",
+        "confirmDescription": "Bu yanıta kadar olan konuşma geçmişini yeni bir sohbet sekmesine kopyalar. Mesaj gönderene kadar token harcanmaz.",
+        "confirmLargeSize": "Bu sohbetin geçmişi {{size}} boyutunda ve kopyalanması biraz zaman alabilir.",
+        "confirmSize": "Sohbet geçmişi boyutu: {{size}}.",
+        "confirmAction": "Sohbeti çatalla",
+        "cancel": "İptal",
+        "copyingTitle": "Sohbet çatallanıyor…",
+        "copyingDescriptionWithSize": "{{size}} boyutundaki konuşma geçmişi yeni bir sohbet sekmesine kopyalanıyor.",
+        "copyingDescription": "Konuşma geçmişi yeni bir sohbet sekmesine kopyalanıyor.",
+        "copyingStatus": "Konuşma geçmişi kopyalanıyor…",
+        "cancellingStatus": "Kopyalama iptal ediliyor…",
+        "cancelled": "Çatallama iptal edildi",
+        "cancelAction": "Bu sohbeti çatallamayı iptal et",
+        "pendingCancelTooltip": "Bu sohbet çatallanıyor… İptal etmek için tıklayın"
       },
       "importPlan": {
         "comes": "İçe aktarılacak",

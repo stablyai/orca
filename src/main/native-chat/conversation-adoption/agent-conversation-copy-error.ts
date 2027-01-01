@@ -10,6 +10,21 @@ export class AgentConversationCopyError extends Error {}
 
 export class AgentConversationCopyStartError extends AgentConversationCopyError {}
 
+/** Clean cancellation requested by the user or host shutdown before commit. */
+export class AgentConversationCopyCancelledError extends Error {
+  constructor(message = 'Conversation copy cancelled.') {
+    super(message)
+    this.name = 'AbortError'
+  }
+}
+
+export function isConversationCopyCancelledError(error: unknown): boolean {
+  return (
+    error instanceof AgentConversationCopyCancelledError ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
+}
+
 /** Refused before anything was written, so the new chat cannot exist. */
 export class AgentConversationNotCopiedError extends AgentConversationCopyError {
   constructor(

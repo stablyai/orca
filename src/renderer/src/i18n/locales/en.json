@@ -25343,7 +25343,21 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "Fork: {{name}}",
         "sourceTooltip": "Fork of {{name}}",
-        "unknownSourceTooltip": "Fork of another chat"
+        "unknownSourceTooltip": "Fork of another chat",
+        "confirmTitle": "Fork this chat?",
+        "confirmDescription": "Copies conversation history up to this response into a new chat tab. No tokens are spent until you send a message.",
+        "confirmLargeSize": "This chat's history is {{size}} and may take a moment to copy.",
+        "confirmSize": "Chat history size: {{size}}.",
+        "confirmAction": "Fork chat",
+        "cancel": "Cancel",
+        "copyingTitle": "Forking chat…",
+        "copyingDescriptionWithSize": "Copying {{size}} of conversation history into a new chat tab.",
+        "copyingDescription": "Copying conversation history into a new chat tab.",
+        "copyingStatus": "Copying conversation history…",
+        "cancellingStatus": "Cancelling copy…",
+        "cancelled": "Fork cancelled",
+        "cancelAction": "Cancel forking this chat",
+        "pendingCancelTooltip": "Forking this chat… Click to cancel"
       },
       "importPlan": {
         "comes": "Comes over",

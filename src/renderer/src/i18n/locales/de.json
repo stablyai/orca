@@ -25222,7 +25222,21 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "Abzweigung: {{name}}",
         "sourceTooltip": "Abgezweigt von {{name}}",
-        "unknownSourceTooltip": "Von einem anderen Chat abgezweigt"
+        "unknownSourceTooltip": "Von einem anderen Chat abgezweigt",
+        "confirmTitle": "Diesen Chat abzweigen?",
+        "confirmDescription": "Kopiert den Gesprächsverlauf bis zu dieser Antwort in einen neuen Chat-Tab. Es werden keine Token verbraucht, bis du eine Nachricht sendest.",
+        "confirmLargeSize": "Der Verlauf dieses Chats ist {{size}} groß und das Kopieren kann einen Moment dauern.",
+        "confirmSize": "Größe des Chatverlaufs: {{size}}.",
+        "confirmAction": "Chat abzweigen",
+        "cancel": "Abbrechen",
+        "copyingTitle": "Chat wird abgezweigt…",
+        "copyingDescriptionWithSize": "{{size}} des Gesprächsverlaufs werden in einen neuen Chat-Tab kopiert.",
+        "copyingDescription": "Der Gesprächsverlauf wird in einen neuen Chat-Tab kopiert.",
+        "copyingStatus": "Gesprächsverlauf wird kopiert…",
+        "cancellingStatus": "Kopiervorgang wird abgebrochen…",
+        "cancelled": "Abzweigen abgebrochen",
+        "cancelAction": "Abzweigen dieses Chats abbrechen",
+        "pendingCancelTooltip": "Chat wird abgezweigt… Zum Abbrechen klicken"
       },
       "importPlan": {
         "comes": "Wird übernommen",

@@ -1,39 +1,47 @@
-import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useNativeChatViewGuard,
+  useNativeChatViewGuardRef
+} from '../../pane/ownership/native-chat-view-memory'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
   AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   agentSessionContextFloorSequence,
   latestAgentSessionContextClearSequence
-} from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionLatestTurn } from '../../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalSubmission,
   AgentJournalRenderItem
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   nativeChatForkInventory,
   nativeChatForkRequiresInheritedOriginal,
   nativeChatForkSupport,
   nativeChatLatestForkItemId,
   type NativeChatForkSupport
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
+} from '#shared/native-chat/transcript/turns/native-chat-fork-offer'
 import {
   launchNativeChatFork,
   nativeChatForkSurfaceAddress,
+  readNativeChatForkSourceSize,
   type NativeChatForkOutcome,
   type NativeChatSideChatRequest
 } from '@/components/native-chat/messages/actions/native-chat-fork-launch'
+import {
+  createNativeChatForkDialogController,
+  type NativeChatForkDialogController
+} from '@/components/native-chat/messages/actions/NativeChatForkDialog'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import { beginNativeChatSideChatPlacement } from '@/components/native-chat/messages/actions/native-chat-side-chat-placement'
 import {
@@ -51,6 +59,8 @@ export type NativeChatForkRowAction = {
     throughItemId: string,
     side?: NativeChatSideChatRequest
   ) => Promise<NativeChatForkOutcome | undefined>
+  /** Cancels the active in-flight fork copy for this chat, if any. */
+  cancel?: () => void
 }
 
 /** What `/fork` did: opened a fork, waited on one already opening, or found no response to copy. */
@@ -67,6 +77,125 @@ export type NativeChatForkSurface = NativeChatForkRowAction & {
 /** The rows' surface plus `/fork`: the same request, through the newest response still in context. */
 export type NativeChatPaneFork = NativeChatForkSurface & {
   forkLatest: () => NativeChatForkLatestOutcome
+  dialogController: NativeChatForkDialogController
+}
+
+type NativeChatForkLatestInput = {
+  sessionId: string
+  tabId: string
+  agent: AgentType
+  target: RuntimeClientTarget
+  worktreeId: string | null
+  items: readonly AgentJournalRenderItem[]
+  submissions?: readonly AgentJournalSubmission[]
+  latestTurn?: AgentSessionLatestTurn | null
+  epoch: string | null
+  contextFloor: AgentJournalCursor | undefined
+  sessionForkSupport: AgentSessionOptionsResult['forkSupport']
+  support: NativeChatForkSupport
+}
+
+function useNativeChatForkLauncher(latest: React.RefObject<NativeChatForkLatestInput>) {
+  // Reserved at the click, before any await, so a second click never starts a second fork.
+  const inFlight = useRef(false)
+  const [dialogController] = useState<NativeChatForkDialogController>(
+    createNativeChatForkDialogController
+  )
+  // Kept with the chat tab and its conversation: a view released mid-fork returns still waiting on it.
+  const [pendingItemId, setPendingItemId, readPending] = useNativeChatViewGuard<string | null>(
+    'fork-pending',
+    null
+  )
+  const activeCancelRef = useNativeChatViewGuardRef<(() => Promise<void>) | null>(
+    'fork-cancel',
+    null
+  )
+  const cancel = useCallback(() => {
+    void activeCancelRef.current?.()
+  }, [activeCancelRef])
+  const isBusy = useCallback(
+    () => inFlight.current || readPending() !== null || dialogController.isOpen(),
+    [dialogController, readPending]
+  )
+  const runLaunch = useCallback(
+    (
+      throughItemId: string,
+      side?: NativeChatSideChatRequest
+    ): Promise<NativeChatForkOutcome | undefined> => {
+      const { agent, sessionId, tabId, target, worktreeId } = latest.current
+      if (inFlight.current || readPending() !== null || !worktreeId || !isTuiAgent(agent)) {
+        return Promise.resolve(undefined)
+      }
+      inFlight.current = true
+      setPendingItemId(throughItemId)
+      const placement = side ? beginNativeChatSideChatPlacement(worktreeId, tabId) : undefined
+      let outcome: NativeChatForkOutcome = {}
+      return launchNativeChatFork({
+        agent,
+        worktreeId,
+        target,
+        forkFrom: { sessionId, throughItemId },
+        forkRequiresInheritedOriginal:
+          latest.current.support.kind === 'known'
+            ? nativeChatForkRequiresInheritedOriginal(
+                latest.current.items,
+                latest.current.support.fork,
+                throughItemId,
+                {
+                  submissions: latest.current.submissions ?? [],
+                  latestTurn: latest.current.latestTurn
+                }
+              )
+            : undefined,
+        surfaceAddress: nativeChatForkSurfaceAddress(worktreeId, tabId),
+        onStarted: (handle) => {
+          activeCancelRef.current = handle.cancel
+        },
+        ...(side ? { side } : {})
+      })
+        .then((launched) => (outcome = launched))
+        .finally(() => {
+          // A question that never went out leaves its fork in the background.
+          placement?.settle(outcome.question === 'failed' ? undefined : outcome.chat)
+          activeCancelRef.current = null
+          inFlight.current = false
+          setPendingItemId(null)
+          dialogController.finish()
+        })
+    },
+    [activeCancelRef, dialogController, latest, readPending, setPendingItemId]
+  )
+  const request = useCallback(
+    (
+      throughItemId: string,
+      side?: NativeChatSideChatRequest
+    ): Promise<NativeChatForkOutcome | undefined> => {
+      const { agent, sessionId, target, worktreeId } = latest.current
+      if (isBusy() || !worktreeId || !isTuiAgent(agent)) {
+        return Promise.resolve(undefined)
+      }
+      if (side !== undefined || !dialogController.hasHost()) {
+        return runLaunch(throughItemId, side)
+      }
+      return new Promise<NativeChatForkOutcome | undefined>((resolve) => {
+        const opened = dialogController.openConfirmation(throughItemId, {
+          readSourceSize: (signal) => readNativeChatForkSourceSize(target, sessionId, signal),
+          onConfirm: () => {
+            void runLaunch(throughItemId).then(resolve)
+          },
+          onCancelCopy: () => {
+            void activeCancelRef.current?.()
+          },
+          onDismiss: () => resolve({ cancelled: true })
+        })
+        if (!opened) {
+          resolve(undefined)
+        }
+      })
+    },
+    [activeCancelRef, dialogController, isBusy, latest, runLaunch]
+  )
+  return { dialogController, pendingItemId, isBusy, cancel, request }
 }
 
 /** The chat's "Fork from this response"; undefined where its agent or host can't fork. */
@@ -100,60 +229,12 @@ export function useNativeChatFork(input: {
     input.sessionForkSupport,
     inheritedOriginalHost
   )
-  const latest = useRef({ ...input, support })
+  const latest = useRef<NativeChatForkLatestInput>({ ...input, support })
   useLayoutEffect(() => {
     latest.current = { ...input, support }
   })
-  // Reserved at the click, before any await, so a second click never starts a second fork.
-  const inFlight = useRef(false)
-  // Kept with the chat tab and its conversation: a view released mid-fork returns still waiting on it.
-  const [pendingItemId, setPendingItemId, readPending] = useNativeChatViewGuard<string | null>(
-    'fork-pending',
-    null
-  )
-  const request = useCallback(
-    (
-      throughItemId: string,
-      side?: NativeChatSideChatRequest
-    ): Promise<NativeChatForkOutcome | undefined> => {
-      const { agent, sessionId, tabId, target, worktreeId } = latest.current
-      if (inFlight.current || readPending() !== null || !worktreeId || !isTuiAgent(agent)) {
-        return Promise.resolve(undefined)
-      }
-      inFlight.current = true
-      setPendingItemId(throughItemId)
-      const placement = side ? beginNativeChatSideChatPlacement(worktreeId, tabId) : undefined
-      let outcome: NativeChatForkOutcome = {}
-      return launchNativeChatFork({
-        agent,
-        worktreeId,
-        target,
-        forkFrom: { sessionId, throughItemId },
-        forkRequiresInheritedOriginal:
-          latest.current.support.kind === 'known'
-            ? nativeChatForkRequiresInheritedOriginal(
-                latest.current.items,
-                latest.current.support.fork,
-                throughItemId,
-                {
-                  submissions: latest.current.submissions ?? [],
-                  latestTurn: latest.current.latestTurn
-                }
-              )
-            : undefined,
-        surfaceAddress: nativeChatForkSurfaceAddress(worktreeId, tabId),
-        ...(side ? { side } : {})
-      })
-        .then((launched) => (outcome = launched))
-        .finally(() => {
-          // A question that never went out leaves its fork in the background.
-          placement?.settle(outcome.question === 'failed' ? undefined : outcome.chat)
-          inFlight.current = false
-          setPendingItemId(null)
-        })
-    },
-    [readPending, setPendingItemId]
-  )
+  const { dialogController, pendingItemId, isBusy, cancel, request } =
+    useNativeChatForkLauncher(latest)
   // The floor and inventory read no reply text, so they hold while a reply streams.
   const structure = rowsBesideStreamedText(input.items)
   const clearedThrough = useMemo(
@@ -180,7 +261,7 @@ export function useNativeChatFork(input: {
     forkableRef.current = forkableItemIds
   }, [forkableItemIds])
   const forkLatest = useCallback((): NativeChatForkLatestOutcome => {
-    if (inFlight.current || readPending() !== null) {
+    if (isBusy()) {
       return 'pending'
     }
     const { items, contextFloor, epoch } = latest.current
@@ -196,7 +277,7 @@ export function useNativeChatFork(input: {
     }
     request(throughItemId)
     return 'started'
-  }, [readPending, request])
+  }, [isBusy, request])
   const supportKind = support.kind
   const fork = support.kind === 'known' ? support.fork : undefined
   const inheritedOriginal = support.kind === 'known' && support.inheritedOriginal === true
@@ -204,9 +285,10 @@ export function useNativeChatFork(input: {
     () => ({
       support: fork ? { kind: 'known', fork, inheritedOriginal } : { kind: 'unknown' },
       pendingItemId,
-      request
+      request,
+      cancel
     }),
-    [fork, inheritedOriginal, pendingItemId, request]
+    [cancel, fork, inheritedOriginal, pendingItemId, request]
   )
   return useMemo(
     () =>
@@ -218,10 +300,12 @@ export function useNativeChatFork(input: {
             forkableItemIds,
             inheritedThroughSequence,
             rowAction,
-            forkLatest
+            forkLatest,
+            dialogController
           },
     [
       contextFloorSequence,
+      dialogController,
       forkableItemIds,
       forkLatest,
       inheritedThroughSequence,

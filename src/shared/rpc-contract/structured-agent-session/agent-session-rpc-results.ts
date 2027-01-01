@@ -87,6 +87,7 @@ export type AgentSessionRpcResults = {
   'agentSession.approveAutoReviewDenial': AgentSessionAutoReviewApprovalResult
   'agentSession.backgroundCommand': { command: string | null }
   'agentSession.cancel': AgentSessionMutationResult<AgentSessionCancelResult>
+  'agentSession.cancelFork': { cancelled: boolean }
   'agentSession.cancelUsageLimitContinue': { ok: true }
   'agentSession.close': { ok: true }
   'agentSession.commands': AgentSessionCommandsResult
@@ -109,6 +110,7 @@ export type AgentSessionRpcResults = {
   'agentSession.delete': OrcaChatDeleteResult
   'agentSession.earlierOperations': EarlierOperationsResult
   'agentSession.find': NativeChatFindResult
+  'agentSession.forkSourceSize': { byteSize: number | null }
   'agentSession.history': AgentSessionHistoryResult
   'agentSession.hold': { held: true }
   'agentSession.item': AgentSessionItemResult

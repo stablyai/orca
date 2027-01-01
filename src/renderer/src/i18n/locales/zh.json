@@ -23784,7 +23784,21 @@
         "unknownSourceTooltip": "另一个聊天的分支",
         "commandDescription": "从最新回复为此聊天创建分支",
         "commandNothing": "还没有可用于创建分支的回复",
-        "commandTakesNoText": "请单独发送 /fork，然后在新聊天中输入内容"
+        "commandTakesNoText": "请单独发送 /fork，然后在新聊天中输入内容",
+        "confirmTitle": "为此聊天创建分支？",
+        "confirmDescription": "将此回复之前的对话历史复制到新的聊天标签页中。发送消息前不会消耗 token。",
+        "confirmLargeSize": "此聊天历史大小为 {{size}}，复制可能需要片刻。",
+        "confirmSize": "聊天历史大小：{{size}}。",
+        "confirmAction": "创建聊天分支",
+        "cancel": "取消",
+        "copyingTitle": "正在创建分支…",
+        "copyingDescriptionWithSize": "正在将 {{size}} 对话历史复制到新的聊天标签页中。",
+        "copyingDescription": "正在将对话历史复制到新的聊天标签页中。",
+        "copyingStatus": "正在复制对话历史…",
+        "cancellingStatus": "正在取消复制…",
+        "cancelled": "已取消创建分支",
+        "cancelAction": "取消为此聊天创建分支",
+        "pendingCancelTooltip": "正在为此聊天创建分支… 点击取消"
       },
       "importPlan": {
         "comes": "将迁移过来",

@@ -12,6 +12,7 @@ export async function resolveStructuredAgentSessionForkIntent(input: {
   location: AgentSessionExecutionLocation
   envelope: { sessionId: string; clientOperationId: string }
   callerKey?: string
+  signal?: AbortSignal
 }): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
   const { host } = input
   if (!host) {

@@ -12,6 +12,8 @@ import {
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { materializeClaudeConversationTranscript } from './claude-rewind-transcript'
 
+const CLAUDE_CONVERSATION_COPY_TIMEOUT_MS = 10 * 60_000
+
 export async function copyClaudeConversation(
   input: StructuredAgentSessionConversationCopyInput,
   launchEnv: Record<string, string>
@@ -30,7 +32,7 @@ export async function copyClaudeConversation(
     throw unavailable()
   }
   const signal = AbortSignal.any([
-    AbortSignal.timeout(60_000),
+    AbortSignal.timeout(CLAUDE_CONVERSATION_COPY_TIMEOUT_MS),
     ...(input.signal ? [input.signal] : [])
   ])
   const recordHome = requireLegacyAgentSessionAccountHome(input.accountHome).path

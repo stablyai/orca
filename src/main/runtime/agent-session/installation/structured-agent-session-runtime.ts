@@ -27,6 +27,7 @@ import {
   drainLegacyNativeChatVisualsMigrations,
   migrateLegacyNativeChatVisualsFolders
 } from '../../../native-chat/conversation-files/native-chat-scratch-folder-migration'
+import { abortAndDrainClaudeTranscriptCopies } from '../../../claude/transcripts/claude-rewind-transcript'
 
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { awakeNow } from '../../../power/awake-clock'
@@ -238,6 +239,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
     failures.push(error)
   }
   await catalogStopped
+  await abortAndDrainClaudeTranscriptCopies()
   await drainLegacyNativeChatVisualsMigrations()
   await agentModelCatalogStore.flushPersistence()
   throwTeardownFailures(failures)

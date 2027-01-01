@@ -55,6 +55,7 @@ import { useNativeChatBotHome } from './NativeChatBotHomeScope'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
 import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { useNativeChatStartingActivity } from './session/status/use-native-chat-starting-activity'
+import { NativeChatForkDialogHost } from '@/components/native-chat/messages/actions/NativeChatForkDialog'
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -473,6 +474,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               </NativeChatUsageLimitActionsProvider>
             </NativeChatSubagentSheetLayer>
             {handOff.dialog}
+            {forks.fork ? (
+              <NativeChatForkDialogHost controller={forks.fork.dialogController} />
+            ) : null}
             <NativeChatRewindDialogHost controller={controller.rewind.dialogController} />
           </NativeChatSurface>
         </QueuedMessagesBlockedReason.Provider>

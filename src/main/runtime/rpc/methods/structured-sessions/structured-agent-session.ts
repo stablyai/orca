@@ -37,6 +37,7 @@ import {
   handleStructuredAgentSessionCreateSupport,
   attachClientSuppliedLocation
 } from './creation/structured-agent-session-create-handler'
+import { STRUCTURED_AGENT_SESSION_FORK_METHODS } from './creation/structured-agent-session-fork-methods'
 import { STRUCTURED_AGENT_SESSION_HOLD_METHODS } from './conversation/structured-agent-session-hold'
 import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from './conversation/structured-agent-session-prompt-response'
 import { STRUCTURED_AGENT_SESSION_REVEAL_METHODS } from './conversation/structured-agent-session-reveal'
@@ -137,6 +138,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: CreateParams,
     handler: refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
   }),
+  ...STRUCTURED_AGENT_SESSION_FORK_METHODS,
   defineMethod({
     name: 'agentSession.ensure',
     permission: 'workspace',

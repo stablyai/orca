@@ -41,6 +41,7 @@ export type StructuredAgentSessionForkInput = {
   agent: StructuredAgentId
   location: AgentSessionExecutionLocation
   envelope: AgentSessionAttachParams['envelope']
+  signal?: AbortSignal
 }
 
 /** This catch ends before native copying begins; only authored admission failures prove no copy. */
@@ -86,7 +87,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         | 'turnActive'
         | 'savedConversationMissing'
         | 'providerRejected'
-        | 'launchFolderMissing' = 'savedConversationMissing'
+        | 'launchFolderMissing'
+        | 'forkCancelled' = 'savedConversationMissing'
     ): never => {
       const refusal =
         typeof message === 'string'

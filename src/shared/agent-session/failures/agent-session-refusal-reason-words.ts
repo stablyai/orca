@@ -107,6 +107,8 @@ const REASON_WORDS = {
     // The rewind control words its own refusals; anywhere else says only that it did not happen.
     rewindRefused: codeWords('hostFinding'),
     rewindUnconfirmed: codeWords('hostFinding'),
+    // Fork cancellation is handled by the fork control itself and never reaches a chat write.
+    forkCancelled: codeWords('nothingLeft'),
     promptGone: causeWords('questionChanged', 'nothingLeft'),
     // Name the agent that ended before an answer, with sending a message as the next step.
     promptOwnerEnded: { fact: 'providerExited', action: 'nothingLeft' },

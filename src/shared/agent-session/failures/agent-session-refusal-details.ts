@@ -67,6 +67,8 @@ const AGENT_SESSION_REFUSAL_REASONS = {
     'botPaused',
     'rewindRefused',
     'rewindUnconfirmed',
+    /** User cancelled an in-flight chat fork copy before any session committed. */
+    'forkCancelled',
     // A prompt card or an option
     'promptGone',
     /** The agent that raised the prompt has ended, so nothing can take its answer. */

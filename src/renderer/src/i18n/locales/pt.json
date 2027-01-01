@@ -26505,7 +26505,21 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "Fork: {{name}}",
         "sourceTooltip": "Ramificação de {{name}}",
-        "unknownSourceTooltip": "Ramificação de outro chat"
+        "unknownSourceTooltip": "Ramificação de outro chat",
+        "confirmTitle": "Ramificar este chat?",
+        "confirmDescription": "Copia o histórico da conversa até esta resposta para uma nova aba de chat. Nenhum token é gasto até você enviar uma mensagem.",
+        "confirmLargeSize": "O histórico deste chat tem {{size}} e pode levar um momento para copiar.",
+        "confirmSize": "Tamanho do histórico do chat: {{size}}.",
+        "confirmAction": "Ramificar chat",
+        "cancel": "Cancelar",
+        "copyingTitle": "Ramificando chat…",
+        "copyingDescriptionWithSize": "Copiando {{size}} do histórico da conversa para uma nova aba de chat.",
+        "copyingDescription": "Copiando o histórico da conversa para uma nova aba de chat.",
+        "copyingStatus": "Copiando histórico da conversa…",
+        "cancellingStatus": "Cancelando cópia…",
+        "cancelled": "Ramificação cancelada",
+        "cancelAction": "Cancelar ramificação deste chat",
+        "pendingCancelTooltip": "Criando ramificação deste chat… Clique para cancelar"
       },
       "importPlan": {
         "comes": "Será importado",
