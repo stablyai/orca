@@ -1,6 +1,7 @@
 // Single authoritative policy for externally-facing bots: external-reach detection,
 // auto-downgrade to Ask for approval on external attach, risky-pairing detection,
 // scheduled external-input automation permissions, and explicit Full-access opt-in.
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import {
   accessRank,
   AGENT_CHAT_PERMISSION_MODES,
@@ -17,6 +18,8 @@ import {
 } from '../../agent-launch/permissions/agent-chat-permission-support'
 import type { Automation } from '../../automations/automation-definition'
 import type { AutomationRun } from '../../automations/history/automation-run'
+import { automationCanonicalLaunchSetup } from '../../automations/launch/automation-canonical-launch-setup'
+import { automationArgumentChoices } from '../../automations/launch/automation-launch-choices'
 import {
   botDiscordServers,
   botLarkApps,
@@ -104,14 +107,22 @@ export function botHasExternalAutomations(
   )
 }
 
-/** Explicit permission mode configured on the automation itself, if any. */
+/** Explicit permission mode configured on the automation itself (argument-backed choice before stored preference). */
 export function automationExplicitPermissionMode(
-  automation: Pick<Automation, 'launchPreferences' | 'launchSetup'>
+  automation: Pick<
+    Automation,
+    'launchPreferences' | 'launchSetup' | 'agentArgs' | 'extraAgentArgs'
+  > & { agentId?: Automation['agentId'] },
+  fallbackAgentId?: Automation['agentId']
 ): AgentChatPermissionChoice | undefined {
-  return (
-    automation.launchPreferences?.permissionMode ??
-    automation.launchSetup?.launchPreferences?.permissionMode
-  )
+  const setup = automationCanonicalLaunchSetup(automation)
+  const resolvedAgent = automation.agentId ?? fallbackAgentId
+  const argSource = setup.agentArgs ?? setup.extraAgentArgs
+  const fromArgs =
+    resolvedAgent && isTuiAgent(resolvedAgent) && argSource
+      ? automationArgumentChoices(resolvedAgent, argSource).sourceChoices.permissionMode
+      : undefined
+  return fromArgs ?? setup.launchPreferences?.permissionMode
 }
 
 /** Describes every external surface through which untrusted input or other people can reach a bot. */
@@ -350,7 +361,7 @@ export function evaluateExternalReachAutoDowngrade(
     }
   }
 
-  if (explicitPermissionMode !== undefined) {
+  if (explicitPermissionMode !== undefined && explicitPermissionMode !== null) {
     return {
       downgraded: false,
       permissionMode: next.permissionMode,
@@ -359,8 +370,9 @@ export function evaluateExternalReachAutoDowngrade(
     }
   }
 
+  const resetToDefault = explicitPermissionMode === null
   const gainedExternalReach = !prevReach.hasExternalReach && nextReach.hasExternalReach
-  if (gainedExternalReach && next.allowExternalFullAccess !== true) {
+  if (gainedExternalReach && (resetToDefault || next.allowExternalFullAccess !== true)) {
     const modes = effectiveDeclaredModes(next.agent, settings, declaredModes)
     const effective = resolveEffectiveBotPermissionMode(next, settings, modes)
     const safeMode = resolveSafeApprovalPermissionMode(next.agent, modes)
@@ -381,8 +393,8 @@ export function evaluateExternalReachAutoDowngrade(
   return {
     downgraded: false,
     permissionMode: next.permissionMode,
-    allowExternalFullAccess: next.allowExternalFullAccess,
-    externalReachAutoDowngradeNotice: baseNotice
+    allowExternalFullAccess: resetToDefault ? undefined : next.allowExternalFullAccess,
+    externalReachAutoDowngradeNotice: resetToDefault ? undefined : baseNotice
   }
 }
 
@@ -434,7 +446,10 @@ function resolveAutomationRunCeiling(input: {
  */
 export function resolveBotAutomationPermissionMode(input: {
   bot: Pick<Bot, 'agent' | 'permissionMode'>
-  automation?: Pick<Automation, 'launchPreferences' | 'launchSetup'>
+  automation?: Pick<
+    Automation,
+    'launchPreferences' | 'launchSetup' | 'agentArgs' | 'extraAgentArgs'
+  > & { agentId?: Automation['agentId'] }
   explicitPermissionMode?: AgentChatPermissionChoice
   settings?: NewChatPermissionSettings | null
   declaredModes?: readonly AgentChatPermissionMode[] | null
@@ -443,7 +458,7 @@ export function resolveBotAutomationPermissionMode(input: {
   const modes = effectiveDeclaredModes(bot.agent, settings, declaredModes)
   const explicit =
     input.explicitPermissionMode ??
-    (automation ? automationExplicitPermissionMode(automation) : undefined)
+    (automation ? automationExplicitPermissionMode(automation, bot.agent) : undefined)
   if (explicit !== undefined) {
     return (
       resolveAutomationRunCeiling({

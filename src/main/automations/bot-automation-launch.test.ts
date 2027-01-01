@@ -353,6 +353,7 @@ describe('bot automation permission ceiling on existing-chat destinations', () =
       updatedAt: 1,
       bot: sideChatTarget,
       on: [{ id: 'webhook:h1', source: 'webhook', event: 'call', rev: 1 }],
+      agentArgs: '--permission-mode default',
       launchPreferences: { permissionMode: 'full-access' }
     }
     const run: AutomationRun = {
@@ -380,10 +381,27 @@ describe('bot automation permission ceiling on existing-chat destinations', () =
       gate: createAutomationLaunchGate(() => true)
     })
 
+    // Argument-only permission choice (no launchPreferences) is also forwarded by dispatch.
+    await dispatch({
+      automation: {
+        ...externalAutomation,
+        id: 'a-arg-only',
+        launchPreferences: undefined,
+        agentArgs: '--permission-mode default'
+      },
+      run: { ...run, id: 'r-arg-only', automationId: 'a-arg-only' },
+      target: { ok: true, cwd: '/', bot, workspaceId: 'w1', runsIn: 'chat' },
+      gate: createAutomationLaunchGate(() => true)
+    })
+
     expect(receivedPermissions).toEqual([
       {
         method: 'sendToBotChat',
-        explicitPermissionMode: 'full-access'
+        explicitPermissionMode: 'ask'
+      },
+      {
+        method: 'sendToBotChat',
+        explicitPermissionMode: 'ask'
       }
     ])
 
@@ -435,7 +453,8 @@ describe('bot automation permission ceiling on existing-chat destinations', () =
     const refusedOrder: string[] = []
     const failing = botAutomationSessions({
       chats: {
-        sendToChat: async () => {
+        sendToChat: async (_botId, _of, _text, _from, _run, beforeDeliver) => {
+          await beforeDeliver?.('home-chat')
           refusedOrder.push('sendToChat')
           return {
             sessionId: 'home-chat',
@@ -462,7 +481,8 @@ describe('bot automation permission ceiling on existing-chat destinations', () =
           }
         }
       },
-      chatTakingMail: async () => ({ sessionId: 'side-chat' }),
+      chatTakingMail: async (_b, chatId) =>
+        chatId === 'gone-chat' ? null : { sessionId: 'side-chat' },
       startSession: async () => {},
       homeOf: () => 'owner',
       sendToGroupRoom: async () => send,
@@ -472,6 +492,12 @@ describe('bot automation permission ceiling on existing-chat destinations', () =
     })
     await expect(
       failing.sendToBotChat(bot, 'side-chat', 'hello', undefined, undefined, {})
+    ).rejects.toThrow('cannot enforce Ask')
+    await expect(failing.sendToChat(bot, 'owner', 'hello home', undefined, {})).rejects.toThrow(
+      'cannot enforce Ask'
+    )
+    await expect(
+      failing.sendToBotChat(bot, 'gone-chat', 'hello fallback', undefined, 'owner', {})
     ).rejects.toThrow('cannot enforce Ask')
     expect(refusedOrder).toEqual([])
   })

@@ -9,10 +9,20 @@ import { botSettingsKey, setBotSettingsPlace } from '@/lib/bots/settings/bot-set
 import { appStoreActions } from '@/store/actions'
 import type { Bot } from '#shared/bot-types'
 import type { BotExternalReachReason } from '#shared/bots/permissions/bot-external-reach-policy'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionsSurface
+} from '#shared/native-chat/input/native-chat-session-options'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { botErrorMessage } from '../core/bot-presentation'
 import { SettingsControlsOffContext } from '../settings-view/BotSettingsRows'
+import { sessionPermissionModeFromSnapshot } from './bot-external-reach-ui-state'
 import { useBotExternalReachRisk } from './use-bot-external-reach-risk'
+
+export type BotChatHeaderSessionOptions = {
+  snapshot?: readonly SessionOptionDescriptor[] | null
+  surface?: Pick<SessionOptionsSurface, 'setOption'> | null
+}
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -50,9 +60,16 @@ function autoDowngradeNoticeText(
 }
 
 /** Calm warning pill in a bot's chat header whenever it combines external reach with Full access. */
-export function BotExternalFullAccessPill({ bot }: { bot: Bot }): React.JSX.Element | null {
+export function BotExternalFullAccessPill({
+  bot,
+  sessionOptions
+}: {
+  bot: Bot
+  sessionOptions?: BotChatHeaderSessionOptions
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const { isRisky, asksNoApprovals, safeMode } = useBotExternalReachRisk(bot)
+  const sessionPermissionMode = sessionPermissionModeFromSnapshot(sessionOptions?.snapshot)
+  const { isRisky, asksNoApprovals, safeMode } = useBotExternalReachRisk(bot, sessionPermissionMode)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   if (!isRisky || bot.shareViewer) {
@@ -63,7 +80,15 @@ export function BotExternalFullAccessPill({ bot }: { bot: Bot }): React.JSX.Elem
       return
     }
     setSaving(true)
-    void updateBot(bot, { permissionMode: safeMode })
+    const run = async (): Promise<void> => {
+      if (bot.permissionMode !== safeMode) {
+        await updateBot(bot, { permissionMode: safeMode })
+      }
+      if (sessionOptions?.surface) {
+        await sessionOptions.surface.setOption('permissionMode', safeMode)
+      }
+    }
+    void run()
       .then(() => setOpen(false))
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setSaving(false))

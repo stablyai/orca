@@ -9,7 +9,10 @@ import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { NativeChatPaneSplitButton } from './NativeChatPaneSplitButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
-import { BotExternalFullAccessPill } from '../../../bots/permissions/BotExternalPermissionWarning'
+import {
+  BotExternalFullAccessPill,
+  type BotChatHeaderSessionOptions
+} from '../../../bots/permissions/BotExternalPermissionWarning'
 import { useViewedTeammateName, useViewerHome } from '../../../bots/people/use-viewed-teammate-name'
 import { botHomeOfSession, botSharePersonName } from '#shared/bots/chats/bot-home-of'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -41,7 +44,8 @@ export function NativeChatPaneHeader({
   nativeChat,
   focused,
   colorScheme,
-  handOff
+  handOff,
+  sessionOptions
 }: {
   tabId: string
   worktreeId: string
@@ -50,6 +54,7 @@ export function NativeChatPaneHeader({
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
   handOff?: NativeChatHeaderHandOff
+  sessionOptions?: BotChatHeaderSessionOptions
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -117,7 +122,9 @@ export function NativeChatPaneHeader({
       data-pane-title-surface={light ? 'light' : 'dark'}
       style={HEADER_STYLE}
     >
-      {bot && sharedHost === null ? <BotExternalFullAccessPill bot={bot} /> : null}
+      {bot && sharedHost === null ? (
+        <BotExternalFullAccessPill bot={bot} sessionOptions={sessionOptions} />
+      ) : null}
       {homeOf !== null && bot ? (
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
@@ -158,7 +165,8 @@ export function nativeChatPaneHeader(
   >,
   worktreeId: string | null,
   colorScheme: React.CSSProperties['colorScheme'],
-  handOff?: NativeChatHandOff
+  handOff?: NativeChatHandOff,
+  sessionOptions?: BotChatHeaderSessionOptions
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -173,6 +181,7 @@ export function nativeChatPaneHeader(
           ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }
           : undefined
       }
+      sessionOptions={sessionOptions}
     />
   ) : null
 }

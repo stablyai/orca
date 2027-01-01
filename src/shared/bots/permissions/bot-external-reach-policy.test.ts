@@ -324,6 +324,28 @@ describe('P1 auto-downgrade on external attach and one-time notice', () => {
         reason: 'connector'
       }
     })
+    // Attaching the first external connector while also resetting permissionMode to Default (`null`)
+    // clears any opt-in and continues gain evaluation, auto-downgrading under a Full-access default.
+    const pinnedPrivate = makeTestBot({ agent: 'claude', permissionMode: 'full-access' })
+    const resetAndExternal = { ...unpinnedBot({ agent: 'claude' }), google: true }
+    expect(
+      evaluateExternalReachAutoDowngrade({
+        previous: pinnedPrivate,
+        next: resetAndExternal,
+        explicitPermissionMode: null,
+        settings: FULL_ACCESS_SETTINGS,
+        now: 60
+      })
+    ).toEqual({
+      downgraded: true,
+      permissionMode: 'ask',
+      allowExternalFullAccess: undefined,
+      externalReachAutoDowngradeNotice: {
+        at: 60,
+        previousMode: 'full-access',
+        reason: 'connector'
+      }
+    })
   })
 
   it('leaves non-external bots, already-safe bots, legacy external bots, and no-approval agents unchanged', () => {
@@ -688,13 +710,45 @@ describe('P3 bot automation permission ceiling (new conversations and existing c
       })
     ).toBeNull()
 
-    // Full-access bot with an automation narrowed to Ask switches an existing Full-access chat to Ask.
+    // Full-access bot with an automation narrowed to Ask switches an existing Full-access or Accept-edits chat to Ask.
     expect(
       resolveExistingChatAutomationPermission({
         bot: legacyFullAccessBot,
         chatAgent: 'claude',
         chatPermissionMode: 'full-access',
         explicitPermissionMode: 'ask',
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('ask')
+    expect(
+      resolveExistingChatAutomationPermission({
+        bot: legacyFullAccessBot,
+        chatAgent: 'claude',
+        chatPermissionMode: 'accept-edits',
+        explicitPermissionMode: 'ask',
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('ask')
+
+    // Argument-backed Ask choice overrides stale Full-access launchPreferences and works argument-only too.
+    expect(
+      resolveBotAutomationPermissionMode({
+        bot: legacyFullAccessBot,
+        automation: {
+          agentId: 'claude',
+          agentArgs: '--permission-mode default',
+          launchPreferences: { permissionMode: 'full-access' }
+        },
+        settings: FULL_ACCESS_SETTINGS
+      })
+    ).toBe('ask')
+    expect(
+      resolveBotAutomationPermissionMode({
+        bot: legacyFullAccessBot,
+        automation: {
+          agentId: 'claude',
+          agentArgs: '--permission-mode default'
+        },
         settings: FULL_ACCESS_SETTINGS
       })
     ).toBe('ask')

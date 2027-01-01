@@ -299,7 +299,7 @@ export function createBotAutomationDispatcher(
         runBot = botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store)
       }
       const permission: BotAutomationPermissionContext = {
-        explicitPermissionMode: automationExplicitPermissionMode(automation)
+        explicitPermissionMode: automationExplicitPermissionMode(automation, runBot.agent)
       }
       send =
         destination.kind === 'session'

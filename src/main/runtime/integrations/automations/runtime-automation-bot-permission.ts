@@ -1,5 +1,4 @@
 // Ensures bot-owned automations can never configure a permission mode wider than their bot's setting.
-import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
   Automation,
@@ -8,12 +7,11 @@ import type {
 } from '#shared/automations/automation-definition'
 import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
-import { automationArgumentChoices } from '#shared/automations/launch/automation-launch-choices'
 import { applyAutomationLaunchSetupPatch } from '#shared/automations/launch/automation-launch-setup'
-import type { AutomationLaunchSetup } from '#shared/automations/launch/automation-launch-types'
 import type { Bot } from '#shared/bot-types'
 import {
   automationConsumesExternalInput,
+  automationExplicitPermissionMode,
   botHasExternalAutomations,
   evaluateExternalReachAutoDowngrade,
   permissionModeExceedsCeiling,
@@ -29,17 +27,6 @@ import { botAutomationAgent } from './runtime-automation-target'
 
 const AUTOMATION_WIDER_THAN_BOT_ERROR =
   "An automation's permission mode cannot be wider than its bot's permission mode."
-
-function requestedAutomationPermissionMode(
-  agentId: Automation['agentId'],
-  setup: AutomationLaunchSetup
-): AgentChatPermissionChoice | undefined {
-  const fromArgs =
-    isTuiAgent(agentId) && setup.agentArgs
-      ? automationArgumentChoices(agentId, setup.agentArgs).sourceChoices.permissionMode
-      : undefined
-  return fromArgs ?? setup.launchPreferences?.permissionMode
-}
 
 function botAutomationEffectiveCeiling(input: {
   store: RuntimeStore
@@ -90,7 +77,7 @@ export function assertBotAutomationCreatePermission(
     launchSetupPatch: input.launchSetupPatch,
     extraAgentArgs: input.extraAgentArgs
   })
-  const requested = requestedAutomationPermissionMode(agentId, setup)
+  const requested = automationExplicitPermissionMode(setup, agentId)
   if (requested === undefined) {
     return
   }
@@ -135,7 +122,7 @@ export function assertBotAutomationUpdatePermission(
         current
       )
     : automationCanonicalLaunchSetup(current)
-  const requested = requestedAutomationPermissionMode(agentId, nextSetup)
+  const requested = automationExplicitPermissionMode(nextSetup, agentId)
   if (requested === undefined) {
     return
   }
