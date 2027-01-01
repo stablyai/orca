@@ -1,7 +1,8 @@
 // The bot's Settings list in the desktop's order: its name and picture, then Agent, Items, Schedule,
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useSyncExternalStore, type ReactNode } from 'react'
 import { View } from 'react-native'
+import { subscribeCustomAgentLabels } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '#shared/bots/items/bot-items'
 import {
   BOT_ITEMS_STALE_CHOICES,
@@ -150,7 +151,7 @@ export function MobileBotSettingsRoot(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { bot } = props
-  const agent = botAgentLabel(bot.agent)
+  const agent = useSyncExternalStore(subscribeCustomAgentLabels, () => botAgentLabel(bot.agent))
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const state = bot.paused
     ? t('bots.settings.paused', 'Paused')

@@ -99,6 +99,18 @@ export function readBrowserPasswordCapture(value: unknown): BrowserPasswordGuest
   }
 }
 
+export function readBrowserPasswordNavigationInput(
+  value: unknown
+): { username: string | null; action: string | null } | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  const { username, action } = value
+  return isOptionalText(username, MAX_SECRET_TEXT) && isOptionalText(action, MAX_SHORT_TEXT)
+    ? { username, action }
+    : null
+}
+
 export function readBrowserPasswordSubmitted(value: unknown): BrowserPasswordGuestSubmitted | null {
   const capture = readBrowserPasswordCapture(value)
   if (!capture || !isPlainRecord(value)) {

@@ -82,6 +82,16 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       ready_ms: z.number().int().nonnegative().optional(),
       failure_ms: z.number().int().nonnegative().optional(),
+      // Helpers with their own switch only: `no` changes nothing, `first` is remembered, `off` ends Bun for this version.
+      failure_counted: z.enum(['no', 'first', 'off']).optional(),
+      // Where a macOS terminal daemon on Bun was given up on, and what had used its time.
+      launch_step: z.enum(['before_bootstrap', 'bootstrap', 'waiting_for_answer']).optional(),
+      launch_job: z.enum(['starting', 'running', 'stopped', 'missing', 'unreadable']).optional(),
+      launch_time_left: z.enum(['none', 'lt_5s', '5s_10s', 'gte_10s']).optional(),
+      previous_job_wait: z.enum(['lt_1s', '1s_3s', 'gte_3s']).optional(),
+      launch_slept: z.boolean().optional(),
+      // On a good start: the one before it on this version got no answer in time.
+      after_slow_start: z.literal(true).optional(),
       rss_mb: z.number().int().nonnegative().optional(),
       fallback_reason: z.string().max(120).optional(),
       exit_code: z.number().int().optional(),
