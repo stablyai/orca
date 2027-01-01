@@ -5,12 +5,14 @@ import type { FolderAction } from './BotFolderMenu'
 export function BotFolderDialogDescription({
   kind,
   name,
-  moving
+  moving,
+  promotes
 }: {
   kind: FolderAction['kind']
   name: string
   /** How many entries the action moves. */
   moving: number
+  promotes: boolean
 }) {
   const t = useTranslate()
   return (
@@ -20,11 +22,17 @@ export function BotFolderDialogDescription({
       {kind === 'icon'
         ? name
         : kind === 'delete'
-          ? t(
-              'bots.folders.keep',
-              'Delete “{{name}}”? Bots and group chats return to the top level. All conversations are kept.',
-              { name }
-            )
+          ? promotes
+            ? t(
+                'bots.folders.keepNested',
+                'Delete “{{name}}”? Its folders, bots and group chats move up one level. All conversations are kept.',
+                { name }
+              )
+            : t(
+                'bots.folders.keep',
+                'Delete “{{name}}”? Bots and group chats return to the top level. All conversations are kept.',
+                { name }
+              )
           : kind === 'add'
             ? t('bots.folders.moveInto', 'Move the selected entries into “{{name}}”.', {
                 name

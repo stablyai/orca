@@ -1,4 +1,5 @@
 import type { UISlice } from './ui-slice-contract'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { isGroupByCollapseKey } from '../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -66,15 +67,25 @@ export function createGroupPreferenceActions(set: AppStoreSet, get: AppStoreGet)
     },
 
     collapsedGroups: new Set<string>(),
-    toggleCollapsedGroup: (key) =>
+    toggleCollapsedGroup: (key, botFolderOrigins) =>
       set((s) => {
         const next = toggleCollapsedGroupSet(s.collapsedGroups, key)
-        window.api.ui.set({ collapsedGroups: [...next] }).catch(console.error)
+        window.api.ui
+          .set({
+            collapsedGroups: [...next],
+            ...(botFolderOrigins && !isMainWindow() && { botFolderOrigins })
+          })
+          .catch(console.error)
         return { collapsedGroups: next }
       }),
-    setCollapsedGroups: (keys) => {
+    setCollapsedGroups: (keys, botFolderOrigins) => {
       set({ collapsedGroups: keys })
-      window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
+      window.api.ui
+        .set({
+          collapsedGroups: [...keys],
+          ...(botFolderOrigins && !isMainWindow() && { botFolderOrigins })
+        })
+        .catch(console.error)
     }
   }
 }

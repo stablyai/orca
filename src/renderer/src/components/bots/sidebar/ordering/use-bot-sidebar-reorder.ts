@@ -15,6 +15,11 @@ import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-owners
 import type { BotWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowDropHighlightItem } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  botFolderPath,
+  indexBotFolders,
+  isBotFolderKey
+} from '#shared/bots/folders/bot-folder-tree'
 import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { ProjectGroupDragState } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
@@ -26,9 +31,12 @@ import { poppedOutBotEntryKeys } from '../../hosts/bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
 import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
+import { readBotFolders } from '../../folders/bot-folder-storage'
+import type { BotFolder, FolderLayout } from '../../folders/bot-sidebar-folders'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const NO_KEYS: readonly string[] = []
+const NO_FOLDERS: FolderLayout = { folders: [], loose: [] }
 
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
@@ -88,13 +96,26 @@ export function useBotSidebarReorder(
   const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
 
   const buildBotDrop = useCallback(
-    (draggedIds: readonly string[]): WindowDropPayload | null => {
+    (
+      draggedIds: readonly string[],
+      latestFolders?: readonly BotFolder[]
+    ): WindowDropPayload | null => {
       const items: WindowDropHighlightItem[] = []
       let firstName: string | undefined
       let of: 'bots' | 'items' = 'bots'
       // A folder stays here and sends what is still in this window, folded rows too.
       const folder = folders?.find(({ id }) => draggedIds.includes(`folder:${id}`))
-      const members = folder && listedEntries?.filter(({ id }) => folder.keys.includes(id))
+      const byKey = folder && folders ? indexBotFolders(folders).byKey : null
+      const latestByKey = latestFolders && indexBotFolders(latestFolders).byKey
+      const members =
+        folder && byKey
+          ? listedEntries?.filter(
+              ({ id }) =>
+                botFolderPath(byKey, id).includes(folder) &&
+                (!latestByKey ||
+                  botFolderPath(latestByKey, id).some((ancestor) => ancestor.id === folder.id))
+            )
+          : undefined
       const elsewhere = members && poppedOutBotEntryKeys(members, getWindowOwnershipIndex())
       const dragged = members
         ? members.filter(({ id }) => !elsewhere?.has(id))
@@ -163,7 +184,8 @@ export function useBotSidebarReorder(
     const draggedIds = draggedIdsFor(id)
     const clearSelection = batchRef.current.clearSelection
     const drop = dropOutsideWindow(event, (target, dropPoint, deadline) => {
-      const items = buildBotDrop(draggedIds)?.items ?? []
+      const latestFolders = isBotFolderKey(id) ? readBotFolders() : undefined
+      const items = buildBotDrop(draggedIds, latestFolders)?.items ?? []
       const options = { onSuccess: clearSelection, deadline }
       return dispatchWindowDropClaims(items, target, dropPoint, options)
     })
@@ -243,7 +265,13 @@ export function useBotSidebarReorder(
   })
   const pinDrag = draggingId !== null && pins.includes(draggingId)
   const marks = folderDrag ? !multiId : pinDrag
-  useBotFolderDrag(listRef, marks ? liveId : null, drag.sessionRef, canReorder)
+  useBotFolderDrag(
+    listRef,
+    canReorder && marks ? liveId : null,
+    drag.sessionRef,
+    groupedDrag?.layout ?? NO_FOLDERS,
+    manual
+  )
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
     const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection

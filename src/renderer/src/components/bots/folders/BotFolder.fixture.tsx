@@ -169,7 +169,10 @@ export const rows = defineFixture({
             kind: 'folder',
             id: value.id,
             folder: value,
-            members: value.name === 'Engineering' ? members : []
+            members: value.name === 'Engineering' ? members : [],
+            depth: 0,
+            siblings: folders.map((folder) => folder.id),
+            hasChildren: false
           }}
           permissions={new Map()}
           onReview={noop}
@@ -195,6 +198,9 @@ const asking = (open: boolean) =>
               kind: 'folder',
               id: `asking-${count}`,
               folder: { ...folders[index]!, folded: true },
+              depth: 0,
+              siblings: [],
+              hasChildren: false,
               members: askingBots.slice(0, count).map((bot) => ({
                 id: bot.id,
                 kind: 'bot' as const,

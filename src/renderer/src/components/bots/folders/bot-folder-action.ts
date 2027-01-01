@@ -1,8 +1,11 @@
 import type { FolderAction } from './BotFolderMenu'
+import { botFolderKey } from '#shared/bots/folders/bot-folder-tree'
 import {
+  createBotFolder,
   deleteBotFolder,
   folderNameKey,
   moveToFolder,
+  unfoldFolderPath,
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
@@ -12,10 +15,20 @@ export type BotFolderAppearance = Pick<BotFolder, 'icon' | 'color'>
 export function isFolderNameTaken(
   layout: FolderLayout,
   name: string,
-  ownId: string | undefined
+  action: FolderAction
 ): boolean {
   const nameKey = folderNameKey(name)
-  return layout.folders.some((f) => f.id !== ownId && folderNameKey(f.name) === nameKey)
+  const ownId = action.kind === 'new' ? undefined : action.folder.id
+  const parent =
+    action.kind === 'new'
+      ? layout.folders.find((f) => f.id === action.parentId)
+      : layout.folders.find((f) => f.keys.includes(botFolderKey(action.folder.id)))
+  return layout.folders.some(
+    (f) =>
+      f.id !== ownId &&
+      folderNameKey(f.name) === nameKey &&
+      (!parent || parent.keys.includes(botFolderKey(f.id)))
+  )
 }
 
 function patchFolder(layout: FolderLayout, id: string, patch: Partial<BotFolder>): FolderLayout {
@@ -48,16 +61,18 @@ export function applyBotFolderAction(
   }
 ): FolderLayout {
   if (action.kind === 'new') {
-    if (isFolderNameTaken(layout, name, undefined)) {
+    if (isFolderNameTaken(layout, name, action)) {
       return layout
     }
     const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
-    return moveToFolder(
-      { ...layout, folders: [next, ...layout.folders] },
-      chosen,
-      { folder: id },
-      order
-    )
+    const created = createBotFolder(layout, next, action.parentId ?? null)
+    if (created === layout) {
+      return layout
+    }
+    const moved = chosen.length ? moveToFolder(created, chosen, { folder: id }, order) : created
+    return !unfoldsHere && action.parentId !== undefined
+      ? unfoldFolderPath(moved, botFolderKey(id))
+      : moved
   }
 
   const { folder } = action
@@ -67,7 +82,7 @@ export function applyBotFolderAction(
   }
   switch (action.kind) {
     case 'rename':
-      return isFolderNameTaken(layout, name, id)
+      return isFolderNameTaken(layout, name, action)
         ? layout
         : patchFolder(layout, id, { name: name.trim() })
     case 'icon':
@@ -77,14 +92,19 @@ export function applyBotFolderAction(
         : patchFolder(layout, id, appearance)
     case 'delete': {
       const original = new Set(folder.keys)
-      return current.keys.some((key) => !original.has(key)) ? layout : deleteBotFolder(layout, id)
+      return current.keys.some((key) => !original.has(key))
+        ? layout
+        : deleteBotFolder(layout, id, order)
     }
-    case 'add':
-      return moveToFolder(
-        patchFolder(layout, id, unfoldsHere ? {} : { folded: false }),
+    case 'add': {
+      const moved = moveToFolder(
+        unfoldsHere ? layout : patchFolder(layout, id, { folded: false }),
         chosen,
         { folder: id },
         order
       )
+      const revealKey = chosen[0]
+      return !unfoldsHere && revealKey ? unfoldFolderPath(moved, revealKey) : moved
+    }
   }
 }

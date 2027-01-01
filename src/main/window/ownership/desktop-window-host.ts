@@ -86,7 +86,8 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
 
   // A window closes before its last move is broadcast.
   const closedWindowFolds = new Map<string, WindowFolds>()
-  let owners: WindowOwnershipSnapshot['ownerByWorkspace'] = {}
+  const restoredOwners = new Map<string, string>()
+  let owners: WindowOwnershipSnapshot['ownerByWorkspace'] | undefined
 
   const ipc = installDesktopWindowOwnershipIpc({ core })
   const floatingRow = installFloatingDragRow()
@@ -225,14 +226,19 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     },
     broadcastChanged: (snapshot) => {
       dropHighlight.claimsChanged()
-      const left = new Set(
-        movedWorkspaces(owners, snapshot.ownerByWorkspace).map(({ from }) => from)
+      const left = Map.groupBy(
+        movedWorkspaces(owners ?? Object.fromEntries(restoredOwners), snapshot.ownerByWorkspace),
+        ({ from }) => from
       )
       owners = snapshot.ownerByWorkspace
+      restoredOwners.clear()
       const foldsByWindow = Object.fromEntries(
-        [...left].map((key) => [
+        [...left].map(([key, moves]) => [
           key,
-          closedWindowFolds.get(key) ?? readWindowFolds(key, nativeSettings)
+          {
+            ...(closedWindowFolds.get(key) ?? readWindowFolds(key, nativeSettings)),
+            departedWorkspaces: moves.map(({ workspace }) => workspace)
+          }
         ])
       )
       closedWindowFolds.clear()
@@ -266,7 +272,18 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
   // Register the restore filter and window openers BEFORE restoreSecondaryWindowsAfterPrimary.
   const unregisterRestore = registerDesktopWindowOwnershipRestore({
     restoredWindow: (windowKey) => core.restoredWindow(windowKey),
-    openSecondaryWindow: openSecondaryFullWindow,
+    openSecondaryWindow: (args) => {
+      // The backend can finish restoring before its first ownership push reaches this host.
+      if (!owners) {
+        for (const claim of core.restoredWindow(args.windowKey)?.payload.claims ?? []) {
+          const ref = workspaceRefForClaim(claim)
+          if (ref) {
+            restoredOwners.set(workspaceIdentityOf(ref.hostId, ref.workspaceKey), args.windowKey)
+          }
+        }
+      }
+      return openSecondaryFullWindow(args)
+    },
     nativeSettings
   })
 

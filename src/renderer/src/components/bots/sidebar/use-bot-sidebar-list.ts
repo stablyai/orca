@@ -139,8 +139,8 @@ export function useBotSidebarList(
   )
   const all = grouped?.all ?? arranged
   const pinned = useMemo(
-    () => (pins.keys.length ? arrangePins(grouped?.rows ?? arranged, all, pins) : null),
-    [pins, grouped, arranged, all]
+    () => (pins.keys.length ? arrangePins(arranged, shownLayout, manual, pins) : null),
+    [pins, arranged, shownLayout, manual]
   )
   const entries = pinned?.visible ?? grouped?.visible ?? arranged
   const rows = pinned?.rows ?? grouped?.rows ?? entries
@@ -162,7 +162,8 @@ export function useBotSidebarList(
     shown: rows.length > 0 || pinned !== null,
     topCount: pinned?.topCount ?? 0,
     /** The folder a row is drawn in; a separate pin is drawn in none. */
-    folderOf: (id: string) => (pinned?.own.has(id) ? undefined : grouped?.byKey.get(id)),
+    folderOf: (id: string) => (pinned ?? grouped)?.byKey.get(id),
+    depthById: (pinned ?? grouped)?.depthById,
     canPin: foldersEnabled && canPin(),
     manual,
     facts,

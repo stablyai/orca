@@ -1,7 +1,8 @@
 import { Fragment, memo, useCallback, useMemo, useState } from 'react'
 import type { ComponentProps, Ref } from 'react'
 import { Text, View, type HostInstance } from 'react-native'
-import { arrangeByFolders } from '#shared/bots/folders/bot-folder-mirror'
+import type { ArrangedBotFolder } from '#shared/bots/folders/bot-folder-mirror'
+import { botFolderPath } from '#shared/bots/folders/bot-folder-tree'
 import { botSearchTextMatcher } from '#shared/bots/sidebar/bot-sidebar-search'
 import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { CountBadge } from '../../components/feedback/CountBadge'
@@ -13,26 +14,40 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
-import { homeBotFolderSummary, type HomeBotFolder } from './home-bot-folders'
+import {
+  arrangeHomeBotFolders,
+  homeBotFolderSummary,
+  separatelyListedFolderKeys,
+  type HomeBotFolder
+} from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
 import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, NESTED_INSET, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
+import { BOT_LANE } from '../../bots/avatars/BotFace'
 import type { HomeBotPlaces } from './home-bot-pins'
 import { needsYouCountLabels, needsYouPreviewRows } from './needs-you-preview'
 import { type ListOrderHold, useHeldListOrder } from '../tabs/use-list-order-hold'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
-type Entry =
-  | { kind: 'bot'; at: number; row: HomeBotRow }
-  | {
-      kind: 'folder'
-      at: number
-      folder: HomeBotFolder & { rows: HomeBotRow[]; elsewhere: string[]; title: string }
-    }
+type BotEntry = { kind: 'bot'; at: number; row: HomeBotRow }
+type FolderEntry = {
+  kind: 'folder'
+  at: number
+  folder: ArrangedBotFolder<HomeBotRow>
+  pinKey: string
+  elsewhere: string[]
+  size: number
+  hasGroup: boolean
+  descendants: HomeBotRow[]
+  children: Entry[]
+}
+type Entry = BotEntry | FolderEntry
 
 const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityAt
+const newestEntryFirst = (a: Entry, b: Entry) => b.at - a.at
+const botEntry = (row: HomeBotRow): BotEntry => ({ kind: 'bot', at: row.activityAt, row })
 const botRowKey = (row: HomeBotRow) => row.key
 const botEntryKey = (entry: Entry) => (entry.kind === 'bot' ? entry.row.key : entry.folder.id)
 
@@ -94,57 +109,62 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
         asking.push(row)
       }
     }
-    const { loose, folders: filed } = arrangeByFolders(
-      rest,
-      { folders: [...folders] },
-      (row) => row.key
-    )
-    const foldersById = new Map(folders.map((folder) => [folder.id, folder]))
-    const isElsewhere = (key: string) => places.has(key) || asks.has(key)
-    for (const folder of folders) {
-      // A pinned folder keeps its place even when all its bots are listed elsewhere.
-      if (places.has(folder.pinKey) && folder.keys.every(isElsewhere)) {
-        filed.push({ ...folder, rows: [] })
+    const separate = new Set([
+      ...pinnedRows.map(({ key }) => key),
+      ...askingByKey.keys(),
+      ...folders.filter(({ pinKey }) => places.has(pinKey)).map(({ pinKey }) => pinKey)
+    ])
+    const {
+      loose,
+      folders: filed,
+      byId: foldersById,
+      byKey
+    } = arrangeHomeBotFolders(rest, folders, separate)
+    const counts = new Map<string, { size: number; hasGroup: boolean }>()
+    for (const row of listedRows) {
+      for (const { id } of botFolderPath(byKey, row.key)) {
+        const count = counts.get(id) ?? { size: 0, hasGroup: false }
+        count.size++
+        count.hasGroup ||= row.kind === 'group'
+        counts.set(id, count)
       }
     }
     const names = new Map<string, number>()
-    for (const { name } of filed) {
-      names.set(name, (names.get(name) ?? 0) + 1)
+    function folderEntry(folder: ArrangedBotFolder<HomeBotRow>): FolderEntry {
+      names.set(folder.name, (names.get(folder.name) ?? 0) + 1)
+      const childFolders = folder.children.map(folderEntry)
+      const descendants = [
+        ...folder.rows,
+        ...childFolders.flatMap((child) => child.descendants)
+      ].sort(newestFirst)
+      const source = foldersById.get(folder.id)!
+      const elsewhere = separatelyListedFolderKeys(
+        source,
+        folder.children,
+        foldersById,
+        separate
+      ).flatMap((key) => titles.get(key) || [])
+      return {
+        kind: 'folder',
+        at: descendants[0]?.activityAt ?? 0,
+        folder,
+        pinKey: source.pinKey,
+        elsewhere,
+        ...(counts.get(folder.id) ?? { size: 0, hasGroup: false }),
+        descendants,
+        children: [...folder.rows.map(botEntry), ...childFolders].sort(newestEntryFirst)
+      }
     }
-    const entries: Entry[] = [
-      ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
-      ...pinnedRows.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
-      ...filed.map((folder): Entry => {
-        const members = [...folder.rows].sort(newestFirst)
-        const source = foldersById.get(folder.id)
-        const hostLabel = source?.hostLabel ?? ''
-        return {
-          kind: 'folder',
-          at: members[0]?.activityAt ?? 0,
-          folder: {
-            ...folder,
-            keys: source?.keys ?? [],
-            pinKey: source?.pinKey ?? '',
-            elsewhere: (source?.keys ?? []).filter(isElsewhere).map((key) => titles.get(key) ?? ''),
-            hostLabel,
-            rows: members,
-            // Two desktops' folders with one name say whose each is.
-            title:
-              (names.get(folder.name) ?? 0) > 1 && hostLabel
-                ? `${folder.name} · ${hostLabel}`
-                : folder.name
-          }
-        }
-      })
-    ].sort((a, b) => b.at - a.at)
-    if (places.size === 0) {
-      return { asking, pinned: [], pinnedAsks, entries, all: entries }
-    }
+    const entries = [
+      ...loose.map(botEntry),
+      ...pinnedRows.map(botEntry),
+      ...filed.map(folderEntry)
+    ].sort(newestEntryFirst)
     const placeOf = (entry: Entry) =>
-      places.get(entry.kind === 'bot' ? entry.row.key : entry.folder.pinKey)?.position ?? 0
+      places.get(entry.kind === 'bot' ? entry.row.key : entry.pinKey)?.position ?? 0
     const pinned = entries.filter(placeOf).sort((a, b) => placeOf(a) - placeOf(b))
     const unpinned = entries.filter((entry) => !placeOf(entry))
-    return { asking, pinned, pinnedAsks, entries: unpinned, all: entries }
+    return { asking, pinned, pinnedAsks, entries: unpinned, names, foldersById }
   }, [listedRows, folders, asks, titles, places])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
@@ -171,12 +191,10 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   }, [])
   // Seed once per folder so a refresh cannot change the phone's disclosure state.
   let seeded: Map<string, boolean> | undefined
-  for (const entry of arranged.all) {
-    if (entry.kind === 'folder' && !folds.has(entry.folder.id)) {
-      if (!seeded) {
-        seeded = new Map(folds)
-      }
-      seeded.set(entry.folder.id, entry.folder.folded)
+  for (const folder of folders) {
+    if (!folds.has(folder.id)) {
+      seeded ??= new Map(folds)
+      seeded.set(folder.id, folder.folded)
     }
   }
   if (seeded) {
@@ -186,13 +204,14 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   if (rows.length === 0) {
     return null
   }
-  const botRow = (row: HomeBotRow) => (
+  const botRow = (row: HomeBotRow, nested?: 'middle' | 'last') => (
     <RowBoundary key={row.key} of={[row]}>
       <MobileHomeBotListRow
         row={row}
         state={botFaceState(row, props.askingBotIds)}
         ask={asks.get(row.key)}
         nameComputer={named.has(row.key)}
+        nested={nested}
         place={places.get(row.key)}
         marksPin={narrowed}
         onPin={onPin}
@@ -203,16 +222,70 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   if (narrowed) {
     return heldNarrowedRows.map((row) => botRow(row))
   }
-  const { pinned, pinnedAsks } = arranged
+  const { pinned, pinnedAsks, names, foldersById } = arranged
   const shownPins = pinsFolded ? [] : pinned
   const askCount = props.askCount - pinnedAsks
   const fresh = (row: HomeBotRow) => row.unread && botFaceState(row, props.askingBotIds) !== 'ask'
   const pinsUnread =
     pinsFolded &&
-    pinned.some((entry) => (entry.kind === 'bot' ? [entry.row] : entry.folder.rows).some(fresh))
+    pinned.some((entry) => (entry.kind === 'bot' ? [entry.row] : entry.descendants).some(fresh))
   const elsewhereLine = (names: readonly string[]) =>
     t('home.bots.listedElsewhere', 'Listed separately: {{names}}', { names: names.join(', ') })
   const pinnedTitle = t('worktree.workspaceListSections.pinned', 'Pinned')
+  const renderEntry = (
+    entry: Entry,
+    depth: number,
+    nested?: 'middle' | 'last'
+  ): React.ReactNode => {
+    if (entry.kind === 'bot') {
+      return botRow(entry.row, nested)
+    }
+    const { folder, descendants, children, pinKey, elsewhere, size, hasGroup } = entry
+    const folded = folds.get(folder.id) ?? folder.folded
+    const hostLabel = foldersById.get(folder.id)?.hostLabel
+    const title =
+      (names.get(folder.name) ?? 0) > 1 && hostLabel ? `${folder.name} · ${hostLabel}` : folder.name
+    return (
+      <View
+        key={folder.id}
+        style={depth > 0 && depth <= 3 ? { paddingStart: BOT_LANE + spacing.md } : undefined}
+      >
+        <MobileHomeBotFolderRow
+          name={title}
+          icon={folder.icon}
+          color={folder.color}
+          id={folder.id}
+          {...homeBotFolderSummary(descendants, folded)}
+          size={size}
+          hasGroup={hasGroup}
+          pinKey={pinKey}
+          place={places.get(pinKey)}
+          onPin={onPin}
+          folded={folded}
+          t={t}
+          onFoldChange={setFolded}
+        />
+        <FolderMembers
+          entries={folded ? null : children}
+          holdOrder={holdOrder}
+          depth={depth + 1}
+          renderEntry={renderEntry}
+          askingBotIds={props.askingBotIds}
+          named={named}
+          onPin={onPin}
+          onOpen={props.onOpen}
+        />
+        <Presence>
+          {!folded && elsewhere.length > 0 ? (
+            <Text accessibilityLabel={elsewhereLine(elsewhere)} style={styles.elsewhere}>
+              {elsewhereLine(elsewhere.slice(0, 3))}
+              {elsewhere.length > 3 ? ` +${elsewhere.length - 3}` : null}
+            </Text>
+          ) : null}
+        </Presence>
+      </View>
+    )
+  }
   const needsYouPreview = needsYouPreviewRows(asking)
   const canViewAll = needsYouPreview.hasMore && props.onViewAllNeedsYou !== undefined
   const needsYouCopy = needsYouCountLabels(askCount, asking.length, t)
@@ -248,7 +321,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
               named={named}
             />
           ) : (
-            needsYouPreview.visible.map(botRow)
+            needsYouPreview.visible.map((row) => botRow(row))
           )}
         </>
       ) : null}
@@ -294,77 +367,72 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
         if (!entry) {
           return <Fragment key="needsYou">{needsYou}</Fragment>
         }
-        if (entry.kind === 'bot') {
-          return botRow(entry.row)
-        }
-        const { folder } = entry
-        const folded = folds.get(folder.id) ?? folder.folded
-        const items = folded
-          ? null
-          : folder.rows.map((row) => ({
-              row,
-              state: botFaceState(row, props.askingBotIds),
-              nameComputer: named.has(row.key)
-            }))
-        return (
-          <Fragment key={folder.id}>
-            <MobileHomeBotFolderRow
-              name={folder.title}
-              icon={folder.icon}
-              color={folder.color}
-              id={folder.id}
-              {...homeBotFolderSummary(folder.rows, folded)}
-              size={folder.keys.length}
-              hasGroup={folder.keys.some((key) => key.includes('\ngroup:'))}
-              pinKey={folder.pinKey}
-              place={places.get(folder.pinKey)}
-              onPin={onPin}
-              folded={folded}
-              t={t}
-              onFoldChange={setFolded}
-            />
-            <FolderMembers
-              items={items}
-              holdOrder={holdOrder}
-              onPin={onPin}
-              onOpen={props.onOpen}
-            />
-            <Presence>
-              {items && folder.elsewhere.length > 0 ? (
-                <Text accessibilityLabel={elsewhereLine(folder.elsewhere)} style={styles.elsewhere}>
-                  {elsewhereLine(folder.elsewhere.slice(0, 3))}
-                  {folder.elsewhere.length > 3 ? ` +${folder.elsewhere.length - 3}` : null}
-                </Text>
-              ) : null}
-            </Presence>
-          </Fragment>
-        )
+        return renderEntry(entry, 0)
       })}
     </>
   )
 })
 
+const EMPTY_ENTRIES: readonly Entry[] = []
 type RowProps = ComponentProps<typeof MobileHomeBotListRow>
-type FolderMemberItem = Pick<RowProps, 'row' | 'state' | 'nameComputer'>
-const EMPTY_FOLDER_ITEMS: readonly FolderMemberItem[] = []
-const folderMemberKey = (item: FolderMemberItem) => item.row.key
 
-type FolderMembersProps = {
-  items: readonly FolderMemberItem[] | null
+// The last child can move to Needs you and back during a single scroll.
+function FolderMembers({
+  entries,
+  holdOrder,
+  depth,
+  renderEntry,
+  askingBotIds,
+  named,
+  onPin,
+  onOpen
+}: {
+  entries: readonly Entry[] | null
   holdOrder: ListOrderHold
+  depth: number
+  renderEntry: (entry: Entry, depth: number, nested: 'middle' | 'last') => React.ReactNode
+  askingBotIds: ReadonlySet<string>
+  named: ReadonlySet<string>
+  onPin: HomeBotPinHandlers
+  onOpen: RowProps['onOpen']
+}) {
+  const held = useHeldListOrder(entries ?? EMPTY_ENTRIES, botEntryKey, entries ? holdOrder : null)
+  return (
+    <Presence>
+      {entries &&
+        (held.every((entry) => entry.kind === 'bot') ? (
+          <DirectFolderRows
+            items={held.map(({ row }) => ({
+              row,
+              state: botFaceState(row, askingBotIds),
+              nameComputer: named.has(row.key)
+            }))}
+            onPin={onPin}
+            onOpen={onOpen}
+          />
+        ) : (
+          held.map((child, at) =>
+            renderEntry(child, depth, at === held.length - 1 ? 'last' : 'middle')
+          )
+        ))}
+    </Presence>
+  )
+}
+
+type FolderMemberItem = Pick<RowProps, 'row' | 'state' | 'nameComputer'>
+
+type DirectFolderRowsProps = {
+  items: readonly FolderMemberItem[]
   onPin: HomeBotPinHandlers
   onOpen: RowProps['onOpen']
 }
 
 // Home keeps unchanged rows by reference. Leave deep comparisons to the individual rows.
-function sameFolderMembers(a: FolderMembersProps, b: FolderMembersProps): boolean {
-  if (a.holdOrder !== b.holdOrder || a.onOpen !== b.onOpen || a.onPin !== b.onPin) {
+function sameFolderMembers(a: DirectFolderRowsProps, b: DirectFolderRowsProps): boolean {
+  if (a.onOpen !== b.onOpen || a.onPin !== b.onPin) {
     return false
   }
   const next = b.items
-  if (!a.items || !next) {
-    return a.items === next
-  }
   return (
     a.items.length === next.length &&
     a.items.every((item, index) => {
@@ -378,32 +446,24 @@ function sameFolderMembers(a: FolderMembersProps, b: FolderMembersProps): boolea
   )
 }
 
-function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembersProps) {
-  const heldItems = useHeldListOrder(
-    items ?? EMPTY_FOLDER_ITEMS,
-    folderMemberKey,
-    items ? holdOrder : null
-  )
-  const visible = items === null ? null : heldItems
-  return (
-    <Presence>
-      {visible?.map(({ row, state, nameComputer }, at) => (
-        <RowBoundary key={row.key} of={[row]}>
-          <MobileHomeBotListRow
-            row={row}
-            state={state}
-            nameComputer={nameComputer}
-            nested={at === visible.length - 1 ? 'last' : 'middle'}
-            onPin={onPin}
-            onOpen={onOpen}
-          />
-        </RowBoundary>
-      )) ?? null}
-    </Presence>
-  )
-}
-
-const FolderMembers = memo(FolderMembersComponent, sameFolderMembers)
+const DirectFolderRows = memo(function DirectFolderRows({
+  items,
+  onPin,
+  onOpen
+}: DirectFolderRowsProps) {
+  return items.map(({ row, state, nameComputer }, at) => (
+    <RowBoundary key={row.key} of={[row]}>
+      <MobileHomeBotListRow
+        row={row}
+        state={state}
+        nameComputer={nameComputer}
+        nested={at === items.length - 1 ? 'last' : 'middle'}
+        onPin={onPin}
+        onOpen={onOpen}
+      />
+    </RowBoundary>
+  ))
+}, sameFolderMembers)
 
 const NOOP = () => {}
 

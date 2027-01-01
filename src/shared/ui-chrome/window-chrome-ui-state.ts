@@ -1,3 +1,4 @@
+import type { WindowFolds } from '../window-ownership/window-claims'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
@@ -59,7 +60,10 @@ type WindowChromeLayoutKey = (typeof WINDOW_CHROME_LAYOUT_KEYS)[number]
 type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
 
 /** Per-window chrome and sidebar-view overrides persisted with a secondary window's restore record. */
-export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>>
+export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>> & {
+  botFolderOrigins?: WindowFolds['botFolderOrigins']
+  savedBotFolderFolds?: WindowFolds['savedBotFolderFolds']
+}
 
 const PER_WINDOW_UI_KEY_SET: ReadonlySet<string> = new Set(PER_WINDOW_UI_KEYS)
 
@@ -186,13 +190,42 @@ export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChro
   return out
 }
 
+function isFolderPair(entry: unknown): entry is [string, unknown] {
+  return Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string' && !!entry[0]
+}
+
+export function parseBotFolderOrigins(raw: unknown): WindowFolds['botFolderOrigins'] {
+  return Array.isArray(raw)
+    ? raw.filter(
+        (entry) =>
+          Array.isArray(entry) &&
+          (entry.length === 2 || (entry.length === 3 && typeof entry[2] === 'boolean')) &&
+          typeof entry[0] === 'string' &&
+          !!entry[0] &&
+          typeof entry[1] === 'string' &&
+          !!entry[1]
+      )
+    : undefined
+}
+
 /** Split a secondary window's `ui:set` patch into per-window chrome updates vs shared app-wide updates. */
-export function partitionSecondaryUIUpdates(updates: Partial<PersistedUIState>): {
+export function partitionSecondaryUIUpdates(
+  updates: Partial<PersistedUIState> & Pick<WindowFolds, 'botFolderOrigins' | 'savedBotFolderFolds'>
+): {
   readonly perWindow: WindowChromeUIState
   readonly shared: Partial<PersistedUIState>
 } {
   const perWindow = pickWindowChromeUIState(updates)
-  const shared: Partial<PersistedUIState> = { ...updates }
+  const { botFolderOrigins, savedBotFolderFolds, ...shared } = updates
+  const origins = parseBotFolderOrigins(botFolderOrigins)
+  if (origins) {
+    perWindow.botFolderOrigins = origins
+    if (Array.isArray(savedBotFolderFolds)) {
+      perWindow.savedBotFolderFolds = savedBotFolderFolds.filter(
+        (entry) => isFolderPair(entry) && typeof entry[1] === 'boolean'
+      )
+    }
+  }
   delete shared.activeView
   for (const key of PER_WINDOW_UI_KEYS) {
     delete shared[key]

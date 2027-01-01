@@ -1,10 +1,12 @@
 import { snapshotPartialOrder } from './bot-folder-partial-view'
 import {
   isFolderKey,
+  moveToFolder,
   reorderFolder,
   snapshotVisibleOrder,
   type FolderLayout
 } from './bot-sidebar-folders'
+import { folderOf } from './bot-folder-drop-plan'
 
 export type DropOrder = {
   /** In saved order, the entries a drop may place. */
@@ -38,7 +40,11 @@ export function applyFolderReorderDrop(
   const { base, order } = switchesToManual
     ? manualDropBase(layout, options)
     : { base: layout, order: options.manual || options.partial ? options.savedOrder : undefined }
-  const moved = reorderFolder(base, id, target, after, order)
+  const parent = folderOf(base, target)
+  const moved =
+    folderOf(base, id) === parent
+      ? reorderFolder(base, id, target, after, order)
+      : moveToFolder(base, [id], { folder: parent, relativeTo: target, after }, order)
   if (moved === base) {
     return { layout, switchesToManual: false }
   }

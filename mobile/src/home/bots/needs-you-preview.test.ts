@@ -103,6 +103,14 @@ describe('Mobile Bots Needs you preview cap', () => {
     ])
     const folders: HomeBotFolder[] = [
       {
+        id: 'root',
+        name: 'Engineering',
+        folded: true,
+        keys: ['folder:folder-1', 'bot:outside'],
+        pinKey: 'folder:root',
+        hostLabel: 'Omarchy'
+      },
+      {
         id: 'folder-1',
         name: 'Platform Ops',
         folded: false,
@@ -117,6 +125,7 @@ describe('Mobile Bots Needs you preview cap', () => {
     expect(keys('contrast')).toEqual(['bot:2'])
     expect(keys('omarchy')).toEqual(['bot:2'])
     expect(keys('platform')).toEqual(['bot:2'])
+    expect(keys('engineering')).toEqual(['bot:2'])
     expect(keys('release')).toEqual(['bot:1', 'bot:3', 'bot:4'])
     expect(keys('cafe')).toEqual(['bot:4'])
     expect(keys('rel man')).toEqual(['bot:4'])

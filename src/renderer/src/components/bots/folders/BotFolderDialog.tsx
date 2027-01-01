@@ -1,5 +1,6 @@
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { botFolderKey, isBotFolderKey } from '#shared/bots/folders/bot-folder-tree'
 import { useMemo, useState } from 'react'
 import { BotFolderMembers } from './BotFolderMembers'
 import { Button } from '@/components/ui/button'
@@ -21,8 +22,8 @@ import {
   isFolderNameTaken,
   type BotFolderAppearance
 } from './bot-folder-action'
-import { folderNameKey, type FolderLayout } from './bot-sidebar-folders'
-import { saveFolders, toggleBotFolder } from './bot-folder-storage'
+import { folderNameKey, indexBotFolders, type FolderLayout } from './bot-sidebar-folders'
+import { saveFolders, unfoldBotFolder } from './bot-folder-storage'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
 
 export function BotFolderDialog({
@@ -57,19 +58,18 @@ export function BotFolderDialog({
   const adding = action.kind === 'add'
   const deleting = action.kind === 'delete'
   const creating = action.kind === 'new'
+  const subfolder = creating && action.parentId !== undefined
   const naming = creating || action.kind === 'rename'
   const nameKey = folderNameKey(name)
   const invalid =
     naming &&
-    (isFolderNameTaken(visibleLayout, name, folder?.id) ||
+    (isFolderNameTaken(visibleLayout, name, action) ||
       nameKey === folderNameKey(t('bots.folders.none', 'No folder')))
   const eligible = useMemo(() => {
     if (!adding) {
       return []
     }
-    const parents = new Map(
-      visibleLayout.folders.flatMap((f) => f.keys.map((key) => [key, f] as const))
-    )
+    const { byKey: parents } = indexBotFolders(visibleLayout.folders)
     return entries.flatMap((entry) => {
       const parent = parents.get(entry.id)
       return parent?.id === folder?.id ? [] : [{ entry, parent }]
@@ -80,7 +80,9 @@ export function BotFolderDialog({
     ? eligible.filter(({ entry }) => selected.has(entry.id)).map(({ entry }) => entry.id)
     : keys
   const title = {
-    new: t('bots.folders.new', 'New folder'),
+    new: subfolder
+      ? t('bots.folders.newSubfolder', 'New subfolder')
+      : t('bots.folders.new', 'New folder'),
     rename: t('bots.folders.rename', 'Rename folder'),
     icon: t('bots.folders.icon', 'Change icon'),
     add: name
@@ -88,6 +90,11 @@ export function BotFolderDialog({
       : t('bots.folders.add', 'Add bots or group chats'),
     delete: t('bots.folders.delete', 'Delete folder')
   }[action.kind]
+  const promotes =
+    deleting &&
+    folder !== null &&
+    (folder.keys.some(isBotFolderKey) ||
+      visibleLayout.folders.some((item) => item.keys.includes(botFolderKey(folder.id))))
   const submit = async () => {
     if (saving || loading || invalid || (naming && !nameKey) || (adding && !chosen.length)) {
       return
@@ -95,20 +102,21 @@ export function BotFolderDialog({
     setSavingLayout(layout)
     const unfoldsHere = isSecondaryAppWindow()
     const id = folder?.id ?? createNonSecureContextUuid()
+    const revealKey = adding ? chosen[0] : subfolder ? botFolderKey(id) : undefined
     let saved = false
     try {
       saved = await saveFolders(
         (value) =>
           applyBotFolderAction(value, { action, id, name, appearance, chosen, order, unfoldsHere }),
-        { recoverOnCreate: creating }
+        { recoverOnCreate: creating && !subfolder }
       )
     } catch {
       setSavingLayout(null)
       return
     }
     if (saved) {
-      if (unfoldsHere && adding && folder?.folded) {
-        toggleBotFolder(folder)
+      if (unfoldsHere && revealKey) {
+        unfoldBotFolder(revealKey, () => true)
       }
       onSaved(deleting ? null : id)
     } else {
@@ -144,7 +152,12 @@ export function BotFolderDialog({
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <BotFolderDialogDescription kind={action.kind} name={name} moving={chosen.length} />
+          <BotFolderDialogDescription
+            kind={action.kind}
+            name={name}
+            moving={chosen.length}
+            promotes={promotes}
+          />
         </DialogHeader>
         <form
           className="grid min-w-0 grid-cols-1 gap-3 pt-1"
