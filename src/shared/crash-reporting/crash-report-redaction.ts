@@ -7,6 +7,7 @@ import {
 } from '../observability/server-path-redaction'
 import {
   AUTH_SCHEME,
+  HORIZONTAL_SPACE,
   NEXT_DIAGNOSTIC,
   quotedCredentialSpan,
   wrappedValueStart
@@ -50,8 +51,11 @@ const CJK_SECRET_LABEL = new RegExp(
   String.raw`(${CJK_SECRET_KEY})${CJK_KEY_END}(?!${NEXT_DIAGNOSTIC})\s*`,
   'gi'
 )
+// Stands in for an English label that a path took with it, until the last pass. To the rules in between,
+// this private-use character reads like the bracket before it.
+const LABEL_AFTER_PATH = '\ue000'
 const CJK_SECRET_VALUE = new RegExp(
-  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;])+`,
+  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;${LABEL_AFTER_PATH}])+`,
   'iy'
 )
 const CJK_LABEL_AT_PATH_END = new RegExp(
@@ -101,13 +105,64 @@ const LATE_PATH_PATTERNS = [
   /\[redacted-path\](?:\\ [^\s"'`<>)]*)+/g
 ]
 
-/** A path that ran into a CJK label leaves a fixed label behind, so the value after it is still found. */
+// The label's own quote and colon are still there when they stood after a quoted path.
+const LABEL_LEFT_AT_END = new RegExp(`${LABEL_AFTER_PATH}["'\x60]?[:=]?$`)
+const LABEL_AT_PATH_END = new RegExp(
+  String.raw`\b(?:${SECRET_KEY}|authorization|bearer)(?:\\?["'\x60])?[:=]?\\?$`,
+  'i'
+)
+const SAME_LINE_KEY_END = String.raw`(?:\\?["'\x60])?${HORIZONTAL_SPACE}[:=]`
+const SAME_LINE_SCHEME = String.raw`(?=${HORIZONTAL_SPACE}${AUTH_SCHEME}(?!\S)${HORIZONTAL_SPACE}\S)`
+const BEARER_TOKEN = String.raw`(?=${HORIZONTAL_SPACE}[A-Za-z0-9._~+/-]{20})`
+// A value must start on the same line. A backslash and a space there are more of the path.
+const LABEL_WITH_VALUE = new RegExp(
+  String.raw`(?:${SECRET_KEY}${SAME_LINE_KEY_END}|authorization${SAME_LINE_KEY_END}${SAME_LINE_SCHEME}|bearer${BEARER_TOKEN})${HORIZONTAL_SPACE}(?!\\ )[^\s,;&]`,
+  'iy'
+)
+const VALUE_AFTER_PATH = new RegExp(
+  String.raw`(?<=\[redacted(?:-path|-secret)?\])${LABEL_AFTER_PATH}(?:["'\x60]?${HORIZONTAL_SPACE}[:=])?${HORIZONTAL_SPACE}`,
+  'g'
+)
+
+/** A path that ran into a secret's label leaves a fixed label behind, never text from the path, so the
+ *  value after it is still found. */
 function redactPath(path: string, ...args: (string | number)[]): string {
-  const rest = String(args.at(-1)).slice(Number(args.at(-2)) + path.length)
+  const input = String(args.at(-1))
+  const offset = Number(args.at(-2))
+  const label = LABEL_AT_PATH_END.exec(path)
+  LABEL_WITH_VALUE.lastIndex = offset + (label?.index ?? 0)
+  const marker =
+    LABEL_LEFT_AT_END.test(path) || (label && LABEL_WITH_VALUE.test(input)) ? LABEL_AFTER_PATH : ''
+
+  const rest = input.slice(offset + path.length)
   const colon = /^(?:\s*[:=\uff1a\uff1d])?/.exec(rest)?.[0] ?? ''
   // Before a backslash the path goes on, and a later rule needs the marker next to it.
-  const label = rest.startsWith('\\') ? null : CJK_LABEL_AT_PATH_END.exec(path + colon)
-  return label ? `[redacted-path]password\uff1a${label[1] ?? ''}` : '[redacted-path]'
+  const cjkLabel = rest.startsWith('\\') ? null : CJK_LABEL_AT_PATH_END.exec(path + colon)
+  if (!cjkLabel) {
+    return `[redacted-path]${marker}`
+  }
+  // An open CJK quote keeps both, in case a value before the path takes the label with it.
+  return `[redacted-path]password\uff1a${cjkLabel[1] ? cjkLabel[1] + marker : ''}`
+}
+
+/** Runs on text the other rules have cleaned, so it can only hide more than they do. */
+function redactSecretsAfterPaths(input: string): string {
+  const parts: string[] = []
+  let copiedThrough = 0
+  for (const match of input.matchAll(VALUE_AFTER_PATH)) {
+    if (match.index < copiedThrough) {
+      continue
+    }
+    const start = match.index + match[0].length
+    const valueStart = wrappedValueStart(input, start, independentSecretLabel, false) ?? start
+    const end = secretValueEnd(input, valueStart, CJK_SECRET_VALUE) ?? valueStart
+    parts.push(input.slice(copiedThrough, match.index), ',password=[redacted]')
+    // Also take what is glued to a closing quote.
+    CJK_SECRET_VALUE.lastIndex = end
+    copiedThrough = CJK_SECRET_VALUE.test(input) ? CJK_SECRET_VALUE.lastIndex : end
+  }
+  parts.push(input.slice(copiedThrough))
+  return parts.join('')
 }
 
 function redactSecretAssignments(
@@ -137,7 +192,8 @@ function redactSecretAssignments(
     parts.push(
       input.slice(copiedThrough, match.index),
       !match[1] ? match[0] : keep ? input.slice(match.index, valueStart) : `${match[1]}=`,
-      match[1] ? '[redacted]' : '[redacted-secret]'
+      match[1] ? '[redacted]' : '[redacted-secret]',
+      LABEL_LEFT_AT_END.test(input.slice(valueStart, end)) ? LABEL_AFTER_PATH : ''
     )
     copiedThrough = end
     secretLabel.lastIndex = end
@@ -187,8 +243,10 @@ export function sanitizeCrashReportString(
   for (const pattern of LATE_PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, redactPath)
   }
-  // Last, so it can only hide more than the rules above, and only in crash reports.
+  // After the rules above, so it can only hide more than they do, and only in crash reports.
   sanitized = redactSecretAssignments(sanitized, CJK_SECRET_LABEL, CJK_SECRET_VALUE)
+  // Last: a value taken here could include a CJK label, and the pass above would miss the value after it.
+  sanitized = redactSecretsAfterPaths(sanitized)
   return sanitized.length > maxLength
     ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
     : sanitized
