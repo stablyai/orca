@@ -8,8 +8,8 @@ import type {
 // Allowed to move down, so left out: the fold and Stop at a turn's end, a silent reply (33 px), a
 // question that opens or is answered, and a waiting message as the agent takes it (7 px).
 type Step =
-  | { play: 'say'; words: string; chunk?: number }
-  | { play: 'think' | 'tool' | 'image' | 'quick' }
+  | { play: 'say'; words: string; chunk?: number; thenMs?: number }
+  | { play: 'think' | 'tool' | 'image' | 'quick' | 'end' }
 
 const PARAGRAPH =
   'The importer reads each row once, checks its columns and writes the result to the new table. '
@@ -40,6 +40,8 @@ async function playTurn(steps: Step[]): Promise<{
   upwardPx: number
   scrollDelta: number
   drops: string[]
+  /** Frames that drew Thinking right after a reply, or over it. */
+  hastyThinking: number
 }> {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
@@ -100,6 +102,8 @@ async function playTurn(steps: Step[]): Promise<{
   let unsharedTransitions = 0
   let upwardPx = 0
   let step = ''
+  let [hastyThinking, repliedAt, reply] = [0, 0, '']
+  const boxOf = (at: string) => scroller.querySelector(at)?.getBoundingClientRect()
   // Reads in the render step, after the page's own size observers and right before the paint. Read
   // later, a commit not painted yet looks like a jump. Sizes those observers change deliver again.
   const read = () => {
@@ -162,6 +166,11 @@ async function playTurn(steps: Step[]): Promise<{
       before = tops
       tops = null
     }
+    const replyBox = boxOf(`[data-native-chat-row-key="${reply}"]`)
+    const line = replyBox && boxOf('[data-native-chat-activity-line]')
+    if (line && (performance.now() < repliedAt + 250 || replyBox.bottom > line.top + 0.6)) {
+      hastyThinking += 1
+    }
     ticks += 1
     probe.style.height = `${1 + (ticks % 2)}px`
     if (recording) {
@@ -173,6 +182,7 @@ async function playTurn(steps: Step[]): Promise<{
     const id = `step-${index}`
     step = `${id} ${played.play}`
     if (played.play === 'say') {
+      ;[reply, repliedAt] = [id, performance.now()]
       for (let end = played.chunk ?? 60; end < played.words.length; end += played.chunk ?? 60) {
         put(id, 'assistant', text(played.words.slice(0, end)), 'running')
         await wait(50)
@@ -184,6 +194,8 @@ async function playTurn(steps: Step[]): Promise<{
       put(id, 'reasoning', text('Look at the reader first.'))
     } else if (played.play === 'tool') {
       await call(id, 300)
+    } else if (played.play === 'end') {
+      Reflect.get(window, 'showTurn')({ messages: [...rows], isWorking: false })
     } else if (played.play === 'quick') {
       for (const part of ['a', 'b', 'c']) {
         await call(`${id}-${part}`, 90)
@@ -195,7 +207,7 @@ async function playTurn(steps: Step[]): Promise<{
       put(id, 'assistant', [{ type: 'image-ref', url }])
     }
     // Long enough for the text to finish appearing and Thinking to stand below it.
-    await wait(800)
+    await wait(played.play === 'say' ? (played.thenMs ?? 800) : 800)
   }
   recording = false
   observer.disconnect()
@@ -205,6 +217,7 @@ async function playTurn(steps: Step[]): Promise<{
     emptySamples,
     unsharedTransitions,
     upwardPx,
+    hastyThinking,
     scrollDelta: scroller.scrollTop - startScrollTop,
     drops
   }
@@ -228,6 +241,24 @@ for (const width of [320, 560]) {
     expect(upwardPx).toBeGreaterThan(100)
     expect(scrollDelta).toBeGreaterThan(100)
     expect(drops).toEqual([])
+  })
+}
+
+// A one-word reply is drawn whole at once; Thinking came straight back with it, over the reply.
+const then = (words: string, thenMs?: number): Step => ({ play: 'say', words, thenMs })
+const ONE_WORD_REPLIES: Record<string, Step[]> = {
+  'the first, ends in 30 ms': [then('Yes.', 30), { play: 'end' }],
+  'the first, ends in 150 ms': [then('Yes.', 150), { play: 'end' }],
+  'after a command, ends in 150 ms': [{ play: 'tool' }, then('OK.', 150), { play: 'end' }],
+  'after a thought, ends in 150 ms': [{ play: 'think' }, then('OK.', 150), { play: 'end' }],
+  'work goes on': [{ play: 'tool' }, then('OK.')]
+}
+for (const [name, steps] of Object.entries(ONE_WORD_REPLIES)) {
+  test(`Thinking waits for a one-word reply, ${name}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto('/fixtures.html?id=native-chat/viewport/scroll/NativeChatTurnScroll:turn')
+    await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
+    expect(await page.evaluate(playTurn, steps)).toMatchObject({ hastyThinking: 0 })
   })
 }
 

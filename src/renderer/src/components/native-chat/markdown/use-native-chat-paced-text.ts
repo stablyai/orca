@@ -18,6 +18,7 @@ import {
   documentRowStreams
 } from '@/runtime/native-chat/session-read/document-viewer-visibility'
 import {
+  NATIVE_CHAT_TEXT_REVEAL_DELAY_MS,
   nativeChatTextAppended,
   playNativeChatSaveReveal,
   nativeChatSaveReceived,
@@ -91,6 +92,23 @@ export function useNativeChatPacedText(
       reducedMotion ? PLAIN_REVEAL_MS : undefined
     )
   )
+  // A first word that is all the text so far leaves nothing to pace, yet still takes a reveal's time.
+  const [opening, setOpening] = useState(
+    () =>
+      streaming &&
+      reveals?.begun.has(rowKey) === true &&
+      !reveals.drawn.has(rowKey) &&
+      initial.shown > 0 &&
+      initial.arrivals.length === 0
+  )
+  useEffect(() => {
+    if (!opening) {
+      return
+    }
+    const revealMs = reducedMotion ? PLAIN_REVEAL_MS : NATIVE_CHAT_TEXT_REVEAL_DELAY_MS
+    const timer = setTimeout(() => setOpening(false), revealMs + WORD_FADE_MS)
+    return () => clearTimeout(timer)
+  }, [opening, reducedMotion])
   // A reply redrawn whole is shown as main shows it until it ends, so it doesn't switch back and
   // forth: only the text of each save, revealed by main's own reveal.
   // Only a row with saves to show can wait for them.
@@ -329,7 +347,7 @@ export function useNativeChatPacedText(
     }
   }, [behind, revealing, root])
   // Without a fade the words take the same moment, so an ending turn shows nothing below them.
-  useNativeChatTextAppearing(behind || lingering === 'fading')
+  useNativeChatTextAppearing(opening || behind || lingering === 'fading')
 
   // Plain after the switch, except that selected words keep their elements until deselected.
   const fading =

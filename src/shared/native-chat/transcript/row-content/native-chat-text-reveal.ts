@@ -7,7 +7,7 @@ function isSpacelessScriptChar(char: string): boolean {
   return SPACELESS_SCRIPT_CHAR.test(char)
 }
 
-const NATIVE_CHAT_TEXT_REVEAL_DELAY_MS = 350
+export const NATIVE_CHAT_TEXT_REVEAL_DELAY_MS = 350
 
 type TextArrival = { from: number; to: number; at: number }
 
