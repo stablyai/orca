@@ -47,10 +47,11 @@ export function AddRepoDialogChrome({
         // Closing the dialog aborts the clone; require an explicit close while it runs.
         data-unsaved-draft={isCloning || hasUnsavedDraft || undefined}
         onEscapeKeyDown={(event) => {
-          // Let RemoteFileBrowser's filter input handle staged Escape (clear filter, then back to form).
+          // The folder filter handles its own Escape; a key still held after it returns must not close the form.
           if (
-            event.target instanceof Element &&
-            event.target.closest('[data-remote-file-browser-filter]')
+            event.repeat ||
+            (event.target instanceof Element &&
+              event.target.closest('[data-remote-file-browser-filter]'))
           ) {
             event.preventDefault()
           }
