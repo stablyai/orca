@@ -1,6 +1,6 @@
 import type React from 'react'
 import { ExternalLink, Loader2, Mail, Users } from 'lucide-react'
-import type { AccountDeletionTeamBlocker } from '../../../../../../shared/orca-profiles/account-deletion'
+import type { AccountDeletionTeamBlocker } from '#shared/orca-profiles/account-deletion'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { ACCOUNT_DELETION_SUPPORT_MAILTO } from './DeleteAccountErrorNotices'

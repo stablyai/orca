@@ -133,7 +133,12 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       to: addressList(flags, 'to'),
       cc: addressList(flags, 'cc'),
       bcc: addressList(flags, 'bcc'),
-      ...optional(flags, ['subject']),
+      // On a revision, --subject "" clears the old subject and omission keeps it.
+      ...optional(
+        flags,
+        ['subject'],
+        draft === undefined ? getOptionalStringFlag : getOptionalStringFlagAllowingEmpty
+      ),
       ...(draft === undefined ? {} : { draft }),
       ...(forward === undefined ? {} : { forward }),
       ...(replyTo === undefined ? {} : { replyTo }),
@@ -176,7 +181,9 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar create': async ({ flags, client, json, cwd }) => {
     const result = await callGoogle(client, 'google.calendar.create', {
       ...(await eventFields(flags, cwd)),
-      ...optional(flags, ['where', 'repeat'])
+      ...optional(flags, ['where']),
+      // An empty recurrence rule would silently create a one-off event.
+      ...optional(flags, ['repeat'], getPresentNonBlankStringFlag)
     })
     printResult(result, json, formatCalendarWrite)
   },

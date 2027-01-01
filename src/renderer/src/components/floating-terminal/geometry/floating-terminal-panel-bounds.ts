@@ -1,17 +1,17 @@
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
-export const DEFAULT_PANEL_WIDTH = 920
-export const DEFAULT_PANEL_HEIGHT = 560
+const DEFAULT_PANEL_WIDTH = 920
+const DEFAULT_PANEL_HEIGHT = 560
 export const MIN_PANEL_WIDTH = 420
 export const MIN_PANEL_HEIGHT = 280
-export const MAXIMIZED_MARGIN = 12
-export const MAXIMIZED_BOTTOM_GAP = 36
+const MAXIMIZED_MARGIN = 12
+const MAXIMIZED_BOTTOM_GAP = 36
 export const TITLEBAR_SAFE_TOP = 36
 const DEFAULT_RIGHT_GAP = 24
 const DEFAULT_BOTTOM_GAP = 84
 const PANEL_EDGE_MARGIN = 8
 
-export const FLOATING_TERMINAL_PANEL_BOUNDS_STORAGE_KEY = 'orca-floating-terminal-panel-bounds-v1'
+const FLOATING_TERMINAL_PANEL_BOUNDS_STORAGE_KEY = 'orca-floating-terminal-panel-bounds-v1'
 
 export type FloatingTerminalPanelBounds = {
   left: number
@@ -20,8 +20,8 @@ export type FloatingTerminalPanelBounds = {
   height: number
 }
 
-export type FloatingTerminalPanelAnchorX = 'left' | 'right'
-export type FloatingTerminalPanelAnchorY = 'top' | 'bottom'
+type FloatingTerminalPanelAnchorX = 'left' | 'right'
+type FloatingTerminalPanelAnchorY = 'top' | 'bottom'
 
 export type FloatingTerminalAnchoredPanelBounds = {
   anchorX: FloatingTerminalPanelAnchorX
@@ -80,18 +80,24 @@ export function getDefaultFloatingTerminalCommittedBounds(): FloatingTerminalAnc
   }
 }
 
+// A hidden or not-yet-sized window reports a ~0 viewport; keep the full minimum there so mounted terminals don't fit to 0x0.
+function fitMinimum(min: number, available: number): number {
+  return hasUsableFloatingTerminalPanelViewport() ? Math.min(min, Math.max(0, available)) : min
+}
+
 export function getDefaultFloatingTerminalBounds(): FloatingTerminalPanelBounds {
   const viewport = getViewport()
   // Leave the renderer titlebar and native window controls unobstructed.
   const safeTop = TITLEBAR_SAFE_TOP
   const width = Math.min(DEFAULT_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, viewport.width - 48))
   const height = Math.min(DEFAULT_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, viewport.height - 96))
-  return {
+  const bounds = {
     left: Math.max(16, viewport.width - width - DEFAULT_RIGHT_GAP),
     top: Math.max(safeTop, viewport.height - height - DEFAULT_BOTTOM_GAP),
     width,
     height
   }
+  return hasUsableFloatingTerminalPanelViewport() ? clampFloatingTerminalBounds(bounds) : bounds
 }
 
 export function clampFloatingTerminalBounds(
@@ -99,17 +105,12 @@ export function clampFloatingTerminalBounds(
 ): FloatingTerminalPanelBounds {
   const viewport = getViewport()
   const safeTop = TITLEBAR_SAFE_TOP
-  const width = Math.max(
-    MIN_PANEL_WIDTH,
-    Math.min(bounds.width, Math.max(MIN_PANEL_WIDTH, viewport.width - PANEL_EDGE_MARGIN * 2))
-  )
-  const height = Math.max(
-    MIN_PANEL_HEIGHT,
-    Math.min(
-      bounds.height,
-      Math.max(MIN_PANEL_HEIGHT, viewport.height - safeTop - PANEL_EDGE_MARGIN)
-    )
-  )
+  const availableWidth = viewport.width - PANEL_EDGE_MARGIN * 2
+  const availableHeight = viewport.height - safeTop - PANEL_EDGE_MARGIN
+  const minWidth = fitMinimum(MIN_PANEL_WIDTH, availableWidth)
+  const minHeight = fitMinimum(MIN_PANEL_HEIGHT, availableHeight)
+  const width = Math.max(minWidth, Math.min(bounds.width, Math.max(minWidth, availableWidth)))
+  const height = Math.max(minHeight, Math.min(bounds.height, Math.max(minHeight, availableHeight)))
   const maxLeft = Math.max(PANEL_EDGE_MARGIN, viewport.width - width - PANEL_EDGE_MARGIN)
   const maxTop = Math.max(safeTop, viewport.height - height - PANEL_EDGE_MARGIN)
   return {
@@ -123,11 +124,13 @@ export function clampFloatingTerminalBounds(
 export function getMaximizedFloatingTerminalBounds(): FloatingTerminalPanelBounds {
   const viewport = getViewport()
   const top = TITLEBAR_SAFE_TOP
+  const availableWidth = viewport.width - MAXIMIZED_MARGIN * 2
+  const availableHeight = viewport.height - top - MAXIMIZED_BOTTOM_GAP
   return {
     left: MAXIMIZED_MARGIN,
     top,
-    width: Math.max(MIN_PANEL_WIDTH, viewport.width - MAXIMIZED_MARGIN * 2),
-    height: Math.max(MIN_PANEL_HEIGHT, viewport.height - top - MAXIMIZED_BOTTOM_GAP)
+    width: Math.max(fitMinimum(MIN_PANEL_WIDTH, availableWidth), availableWidth),
+    height: Math.max(fitMinimum(MIN_PANEL_HEIGHT, availableHeight), availableHeight)
   }
 }
 
@@ -139,7 +142,7 @@ export function hasUsableFloatingTerminalPanelViewport(): boolean {
   )
 }
 
-export function canAnchorFloatingTerminalPanelBounds(): boolean {
+function canAnchorFloatingTerminalPanelBounds(): boolean {
   const viewport = getViewport()
   return (
     viewport.width >= MIN_PANEL_WIDTH + PANEL_EDGE_MARGIN * 2 &&
@@ -182,6 +185,35 @@ export function anchorFloatingTerminalPanelBounds(
     offsetY: anchorY === 'top' ? bounds.top : viewport.height - bounds.top - bounds.height,
     width: bounds.width,
     height: bounds.height
+  }
+}
+
+// An axis the gesture left untouched keeps its saved anchor and size, so a later viewport change cannot move or shrink it.
+export function preserveClampedCommittedAxes(
+  committed: FloatingTerminalPanelCommittedBounds,
+  clamped: FloatingTerminalPanelBounds,
+  anchored: FloatingTerminalAnchoredPanelBounds
+): FloatingTerminalAnchoredPanelBounds {
+  const reference = resolveFloatingTerminalPanelBounds(committed, 'user')
+  const saved: FloatingTerminalAnchoredPanelBounds = isAnchoredPanelBounds(committed)
+    ? committed
+    : {
+        anchorX: 'left',
+        anchorY: 'top',
+        offsetX: committed.left,
+        offsetY: committed.top,
+        width: committed.width,
+        height: committed.height
+      }
+  const keepX = clamped.left === reference.left && clamped.width === reference.width
+  const keepY = clamped.top === reference.top && clamped.height === reference.height
+  return {
+    anchorX: keepX ? saved.anchorX : anchored.anchorX,
+    offsetX: keepX ? saved.offsetX : anchored.offsetX,
+    width: keepX ? saved.width : anchored.width,
+    anchorY: keepY ? saved.anchorY : anchored.anchorY,
+    offsetY: keepY ? saved.offsetY : anchored.offsetY,
+    height: keepY ? saved.height : anchored.height
   }
 }
 

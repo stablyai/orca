@@ -1,7 +1,7 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalResolvePane } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalResolvePane } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { runInTerminalRecoveryRpcLane } from '../scheduling/web-session-terminal-orphan-recovery-rpc-lane'
 import {
   cacheStablePaneResolutionFailure,
@@ -10,7 +10,7 @@ import {
   readStablePaneResolutionFailure
 } from '../evidence/web-session-terminal-orphan-recovery-cache'
 import { latestTerminalRetirementProof } from '../surfaces/web-session-terminal-orphan-recovery-surface-index'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type {
   RecoverySurface,
   UnresolvedRecoverySurface
@@ -148,9 +148,6 @@ async function resolveOne(args: {
       })
     )
     if (!response?.ok) {
-      if (response?.error.code === 'method_not_found') {
-        cacheFailure()
-      }
       // The host also answers this for a live leaf between PTYs, so it is an absence only when the
       // frame omits the pane too; a pending row means the host still owns it.
       if (response?.error.code === 'terminal_not_found' && surface.incoming === undefined) {

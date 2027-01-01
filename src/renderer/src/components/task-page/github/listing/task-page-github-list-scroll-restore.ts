@@ -9,7 +9,7 @@ export type GitHubListRestoreWrite = {
   committed: number
 }
 
-export type GitHubListScrollRestoreOptions = {
+type GitHubListScrollRestoreOptions = {
   /** Remembered offset the reopened list must land on. */
   target: number
   scrollElementRef: RefObject<HTMLElement | null>

@@ -1,3 +1,5 @@
+import { createClosedProjection, type ClosedCandidate } from './snooze/closed-projection'
+import type { ClosedChoices } from './snooze/closed-choices'
 import {
   selectWorktreesByRepo,
   selectDetectedWorktreesByRepo,
@@ -7,19 +9,14 @@ import { useCallback, useMemo, useEffect, useState } from 'react'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
+import { useUsedChats } from './use-used-chats'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { runtimeWorkerKeys } from './thread-inventory-changes'
-import { closedThread } from './closed-thread'
-import {
-  closedDeadline,
-  completionDeadline,
-  type SavedThread,
-  type SidebarThread
-} from './thread-record'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { closedDeadline, type SavedThread } from './thread-record'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
 type Store = ActivityThreadSnapshot['storeData']
@@ -98,6 +95,7 @@ function useDismissedThreads(
 
 export function useClosedThreads(
   rows: ReadonlyMap<string, SavedThread>,
+  closedWakes: ClosedChoices,
   visibleKeys: Set<string>,
   workerKeys: Set<string>,
   store: Store,
@@ -136,11 +134,14 @@ export function useClosedThreads(
     ]
   )
   const dismissed = useDismissedThreads(store, keepOpenThreads)
+  const { used: usedChats, unused: unusedChats } = useUsedChats(rows)
   const eligible = useMemo(() => {
-    const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
+    const candidates: ClosedCandidate[] = []
     const removed: string[] = []
-    for (const row of rows.values()) {
-      if (row.deleted || visible.has(row.key)) {
+    const used: SavedThread[] = []
+    for (const saved of rows.values()) {
+      let row = saved
+      if (row.deleted || visible.has(row.key) || (row.tabOnly && !row.pendingClose)) {
         continue
       }
       if (excluded.has(row.key)) {
@@ -149,6 +150,15 @@ export function useClosedThreads(
       }
       if (runtimeWorkers.has(row.pane) || hidden.has(row.pane) || dismissed.has(row.key)) {
         continue
+      }
+      // Marking it done, restoring or snoozing it is a choice to keep it.
+      if (row.unused && row.chat && row.completionAt === undefined && !row.pendingClose) {
+        if (usedChats.has(row.chat)) {
+          row = { ...row, unused: undefined }
+          used.push(row)
+        } else if (unusedChats.has(row.chat)) {
+          continue
+        }
       }
       const worktree = catalog.getKnownWorktreeById(row.workspace, row.host)
       if (
@@ -162,21 +172,29 @@ export function useClosedThreads(
       }
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
-    return { candidates, removed }
-  }, [rows, visible, excluded, runtimeWorkers, hidden, catalog, isBot, dismissed])
+    return { project: createClosedProjection(candidates, catalog), removed, used }
+  }, [
+    rows,
+    visible,
+    excluded,
+    runtimeWorkers,
+    hidden,
+    catalog,
+    isBot,
+    dismissed,
+    usedChats,
+    unusedChats
+  ])
   const [now, setNow] = useState(Date.now)
-  const { due, next } = useMemo(() => {
-    let due = 0
-    let next = Infinity
-    for (const { deadline } of eligible.candidates) {
-      if (deadline <= now) {
-        due = Math.max(due, deadline)
-      } else {
-        next = Math.min(next, deadline)
-      }
+  const result = useMemo(() => {
+    const projected = eligible.project(closedWakes, now)
+    return {
+      ...projected,
+      updates: [...eligible.used, ...projected.updates],
+      removed: eligible.removed
     }
-    return { due, next }
-  }, [eligible, now])
+  }, [eligible, closedWakes, now])
+  const { next } = result
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup clears the one timer that schedule() re-arms.
   useEffect(() => {
     if (!Number.isFinite(next)) {
@@ -206,28 +224,5 @@ export function useClosedThreads(
       window.removeEventListener('focus', schedule)
     }
   }, [next])
-  return useMemo(() => {
-    const updates: SavedThread[] = []
-    const records = new Map<string, SavedThread>()
-    const threads: SidebarThread[] = []
-    const doneThreads: SidebarThread[] = []
-    for (const { row, worktree, deadline } of eligible.candidates) {
-      const record = deadline <= due ? { ...row, done: true, completionAt: deadline } : row
-      // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
-      if (completionDeadline(row) <= due) {
-        updates.push(record)
-      }
-      const closed = closedThread(row, worktree, catalog)
-      records.set(closed.paneKey, record)
-      const list = record.done || record.archived ? doneThreads : threads
-      list.push(closed)
-    }
-    return {
-      records,
-      updates,
-      removed: eligible.removed,
-      threads,
-      doneThreads
-    }
-  }, [eligible, catalog, due])
+  return result
 }

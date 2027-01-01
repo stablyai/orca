@@ -1,5 +1,5 @@
 import { isSqliteCorruption, sqliteErrcode } from '../../sqlite/sqlite-read-failure'
-import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import { AgentSessionJournalError, JournalOutcomeDecodeError } from './writing/journal-write-guards'
 import { JournalDamageError, JournalUnreleasedSchemaError } from './replay/journal-open-failure'
 import { CommandReceiptExistsError } from './writing/command-receipt-transaction'
@@ -15,8 +15,8 @@ import {
 import {
   AgentSessionRefusalError,
   type AgentSessionWireRefusal
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type JournalSqlFailure = {
   name: string

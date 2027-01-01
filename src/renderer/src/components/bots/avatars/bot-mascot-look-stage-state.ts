@@ -6,10 +6,10 @@ import { reportOutfitSheetError } from './bot-mascot-look-sheet'
 import type { BotOutfitSprite } from './bot-outfit-art'
 
 export type MascotImageSlot = 'face' | 'outfit'
-export type LayerAttempts = Readonly<Record<string, number>>
-export type MascotStageRole = 'primary' | 'fallback'
+type LayerAttempts = Readonly<Record<string, number>>
+type MascotStageRole = 'primary' | 'fallback'
 export type ActiveStageIds = { primary: number; fallback: number }
-export type ImageDecodeRecord = { stageId: number; status: 'pending' | 'done' }
+type ImageDecodeRecord = { stageId: number; status: 'pending' | 'done' }
 export type PendingDecodes = WeakMap<HTMLImageElement, ImageDecodeRecord>
 
 export type VisibleMascotLayer = {
@@ -57,7 +57,7 @@ export function mascotLookUrls(look: BotMascotTileLook): string[] {
   return urls
 }
 
-export function mascotRequiredSlots(look: BotMascotTileLook): readonly MascotImageSlot[] {
+function mascotRequiredSlots(look: BotMascotTileLook): readonly MascotImageSlot[] {
   if (look.face && look.outfit) {
     return ['face', 'outfit']
   }
@@ -74,10 +74,7 @@ export function mascotLookSignature({ face, outfit }: BotMascotTileLook): string
   return `${faceKey}|${outfitKey}`
 }
 
-export function isStageActive(
-  activeStagesRef: React.RefObject<ActiveStageIds>,
-  stageId: number
-): boolean {
+function isStageActive(activeStagesRef: React.RefObject<ActiveStageIds>, stageId: number): boolean {
   const current = activeStagesRef.current
   return stageId > 0 && (current.primary === stageId || current.fallback === stageId)
 }
@@ -105,7 +102,7 @@ function promoteStage(
   }
 }
 
-export function applyStageSlotLoaded(
+function applyStageSlotLoaded(
   prev: MascotTileDisplayState,
   stageId: number,
   slot: MascotImageSlot
@@ -129,10 +126,7 @@ export function applyStageSlotLoaded(
     : { ...prev, fallbackStage: updated }
 }
 
-export function clearFailedStage(
-  prev: MascotTileDisplayState,
-  stageId: number
-): MascotTileDisplayState {
+function clearFailedStage(prev: MascotTileDisplayState, stageId: number): MascotTileDisplayState {
   if (prev.primaryStage?.id === stageId) {
     return { ...prev, primaryStage: null }
   }

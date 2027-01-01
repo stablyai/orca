@@ -1,5 +1,6 @@
 import { handleDragMove, stopEdgeScroll } from '../selection/selection-overlay'
 import { cancelSelect, enterSelect } from '../selection/selection-mode'
+import { isStartFirst } from '../selection/selection-range'
 import { notify } from '../host-bridge/host-notify'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
@@ -27,7 +28,7 @@ export type TerminalTouchDispatch = {
   longPressFingerInsideOverlay: boolean
 }
 
-export function touchById(touches: ArrayLike<Touch>, id: number | null) {
+function touchById(touches: ArrayLike<Touch>, id: number | null) {
   for (let i = 0; i < touches.length; i++) {
     if (touches[i].identifier === id) {
       return touches[i]
@@ -36,10 +37,7 @@ export function touchById(touches: ArrayLike<Touch>, id: number | null) {
   return null
 }
 
-export function targetInside(
-  target: EventTarget | null,
-  el: TerminalDocumentTargetContainer | null
-) {
+function targetInside(target: EventTarget | null, el: TerminalDocumentTargetContainer | null) {
   if (!target || !el) {
     return false
   }
@@ -54,7 +52,7 @@ export function clearLongPress(scope: TerminalDocumentScope) {
   scope.longPressOrigin = null
 }
 
-export function armLongPress(scope: TerminalDocumentScope, touch: Touch) {
+function armLongPress(scope: TerminalDocumentScope, touch: Touch) {
   scope.longPressOrigin = { x: touch.clientX, y: touch.clientY, identifier: touch.identifier }
   scope.longPressTimer = setTimeout(function () {
     scope.longPressTimer = null
@@ -76,7 +74,7 @@ export function armLongPress(scope: TerminalDocumentScope, touch: Touch) {
   }, LONG_PRESS_MS)
 }
 
-export function touchSlopExceeded(scope: TerminalDocumentScope, t: Touch) {
+function touchSlopExceeded(scope: TerminalDocumentScope, t: Touch) {
   if (!scope.longPressOrigin) {
     return false
   }
@@ -127,8 +125,10 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   }
 
   if (onHandle && scope.selMode === 'select') {
-    const handleName = target === scope.handleStart ? 'start' : 'end'
-    scope.sel!.activeHandle = handleName
+    const selection = scope.sel!
+    const isStartHandle = target === scope.handleStart
+    const anchorIsFirst = isStartFirst(selection.anchor, selection.focus)
+    selection.activeHandle = isStartHandle === anchorIsFirst ? 'start' : 'end'
     scope.touchDispatch.mode = 'select-drag'
     scope.touchDispatch.touchId = t.identifier
     e.preventDefault()

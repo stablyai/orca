@@ -34,7 +34,7 @@ const CMD_SHIM_INVOKE =
 const CMD_BOILERPLATE =
   /^(?:@?ECHO off|GOTO start|:find_dp0|:start|SET dp0=%~dp0|EXIT \/b(?: %_ret%)?|@?SETLOCAL|@?ENDLOCAL|CALL :find_dp0|@?IF EXIST "(?:%~dp0|%dp0%)[\\/]?node\.exe" \(|@?IF NOT DEFINED NODE_PATH \(|\)\s*ELSE\s*\(|\)|SET "_prog=(?:(?:%~dp0|%dp0%)[\\/]?node\.exe|node)"|@?SET PATHEXT=%PATHEXT:[^%\r\n]+%|@?SET "NODE_PATH=[^"\r\n]*")$/i
 
-export type StaticWrapperTarget = { target: string; isNpmEntry: boolean }
+type StaticWrapperTarget = { target: string; isNpmEntry: boolean }
 
 type BaseDirBindings = { link: boolean; basedir: boolean; basedirAbs: boolean; basedirWin: boolean }
 

@@ -1,15 +1,12 @@
 // `orca bot connectors [--offer <source>]`: what a bot can use where, or a Connect card for its owner.
-import {
-  connectorOfferWorkspace,
-  OFFER_SOURCES
-} from '../../shared/bots/connectors/bot-connector-offer'
-import { formatBotConnectors } from '../../shared/bots/connectors/bot-connectors-view'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { connectorOfferWorkspace, OFFER_SOURCES } from '#shared/bots/connectors/bot-connector-offer'
+import { formatBotConnectors } from '#shared/bots/connectors/bot-connectors-view'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 
 export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
   'bot connectors': async ({ flags, client, json }) => {

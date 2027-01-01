@@ -38,10 +38,13 @@ export type StartPageState = {
   draft: StartPageDraft
   /** Counts openings, so pressing New on an open page can focus it again. */
   opened: number
+  /** A project header opened this page. Refocusing it does not change the chip row. */
+  projectStart?: boolean
   /** Unmounted until reopened, from `data`. */
   resting?: true
   /** What was sent from it is still on its way, so New and Back leave it alone. */
   handingOver?: boolean
+  terminalDelivery?: symbol
 }
 
 export type SavedStartPage = Pick<StartPageState, 'key' | 'openedAt' | 'draft'>
@@ -102,6 +105,7 @@ export function isStartPageHandingOver(
 ): boolean {
   const scope = startPageDraftScope(page)
   return (
+    page.terminalDelivery !== undefined ||
     page.handingOver === true ||
     Object.values(pendingWorktreeCreations).some(
       ({ status, request }) => status === 'creating' && request.startPageDraft?.scope === scope
@@ -185,12 +189,14 @@ export function parkStartPage(
 /** An opener that names nothing new: the open page already answers it. */
 function isPlainOpening(page: StartPageState, data: Record<string, unknown>): boolean {
   const { draft } = currentStartPage(page)
+  const { resumed } = draft.resume
   const target =
     draft === NO_DRAFT
       ? page.data
       : {
           ...page.data,
           ...draft.resume,
+          startInChat: isPlainRecord(resumed) && resumed.projectless === true && !resumed.contact,
           initialRepoId: draft.repoId ?? undefined,
           initialProjectGroupId: draft.projectGroupId ?? undefined,
           initialWorkspaceTarget: draft.repoId ? draft.resume.initialWorkspaceTarget : undefined
@@ -240,15 +246,16 @@ function isDraftForNewWorkspace(page: StartPageState): boolean {
   return resume.startsWorkspace === true || page.data.startsWorkspace === true
 }
 
+const isNewButton = (data: Record<string, unknown>): boolean =>
+  Object.entries(data).every(([key, value]) => value === undefined || NEW_BUTTON_KEYS.has(key))
+
 /** The latest draft New brings back; a project's own New brings back only that project's. */
 function findDraftToReopen(
   pages: StartPages,
   data: Record<string, unknown>,
   { pendingWorktreeCreations }: Pick<AppState, 'pendingWorktreeCreations'>
 ): StartPageState | undefined {
-  if (
-    Object.entries(data).some(([key, value]) => value !== undefined && !NEW_BUTTON_KEYS.has(key))
-  ) {
+  if (!isNewButton(data)) {
     return undefined
   }
   const { initialRepoId: repoId, initialProjectGroupId: groupId } = data
@@ -271,6 +278,20 @@ function findDraftToReopen(
     .toSorted((a, b) => Number(b.shown) - Number(a.shown) || b.openedAt - a.openedAt)[0]
 }
 
+function isSidebarProjectStart(data: Record<string, unknown>): boolean {
+  if (
+    data.telemetrySource !== 'sidebar' ||
+    data.reopenAnyDraft ||
+    data.resumed ||
+    data.reopened === true
+  ) {
+    return false
+  }
+  return data.initialRepoId
+    ? data.startsWorkspace === true || isNewButton(data)
+    : data.startsWorkspace === undefined && Boolean(data.initialProjectGroupId)
+}
+
 export function openStartPage(
   pages: StartPages,
   data: Record<string, unknown>,
@@ -285,7 +306,14 @@ export function openStartPage(
     isPlainOpening(shown, data)
   ) {
     return pages.map((page) =>
-      page === shown ? { ...currentStartPage(page), returnTo, opened: page.opened + 1 } : page
+      page === shown
+        ? {
+            ...currentStartPage(page),
+            returnTo,
+            projectStart: isSidebarProjectStart(data),
+            opened: page.opened + 1
+          }
+        : page
     )
   }
   const draft = findDraftToReopen(pages, data, state)
@@ -304,6 +332,7 @@ export function openStartPage(
       returnTo,
       groupId: focusedGroupId(state),
       draft: NO_DRAFT,
+      projectStart: isSidebarProjectStart(data),
       opened: 1
     }
   ]
@@ -322,6 +351,7 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
     const { resting: _resting, ...awake } = currentStartPage(page)
     return {
       ...awake,
+      projectStart: awake.projectStart && awake.draft.text === '',
       shown: true,
       openedAt: Date.now(),
       returnTo,
@@ -331,7 +361,11 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
   })
 }
 
-export function restoreStartPages(pages: StartPages, saved: readonly SavedStartPage[]): StartPages {
+export function restoreStartPages(
+  pages: StartPages,
+  saved: readonly SavedStartPage[],
+  deliveries?: ReadonlyMap<string, symbol>
+): StartPages {
   const known = new Set(pages.map(({ key }) => key))
   const restored = saved
     .filter(({ key }) => !known.has(key))
@@ -339,6 +373,7 @@ export function restoreStartPages(pages: StartPages, saved: readonly SavedStartP
       id: ++lastStartPageId,
       key,
       openedAt,
+      terminalDelivery: deliveries?.get(startPageDraftScope({ key })),
       data: draft.resume,
       shown: false,
       returnTo: 'terminal',

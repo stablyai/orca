@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachmentPreviewHeader'
@@ -8,16 +9,16 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { createAttachmentTextPreviewHook } from '../../../../../../shared/attachment-text/use-attachment-text-preview'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { createAttachmentTextPreviewHook } from '#shared/attachment-text/use-attachment-text-preview'
 import {
   ATTACHMENT_TEXT_COPY_MAX_BYTES,
   type AttachmentTextSource
-} from '../../../../../../shared/attachment-text/attachment-text-source'
+} from '#shared/attachment-text/attachment-text-source'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { formatAttachmentPreviewError } from './native-chat-text-attachment-error'
 import { createChatAttachmentReader } from './native-chat-text-attachment-read'
-import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { chatTextAttachmentName } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
   useState,
@@ -189,22 +190,24 @@ export function NativeChatTextAttachmentPreview({
           {copied &&
             t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')}
         </span>
-        <NativeChatAttachmentPreviewHeader
-          filePath={text !== undefined ? 'pasted.txt' : path}
-          title={name}
-          copy={{
-            onCopy: () => void run('copy'),
-            disabled: busy || source.size === null || copyTooLarge,
-            copied,
-            tooLarge: copyTooLarge
-          }}
-          save={{
-            onSave: () => void run('save'),
-            disabled: busy || source.size === null,
-            saving: busy && busyAction === 'save'
-          }}
-          menu={menu}
-        />
+        <ImagePreviewEscapeContext value={busy ? null : close}>
+          <NativeChatAttachmentPreviewHeader
+            filePath={text !== undefined ? 'pasted.txt' : path}
+            title={name}
+            copy={{
+              onCopy: () => void run('copy'),
+              disabled: busy || source.size === null || copyTooLarge,
+              copied,
+              tooLarge: copyTooLarge
+            }}
+            save={{
+              onSave: () => void run('save'),
+              disabled: busy || source.size === null,
+              saving: busy && busyAction === 'save'
+            }}
+            menu={menu}
+          />
+        </ImagePreviewEscapeContext>
         {error ? (
           <div
             role="alert"

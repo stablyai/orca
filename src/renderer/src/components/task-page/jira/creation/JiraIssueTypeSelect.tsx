@@ -6,7 +6,7 @@ import {
   SelectItem
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { JiraIssueType } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssueType } from '#shared/jira/jira-types'
 
 export function JiraIssueTypeSelect({
   issueTypes,

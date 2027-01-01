@@ -36,7 +36,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
 import { TaskPageGitHubBlockedBadge } from '@/components/task-page/github/listing/task-page-github-blocked-badge'
 import { GitHubLabelChip } from '@/components/github/github-label-chip'
-import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
+import { getGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { GHAssigneesCell } from './AssigneesCell'
 import { PRReviewCell } from '../pull-requests/ReviewCell'
@@ -388,7 +388,7 @@ function GitHubTaskRow({
             {attachedWorkspace
               ? item.type === 'pr'
                 ? t('auto.components.TaskPage.7753652524', 'Resume')
-                : t('auto.components.TaskPage.606a85c774', 'Open')
+                : t('auto.components.TaskPage.openAction', 'Open')
               : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
             <ArrowRight className="size-3" />
           </Button>

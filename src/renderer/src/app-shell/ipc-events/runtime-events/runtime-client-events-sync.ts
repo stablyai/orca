@@ -1,10 +1,10 @@
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 
-export type RuntimeClientEventSubscriptionHandle = {
+type RuntimeClientEventSubscriptionHandle = {
   unsubscribe: () => void
 }
 
-export type RuntimeClientEventsSyncDeps = {
+type RuntimeClientEventsSyncDeps = {
   /** Current desired hosts. Membership and key changes must synchronously call sync;
    *  retries and settlements use the ownership that reconciliation established. */
   getDesiredEnvironmentIds: () => string[]
@@ -29,7 +29,7 @@ export type RuntimeClientEventsSyncDeps = {
   random?: () => number
 }
 
-export type RuntimeClientEventsSync = {
+type RuntimeClientEventsSync = {
   /** Reconciles desired hosts; recovery ids explicitly wake those hosts before their retry deadline. */
   sync: (recoveryEnvironmentIds?: readonly string[]) => void
   /** Retires all ownership so in-flight subscriptions are released on settlement. */

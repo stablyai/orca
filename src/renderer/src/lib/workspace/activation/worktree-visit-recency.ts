@@ -1,12 +1,12 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { recordDraft } from '../../../store/record-transitions/keyed-record-transitions'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 /** The persisted focus-recency map is host-qualified for new writes. */
 export type WorktreeVisitOwner = Pick<Worktree, 'id' | 'hostId'>

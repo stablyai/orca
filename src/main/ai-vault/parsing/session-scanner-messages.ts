@@ -3,7 +3,7 @@ import {
   getAgentRowPrimaryText
 } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { getOrcaDispatchBriefPointerDispatchId } from '#shared/orchestration/workers/dispatch-brief-pointer'
-import type { AiVaultSessionPreviewMessage } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionPreviewMessage } from '#shared/ai-vault/contracts/ai-vault-types'
 import { timestampIso } from './session-scanner-accumulator'
 import {
   extractFullFirstUserPromptText,
@@ -15,7 +15,7 @@ import {
   normalizeTitleText,
   normalizePreviewText
 } from './session-scanner-text-normalization'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { SessionAccumulator } from '../session-scanner-types'
 import { transcriptMessagesFromDecodedMessage } from '../transcripts/session-transcript-message-content'
 import {
@@ -73,7 +73,7 @@ export function addDecodedSessionMessage(
   const textParts = display.blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
   const userPrompt = message.role === 'user' && options?.seedFirstUserPrompt !== false
   if (userPrompt && !accumulator.firstUserPrompt && shouldCaptureFullFirstUserPrompt()) {
-    accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts)
+    accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts, accumulator.agent)
   }
   if (accumulator.messages.active) {
     for (const transcript of transcriptMessagesFromDecodedMessage(message)) {

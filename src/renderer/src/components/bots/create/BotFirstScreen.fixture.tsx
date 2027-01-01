@@ -1,11 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../shared/native-chat/native-chat-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { BotFirstScreen } from './BotFirstScreen'
 

@@ -8,23 +8,24 @@ import type { AppState } from '@/store/types'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { Bot } from '#shared/bot-types'
 import { BOTS_SHARE_CONNECTION_SET_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { relayedWslHostOf } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   botHostHasCapability,
   pairedBotHostStatus,
   pinRuleOfCapabilities,
   type BotPinRule
 } from './bot-host-capability'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 function pairedStatus(
   hostId: ExecutionHostId,
@@ -115,7 +116,9 @@ export function useMaySetBotConnection(bot: Pick<Bot, 'hostId' | 'shareViewer'>)
 const selectPinRule = (entry: RuntimeEnvironmentStatus | undefined): BotPinRule =>
   isRuntimeHostContactRevoked(entry)
     ? null
-    : pinRuleOfCapabilities(lastVerifiedRuntimeStatus(entry)?.capabilities)
+    : pinRuleOfCapabilities(lastVerifiedRuntimeStatus(entry)?.capabilities, {
+        sessionTabsOnly: isWebClientLocation()
+      })
 
 /** `botPinRule`, kept current as the server's status changes. */
 export function useBotPinRule(bot: { hostId: ExecutionHostId } | null): BotPinRule {

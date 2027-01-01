@@ -2,7 +2,7 @@ import { registerWebviewDragPassthroughSurface } from '@/lib/browser/guest/webvi
 import { retainWebviewDragListeners } from '@/lib/browser/guest/webview-registry'
 import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
 import { syncBrowserClientPagePaintRetention } from './browser-client-page-paint-retention'
-import type { BrowserClientPageRendererIdentity as RendererPageIdentity } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRendererIdentity as RendererPageIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 
 export type BrowserClientPageVisibleAttachment = {

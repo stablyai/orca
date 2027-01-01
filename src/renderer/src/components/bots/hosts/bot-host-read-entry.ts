@@ -14,7 +14,7 @@ export type BotReadEntry<T> = {
   /** A read is queued (next microtask, or after the minimum gap). */
   scheduled: boolean
   timer: ReturnType<typeof setTimeout> | null
-  inFlight: boolean
+  inFlight: boolean | 'retry'
   /** A read landed since a surface opened the entry: what it shows is no longer only the kept value. */
   landed: boolean
   /** Wall-clock ms when a read last landed on this entry (0 until one lands). */

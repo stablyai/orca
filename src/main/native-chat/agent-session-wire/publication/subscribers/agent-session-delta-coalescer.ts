@@ -1,5 +1,5 @@
 import { appendWithinUtf8ByteLimit } from './agent-session-delta-prefix'
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 // Coalesce token deltas into text snapshots to reduce journal writes and subscriber frames.
 // Flush text before lifecycle events so completion/approval rows cannot overtake preceding text.

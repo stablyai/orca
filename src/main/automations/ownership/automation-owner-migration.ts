@@ -21,10 +21,10 @@ import {
   sanitizeSshTargetGeneration
 } from '#shared/remote-runtime/ssh/ssh-target-generation'
 
-export type AutomationOwnerClassification = 'owned' | 'orphan' | 'ambiguous'
+type AutomationOwnerClassification = 'owned' | 'orphan' | 'ambiguous'
 
 /** Use the authority’s persisted registry; runtime-owned records are ambiguous desktop mirrors. */
-export function classifyAutomationOwner(
+function classifyAutomationOwner(
   automation: Automation,
   knownSshTargetIds: ReadonlySet<string>,
   workspacePin?: AutomationWorkspaceSshPin,
@@ -52,7 +52,7 @@ export function classifyAutomationOwner(
     : 'orphan'
 }
 
-export type AutomationOwnerMigrationInput = {
+type AutomationOwnerMigrationInput = {
   automations: readonly Automation[]
   sshTargets: readonly SshTarget[]
   repos: readonly Repo[]
@@ -62,7 +62,7 @@ export type AutomationOwnerMigrationInput = {
   storageAuthority?: 'desktop' | 'runtime'
 }
 
-export type AutomationOwnerMigrationResult = {
+type AutomationOwnerMigrationResult = {
   automations: Automation[]
   sshTargets: SshTarget[]
   sshTargetGenerationCounter: number

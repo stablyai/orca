@@ -4,7 +4,7 @@ import {
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
   shouldUseNonLatinShortcutPhysicalFallback
-} from '../../../../../shared/keybindings/input'
+} from '#shared/keybindings/input'
 
 // Insecure web origins lack navigator.clipboard; preserve the native paste gesture as their only clipboard path.
 export function shouldUseClipboardEventPaste(args: {

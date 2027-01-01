@@ -14,7 +14,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
   SkillCloudOperation,
   SkillCloudOwnedShare
-} from '../../../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/sharing/skill-cloud-contract'
 import { SkillSharedLinksView } from './SkillSharedLinksView'
 import { useOwnedSkillShares } from './use-owned-skill-shares'
 

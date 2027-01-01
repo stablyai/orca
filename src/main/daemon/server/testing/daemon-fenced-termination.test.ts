@@ -7,12 +7,12 @@ import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { DaemonServer } from '../daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
-import { createProcessTableSnapshotReader } from '../../../../shared/process-observation/tables/process-snapshot-cache'
+import { createProcessTableSnapshotReader } from '#shared/process-observation/tables/process-snapshot-cache'
 import { inspectSpawnFileChildProcessesFromRows } from '../../pty-subprocess/spawn-file-child-processes'
 import { beginTerminalHostFencedTermination } from '../../terminal-host/terminal-host-fenced-termination'
 import { handleDaemonFencedTermination } from '../daemon-fenced-termination'
-import { ClaimedAgentPtyOwnerRegistry } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
-import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { ClaimedAgentPtyOwnerRegistry } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import type { AgentSessionOwnerBinding } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 function createMockSubprocess(): SubprocessHandle {
   let notifyExit: ((code: number) => void) | undefined

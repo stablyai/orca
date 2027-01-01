@@ -1,22 +1,22 @@
 import { notifyCrewOfMessage } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
-import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
+import type { WorkerSettings } from '#shared/orchestration/workers/worker-settings'
 import type {
   MessageType,
   MessagePriority,
   MessageDeliveryContract,
   MessageRow
 } from '../orchestration-records'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { generateId } from '../generated-id'
 import { exposeMessageTimestamps } from '../utc-timestamp'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
-import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { callerMailProvenance, type OrcaAuthoredMail } from './message-orca-provenance'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import {
   clearWorkerMailCutoff,
   recordWorkerMailCutoff,
@@ -51,9 +51,12 @@ export type MessageInsert = {
   senderDispatchId?: string
   /** Orca wrote this mail itself, so its payload (and for item mail its sender) stands. */
   orcaAuthored?: OrcaAuthoredMail
+  /** The bot request this answers or tells of, by Orca's own finding; kept in the payload, where a
+   *  sender's word for it never stands. */
+  aboutRequest?: string
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
   addressedSession?: string
-  /** The Dispatch addressed before its worker's Run took over delivery. */
+  /** The Dispatch whose mail goes to a Run by redirection or on settlement. */
   redirectedDispatchId?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
   delegation?: boolean

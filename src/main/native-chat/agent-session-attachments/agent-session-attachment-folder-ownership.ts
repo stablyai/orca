@@ -45,7 +45,7 @@ export async function createUploadFolder(rootDir: string, uploadDir: string): Pr
 }
 
 /** `owned` once this store made the folder; `part` once it made, or handed out, the part file. */
-export type OwnedUploadFolder = { uploadDir: string; owned: boolean; part: boolean }
+type OwnedUploadFolder = { uploadDir: string; owned: boolean; part: boolean }
 
 /** Undoes an upload this store made: its part file, then its folder only if nothing else is in it. */
 export async function removeOwnedUpload(upload: OwnedUploadFolder): Promise<void> {

@@ -1,11 +1,11 @@
 import { webContents as allWebContents } from 'electron'
 import { z } from 'zod'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import { getBrowserExtensionContextSignal } from '../api-runtime/browser-extension-context-lifetime'

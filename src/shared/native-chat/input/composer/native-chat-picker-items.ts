@@ -10,6 +10,7 @@ import {
   limitSkillsAcrossScopes
 } from './native-chat-picker-skill-selection'
 import { getMatchRank } from './native-chat-picker-match-rank'
+import { foldSearchText } from '../../../locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../quick-open/quick-open-path-search'
 
 export type NativeChatPickerItem =
@@ -25,6 +26,8 @@ export type NativeChatPickerItem =
       aliases?: readonly string[]
       skillCollision: boolean
       orcaOwned?: true
+      /** Enter completes this command in the composer instead of dispatching it bare. */
+      insertOnPick?: true
       /** The provider reported this as its built-in command. */
       builtin?: true
     }
@@ -101,7 +104,7 @@ export function buildNativeChatPickerItems(
   limit?: number,
   /** `$` matches skill names only, so a shell word like `$CODEX_HOME` never hits a description. */
   trigger: '/' | '$' = '/',
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
 ): NativeChatPickerItem[] {
   // Only shared sigils collide: /review and $review remain separate.
   const sharedSigil = skillSigil === '/'
@@ -111,8 +114,8 @@ export function buildNativeChatPickerItems(
   )
   const mergedSkills = mergeNativeChatSkills(skills, sessionSkills, unclassified, skillSigil)
   const skillNames = new Set(mergedSkills.map((skill) => skill.name))
-  const available = commandAvailable
-    ? commands.filter(({ name }) => commandAvailable(name))
+  const available = acceptsCommandText
+    ? commands.filter(({ name }) => acceptsCommandText(`/${name}`))
     : commands
   const orcaNames = new Set(available.filter((c) => c.orcaOwned).map((command) => command.name))
   const resolvedCommands = available.filter(
@@ -142,6 +145,7 @@ export function buildNativeChatPickerItems(
         ...(command.aliases ? { aliases: command.aliases } : {}),
         skillCollision: sharedSigil && !command.orcaOwned && skillNames.has(command.name),
         ...(command.orcaOwned ? { orcaOwned: true as const } : {}),
+        ...(command.insertOnPick ? { insertOnPick: true as const } : {}),
         ...(command.builtin ? { builtin: true as const } : {})
       },
       stableOrder: index
@@ -262,7 +266,7 @@ function rankItems<T extends NativeChatPickerItem>(
   if (!query) {
     return entries.map((entry) => entry.item)
   }
-  const searchQuery = toComposedSearchQuery(query)
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   return entries
     .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, searchQuery, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
@@ -276,7 +280,7 @@ export function preferredNativeChatPickerIndex(
   items: readonly NativeChatPickerItem[],
   query: string
 ): number {
-  const searchQuery = toComposedSearchQuery(query)
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {

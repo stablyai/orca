@@ -16,6 +16,7 @@ type StatusReaders = Pick<
   | 'sidebar'
   | 'input'
   | 'usageLimits'
+  | 'threads'
 >
 
 /** Feeds the hook status rows to every part that reads them; returns the detach. */
@@ -31,7 +32,7 @@ export function attachAgentStatusStore(
   bots.externalConversations.current()
   // Before any row is read: each is filed under its terminal's workspace as it arrives.
   store.setHookRowWorkspace?.((row) =>
-    hookRowWorkspace(row, records.getPtyRecordForPaneKey(row.paneKey), () => bots.bots.list())
+    hookRowWorkspace(row, records.getPtyRecordForPaneKey(row.paneKey), () => bots.records.list())
   )
   const detachTransitions = agents.agentTransitions.attach(store)
   const detachCrew = watchHookRowsForCrews(store, crewChanges, crewStatusFreshness)
@@ -46,16 +47,19 @@ export function attachAgentStatusStore(
   const detachHookStatus = subscribe && [
     subscribe((event) => {
       const row = toAgentStatusIpcPayload(event)
-      tabs.agentTabTitles.noteStatus(row)
+      tabs.agentTabTitles.noteStatus(row, event.sessionCleared === true)
+      parts.threads.agentRowChanged(row)
       if (parts.usageLimits.terminalUsageLimit.hasPendingClaude) {
         parts.usageLimits.terminalUsageLimit.observeClaudeStop(event.hookEventName, row)
       }
     }),
     subscribe((row) => input.settleHookTurnStart(row))
   ]
+  const detachEnds = store.subscribeStatusRowEnds?.((row) => parts.threads.agentEnded(row))
   return () => {
     detachCrew()
     detachRows()
+    detachEnds?.()
     crewChanges.notify(new Set(['status', 'names']))
     detachHookStatus?.forEach((detach) => detach())
     detachTransitions()

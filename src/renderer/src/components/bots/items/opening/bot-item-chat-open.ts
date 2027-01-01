@@ -3,9 +3,8 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
-import type { BotItemChatOpenTargetResult } from '../../../../../../shared/rpc-contract/bots-items-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { openBotSession } from '../../chats/bot-session-open'
 
 const OPEN_TARGET_TIMEOUT_MS = 2_000
@@ -32,7 +31,7 @@ export async function openBotItemChat(
   const intent = watchChatOpenIntent()
   const frontTab = selectFrontTab(useAppStore.getState())?.id
   // An older or unreachable host cannot say; the saved chat opens then.
-  const target = await callBotRpc<BotItemChatOpenTargetResult>(
+  const target = await callBotRpc(
     bot,
     'bots.items.chatOpenTarget',
     { item: item.uid },

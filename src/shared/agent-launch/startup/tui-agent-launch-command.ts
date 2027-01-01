@@ -24,9 +24,11 @@ import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
+  typedStartupArgQuoter,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { OPENCODE_STARTUP_EFFORT_ENV } from './opencode-startup-prompt'
 import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
@@ -70,6 +72,9 @@ export function withAgentTerminalInputArgs(
     ? `${command} ${inputArgs.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : command
 }
+
+export const AGENT_COMMAND_OVERRIDE_CONFLICT =
+  'Agent command override conflicts with the requested launch preferences. Remove model, effort or permission flags from the command override.'
 
 export type ResolvedAgentLaunchCommand =
   | {
@@ -159,19 +164,15 @@ export function resolveAgentLaunchCommand(
         ([key, value]) => commandOverrideOptions.appliedValues[key] !== value
       )
     ) {
-      return {
-        ok: false,
-        error:
-          'Agent command override conflicts with the requested launch preferences. Remove model, effort or permission flags from the command override.'
-      }
+      return { ok: false, error: AGENT_COMMAND_OVERRIDE_CONFLICT }
     }
   }
   const rawTokens = trailingTokens.tokens
   const keptTokens = args.sessionOptionsOverrideAgentArgs
     ? removeOverriddenAgentSessionArgs(args.agent, resolvedOptions.appliedValues, rawTokens)
     : rawTokens
-  const render = (tokens: readonly string[]): string =>
-    tokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')
+  const quoteArg = typedStartupArgQuoter(args.agentArgs ?? '', args.shell)
+  const render = (tokens: readonly string[]): string => tokens.map(quoteArg).join(' ')
   const withArgs = (suffix: string, head = command): string => (suffix ? `${head} ${suffix}` : head)
   const initialTokens = args.sessionOptionsOverrideAgentArgs
     ? insertBeforeAgentArgTerminator(args.agent, keptTokens, resolvedOptions.args)
@@ -196,6 +197,15 @@ export function resolveAgentLaunchCommand(
   const resumeArgs = render(
     insertBeforeAgentArgTerminator(args.agent, keptTokens, resumeOptionArgs)
   )
+  const effort = args.sessionOptions?.effort
+  const startupEnv = {
+    ...(args.suppressStartupUpdatePrompt ? STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] : {}),
+    ...(args.agent === 'opencode' &&
+    typeof effort === 'string' &&
+    resolvedOptions.appliedValues.model !== undefined
+      ? { [OPENCODE_STARTUP_EFFORT_ENV]: effort }
+      : {})
+  }
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -209,9 +219,7 @@ export function resolveAgentLaunchCommand(
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
-      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
-      : {})
+    ...(Object.keys(startupEnv).length > 0 ? { startupEnv } : {})
   }
 }
 
@@ -250,6 +258,7 @@ export function terminalSessionOptionInputs(args: {
     const merged = mergeParsedExtraAgentArgs({
       agent: args.agent,
       defaultArgs: raw,
+      extraAgentArgs: args.extraAgentArgs,
       extras,
       shell: args.shell
     })

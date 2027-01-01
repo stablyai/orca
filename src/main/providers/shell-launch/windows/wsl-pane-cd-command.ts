@@ -1,5 +1,5 @@
-import { toLinuxPath } from '../../../../shared/file-access/wsl-paths'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { toLinuxPath } from '#shared/file-access/wsl-paths'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 
 const DRIVE_PATH = /^([A-Za-z]):[/\\]/
 

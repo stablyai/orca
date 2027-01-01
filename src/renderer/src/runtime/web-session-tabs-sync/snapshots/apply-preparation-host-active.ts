@@ -1,6 +1,6 @@
 import type { prepareWebSessionTabsSnapshotBrowser } from './apply-preparation-browser'
 import { isAgentSessionTab } from '../tab-projection/terminal-surfaces'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 
 type BrowserPreparation = ReturnType<typeof prepareWebSessionTabsSnapshotBrowser>
 

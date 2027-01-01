@@ -9,7 +9,7 @@ const NO_FOLLOW = fsConstants.O_NOFOLLOW
 
 export type RepoCommonDirCache = Map<string, Promise<string | null>>
 
-export type LocalGitBranchResult =
+type LocalGitBranchResult =
   | { kind: 'branch'; branch: string }
   | { kind: 'detached' }
   | { kind: 'missing' }
@@ -188,7 +188,7 @@ async function resolveCheckoutGitDir(
   }
 }
 
-export function resolveLocalRepoCommonDir(
+function resolveLocalRepoCommonDir(
   repoId: string,
   repoPath: string,
   cache: RepoCommonDirCache

@@ -1,7 +1,7 @@
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
 import type { AgentModelCatalogReadParams } from './agent-model-catalog-service-contract'
 import type { AgentModelCatalogBinding } from './agent-model-catalog-snapshot'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import type { AgentModelCatalogRefresh } from './agent-model-catalog-refresh'
 
@@ -100,7 +100,7 @@ export async function waitForAgentModelCatalogRead(input: {
   store: AgentModelCatalogStore
   refresh: () => AgentModelCatalogRefresh | undefined
   binding: () => AgentModelCatalogBinding | undefined
-}): Promise<void> {
+}): Promise<AgentModelCatalogRefresh | undefined> {
   const { params, store } = input
   // Once the reader stops waiting, nothing it left behind subscribes to or holds a listing wait.
   const left = new AbortController()
@@ -134,6 +134,7 @@ export async function waitForAgentModelCatalogRead(input: {
   }
   await waitWithinAgentModelCatalogRead(input.reader, wait())
   left.abort()
+  return refresh
 }
 
 /** The operation owns its original budget even while a resolver cannot be cancelled. */

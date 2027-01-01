@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hashRelayCredential } from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
+import { hashRelayCredential } from '#shared/remote-runtime/relay/relay-credential-hash'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 

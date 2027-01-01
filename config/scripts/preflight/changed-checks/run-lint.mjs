@@ -28,6 +28,7 @@ export const LINT_STEPS = [
   'lint:js-plugins',
   'oxlint',
   'check:dead-classes',
+  'check:side-effect-imports',
   'audit:code-quality:native',
   'verify:rpc-params-catalog',
   'test:ast-grep',

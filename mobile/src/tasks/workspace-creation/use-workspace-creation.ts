@@ -1,4 +1,4 @@
-import type { ProjectDetailLoadingModel } from '../project-board/use-mobile-tasks-project-detail-loading'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { useMobileTasksWorkspaceCreateActions } from './use-mobile-tasks-workspace-create-actions'
 import {
   useMobileTasksWorkspaceCreateProjection,
@@ -11,7 +11,8 @@ import type { WorkspaceCreationState } from './use-workspace-creation-state'
 
 /** What creating a workspace takes from the Tasks screen; nothing else of the screen reaches it. */
 export type WorkspaceCreationScreen = Pick<
-  ProjectDetailLoadingModel,
+  ListAndDetailEffectsModel,
+  | 'clearItemFailure'
   | 'client'
   | 'hostCapabilities'
   | 'hostId'
@@ -21,6 +22,9 @@ export type WorkspaceCreationScreen = Pick<
   | 'runtimeTaskSettings'
   | 'setActionItem'
   | 'setError'
+  | 'setMergeMethodTaskItem'
+  | 'setPendingHostedMerge'
+  | 'setPendingHostedStateChange'
   | 'setRuntimeTaskSettings'
   | 'taskStateHydrated'
   | 'tasksSupported'

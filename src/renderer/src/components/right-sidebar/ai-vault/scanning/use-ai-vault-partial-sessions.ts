@@ -2,11 +2,8 @@ import { startTransition, useEffect, type RefObject } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
-import type {
-  AiVaultListResult,
-  AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/execution-host/execution-host'
+import type { AiVaultListResult, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultAppliedScan } from './ai-vault-applied-scan'
 import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 

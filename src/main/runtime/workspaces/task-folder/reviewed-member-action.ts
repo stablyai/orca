@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
 import {
@@ -9,7 +9,7 @@ import {
   stageDeletionsBehindLinks
 } from '../../../git/source-control/mutations/linked-folder-stage-paths'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
-import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
+import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { runTaskFolderGit } from './task-folder-git'
 
@@ -98,13 +98,20 @@ async function unchangedGitlinks(
 
 async function stageReviewedPaths(
   member: TaskFolderMemberCheckout,
-  selected: readonly string[]
+  selected: readonly string[],
+  untracked: ReadonlySet<string>
 ): Promise<void> {
   const { checkoutPath } = member
   try {
-    for (const command of bulkPathspecCommands(['add', '--'], selected, checkoutPath, {}, 'git')) {
-      await assertMemberIdentity(member)
-      await runTaskFolderGit(checkoutPath, command)
+    // Plain add exits 1 for a tracked file inside an ignored folder; --update stages it cleanly.
+    for (const [addArgs, files] of [
+      [['add', '--update', '--'], selected.filter((file) => !untracked.has(file))],
+      [['add', '--'], selected.filter((file) => untracked.has(file))]
+    ]) {
+      for (const command of bulkPathspecCommands(addArgs, files, checkoutPath, {}, 'git')) {
+        await assertMemberIdentity(member)
+        await runTaskFolderGit(checkoutPath, command)
+      }
     }
   } catch (error) {
     if (!isBeyondSymlinkRefusal(error)) {
@@ -113,12 +120,14 @@ async function stageReviewedPaths(
     const wslDistro = parseWslUncPath(checkoutPath)?.distro
     const options = wslDistro ? { wslDistro } : {}
     const behindLinks = await pathsBehindLinkedFolders(checkoutPath, selected, error, options)
-    await assertMemberIdentity(member)
-    await stageDeletionsBehindLinks(checkoutPath, behindLinks, options)
+    // Deletions last: a file Git refuses must not leave them staged alone.
     await stageReviewedPaths(
       member,
-      selected.filter((file) => !behindLinks.has(file))
+      selected.filter((file) => !behindLinks.has(file)),
+      untracked
     )
+    await assertMemberIdentity(member)
+    await stageDeletionsBehindLinks(checkoutPath, behindLinks, options)
   }
 }
 
@@ -140,7 +149,10 @@ export async function prepareReviewedCommit(
     if (!selected.size || [...selected].some((file) => !reviewed.has(file) || file.endsWith('/'))) {
       throw new Error('Select files from the current changes before committing.')
     }
-    await stageReviewedPaths(member, [...selected])
+    const untracked = new Set(
+      status.changes.filter((change) => change.untracked).map((change) => change.path)
+    )
+    await stageReviewedPaths(member, [...selected], untracked)
     // Reject concurrent staging or a reviewed file replaced by a directory.
     const staged = await runTaskFolderGit(member.checkoutPath, [
       'diff',
@@ -149,7 +161,9 @@ export async function prepareReviewedCommit(
       '--name-status',
       '-z'
     ])
-    const indexPaths = staged.split('\0').filter((_, i) => i % 2 === 1)
+    const stagedFields = staged.split('\0')
+    const indexPaths = stagedFields.filter((_, i) => i % 2 === 1)
+    const deletions = new Set(indexPaths.filter((_, i) => stagedFields[i * 2] === 'D'))
     const indexed = new Set(indexPaths)
     const unstageable = await unchangedGitlinks(
       member.checkoutPath,
@@ -157,7 +171,9 @@ export async function prepareReviewedCommit(
     )
     if (
       indexPaths.length !== selected.size - unstageable.size ||
-      indexPaths.some((file) => !selected.has(file))
+      indexPaths.some((file) => !selected.has(file)) ||
+      // --update stages a file replaced by a directory as a deletion, without the directory's files.
+      status.changes.some((change) => change.worktreeStatus !== 'D' && deletions.has(change.path))
     ) {
       throw new Error('The index changed. Review the staged files before committing.')
     }

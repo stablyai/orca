@@ -28,7 +28,7 @@ export type DistroWorktreeCheckDeps = {
   canCreateSymlinks: () => Promise<boolean>
 }
 
-export type DistroWorktree = {
+type DistroWorktree = {
   repoPath: string
   /** The record under the repo's `.git/worktrees`, on the Windows drive. */
   entry: string

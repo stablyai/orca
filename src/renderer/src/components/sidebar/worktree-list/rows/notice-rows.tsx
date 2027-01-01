@@ -3,7 +3,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
+import type { Row } from '#shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import { PendingWorktreeRow } from './PendingWorktreeRow'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
@@ -144,9 +144,10 @@ export function renderPendingCreationVirtualRow(args: {
       key={args.vItem.key}
       vItem={args.vItem}
       measureVirtualRowElement={args.measureVirtualRowElement}
-      className="absolute left-0 right-0 top-0 px-2 pb-1.5"
+      className="absolute left-0 right-0 top-0 px-1 pb-0.5"
     >
       <PendingWorktreeRow
+        layout="cards"
         creationId={args.row.creationId}
         repoName={args.row.repo?.displayName ?? null}
       />

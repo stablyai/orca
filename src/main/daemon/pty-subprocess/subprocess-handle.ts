@@ -46,6 +46,7 @@ export function createDaemonPtySubprocessHandle(args: {
   reportsChildExitStatus: boolean
   requestedCwd?: string
   sessionId: string
+  isAgent: boolean
   startupAgentRecognition: RecognizedAgentProcess | null
   /** Output buffered before this handle subscribed; replayed ahead of live events. */
   startupEvents?: ConptyStartupEvents
@@ -190,12 +191,15 @@ export function createDaemonPtySubprocessHandle(args: {
     // Windows proves the agent pid on a full read; POSIX reads carry it in their evidence instead.
     foregroundAgent: () => (process.platform === 'win32' ? foreground.cachedAgent() : null),
     pendingForegroundRefresh: foreground.pendingForegroundRefresh,
-    write: (data) => {
+    write: (data): void | false => {
       if (dead || ioFailed || masterRetired) {
         return
       }
       try {
-        proc.write(data)
+        const result: unknown = proc.write(data)
+        if (rustPtyMeta && result === false) {
+          return false
+        }
       } catch (error) {
         failIo('write', error)
       }
@@ -258,7 +262,8 @@ export function createDaemonPtySubprocessHandle(args: {
         physical.kill()
       }
     },
-    terminateOwnedTree: () => terminatePtyJob(proc),
+    terminateOwnedTree: () =>
+      terminatePtyJob(proc, args.isAgent || foreground.cachedAgent() !== null),
     forceKill: (idleGuard) => {
       if (!dead) {
         return physical.forceKill(idleGuard)

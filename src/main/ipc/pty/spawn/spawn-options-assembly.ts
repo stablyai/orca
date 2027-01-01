@@ -1,3 +1,5 @@
+import { withPiDraftExtension } from './pi-draft-extension'
+import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
@@ -24,7 +26,10 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
-import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
+import {
+  injectTerminalProjectEnv,
+  resolveTerminalProjectEnv
+} from '../../../pty/host-env/terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resume'
@@ -163,11 +168,16 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell,
     connectionId
   })
+  const hasPiDraft = env.ORCA_PI_PREFILL || env.ORCA_OMP_PREFILL
+  const draftCommand =
+    !connectionId && !input.preAdoptedStablePane && mcp.command && hasPiDraft
+      ? await withPiDraftExtension(input, mcp.command, env, shell, settings)
+      : mcp.command
   const pluginDir = !connectionId ? env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
   const viewedCommand =
-    pluginDir && mcp.command
-      ? withClaudeAgentViewPlugin(mcp.command, pluginDir, shell)
-      : mcp.command
+    pluginDir && draftCommand
+      ? withClaudeAgentViewPlugin(draftCommand, pluginDir, shell)
+      : draftCommand
   // Claude exits as root on its bypass switch; only a shell on this host shares main's uid.
   const rootLaunch = planClaudeRootLaunch({
     command: viewedCommand,
@@ -250,6 +260,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
+    if (isLocalHostShell && input.isDaemonHostSpawn) {
+      applyAgyTerminalLogin(env, projectEnv)
+    }
     injectTerminalProjectEnv(projectEnv, spawnOptions, env)
     await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     // Daemon spawns must honor saved Windows shell preference too.

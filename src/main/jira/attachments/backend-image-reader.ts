@@ -2,7 +2,7 @@ import {
   BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
   BackendRuntimeJiraImageResultSchema,
   type JiraImageGrantSnapshot
-} from '../../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import type { AttachmentImageBytes } from './image-cache'
 
 const MAX_MIRRORED_GRANTS = 2048

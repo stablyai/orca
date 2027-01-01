@@ -14,7 +14,7 @@ import { streamFramesFor } from '../transport/framing/daemon-stream-data-split'
 import type { DaemonToolRelayFront } from './daemon-tool-relay-front'
 
 /** Past this much unread on the app's stream, front notices wait for it to drain. */
-export const MAX_UNREAD_STREAM_BYTES = 1024 * 1024
+const MAX_UNREAD_STREAM_BYTES = 1024 * 1024
 
 /** Undefined leaves every other request to the router. */
 export function answerToolRelayFrontRequest(

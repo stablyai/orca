@@ -1,11 +1,11 @@
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 // Why the host: a twin's two hosts return the same PR under one repo id.
 export function taskPageWorkItemKey(item: GitHubWorkItem): string {
   return `${item.repoId}\u0000${item.repoHostId ?? ''}\u0000${item.id}`
 }
 
-export function sortedStrings(values: readonly string[] | undefined): string {
+function sortedStrings(values: readonly string[] | undefined): string {
   return [...(values ?? [])].sort().join('\u0000')
 }
 

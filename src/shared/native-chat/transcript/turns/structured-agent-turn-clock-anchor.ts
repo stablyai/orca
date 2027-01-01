@@ -16,7 +16,7 @@ export type StructuredAgentTurnClockLatch = {
   hostNow?: number
 }
 
-export function latchStructuredAgentTurnClock(
+function latchStructuredAgentTurnClock(
   turnId: string,
   now: number,
   hostClock: StructuredAgentHostClock | null | undefined
@@ -29,7 +29,7 @@ export function latchStructuredAgentTurnClock(
 }
 
 /** Lazy clock read avoids treating rerenders of a latched turn as new sightings. */
-export type StructuredAgentTurnClockReader = () => number
+type StructuredAgentTurnClockReader = () => number
 
 /** Retain latch identity while the turn holds so callers can compare references. */
 export function stepStructuredAgentTurnClock(input: {

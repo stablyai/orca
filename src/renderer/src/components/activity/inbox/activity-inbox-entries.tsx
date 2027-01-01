@@ -12,7 +12,7 @@ import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-be
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
@@ -29,9 +29,10 @@ import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import type { Bot } from '../../../../../shared/bot-types'
-import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
-import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
+import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import {
   activityThreadRowCopy,
   activityThreadStatusId,
@@ -43,6 +44,7 @@ import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
@@ -51,6 +53,8 @@ export type ActivityInboxEntry =
       key: string
       at: number
       thread: AgentPaneThread
+      /** While a follow-up runs, show the unread result but keep actions and live state on the chat. */
+      result?: AgentPaneThread
       ask: boolean
       /** Read rows stay listed, drawn read, until cleared. */
       read: boolean
@@ -260,7 +264,10 @@ function AgentEntryRow({
 }: RowProps<'agent'> & { onOpenThread: (thread: AgentPaneThread) => void }): React.JSX.Element {
   const { thread, bot } = entry
   const t = useTranslate()
-  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(
+    entry.result ?? thread,
+    t
+  )
   const where = bot ? taskTitle : workspaceLabel
   const controls = useActivityInboxRowControls(entry)
   return (
@@ -270,7 +277,7 @@ function AgentEntryRow({
       {...controls}
       avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
       title={bot ? bot.name : taskTitle}
-      timestamp={thread.latestTimestamp}
+      timestamp={entry.at}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
       contextIcon={
         <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />
@@ -397,9 +404,8 @@ function AccessEntryRow({
 }: RowProps<'access'>): React.JSX.Element {
   const { request, bot } = entry
   const t = useTranslate()
-  // The name can be empty; the request toast falls back to the handle the same way.
-  const requester = request.requester.name || request.requester.handle
-  const source = request.source === 'slack' ? 'Slack' : 'Linear'
+  const requester = accessRequestPerson(request)
+  const source = CONNECTOR_SOURCE_NAMES[request.source]
   return (
     <ActivityInboxRow
       rowKey={entry.key}

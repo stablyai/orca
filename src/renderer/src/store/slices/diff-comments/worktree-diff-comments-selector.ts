@@ -1,9 +1,6 @@
-import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import {
-  authorityKey,
-  type HostAuthority
-} from '../../../../../shared/execution-host/host-authority'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { authorityKey, type HostAuthority } from '#shared/execution-host/host-authority'
+import type { Worktree } from '#shared/worktree/types'
 import type { AppState } from '../../types'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import {
@@ -14,8 +11,8 @@ import {
   findIndexedDetectedWorktrees,
   findIndexedWorktreeRows
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo

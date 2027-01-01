@@ -1,14 +1,22 @@
 // `orca bot connectors`: what a bot can use where, merged live from desktop connectors and Orca Cloud.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
-import { botLarkApps, botTelegramBots, type Bot } from '../../../../../../shared/bot-types'
+import {
+  botLarkApps,
+  botPluginAccounts,
+  botTelegramBots,
+  type Bot
+} from '../../../../../../shared/bot-types'
 import {
   botConnectorServices,
   type BotConnectorWorkspace,
   type BotConnectorsView,
   type LocalChatConnectorState
 } from '../../../../../../shared/bots/connectors/bot-connectors-view'
+import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/external-conversation-link'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
+import { pluginWorkspaceRef } from '#shared/connectors/plugin-chat-accounts'
 import { BotConnectors } from '../../../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
@@ -22,6 +30,7 @@ import {
 } from '../../../../../local-connectors/chat-actions'
 import { ownerPostTarget } from '../../../../../local-connectors/post-to-owner'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
+import type { BotMessagingHosts } from '../../../../agent-session/bots/bot-removal'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { CONNECTOR_ACT_METHOD } from '../../connectors/connector-act'
 
@@ -74,7 +83,8 @@ async function ownerPostRoute(
 
 async function readLocalChatConnectors(
   bot: Bot,
-  runtime: LocalChatActionRuntime
+  runtime: LocalChatActionRuntime,
+  pluginAccountHost: BotMessagingHosts['chatAppHostLifecycle']
 ): Promise<{ services: LocalChatConnectorState[]; workspaces: BotConnectorWorkspace[] }> {
   const adapters = listLocalChatActions()
   const covered = new Set<string>()
@@ -150,8 +160,46 @@ async function readLocalChatConnectors(
       }))
     )
   }
-  if (!covered.has('imessage') && runtime.imessageHost) {
-    const ownerPlace = await runtime.imessageHost.ownerPlace(bot.id).catch(() => null)
+  const pluginAccounts = botPluginAccounts(bot)
+  if (pluginAccounts.length > 0) {
+    const host = await pluginAccountHost?.startIfConfigured()
+    const connected = new Map(
+      host
+        ?.list()
+        .flatMap(({ account, botId, listedId, state }) =>
+          botId === bot.id && state === 'connected'
+            ? [[listedId, host.connection(account)?.limits.writesFirst] as const]
+            : []
+        )
+    )
+    const ownerPost = await ownerPostTarget(runtime, bot.id).catch(() => null)
+    for (const { id, appName, name } of pluginAccounts) {
+      const available = connected.has(id)
+      const isOwnerPost =
+        ownerPost?.source === 'plugin' && ownerPost.externalId.startsWith(`${id}:`)
+      services.push({
+        source: 'plugin',
+        name: appName,
+        actsAs: 'bot',
+        available,
+        ...(available ? {} : { unavailableReason: `Orca has no connection to ${appName} now.` }),
+        ...(connected.get(id)
+          ? {
+              tool: 'orca chat-app',
+              verbs: ['find', 'post'],
+              ...(isOwnerPost ? { detail: `\`${OWNER_POST}\` goes here` } : {})
+            }
+          : { tool: 'orca bot reply', detail: 'replies in waking chats' })
+      })
+      workspaces.push({
+        source: 'plugin',
+        ref: pluginWorkspaceRef(id),
+        label: name ? `${appName} · ${name}` : appName
+      })
+    }
+  }
+  if (!covered.has('imessage') && runtime.parts.bots.imessageHost) {
+    const ownerPlace = await runtime.parts.bots.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
       services.push({
         source: 'imessage',
@@ -184,9 +232,12 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
   params: BotConnectors,
   handler: async ({ callerSessionId }, context): Promise<BotConnectorsView> => {
     const { runtime, pairedDeviceId } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     // A session id names a chat only on its own host.
-    const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
+    const bot =
+      pairedDeviceId === undefined
+        ? botOfSession(runtime.parts.bots.records, callerSessionId)
+        : null
     if (!bot) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }
@@ -197,7 +248,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
       readGhSignIn(),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
-      readLocalChatConnectors(bot, runtime)
+      readLocalChatConnectors(bot, runtime, runtime.parts.bots.chatAppHostLifecycle)
     ])
     const sources =
       capabilities && !(capabilities instanceof Error) && capabilities.ok
@@ -220,10 +271,12 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
+    const cloudHasTeams = listsTeams(runtime.parts.bots.getConnectorCloud()?.cloudFeatures())
     return {
       bot: bot.name,
       services: botConnectorServices(
-        bot,
+        // A company stays saved when Teams is switched off again.
+        cloudHasTeams ? bot : { ...bot, teamsCompanies: undefined },
         {
           gh,
           server: orcaSignInServer(runtime.parts.host),
@@ -233,7 +286,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
               : capabilities && !capabilities.ok
                 ? capabilities.message
                 : undefined,
-          linear: (await runtime.linearStatus()).connected,
+          linear: hasUsableLinearAccess(await runtime.linearStatus()),
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
           googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },

@@ -3,7 +3,7 @@
 // only released once a working successor sees every folder it saw.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
-import type { WatchWorktreeResult } from '../../../../../../shared/file-watch/watch-worktree-result'
+import type { WatchWorktreeResult } from '#shared/file-watch/watch-worktree-result'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import type * as localRoots from './editor-external-watch-local-roots'
 import { refreshDeferredWatchRoot, type HeldWatchRoots } from './editor-external-watch-local-roots'

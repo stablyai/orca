@@ -1,5 +1,5 @@
 import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
-import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { resolveRuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -18,16 +18,18 @@ import {
   MoveTab,
   SetTabProps,
   UpdatePaneLayout
-} from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+} from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 export const SESSION_TAB_MUTATION_METHODS = [
   defineLayoutWriteMethod({
     name: 'session.tabs.activate',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotLinkActivateTab,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['session.tabs.activate']> => {
       const { runtime, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
@@ -110,7 +112,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
     },
     params: MoveTab,
     handler: async (params, context) => {
@@ -156,7 +158,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'refused',
-      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
     },
     params: UpdatePaneLayout,
     handler: async (params, context) => {
@@ -217,7 +219,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'refused',
-      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
     },
     params: SetTabProps,
     handler: async (params, context) => {

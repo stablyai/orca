@@ -68,6 +68,9 @@ export class LazyRuntimeGitHubReviewMutationCommands implements ReviewMutationSu
       }))
   }
 
+  rerunRepoPRCheck: ReviewMutationSurface['rerunRepoPRCheck'] = async (...args) =>
+    (await this.load()).rerunRepoPRCheck(...args)
+
   rerunRepoPRChecks: ReviewMutationSurface['rerunRepoPRChecks'] = async (...args) =>
     (await this.load()).rerunRepoPRChecks(...args)
 

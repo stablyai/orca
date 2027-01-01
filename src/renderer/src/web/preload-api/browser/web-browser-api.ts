@@ -1,7 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { noopUnsubscribe } from '../web-storage'
-import type { BrowserCookieRefreshTarget } from '../../../../../shared/browser/cookies/browser-cookie-refresh'
+import type { BrowserCookieRefreshTarget } from '#shared/browser/cookies/browser-cookie-refresh'
 
 function desktopOnlyExtensionsResult(): { ok: false; error: string } {
   return {
@@ -160,6 +160,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
               )
             }
       ),
+    sessionImportSources: undefined,
     sessionImportDataFromBrowser: () =>
       Promise.resolve({
         ok: false as const,
@@ -174,7 +175,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionClearCookiesForClientHost: () => Promise.resolve(null),
     sessionClearCookiesForSshHost: () => Promise.resolve(false),
     sitePermissionsList: () => Promise.resolve([]),
-    sitePermissionsSet: () => Promise.resolve([]),
+    sitePermissionsSet: () => Promise.reject(new Error('Not available in the web client')),
     notifyActiveTabChanged: () => Promise.resolve(false),
     extensionsList: () => Promise.resolve({ active: false, extensions: [] }),
     extensionsSetEnabled: () => Promise.resolve(desktopOnlyExtensionsResult()),

@@ -3,16 +3,10 @@
 // reads in English, as the phone's run rows do.
 import { createContext, useContext } from 'react'
 import { Text } from 'react-native'
-import { automationWaitLabel } from '../../../../src/shared/automations/automation-wait-label'
-import { sayAutomationRunEnglish } from '../../../../src/shared/automations/automation-run-row-copy'
-import {
-  itemWaitEndedText,
-  itemWaitSetText
-} from '../../../../src/shared/automations/item-wait-copy'
-import {
-  itemWaitEnded,
-  type ItemWaitFacts
-} from '../../../../src/shared/automations/item-wait-events'
+import { automationWaitLabel } from '#shared/automations/automation-wait-label'
+import { sayAutomationRunEnglish } from '#shared/automations/automation-run-row-copy'
+import { itemWaitEndedText, itemWaitSetText } from '#shared/automations/item-wait-copy'
+import { itemWaitEnded, type ItemWaitFacts } from '#shared/automations/item-wait-events'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { typography } from '../../theme/mobile-theme'

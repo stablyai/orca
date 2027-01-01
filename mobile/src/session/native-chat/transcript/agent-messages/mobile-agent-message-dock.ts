@@ -1,10 +1,10 @@
-import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import {
   isWorkerMailSender,
   workerDockActivityBadge,
   type WorkerActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+} from '#shared/orchestration/workers/worker-activity-badge'
 
 const EMPTY_DOCK: readonly WorkerDockEntry[] = []
 /** The listener key of a worker that mails from its chat or terminal, matched by pane. */

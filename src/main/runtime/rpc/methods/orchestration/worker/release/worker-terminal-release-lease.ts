@@ -3,7 +3,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
 import { resolveStructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 
 export function workerTerminalLeaseIsCurrent(
   runtime: WorkerObservationRuntime,
@@ -28,8 +28,8 @@ export function workerTerminalLeaseIsCurrent(
         'exited') &&
     db.workerStops.isDispatchProcessCurrent({
       dispatchId,
-      paneKey: runtime.getTerminalPaneKey(liveTerminalHandle),
-      processIncarnation: runtime.getTerminalProcessIncarnation(liveTerminalHandle)
+      paneKey: runtime.parts.records.getTerminalPaneKey(liveTerminalHandle),
+      processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(liveTerminalHandle)
     }) &&
     !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )

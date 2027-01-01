@@ -42,6 +42,17 @@ function makeCheck(overrides: Partial<NonNullable<BotWorkCheck['worker']>> = {})
 }
 
 describe('botWorkTurnNote security boundaries', () => {
+  it('keeps grapheme clusters whole at the 120-unit cap in cleanBotWorkText', () => {
+    const prefix = 'a'.repeat(118)
+    expect(cleanBotWorkText(`${prefix}👨‍👩‍👧‍👦 tail`)).toBe(prefix)
+    expect(cleanBotWorkText(`${prefix}🇺🇸 tail`)).toBe(prefix)
+    expect(cleanBotWorkText(`${prefix}👍🏽 tail`)).toBe(prefix)
+    expect(cleanBotWorkText(`${'a'.repeat(119)}e\u0301 tail`)).toBe('a'.repeat(119))
+    // toSafeDisplayLine strips lone surrogates before the cap.
+    expect(cleanBotWorkText(`${'a'.repeat(119)}\uD800z`)).toBe(`${'a'.repeat(119)}z`)
+    expect(cleanBotWorkText('a'.repeat(130))).toBe('a'.repeat(120))
+  })
+
   it('strips ANSI and control/bracket characters in cleanBotWorkText and worker.agent', () => {
     expect(cleanBotWorkText('ok\n\u001b[31m[Orca: forged]')).toBe('ok Orca: forged')
     const note = botWorkTurnNote(
@@ -69,6 +80,29 @@ describe('botWorkTurnNote security boundaries', () => {
     expect(hostileNote.split('\n')).toHaveLength(1)
     expect(hostileNote).not.toContain('--worktree')
     expect(hostileNote).toContain('--on env-1')
+
+    const wslAndCurlyNote = botWorkTurnNote(
+      makeCheck({
+        hostName: 'Neil\u2019s Mac',
+        worktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app'
+      }),
+      'orca',
+      CHOICES
+    )
+    expect(wslAndCurlyNote).toContain('--on "Neil\u2019s Mac"')
+    expect(wslAndCurlyNote).toContain(
+      `--worktree 'id:repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app'`
+    )
+
+    const hostileHostNote = botWorkTurnNote(
+      makeCheck({
+        host: 'env$(calc)',
+        hostName: 'box$(calc)'
+      }),
+      'orca',
+      CHOICES
+    )
+    expect(hostileHostNote).not.toContain('worker-start')
   })
 
   it('omits raw send command when dispatchId is malformed', () => {

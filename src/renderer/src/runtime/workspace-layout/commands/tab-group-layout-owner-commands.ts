@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import { mirrorWebRuntimeTabMove } from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
   expectMovedTabSelection,
@@ -12,9 +12,11 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
+import { splitRatioIntentAt } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
 
 export type TabDrop =
   | { kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] }
@@ -194,18 +196,50 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   return moved
 }
 
-/** Draw the ratio locally, then ask main to persist it. */
+type GroupSplit = Extract<TabGroupLayoutNode, { type: 'split' }>
+
+function shareGroup(left: TabGroupLayoutNode, right: TabGroupLayoutNode): boolean {
+  const leftIds = collectTabGroupLayoutGroupIds(left)
+  return [...collectTabGroupLayoutGroupIds(right)].some((groupId) => leftIds.has(groupId))
+}
+
+/** Closing a group promotes its sibling split to this path, so each side must keep a group it was drawn with. */
+function isDrawnSplitAt(
+  layout: TabGroupLayoutNode,
+  drawnSplit: GroupSplit,
+  nodePath: string
+): boolean {
+  let node = layout
+  for (const segment of nodePath.length > 0 ? nodePath.split('.') : []) {
+    if (node.type !== 'split') {
+      return false
+    }
+    node = segment === 'first' ? node.first : node.second
+  }
+  return (
+    node.type === 'split' &&
+    node.direction === drawnSplit.direction &&
+    shareGroup(node.first, drawnSplit.first) &&
+    shareGroup(node.second, drawnSplit.second)
+  )
+}
+
+/** Draw the ratio locally, then ask main to persist it; false when `drawnSplit` no longer sits at `nodePath`. */
 export function setGroupRatioThroughLayoutOwner(
   worktreeId: string,
+  drawnSplit: GroupSplit,
   nodePath: string,
   ratio: number
-): void {
+): boolean {
   const state = useAppStore.getState()
+  const layout = state.layoutByWorktree[worktreeId]
+  if (!layout || !isDrawnSplitAt(layout, drawnSplit, nodePath)) {
+    return false
+  }
   state.setTabGroupSplitRatio(worktreeId, nodePath, ratio)
-  const layout = useAppStore.getState().layoutByWorktree[worktreeId]
   // Send split identity with the ratio so main refuses it if this path now names another split.
-  const intent = layout && splitRatioIntentAt(layout, nodePath, ratio)
-  if (intent && layout !== state.layoutByWorktree[worktreeId]) {
+  const intent = splitRatioIntentAt(layout, nodePath, ratio)
+  if (intent && layout !== useAppStore.getState().layoutByWorktree[worktreeId]) {
     const keep = (): void => {}
     sendLayoutCommandToOwner(
       worktreeId,
@@ -213,4 +247,5 @@ export function setGroupRatioThroughLayoutOwner(
       { apply: keep, asToday: keep, drawn: true }
     )
   }
+  return true
 }

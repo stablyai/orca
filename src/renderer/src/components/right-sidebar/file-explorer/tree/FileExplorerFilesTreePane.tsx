@@ -6,8 +6,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { keepPaneFocusBackgroundPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RightSidebarExplorerView } from '#shared/ui-chrome/ui-chrome-types'
 import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
 import { fileExplorerStartingWslDistro } from './file-explorer-wake-reads'
 import { FileExplorerVirtualRows } from '../panel/FileExplorerVirtualRows'
@@ -17,7 +17,7 @@ import type { useFileExplorerSelection } from '../selection/useFileExplorerSelec
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import type { useFileExplorerTreePaneState } from './use-file-explorer-tree-pane-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { useFileExplorerShownReadError } from './use-file-explorer-shown-read-error'
 import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
@@ -80,7 +80,7 @@ export function FileExplorerFilesTreePane({
   } = paneState
   const { inlineInput, startNew, dismissInlineInput, handleInlineSubmit } = inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick } = handlers
+  const { handleClick } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -101,6 +101,7 @@ export function FileExplorerFilesTreePane({
     handleContextMenuDelete,
     handleDuplicate,
     handleRowClick,
+    handleRowDoubleClick,
     handleCollapseFolderSubtree,
     handleFindInFolder,
     handleAddFolderAsProject,
@@ -139,8 +140,9 @@ export function FileExplorerFilesTreePane({
       )}
       ref={fileDropOwnerRef}
       viewportRef={scrollRef}
+      scrollbarClassName="w-2"
       viewportTabIndex={-1}
-      viewportClassName="h-full min-h-0 py-2"
+      viewportClassName="h-full min-h-0"
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
       onDragLeaveCapture={rootDragHandlers.onDragLeaveCapture}
       onDragOver={rootDragHandlers.onDragOver}
@@ -220,7 +222,7 @@ export function FileExplorerFilesTreePane({
           dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
           onClick={handleRowClick}
-          onDoubleClick={handleDoubleClick}
+          onDoubleClick={handleRowDoubleClick}
           onViewFile={handleClick}
           onContextMenuSelect={preserveSelectionForContextMenu}
           onCopyPaths={copyPathsForNode}

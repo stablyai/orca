@@ -3,6 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import {
   canSwitchCreationToChat,
   findPendingLinkedWorkItemCreationId,
+  needsSetupDecision,
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
   type WorktreeCreationPhase,
@@ -10,7 +11,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   isInstantFolderWorktreeCreation,
   showWorktreeCreationError
@@ -224,6 +225,24 @@ export function continueBackgroundWorktreeCreation(
   return true
 }
 
+/** Answer Skip on a create the host refused for a missing Run/Skip. Run needs the form's trust prompt. */
+export function retryWithoutSetup(creationId: string): void {
+  const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!entry || !needsSetupDecision(entry)) {
+    return
+  }
+  const {
+    approvedSetupHash: _hash,
+    approvedSetupHashes: _hashes,
+    setupNotChecked: _mark,
+    ...request
+  } = entry.request
+  appStoreActions.updatePendingWorktreeCreation(creationId, {
+    request: { ...request, setupDecision: 'skip' }
+  })
+  retryBackgroundWorktreeCreation(creationId)
+}
+
 /** Re-run a failed creation from its panel, reusing the captured request. */
 export function retryBackgroundWorktreeCreation(creationId: string): void {
   const store = useAppStore.getState()
@@ -242,11 +261,13 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     void retryCreatedWorktreeChat(creationId, entry.worktreeId, entry.request)
     return
   }
+  const request = withIssueCommandRecheck(entry.request)
   store.updatePendingWorktreeCreation(creationId, {
+    request,
     status: 'creating',
     loaderVisible: true,
     startedAt: Date.now(),
-    phase: getInitialWorktreeCreationPhase(entry.request),
+    phase: getInitialWorktreeCreationPhase(request),
     error: undefined,
     errorHelp: undefined,
     provisioningLog: undefined,
@@ -258,7 +279,22 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
   store.setActivePendingWorktreeCreation(creationId)
   store.setActiveView('terminal')
   store.setSidebarOpen(true)
-  startWorktreeCreation(creationId, entry.request)
+  startWorktreeCreation(creationId, request)
+}
+
+/** The command's text or its trust may have changed since it was prepared. */
+function withIssueCommandRecheck(request: WorktreeCreationRequest): WorktreeCreationRequest {
+  return request.issueCommandSource
+    ? {
+        ...request,
+        issueCommand: undefined,
+        hookPreparation: {
+          executionHostId: request.executionHostId,
+          keepsSetupAnswer: true,
+          issueCommand: request.issueCommandSource
+        }
+      }
+    : request
 }
 
 async function retryCreatedWorktreeChat(

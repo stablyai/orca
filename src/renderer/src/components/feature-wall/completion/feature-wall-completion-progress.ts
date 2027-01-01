@@ -1,7 +1,7 @@
-import type { AgentsStepId } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
-import type { FeatureWallWorkflowId } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
-import type { ReviewStepId } from '../../../../../shared/feature-education/explore/review-steps'
-import type { WorkbenchStepId } from '../../../../../shared/feature-education/explore/workbench-steps'
+import type { AgentsStepId } from '#shared/feature-education/explore/agents-orchestration-steps'
+import type { FeatureWallWorkflowId } from '#shared/feature-education/explore/feature-wall-workflows'
+import type { ReviewStepId } from '#shared/feature-education/explore/review-steps'
+import type { WorkbenchStepId } from '#shared/feature-education/explore/workbench-steps'
 
 export const FEATURE_WALL_AGENT_STEP_IDS: readonly AgentsStepId[] = [
   'statuses',
@@ -15,14 +15,14 @@ export const FEATURE_WALL_WORKBENCH_STEP_IDS: readonly WorkbenchStepId[] = [
 ]
 export const FEATURE_WALL_REVIEW_STEP_IDS: readonly ReviewStepId[] = ['notes', 'pr-view', 'ship']
 
-export type FeatureWallCompletionProgress = {
+type FeatureWallCompletionProgress = {
   workflowDone: Record<FeatureWallWorkflowId, boolean>
   agentStepDone: Record<AgentsStepId, boolean>
   workbenchStepDone: Record<WorkbenchStepId, boolean>
   reviewStepDone: Record<ReviewStepId, boolean>
 }
 
-export type FeatureWallCompletionProgressInput = {
+type FeatureWallCompletionProgressInput = {
   visitedWorkflows: ReadonlySet<FeatureWallWorkflowId>
   visitedAgentSteps: ReadonlySet<AgentsStepId>
   visitedWorkbenchSteps: ReadonlySet<WorkbenchStepId>

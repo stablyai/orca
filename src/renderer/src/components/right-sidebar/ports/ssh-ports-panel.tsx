@@ -4,14 +4,15 @@ import { toast } from 'sonner'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
+import { Collapse } from '@/components/ui/collapse'
 import { resolvePortOpenInOrcaBrowser } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-ports/workspace-port-urls'
 import type {
   EnrichedDetectedPort,
   PortForwardEntry,
   UnrestoredPortForward
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
@@ -197,8 +198,8 @@ export function SshPortsPanel({
               )}
             />
           </button>
-          {!forwardedCollapsed && (
-            <div id="ssh-forwarded-ports-section">
+          <Collapse open={!forwardedCollapsed} id="ssh-forwarded-ports-section">
+            <div>
               {allForwards.map((entry) => (
                 <SshForwardedPortRow
                   key={entry.id}
@@ -216,7 +217,7 @@ export function SshPortsPanel({
                 />
               ))}
             </div>
-          )}
+          </Collapse>
         </div>
       )}
 
@@ -243,8 +244,8 @@ export function SshPortsPanel({
               )}
             />
           </button>
-          {!detectedCollapsed && (
-            <div id="ssh-detected-ports-section">
+          <Collapse open={!detectedCollapsed} id="ssh-detected-ports-section">
+            <div>
               {allDetected.map((port) => (
                 <SshDetectedPortRow
                   key={`${port.targetId}-${port.host}-${port.port}`}
@@ -253,7 +254,7 @@ export function SshPortsPanel({
                 />
               ))}
             </div>
-          )}
+          </Collapse>
         </div>
       )}
 

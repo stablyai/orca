@@ -24,7 +24,7 @@ export type DownloadedReleaseFile = {
   signal: AbortSignal
 }
 
-export type ReleaseFileStore = {
+type ReleaseFileStore = {
   versionDir: () => string
   remove: () => Promise<void>
   removeAll: () => Promise<void>

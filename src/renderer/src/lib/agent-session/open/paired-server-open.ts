@@ -2,8 +2,8 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import type { StructuredSessionOpenResult } from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 
 /** Only a local unknown lookup may use the worker's recorded server; a paired host names its own pairings. */
@@ -70,7 +70,7 @@ export const pairedServerOpenText = {
 }
 
 /** The opener's notices for an open on a paired server: what can't be reached or is gone names that server. */
-export function pairedServerOpenFeedback(
+function pairedServerOpenFeedback(
   base: StructuredSessionOpenFeedback,
   server: string,
   agent: string | undefined

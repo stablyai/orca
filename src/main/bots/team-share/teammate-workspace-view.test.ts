@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -18,8 +18,9 @@ import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
@@ -44,8 +45,9 @@ const OWNERS_WORKSPACE_CHAT = chat(3)
 const OWNERS_OTHER_CHAT = chat(4)
 
 const device = fake<BotShareDevice>({ botId: SHARED.id, accountId: 'acct-alice', name: 'Alice' })
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
-const CHATS_ONLY = botShareCallerScopeOf(device, [])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
+const MEMBER = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'member')
+const CHATS_ONLY = botShareCallerScopeOf(device, [], 'full')
 const OWNER: RpcCallerScope = { kind: 'owner' }
 
 const worktree = (id: string, repoId: string) => ({
@@ -105,7 +107,7 @@ beforeEach(() => {
   }))
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
     fake(store.getFolderWorkspaces())
@@ -275,6 +277,102 @@ describe('a workspace teammate on a shared agent', () => {
     ])
   })
 
+  it('nests only the agent’s workers; the owner’s other tasks, titles and parents never reach a teammate or a Member', async () => {
+    const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
+    const home = chatPaneKey(OWNERS_WORKSPACE_CHAT)
+    const elsewhere = chatPaneKey(OWNERS_OTHER_CHAT)
+    const [worker, placed, owners] = ['worker-tab', 'placed-tab', 'owner-tab'].map(paneOf)
+    const terminals = new Map([
+      [worker, WORKER],
+      [placed, WORKER],
+      [owners, OWNERS]
+    ])
+    const ids = { taskId: 't', dispatchId: 'd', dispatchStatus: 'completed' }
+    const work = {
+      ...ids,
+      taskTitle: 'private title',
+      displayName: 'private name',
+      parentTerminalHandle: 'private parent',
+      coordinatorHandle: 'private coordinator',
+      orchestrationRunId: 'private run'
+    }
+    const contexts = {
+      [worker]: { ...work, parentPaneKey: home },
+      [placed]: { ...work, parentPaneKey: elsewhere },
+      [owners]: { ...work, parentPaneKey: home },
+      [home]: work
+    }
+    const restoredContexts = {
+      [worker]: { ...work, restoredParentPaneKey: home },
+      [placed]: { ...work, restoredParentPaneKey: elsewhere }
+    }
+    vi.spyOn(runtime.parts.records, 'getTerminalWorktreeIdForPaneKey').mockImplementation(
+      (paneKey) => terminals.get(paneKey) ?? null
+    )
+    vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
+      fake({ contexts, restoredContexts, revision: 7 })
+    )
+    for (const scope of [TEAMMATE, MEMBER]) {
+      expect(await call(scope, 'agentActivity.orchestration', {})).toEqual({
+        result: {
+          contexts: { [worker]: { ...ids, parentPaneKey: home } },
+          restoredContexts: { [worker]: { ...ids, restoredParentPaneKey: home } }
+        }
+      })
+    }
+    expect(await call(CHATS_ONLY, 'agentActivity.orchestration', {})).toMatchObject({
+      code: 'forbidden'
+    })
+    expect(await call(OWNER, 'agentActivity.orchestration', {})).toEqual({
+      result: { contexts, restoredContexts, revision: 7 }
+    })
+  })
+
+  it.each([
+    ['full access', TEAMMATE],
+    ['a Member', MEMBER]
+  ])(
+    'never nests a workspace taken off the agent while its repos are still scanned, for %s',
+    async (_, scope) => {
+      const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
+      const [parent, child] = ['parent-tab', 'child-tab'].map(paneOf)
+      vi.spyOn(runtime.parts.records, 'getTerminalWorktreeIdForPaneKey').mockReturnValue(WORKER)
+      const work = { taskId: 't', dispatchId: 'd', parentPaneKey: parent }
+      vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
+        fake({ contexts: { [child]: work }, revision: 7 })
+      )
+      const { catalog } = runtime.parts
+      const row = worktree(WORKER, 'repo-agent')
+      const owned = { ...row, botOwner: { installationId: '', botId: SHARED.id, how: 'created' } }
+      const scanOf = (rows: unknown[]) =>
+        fake<never>({ worktrees: rows, platformByRepoId: new Map() })
+      const read = () => call(scope, 'agentActivity.orchestration', {})
+      vi.mocked(catalog.worktreeCatalog.snapshot).mockRestore()
+      lineage = {}
+
+      const compute = vi.spyOn(catalog.worktreeCatalog, 'compute')
+      compute.mockResolvedValueOnce(scanOf([owned]))
+      expect(await read()).toEqual({ result: { contexts: { [child]: work } } })
+
+      catalog.invalidateResolvedWorktreeCache()
+      const slow = Promise.withResolvers<never>()
+      compute.mockReturnValueOnce(slow.promise).mockResolvedValue(scanOf([row]))
+      const answer = read()
+      await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(2))
+      catalog.invalidateResolvedWorktreeCache()
+      slow.resolve(scanOf([owned]))
+      expect(await answer).toEqual({ result: { contexts: {} } })
+
+      // An empty success would clear the reader's nesting with nothing asking again.
+      catalog.invalidateResolvedWorktreeCache()
+      compute.mockImplementation(async () => {
+        catalog.invalidateResolvedWorktreeCache()
+        return scanOf([owned])
+      })
+      expect(await read()).toMatchObject({ code: 'runtime_error', message: 'workspaces_changed' })
+    }
+  )
+
   it('streams only the agent’s workspaces’ events and none of the host’s own', async () => {
     const summarize = (event: z.infer<typeof StreamedEvent>) =>
       `${event.type}:${event.batch?.worktreeId ?? event.worktreeId ?? event.repoId}`
@@ -299,6 +397,9 @@ describe('a workspace teammate on a shared agent', () => {
         type: 'terminalSideEffects',
         batch: { ptyId: 'p3', seq: 1, facts: [{ kind: 'bell' }], worktreeId: WORKER }
       },
+      { type: 'agentHeldForUnsentText', noticeId: 'n1', agent: 'claude', worktreeId: HOME },
+      { type: 'agentHeldForUnsentText', noticeId: 'n2', agent: 'claude', worktreeId: OWNERS },
+      { type: 'agentHeldForUnsentText', noticeId: 'n3', agent: 'claude', worktreeId: WORKER },
       { type: 'activateWorktree', repoId: 'repo-agent', worktreeId: WORKER },
       { type: 'settingsChanged', keys: ['theme'] },
       { type: 'botsChanged', botIds: ['bot-other'] }
@@ -307,9 +408,28 @@ describe('a workspace teammate on a shared agent', () => {
     expect((await clientEvents(TEAMMATE, events)).map(summarize)).toEqual([
       'worktreesChanged:repo-agent',
       `pullRequestChanged:${WORKER}`,
-      `terminalSideEffects:${WORKER}`
+      `terminalSideEffects:${WORKER}`,
+      `agentHeldForUnsentText:${WORKER}`
     ])
-    expect(await clientEvents(OWNER, events)).toHaveLength(10)
+    expect(await clientEvents(OWNER, events)).toHaveLength(13)
+  })
+
+  it('says nothing of a terminal held in a worktree that has left the agent', async () => {
+    const held: RuntimeClientEvent = {
+      type: 'agentHeldForUnsentText',
+      noticeId: 'n1',
+      agent: 'claude',
+      worktreeId: WORKER
+    }
+    const leave = (): RuntimeClientEvent[] => {
+      lineage = {}
+      return [
+        { type: 'worktreesChanged', repoId: 'repo-agent' },
+        { ...held, noticeId: 'n2' }
+      ]
+    }
+    const received = await clientEvents(TEAMMATE, [held], leave)
+    expect(received.filter(({ type }) => type === held.type)).toEqual([held])
   })
 })
 
@@ -340,7 +460,7 @@ async function clientEvents(
     runtime.parts.events.emitClientEvent(event)
   }
   await vi.waitFor(() => expect(received.at(-1)?.type).toBe('agentListChanged'))
-  runtime.cleanupSubscription(subscriptionId)
+  runtime.parts.events.subscriptions.cleanup(subscriptionId)
   await done
   return received.slice(0, -1)
 }

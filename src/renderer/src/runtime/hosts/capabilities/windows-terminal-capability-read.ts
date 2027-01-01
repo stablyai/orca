@@ -1,8 +1,17 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isSharedBotEnvironment } from '../shared-bot-hosts/shared-bot-environment'
 import type { WindowsTerminalCapabilities } from './windows-terminal-capabilities'
 
 const READ_OPTIONS = { timeoutMs: 15_000 }
+const UNAVAILABLE_CAPABILITIES: WindowsTerminalCapabilities = {
+  wslAvailable: false,
+  wslDistros: [],
+  pwshAvailable: false,
+  gitBashAvailable: false,
+  hostPlatform: null,
+  isLoading: false
+}
 
 async function readHostPlatform(target: RuntimeClientTarget): Promise<NodeJS.Platform | null> {
   // status.get also waits for hardware and updater facts that this computer's window does not need.
@@ -17,7 +26,7 @@ async function readSshHostCapabilities(
   target: RuntimeClientTarget,
   connectionId: string
 ): Promise<WindowsTerminalCapabilities> {
-  const capabilities = await callRuntimeRpc<Omit<WindowsTerminalCapabilities, 'isLoading'>>(
+  const capabilities = await callRuntimeRpc(
     target,
     'preflight.detectRemoteWindowsTerminalCapabilities',
     { connectionId },
@@ -31,28 +40,22 @@ export async function readWindowsTerminalCapabilities(
   target: RuntimeClientTarget,
   sshConnectionId?: string | null
 ): Promise<WindowsTerminalCapabilities> {
+  // A shared assistant's host keeps its shells for its owner.
+  if (target.kind === 'environment' && isSharedBotEnvironment(target.environmentId)) {
+    return UNAVAILABLE_CAPABILITIES
+  }
   if (sshConnectionId) {
-    return readSshHostCapabilities(target, sshConnectionId).catch(() => ({
-      wslAvailable: false,
-      wslDistros: [],
-      pwshAvailable: false,
-      gitBashAvailable: false,
-      hostPlatform: null,
-      isLoading: false
-    }))
+    return readSshHostCapabilities(target, sshConnectionId).catch(() => UNAVAILABLE_CAPABILITIES)
   }
 
   const isAvailable = (
     method: 'host.wsl.isAvailable' | 'host.pwsh.isAvailable' | 'host.gitBash.isAvailable'
-  ): Promise<boolean> =>
-    callRuntimeRpc<boolean>(target, method, undefined, READ_OPTIONS).catch(() => false)
+  ): Promise<boolean> => callRuntimeRpc(target, method, undefined, READ_OPTIONS).catch(() => false)
 
   const [wslAvailable, wslDistros, pwshAvailable, gitBashAvailable, hostPlatform] =
     await Promise.all([
       isAvailable('host.wsl.isAvailable'),
-      callRuntimeRpc<string[]>(target, 'host.wsl.listDistros', undefined, READ_OPTIONS).catch(
-        () => []
-      ),
+      callRuntimeRpc(target, 'host.wsl.listDistros', undefined, READ_OPTIONS).catch(() => []),
       isAvailable('host.pwsh.isAvailable'),
       isAvailable('host.gitBash.isAvailable'),
       readHostPlatform(target).catch(() => null)

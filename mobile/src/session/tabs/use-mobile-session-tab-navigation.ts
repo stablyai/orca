@@ -1,3 +1,5 @@
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
+import { useShowBeside } from '../../navigation/open-beside'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
 import { useMarkViewedAgentRead } from './use-mark-viewed-agent-read'
@@ -13,6 +15,7 @@ export function useMobileSessionTabNavigation(
     | 'tabState'
     | 'terminalState'
     | 'documents'
+    | 'creation'
     | 'panes'
     | 'streams'
     | 'selection'
@@ -30,6 +33,7 @@ export function useMobileSessionTabNavigation(
     tabState,
     terminalState,
     documents,
+    creation,
     panes,
     streams,
     selection,
@@ -45,6 +49,7 @@ export function useMobileSessionTabNavigation(
     connection,
     tabState,
     documents,
+    creation,
     panes,
     streams,
     selection,
@@ -74,5 +79,6 @@ export function useMobileSessionTabNavigation(
     awaitingInitialRouteOpenRef: subscriptions.awaitingInitialRouteOpenRef
   })
   useMarkViewedAgentRead(connection.client, connection.connState, selection.activeSessionTab)
+  useShowBeside(route.hostId, route.worktreeId, sessionTabPaneKey(selection.activeSessionTab))
   return { tabSwitching, nativeSessions: { openNativeSession } }
 }
