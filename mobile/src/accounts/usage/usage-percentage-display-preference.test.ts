@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 const KEY = 'orca:usagePercentageDisplay'
 
 beforeEach(() => localStorage.clear())
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
 
 async function openPreference() {
   vi.resetModules()
@@ -23,8 +27,12 @@ async function openPreference() {
   })
   return {
     read: () => observed.at(-1),
-    set: async (value: UsagePercentageDisplay) => {
-      await act(async () => preference.setUsagePercentageDisplay(value))
+    set: async (...values: UsagePercentageDisplay[]) => {
+      await act(async () => {
+        for (const value of values) {
+          preference.setUsagePercentageDisplay(value)
+        }
+      })
     },
     close: () => act(() => tree?.unmount())
   }
@@ -50,15 +58,20 @@ it('persists both choices through AsyncStorage and restores them in a fresh modu
 
 it('keeps the last choice when rapid updates overlap the initial storage read', async () => {
   localStorage.setItem(KEY, 'used')
-  vi.resetModules()
-  const preference = await import('./usage-percentage-display-preference')
-  preference.setUsagePercentageDisplay('remaining')
-  preference.setUsagePercentageDisplay('used')
-  preference.setUsagePercentageDisplay('remaining')
+  const saved = await AsyncStorage.getItem(KEY)
+  const initialRead = Promise.withResolvers<string | null>()
+  vi.spyOn(AsyncStorage, 'getItem').mockReturnValueOnce(initialRead.promise)
+  const original = await openPreference()
   const { act } = await import('react-test-renderer')
-  await act(async () => {})
-  expect(localStorage.getItem(KEY)).toBe('remaining')
+  try {
+    await original.set('remaining', 'used', 'remaining')
+    await act(async () => initialRead.resolve(saved))
+    expect(original.read()).toBe('remaining')
+  } finally {
+    original.close()
+  }
 
+  expect(localStorage.getItem(KEY)).toBe('remaining')
   const reopened = await openPreference()
   expect(reopened.read()).toBe('remaining')
   reopened.close()
