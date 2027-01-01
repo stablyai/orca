@@ -21,10 +21,10 @@ import {
 } from '../activation/orcad-recovery-slot'
 import { readOrcadRuntimeFallbackState } from '../activation/orcad-runtime-fallback-store'
 import { isSshOrcadHostTarget } from '../install/orcad-host-transport'
-import type { PackedSlotSource } from '../install/orcad-packed-slot-upload'
+import type { PackedSlotSource } from '../install/upload/orcad-packed-slot-upload'
 import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
-import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
-import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
+import { orcadLivenessProvenExited } from '../install/launch/orcad-remote-launch'
+import { preflightInstalledOrcad } from '../install/launch/orcad-remote-preflight'
 import { readOrcadRemote } from '../install/orcad-remote-runtime-control'
 import {
   ORCAD_INSTALL_MODEL,
