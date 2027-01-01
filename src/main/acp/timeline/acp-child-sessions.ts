@@ -415,6 +415,9 @@ export class AcpChildSessions {
         this.latestText.delete(producer.agentId)
         return []
       }
+      if (this.dialect.isPlaceholderThought?.(update)) {
+        return []
+      }
       const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
       const item = update.messageId
         ? { id: acpNamedTextKey(update.messageId, channel) }
@@ -422,6 +425,8 @@ export class AcpChildSessions {
       // OpenCode keeps one fragment per channel open, so only a new message on the same channel ends one.
       const slot = `${producer.agentId}:${channel}`
       const open = this.openText.get(slot)
+      const startsMessage =
+        'stream' in item && this.latestText.get(producer.agentId) !== textKey(item)
       events = [
         ...(open === undefined || textKey(open) === textKey(item) ? [] : this.closeText(slot)),
         {
@@ -429,14 +434,15 @@ export class AcpChildSessions {
           item,
           channel,
           text: update.content.text,
-          ...('stream' in item && this.latestText.get(producer.agentId) !== textKey(item)
-            ? { startsMessage: true as const }
-            : {})
+          ...(startsMessage ? { startsMessage } : {})
         }
       ]
       this.openText.set(slot, item)
       this.latestText.set(producer.agentId, textKey(item))
       if (channel === 'assistant') {
+        if (startsMessage) {
+          this.replies.delete(producer.agentId)
+        }
         this.recordReply(producer.agentId, textKey(item), update.content.text)
       }
     } else if (
