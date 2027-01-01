@@ -238,10 +238,11 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
                 set(shown, suggestions)
                 // A repeated shown=true refreshes on focus. A draft or receipt alone should not read history.
                 const feedbackChanged =
-                  suggestions?.ready !== previous?.ready ||
-                  suggestions?.displayed !== previous?.displayed ||
-                  suggestions?.accepted !== previous?.accepted
-                previous = suggestions
+                  suggestions &&
+                  (suggestions.ready !== previous?.ready ||
+                    suggestions.displayed !== previous?.displayed ||
+                    suggestions.accepted !== previous?.accepted)
+                previous = suggestions ?? previous
                 if (!active || (feedbackChanged && shownNow === shown)) {
                   return
                 }

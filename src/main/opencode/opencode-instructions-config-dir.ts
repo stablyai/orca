@@ -100,7 +100,11 @@ export async function writeOpenCodeInstructionsConfigDir(
     await linkEntry(join(source, name), join(folder, name)).catch((error: unknown) => {
       const code = error instanceof Error && 'code' in error ? error.code : undefined
       const collides = code === 'EEXIST' || code === 'ERR_FS_CP_EEXIST'
-      if (!collides || name.toLowerCase() !== GLOBAL_INSTRUCTIONS_FILE.toLowerCase()) {
+      const folded = name.toLowerCase()
+      const reserved =
+        folded === GLOBAL_INSTRUCTIONS_FILE.toLowerCase() ||
+        (predictionPlugin && folded === 'plugins')
+      if (!collides || !reserved) {
         throw error
       }
     })

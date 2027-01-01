@@ -27,18 +27,19 @@ export function recordSuggestionFeedback(displayed: boolean, accepted: boolean) 
   }
 }
 
+export function startPredictionAttempt() {
+  totals.attempts++
+}
+
 export function reportPrediction(report: PredictionReport, usage?: PredictionUsage) {
   const { input, output, cacheRead, cacheWrite } = usage ?? {}
   const { cacheHit, costUsd } = predictionMetrics(usage)
-  if (['suggestion', 'failed', 'empty', 'model-mismatch', 'cancelled'].includes(report.status)) {
-    totals.attempts++
-    if (cacheHit !== undefined && output !== undefined) {
-      totals.metered++
-    }
-    if (costUsd !== undefined) {
-      totals.priced++
-      totals.knownCostUsd += costUsd
-    }
+  if (cacheHit !== undefined && output !== undefined) {
+    totals.metered++
+  }
+  if (costUsd !== undefined) {
+    totals.priced++
+    totals.knownCostUsd += costUsd
   }
   last = {
     ...report,

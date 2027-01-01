@@ -48,8 +48,20 @@ function isIdle(session: CodexSession): boolean {
   return !session.ended && !session.dispatchPending && (session.activeTurnIds?.size ?? 0) === 0
 }
 
+function sampleRoute(session: CodexSession) {
+  const { appliedTurnOptions, reportedOptions } = session
+  return {
+    model: appliedTurnOptions?.model ?? reportedOptions.model,
+    serviceTier: appliedTurnOptions?.serviceTier ?? reportedOptions.serviceTier,
+    canEstimate:
+      session.modelProvider === 'openai' &&
+      session.modelProviderDefaultEndpoint === true &&
+      reportedOptions.serviceTierKnown === true
+  }
+}
+
 function sampleUsage(
-  session: CodexSession,
+  route: ReturnType<typeof sampleRoute>,
   result: Record<string, unknown>,
   estimate: CodexStructuredSessionAdapterDeps['estimateSampleCostUsd']
 ) {
@@ -59,22 +71,21 @@ function sampleUsage(
   const input = count(usage.inputTokens)
   const cached = count(usage.cachedInputTokens)
   const output = count(usage.outputTokens)
-  const { serviceTier, serviceTierKnown } = session.reportedOptions
+  const { serviceTier } = route
+  const model = result.model === undefined ? route.model : result.model
   let cost: number | null = null
   if (
     estimate &&
-    session.modelProvider === 'openai' &&
-    session.modelProviderDefaultEndpoint === true &&
-    serviceTierKnown &&
+    route.canEstimate &&
     (!serviceTier || ['default', 'standard', 'fast', 'priority'].includes(serviceTier)) &&
-    typeof result.model === 'string' &&
+    typeof model === 'string' &&
     input !== undefined &&
     cached !== undefined &&
     input >= cached &&
     output !== undefined
   ) {
     cost = estimate({
-      model: result.model,
+      model,
       serviceTier,
       inputTokens: input,
       cachedInputTokens: cached,
@@ -148,7 +159,7 @@ export class CodexComposerPredictions {
     return {
       kind: 'native',
       provider: 'codex',
-      model: session.reportedOptions.model ?? source.model,
+      model: sampleRoute(session).model ?? source.model,
       effort: 'low',
       current,
       sample: (signal) => this.sample(session, turn, signal)
@@ -162,6 +173,7 @@ export class CodexComposerPredictions {
     }
     signal.addEventListener('abort', cancel, { once: true })
     try {
+      const route = sampleRoute(session)
       const result = await connection.request(
         'thread/sample',
         {
@@ -191,7 +203,7 @@ export class CodexComposerPredictions {
         provider: 'codex',
         model: typeof raw.model === 'string' ? raw.model : undefined,
         text: readSampleText(result)?.text,
-        usage: sampleUsage(session, raw, this.deps().estimateSampleCostUsd)
+        usage: sampleUsage(route, raw, this.deps().estimateSampleCostUsd)
       }
     } catch (error) {
       if (isCodexMethodRefusal(error)) {

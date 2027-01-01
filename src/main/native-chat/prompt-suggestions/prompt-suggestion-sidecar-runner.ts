@@ -30,6 +30,7 @@ import {
   resolveSidecarHostBaseEnv
 } from './prompt-suggestion-sidecar-cli-env'
 
+import { startPredictionAttempt } from './prediction-report'
 import type { CandidatePredictor } from './prediction-route'
 
 const MISSING_BINARY_TTL_MS = 60_000
@@ -120,6 +121,7 @@ async function runSingleCandidate(
     if (!predictorHome) {
       return { kind: 'unavailable' }
     }
+    startPredictionAttempt()
     const output = await input
       .generateNativeText({
         agent: agentId,
@@ -220,6 +222,7 @@ async function runSingleCandidate(
   }
   input.signal?.addEventListener('abort', cancelOnAbort, { once: true })
   try {
+    startPredictionAttempt()
     const result = await runGenerationRequest({
       params: {
         agentId,

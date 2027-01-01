@@ -4,12 +4,26 @@ export function predictionExtensionSource(omp: boolean): string {
   return (
     predictionChannelSource +
     String.raw`
+import { isDeepStrictEqual } from 'node:util'
+
+// Pi runs context_with_system handlers in sequence. Only the encoded request reflects later edits.
+function predictionPrefix(payload, tail = 0) {
+  const field = ['messages', 'input', 'contents'].find((k) => Array.isArray(payload?.[k]))
+  if (!field || payload.previous_response_id || payload[field].length <= tail) return
+  return {
+    field,
+    messages: tail ? payload[field].slice(0, -tail) : payload[field],
+    system: payload.system ?? payload.instructions ?? payload.config?.systemInstruction,
+    tools: payload.tools ?? payload.toolConfig ?? payload.config?.tools
+  }
+}
+
 function installPredictions(pi, dir) {
   if (!dir) return
   const omp = ${omp}
-  let context, reply, ctx
+  let context, prefix, reply, ctx
   const channel = predictionChannel(dir, () => {
-    context = reply = ctx = undefined
+    context = prefix = reply = ctx = undefined
   })
   async function sample(source, instruction, signal, output) {
     function usage(m) {
@@ -51,13 +65,20 @@ function installPredictions(pi, dir) {
         reply,
         { role: 'user', content: [{ type: 'text', text: instruction }], timestamp: Date.now() }
       ]
+      const original = prefix
+      let verified = false
       m = await ctx.modelRegistry
-        .streamSimple(
-          ctx.model,
-          { messages },
-          { sessionId: source.session, reasoning: ctx.thinkingLevel, signal }
-        )
+        .streamSimple(ctx.model, { messages }, {
+          sessionId: source.session,
+          reasoning: ctx.thinkingLevel,
+          signal,
+          onPayload(payload) {
+            verified = !!original && isDeepStrictEqual(original, predictionPrefix(payload, 2))
+            if (!verified || signal.aborted) throw new Error('Prediction prefix changed')
+          }
+        })
         .result()
+      if (!verified) return
     }
     usage(m)
     if (
@@ -81,6 +102,10 @@ function installPredictions(pi, dir) {
   if (!omp) {
     pi.on('context_with_system', (e) => {
       context = e.messages
+      prefix = undefined
+    })
+    pi.on('before_provider_request', (e) => {
+      if (context) prefix = predictionPrefix(e.payload)
     })
     pi.on('message_end', (e) => {
       if (e.message.role === 'assistant') reply = e.message
@@ -102,7 +127,7 @@ function installPredictions(pi, dir) {
       if (
         omp
           ? typeof c.runEphemeralTurn !== 'function'
-          : !context || typeof c.modelRegistry.streamSimple !== 'function'
+          : !context || !prefix || typeof c.modelRegistry.streamSimple !== 'function'
       )
         return
       const u = reply.usage
@@ -112,7 +137,7 @@ function installPredictions(pi, dir) {
           session: c.sessionManager.getSessionId(),
           model: reply.model,
           provider: reply.provider,
-          effort: omp ? pi.getThinkingLevel?.() : c.thinkingLevel,
+          effort: omp ? undefined : c.thinkingLevel,
           usage: u && { input: u.input, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, output: u.output }
         },
         sample

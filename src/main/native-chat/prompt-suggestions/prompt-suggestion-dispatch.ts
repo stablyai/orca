@@ -3,6 +3,7 @@ import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reaso
 import type { PredictionReport } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import { predictionRoute, resolveSidecarCandidate } from './prediction-route'
+import { startPredictionAttempt } from './prediction-report'
 import { readAndCompilePromptSuggestionContext } from './prompt-suggestion-context-compiler'
 import {
   runSidecarPromptSuggestion,
@@ -155,6 +156,7 @@ export async function dispatchPrediction(
   ) {
     return { status: 'cold-cache' }
   }
+  startPredictionAttempt()
   const result = await consumePrediction(capability, signal, summary)
   const { usage } = result
   if (

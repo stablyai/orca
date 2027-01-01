@@ -27363,7 +27363,7 @@
         "usage": "Input {{input}} · Read {{read}} · Write {{write}} · Output {{output}}",
         "hitRate": "{{percent}}% cache hit",
         "sinceStart": "Since host startup",
-        "coverage": "Usage is available for {{metered}} of {{attempts}} requests and cost for {{priced}}, including estimates. Each suggestion counts once across devices.",
+        "coverage": "Of {{attempts}} prediction attempts, {{metered}} have usage data and {{priced}} have reported or estimated costs. Each suggestion counts once across devices.",
         "acceptance": "{{accepted}} accepted of {{displayed}} shown",
         "knownCost": "Known cost {{cost}}",
         "perAccepted": "{{cost}} per acceptance",

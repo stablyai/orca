@@ -92,7 +92,7 @@ export function PredictionActivity({ report }: { report: PredictionReport }) {
           label={t('components.settings.prediction.sinceStart', 'Since host startup')}
           description={t(
             'components.settings.prediction.coverage',
-            'Usage is available for {{metered}} of {{attempts}} requests and cost for {{priced}}, including estimates. Each suggestion counts once across devices.',
+            'Of {{attempts}} prediction attempts, {{metered}} have usage data and {{priced}} have reported or estimated costs. Each suggestion counts once across devices.',
             totals
           )}
           control={
