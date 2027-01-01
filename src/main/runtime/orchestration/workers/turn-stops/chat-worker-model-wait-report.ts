@@ -64,7 +64,8 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
 type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
-  activityAt: number
+  /** When the silence began, by the wall clock. */
+  silentSince: number
   lastRetry?: string
   earlyWaitingReported: boolean
   quietReported: boolean
@@ -113,7 +114,8 @@ export function reportChatWorkerModelWaitElapsed(
   if (!followupDue || !state.earlyWaitingReported) {
     const sent = reportChatWorkerModelWait(deps, sessionId, state, {
       kind: toolName ? 'tool-quiet' : 'waiting',
-      stretchKey: `${state.turnKey}:${state.activityAt}`,
+      stretchKey: `${state.turnKey}:${state.silentSince}`,
+      since: state.silentSince,
       waitedMs,
       ...(toolName ? { toolName } : { lastSeen: state.lastRetry }),
       onStallRecorded
@@ -128,6 +130,7 @@ export function reportChatWorkerModelWaitElapsed(
     reportChatWorkerModelWait(deps, sessionId, state, {
       kind: 'waiting-followup',
       stretchKey: `${sessionId}:${state.turnItemId}`,
+      since: state.silentSince,
       waitedMs,
       onStallRecorded
     })
