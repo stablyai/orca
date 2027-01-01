@@ -1,7 +1,7 @@
 // spill.cjs <dir> <name> [title|-] [lines]: one line, then on <dir>/go 90,000 lines at once (3.2 MB), then 20 lines a second until <dir>/stop.
 const fs = require('node:fs'),
   { join } = require('node:path')
-const [dir, name, title, burstLines] = process.argv.slice(2),
+const [dir, name, title, burstLines, quiet] = process.argv.slice(2),
   BURST = +(burstLines ?? 90000)
 // Each terminal has its own letters, so a line in the wrong one is noticed.
 const letters = 'abcdefghijklmnopqrstuvwxyz',
@@ -45,7 +45,10 @@ const steady = () => {
     }
     process.stdout.write(line())
     wrote.push([n, Date.now()])
-    at()
+    // A file renamed 20 times a second by each terminal is work for the machine that no user has.
+    if (!quiet) {
+      at()
+    }
   }, 50)
 }
 const burst = () => {

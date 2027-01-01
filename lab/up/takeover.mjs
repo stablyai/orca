@@ -1,5 +1,7 @@
 // LAB ONLY. node takeover.mjs <round> <main|copy|fix|same>:<terminals>[:nolook[:fit|closed]] ...  See "Output kept through a takeover" in RULE.md.
+import { spawn } from 'node:child_process'
 import * as fs from 'node:fs'
+import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
 import { watchApp, PAGE, correctAt } from './watch.mjs'
@@ -32,6 +34,25 @@ export const mib = (pid) => {
     : +L.sh('/bin/ps', ['-o', 'rss=', '-p', String(pid)]).stdout / 1024
   return Math.round(v * 10) / 10
 }
+const watchSteps = (name) => {
+  const file = join(OUT, `${name}.json`),
+    log = fs.openSync(join(OUT, `${name}-system.log`), 'w')
+  const all = [
+    spawn(process.execPath, [join(L.HERE, 'steps-watch.mjs'), file], { stdio: 'ignore' }),
+    spawn(
+      '/usr/bin/log',
+      [
+        'stream',
+        '--style',
+        'compact',
+        '--predicate',
+        'process IN {"syspolicyd", "XprotectService", "amfid", "trustd", "codesign"}'
+      ],
+      { stdio: ['ignore', log, 'ignore'] }
+    )
+  ]
+  return () => all.forEach((p) => p.kill('SIGTERM'))
+}
 async function session(spec) {
   const [side, size, nolook, what] = spec.split(':'),
     fit = what === 'fit' || what === 'reopen',
@@ -59,6 +80,7 @@ async function session(spec) {
     }
   const o = new L.Orca(L.newProfile(id)),
     T = []
+  let unwatch = () => {}
   const f = (t, x) => join(o.x, `${t.name}.${x}`)
   const service = (app) => {
     const d = o.daemons()
@@ -67,15 +89,25 @@ async function session(spec) {
   }
   try {
     L.install(from)
+    if (signed) {
+      // The same steps without terminals, to compare with.
+      unwatch = watchSteps(`steps-${id}-first`)
+    }
+    r.firstOpenAt = Date.now()
     await o.open()
     need(o.version === from, `version ${o.version}`)
     await sleep(3000)
+    unwatch()
     await clear(o)
     for (let i = 1; i <= r.size; i++) {
       T.push(await make(o, `t${i}`))
     }
     for (const t of T) {
-      await send(o, t, cmd(node, join(L.HERE, 'spill.cjs'), o.x, t.name, '-', burst))
+      await send(
+        o,
+        t,
+        cmd(node, join(L.HERE, 'spill.cjs'), o.x, t.name, '-', burst, signed ? 'quiet' : '')
+      )
     }
     await until('all started', () => T.every((t) => count(f(t, 'at'))), 90000, 500)
     // The one on screen is the newest, so it isn't first merely because it is the oldest.
@@ -104,6 +136,16 @@ async function session(spec) {
     }
     if (to !== from) {
       L.install(to)
+    }
+    if (signed) {
+      const since = Date.now()
+      while (loadavg()[0] >= 1.5 && Date.now() - since < 180000) {
+        await sleep(2000)
+      }
+      r.quiet = { load: loadavg(), waitedMs: Date.now() - since }
+      say('QUIET', id, j(r.quiet))
+      need(!process.env.TRIAL || r.size === 10 || r.quiet.load[0] < 1.5, 'the Mac stays busy')
+      unwatch = watchSteps(`steps-${id}`)
     }
     o.page = null
     const logAt = o.log.length
@@ -193,6 +235,11 @@ async function session(spec) {
       need(r.service.pid !== r.old.pid && !alive(r.old.pid), 'the old service was kept')
     }
     await sleep(25000)
+    unwatch()
+    need(
+      !/update_downloaded|quit_and_install_started/.test(o.log),
+      'the app fetched an update by itself'
+    )
     fs.writeFileSync(join(o.x, 'stop'), '')
     await until('all ended', () => T.every((t) => text(f(t, 'last'))), 60000, 500)
     await sleep(3000)
@@ -293,11 +340,14 @@ async function session(spec) {
         await sleep(5000)
       }
     }
+    r.openedAt = o.openedAt
     r.done = true
   } catch (e) {
     r.stopped = String(e.stack ?? e).slice(0, 700)
+    r.openedAt = o.openedAt
     await o.shot(id)
   } finally {
+    unwatch()
     fs.writeFileSync(join(OUT, `${id}-app.log`), o.log.slice(-2e6))
     o.destroy()
     for (const t of T) {
@@ -324,10 +374,15 @@ async function session(spec) {
       mib: [r.closedBefore, r.openAfterTakeover, r.closedAfter]
     })
   )
+  return r
 }
 if (process.argv[1] === import.meta.filename) {
   for (const s of specs) {
-    await session(s)
+    const r = await session(s)
+    // The next size is only for a Mac that stays busy.
+    if (process.env.TRIAL && !r.stopped?.includes('stays busy')) {
+      break
+    }
   }
   process.exit(0)
 }

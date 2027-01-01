@@ -671,3 +671,18 @@ v1.4.329 itself drops output above 2 MiB before either build starts, so older li
 
 PASS if all of it holds in all nine sessions, otherwise FAIL; NO ANSWER if a session doesn't count. Times are reported, not judged. A session that stops for a reason outside Orca is repeated once.
 `node signed-judge.mjs <dir>`.
+
+## Kept output on macOS, signed builds, second setup (2027-01-01)
+
+A setup change after a run without an answer: in run 53144861080 launchd's service took over in 0 of 9 sessions, main included, because the app's preparation of it ran into its 20 s limit. On real Apple silicon Macs that is
+rare (telemetry: under 0.1% of first starts after an update), so the lab is suspected. Builds, cells, counts and every rule of the section above stay. No product code changes. Only this differs:
+
+- Every terminal has written its 3.2 MB, the new app is in place, and then the 1-minute load must be below 1.5 before it opens; after 3 minutes it opens anyway. The load and the wait are recorded.
+- The terminals still write 20 lines a second, which the count of kept lines needs, but no longer rename a file for each line.
+- No blocked hosts. The app's own setting "notify" stops its updates; a session with a downloaded update doesn't count. The policy files have revision 1000, so the live policy can't move the service to Bun.
+- 10 terminals instead of 20 if the trial shows that 20 keep the Mac busy.
+- Recorded from outside the app, for the first start and the one after the update: copy, signature reads and verify (process list, 4 times a second), load, processor time by program, and the system's log of its
+  signature services.
+
+First one uncounted `a+b` session. It uses 20 terminals; if the load is still 1.5 or more after 3 minutes, that session ends before the new app opens and one with 10 follows. If launchd doesn't take over there, stop and report the
+step times. Only otherwise the nine counted sessions run, with the trial's number of terminals in all of them.

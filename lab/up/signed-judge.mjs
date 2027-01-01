@@ -13,7 +13,7 @@ export const wrongs = (r, hourly) => {
   const w = [],
     bad = (c, m) => c && w.push(`${r.id}: ${m}`)
   bad(r.deadShells !== 0, `${r.deadShells} dead shells`)
-  bad(r.lines.length !== 20, `${r.lines.length} terminals`)
+  bad(r.lines.length !== r.size, `${r.lines.length} terminals`)
   for (const l of r.lines) {
     bad(l.repeated || l.backward || l.foreign, `${l.name} repeated, misplaced or foreign`)
     bad(l.last !== l.written || l.end !== l.written, `${l.name} has not its last lines`)
@@ -31,6 +31,7 @@ export const wrongs = (r, hourly) => {
   const s = (side, x = {}, y = {}) => ({
     id: side,
     side,
+    size: 20,
     done: true,
     old: { kind: 'node', pid: 1 },
     service: { kind: 'node', pid: 2 },
@@ -74,9 +75,35 @@ export const wrongs = (r, hourly) => {
 const dir = process.argv[2]
 const read = fs
   .readdirSync(dir, { recursive: true })
-  .filter((f) => /\d+-\w+\+\w+-20-nolook\.json$/.test(f))
+  .filter((f) => /^\d+-\w+\+\w+-\d+-nolook\.json$/.test(f))
   .sort()
   .map((f) => JSON.parse(fs.readFileSync(join(dir, f), 'utf8')))
+/** Each step's length in s and its start after the app's, seen 4 times a second. */
+const stepsOf = (name, openedAt) => {
+  const f = join(dir, `steps-${name}.json`)
+  if (!fs.existsSync(f)) {
+    return null
+  }
+  const w = JSON.parse(fs.readFileSync(f, 'utf8'))
+  const what = (a) =>
+    /^\S*cp /.test(a)
+      ? 'copy'
+      : a.includes('--verify')
+        ? 'verify'
+        : a.includes('-dvvv')
+          ? 'read hash'
+          : a.includes('--display')
+            ? 'read requirement'
+            : a.slice(0, 60)
+  return {
+    steps: w.steps.map(
+      (s) =>
+        `${what(s.args)} at ${((s.first - openedAt) / 1000).toFixed(1)} for ${((s.last - s.first) / 1000).toFixed(1)}, cpu ${s.cpu}`
+    ),
+    load: [w.load[0]?.[1], Math.max(...w.load.map((l) => l[1]))],
+    cpuSeconds: w.cpuSeconds.slice(0, 10)
+  }
+}
 for (const r of read) {
   const all = (k) => r.lines?.map((l) => l[k]) ?? []
   console.log(
@@ -92,9 +119,12 @@ for (const r of read) {
       withGaps: all('missing').filter(Boolean).length,
       drawnMs: r.drawnMs,
       stopped: r.stopped,
-      seenAfter: r.stopped && r.seenAfter
+      seenAfter: r.stopped && r.seenAfter,
+      quiet: r.quiet
     })
   )
+  console.log('  first', JSON.stringify(stepsOf(`${r.id}-first`, r.firstOpenAt)))
+  console.log('  after', JSON.stringify(stepsOf(r.id, r.openedAt)))
 }
 const ok = read.filter(counts),
   hourly = ok.filter((r) => r.side === 'v329+hourly')

@@ -1,5 +1,5 @@
 {
-  "note": "counted, rule in RULE.md, Kept output on macOS, signed builds",
+  "note": "uncounted trial, rule in RULE.md, signed builds, second setup",
   "hourly": {
     "version": "1.4.330-hourly.202701010501",
     "commit": "1680d349b7640b179c6c062a327abec47c7cc6ce"
@@ -12,9 +12,6 @@
     "version": "1.4.330-adhoc.20270101120320",
     "commit": "10e541b052d2cd7a1fcf09eeb936d6404b5bf5f2"
   },
-  "sessions": [
-    "99001 v329+hourly:20:nolook v329+a:20:nolook a+b:20:nolook",
-    "99002 v329+a:20:nolook a+b:20:nolook v329+hourly:20:nolook",
-    "99003 a+b:20:nolook v329+hourly:20:nolook v329+a:20:nolook"
-  ]
+  "sessions": ["98001 a+b:20:nolook a+b:10:nolook"],
+  "trial": true
 }

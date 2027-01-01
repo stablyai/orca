@@ -147,6 +147,13 @@ export const newProfile = (name) => {
       join(ud, `bun-aot-staged-helpers-policy-${c}.json`)
     )
     fs.copyFileSync(join(HERE, 'policy-v2.json'), join(ud, `bun-aot-policy-v2-${c}.json`))
+    if (process.env.SIGNED) {
+      // Newer than any published one, so the live policy doesn't change the service in the middle.
+      for (const f of ['staged-helpers-policy', 'policy-v2']) {
+        const p = join(ud, `bun-aot-${f}-${c}.json`)
+        fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(fs.readFileSync(p)), revision: 1000 }))
+      }
+    }
   }
   const stub = join(HERE, 'claude-stub.cjs'),
     log = join(ud, 'x', 'stub.jsonl')
@@ -177,6 +184,8 @@ export const newProfile = (name) => {
         terminalGpuAcceleration: 'off',
         sidebarSectionsIntro: 'dismissed',
         aiVaultSearch: { enabled: true },
+        // The app's own setting against a download by itself in the middle of a session.
+        ...(process.env.SIGNED && { automaticUpdateMode: 'notify', automaticUpdates: false }),
         // As for people already on the compiled programs; else a stable to hourly switch starts one round without them.
         bunAotRolloutEnrolledChannels: { stable: true, next: true },
         telemetry: { optedIn: false, installId: randomUUID(), existedBeforeTelemetryRelease: false }

@@ -42,16 +42,12 @@ jobs:
           cp lab/up/* $LAB/tool/; cd $LAB/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
       - name: Run
         run: |
-          cp /etc/hosts "$RUNNER_TEMP/hosts"
-          # No live policy, and no update that the app fetches by itself in the middle of a session.
-          for h in raw.githubusercontent.com github.com api.github.com objects.githubusercontent.com release-assets.githubusercontent.com; do echo "127.0.0.1 $h" | sudo tee -a /etc/hosts > /dev/null; done
           cd $LAB/tool
           export SIGNED="$(jq -c 'with_entries(select(.value | type == "object") | .value |= .version)' mac-signed.json)"
+          export TRIAL="$(jq -r 'if .trial then 1 else "" end' mac-signed.json)"
           jq -r '.sessions[]' mac-signed.json > "$RUNNER_TEMP/sessions"
           while read -r s; do node takeover.mjs $s < /dev/null || true; done < "$RUNNER_TEMP/sessions"
           node signed-judge.mjs $OUT
-      - if: always()
-        run: '[ ! -f "$RUNNER_TEMP/hosts" ] || sudo cp "$RUNNER_TEMP/hosts" /etc/hosts'
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: trial-mac-signed, path: /tmp/lb/out, retention-days: 14 }
