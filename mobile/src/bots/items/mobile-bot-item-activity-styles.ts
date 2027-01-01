@@ -32,7 +32,7 @@ export const styles = themedStyleSheet((colors) => ({
     marginVertical: spacing.xs,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.sm,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   foldedAskIcon: { width: 14, alignItems: 'center', justifyContent: 'center' },

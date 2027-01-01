@@ -1,11 +1,11 @@
 // A bot's Tidy-up as its host has it: the setting, the last run's summary, Tidy now and Undo.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BOT_VIEW_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
+import { BOT_VIEW_KINDS } from '#shared/bots/core/bot-change-scope'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import type { BotTidyUpView } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import type { BotTidyUpView } from '#shared/bots/soul-memory/bot-tidy-up'
 
 /** A failed read tries again this many times, each wait doubling, since no poll follows it. */
 const READ_RETRIES = 3
@@ -28,7 +28,7 @@ function tidyNowRefusalText(error: unknown): string {
   return translate('settings.bots.tidyUp.nowFailed', 'Could not start a tidy-up. Try again.')
 }
 
-export type BotTidyUpControls = {
+type BotTidyUpControls = {
   view: BotTidyUpView | null
   tidyNow: () => Promise<void>
   /** Puts MEMORY.md back as it was before the tidy-up the owner reviewed, by its History row. */

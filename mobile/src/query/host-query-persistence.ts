@@ -289,7 +289,9 @@ export function createHostQueryPersistence(
     }
     missedAtBoot.delete(query.queryHash)
     const at = query.state.dataUpdatedAt
-    if (at <= (settledAt.get(query.queryHash) ?? 0)) {
+    const settled = settledAt.get(query.queryHash) ?? 0
+    // Two writes can share a millisecond, and the later one counts; what a restore brought is on disk already.
+    if (at === 0 || at < settled || (at === settled && restored.has(query.queryHash))) {
       return
     }
     settledAt.set(query.queryHash, at)

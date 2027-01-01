@@ -4,6 +4,8 @@ import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orc
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
+import { fitMailBatch } from '../../../../orchestration/db/messages/mail-batch-size'
+import { MORE_MAIL } from '../receipt-next'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { withReplyFollowUps, exposeMessages } from './mailbox-message-receipt'
@@ -45,7 +47,7 @@ export async function checkDirectMailbox(args: {
     if (consumeUnread) {
       args.revalidateConsumer()
     }
-    const messages =
+    const waiting =
       audience && readerSessionId
         ? readAudienceFilteredDirectMessages({
             runtime,
@@ -60,6 +62,7 @@ export async function checkDirectMailbox(args: {
             ? db.inbox.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
             : db.inbox.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
           ).filter((message) => args.runId === undefined || message.run_id === args.runId)
+    const messages = consumeUnread ? fitMailBatch(waiting) : waiting
     if (
       consumeUnread &&
       messages.some((message) => message.run_id === ORCHESTRATION_LEGACY_RUN_ID)
@@ -74,6 +77,7 @@ export async function checkDirectMailbox(args: {
       withReplyFollowUps(runtime, db, args.reader, {
         messages: exposeMessages(visibleMessages),
         count: visibleMessages.length,
+        ...(messages.length < waiting.length ? { next: MORE_MAIL } : {}),
         ...(params.format || params.inject
           ? {
               formatted: visibleMessages
@@ -85,6 +89,7 @@ export async function checkDirectMailbox(args: {
     return consumeUnread && messages.length
       ? args.reconciliation.takeDirect({
           selected: messages,
+          waiting,
           revalidate: args.revalidateConsumer,
           respond,
           record: args.recordMutationReceipt

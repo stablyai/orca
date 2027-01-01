@@ -3,7 +3,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import type * as GitHubChecks from '../../../../../../shared/github/checks/check-types'
+import type * as GitHubChecks from '#shared/github/checks/check-types'
 import { SourceControlFixSplitButton } from '@/components/right-sidebar/source-control/panel/source-control-fix-split-button'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -300,6 +300,8 @@ export function CheckRunDetailsPanel({
       </div>
       <div
         ref={readingRef}
+        data-editor-viewer-focus=""
+        tabIndex={-1}
         aria-busy={loading}
         className="min-h-0 flex-1 overflow-y-auto px-5 py-4 scrollbar-sleek"
       >

@@ -33,7 +33,7 @@ export function hasUnfilteredOrchestrationWaiter(
   return false
 }
 
-export type OrchestrationPointerBatch = {
+type OrchestrationPointerBatch = {
   messages: MessageRow[]
   /** The consumer's unacked batch, named in the reminder. */
   heldDeliveryId: string | undefined

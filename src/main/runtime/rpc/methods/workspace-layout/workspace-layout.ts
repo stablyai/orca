@@ -48,8 +48,8 @@ export const WORKSPACE_LAYOUT_METHODS = [
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
         context
       const { layout } = runtime.parts
-      // Main's and secondary windows' first snapshot waits for the restore reserve.
-      if (windowKey !== undefined) {
+      // Local and paired views depend on the restored window claims.
+      if (windowKey !== undefined || connectionId !== undefined) {
         await runtime.parts.window.windowOwnership.ready
         if (signal?.aborted) {
           emitFrame({ type: 'end' })
@@ -156,7 +156,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
             ? layout.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
             : layout.subscribeWorkspaceLayouts(
                 (event) => (teammate ? teammate.event(event, forward) : forward(event)),
-                connectionId !== undefined ? { remote: true } : undefined
+                connectionId !== undefined ? { remote: true, onInvalidated: release } : undefined
               )
         const { seq, epoch, unsubscribe } = subscribed
         const snapshot = teammate ? teammate.snapshot(subscribed.snapshot) : subscribed.snapshot
@@ -170,7 +170,6 @@ export const WORKSPACE_LAYOUT_METHODS = [
             if (windowKey !== undefined) {
               layout.noteWindowLayoutSubscriptionClosed(windowKey)
             }
-            teammate?.dispose()
             signal?.removeEventListener('abort', release)
             emit({ type: 'end' })
             resolve()
@@ -189,7 +188,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
         if (signal?.aborted) {
           release()
         }
-      })
+      }).finally(() => teammate?.dispose())
     }
   }),
   defineMethod({
@@ -252,10 +251,8 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutApplyParams,
-    handler: async (
-      params,
-      { runtime, clientCapabilities, pairedDeviceId, windowKey }
-    ): Promise<RpcResultByMethod['layout.apply']> => {
+    handler: async (params, context): Promise<RpcResultByMethod['layout.apply']> => {
+      const { runtime, clientCapabilities, pairedDeviceId, windowKey } = context
       const { command } = params
       // Two title syncs that pick different sessions for a tab would overwrite each other forever.
       if (
@@ -280,7 +277,11 @@ export const LAYOUT_APPLY_METHODS = [
         withCallerClientHost(command, pairedDeviceId),
         windowKey,
         visibility,
-        params.durable === true
+        params.durable === true,
+        windowKey === undefined &&
+          context.clientKind === 'runtime' &&
+          context.caller?.kind === 'paired-device' &&
+          !context.plugin
       )
     }
   }),

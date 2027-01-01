@@ -6,21 +6,21 @@ import {
   STILL_LIVE_DETAIL_PREFIX,
   UNSTOPPED_PTY_REMOVAL_PREFIX,
   WORKTREE_TEARDOWN_FORCE_HINT
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import {
   NO_OBSERVING_PROVIDER_REASON,
   type PtyLivenessVerdict as UnstoppedPtyVerdict
-} from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
 
 type PtyVerdicts = Pick<PtyHostPart, 'getPtyLivenessVerdict'>
 
 // Floor for the verification window when the sweep ran on a very short budget.
-export const WORKTREE_TEARDOWN_VERIFY_GRACE_MS = 2_000
+const WORKTREE_TEARDOWN_VERIFY_GRACE_MS = 2_000
 
 /** Give post-stop verification its own budget; the spent sweep deadline falsely timed out reachable inventories and blocked removal (#11960). Preserve live/exited/unverifiable distinctions. */
-export async function verifyUnstoppedPtys(
+async function verifyUnstoppedPtys(
   failedPtyIds: readonly string[],
   provider: IPtyProvider,
   sweepBudgetMs: number
@@ -52,7 +52,7 @@ export async function verifyUnstoppedPtys(
 }
 
 /** Unreachable owning hosts remain unverifiable; another provider's silence cannot certify their exits. Force Delete remains available. */
-export function unverifiableStopVerdict(
+function unverifiableStopVerdict(
   failedPtyIds: readonly string[],
   ptyHost: PtyVerdicts | undefined
 ): UnstoppedPtyVerdict | null {

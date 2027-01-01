@@ -1,3 +1,4 @@
+import type { PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
 import {
   useCallback,
   useRef,
@@ -38,6 +39,9 @@ import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelec
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import { isPaneHeaderButtonsTarget } from '@/components/pane-header/PaneHeaderButtons'
+import { NativeChatHandOffMenuItem } from './NativeChatHandOffMenuItem'
+import type { NativeChatHandOff } from './use-native-chat-hand-off'
 import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import {
   noNativeChatContextMenuTarget,
@@ -80,11 +84,12 @@ export type UseNativeChatContextMenuArgs = {
   splitShortcutLabels?: { right: string; down: string }
   chatPane?: { tabId: string; worktreeId: string; groupId: string; sessionId: string }
   chatSession?: NativeChatSessionMenuSource
+  handOff?: NativeChatHandOff
   /** A structured chat tab's Orca session ID; a chat in a terminal pane is that terminal's agent. */
   resolveOrcaSessionId?: () => Promise<string | null>
 } & NativeChatContextMenuTargetArgs
 
-export type NativeChatContextMenuTargetArgs = {
+type NativeChatContextMenuTargetArgs = {
   messageListRef?: RefObject<Partial<
     Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot'>
   > | null>
@@ -94,22 +99,19 @@ export type NativeChatContextMenuTargetArgs = {
   onFind?: (returnFocusTo: Element | null) => void
 }
 
-export type NativeChatContextMenuActions = {
+export type NativeChatContextMenuActions = PaneEndActions & {
   onPaste: () => void
   onSplitRight: () => void
   onSplitDown: () => void
   canEqualizePaneSizes: boolean
   onEqualizePaneSizes: () => void
-  canExpandPane: boolean
-  isPaneExpanded: boolean
-  onToggleExpand: () => void
+  /** A bridged chat's hand-off; a structured chat supplies `handOff` instead. */
+  onHandOff?: () => void
   onCopyAgentSessionContext: () => void
   onCopyTerminalId: () => void
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
   onCopyAgentSessionId: () => void
-  canClosePane: boolean
-  onClosePane: () => void
 }
 
 export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuActions, 'onPaste'> = {
@@ -117,16 +119,11 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
   onSplitDown: () => {},
   canEqualizePaneSizes: false,
   onEqualizePaneSizes: () => {},
-  canExpandPane: false,
-  isPaneExpanded: false,
-  onToggleExpand: () => {},
   onCopyAgentSessionContext: () => {},
   onCopyTerminalId: () => {},
   onCopyPaneId: () => {},
   canCopyAgentSessionId: false,
-  onCopyAgentSessionId: () => {},
-  canClosePane: false,
-  onClosePane: () => {}
+  onCopyAgentSessionId: () => {}
 }
 
 export function useNativeChatContextMenu({
@@ -139,6 +136,7 @@ export function useNativeChatContextMenu({
   splitShortcutLabels,
   chatPane,
   chatSession,
+  handOff,
   resolveOrcaSessionId,
   messageListRef,
   fileLinkContext = null,
@@ -182,6 +180,9 @@ export function useNativeChatContextMenu({
 
   const onContextMenuCapture = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
+      if (isPaneHeaderButtonsTarget(event.target)) {
+        return
+      }
       event.stopPropagation()
       if (opensNativeEditableMenu(event.target)) {
         // A cancelled event opens no native menu that could consume the hint.
@@ -292,6 +293,7 @@ export function useNativeChatContextMenu({
           {hasEditItems && hasSessionItems ? <DropdownMenuSeparator /> : null}
           {onFind ? <NativeChatFindMenuItem onSelect={() => onFind(state.returnFocusTo)} /> : null}
           {standaloneMenu.quickCommands}
+          <NativeChatHandOffMenuItem handOff={handOff} onPaneHandOff={actions.onHandOff} />
           {standaloneMenu.sessionItems}
           {showTerminalPaneActions ? (
             <>

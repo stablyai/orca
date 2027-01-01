@@ -3,7 +3,7 @@ import {
   CATALOG_GIT_MISSING,
   CATALOG_WINDOWS_GIT_MISSING,
   readCatalogGitErrorCode
-} from '../../../../../shared/plugins/catalog/plugin-catalog-git-error'
+} from '#shared/plugins/catalog/plugin-catalog-git-error'
 
 export function pluginCatalogGitCopy(cause: unknown, t: Translate): string | undefined {
   const code = readCatalogGitErrorCode(cause)

@@ -1,4 +1,4 @@
-import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import type { LinearIssueReadArgs, LinearSlice, LinearFetchOptions } from './linear-slice-contract'
 import { getSelectedWorkspaceId, linearListCacheKey, linearSearchCacheKey } from './linear-cache'
 import { consumeLinearIssueRead } from './linear-issue-read-lifecycle'
@@ -20,7 +20,7 @@ export function createLinearIssueCacheActions(
       if (args.kind === 'search') {
         const cacheKey = scopedLinearCacheKey(
           scope,
-          linearSearchCacheKey(workspaceId, args.query, args.limit ?? 20)
+          linearSearchCacheKey(workspaceId, args.query, args.limit ?? 20, args.teamIds)
         )
         return get().linearSearchCache[cacheKey]?.data ?? null
       }
@@ -42,7 +42,12 @@ export function createLinearIssueCacheActions(
     prefetchLinearIssues: (args: LinearIssueReadArgs, options?: LinearFetchOptions) => {
       const complete =
         args.kind === 'search'
-          ? consumeLinearIssueRead(get().searchLinearIssues(args.query, args.limit, options))
+          ? consumeLinearIssueRead(
+              get().searchLinearIssues(args.query, args.limit, {
+                ...options,
+                teamIds: args.teamIds
+              })
+            )
           : consumeLinearIssueRead(get().listLinearIssues(args, options))
       void complete.catch(() => {})
     }

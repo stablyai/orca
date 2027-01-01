@@ -16,7 +16,7 @@ import {
 import { rebuildSystemTrayMenu } from '../tray/system-tray'
 import { resolveSenderWindow } from '../window/app-window-routing'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
-import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
+import { readCommandStdout } from '../keyboard/macos-keyboard-input-source'
 import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-keyboard-layout-change-notifications'
 import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
@@ -26,7 +26,7 @@ import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
 export type NativeAppSettingsSource = Pick<NativeSettingsProjection, 'getSettings'>
 
 export type RegisterNativeAppHandlersOptions = {
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
   onQuit?: () => void
 }
@@ -126,7 +126,7 @@ export function registerNativeAppHandlers(
     }
     try {
       // Focus-in probes must not block the main loop.
-      const { readKeyboardInputSourceId } = await import('./keyboard/macos-keyboard-input-source')
+      const { readKeyboardInputSourceId } = await import('../keyboard/macos-keyboard-input-source')
       const trimmed = (await readKeyboardInputSourceId())?.trim() ?? ''
       return trimmed.length > 0 ? trimmed : null
     } catch {
@@ -135,7 +135,7 @@ export function registerNativeAppHandlers(
     }
   })
   ipcMain.handle('app:getKeyboardLayoutSnapshot', async () =>
-    (await import('./keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
+    (await import('../keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
   )
   ipcMain.handle('app:setWindowMaterialSuppressed', (event, suppressed: unknown) => {
     const window = isFullTrustUIRenderer(event.sender) ? resolveSenderWindow(event.sender) : null

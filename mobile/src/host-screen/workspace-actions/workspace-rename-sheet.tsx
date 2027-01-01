@@ -1,4 +1,4 @@
-import { automaticWorktreeDisplayName } from '../../../../src/shared/worktree/metadata/display-name-provenance'
+import { automaticWorktreeDisplayName } from '#shared/worktree/metadata/display-name-provenance'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useDraftRenameSheet } from '../../components/rename/use-draft-rename-sheet'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -17,7 +17,8 @@ export function WorkspaceRenameSheet({
   row,
   rename,
   blockedOffline,
-  onClose
+  onClose,
+  onUnsavedChange
 }: {
   hostId: string
   hostName: string
@@ -29,6 +30,7 @@ export function WorkspaceRenameSheet({
   ) => Promise<void>
   blockedOffline: boolean
   onClose: () => void
+  onUnsavedChange: (unsaved: boolean) => void
 }) {
   const t = useMobileTranslation()
   const sheet = useDraftRenameSheet({
@@ -41,7 +43,8 @@ export function WorkspaceRenameSheet({
         reason
       }),
     rename: (displayName, onPhase) => rename(row, displayName, onPhase),
-    onRenamed: onClose
+    onRenamed: onClose,
+    onUnsavedChange
   })
 
   const automaticName = automaticWorktreeDisplayName({

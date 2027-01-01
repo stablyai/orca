@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   CREDENTIAL_WATCHED_PROVIDERS,
   hostCredentialWatchPaths,

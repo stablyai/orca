@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
-import type { ChatMoveCut } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import type { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
 import {
   ChatMoveStepReply,

@@ -1,10 +1,8 @@
 import { expect, it } from 'vitest'
 import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import {
-  containsSecretLike,
-  redactSecretLike
-} from '#shared/crash-reporting/crash-report-redaction'
+import { containsSecretLike } from '#shared/crash-reporting/contains-secret-like'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import { summarizeMcpServer } from '#shared/mcp/configuration/mcp-server-inspection'
 import { redactProviderTokens, redactString } from '#shared/observability/redactor'
 import { redactCodexCommand } from '../codex/history/rollouts/codex-command-presentation'
@@ -69,9 +67,11 @@ it.each<[string, (text: string) => string]>([
   ['shown Codex commands', redactCodexCommand]
 ])('finds keys of the shared list in %s', (_list, shown) => {
   for (const key of [TELEGRAM, SLACK_HOOK]) {
-    const text = shown(`echo ${key} done`)
-    expect(text).not.toContain(key.slice(-20))
-    expect(text).not.toContain(key.slice(-35, -20))
+    for (const before of [' ', '\\n', '\\u0022', '%2F', '%252F']) {
+      const text = shown(`echo${before}${key} done`)
+      expect(text).not.toContain(key.slice(-20))
+      expect(text).not.toContain(key.slice(-35, -20))
+    }
   }
 })
 
@@ -101,4 +101,21 @@ it('takes a Bearer value whole when a key is only part of it', () => {
   const value = `pre-${['AKIA', '0123456789ABCDEF'].join('')}-secretTail99`
   expect(redactCodexCommand(`-H "Authorization: Bearer ${value}"`)).not.toContain('secretTail99')
   expect(redactString(`Bearer ya29.${MIXED}.secretTail99`)).not.toContain('secretTail99')
+})
+
+it('shows no more of what directly follows a key after an escape', () => {
+  const npm = ['npm', MIXED.slice(0, 36)].join('_')
+  const openai = ['sk', 'proj', `${MIXED.slice(0, 40)}secretTail99`].join('-')
+  for (const next of [openai, 'password=secretTail99', 'https://me:secretTail99@example.com']) {
+    expect(redactString(`log\\n${npm}${next}`)).not.toContain('secretTail99')
+  }
+})
+
+it('hides the password of a URL whose user holds a key after an escape', () => {
+  const npm = ['npm', MIXED.slice(0, 36)].join('_')
+  for (const user of [`%20${npm}`, `a%20${npm}`, `%20${npm}%20`, `%20${npm}%20${npm}`]) {
+    const shown = redactString(`redis://${user}:secretTail99@cache`)
+    expect(shown).toBe('redis://[redacted]@cache')
+    expect(redactString(shown)).toBe(shown)
+  }
 })

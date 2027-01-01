@@ -1,5 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, win32 } from 'node:path'
+import { isBareWindowsExecutable } from '@orca/process-host/windows-path-executable'
+import { isSpawnableCommand } from '#shared/shell/command-resolution/executable-names'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { findInErrorChain } from './provider-error-chain'
 
@@ -16,6 +18,20 @@ function folderGone(cwd: string): boolean {
     // Only absence blames the folder; a permission or I/O failure leaves the CLI to blame.
     return isDefinitiveAbsence(error)
   }
+}
+
+// Windows PATH lookup can turn a bare name into a System32 path before spawn.
+function matchesWindowsCommand(path: unknown, command: string): boolean {
+  if (
+    process.platform !== 'win32' ||
+    typeof path !== 'string' ||
+    !isBareWindowsExecutable(command)
+  ) {
+    return false
+  }
+  const { base, name } = win32.parse(path.toLowerCase())
+  const expected = command.toLowerCase()
+  return base === expected || (name === expected && isSpawnableCommand('win32', base))
 }
 
 /**
@@ -40,13 +56,14 @@ export function providerSpawnAbsence(
   ) {
     return null
   }
-  if ('path' in error && error.path !== command) {
+  if ('path' in error && error.path !== command && !matchesWindowsCommand(error.path, command)) {
     return null
   }
-  if (cwd !== undefined && folderGone(cwd)) {
+  if (providerLaunchFolderMissing(error) || (cwd !== undefined && folderGone(cwd))) {
     return 'launchFolder'
   }
-  return !isAbsolute(command) || !existsSync(command) ? 'executable' : null
+  const executable = 'path' in error && typeof error.path === 'string' ? error.path : command
+  return !isAbsolute(executable) || !existsSync(executable) ? 'executable' : null
 }
 
 export function isMissingProviderExecutable(

@@ -31,7 +31,7 @@ import type { GetSelectedCodexHomePath } from '../../../pty/host-env/types'
 import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { inProcessProvider } from './in-process'
 import { clearProviderPtyState } from './state-cleanup'
-import { visibleRendererPtys } from '../delivery/visibility-state'
+import { visibleRendererPtys } from '../../../pty/delivery/visibility-state'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager

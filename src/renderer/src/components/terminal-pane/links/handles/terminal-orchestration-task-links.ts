@@ -1,6 +1,6 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
-export type ParsedOrchestrationTaskLink = {
+type ParsedOrchestrationTaskLink = {
   taskId: string
   startIndex: number
   endIndex: number

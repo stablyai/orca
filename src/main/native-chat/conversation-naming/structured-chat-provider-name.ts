@@ -1,10 +1,11 @@
-import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { providerTitleKeepsScript } from '#shared/agent-session/conversation-naming/conversation-title-script'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   clampConversationNameFirstPrompt,
   conversationNameSeed
-} from '../../../shared/source-control/ai/generation/conversation-name-generation'
+} from '#shared/source-control/ai/generation/conversation-name-generation'
 import { isOrcaContextTitle } from './orca-context-title'
 import { keepsAutomaticGeneration } from './structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
@@ -78,7 +79,6 @@ export function createStructuredChatProviderNamer(
     name: string
   ): boolean =>
     settings.nativeChatAutoName === false ||
-    isOrcaContextTitle(name) ||
     record.conversationNameSource === 'user' ||
     deps.isBotHomeChat?.(record) === true ||
     deps.isBotHomeName?.(record, name) === true ||
@@ -105,7 +105,11 @@ export function createStructuredChatProviderNamer(
   }
 
   return {
-    setProviderName: async (sessionId: string, name: string): Promise<boolean> => {
+    setProviderName: async (
+      sessionId: string,
+      name: string,
+      options?: { mayBeUserRename?: boolean }
+    ): Promise<boolean> => {
       const normalized = normalizeAgentSessionConversationName(name)
       const store = deps.getStore()
       const record = normalized === null ? null : store?.getRecord(sessionId)
@@ -113,7 +117,13 @@ export function createStructuredChatProviderNamer(
         return false
       }
       const settings = deps.getSettings()
-      if (isDisallowed(settings, record, normalized)) {
+      if (isOrcaContextTitle(normalized) || isDisallowed(settings, record, normalized)) {
+        return false
+      }
+      if (
+        !options?.mayBeUserRename &&
+        !providerTitleKeepsScript(record.conversationName, normalized)
+      ) {
         return false
       }
       const context = contextId(record)
@@ -167,7 +177,10 @@ export function createStructuredChatProviderNamer(
         return
       }
       const title = normalizeAgentSessionConversationName(await deps.readOwnTitle?.(sessionId))
-      if (title === null || title === conversationName) {
+      if (title === null || title === conversationName || isOrcaContextTitle(title)) {
+        return
+      }
+      if (!providerTitleKeepsScript(conversationName, title)) {
         return
       }
       if (!cached) {
@@ -206,6 +219,7 @@ export function createStructuredChatProviderNamer(
         candidate === null ||
         current.conversationName !== undefined ||
         contextId(current) !== context ||
+        isOrcaContextTitle(candidate) ||
         isDisallowed(deps.getSettings(), current, candidate)
       ) {
         if (deferred && deferredTitles.get(record.sessionId) === deferred) {

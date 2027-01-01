@@ -1,4 +1,4 @@
-import type { PluginGrammarArtifact } from '../../../../shared/plugins/artifacts/plugin-syntax-artifact'
+import type { PluginGrammarArtifact } from '#shared/plugins/artifacts/plugin-syntax-artifact'
 import {
   PLUGIN_GRAMMAR_DOCUMENT_DEADLINE_MS,
   PLUGIN_GRAMMAR_INIT_DEADLINE_MS,
@@ -22,7 +22,7 @@ export type PluginGrammarWorker = {
 /** Why a grammar stopped highlighting. `stalled` and `crashed` end the engine for good. */
 export type PluginGrammarFailure = 'size' | 'stalled' | 'crashed' | 'unavailable'
 
-export type PluginGrammarOutcome =
+type PluginGrammarOutcome =
   | { ok: true; tokens: PluginGrammarTokens }
   | { ok: false; reason: PluginGrammarFailure | 'aborted' }
 

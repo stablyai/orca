@@ -1,6 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import type { AntigravityAccountTarget } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AntigravityAccountTarget } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { renameAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { applyAgyAccountRename } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { announceAntigravityAccountSwitchFailure } from '@/lib/provider-accounts/antigravity-account-switch-toasts'

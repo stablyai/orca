@@ -12,7 +12,7 @@ import {
 // The same 30 min the cells trust a stale key set for: a rotated or leaked key is not trusted
 // longer here during an auth outage. Covers only isolates that have no set at all, and never
 // extends a live socket past its token's own expiry (+60 s grace).
-export const PERSISTED_JWKS_MAX_STALE_MS = 30 * 60 * 1000
+const PERSISTED_JWKS_MAX_STALE_MS = 30 * 60 * 1000
 const STORED_AT_HEADER = 'x-orca-jwks-stored-at'
 
 function edgeCache(): Cache | null {
@@ -24,7 +24,6 @@ function edgeCache(): Cache | null {
 }
 
 // jose's own check: a set it would refuse (e.g. {"keys":[null]}) must never replace the last good one.
-// Same gap in relay-edge/src/jwks-persist.ts.
 function isKeySet(value: unknown): value is JSONWebKeySet {
   if (
     typeof value !== 'object' ||

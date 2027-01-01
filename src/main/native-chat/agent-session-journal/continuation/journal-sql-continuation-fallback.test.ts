@@ -3,7 +3,7 @@ import Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { buildAgentSessionHandoffContext } from '#shared/native-chat/transcript/agent-session-handoff-context'
 import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
@@ -248,6 +248,45 @@ it('pins the earliest delivered prompt when more than 256 rows follow it', () =>
       expect.arrayContaining(['first-prompt', 'later-prompt', 'later-reply'])
     )
   })
+})
+
+it('recovers only the visible, current exchange before a long tool tail', () => {
+  const first = message('first', 1, 'user', [{ type: 'text', text: 'Inspect.' }])
+  const evidence = { ...toolTail(2, 1)[0]!, itemId: 'evidence' }
+  const proposal = message('proposal', 3, 'assistant', [{ type: 'text', text: 'Keep it.' }])
+  const decision = message('decision', 4, 'user', [{ type: 'text', text: 'Yes.' }])
+  // The oldest of 256 rows is the proposal, the confirmation, or a later tool.
+  for (const count of [253, 254, 270, 600]) {
+    const checks = toolTail(5, count).flatMap((tool, i) => {
+      const row = { ...tool, sequence: 5 + 2 * i }
+      const note = [{ type: 'text' as const, text: 'Next check.' }]
+      if (count !== 600) {
+        return [row]
+      }
+      return [row, message(`note-${i}`, row.sequence + 1, 'assistant', note)]
+    })
+    const latest = message('latest', 1205, 'user', [{ type: 'text', text: 'Go on.' }])
+    withJournal([first, evidence, proposal, decision, ...checks, latest], (db) => {
+      const ids = () => {
+        const context = read(db, {
+          ...fence,
+          maxReplyBytes: 128 * 1024,
+          maxScanRows: 256,
+          excludeStatus: true,
+          fillEarlierMessages: true
+        })
+        expect(Buffer.byteLength(JSON.stringify(context.items))).toBeLessThanOrEqual(128 * 1024)
+        return context.items.map(({ itemId }) => itemId)
+      }
+      expect(ids().slice(0, 4)).toEqual(['first', 'evidence', 'proposal', 'decision'])
+      if (count === 600) {
+        db.prepare("UPDATE journal_items SET revision=2 WHERE item_id='proposal'").run()
+      } else {
+        db.prepare("UPDATE journal_items SET owner_fence=2 WHERE item_id='evidence'").run()
+      }
+      expect(ids()).not.toContain('evidence')
+    })
+  }
 })
 
 it('keeps an agreement made before a long run of tool calls, when the hand-over asks for it', () => {

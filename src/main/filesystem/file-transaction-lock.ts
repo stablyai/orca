@@ -1,6 +1,6 @@
 import { chmod } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { lock } from '../../shared/filesystem/file-lock'
+import { lock } from '#shared/filesystem/file-lock'
 import { ensureDirectory } from './ensure-directory'
 
 const LOCK_RETRIES = {

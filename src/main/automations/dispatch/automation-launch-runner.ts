@@ -138,6 +138,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           keptProviderRelayUnreachableWithin(error) ||
           (error instanceof BotSessionRefusedError &&
             wireRefusalIsTransientStartFailure(error.data.refusal)))
+      const launchFailure = error instanceof AutomationRunLaunchError ? error.failure : undefined
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,
@@ -150,8 +151,10 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         ...(retryableStart
           ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
-        ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
-        ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
+        ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
+        precheckResult,
+        ...(refusal ??
+          (expired ? handOff.failure : launchFailure) ?? { error: errorMessage(error) })
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }
@@ -163,7 +166,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     const linked = ctx.transition({
       status: 'dispatching',
       ...launchRunTarget,
-      launchedAt: dispatchedAt
+      launchedAt: dispatchedAt,
+      // Why: a failed prompt delivery below must not lose the precheck that already passed.
+      precheckResult
     })
     if (!linked.applied) {
       return linked.run
@@ -190,8 +195,6 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ...launchRunTarget,
       // Watched completions omit the precheck result.
       ...(precheckResult ? { precheckResult } : {}),
-      ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
-      ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
       error: null
     })
   } finally {
@@ -264,8 +267,14 @@ function openedAgent(target: AutomationLaunch | undefined): boolean {
   )
 }
 
+// Why: a failed prompt delivery must keep the skipped setup the user still needs to review.
 function launchRunTargetOf(launch: AutomationLaunch) {
-  return { ...launchPlaceOf(launch), chatSessionId: launch.chatSessionId ?? null }
+  return {
+    ...launchPlaceOf(launch),
+    chatSessionId: launch.chatSessionId ?? null,
+    ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
+    ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {})
+  }
 }
 
 function launchPlaceOf(launch: AutomationLaunch) {

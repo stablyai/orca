@@ -6,7 +6,7 @@ import { useShellStorage } from '../../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored-storage-keys'
 import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
 // Builds from the serif-default change honor a saved `font: 'system'` only with this mark, so saves keep it.
@@ -205,8 +205,15 @@ export function updateNativeChatTextSettings(
   return hydrated ? save() : hydration.then(save)
 }
 
-export function resetNativeChatTextSettings(): Promise<void> {
-  return persist(null, null)
+/** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
+export function resetNativeChatTextSettings(): (() => void) | null {
+  const { settings, stored } = snapshot
+  if (!stored) {
+    return null
+  }
+  const font = pickedFont
+  void persist(null, null)
+  return () => void persist(settings, font)
 }
 
 /** The settings, and whether any are saved (Reset has nothing to do otherwise). */

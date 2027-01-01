@@ -3,10 +3,10 @@ import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar, CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { overlapCutoutMask } from '@/lib/overlap-cutout-mask'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import { isSelfNamedScriptSender } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
-import { mailSenderKey } from '../../../../../../shared/agent-session/view/messages/mail-message-sender'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import { isSelfNamedScriptSender } from '#shared/agent-session/view/messages/folded-mail-card'
+import { mailSenderKey } from '#shared/agent-session/view/messages/mail-message-sender'
 import { useAgentMessageSenderBot } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 
@@ -17,7 +17,7 @@ const SPACING_PX = 4
 export const BOT_ROW_TILE = 'size-4 rounded-full border-0 text-3xs'
 const BOT_STACK_TILE = 'size-[18px] rounded-full border-0 text-3xs'
 
-export type FoldedIconStackItem = {
+type FoldedIconStackItem = {
   key: string
   icon: React.ReactNode
 }

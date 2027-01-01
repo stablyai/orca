@@ -37,7 +37,7 @@ async function hasWaitingInput(
   )
 }
 
-export async function closeSupersededLook(
+async function closeSupersededLook(
   host: StructuredAgentSessionHost,
   sessionId: string
 ): Promise<void> {

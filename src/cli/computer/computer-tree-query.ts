@@ -1,10 +1,11 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   joinComputerTreeText,
   parseComputerTreeText,
   type ComputerTreeElement
 } from '#shared/computer/computer-use-tree-text'
 
-export type ComputerTreeQuery = {
+type ComputerTreeQuery = {
   query?: string
   maxElements?: number
 }
@@ -12,8 +13,9 @@ export type ComputerTreeQuery = {
 // Runs in the CLI over the rendered tree, so it works against every runtime version and provider.
 export function queryComputerTreeText(treeText: string, options: ComputerTreeQuery): string {
   const { header, elements, footer } = parseComputerTreeText(treeText)
-  const needle = options.query?.toLowerCase()
-  const candidates = needle ? computerTreeElementsMatching(elements, needle) : elements
+  const candidates = options.query
+    ? computerTreeElementsMatching(elements, options.query)
+    : elements
   const shown =
     options.maxElements === undefined ? candidates : candidates.slice(0, options.maxElements)
   const shownSet = new Set(shown)
@@ -21,7 +23,7 @@ export function queryComputerTreeText(treeText: string, options: ComputerTreeQue
   const body = elements.flatMap((element) =>
     !keep.has(element) ? [] : shownSet.has(element) ? element.lines : element.lines.slice(0, 1)
   )
-  const note = needle
+  const note = options.query
     ? candidates.length === 0
       ? `No elements match "${options.query}".`
       : `${candidates.length} of ${elements.length} elements match "${options.query}"; showing ${shown.length === candidates.length ? 'them' : `the first ${shown.length}`} with their ancestors.`
@@ -36,8 +38,8 @@ export function computerTreeElementsMatching(
   elements: ComputerTreeElement[],
   query: string
 ): ComputerTreeElement[] {
-  const needle = query.toLowerCase()
-  return elements.filter((element) => elementText(element).toLowerCase().includes(needle))
+  const needle = foldSearchText(query)
+  return elements.filter((element) => foldSearchText(elementText(element)).includes(needle))
 }
 
 // For hosts without `disabledElementIndexes`. Traits follow a role that may hold parentheses

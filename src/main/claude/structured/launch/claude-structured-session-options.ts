@@ -1,4 +1,4 @@
-import type { AgentSessionFastModeState } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionFastModeState } from '#shared/agent-session/agent-session-wire'
 import {
   currentModelIsDefaulted,
   listedModels,
@@ -11,7 +11,7 @@ import {
   type StructuredAgentSessionLiveOptions
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { wireClaudeModels } from './claude-structured-catalog-listing'
-import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { decodeStructuredAgentSessionOptionValue } from '#shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 export function claudeObservedEffort(
@@ -125,7 +125,7 @@ export function observeClaudeFastModeFacts(session: ClaudeSession, value: unknow
 }
 
 /** Prefer fresh reports, then held options, older reports and applied values; never catalog defaults. */
-export function readClaudeCurrentModel(session: ClaudeSession): {
+function readClaudeCurrentModel(session: ClaudeSession): {
   id: string | undefined
   confirmed: boolean
 } {
@@ -163,7 +163,9 @@ export async function refreshClaudeStructuredSessionOptions(
   session: ClaudeSession,
   timeoutMs: number | undefined,
   current: () => boolean,
-  report: (options: StructuredAgentSessionLiveOptions) => void
+  report: (options: StructuredAgentSessionLiveOptions) => void,
+  /** Runs before the answer is recorded; it may count as a write of its own. */
+  onSettings?: (settings: unknown) => void
 ): Promise<void> {
   const sequence = session.optionMutationSequence
   const token = { pending: session.settingsObservation?.pending ?? false }
@@ -179,7 +181,8 @@ export async function refreshClaudeStructuredSessionOptions(
   ) {
     return
   }
-  observeClaudeSettingsReadback(session, settings, sequence)
+  onSettings?.(settings)
+  observeClaudeSettingsReadback(session, settings, session.optionMutationSequence)
   report(claudeStructuredSessionOptionsFrom(session, null))
 }
 

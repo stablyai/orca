@@ -9,11 +9,11 @@ import type {
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,
   WslDriveProjectTarget
-} from '../../../shared/wsl-move/wsl-drive-project-types'
+} from '#shared/wsl-move/wsl-drive-project-types'
 import type {
   WslDriveProjectWorktreeRepairRequest,
   WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 
 /** Converting a WSL project on a Windows drive to Windows Git or Windows; main gates every call. */
 export type WslDriveProjectApi = {

@@ -1,4 +1,4 @@
-export type TreemapInput = {
+type TreemapInput = {
   id: string
   label: string
   sizeBytes: number
@@ -161,7 +161,7 @@ export function buildTreemapLayout(items: readonly TreemapInput[], aspectRatio =
   return output
 }
 
-export type TreemapLabelTier = 'none' | 'name' | 'name-and-size'
+type TreemapLabelTier = 'none' | 'name' | 'name-and-size'
 
 // Mirrors the box classes in workspace-space-treemap.tsx: border, p-2, text-2xs leading-tight, mt-0.5.
 const TREEMAP_BOX_BORDER_PX = 1

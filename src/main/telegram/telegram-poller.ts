@@ -1,6 +1,6 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
-import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
-import { errorMessage } from '../../shared/errors/error-message'
+import type { TelegramPollState } from '#shared/connector-bot-telegram-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import { abortableDelay } from './telegram-abortable-delay'
 import { ALBUM_POLL_MS, foldTelegramAlbums, type TelegramAlbumWaits } from './telegram-albums'
 import {
@@ -12,7 +12,7 @@ import { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramStateStore } from './telegram-state-store'
 import { telegramConnectorOn } from './telegram-switch'
 
-export const TELEGRAM_POLL_ALLOWED_UPDATES = ['message', 'callback_query'] as const
+const TELEGRAM_POLL_ALLOWED_UPDATES = ['message', 'callback_query'] as const
 
 const MAX_DIAGNOSTIC_HISTORY = 20
 const MAX_HANDLER_ATTEMPTS = 3
@@ -32,7 +32,7 @@ export type TelegramSanitizedApiError = {
   kind: TelegramApiError['kind']
 }
 
-export type TelegramPollerTarget = {
+type TelegramPollerTarget = {
   telegramBotId: string
   botId: string
   botToken: string

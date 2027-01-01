@@ -19,11 +19,7 @@ import {
   snapshotGitCommon,
   snapshotSignatures
 } from '../git-directory/worktree-git-common-snapshot'
-import {
-  WORKTREE_STAT_CAPACITY,
-  type WorktreeStatQuery,
-  type WorktreeStatResult
-} from './worktree-stat-protocol'
+import type { WorktreeStatQuery, WorktreeStatResult } from './worktree-stat-protocol'
 import {
   buildMissingGitCommonResult,
   buildMissingGitPrimaryResult,
@@ -57,18 +53,18 @@ export class WorktreeStatQueries {
   private readonly missingDirs = new MissingPathBackoff(MISSING_DIR_BACKOFF_MAX_MS)
   private readonly missingFolderMarkers = new MissingPathBackoff()
 
+  missingCommonDirsAround(gitDir: string): string[] {
+    return this.missingCommonDirs.pathsAround(gitDir)
+  }
+
+  forgetMissing(folderPath: string): void {
+    this.missingCommonDirs.delete(folderPath)
+    this.missingCommonDirs.delete(join(folderPath, '.git'))
+  }
+
   forget(owner: number): void {
     this.gitCommon.delete(owner)
     this.gitPrimary.delete(owner)
-  }
-
-  clear(): void {
-    this.gitCommon.clear()
-    this.gitPrimary.clear()
-    this.markers.forEach((marker, path) => (marker.ac.abort(), this.markers.delete(path)))
-    this.missingCommonDirs.clear()
-    this.missingDirs.clear()
-    this.missingFolderMarkers.clear()
   }
 
   private async checkKnownMissingCommonDir(
@@ -96,8 +92,7 @@ export class WorktreeStatQueries {
   private async readGitCommon(
     query: Extract<WorktreeStatQuery, { type: 'git-common' }>,
     revision: number,
-    signal?: AbortSignal,
-    sliceSweep = false
+    signal?: AbortSignal
   ): Promise<WorktreeStatResult> {
     const c = this.gitCommon.get(query.owner)
     const previous = c && c.revision === query.previous ? c.snapshot : undefined
@@ -120,8 +115,8 @@ export class WorktreeStatQueries {
     let rootStatMissing = false
     let commonDirMissing = false
     let pokeCursor = query.pokeCursor
-    const allowFullScan = sliceSweep && query.reconcile && query.forceFullScan
-    const slice: Parameters<typeof snapshotGitCommon>[8] =
+    const allowFullScan = query.reconcile && query.forceFullScan
+    const slice: Parameters<typeof snapshotGitCommon>[0]['pokeSlice'] =
       pokeCursor !== undefined && (!query.forceFullScan || allowFullScan)
         ? {
             limit: RECONCILIATION_POKE_SLICE,
@@ -130,18 +125,18 @@ export class WorktreeStatQueries {
             onNextCursor: (next) => void (pokeCursor = next)
           }
         : undefined
-    const next = await snapshotGitCommon(
-      query.commonDirPath,
+    const next = await snapshotGitCommon({
+      commonDirPath: query.commonDirPath,
       previous,
-      query.includePrimary,
-      query.forceFullScan,
-      new Set(query.statusRefPaths),
-      query.reconcile,
-      query.reconcile ? () => void (dirGateMissed = true) : undefined,
-      () => void (rootStatMissing = true),
-      slice,
+      includePrimary: query.includePrimary,
+      forceFullScan: query.forceFullScan,
+      statusRefPaths: new Set(query.statusRefPaths),
+      statInPlaceLeaves: query.reconcile,
+      onDirGateMiss: query.reconcile ? () => void (dirGateMissed = true) : undefined,
+      onRootMissing: () => void (rootStatMissing = true),
+      pokeSlice: slice,
       signal
-    )
+    })
     signal?.throwIfAborted()
     if (
       rootStatMissing &&
@@ -157,7 +152,7 @@ export class WorktreeStatQueries {
     }
     this.gitCommon.set(query.owner, { revision, snapshot: next })
     const fallbackSlices =
-      sliceSweep && next.entries.size > RECONCILIATION_POKE_SLICE
+      next.entries.size > RECONCILIATION_POKE_SLICE
         ? Math.ceil(next.entries.size / RECONCILIATION_POKE_SLICE)
         : undefined
     return {
@@ -189,7 +184,7 @@ export class WorktreeStatQueries {
     }
     if (!marker) {
       if (this.markers.size >= 16) {
-        throw new Error(WORKTREE_STAT_CAPACITY)
+        throw new Error('Too many folder marker checks are pending')
       }
       const statGit = () =>
         stat(join(path, '.git')).then(
@@ -220,11 +215,10 @@ export class WorktreeStatQueries {
   async run(
     query: WorktreeStatQuery,
     revision: number,
-    signal?: AbortSignal,
-    sliceSweep = false
+    signal?: AbortSignal
   ): Promise<WorktreeStatResult> {
     if (query.type === 'git-common') {
-      return this.readGitCommon(query, revision, signal, sliceSweep)
+      return this.readGitCommon(query, revision, signal)
     }
     if (query.type === 'git-primary') {
       const c = this.gitPrimary.get(query.owner)
