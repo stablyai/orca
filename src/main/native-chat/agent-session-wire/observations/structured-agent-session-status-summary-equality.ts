@@ -42,6 +42,7 @@ const PLAIN_FIELDS = [
   'conversationNameSource',
   'movedFrom',
   'unused',
+  'noPrompt',
   'sleptAt',
   'turnOutcome',
   'interruptedTurnKey',

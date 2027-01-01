@@ -1,4 +1,4 @@
-import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import type { CsvTableMutation, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
@@ -23,7 +23,19 @@ const AMOUNT = new RegExp(
 )
 // Skips a second parse of text such as `Smith, John`.
 const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
-export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
+export type CsvInspectionSort = {
+  column: number
+  direction: 'ascending' | 'descending'
+  sortedBy?: CsvSortMarks
+}
+
+/** For each edited file row, the text it was sorted by: an edit must not move its row away.
+ *  Another source or delimiter can put other records in the same rows. */
+type CsvSortMarks = {
+  source: string
+  delimiter: string
+  texts: readonly (string | undefined)[]
+}
 
 /** The number in an amount without its unit, spaces or parentheses; other text comes back as it is. */
 function csvAmount(cell: string): {
@@ -98,13 +110,12 @@ function compareExactly(a: string, b: string): number {
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
-  rows: readonly string[][],
-  column: number,
+  texts: readonly string[],
   collator: Intl.Collator,
   delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
-  const amounts = rows.map((row, index) => csvAmount(index === 0 ? '' : (row[column] ?? '').trim()))
+  const amounts = texts.map((text, index) => csvAmount(index === 0 ? '' : text.trim()))
   const written = amounts.map(({ text }) => text)
   // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
   const parsed: ReturnType<typeof csvNumber>[] = []
@@ -126,7 +137,7 @@ function compareNumericColumn(
     !decimalComma &&
     amounts.some(
       ({ bracketed, unit }, index) =>
-        bracketed || (unit && !FORMATTED_NUMBER.test((rows[index]![column] ?? '').trim()))
+        bracketed || (unit && !FORMATTED_NUMBER.test(texts[index]!.trim()))
     ) &&
     written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
     !amounts.some(
@@ -175,12 +186,104 @@ function compareNumericColumn(
   }
 }
 
+/** One mark for each file row: edited or added rows stay in view until the filter changes. */
+export type CsvKeptRows = readonly boolean[]
+
+/** Rows are file rows: for an insert where they end up, for a delete where they were. */
+export type CsvRowChange = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+
+export function csvRowChange(mutation: CsvTableMutation): CsvRowChange | undefined {
+  if (mutation.kind === 'cells') {
+    return { kind: 'edit', rows: [...new Set(mutation.edits.map(({ row }) => row))] }
+  }
+  if (mutation.kind === 'insert-rows') {
+    return { kind: 'insert', rows: mutation.rows.map((_, index) => mutation.at + index) }
+  }
+  return mutation.kind === 'delete-rows' ? { kind: 'delete', rows: mutation.rows } : undefined
+}
+
+export function undoneCsvRowChange({ kind, rows }: CsvRowChange): CsvRowChange {
+  return { kind: kind === 'insert' ? 'delete' : kind === 'delete' ? 'insert' : kind, rows }
+}
+
+/** Moves one mark for each file row along with the rows. Marks of another length are out of date,
+ *  such as after another program changed the file. */
+function moveCsvRowMarks<Mark>(
+  previous: readonly Mark[],
+  rowCount: number,
+  { kind, rows }: CsvRowChange,
+  marks: { none: Mark; added: Mark; edited: (row: number, mark: Mark) => Mark }
+): Mark[] {
+  const moved =
+    previous.length === rowCount
+      ? [...previous]
+      : Array.from({ length: rowCount }, () => marks.none)
+  if (kind === 'edit') {
+    for (const row of rows) {
+      moved[row] = marks.edited(row, moved[row]!)
+    }
+    return moved
+  }
+  const changed = new Set(rows)
+  if (kind === 'delete') {
+    return moved.filter((_, row) => !changed.has(row))
+  }
+  let from = 0
+  return Array.from({ length: rowCount + changed.size }, (_, row) =>
+    changed.has(row) ? marks.added : moved[from++]!
+  )
+}
+
+export function keepCsvRows(
+  previous: CsvKeptRows,
+  rowCount: number,
+  change: CsvRowChange
+): CsvKeptRows {
+  return moveCsvRowMarks(previous, rowCount, change, {
+    none: false,
+    added: true,
+    edited: () => true
+  })
+}
+
+function csvSortTexts(
+  { sortedBy }: CsvInspectionSort,
+  source: string | undefined,
+  delimiter: string | undefined
+): CsvSortMarks['texts'] {
+  return sortedBy && sortedBy.source === source && sortedBy.delimiter === delimiter
+    ? sortedBy.texts
+    : []
+}
+
+/** The same sort, with the changed rows in the place they had. */
+export function keepCsvSortOrder(
+  sort: CsvInspectionSort,
+  { rows, source, delimiter }: Pick<CsvTextDocument, 'rows' | 'source' | 'delimiter'>,
+  change: CsvRowChange,
+  changedSource: string
+): CsvInspectionSort {
+  const texts = moveCsvRowMarks<string | undefined>(
+    csvSortTexts(sort, source, delimiter),
+    rows.length,
+    change,
+    {
+      none: undefined,
+      added: undefined,
+      edited: (row, text) => text ?? rows[row]?.[sort.column] ?? ''
+    }
+  )
+  return { ...sort, sortedBy: { source: changedSource, delimiter, texts } }
+}
+
 export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
   sort: CsvInspectionSort | null,
   intlLocale?: string,
-  delimiter?: string
+  delimiter?: string,
+  kept: CsvKeptRows = [],
+  source?: string
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -190,6 +293,7 @@ export function csvInspectionRows(
   for (let row = 1; row < rows.length; row += 1) {
     if (
       !query ||
+      (kept.length === rows.length && kept[row]) ||
       rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
     ) {
       result.push(row)
@@ -197,13 +301,13 @@ export function csvInspectionRows(
   }
   if (sort) {
     const collator = uiCollator(NUMERIC_COLLATION, intlLocale)
-    const compareNumbers = compareNumericColumn(rows, sort.column, collator, delimiter)
+    const sortedBy = csvSortTexts(sort, source, delimiter)
+    const texts = rows.map((row, index) => sortedBy[index] ?? row[sort.column] ?? '')
+    const compareNumbers = compareNumericColumn(texts, collator, delimiter)
     const direction = sort.direction === 'ascending' ? 1 : -1
     result.sort(
       (a, b) =>
-        direction *
-          (compareNumbers?.(a, b) ||
-            collator.compare(rows[a]?.[sort.column] ?? '', rows[b]?.[sort.column] ?? '')) || a - b
+        direction * (compareNumbers?.(a, b) || collator.compare(texts[a]!, texts[b]!)) || a - b
     )
   }
   return result
@@ -219,6 +323,31 @@ export type CsvInspectionView = {
   locallyAppliedSource?: string
   /** Where an undone or redone edit was made, in file rows. */
   restoredSelection?: CsvCellSelection | null
+}
+
+function sameCells(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  return !!a && a.length === b?.length && a.every((value, column) => value === b[column])
+}
+
+/** The row of a record after another program changed the file; -1 when that is not certain. */
+function rowOfSameCsvRecord(
+  before: CsvTextDocument,
+  after: CsvTextDocument,
+  index: number
+): number {
+  const record = before.rows[index]
+  // Under another header the same cells can mean other fields.
+  if (!sameCells(before.rows[0], after.rows[0])) {
+    return -1
+  }
+  if (sameCells(record, after.rows[index])) {
+    return index
+  }
+  const [only, second] = after.rows.flatMap((row, at) => (at && sameCells(row, record) ? [at] : []))
+  const wasOnly = before.rows.every(
+    (row, at) => at === 0 || at === index || !sameCells(row, record)
+  )
+  return only !== undefined && second === undefined && wasOnly ? only : -1
 }
 
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
@@ -252,11 +381,17 @@ export function remapCsvInspectionSelection(
   if (!selection || !before || !after) {
     return null
   }
-  // A replacement can put a different record at the same source row.
-  if (before.source !== after.source && after.source !== locallyAppliedSource) {
-    return null
-  }
   const { firstRow, lastRow, lastColumn } = csvSelectionBounds(selection)
+  if (before.source !== after.source && after.source !== locallyAppliedSource) {
+    // A replacement can put a different record at the same source row.
+    return firstRow === lastRow && lastColumn < after.columnCount
+      ? selectCsvSourceRow(
+          selection,
+          rowOfSameCsvRecord(before, after, csvSourceRow(firstRow, previous)),
+          next
+        )
+      : null
+  }
   if (before.delimiter !== after.delimiter) {
     if (before.source !== after.source || lastColumn >= after.columnCount) {
       return null
@@ -279,10 +414,18 @@ export function remapCsvInspectionSelection(
     }
     return selection
   }
-  const source = csvSourceRow(firstRow, previous)
-  if (source <= 0) {
-    return source === 0 ? selection : null
-  }
-  const row = next ? next.indexOf(source) + 1 : source
-  return row ? { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } } : null
+  return selectCsvSourceRow(selection, csvSourceRow(firstRow, previous), next)
+}
+
+/** The same cells in the view row that shows a source row; null when it is not in view. */
+function selectCsvSourceRow(
+  selection: CsvCellSelection,
+  source: number,
+  inspectionRows: readonly number[] | null
+): CsvCellSelection | null {
+  // The header is the first row of every view.
+  const row = source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
+  return row < 0
+    ? null
+    : { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } }
 }

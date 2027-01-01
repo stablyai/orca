@@ -224,6 +224,9 @@ export const TerminalSend = lazyZodSchema(() =>
       .min(1)
       .max(AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH)
       .optional(),
+    // The digest of the last question the phone had shown as this was pressed, null for none: refused when the
+    // terminal has only just asked something else. Older hosts strip it.
+    interactivePromptSeen: z.string().max(64).nullable().optional(),
     // Why: terminal-generated replies are valid input but must not transfer the shared terminal floor.
     inputKind: z.enum(['query-reply']).optional(),
     // Identify the driver; older clients fall back to the latest mobile actor.

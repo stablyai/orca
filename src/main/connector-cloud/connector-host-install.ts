@@ -8,7 +8,12 @@ import { ConnectorGitHubInstallations } from './connector-github-installations'
 import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
-import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
+import { connectorAccountCloudCall } from './connector-token-mint'
+import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
+import { endBotShare } from '../bots/team-share/end-bot-share'
+import { askForTeam } from '../bots/team-share/team-list-read'
+import { withTeamOffers } from '../bots/team-share/team-offers'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
 import {
   botAccessSeenFile,
@@ -21,6 +26,7 @@ import {
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
@@ -73,7 +79,8 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
-  const account = () => connectorAccount(userDataPath)
+  const cloud = () => ensureActiveOrcaProfile(userDataPath).profile.cloud
+  const account = () => cloud()?.userId ?? null
   // The connector's own account sends a share's invite email too, so every host kind emails it.
   const authConfig = getOrcaCloudAuthConfig()
   runtime.parts.bots.botCloudAuth = authConfig.configured
@@ -85,7 +92,10 @@ export function installConnectorHost({
       withBotsCloudClient(runtime.parts.bots.getConnectorCloud(), (client) => client.githubState())
   })
   const google = new ConnectorBotGoogle({
-    bots: () => store.getBots(),
+    bots: () =>
+      withTeamOffers(store.getBots(), (id) =>
+        runtime.parts.bots.records.shareRoles.offeringTeam(id)
+      ),
     accounts: () => getGoogleConnect()?.accounts() ?? null
   })
   const warnDropped = (error: unknown) =>
@@ -211,6 +221,22 @@ export function installConnectorHost({
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
   }
   avatars.changed()
+  const teamEveryone = new BotTeamEveryone({
+    records: runtime.parts.bots.records,
+    activeTeam: () => {
+      const { activeOrgId, activeOrgName, userId } = cloud() ?? {}
+      return activeOrgId && userId
+        ? { orgId: activeOrgId, teamName: activeOrgName ?? '', ownerId: userId }
+        : null
+    },
+    ask: (orgId) => askForTeam(runtime.parts.bots.botCloudAuth, orgId),
+    account,
+    endShare: (botId, shareId) => endBotShare(runtime, botId, shareId),
+    sharingOn: teamSharingOn
+  })
+  runtime.parts.bots.botTeamEveryone = teamEveryone
+  teamEveryone.start()
+  stops.push(() => teamEveryone.stop())
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),

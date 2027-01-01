@@ -132,7 +132,6 @@ const ROW = {
   pendingActivationSpawn: 'unwritten',
   recovery: 'unwritten',
   restoredFromSession: 'unwritten',
-  customCliAgentIdByPty: 'unwritten',
   sessionTitleFromHost: 'unwritten'
 } as const satisfies Record<keyof TerminalTab, DiskFieldWritten>
 

@@ -245,6 +245,7 @@
       "notificationSettingsFailed": "Não foi possível atualizar as configurações de notificações. Tente novamente.",
       "progress": "Progresso da integração",
       "saveChoiceFailed": "Não foi possível salvar sua escolha. Tente novamente.",
+      "saveChoiceUnconfirmed": "O Orca não conseguiu confirmar se sua escolha foi salva.",
       "stepProgress": "Etapa {{step}} de {{total}}"
     },
     "notifications": {
@@ -2351,7 +2352,7 @@
       "notePlaceholder": "Escreva uma nota",
       "startFrom": "Iniciar a partir de",
       "loadingProjects": "Carregando projetos…",
-      "branchChoiceNeedsNewerOrca": "Escolher um branch requer uma versão mais recente.",
+      "branchChoiceNeedsNewerOrca": "Escolher uma branch requer uma versão mais recente.",
       "noProjectsYet": "Ainda não há projetos",
       "connectTargetFirst": "Conecte o destino primeiro"
     },
@@ -3577,10 +3578,21 @@
         "openSite": "Quer abrir {{site}}",
         "useTool": "Quer usar {{tool}}"
       },
-      "moreWaiting": "Mais {{count}} aguardando"
+      "moreWaiting": "Mais {{count}} aguardando",
+      "previousAsk": "Anterior que precisa de você",
+      "nextAsk": "Próximo que precisa de você",
+      "askPosition": "{{at}} de {{count}}"
     },
     "bottomBar": {
       "new": "Novo"
+    },
+    "beside": {
+      "opensFullScreen": "Isto abre em tela cheia",
+      "nothingOpen": "Nada aberto",
+      "pickFromList": "Escolha algo na lista para abrir aqui.",
+      "foldList": "Recolher a lista",
+      "allClear": "Tudo em dia. O que vem agora?",
+      "whatsNext": "O que vem agora?"
     }
   },
   "hooks": {
@@ -3776,6 +3788,7 @@
       "markRead": "Marcar como Lido",
       "markUnread": "Marcar como Não Lido",
       "muteNotifications": "Silenciar Notificações",
+      "muteUnconfirmed": "O Orca não conseguiu confirmar se sua alteração nas notificações foi salva.",
       "unmuteNotifications": "Reativar Notificações",
       "status": "Status",
       "handOff": "Transferir",
@@ -3784,6 +3797,7 @@
       "workspaceKept": "Mantido \"{{name}}\""
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Verificações: canceladas",
       "checksFailing": "Verificações: com falha",
       "checksPassing": "Verificações: aprovadas",
       "checksPending": "Verificações: pendentes",
@@ -3894,6 +3908,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Falha ao confiar no script de arquivamento.",
+      "archiveUnreadable": "O script de arquivamento não foi executado: não é possível ler orca.yaml. O espaço de trabalho foi mantido. Corrija o arquivo ou exclua novamente para excluir sem o script.",
       "keptUnconfirmed": "Não foi possível verificar com o Git, então o Orca manteve o espaço de trabalho.",
       "keptListed": "O Git lista um checkout neste caminho, então o Orca manteve o espaço de trabalho.",
       "archiveScriptChanged": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script."
@@ -3963,7 +3978,7 @@
       "searchFailed": "Falha na busca",
       "selectedAgentDisabled": "O agente selecionado está desativado. Escolha um agente ativado antes de criar.",
       "jiraLinkFailed": "Não foi possível carregar este link do Jira. Limpe o campo e cole o link novamente.",
-      "noBase": "Não foi possível encontrar o branch de partida. Escolha outro e tente novamente.",
+      "noBase": "Não foi possível encontrar a branch de partida. Escolha outra e tente novamente.",
       "noGitAccess": "Seu computador não conseguiu entrar no servidor Git deste projeto."
     },
     "projectTargets": {
@@ -4295,6 +4310,10 @@
       "reopenMr": "Reabrir merge request"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Um commit",
+      "rebaseDetailNoBase": "Reproduz cada commit",
+      "subtitleNoBase": "Na branch de destino do pull request",
+      "subtitleMrNoBase": "Na branch de destino do merge request",
       "squashDetail": "Um commit em {{base}}",
       "mergeDetail": "Mantém cada commit",
       "rebaseDetail": "Reproduz cada commit em {{base}}",
@@ -4839,7 +4858,8 @@
       "sourceControl": "Controle de código-fonte",
       "itemsNeedYou": "Itens, {{count}} precisam de você",
       "quickCommands": "Comandos rápidos",
-      "items": "Itens"
+      "items": "Itens",
+      "tabsAndFiles": "Abas e arquivos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",
@@ -5544,6 +5564,7 @@
       "selectAll": "Selecionar tudo"
     },
     "terminalInput": {
+      "notSentAsking": "Não enviado, o agente tem uma pergunta",
       "notSentReconnecting": "Não enviado, reconectando"
     }
   },
@@ -5903,6 +5924,10 @@
       "confirmMessage": "A branch volta para onde estava, e as resoluções de conflitos são perdidas.",
       "abortRebase": "Abortar rebase",
       "aborting": "Abortando…"
+    },
+    "forcePushConfirm": {
+      "title": "Fazer force push de {{branch}}?",
+      "message": "Isso substitui a branch no remoto pelos seus commits. Commits que outras pessoas enviaram para lá podem ser perdidos."
     },
     "content": {
       "cancelGeneration": "Cancelar geração da mensagem de commit",
@@ -6390,7 +6415,7 @@
       "switchingTo": "Mudando para {{branch}}"
     },
     "staging": {
-      "branchChanged": "O branch mudou no seu computador.",
+      "branchChanged": "A branch mudou no seu computador.",
       "stageFailed": "Não foi possível adicionar {{name}} ao stage.",
       "stageSomeFailed": "Não foi possível adicionar alguns arquivos ao stage.",
       "unstageFailed": "Não foi possível remover {{name}} do stage.",
@@ -7434,7 +7459,29 @@
       "nextRun": "Executa em eventos"
     },
     "eventsWontFire": "Executa só no horário programado: precisa do conector {{connectors}}",
-    "wontFire": "Não vai executar: precisa do conector {{connectors}}"
+    "wontFire": "Não vai executar: precisa do conector {{connectors}}",
+    "results": {
+      "ownerDm": "Suas mensagens diretas",
+      "linearIssueAsk": "Issue do Linear…",
+      "useTyped": "Usar “{{place}}”",
+      "connectChatApp": "Conecte {{name}} a um app de chat para enviar resultados a um canal.",
+      "loading": "Carregando canais…",
+      "searching": "Buscando…",
+      "typeChannel": "Digite um canal ou cole um link.",
+      "more": "Nem todos os canais aparecem. Digite um nome ou cole um link para os demais.",
+      "noMatch": "Nenhum canal corresponde à sua busca.",
+      "noChannels": "{{name}} ainda não está em nenhum canal ou grupo. Adicione-o a um no app de chat e abra esta lista de novo.",
+      "issueHelp": "Digite uma chave como ENG-123 ou cole um link.",
+      "channels": "Canais",
+      "joins": "{{name}} entra ao publicar",
+      "gone": "{{name}} não pode mais publicar neste canal. Escolha outro.",
+      "noLinear": "{{name}} não está mais conectado ao Linear.",
+      "threadNeeds": "Isso só funciona quando um evento inicia a execução, em uma nova conversa a cada vez.",
+      "threadNeedsCloud": "O Orca Cloud ainda não oferece suporte a isso.",
+      "issueSearch": "Chave da issue ou link",
+      "search": "Busque ou cole um link",
+      "failed": "Não foi possível carregar os canais de {{app}}"
+    }
   },
   "auto": {
     "components": {
@@ -7550,6 +7597,10 @@
               "expired": {
                 "label": "Login expirado",
                 "message": "Execute cursor-agent login em um terminal no computador que executa o Orca e tente consultar o uso novamente."
+              },
+              "permission": {
+                "label": "Ainda não lido",
+                "message": "Atualize o uso do Cursor no Orca no Mac para lê-lo. O macOS pode perguntar sobre o item do Cursor nas Chaves. Escolha Sempre Permitir para que ele pergunte só uma vez."
               }
             },
             "usage": {
@@ -9708,7 +9759,13 @@
       "composioKeyNeedsPermission": "Esta chave do Composio não tem uma permissão. Ela precisa de {{permission}}.",
       "composioKeyMissingPermission": "Esta chave do Composio não tem uma permissão de que o Orca precisa.",
       "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
-      "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
+      "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento.",
+      "deleteChatsUnavailable": "O Orca não consegue abrir os chats deste bot agora, então nada foi excluído.",
+      "deleteWorkerRunning": "Um worker que ele não iniciou ainda está em execução na pasta dele. Pare-o e depois exclua o bot.",
+      "deleteSharedWorkspace": "Outro bot usa o espaço de trabalho deste bot, então ele não pode ser excluído.",
+      "deleteTrashFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteRecycleBinFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteUnfinished": "Não foi possível excluir um dos chats deste bot. Exclua o bot de novo para concluir."
     },
     "automations": {
       "couldNotFinish": "Não conseguiu terminar",
@@ -10664,6 +10721,20 @@
         "notYet": "Conclua a configuração primeiro para escolher quem pode pedir algo a {{name}} no Teams.",
         "noMatchDetail": "Só é possível adicionar pessoas de uma equipe que você compartilha com {{name}}. As demais recebem uma mensagem privada para falar com você."
       }
+    },
+    "delete": {
+      "chats": "Isto exclui para sempre {{name}} e todos os chats dele.",
+      "chatsShared": "Isto exclui para sempre {{name}} e os chats de todos com ele.",
+      "trash": "Os arquivos dele vão para a Lixeira.",
+      "recycleBin": "Os arquivos dele vão para a Lixeira.",
+      "noTrash": "Os arquivos dele continuam nesse computador.",
+      "inUse": "A pasta dele continua, porque há um projeto ou espaço de trabalho dentro.",
+      "notItsOwn": "A pasta dele continua, porque talvez outra coisa a use.",
+      "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
+      "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
+      "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
+      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
     }
   },
   "hostMutation": {

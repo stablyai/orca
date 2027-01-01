@@ -82,8 +82,32 @@ function resolveAutomationRunOpenTarget({
 
 type AutomationRunTerminalState = {
   hasTerminalTab: (tabId: string) => boolean
+  workspaceTerminalTabIds: () => readonly string[]
   terminalLayoutsByTabId: Readonly<Record<string, TerminalLayoutSnapshot | undefined>>
   ptyIdsByTabId: Readonly<Record<string, readonly string[] | undefined>>
+}
+
+// A moved pane keeps its leaf and PTY; main resolves it the same way.
+function resolveMovedAutomationRunPane(
+  sourceTabId: string,
+  leafId: string,
+  ptyId: string,
+  terminals: AutomationRunTerminalState
+): AutomationRunPaneTarget | null {
+  const matches = terminals.workspaceTerminalTabIds().filter((tabId) => {
+    const layout = terminals.terminalLayoutsByTabId[tabId]
+    return (
+      tabId !== sourceTabId &&
+      layout?.ptyIdsByLeafId?.[leafId] === ptyId &&
+      (terminals.ptyIdsByTabId[tabId] ?? []).includes(ptyId) &&
+      terminalLayoutContainsLeaf(layout.root, leafId) &&
+      terminals.hasTerminalTab(tabId)
+    )
+  })
+  if (matches.length !== 1) {
+    return null
+  }
+  return { tabId: matches[0], paneKey: makePaneKey(matches[0], leafId), leafId, ptyId }
 }
 
 /** Paired runs name server tab/pane/PTY identities; local mirrors use server terminal handles, so require a PTY from that server instead of comparing its internal PTY ID. */
@@ -103,6 +127,9 @@ function resolveAutomationRunTerminalTarget(
     livePtyIds: terminals.ptyIdsByTabId[tabId] ?? []
   })
   const parsed = parsePaneKey(run.terminalPaneKey ?? '')
+  if (!local && !ownerEnvironmentId && parsed && run.terminalPtyId) {
+    return resolveMovedAutomationRunPane(tabId, parsed.leafId, run.terminalPtyId, terminals)
+  }
   if (local || !ownerEnvironmentId || !parsed || isWebTerminalSurfaceTabId(tabId)) {
     return local
   }
@@ -234,6 +261,12 @@ export function resolveAutomationRunTarget(
                 return !ownerEnvironmentId || tab.executionHostId === hostId
               })
             },
+            workspaceTerminalTabIds: () => [
+              ...new Set([
+                ...tabs.filter((tab) => tab.contentType === 'terminal').map((tab) => tab.entityId),
+                ...(state.tabsByWorktree[row.id] ?? []).map((tab) => tab.id)
+              ])
+            ],
             terminalLayoutsByTabId: state.terminalLayoutsByTabId,
             ptyIdsByTabId: state.ptyIdsByTabId
           },

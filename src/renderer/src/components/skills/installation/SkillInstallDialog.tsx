@@ -265,6 +265,11 @@ export function SkillInstallDialog({
     }
   }
 
+  const resetDestinationReview = (): void => {
+    setDestinationPreview(null)
+    setResult(null)
+  }
+
   const close = (): void => {
     setPreview(null)
     setDestinationPreview(null)
@@ -362,22 +367,22 @@ export function SkillInstallDialog({
               environmentId={environmentId}
               onEnvironmentChange={(value) => {
                 setEnvironmentId(value)
-                setDestinationPreview(null)
+                resetDestinationReview()
               }}
               scope={scope}
               onScopeChange={(value) => {
                 setScope(value)
-                setDestinationPreview(null)
+                resetDestinationReview()
               }}
               workspace={workspace}
               onWorkspaceChange={(value) => {
                 setWorkspace(value)
-                setDestinationPreview(null)
+                resetDestinationReview()
               }}
               executionTarget={executionTarget}
               onExecutionTargetChange={(value) => {
                 setExecutionTarget(value)
-                setDestinationPreview(null)
+                resetDestinationReview()
               }}
               providers={providers}
               detectedAgents={detectedAgents}

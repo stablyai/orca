@@ -16,7 +16,8 @@ export function useTerminalActivationActions(controller: TerminalBulkCloseContro
         void activateWebRuntimeSessionTab({
           worktreeId: activeWorktreeId,
           tabId,
-          environmentId: runtimeEnvironmentId
+          environmentId: runtimeEnvironmentId,
+          leafId: useAppStore.getState().terminalLayoutsByTabId[tabId]?.activeLeafId ?? null
         })
       }
       setActiveTab(tabId)

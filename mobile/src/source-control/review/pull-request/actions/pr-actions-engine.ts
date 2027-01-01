@@ -26,6 +26,8 @@ export class PrActionsEngine {
   private readonly autoMergeField: OptimisticField<boolean>
   private readonly stateField: OptimisticField<PRState>
   private readonly reviewerFields = new Map<string, OptimisticField<boolean>>()
+  private reviewerReread = 0
+  private reviewersAwaitingReread: (() => void)[] = []
 
   constructor(cfg: PrActionsEngineConfig) {
     this.cfg = cfg
@@ -97,6 +99,19 @@ export class PrActionsEngine {
     }
   }
 
+  // A newer reviewer reread cancels the one before it, so only the newest settles every pick that waits.
+  private async finishReviewer(identity: string, login: string, settle: () => void): Promise<void> {
+    if (this.identity !== identity) {
+      return
+    }
+    this.reviewersAwaitingReread.push(settle)
+    const reread = ++this.reviewerReread
+    await this.finish(identity, { kind: 'reviewer', login })
+    if (this.identity === identity && this.reviewerReread === reread) {
+      this.reviewersAwaitingReread.splice(0).forEach((settleWaiting) => settleWaiting())
+    }
+  }
+
   // A write starts: it owns the busy state, clears the last error and ticks (a reviewer pick ticks in its row, so it skips this); failures buzz in settle.
   private begin(key: PrActionBusyKey): void {
     this.setBusy(key)
@@ -125,6 +140,7 @@ export class PrActionsEngine {
     this.blocked = null
     changed = this.autoMergeField.reset() || changed
     changed = this.stateField.reset() || changed
+    this.reviewersAwaitingReread = []
     if (this.reviewerFields.size > 0) {
       this.reviewerFields.clear()
       changed = true
@@ -162,13 +178,20 @@ export class PrActionsEngine {
   async merge(
     method?: GitHubPRMergeMethod,
     expectedHeadSha?: string | null,
-    onDone?: (queued: boolean) => void
+    onDone?: (queued: boolean) => void,
+    expectedBaseRefName?: string | null
   ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
-      const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
+      const outcome = await cfg.mutations.mergePR({
+        prNumber,
+        method,
+        prRepo,
+        expectedHeadSha,
+        expectedBaseRefName
+      })
       // Landing a PR is one of the few outcomes that buzzes success.
       this.settle(identity, outcome, {
         onSuccess: () => {
@@ -265,11 +288,11 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
-      await this.finish(identity, { kind: 'reviewer', login })
+      await this.finishReviewer(identity, login, () => field.settleSuccess(seq))
     }
   }
 
@@ -286,11 +309,11 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
-      await this.finish(identity, { kind: 'reviewer', login })
+      await this.finishReviewer(identity, login, () => field.settleSuccess(seq))
     }
   }
 

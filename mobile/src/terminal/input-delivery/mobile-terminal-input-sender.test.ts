@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { MobileTerminalInputSender } from './mobile-terminal-input-sender'
+import { noteTerminalQuestion } from './terminal-question'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 afterEach(() => {
@@ -151,4 +152,49 @@ it('keeps issued receipts after a later refusal while cancellation still retires
   reply(1, true)
   await settle()
   expect(replies.size).toBe(0)
+})
+
+// 1 is a yes in Claude and y in Codex: a sentence being typed must not allow a command nobody has read.
+it('sends nothing to a terminal whose question just came up, then says which one was read', async () => {
+  const sent: unknown[] = []
+  const host = {
+    getState: () => 'connected',
+    getLastConnectedAt: () => 1,
+    sendRequest: async (
+      _method: string,
+      params: { text: string; interactivePromptSeen?: string | null }
+    ) => {
+      sent.push([params.text, params.interactivePromptSeen])
+      return { id: 'r', ok: true, result: { send: { handle: 'asks', accepted: true } } }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sender only reads state and sends requests on a direct client.
+  const client = host as unknown as RpcClient
+  const sender = new MobileTerminalInputSender()
+  const params = (text: string) => ({ terminal: 'asks', text, enter: false })
+  const type = (text: string, pressedAt?: number) =>
+    sender.request(client, params(text), undefined, false, { pressedAt })
+  const paste = (text: string) =>
+    sender.requestSequence(client, [params(text)], undefined, false).then(([reply]) => reply)
+  const refused = { result: { send: { accepted: false } } }
+
+  await type('a')
+  noteTerminalQuestion('asks', performance.now() - 100, 'git push --force')
+  for (const reply of [await type('y'), await paste('1'), await type('typing on')]) {
+    expect(reply).toMatchObject(refused)
+  }
+  noteTerminalQuestion('asks', performance.now() - 1_000, 'git push --force')
+  // A finger that came down before the question was up.
+  await expect(type('\x1b[<0;1;1M', performance.now() - 700)).resolves.toMatchObject(refused)
+  noteTerminalQuestion('asks', performance.now() - 1_000, 'git push --force')
+  await type('1')
+  noteTerminalQuestion('asks', null)
+  await type('b')
+
+  const digest = '3075ad321adde596001cd5aa4285cc0af9584f04a2a4f91a099cfec16747ec4c'
+  expect(sent).toEqual([
+    ['a', null],
+    ['1', digest],
+    ['b', digest]
+  ])
 })

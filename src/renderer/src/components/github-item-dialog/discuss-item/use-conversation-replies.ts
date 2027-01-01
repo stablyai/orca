@@ -12,7 +12,10 @@ import {
   addIssueCommentForRepo,
   addPRReviewCommentReplyForRepo
 } from '@/components/github/github-work-item-comment-mutations'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
+import {
+  buildPRCommentConversationReplyBody,
+  commentBodyKeepingBlockIndent
+} from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply
@@ -84,7 +87,7 @@ export function useConversationReplies({
             prNumber: item.number,
             prRepo,
             commentId: comment.id,
-            body: replyBody.trim(),
+            body: commentBodyKeepingBlockIndent(replyBody),
             threadId: comment.threadId,
             path: comment.path,
             line: comment.line

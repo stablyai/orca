@@ -1,6 +1,6 @@
 import type { PairedServerSavedPortForwards } from '#shared/remote-runtime/host-catalog/paired-server-saved-port-forwards'
-import type { StoreRuntimeState } from '../../persistence/loading-store/store-runtime-state'
-import type { WriteSchedulingOperations } from '../../persistence/loading-store/profile-writing/write-scheduling'
+import type { StoreRuntimeState } from './store-runtime-state'
+import type { WriteSchedulingOperations } from './profile-writing/write-scheduling'
 
 type PairedPortForwardRuntime = Pick<StoreRuntimeState, 'state'>
 

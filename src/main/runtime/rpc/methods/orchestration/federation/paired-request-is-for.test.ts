@@ -32,6 +32,10 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
   '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )

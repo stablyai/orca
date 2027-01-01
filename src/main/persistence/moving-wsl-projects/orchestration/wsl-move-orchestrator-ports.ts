@@ -8,7 +8,8 @@ import type {
 import type {
   WslHostFailedStep,
   WslHostHang,
-  WslHostFailureReason
+  WslHostFailureReason,
+  WslSharedServerKind
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
@@ -50,6 +51,7 @@ export type WslMoveHostReadiness =
       setupError?: string
       step?: WslHostFailedStep
       hang?: WslHostHang
+      sharedServer?: WslSharedServerKind
       maybeStopped?: true
       slept?: true
     }
@@ -80,6 +82,7 @@ export type WslMoveOrchestratorEvent =
       reason: WslHostFailureReason
       step?: WslHostFailedStep
       hang?: WslHostHang
+      sharedServer?: WslSharedServerKind
     }
   | { kind: 'backoff-over-a-day' }
   | { kind: 'still-parked' }

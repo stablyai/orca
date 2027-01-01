@@ -24,6 +24,7 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import { pairedHostIdOfBotsKey } from '../bots/core/host-bots-read'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { eventLabel } from '../bots/core/mobile-bot-sheet-copy'
 import { readBotAgentChoices } from '../bots/create/new-bot-host-reads'
@@ -110,7 +111,12 @@ export function BotAutomationEditor(props: {
     []
   )
   const { client, automationId, expectedOwner } = props
-  const textKey = durableDraftRowKey('botAutomation', '', `${props.hostKey}:${automationId}`)
+  const textKey = durableDraftRowKey(
+    pairedHostIdOfBotsKey(props.hostKey) ?? '',
+    'botAutomation',
+    '',
+    `${props.hostKey}:${automationId}`
+  )
 
   useEffect(() => {
     if (!client) {
@@ -432,6 +438,7 @@ export function BotAutomationEditor(props: {
         ) : null}
         {target && bot ? (
           <BotAutomationTargetRows
+            client={client}
             target={target}
             bot={bot}
             botRow={botRow}

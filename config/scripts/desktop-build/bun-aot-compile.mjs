@@ -6,6 +6,26 @@ import process from 'node:process'
 
 export const BUN_AOT_COMPILE_RUNNER = join(import.meta.dirname, 'bun-aot-compile.mjs')
 
+/** Modules no desktop AOT binary ships. */
+export const BUN_AOT_UNSHIPPED_MODULES = [
+  'electron',
+  'node-pty',
+  '@parcel/watcher',
+  'fsevents',
+  'cpu-features'
+]
+
+/** Any entry in `external`, even an unused one, makes Bun keep subsystems it could trim. */
+function createExternalIfImportedPlugin(names) {
+  return {
+    name: 'orca-external-if-imported',
+    setup(build) {
+      const filter = new RegExp(`^(?:${names.join('|')})(?:/|$)`)
+      build.onResolve({ filter }, ({ path }) => ({ path, external: true }))
+    }
+  }
+}
+
 // Standalone Bun subsystems verified unused in both the daemon and the CLI.
 // Keep low-level Bun primitives (hash, crypto-hasher, alloc-unsafe, cookie, mmap) that Bun's Node-compat shims (`ws`, `node:http`, `node:crypto`) call internally.
 const SHARED_UNUSED_FEATURES = [
@@ -83,7 +103,10 @@ export function runBunAotBuild(bunExecutable, config, cwd, invoke) {
 }
 
 if (typeof Bun !== 'undefined' && import.meta.main) {
-  const { subsetMainLocales, ...config } = JSON.parse(await Bun.stdin.text())
+  const { subsetMainLocales, externalIfImported, ...config } = JSON.parse(await Bun.stdin.text())
+  if (externalIfImported) {
+    config.plugins = [createExternalIfImportedPlugin(externalIfImported)]
+  }
   if (subsetMainLocales) {
     const { createBunAotMainLocaleSubsetPlugin } = await import('./bun-aot-main-locale-subset.mjs')
     config.plugins = [

@@ -151,6 +151,7 @@ it('sends each note once while a send waits, and lets a failed one go again', as
       terminal: 't1',
       text: 'File: a.ts\nLine: 1\nUser comment: "first"',
       enter: true,
+      interactivePromptSeen: null,
       clientWriteId: expect.any(String)
     }
   ]
@@ -160,6 +161,7 @@ it('sends each note once while a send waits, and lets a failed one go again', as
       terminal: 't1',
       text: 'File: a.ts\nLine: 1\nUser comment: "second"',
       enter: true,
+      interactivePromptSeen: null,
       clientWriteId: expect.any(String)
     }
   ]

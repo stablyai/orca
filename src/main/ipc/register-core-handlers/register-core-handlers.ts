@@ -62,6 +62,7 @@ import { tagAgentStatusSnapshotForSender } from '../runtime-client/backend-core-
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
 import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
+import { isHostWindowDocument } from '../runtime-environments/host-window-document'
 import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../../codex-accounts/service'
@@ -329,6 +330,7 @@ export async function registerCoreHandlers({
     registerLazyNativeChatHandlers(ipcMain)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
+      isHostWindowDocument,
       localChatAttachmentStore: async () => {
         const [
           { ensureStructuredAgentSessionHostUnlessRefused },

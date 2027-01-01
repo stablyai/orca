@@ -26,6 +26,7 @@ import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
+  itemLinkInBotFolder,
   parseItemLink,
   parseWritableItemLink,
   writeResult,
@@ -43,13 +44,17 @@ export async function addItem(
   // Before the first item is there, which would read as earlier use.
   await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const store = runtime.parts.bots.botItems.store()
-  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
-  const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
-  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
     : writer.bot
+  const typed = await Promise.all(
+    (params.links ?? []).map((ref) =>
+      itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
+    )
+  )
+  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
+  const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
+  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const fields = {
     title: params.title,
     ...(params.description !== undefined ? { description: params.description } : {}),

@@ -21,6 +21,20 @@ function dropPageStyles(parent: Element, parentInLink = false, parentInTitle = f
   }
 }
 
+/** Google Docs copies a task as an item with a role and, if its line end was selected, a picture of its box. */
+function addGoogleDocsCheckboxes(root: Element): void {
+  for (const item of root.querySelectorAll('li[role="checkbox"][aria-checked]')) {
+    const picture = item.firstElementChild
+    if (picture?.matches('img[aria-roledescription][src^="data:"]')) {
+      picture.remove()
+    }
+    const checkbox = root.ownerDocument.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.checked = item.getAttribute('aria-checked') === 'true'
+    item.prepend(checkbox)
+  }
+}
+
 /** The list items with a checkbox ahead of any text. One walk, as a search per checkbox took 15 s for 1 MB. */
 function findTasks(root: Element): Map<Element, HTMLInputElement> {
   const tasks = new Map<Element, HTMLInputElement>()
@@ -131,6 +145,7 @@ class PastedHtmlParser extends DOMParser {
   override parseSlice(dom: Node, options?: ParseOptions): Slice {
     if (dom instanceof HTMLElement) {
       dropPageStyles(dom)
+      addGoogleDocsCheckboxes(dom)
       markTasks(dom)
     }
     // Whitespace is kept for the editor's own copies, where a "\n" is a soft break.

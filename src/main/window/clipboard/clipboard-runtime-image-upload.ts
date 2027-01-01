@@ -8,6 +8,7 @@ import {
 } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
+import { teammateViewCall } from '../../runtime/environments/teammate-view/teammate-view-channel'
 
 const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
@@ -17,6 +18,7 @@ const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 function sendClipboardUploadCall(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  fromWindow: boolean,
   pairing: ServerPairing,
   method: string,
   params: unknown,
@@ -39,6 +41,7 @@ function sendClipboardUploadCall(
     )
   }
   return (
+    teammateViewCall({ selector: runtimeEnvironmentId, method, params }, fromWindow) ??
     relayedWslHostCall(userDataPath, {
       selector: runtimeEnvironmentId,
       method,
@@ -66,6 +69,7 @@ function sendClipboardUploadCall(
 async function callRuntimeClipboardMethod<Method extends TypedReplyMethod>(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  fromWindow: boolean,
   pairing: ServerPairing,
   method: Method,
   params: RpcSendParams<Method>
@@ -73,6 +77,7 @@ async function callRuntimeClipboardMethod<Method extends TypedReplyMethod>(
 async function callRuntimeClipboardMethod(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  fromWindow: boolean,
   pairing: ServerPairing,
   method: 'clipboard.abortImageUpload' | 'clipboard.appendImageUploadChunk',
   params: unknown,
@@ -81,6 +86,7 @@ async function callRuntimeClipboardMethod(
 async function callRuntimeClipboardMethod(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  fromWindow: boolean,
   pairing: ServerPairing,
   method: string,
   params: unknown,
@@ -89,6 +95,7 @@ async function callRuntimeClipboardMethod(
   const response = await sendClipboardUploadCall(
     userDataPath,
     runtimeEnvironmentId,
+    fromWindow,
     pairing,
     method,
     params,
@@ -103,6 +110,7 @@ async function callRuntimeClipboardMethod(
 async function saveClipboardImageBase64InRuntime(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  fromWindow: boolean,
   contentBase64: string,
   connectionId: string | null,
   fileName?: string
@@ -111,6 +119,7 @@ async function saveClipboardImageBase64InRuntime(
   const startResponse = await sendClipboardUploadCall(
     userDataPath,
     runtimeEnvironmentId,
+    fromWindow,
     pairing,
     'clipboard.startImageUpload',
     { expectedBase64Length: contentBase64.length, connectionId, ...(fileName ? { fileName } : {}) }
@@ -136,6 +145,7 @@ async function saveClipboardImageBase64InRuntime(
       await callRuntimeClipboardMethod(
         userDataPath,
         runtimeEnvironmentId,
+        fromWindow,
         pairing,
         'clipboard.appendImageUploadChunk',
         {
@@ -151,6 +161,7 @@ async function saveClipboardImageBase64InRuntime(
     const remotePath = await callRuntimeClipboardMethod(
       userDataPath,
       runtimeEnvironmentId,
+      fromWindow,
       pairing,
       'clipboard.commitImageUpload',
       { uploadId }
@@ -164,6 +175,7 @@ async function saveClipboardImageBase64InRuntime(
     await callRuntimeClipboardMethod(
       userDataPath,
       runtimeEnvironmentId,
+      fromWindow,
       pairing,
       'clipboard.abortImageUpload',
       { uploadId },
@@ -177,6 +189,7 @@ async function saveClipboardImageBase64InRuntime(
 export function saveClipboardImageBufferInRuntime(
   userDataPath: string,
   runtimeEnvironmentId: string,
+  fromWindow: boolean,
   buffer: Buffer,
   connectionId: string | null = null,
   /** The name the server saves it under; a host that predates names drops it and names it itself. */
@@ -186,6 +199,7 @@ export function saveClipboardImageBufferInRuntime(
   return saveClipboardImageBase64InRuntime(
     userDataPath,
     runtimeEnvironmentId,
+    fromWindow,
     buffer.toString('base64'),
     connectionId,
     fileName

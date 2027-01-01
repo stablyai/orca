@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-sa
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
-const MAX_EXCERPT_LINES = 8
+export const MAX_EXCERPT_LINES = 8
 const MAX_CARD_QUOTE_LENGTH = 60
 
 export type MarkdownReviewNote = DiffComment & { source: 'markdown' }

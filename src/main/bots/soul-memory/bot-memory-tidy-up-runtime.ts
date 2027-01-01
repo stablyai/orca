@@ -122,6 +122,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
       const chats: TidyUpChat[] = []
+      let leftOut = false
       // Newest first, and no more than the prompt reads.
       for (const record of chatsSpokenInSince(botSessions(bot), since)) {
         if (chats.length === TIDY_UP_CHATS.max) {
@@ -131,10 +132,20 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         if (isBotBackgroundRun(store, record)) {
           continue
         }
-        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since)
+        const journal = await reads.messagesSince(sessionId, since)
+        if (!journal) {
+          console.warn('[bots] tidy-up left out a chat too large to read', sessionId)
+          leftOut = true
+          continue
+        }
+        const lines = ownerChatLines(journal, since)
         if (lines.some(({ by }) => by === 'owner')) {
           chats.push({ title: record.conversationName ?? null, lines })
         }
+      }
+      // With nothing read the run fails, so its chats are read again instead of passed over.
+      if (leftOut && chats.length === 0) {
+        throw new Error('every new chat is too large to read')
       }
       return chats
     },

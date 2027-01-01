@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
+import { threadPromptDigest } from '#shared/notifications/thread-snooze'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { CLIENT_WRITE_METHODS } from '../client-writes/client-write-methods'
@@ -158,10 +159,12 @@ describe('mobile terminal driver identity boundary', () => {
     }
   })
 
-  // Allow is a bare "1", and the first command can be answered on the computer while it travels.
-  it('drops an approval once its terminal asks about another command', async () => {
+  // Allow is a bare "1", and the first command can be answered on the computer while it travels. "y" is a yes
+  // in Codex, and a letter of a sentence someone types as the command comes up.
+  it('drops a key once its terminal asks what the phone had not shown, but never locks it', async () => {
     const asks = (summary: string) => JSON.stringify({ approval: { tool: 'Bash', summary } })
     let asked = asks('pnpm test')
+    let askedAt = 1
     const writes: string[] = []
     const runtime = new OrcaRuntimeService(undefined, undefined, {
       getAgentProviderSessionRowsForPane: (paneKey) => [
@@ -172,7 +175,7 @@ describe('mobile terminal driver identity boundary', () => {
           prompt: '',
           agentType: 'claude',
           interactivePrompt: asked,
-          receivedAt: 1,
+          receivedAt: askedAt,
           stateStartedAt: 1,
           connectionId: null
         }
@@ -190,19 +193,33 @@ describe('mobile terminal driver identity boundary', () => {
     const { records } = runtime.parts
     const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
-    const allow = (summary: string) =>
+    const type = (text: string, meantFor: object) =>
       dispatcher.dispatch({
-        id: summary,
+        id: text,
         authToken: '',
         method: 'terminal.send',
-        params: { terminal, text: '1', requireInteractivePrompt: asks(summary) }
+        params: { terminal, text, ...meantFor }
       })
+    const allow = (summary: string) => type('1', { requireInteractivePrompt: asks(summary) })
     try {
       expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: true } } })
       asked = asks('git branch -D old')
       expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: false } } })
-      expect(writes).toEqual(['1'])
+      vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
+      askedAt = 10_000
+      for (const interactivePromptSeen of [null, threadPromptDigest(asks('pnpm test'))]) {
+        expect(await type('y', { interactivePromptSeen })).toMatchObject({
+          result: { send: { accepted: false } }
+        })
+      }
+      await type('a', { interactivePromptSeen: threadPromptDigest(asked) })
+      // The phone may never hear of it, though the agent keeps reporting it.
+      vi.setSystemTime(15_000)
+      askedAt = 15_000
+      await type('b', { interactivePromptSeen: null })
+      expect(writes).toEqual(['1', 'a', 'b'])
     } finally {
+      vi.useRealTimers()
       await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })

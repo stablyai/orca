@@ -60,6 +60,11 @@ export const WSL_HOST_FAILED_STEP_VALUES = [
 
 export type WslHostFailedStep = (typeof WSL_HOST_FAILED_STEP_VALUES)[number]
 
+/** How the saved server that is the distro's own Orca server got here. Telemetry sends these as they are. */
+export const WSL_SHARED_SERVER_KIND_VALUES = ['ssh_managed', 'paired_link', 'other'] as const
+
+export type WslSharedServerKind = (typeof WSL_SHARED_SERVER_KIND_VALUES)[number]
+
 /** Where the command that got no answer ran: a shared shell, a wsl.exe of its own, or first one, then the other. */
 export const WSL_HOST_HANG_WHERE_VALUES = ['reused_shell', 'own_process', 'both'] as const
 

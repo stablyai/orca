@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "無法更新通知設定，請重試。",
       "progress": "入門導覽進度",
       "saveChoiceFailed": "無法儲存你的選擇，請重試。",
+      "saveChoiceUnconfirmed": "Orca 無法確認你的選擇是否已儲存。",
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {
@@ -3404,7 +3405,7 @@
       "nothingWasWaiting": "截至 {{time}}，沒有等待你處理的事項",
       "moreInSessions": "「討論串」中還有 {{count}} 個",
       "ask": {
-        "plan": "計畫等待你審閱",
+        "plan": "計畫等待你審查",
         "runProgram": "想執行 {{program}}",
         "runCommand": "想執行指令",
         "browser": "想使用瀏覽器",
@@ -3416,10 +3417,21 @@
         "openSite": "想開啟 {{site}}",
         "useTool": "想使用 {{tool}}"
       },
-      "moreWaiting": "還有 {{count}} 個在等你"
+      "moreWaiting": "還有 {{count}} 個在等你",
+      "previousAsk": "上一個需要你的項目",
+      "nextAsk": "下一個需要你的項目",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新增"
+    },
+    "beside": {
+      "opensFullScreen": "這會以全螢幕開啟",
+      "nothingOpen": "沒有開啟的項目",
+      "pickFromList": "從清單中選擇一項，在這裡開啟。",
+      "foldList": "收起清單",
+      "allClear": "全部處理完了。接下來呢？",
+      "whatsNext": "接下來呢？"
     }
   },
   "hooks": {
@@ -3610,6 +3622,7 @@
       "markRead": "標記為已讀",
       "markUnread": "標記為未讀",
       "muteNotifications": "將通知靜音",
+      "muteUnconfirmed": "Orca 無法確認你的通知變更是否已儲存。",
       "unmuteNotifications": "取消通知靜音",
       "status": "狀態",
       "handOff": "交接",
@@ -3621,6 +3634,7 @@
       "rename": "重新命名"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "檢查：已取消",
       "checksFailing": "檢查：未通過",
       "checksPassing": "檢查：已通過",
       "checksPending": "檢查：待處理",
@@ -3730,6 +3744,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
+      "archiveUnreadable": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
       "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
       "archiveScriptChanged": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。"
@@ -4078,6 +4093,10 @@
       "reopenMr": "重新開啟合併請求"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "產生一個提交",
+      "rebaseDetailNoBase": "重新套用每個提交",
+      "subtitleNoBase": "併入 PR 的目標分支",
+      "subtitleMrNoBase": "併入合併請求的目標分支",
       "squashDetail": "在 {{base}} 上產生一個提交",
       "mergeDetail": "保留每個提交",
       "rebaseDetail": "將每個提交重新套用到 {{base}} 上",
@@ -4637,7 +4656,8 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目"
+      "items": "項目",
+      "tabsAndFiles": "分頁與檔案"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
@@ -5338,6 +5358,7 @@
       "inputLabel": "終端機輸入"
     },
     "terminalInput": {
+      "notSentAsking": "未傳送，代理程式有問題要問你",
       "notSentReconnecting": "未傳送，正在重新連線"
     }
   },
@@ -5690,6 +5711,10 @@
       "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
       "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
+    },
+    "forcePushConfirm": {
+      "title": "要強制推送 {{branch}} 嗎？",
+      "message": "這會用你的提交取代遠端上的該分支，其他人推送到那裡的提交可能會遺失。"
     },
     "content": {
       "cancelGeneration": "取消產生提交訊息",
@@ -7188,7 +7213,29 @@
       "nextRun": "依事件執行"
     },
     "eventsWontFire": "只會依排程執行：需要 {{connectors}} 連接器",
-    "wontFire": "不會執行：需要 {{connectors}} 連接器"
+    "wontFire": "不會執行：需要 {{connectors}} 連接器",
+    "results": {
+      "ownerDm": "你的私訊",
+      "linearIssueAsk": "Linear 議題…",
+      "useTyped": "使用「{{place}}」",
+      "connectChatApp": "將 {{name}} 連線到聊天應用程式後，才能把結果傳送到頻道。",
+      "loading": "正在載入頻道…",
+      "searching": "正在搜尋…",
+      "typeChannel": "輸入頻道名稱或貼上連結。",
+      "more": "未顯示所有頻道。其他頻道請輸入名稱或貼上連結。",
+      "noMatch": "沒有符合搜尋的頻道。",
+      "noChannels": "{{name}} 還不在任何頻道或群組中。請先在聊天應用程式中加入它，再重新開啟此清單。",
+      "issueHelp": "輸入 ENG-123 這類編號，或貼上連結。",
+      "channels": "頻道",
+      "joins": "{{name}} 傳送時會加入",
+      "gone": "{{name}} 已無法在此頻道傳送訊息。請選擇其他頻道。",
+      "noLinear": "{{name}} 已不再連線 Linear。",
+      "threadNeeds": "僅在由事件觸發且每次使用新對話時有效。",
+      "threadNeedsCloud": "Orca Cloud 尚不支援。",
+      "issueSearch": "議題編號或連結",
+      "search": "搜尋或貼上連結",
+      "failed": "無法載入 {{app}} 的頻道"
+    }
   },
   "auto": {
     "components": {
@@ -7304,6 +7351,10 @@
               "expired": {
                 "label": "登入已過期",
                 "message": "請在執行 Orca 的電腦上的終端機中執行 cursor-agent login，然後重新整理用量。"
+              },
+              "permission": {
+                "label": "尚未讀取",
+                "message": "請在 Mac 上的 Orca 中重新整理 Cursor 用量以讀取。macOS 可能會詢問是否允許存取 Cursor 的鑰匙圈項目。選擇「永遠允許」後只會詢問一次。"
               }
             },
             "usage": {
@@ -9063,7 +9114,7 @@
       "outfitTie": "領帶",
       "outfitDetective": "偵探",
       "outfitHardHat": "安全帽",
-      "outfitReviewer": "審閱者",
+      "outfitReviewer": "審查者",
       "outfitNightShift": "夜班",
       "outfitArtist": "藝術家",
       "outfitScientist": "科學家",
@@ -9645,7 +9696,13 @@
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。它需要 {{permission}}。",
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少一項權限。它需要 {{permission}}。",
-      "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。"
+      "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。",
+      "deleteChatsUnavailable": "Orca 目前無法開啟這個機器人的聊天，因此沒有刪除任何內容。",
+      "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的 worker 在執行。請先停止它，再刪除機器人。",
+      "deleteSharedWorkspace": "另一個機器人正在使用這個機器人的工作區，因此無法刪除。",
+      "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteUnfinished": "這個機器人的其中一個聊天無法刪除。請再次刪除機器人以完成。"
     },
     "automations": {
       "couldNotFinish": "無法完成",
@@ -10379,6 +10436,19 @@
         "notYet": "請先完成設定，再選擇誰可以在 Teams 中向 {{name}} 提問。",
         "noMatchDetail": "只能新增與你和 {{name}} 同在一個團隊的人。其他人會收到一則私人訊息，提示他們來找你。"
       }
+    },
+    "delete": {
+      "chats": "這會永久刪除 {{name}} 及其所有聊天。",
+      "chatsShared": "這會永久刪除 {{name}} 以及所有人與它的聊天。",
+      "trash": "它的檔案會移至垃圾桶。",
+      "recycleBin": "它的檔案會移至資源回收筒。",
+      "noTrash": "它的檔案會留在那台電腦上。",
+      "inUse": "它的資料夾會保留，因為裡面有專案或工作區。",
+      "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
+      "changed": "情況有變，因此 {{name}} 尚未刪除。",
+      "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
     }
   },
   "hostMutation": {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -6,10 +6,45 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import Database from '../../sqlite/sync-database'
+import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
+import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-migrations'
+import { writeJournalDomainCurrentItem } from '../../native-chat/agent-session-journal/items/journal-domain-current-item'
+import {
+  readJournalDomainOperationWindow,
+  type JournalOperationWindowAnchors
+} from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { botChatReads } from '../chats/bot-chat-reads'
+import { EMPTY_BOT_LOOK, type BotLookState } from '../look-around/bot-look-around-state'
+import { runtimeTidyUpRunner } from './bot-memory-tidy-up-runtime'
 import { ownerChatLines, tidyUpPrompt } from './bot-memory-tidy-up'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
+
+const chatRows = vi.hoisted(
+  (): {
+    read: (anchors: JournalOperationWindowAnchors, sessionId: string) => unknown
+    records: unknown[]
+  } => ({ read: () => null, records: [] })
+)
+vi.mock(
+  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
+  async (load) => ({
+    ...(await load<Record<string, unknown>>()),
+    readAgentSessionRecordStore: () => ({ listRecords: () => chatRows.records })
+  })
+)
+vi.mock('../hosts/bot-structured-host', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  requireStructuredHost: async () => ({
+    journalReads: async (sessionId: string) => ({
+      operationWindow: async (anchors: JournalOperationWindowAnchors) =>
+        chatRows.read(anchors, sessionId)
+    })
+  })
+}))
 
 const message = (
   itemId: string,
@@ -226,3 +261,138 @@ describe("Tidy-up's own skills", () => {
     expect(crowd).toMatch(/\n\| \(400 more skills are not shown\.\)$/)
   })
 })
+
+// One chat past the 64 MiB read limit failed every tidy-up, and its start never moved on (#70980).
+const giant = 'x'.repeat(24 * 2 ** 20)
+const turnRow = (n: number) =>
+  turnRecord(`turn-${n}`, { turnId: `t${n}`, state: 'completed', userItemId: `ask-${n}` })
+const askedTurns = (texts: string[]) =>
+  texts.flatMap((text, n) => [message(`ask-${n}`, 'user', text, { kind: 'thread' }), turnRow(n)])
+const rules = Array.from({ length: 8 }, (_, n) => `Rule ${n}`)
+const answer = (n: number) => ({
+  ...message(`answer-${n}`, 'assistant', 'Noted.', undefined),
+  turnScope: { kind: 'turn' as const, turnItemId: `turn-${n}` }
+})
+
+it.each([
+  {
+    chat: 'after three large turns',
+    rows: askedTurns([giant, giant, giant, ...rules]),
+    read: ['xxxxxx', ...rules]
+  },
+  {
+    chat: 'after one oversized turn from before the last tidy-up',
+    rows: [
+      ...askedTurns([giant.repeat(3), 'Rule 0']).map((row, at) => ({
+        ...row,
+        observedAt: at < 2 ? 1 : 10
+      })),
+      answer(1)
+    ],
+    read: ['Rule 0', 'Noted.']
+  },
+  {
+    chat: 'whose prompt was saved ahead of the oversized turn',
+    rows: [
+      message('ask-0', 'user', 'Start', { kind: 'thread' }),
+      message('ask-1', 'user', 'Rule 0', { kind: 'thread' }),
+      turnRow(0),
+      { ...answer(0), body: message('big', 'assistant', giant.repeat(3), undefined).body },
+      turnRow(1),
+      answer(1)
+    ],
+    read: ['Rule 0', 'Noted.']
+  },
+  {
+    chat: 'whose prompt no turn names, after an oversized turn',
+    rows: [
+      ...askedTurns([giant.repeat(3)]),
+      message('ask-1', 'user', 'Rule 0', { kind: 'thread' }),
+      turnRecord('turn-1', { turnId: 't1', state: 'completed', userItemId: 'turn-1' })
+    ],
+    read: ['Rule 0']
+  }
+])('reads the newest turns $chat, instead of failing', async ({ rows, read: expected }) => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',100,1)`).run()
+    runJournalTransaction(db, () => {
+      for (const [index, row] of rows.entries()) {
+        writeJournalDomainCurrentItem(
+          db,
+          { sessionId: 'chat', epoch: 'epoch' },
+          { item: { ...row, sequence: index + 1 }, hidden: false, ownerFence: 1 }
+        )
+      }
+    })
+    chatRows.read = (anchors) =>
+      readJournalDomainOperationWindow(new JournalSqlScope(db, 'chat', 'epoch'), anchors)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the stubbed host lookup takes the runtime.
+    const read = await botChatReads({} as never).messagesSince('chat', 5)
+
+    expect(read && ownerChatLines(read, 5).map(({ text }) => text.slice(0, 6))).toEqual(expected)
+  } finally {
+    db.close()
+  }
+})
+
+it.each([
+  ['one chat cannot be read for a passing reason', ['fine', 'busy'], 'database is locked'],
+  [
+    'every new chat is too large to read',
+    ['busy'],
+    'journal read reply (point) exceeds the 67108864-byte limit'
+  ]
+])(
+  'fails the run, and starts from the same chats next time, when %s',
+  async (_name, chats, failure) => {
+    const bot = {
+      id: 'bot',
+      agent: 'claude',
+      folder: 'home',
+      folderWorkspaceId: 'home',
+      createdAt: 0
+    }
+    chatRows.records = chats.map((sessionId) => ({
+      sessionId,
+      location: { workspaceId: 'folder:home' },
+      lastTurn: { at: 20 }
+    }))
+    chatRows.read = (_anchors, sessionId) => {
+      if (sessionId === 'busy') {
+        throw new Error(failure)
+      }
+      return {
+        snapshot: { items: [message('a', 'user', 'Rule.', { kind: 'thread' })], submissions: [] }
+      }
+    }
+    let state: BotLookState = { ...EMPTY_BOT_LOOK, tidyUp: { runs: [], through: 5 } }
+    await new Promise<void>((ended) => {
+      const runtime = {
+        parts: {
+          bots: {
+            records: { enabled: () => true, list: () => [bot], memory: {} },
+            lookAround: {
+              get: () => state,
+              update: (_id: string, change: (now: BotLookState) => { state: BotLookState }) => {
+                state = change(state).state
+              },
+              botOfLook: () => null,
+              botOfTidyUp: () => null
+            },
+            notifyBotsChanged: () => ended()
+          }
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run ends at its chat reads, which use only these parts.
+      expect(runtimeTidyUpRunner(runtime as never).tidyNow('bot')).toEqual({ started: true })
+    })
+    expect(state.tidyUp?.through).toBe(5)
+    expect(state.tidyUp?.runs.map((run) => run.error)).toEqual([
+      "The last tidy-up couldn't read its chats, so it didn't run."
+    ])
+  }
+)

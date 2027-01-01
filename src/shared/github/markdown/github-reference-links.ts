@@ -141,9 +141,16 @@ function scanRawTag(
   return { end: -1, hasHref: false }
 }
 
-// One pass: an unclosed comment or tag runs to the end, so nothing after it is scanned again.
+type InlineHtml = { anchor: boolean; codeDepth: number }
+
 export function endsInsideRawAnchor(html: string, inside: boolean): boolean {
-  let insideAnchor = inside
+  const state = { anchor: inside, codeDepth: 0 }
+  scanInlineHtml(html, state)
+  return state.anchor
+}
+
+// One pass: an unclosed comment or tag runs to the end, so nothing after it is scanned again.
+function scanInlineHtml(html: string, state: InlineHtml): void {
   let start = html.indexOf('<')
   while (start !== -1) {
     let end = start
@@ -159,7 +166,9 @@ export function endsInsideRawAnchor(html: string, inside: boolean): boolean {
       end = tag.end
       // HTML ignores the slash in `<a/>`, so `<a href=.../>` opens an anchor while `<a name=...>` does not.
       if (end !== -1 && isAnchor) {
-        insideAnchor = !closing && tag.hasHref
+        state.anchor = !closing && tag.hasHref
+      } else if (end !== -1 && /^code[\t\n\f\r />]/i.test(html.slice(nameStart, nameStart + 5))) {
+        state.codeDepth = closing ? Math.max(0, state.codeDepth - 1) : state.codeDepth + 1
       }
     }
     if (end === -1) {
@@ -167,7 +176,6 @@ export function endsInsideRawAnchor(html: string, inside: boolean): boolean {
     }
     start = html.indexOf('<', end + 1)
   }
-  return insideAnchor
 }
 
 function splitGitHubReferenceText(
@@ -225,50 +233,61 @@ function splitGitHubReferenceText(
 function walkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null,
-  insideRawAnchor: boolean
-): boolean {
+  inherited?: InlineHtml
+): void {
   if (
     !node.children ||
     node.type === 'link' ||
     node.type === 'linkReference' ||
     node.type === 'image'
   ) {
-    return insideRawAnchor
+    return
   }
 
-  const trackRawAnchors = INLINE_CONTAINERS.has(node.type)
+  // Inline formatting can split a code span or an anchor across several text nodes.
+  const inline = INLINE_CONTAINERS.has(node.type)
+    ? (inherited ?? { anchor: false, codeDepth: 0 })
+    : undefined
   const nextChildren: MarkdownNode[] = []
-  let insideAnchor = trackRawAnchors ? insideRawAnchor : false
   for (const child of node.children) {
     // Text an earlier pass drew as something else, such as a mention chip, stays as drawn.
-    if (!insideAnchor && child.type === 'text' && child.value && child.data === undefined) {
+    if (
+      !inline?.anchor &&
+      !inline?.codeDepth &&
+      child.type === 'text' &&
+      child.value &&
+      child.data === undefined
+    ) {
       // Agent replies can contain thousands of issue refs; append iteratively to avoid V8’s argument limit.
       for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
         nextChildren.push(part)
       }
     } else {
-      if (trackRawAnchors && child.type === 'html' && child.value !== undefined) {
-        insideAnchor = endsInsideRawAnchor(child.value, insideAnchor)
+      if (inline && child.type === 'html' && child.value !== undefined) {
+        scanInlineHtml(child.value, inline)
       } else if (INLINE_PHRASING_WRAPPERS.has(child.type)) {
-        insideAnchor = walkGitHubReferences(child, defaultRepo, insideAnchor)
+        walkGitHubReferences(child, defaultRepo, inline)
       } else if (
-        trackRawAnchors &&
+        inline &&
         (child.type === 'link' ||
           child.type === 'linkReference' ||
           child.type === 'footnoteReference')
       ) {
+        for (const part of child.children ?? []) {
+          if (part.type === 'html' && part.value !== undefined) {
+            scanInlineHtml(part.value, inline)
+          }
+        }
         // HTML5 forbids nested <a>, so any emitted Markdown link closes an open raw anchor.
-        insideAnchor = false
+        inline.anchor = false
       } else {
-        // Raw HTML anchors only track within inline phrasing; block containers never inherit across boundaries.
-        walkGitHubReferences(child, defaultRepo, false)
+        walkGitHubReferences(child, defaultRepo)
       }
       nextChildren.push(child)
     }
   }
 
   node.children = nextChildren
-  return insideAnchor
 }
 
 /** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place; a null
@@ -277,5 +296,5 @@ export function linkGitHubReferences(
   node: MarkdownNode,
   defaultRepo: GitHubRepoReference | null
 ): void {
-  walkGitHubReferences(node, defaultRepo, false)
+  walkGitHubReferences(node, defaultRepo)
 }

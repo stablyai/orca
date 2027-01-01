@@ -56,7 +56,12 @@ export async function sendReviewTerminalText(
       reconnectWaitMs: SEND_RECONNECT_WAIT_MS
     },
     (host, clientWriteId) =>
-      reviewTerminalSendRun.request(host, { terminal, text, enter: true, clientWriteId }, options)
+      reviewTerminalSendRun.request(
+        host,
+        // Sent from another page, where no question of its agent is shown.
+        { terminal, text, enter: true, clientWriteId, interactivePromptSeen: null },
+        options
+      )
   )
   return interpretOrThrowRefusalMessage(
     () => reviewTerminalSendRun.interpret(reply),

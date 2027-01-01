@@ -1,6 +1,6 @@
 import type { HostRepoCatalogSnapshot } from '#shared/execution-host/host-repo-catalog-snapshot'
-import type { StoreRuntimeState } from '../persistence/loading-store/store-runtime-state'
-import type { WriteSchedulingOperations } from '../persistence/loading-store/profile-writing/write-scheduling'
+import type { StoreRuntimeState } from '../loading-store/store-runtime-state'
+import type { WriteSchedulingOperations } from '../loading-store/profile-writing/write-scheduling'
 
 type HostRepoCatalogSnapshotRuntime = Pick<StoreRuntimeState, 'state'>
 

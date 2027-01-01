@@ -231,7 +231,7 @@ export function toPublicCustomCliTerminal(
 export function resolveCustomCliAgentSelector(
   entries: readonly CustomCliAgentConfig[],
   selector: string
-): { ok: true; entry: CustomCliAgentConfig } | { ok: false; error: string } {
+): { ok: true; entry: CustomCliAgentConfig } | { ok: false; error: string; ambiguous?: true } {
   const trimmed = selector.trim()
   const exact = entries.filter((entry) => entry.id === trimmed)
   const matches =
@@ -248,6 +248,7 @@ export function resolveCustomCliAgentSelector(
   if (matches.length > 1) {
     return {
       ok: false,
+      ambiguous: true,
       error: `Custom CLI agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
         .map((entry) => entry.id)
         .join(', ')}.`

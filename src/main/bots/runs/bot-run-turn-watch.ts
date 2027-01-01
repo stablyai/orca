@@ -395,12 +395,15 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               shared ||= 'shared' in end && end.shared === true
               const { clientMessageId, payloadFingerprint: fingerprint } = next
               send = { ...send, clientMessageId, fingerprint }
+              bgWait.restart()
               continue
             }
             if (next !== 'waiting') {
               const result =
-                shared && 'outcome' in end && end.outcome === 'success'
-                  ? unavailable('shared')
+                shared && 'outcome' in end
+                  ? end.outcome === 'success'
+                    ? unavailable('shared')
+                    : { ...end, shared, message: '' }
                   : end
               return limit?.followed ? { ...result, followedLimit: true } : result
             }

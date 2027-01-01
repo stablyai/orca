@@ -192,6 +192,7 @@ export function useWorkItemSourcePresentation(
   const trimmedDebouncedQuery = debouncedQueryWithinSourceLimit ? debouncedQuery.trim() : ''
   const isQueryStale =
     !linearUrlIntentOwnsInput && trimmedValue.length > 0 && trimmedDebouncedQuery !== trimmedValue
+  const githubNumber = /^#\d+$/.test(trimmedValue) ? Number(trimmedValue.slice(1)) : null
   // Why: unambiguous refs highlight their source row instead of the typed-text fallback.
   const sourceIntent = useMemo<'github' | 'gitlab' | 'linear' | 'jira' | null>(() => {
     if (!isSmartWorkspaceSourceQueryWithinLimit(value)) {
@@ -204,7 +205,7 @@ export function useWorkItemSourcePresentation(
     if (jiraSource.intent) {
       return 'jira'
     }
-    if (/^#\d+$/.test(trimmed) || githubUrlIntent !== null) {
+    if (githubNumber !== null || githubUrlIntent !== null) {
       return 'github'
     }
     if (parseGitLabIssueOrMRLink(trimmed) !== null) {
@@ -223,7 +224,7 @@ export function useWorkItemSourcePresentation(
       }
     }
     return null
-  }, [githubUrlIntent, jiraSource.intent, linearAvailable, rows, value])
+  }, [githubNumber, githubUrlIntent, jiraSource.intent, linearAvailable, rows, value])
   // Why: a slow host status read must not let Enter accept a pasted Linear URL as plain text.
   const unresolvedLinearUrlIntent =
     linearUrlIntentOwnsInput &&
@@ -240,6 +241,7 @@ export function useWorkItemSourcePresentation(
     currentValue: commandValue,
     rows,
     isQueryStale,
+    githubNumber,
     sourceIntent
   })
   // Why: ignored stale cmdk changes must not reappear after the query settles.

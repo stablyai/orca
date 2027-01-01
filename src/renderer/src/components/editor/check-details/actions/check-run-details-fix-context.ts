@@ -6,6 +6,7 @@ import {
 import { hostedReviewInfoFromGitHubPRInfo as gitHubPRToChecksPanelReview } from '#shared/source-control/hosted-review/hosted-review-github'
 import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
@@ -16,6 +17,16 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+
+export const CHECK_RUN_DETAILS_FIX_STATE_FIELDS = [
+  'worktreesByRepo',
+  'repos',
+  'settings',
+  'prCache',
+  'hostedReviewCache'
+] as const
+
+type CheckRunDetailsFixState = Pick<AppState, (typeof CHECK_RUN_DETAILS_FIX_STATE_FIELDS)[number]>
 
 export function resolveCheckRunDetailsFixCheck(
   check: PRCheckDetail,
@@ -39,9 +50,9 @@ export function isCheckRunDetailsFixCandidate(
 }
 
 export function resolveHostedReviewForCheckRunDetailsFix(
-  worktreeId: string
+  worktreeId: string,
+  store: CheckRunDetailsFixState = useAppStore.getState()
 ): HostedReviewInfo | null {
-  const store = useAppStore.getState()
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
   if (!worktree) {
     return null
@@ -89,12 +100,15 @@ export function resolveHostedReviewForCheckRunDetailsFix(
   return pr && !isGitHubPRSuppressed(worktree, pr.number) ? gitHubPRToChecksPanelReview(pr) : null
 }
 
-export function buildCheckRunDetailsFixBasePrompt(args: {
-  worktreeId: string
-  check: PRCheckDetail
-  details: PRCheckRunDetails | null
-}): string | null {
-  const review = resolveHostedReviewForCheckRunDetailsFix(args.worktreeId)
+export function buildCheckRunDetailsFixBasePrompt(
+  args: {
+    worktreeId: string
+    check: PRCheckDetail
+    details: PRCheckRunDetails | null
+  },
+  store?: CheckRunDetailsFixState
+): string | null {
+  const review = resolveHostedReviewForCheckRunDetailsFix(args.worktreeId, store)
   if (!review) {
     return null
   }
@@ -117,7 +131,8 @@ export function buildCheckRunDetailsFixBasePrompt(args: {
 
 export function getCheckRunDetailsFixDisabledReason(
   worktreeId: string | null,
-  t: Translate = translate
+  t: Translate = translate,
+  store: CheckRunDetailsFixState = useAppStore.getState()
 ): string | undefined {
   if (!worktreeId) {
     return t(
@@ -125,7 +140,6 @@ export function getCheckRunDetailsFixDisabledReason(
       'Select a workspace before launching an AI action.'
     )
   }
-  const store = useAppStore.getState()
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
   if (!worktree) {
     return t(
@@ -140,7 +154,7 @@ export function getCheckRunDetailsFixDisabledReason(
       'Select a repository before launching an AI action.'
     )
   }
-  if (!resolveHostedReviewForCheckRunDetailsFix(worktreeId)) {
+  if (!resolveHostedReviewForCheckRunDetailsFix(worktreeId, store)) {
     return t(
       'auto.components.editor.check.run.details.fix.with.ai.7c3e1b5d42',
       'Open a PR or MR before launching an AI fix.'
@@ -149,11 +163,13 @@ export function getCheckRunDetailsFixDisabledReason(
   return undefined
 }
 
-export function resolveCheckRunDetailsFixRepo(worktreeId: string | null): Repo | null {
+export function resolveCheckRunDetailsFixRepo(
+  worktreeId: string | null,
+  store: CheckRunDetailsFixState = useAppStore.getState()
+): Repo | null {
   if (!worktreeId) {
     return null
   }
-  const store = useAppStore.getState()
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
   if (!worktree) {
     return null
