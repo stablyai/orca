@@ -4,6 +4,7 @@ import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generati
 import { createSenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { registerPerforceHandlers } from '../perforce'
+import { isHostWindowDocument } from '../runtime-environments/host-window-document'
 import {
   createFilesystemHandlerContext,
   type FilesystemHandlerContext
@@ -34,6 +35,7 @@ export function registerFilesystemHandlers(
       createSenderScopedRequestCancellations()
     ),
     beforeEditorSave,
+    isHostWindowDocument,
     trashItem: (targetPath) => shell.trashItem(targetPath)
   }
 

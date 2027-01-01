@@ -1,7 +1,6 @@
 import { win32 } from 'node:path'
 import {
   isBareWindowsExecutable,
-  resolveWindowsPathExecutableIfPresent,
   resolveWindowsPathExecutableIfPresentAsync
 } from '@orca/process-host/windows-path-executable'
 import { windowsSystemRoot } from '@orca/process-host/windows-system-binary'
@@ -20,28 +19,6 @@ export function getRegExePath(env: NodeJS.ProcessEnv = process.env): string {
   return getSystem32ExePath('reg.exe', env)
 }
 
-export function resolveWindowsCommand(
-  command: string,
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform,
-  isFile?: (filePath: string) => boolean
-): string {
-  if (platform !== 'win32') {
-    return command
-  }
-  if (!isBareWindowsExecutable(command) || /\.[a-z0-9]+$/i.test(command)) {
-    return command
-  }
-  // Delegate to resolveWindowsPathExecutableIfPresent so relative PATH entries, directories,
-  // extensionless scripts, and unquoted/lowercase PATH vars are handled safely and cached.
-  return (
-    resolveWindowsPathExecutableIfPresent(command, env, platform, isFile) ??
-    resolveWindowsPathExecutableIfPresent(`${command}.cmd`, env, platform, isFile) ??
-    resolveWindowsPathExecutableIfPresent(`${command}.bat`, env, platform, isFile) ??
-    command
-  )
-}
-
 export async function resolveWindowsCommandAsync(
   command: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -54,6 +31,7 @@ export async function resolveWindowsCommandAsync(
   if (!isBareWindowsExecutable(command) || /\.[a-z0-9]+$/i.test(command)) {
     return command
   }
+  // Skips relative PATH entries, directories and extensionless scripts, reads unquoted and lowercase PATH, and caches.
   return (
     (await resolveWindowsPathExecutableIfPresentAsync(command, env, platform, isFile)) ??
     (await resolveWindowsPathExecutableIfPresentAsync(`${command}.cmd`, env, platform, isFile)) ??

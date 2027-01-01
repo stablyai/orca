@@ -146,7 +146,8 @@ export async function removeOrphanOrFolderWorktree({
     await removal.removeWorktreeMetadataAndHistory(
       store,
       removalTarget.id,
-      cleanupHostId ?? orphanHost?.id
+      cleanupHostId ?? orphanHost?.id,
+      { unsavedTextUnasked: true }
     )
     removal.preservedBranchCleanup.delete(
       removalTarget.id,
@@ -259,7 +260,9 @@ export async function removeOrphanOrFolderWorktree({
         }
       })
     }
-    await removal.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
+    await removal.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId, {
+      unsavedTextUnasked: true
+    })
     removeFolderWorkspaceRunnerFiles(repo, removalTarget.id)
     removal.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
     runtime.parts.catalog.invalidateResolvedWorktreeCache()

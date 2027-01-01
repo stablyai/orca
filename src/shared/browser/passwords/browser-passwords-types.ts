@@ -22,6 +22,7 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   typed: 'browserPasswords:guest:typed',
   /** A submit signal (submit event, Enter, or a click on a submit-like button). */
   submitted: 'browserPasswords:guest:submitted',
+  retryNavigation: 'browserPasswords:guest:retryNavigation',
   /** The form the user typed into was removed or can no longer take focus. */
   formGone: 'browserPasswords:guest:formGone',
   /** A submitted form that left the screen reappeared (e.g. after a loading spinner rejected). */
@@ -52,6 +53,8 @@ export type BrowserPasswordFormSummary = {
   passwordFieldName: string | null
   /** Resolved absolute action URL, or null for formless/script-submitted forms. */
   action: string | null
+  /** Kept separate so a rejection can return to the original form action. Null means no safe target. */
+  submitterAction?: string | null
 }
 
 export type BrowserPasswordGuestPageForms = {

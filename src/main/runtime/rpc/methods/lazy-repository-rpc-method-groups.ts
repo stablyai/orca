@@ -36,6 +36,9 @@ export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
     ['orcad.migration.'],
     async () => (await import('./orcad/orcad-migration')).ORCAD_MIGRATION_METHODS
   ),
+  group([], async () => (await import('./files/files-list-method')).FILES_LIST_METHODS, {
+    exactNames: ['files.list']
+  }),
   group(['files.'], async () => (await import('./files/files')).FILE_METHODS),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
   PERFORCE_LAZY_RPC_METHOD_GROUP,
