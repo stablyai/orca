@@ -2,9 +2,9 @@
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { REACT_NESTED_UPDATE_LIMIT } from '#shared/crash-reporting/react-update-depth-attribution'
 
-export const TERMINAL_TAB_PARK_FLIP_WINDOW_MS = 60_000
+const TERMINAL_TAB_PARK_FLIP_WINDOW_MS = 60_000
 /** Flips per window that no sane park policy should reach. */
-export const TERMINAL_TAB_PARK_FLIP_NOTICE_LIMIT = 12
+const TERMINAL_TAB_PARK_FLIP_NOTICE_LIMIT = 12
 /** Consecutive sustained notices double pin duration up to the ceiling; burst pins stay one window. Reset only after a full quiet window past the pin deadline. */
 const TERMINAL_TAB_PARK_FLIP_SUSTAINED_PIN_MAX_MS = 8 * TERMINAL_TAB_PARK_FLIP_WINDOW_MS
 
