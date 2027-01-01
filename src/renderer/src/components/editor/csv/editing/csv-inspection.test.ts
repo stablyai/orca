@@ -65,6 +65,22 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
 })
 
+it('sorts amounts with direction marks around the sign and currency by value', () => {
+  // Hebrew number and USD formats insert invisible marks to position the sign and symbol.
+  const rows = [
+    ['amount', 'price'],
+    ['\u200e-5', '\u200f\u200e-5.00\u00a0\u200f$'],
+    ['20', '\u200f20.00\u00a0\u200f$'],
+    ['\u200e-25', '\u200f\u200e-25.00\u00a0\u200f$']
+  ]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'he-IL')).toEqual([
+    3, 1, 2
+  ])
+  expect(csvInspectionRows(rows, '', { column: 1, direction: 'descending' }, 'he-IL')).toEqual([
+    2, 1, 3
+  ])
+})
+
 it('sorts amounts with a fullwidth minus sign by value', () => {
   // Why: CJK exports write negative signs as U+FF0D; without it the whole column sorts as text.
   const rows = [['amount'], ['－0.5'], ['－0.25'], ['－300'], ['300'], ['1200']]
