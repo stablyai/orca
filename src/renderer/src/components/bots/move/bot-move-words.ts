@@ -10,7 +10,7 @@ type Stayed = Extract<BotMoveProgress, { result: 'stayed' }>
 /** The paired one of the two computers, which is the one that can be out of reach. */
 const pairedLabel = (run: BotMoveRun) => (run.from ? run.sourceLabel : run.targetLabel)
 
-export function botMoveRowText(t: Translate, run: BotMoveRun): string {
+function botMoveRowText(t: Translate, run: BotMoveRun): string {
   if ('result' in run.progress) {
     return t('bots.move.row.stopped', 'Couldn’t move')
   }
@@ -147,7 +147,32 @@ export function botMoveStayedText(
           computer: paired
         })
       )
-    default:
+    case 'unsupported':
+    case 'this-computer-first':
+    case 'updating':
+    case 'wrong-host':
+    case 'task':
+    case 'workers':
+    case 'mail':
+    case 'rewind':
+    case 'command':
+    case 'no-remote':
+    case 'project-missing':
+    case 'project-ambiguous':
+    case 'not-installed':
+    case 'merge':
+    case 'rebase':
+    case 'filter':
+    case 'submodule':
+    case 'changed':
+    case 'git-too-old':
+    case 'invalid':
+    case 'detached':
+    case 'files':
+    case 'busy':
+    case 'commands':
+    case 'agent':
+    case 'cancelled':
       return {
         text: t('bots.move.stopped.other', '{{name}} couldn’t move: something went wrong.', {
           name

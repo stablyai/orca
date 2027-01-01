@@ -2,9 +2,9 @@
 import { useSyncExternalStore } from 'react'
 import type { BotMoveProgress, BotMoveRun, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { ownBotHost } from '@/lib/bot-hosts'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 
-const LOCAL = { kind: 'local' } as const
 const LISTEN_AGAIN_MS = 2_000
 const listeners = new Set<() => void>()
 let runs: readonly BotMoveRun[] = []
@@ -25,7 +25,7 @@ function listen(): () => void {
   }
   let stream: ReturnType<typeof subscribeRuntimeRpc> | undefined
   const start = () => {
-    stream = subscribeRuntimeRpc(LOCAL, 'botMove.watch', null, {
+    stream = subscribeRuntimeRpc(ownBotHost().target, 'botMove.watch', null, {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this build's own runtime answers
       onEvent: (frame) => Array.isArray(frame) && !ended && publish(frame as BotMoveRun[]),
       onError: failed,
@@ -67,7 +67,7 @@ export async function runBotMove(
 ): Promise<Extract<BotMoveProgress, { result: string }>> {
   const { promise, resolve } = Promise.withResolvers<Extract<BotMoveProgress, { result: string }>>()
   const failed = () => resolve({ result: 'stayed', reason: 'invalid' })
-  const stream = subscribeRuntimeRpc(LOCAL, 'botMove.start', params, {
+  const stream = subscribeRuntimeRpc(ownBotHost().target, 'botMove.start', params, {
     onEvent: (frame) => {
       if (typeof frame === 'object' && frame !== null && 'result' in frame) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this build's own runtime answers
@@ -85,4 +85,4 @@ export async function runBotMove(
 
 /** Calls a move off, or puts away what one ended with. */
 export const cancelBotMove = (botId: string): Promise<unknown> =>
-  callRuntimeRpc(LOCAL, 'botMove.cancel', { botId })
+  callRuntimeRpc(ownBotHost().target, 'botMove.cancel', { botId })
