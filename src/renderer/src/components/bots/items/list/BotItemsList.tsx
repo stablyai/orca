@@ -338,7 +338,7 @@ function BotItemGroup({
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
       snoozing={snoozing}
-      unseen={isBotItemUnseen(item, owner.seenOf(item))}
+      unseen={isBotItemUnseen(item, owner.seenOf(item), owner.botOf(item).itemCommentReads)}
       selected={selected.has(item.uid)}
       selecting={selected.size > 0}
       now={now}
@@ -354,7 +354,11 @@ function BotItemGroup({
       enterTarget={enterTargetUid === item.uid}
     />
   )
-  const fresh = closed ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
+  const fresh = closed
+    ? items.filter((item) =>
+        isBotItemUnseen(item, owner.seenOf(item), owner.botOf(item).itemCommentReads)
+      )
+    : []
   return (
     <section ref={section} className="flex flex-col">
       <BotPanelSectionHeader

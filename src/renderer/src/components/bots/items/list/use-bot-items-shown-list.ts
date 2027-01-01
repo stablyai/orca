@@ -92,8 +92,8 @@ export function useBotItemsShownGroups(
   const staleDays = botItemStaleDays(bot.itemsStale)
   const shown = useMemo(() => filterBotItems(items, filter), [items, filter])
   const groups = useMemo(
-    () => groupBotItems(shown, staleDays, now, seenEventId),
-    [shown, staleDays, now, seenEventId]
+    () => groupBotItems(shown, staleDays, now, seenEventId, bot.itemCommentReads),
+    [shown, staleDays, now, seenEventId, bot.itemCommentReads]
   )
   return {
     read,

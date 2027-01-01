@@ -1,7 +1,7 @@
 // How a bot's Items tab groups its items: Needs you, In progress, Waiting, Planned, Snoozed, Stale and
 // Closed. Rows changed since the owner last opened the tab come first, then the latest change; Snoozed,
 // soonest back first.
-import type { BotItemsStale } from '../bot-types'
+import type { Bot, BotItemsStale } from '../bot-types'
 import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
@@ -76,11 +76,30 @@ export function botItemStaleDays(stale: BotItemsStale | undefined): number | nul
   return stale === 'never' ? null : (stale ?? BOT_ITEM_DEFAULT_STALE_DAYS)
 }
 
-/** Changed by anyone but the owner since the owner last opened this bot's Items tab. */
-export function isBotItemUnseen(
-  item: Pick<BotItem, 'othersLastEventId'>,
-  seenEventId: string
+type CommentReads = Bot['itemCommentReads']
+
+/** Closed rows track replies independently of opening the list. */
+export function isBotCommentUnread(
+  item: Pick<BotItem, 'uid' | 'lastBotCommentEventId'>,
+  seenEventId: string,
+  reads: CommentReads
 ): boolean {
+  const through = reads?.seen[item.uid] ?? reads?.baseline ?? parseBotItemEventId(seenEventId) ?? 0
+  return (parseBotItemEventId(item.lastBotCommentEventId ?? '') ?? 0) > through
+}
+
+export function isBotItemUnseen(
+  item: Pick<BotItem, 'uid' | 'status' | 'othersLastEventId' | 'lastBotCommentEventId'>,
+  seenEventId: string,
+  reads?: CommentReads
+): boolean {
+  if (
+    reads &&
+    (item.status === 'done' || item.status === 'canceled') &&
+    item.lastBotCommentEventId !== undefined
+  ) {
+    return isBotCommentUnread(item, seenEventId, reads)
+  }
   return (
     (parseBotItemEventId(item.othersLastEventId) ?? 0) > (parseBotItemEventId(seenEventId) ?? 0)
   )
@@ -140,15 +159,21 @@ export function groupBotItems(
   items: readonly BotItem[],
   staleDays: number | null,
   now: number,
-  seenEventId: string
+  seenEventId: string,
+  reads?: CommentReads
 ): BotItemGroups {
-  return groupBotsItems([{ items, staleDays, seenEventId }], now)
+  return groupBotsItems([{ items, staleDays, seenEventId, reads }], now)
 }
 
 /** Several bots' items in one set of groups, a group's members' merged: each item grouped by its own
  *  bot's stale setting and marked changed by its own bot's seen mark, then ordered as one bot's are. */
 export function groupBotsItems(
-  bots: readonly { items: readonly BotItem[]; staleDays: number | null; seenEventId: string }[],
+  bots: readonly {
+    items: readonly BotItem[]
+    staleDays: number | null
+    seenEventId: string
+    reads?: CommentReads
+  }[],
   now: number
 ): BotItemGroups {
   const groups: BotItemGroups = {
@@ -161,10 +186,10 @@ export function groupBotsItems(
     closed: []
   }
   const unseenItems = new Set<BotItem>()
-  for (const { items, staleDays, seenEventId } of bots) {
+  for (const { items, staleDays, seenEventId, reads } of bots) {
     for (const item of items) {
       groups[botItemGroupOf(item, staleDays, now)].push(item)
-      if (isBotItemUnseen(item, seenEventId)) {
+      if (isBotItemUnseen(item, seenEventId, reads)) {
         unseenItems.add(item)
       }
     }

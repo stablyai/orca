@@ -77,11 +77,21 @@ export function botItemActivityMarksSchema() {
   )
 }
 
+export function botItemCommentReadsSchema() {
+  return z.object({
+    baseline: z.number().int().nonnegative(),
+    seen: z.record(z.string(), z.number().int().positive())
+  })
+}
+
 /** A bot's fields for its people beyond the owner. Older hosts drop both. */
 export const BotSharePeopleFields = {
   /** Each teammate's own `itemsSeen`, by Orca account. */
   itemsSeenBy: lazyZodSchema(() =>
     z.record(z.string(), z.number().int().nonnegative()).optional().catch(undefined)
+  ),
+  itemCommentReadsBy: lazyZodSchema(() =>
+    z.record(z.string(), botItemCommentReadsSchema()).optional().catch(undefined)
   ),
   /** Each teammate's own `itemsCleared`, by Orca account. */
   itemsClearedBy: lazyZodSchema(() =>

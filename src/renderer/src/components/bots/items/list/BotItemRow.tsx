@@ -97,6 +97,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
       : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
+  lastBotCommentEventId: (a, b) => a.lastBotCommentEventId === b.lastBotCommentEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
   snoozedUntil: (a, b) => a.snoozedUntil === b.snoozedUntil,
   lastActivityAt: (a, b) => a.lastActivityAt === b.lastActivityAt,
