@@ -112,7 +112,7 @@ export async function importExternalPathsToRuntime(
   })
   const transfer = options?.transfer
   if (transfer?.signal.aborted) {
-    return { results: [] }
+    return { results: staged.sources.filter((source) => source.status !== 'staged') }
   }
   importSession.assertCurrent()
   transfer?.onStart(
@@ -176,7 +176,7 @@ export async function importExternalPathsToRuntime(
         finalName,
         context.worktreePath
       )
-      const batch = new RuntimeFolderUploadBatch()
+      const batch = new RuntimeFolderUploadBatch(uploadSignal)
       try {
         for (const entry of source.entries) {
           uploadSignal?.throwIfAborted()
@@ -242,7 +242,7 @@ export async function importExternalPathsToRuntime(
         await batch.settle()
       }
       // A committed file stays on the host, so only a folder can still be cancelled and removed here.
-      if (source.kind === 'directory') {
+      if (source.kind === 'directory' || batch.cancelled) {
         uploadSignal?.throwIfAborted()
       }
       reservedNames.add(finalName)
@@ -255,6 +255,8 @@ export async function importExternalPathsToRuntime(
       })
       transfer?.onDone(index, 'uploaded')
     } catch (error) {
+      // Only the cancel itself is dropped; a failure that lands after the click is still reported.
+      let failure = isAbortSignalReason(uploadSignal, error) ? null : error
       if (createdDirectoryImportRoot) {
         // Match local directory rollback: remove the no-clobber root after partial nested runtime upload failure.
         await callRuntimeFileImportMutation(
@@ -267,16 +269,18 @@ export async function importExternalPathsToRuntime(
           }),
           15_000,
           { background: true }
-        ).catch(() => {})
+        ).catch((rollbackError: unknown) => {
+          // A cancelled folder that could not be removed is still on the host.
+          failure ??= rollbackError
+        })
       }
-      // Only the cancel itself is dropped; a failure that lands after the click is still reported.
-      if (isAbortSignalReason(uploadSignal, error)) {
+      if (failure === null) {
         continue
       }
       results.push({
         sourcePath: source.sourcePath,
         status: 'failed',
-        reason: errorMessage(error)
+        reason: errorMessage(failure)
       })
       transfer?.onDone(index, 'failed')
     }

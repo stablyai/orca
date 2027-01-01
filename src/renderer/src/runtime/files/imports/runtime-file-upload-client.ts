@@ -82,8 +82,6 @@ export async function uploadRuntimeFileWithoutClobber(
       }
       throw new Error(message)
     }
-    // A cancel during the last slice must not still commit the file.
-    transfer?.signal.throwIfAborted()
     await callRuntimeFileImportMutation(
       session,
       'files.commitUpload',
@@ -95,7 +93,9 @@ export async function uploadRuntimeFileWithoutClobber(
         expectedSshConnectionGeneration,
         expectedExecutionHostId
       },
-      30_000
+      30_000,
+      // The call can first wait on a status probe; a cancel during it must not still commit the file.
+      { beforeSend: () => transfer?.signal.throwIfAborted() }
     )
     // The commit removes the temp file; older servers could fail to over SSH without saying so.
     hostRemovedTemp = !expectedSshTargetId

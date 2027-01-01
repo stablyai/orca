@@ -195,9 +195,6 @@ export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleR
       // Register before the first await so a cancel invoked right after this call finds it.
       const tracking =
         typeof args.uploadId === 'string' ? trackRuntimeUpload(event.sender, args.uploadId) : null
-      const signal = tracking
-        ? AbortSignal.any([lifetime.signal, tracking.signal])
-        : lifetime.signal
       let request: RuntimeUploadFileStreamRequest | undefined
       try {
         request = {
@@ -206,16 +203,17 @@ export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleR
             ? args.environmentId
             : (await resolveEnvironment(userDataPath, args.environmentId)).id
         }
-        signal.throwIfAborted()
+        lifetime.signal.throwIfAborted()
         return await streamExternalFileToRuntime({
           ...request,
           userDataPath,
-          signal,
+          signal: lifetime.signal,
+          cancelSignal: tracking?.signal,
           onProgress: tracking?.reportProgress
         })
       } catch (error) {
-        if (signal.aborted && request) {
-          // A gone renderer cannot clean up its temp path; after a cancel, an in-flight append can recreate it.
+        if (lifetime.signal.aborted && request) {
+          // The renderer cannot clean up its temp path after it disappears.
           await sweepAbandonedRuntimeUploadTempPath(userDataPath, request)
         }
         throw error

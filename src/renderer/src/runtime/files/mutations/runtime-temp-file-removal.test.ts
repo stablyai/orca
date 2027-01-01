@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
 import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
+import { getRuntimeEnvironmentStatus } from '../../rpc/compatibility/runtime-compatibility-probe'
 import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { importExternalPathsToRuntime } from '../imports/runtime-file-import-client'
 import { uploadRuntimeFileWithoutClobber } from '../imports/runtime-file-upload-client'
@@ -125,6 +126,8 @@ it('asks nothing of a host that was paired again, also when the old pairing retu
   expect(call).not.toHaveBeenCalled()
 })
 
+const canceledInMain = () =>
+  new Error("Error invoking remote method 'fs:uploadExternalFileToRuntime': Error: Upload canceled")
 const identity = { byteLength: 1, inode: 1, deviceId: 1, modifiedAtMs: 1 }
 const droppedFile = (name: string) => ({
   sourcePath: `/local/${name}`,
@@ -137,27 +140,33 @@ const droppedFile = (name: string) => ({
 /** Imports `sources` into a fake host; `onRequest` sees each request, as a click landing during it would. */
 async function importDrop(
   sources: object[],
-  onRequest: (request: string, cancel: (index: number) => void) => void
+  onRequest: (request: string, cancel: (index: number) => void) => void | Promise<void>
 ) {
   const host = new Set<string>()
   const requests: string[] = []
   const cancels = sources.map(() => new AbortController())
-  const request = (method: string, path = ''): void => {
+  const request = (method: string, path = ''): void | Promise<void> => {
     requests.push(`${method} ${path}`)
-    onRequest(`${method} ${path}`, (index) => cancels[index].abort())
+    return onRequest(`${method} ${path}`, (index) => cancels[index].abort())
   }
   vi.stubGlobal('api', {
     fs: {
       stageExternalPathsForRuntimeUpload: async () => ({ sources }),
       onRuntimeUploadProgress: () => () => {},
       cancelRuntimeUpload: async () => {},
-      uploadExternalFileToRuntime: async (args: { sourceRootPath: string }) =>
-        request('upload', args.sourceRootPath)
+      uploadExternalFileToRuntime: async (args: {
+        sourceRootPath: string
+        entryRelativePath: string
+      }) =>
+        request('upload', [args.sourceRootPath, args.entryRelativePath].filter(Boolean).join('/'))
     },
     runtimeEnvironments: {
-      call: async (call: { method: string; params?: { relativePath?: string } }) => {
-        const path = call.params?.relativePath ?? ''
-        request(call.method, path)
+      call: async (call: {
+        method: string
+        params?: { relativePath?: string; finalRelativePath?: string }
+      }) => {
+        const path = call.params?.relativePath ?? call.params?.finalRelativePath ?? ''
+        await request(call.method, path)
         if (call.method === 'files.stat' && !host.has(path)) {
           return { id: 'stat', ok: false, error: { code: 'not_found', message: 'ENOENT' } }
         }
@@ -219,9 +228,7 @@ it('drops a cancelled file from the results but keeps a failure that lands after
     (request, cancel) => {
       if (request === 'upload /local/stopped.bin') {
         cancel(0)
-        throw new Error(
-          "Error invoking remote method 'fs:uploadExternalFileToRuntime': Error: Upload canceled"
-        )
+        throw canceledInMain()
       }
       if (request === 'upload /local/broken.bin') {
         cancel(1)
@@ -231,5 +238,57 @@ it('drops a cancelled file from the results but keeps a failure that lands after
   )
   expect(results).toEqual([
     { sourcePath: '/local/broken.bin', status: 'failed', reason: 'No space left on device' }
+  ])
+})
+
+it('commits nothing when the cancel lands while the commit waits on a status probe', async () => {
+  let probing = false
+  const { requests, results } = await importDrop([droppedFile('clip.bin')], (request, cancel) => {
+    if (request.startsWith('upload')) {
+      probing = true
+      void getRuntimeEnvironmentStatus('server')
+    } else if (probing && request.startsWith('status.get')) {
+      probing = false
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          cancel(0)
+          resolve()
+        })
+      })
+    }
+  })
+  expect(requests.filter((request) => request.startsWith('files.commitUpload'))).toEqual([])
+  expect(requests.at(-1)).toContain('files.delete .orca-upload-')
+  expect(results).toEqual([])
+})
+
+it('reports a folder whose commit fails after the cancel stopped an earlier file', async () => {
+  const folder = {
+    sourcePath: '/local/photos',
+    status: 'staged',
+    name: 'photos',
+    kind: 'directory',
+    entries: [
+      { relativePath: '', kind: 'directory' },
+      { relativePath: 'a.bin', kind: 'file', ...identity },
+      { relativePath: 'b.bin', kind: 'file', ...identity }
+    ]
+  }
+  const stopped = Promise.withResolvers<void>()
+  const { host, results } = await importDrop([folder], async (request, cancel) => {
+    if (request === 'upload /local/photos/a.bin') {
+      await stopped.promise
+      throw canceledInMain()
+    }
+    if (request === 'files.commitUpload photos/b.bin') {
+      cancel(0)
+      stopped.resolve()
+      await new Promise((resolve) => setTimeout(resolve))
+      throw new Error('No space left on device')
+    }
+  })
+  expect([...host]).toEqual([])
+  expect(results).toEqual([
+    { sourcePath: '/local/photos', status: 'failed', reason: 'No space left on device' }
   ])
 })

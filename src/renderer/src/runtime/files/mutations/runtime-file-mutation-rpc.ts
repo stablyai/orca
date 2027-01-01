@@ -260,12 +260,16 @@ export async function callRuntimeFileImportMutation<TResult>(
   method: RpcMethodName,
   params: unknown,
   timeoutMs: number,
-  /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */
-  options?: { background?: boolean }
+  options?: {
+    /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */
+    background?: boolean
+    beforeSend?: () => void
+  }
 ): Promise<TResult> {
   session.assertCurrent()
   return callRuntimeRpc<TResult>(session.target, method, params, {
     timeoutMs,
+    beforeSend: options?.beforeSend,
     expectedEnvironmentPairingRevision: session.expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId: session.expectedEnvironmentRuntimeId,
     ...(options?.background ? { background: true } : {})

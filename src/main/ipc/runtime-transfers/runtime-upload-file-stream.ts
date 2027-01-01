@@ -23,6 +23,7 @@ export type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
   environmentId: string
   userDataPath: string
   signal?: AbortSignal
+  cancelSignal?: AbortSignal
   onProgress?: (sentBytes: number) => void
 }
 
@@ -35,6 +36,7 @@ export async function streamExternalFileToRuntime(
     entryRelativePath: args.entryRelativePath,
     expected: args.expected,
     signal: args.signal,
+    cancelSignal: args.cancelSignal,
     onProgress: args.onProgress,
     maxFileBytes: REMOTE_IMPORT_MAX_FILE_BYTES,
     limitLabel: 'per-file remote import limit',
@@ -50,6 +52,8 @@ export type ExternalFileSliceStreamArgs = {
   entryRelativePath: string
   expected: StagedRuntimeUploadFileIdentity
   signal?: AbortSignal
+  /** Stops between slices, never during one: the caller then deletes the destination, and a write still in flight could recreate it. */
+  cancelSignal?: AbortSignal
   /** Source bytes the destination has acknowledged so far. */
   onProgress?: (sentBytes: number) => void
   maxFileBytes: number
@@ -83,6 +87,7 @@ export async function streamExternalFileSlices(
   assertMatchesStagedIdentity(lstatResult, args.expected, displayPath)
 
   args.signal?.throwIfAborted()
+  args.cancelSignal?.throwIfAborted()
 
   const handle = await readSource(
     () => open(sourcePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)),
@@ -124,6 +129,7 @@ export async function streamExternalFileSlices(
       let offset = 0
       for (let index = 0; offset < totalBytes; index += 1) {
         args.signal?.throwIfAborted()
+        args.cancelSignal?.throwIfAborted()
         const buffer = buffers[index % buffers.length]!
         const length = Math.min(buffer.byteLength, totalBytes - offset)
         let read = 0
@@ -138,6 +144,7 @@ export async function streamExternalFileSlices(
         } while (args.frames && read < length)
         for (let start = 0; start < read; start += sliceBytes) {
           args.signal?.throwIfAborted()
+          args.cancelSignal?.throwIfAborted()
           await args.writeSlice(
             buffer.subarray(start, Math.min(read, start + sliceBytes)),
             offset + start,
@@ -154,6 +161,8 @@ export async function streamExternalFileSlices(
     if (afterReadStat.mtimeMs !== openedStat.mtimeMs || !isSameFile(afterReadStat, openedStat)) {
       throw new Error(`File changed during upload: '${displayPath}'`)
     }
+    // Otherwise a cancel during the last write would resolve, and the caller would commit.
+    args.cancelSignal?.throwIfAborted()
     return { byteLength: totalBytes }
   } finally {
     await readSource(() => handle.close(), 'close')
