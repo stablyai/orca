@@ -66,6 +66,21 @@ function start(filesystem = localBotHomeFilesystem) {
   }
 }
 
+/** The first write that holds `state` fails, once `meanwhile` has run. */
+function failSaveOf(store: Store, state: string, meanwhile = () => {}) {
+  const flush = store.flushPendingOrThrowAsync
+  let failed = false
+  vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
+    if (!failed && store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.state === state) {
+      failed = true
+      meanwhile()
+      await new Promise((resolve) => setImmediate(resolve))
+      throw new Error('disk full')
+    }
+    return flush(...args)
+  })
+}
+
 // Two computers acting as one bot, or none: what this one decided must outlive a stop and a late ask.
 describe('a bot that moves here', () => {
   it('waits unseen through a restart, goes live under its own id, and a late cancel cannot undo it', async () => {
@@ -127,15 +142,10 @@ describe('a bot that moves here', () => {
   it('does not go live on a decision that did not reach the disk', async () => {
     const { store, arrivals, live } = start()
     await arrivals.arrive(move, input)
-    const flush = store.flushPendingOrThrowAsync
-    vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
-      if (store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.state === 'arrived') {
-        throw new Error('disk full')
-      }
-      return flush(...args)
-    })
-    const [opened, asked] = await Promise.allSettled([arrivals.open(move), arrivals.decision(move)])
-    expect([opened.status, asked]).toEqual(['rejected', { status: 'fulfilled', value: 'absent' }])
+    let asked: Promise<unknown> | undefined
+    failSaveOf(store, 'arrived', () => (asked = arrivals.decision(move)))
+    await expect(arrivals.open(move)).rejects.toThrow('disk full')
+    expect(await asked).toBe('absent')
     expect(live()).toEqual([])
     expect(await arrivals.cancel(move)).toBe('cancelled')
   })
@@ -161,7 +171,7 @@ describe('a bot that moves here', () => {
 
   it('reserves nothing when its first save fails', async () => {
     const { store, arrivals } = start()
-    vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk full'))
+    failSaveOf(store, 'arriving')
     await expect(arrivals.arrive(move, input)).rejects.toThrow('disk full')
     expect(store.getBotsIncludingPending()).toEqual([])
     expect(store.parts.bots.getBotOfferRow('botArrival', move.moveId)).toBeUndefined()
@@ -207,7 +217,9 @@ describe('a bot that moves here', () => {
     const { store, bots, arrivals, live } = start()
     const sameMove = { ...move, botId: 'd2c1b8ef-7a1f-4e1d-8b64-1ea06a105b22' }
     const asked = await Promise.allSettled(
-      [move, sameMove, otherMove].map((each) => arrivals.arrive(each, input))
+      [move, sameMove, otherMove].map((each, index) =>
+        arrivals.arrive(each, { ...input, name: `Scout ${index}` })
+      )
     )
     expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'rejected'])
     expect(store.getBotsIncludingPending()).toHaveLength(1)
