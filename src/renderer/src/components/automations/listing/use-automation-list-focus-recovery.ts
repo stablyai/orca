@@ -3,19 +3,19 @@ import { resolveAutomationListFocusRecovery } from './automation-list-focus-reco
 
 /** Remember focused rows before unmount drops focus to body; repair only actual loss from this list and leave users who tabbed away alone. */
 
-export const AUTOMATION_ROW_ID_ATTRIBUTE = 'data-automation-row-id'
+const AUTOMATION_ROW_ID_ATTRIBUTE = 'data-automation-row-id'
 
-export type AutomationListFocusRecoveryOptions = {
+type AutomationListFocusRecoveryOptions = {
   rowKeys: readonly string[]
   containerRef: React.RefObject<HTMLElement | null>
   /** Focused as the last resort — it is the control that produced this list. */
   fallbackRef: React.RefObject<HTMLElement | null>
 }
 
-function focusRow(container: HTMLElement, rowKey: string): boolean {
+function focusRow(container: HTMLElement, rowKey: string, preventScroll: boolean): boolean {
   const selector = `[${AUTOMATION_ROW_ID_ATTRIBUTE}="${CSS.escape(rowKey)}"]`
   const row = container.querySelector<HTMLElement>(selector)
-  row?.focus()
+  row?.focus({ preventScroll })
   return row !== null
 }
 
@@ -31,6 +31,7 @@ export function useAutomationListFocusRecovery({
   fallbackRef
 }: AutomationListFocusRecoveryOptions): void {
   const focusedRowKeyRef = useRef<string | null>(null)
+  const focusedElementRef = useRef<HTMLElement | null>(null)
   const previousRowKeysRef = useRef<readonly string[]>(rowKeys)
 
   // Watch document focus so leaving the list clears its memory even though the container receives no event.
@@ -40,15 +41,38 @@ export function useAutomationListFocusRecovery({
       const target = event.target
       if (!container || !(target instanceof HTMLElement) || !container.contains(target)) {
         focusedRowKeyRef.current = null
+        focusedElementRef.current = null
         return
       }
+      focusedElementRef.current = target
       focusedRowKeyRef.current =
         target
           .closest(`[${AUTOMATION_ROW_ID_ATTRIBUTE}]`)
           ?.getAttribute(AUTOMATION_ROW_ID_ATTRIBUTE) ?? null
     }
+    const onFocusOut = (event: FocusEvent): void => {
+      const target = event.target
+      if (target !== focusedElementRef.current || !(target instanceof HTMLElement)) {
+        return
+      }
+      queueMicrotask(() => {
+        // Still mounted but no longer focused means the user blurred it (e.g. clicked empty space), not a refresh.
+        if (
+          focusedElementRef.current === target &&
+          target.isConnected &&
+          document.activeElement !== target
+        ) {
+          focusedRowKeyRef.current = null
+          focusedElementRef.current = null
+        }
+      })
+    }
     document.addEventListener('focusin', onFocusIn)
-    return () => document.removeEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+    }
   }, [containerRef])
 
   useEffect(() => {
@@ -65,13 +89,17 @@ export function useAutomationListFocusRecovery({
     const target = resolveAutomationListFocusRecovery({
       previousRowKeys,
       nextRowKeys: rowKeys,
-      focusedRowKey: focusedRowKeyRef.current
+      focusedRowKey: focusedRowKeyRef.current,
+      focusedElementRemoved: focusedElementRef.current?.isConnected === false
     })
     if (!target) {
       return
     }
+    // The user may have scrolled away since focusing a row that moved groups; don't jump the list to it.
+    const movedGroup = target.kind === 'row' && target.rowKey === focusedRowKeyRef.current
     focusedRowKeyRef.current = null
-    if (target.kind === 'row' && focusRow(container, target.rowKey)) {
+    focusedElementRef.current = null
+    if (target.kind === 'row' && focusRow(container, target.rowKey, movedGroup)) {
       return
     }
     focusAutomationListFallback(fallbackRef.current)

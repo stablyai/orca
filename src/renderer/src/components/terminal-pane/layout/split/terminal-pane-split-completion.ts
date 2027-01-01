@@ -1,10 +1,12 @@
+import { notifyEqualizedTerminalSplit } from './TerminalSplitNotice'
 import { trackTerminalPaneSplit } from '@/diagnostics/telemetry/feature-education-telemetry'
 import { useAppStore } from '@/store/index'
-import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
+import type { TerminalPaneSplitSource } from '#shared/feature-education/feature-education-telemetry'
 
 export type TerminalPaneSplitCompletion = {
   source: TerminalPaneSplitSource
   direction: 'vertical' | 'horizontal'
+  equalize: boolean | undefined
   telemetrySuppressed?: boolean
 }
 
@@ -14,6 +16,9 @@ export function recordCreatedTerminalPaneSplit(
 ): boolean {
   if (!createdPane) {
     return false
+  }
+  if (completion.equalize) {
+    notifyEqualizedTerminalSplit()
   }
   useAppStore.getState().recordFeatureInteraction('terminal-pane-split')
   if (!completion.telemetrySuppressed) {

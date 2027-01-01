@@ -1,14 +1,14 @@
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   isPosixAbsolutePath,
   isWindowsAbsolutePathLike
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { dedupeWorktreesByPath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 // Observed scans are never mutated, so one that had no path-equal rows is returned as is on later reads.

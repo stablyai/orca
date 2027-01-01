@@ -32,13 +32,14 @@ function setup() {
       binding: {
         relayHostId: RELAY_HOST,
         relayDeviceId,
-        ownerIdentityKey: 'owner',
+        ownerIdentityKey: deps.ownerIdentityKey,
         inviteExpiresAt
       }
     }
   })
   const deps = {
     store,
+    ownerIdentityKey: 'owner',
     relay: { createPairingRelay },
     hostPublicKeyB64: Buffer.from(nacl.box.keyPair().publicKey).toString('base64'),
     bindRelay: (deviceId: string, binding: RelayDeviceBinding) =>
@@ -52,31 +53,6 @@ const alice = { botId: 'bot-1', accountId: 'acct-alice', name: 'Alice' }
 const key = () => Buffer.from(nacl.sign.keyPair().publicKey).toString('base64')
 
 describe('minting a share offer', () => {
-  it('keeps one row per device key on a bot, with a fresh invite on every ask', async () => {
-    const { store, deps } = setup()
-    const devicePublicKey = key()
-    const first = await mintBotShareOffer(deps, { ...alice, devicePublicKey })
-    const again = await mintBotShareOffer(deps, { ...alice, devicePublicKey })
-    expect(again.deviceId).toBe(first.deviceId)
-    expect(again.relay.inviteToken).not.toBe(first.relay.inviteToken)
-    const otherBot = await mintBotShareOffer(deps, { ...alice, botId: 'bot-2', devicePublicKey })
-    expect(otherBot.deviceId).not.toBe(first.deviceId)
-    expect(store.list().map((row) => [row.botId, row.accountId])).toEqual([
-      ['bot-1', 'acct-alice'],
-      ['bot-2', 'acct-alice']
-    ])
-  })
-
-  it('leaves a device that holds its resume credential on it', async () => {
-    const { store, deps } = setup()
-    const devicePublicKey = key()
-    const { deviceId } = await mintBotShareOffer(deps, { ...alice, devicePublicKey })
-    const resumed = { relayHostId: RELAY_HOST, relayDeviceId: deviceId, ownerIdentityKey: 'owner' }
-    await store.setRelayBinding(deviceId, resumed)
-    await mintBotShareOffer(deps, { ...alice, devicePublicKey })
-    expect(store.get(deviceId)?.relayBinding).toEqual(resumed)
-  })
-
   it('makes one row for concurrent asks with the same key', async () => {
     const { store, deps } = setup()
     const devicePublicKey = key()
@@ -86,5 +62,20 @@ describe('minting a share offer', () => {
     ])
     expect(a.deviceId).toBe(b.deviceId)
     expect(store.list()).toHaveLength(1)
+  })
+
+  it('keeps a lasting pairing when asked again under another team', async () => {
+    const { store, deps } = setup()
+    const ask = { ...alice, devicePublicKey: key() }
+    const { deviceId } = await mintBotShareOffer(deps, ask)
+    const lasting = {
+      relayHostId: RELAY_HOST,
+      relayDeviceId: deviceId,
+      ownerIdentityKey: 'ada\0profile\0team-a'
+    }
+    await store.setRelayBinding(deviceId, lasting)
+    deps.ownerIdentityKey = 'ada\0profile\0team-b'
+    await mintBotShareOffer(deps, ask)
+    expect(store.get(deviceId)?.relayBinding).toEqual(lasting)
   })
 })

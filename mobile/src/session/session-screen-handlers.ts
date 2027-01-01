@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { WorkspacePeerContext } from '../navigation/workspace-peer-route'
 
 export type SessionScreenHandlers = {
   onResumedTerminal: (handle: string) => void
@@ -9,8 +10,13 @@ export type SessionScreenHandlers = {
 // A stack per key: the same worktree's session can be pushed twice; the top one owns them.
 const handlersBySession = new Map<string, SessionScreenHandlers[]>()
 
-function sessionKey(hostId: string, executionHost: string | undefined, worktreeId: string): string {
-  return JSON.stringify([hostId, executionHost ?? null, worktreeId])
+function sessionKey(
+  hostId: string,
+  executionHost: string | undefined,
+  worktreeId: string,
+  peer: string | undefined
+): string {
+  return JSON.stringify([hostId, executionHost ?? null, worktreeId, peer ?? null])
 }
 
 export function useProvideSessionScreenHandlers(
@@ -19,6 +25,7 @@ export function useProvideSessionScreenHandlers(
   current: SessionScreenHandlers
 ): void {
   const executionHost = useWorkspaceExecutionHost()
+  const peer = useContext(WorkspacePeerContext)?.expectedPeerFingerprint
   const { onResumedTerminal } = current
   const latestRef = useRef(current)
   useEffect(() => {
@@ -26,7 +33,7 @@ export function useProvideSessionScreenHandlers(
   }, [onResumedTerminal])
   // Register once per mount so a lower session's new callbacks cannot jump it above the visible one.
   useEffect(() => {
-    const key = sessionKey(hostId, executionHost, worktreeId)
+    const key = sessionKey(hostId, executionHost, worktreeId, peer)
     const handlers: SessionScreenHandlers = {
       onResumedTerminal: (handle) => latestRef.current.onResumedTerminal(handle)
     }
@@ -39,7 +46,7 @@ export function useProvideSessionScreenHandlers(
         handlersBySession.delete(key)
       }
     }
-  }, [executionHost, hostId, worktreeId])
+  }, [executionHost, hostId, worktreeId, peer])
 }
 
 export function useSessionScreenHandlers(
@@ -47,7 +54,8 @@ export function useSessionScreenHandlers(
   worktreeId: string | undefined
 ): SessionScreenHandlers | undefined {
   const executionHost = useWorkspaceExecutionHost()
+  const peer = useContext(WorkspacePeerContext)?.expectedPeerFingerprint
   return hostId && worktreeId
-    ? handlersBySession.get(sessionKey(hostId, executionHost, worktreeId))?.at(-1)
+    ? handlersBySession.get(sessionKey(hostId, executionHost, worktreeId, peer))?.at(-1)
     : undefined
 }

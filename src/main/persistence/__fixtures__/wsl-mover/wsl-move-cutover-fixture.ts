@@ -1,11 +1,11 @@
-import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import type { OrcadMigrationDormantStatePayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+import { ORCAD_MIGRATION_MANIFEST_VERSION } from '#shared/orcad-migration/orcad-migration-manifest-validation'
+import type { OrcadMigrationDormantStatePayload } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   wslMoveCutoverVersionFor,
   wslMoveJournalKey,
   type WslMoveCutover,
   type WslMoveCutoverPhase
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 
 export function wslMoveCutoverFixture(
@@ -14,7 +14,8 @@ export function wslMoveCutoverFixture(
   extra: Partial<WslMoveCutover> = {},
   scope: { repoIds?: string[]; folderWorkspaceIds?: string[] } = {},
   dormantState?: OrcadMigrationDormantStatePayload,
-  distro = 'Ubuntu'
+  distro = 'Ubuntu',
+  distroGuid?: string
 ): WslMoveCutover {
   const repoIds = scope.repoIds ?? ['repo-1']
   const folderWorkspaceIds = scope.folderWorkspaceIds ?? []
@@ -27,7 +28,8 @@ export function wslMoveCutoverFixture(
       distro,
       scopeRepoIds: repoIds,
       scopeFolderWorkspaceIds: folderWorkspaceIds,
-      generation: 1
+      generation: 1,
+      ...(distroGuid ? { distroGuid } : {})
     },
     payload: {
       repositories: repoIds.map((id) => ({

@@ -1,9 +1,12 @@
 import React, { useCallback } from 'react'
-import { Copy, ExternalLink, FolderOpen, Trash2 } from 'lucide-react'
+import { Check, Copy, ExternalLink, FolderOpen, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from '@/lib/class-names'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { copyPortText } from '@/components/right-sidebar/ports/copy-port-text'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
+import { addressForPort, copyAddressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import {
   canStopWorkspacePort,
   goToWorkspacePortOwner,
@@ -12,14 +15,14 @@ import {
   refreshWorkspacePortScanAfterStop
 } from '@/lib/workspace-ports/workspace-port-actions'
 import {
-  getPortOpenBrowserTooltipLabel,
-  resolvePortOpenInOrcaBrowser
+  resolvePortOpenInOrcaBrowser,
+  usePortOpenBrowserTooltipLabel
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import type { WorkspacePortGroup } from '@/lib/workspace-ports/workspace-port-groups'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { useAppStore } from '@/store/index'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -99,6 +102,7 @@ export function PortRow({
     'auto.components.status.bar.ports.status.popover.rows.085f4f0334',
     'Open in Browser'
   )
+  const openBrowserTooltip = usePortOpenBrowserTooltipLabel(openBrowserLabel)
 
   const handleOpen = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -139,22 +143,16 @@ export function PortRow({
     ]
   )
 
-  const handleCopy = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      event.stopPropagation()
-      recordFeatureInteraction('ports')
-      const address = addressForPort(port)
-      void window.api.ui.writeClipboardText(address)
-      toast.success(
-        translate(
-          'auto.components.status.bar.ports.status.popover.rows.480d8f2347',
-          'Copied {{value0}}',
-          { value0: address }
-        )
-      )
-    },
-    [port, recordFeatureInteraction]
-  )
+  const address = addressForPort(port)
+  const copyAddress = copyAddressForPort(port)
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyAddress, {
+    writeText: copyPortText
+  })
+  const handleCopy = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    recordFeatureInteraction('ports')
+    void copyText()
+  }
 
   const handleStop = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -229,11 +227,16 @@ export function PortRow({
               {processLabel}
             </TooltipContent>
           </Tooltip>
-          <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 can-hover:opacity-0 shadow-xs transition-opacity group-hover/port:opacity-100 group-focus-within/port:opacity-100">
+          <div
+            className={cn(
+              'absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 shadow-xs transition-opacity group-hover/port:opacity-100 group-focus-within/port:opacity-100',
+              copyStatus !== 'copied' && 'can-hover:opacity-0'
+            )}
+          >
             <PortAction
               hostLabel={hostLabel}
               label={openBrowserLabel}
-              tooltipLabel={getPortOpenBrowserTooltipLabel(openBrowserLabel)}
+              tooltipLabel={openBrowserTooltip}
               onClick={handleOpen}
             >
               <ExternalLink className="size-3" />
@@ -243,12 +246,24 @@ export function PortRow({
               label={t(
                 'auto.components.status.bar.ports.status.popover.rows.536d48a5dc',
                 'Copy {{value0}}',
-                { value0: addressForPort(port) }
+                { value0: copyAddress }
               )}
               onClick={handleCopy}
             >
-              <Copy className="size-3" />
+              {copyStatus === 'copied' ? (
+                <Check className="size-3 text-status-success" />
+              ) : (
+                <Copy className="size-3" />
+              )}
             </PortAction>
+            <span role="status" className="sr-only">
+              {copyStatus === 'copied' &&
+                t(
+                  'auto.components.status.bar.ports.status.popover.rows.480d8f2347',
+                  'Copied {{value0}}',
+                  { value0: copyAddress }
+                )}
+            </span>
             <PortAction
               hostLabel={hostLabel}
               label={t(
@@ -264,7 +279,7 @@ export function PortRow({
         </div>
         <div className="select-text truncate text-3xs text-muted-foreground">
           {hostLabel ? `${hostLabel} · ` : null}
-          {port.kind === 'workspace' ? addressForPort(port) : port.kind}
+          {port.kind === 'workspace' ? address : port.kind}
         </div>
       </div>
     </div>

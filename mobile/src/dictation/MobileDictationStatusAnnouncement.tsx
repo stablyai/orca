@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'
 

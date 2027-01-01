@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
+import { useRowMeasurements } from './use-row-measurements'
 
 // Small lists stay in natural flow; windowing pays off only at larger sizes.
 export const VIRTUALIZED_LIST_MIN_ROWS = 50
@@ -57,66 +58,45 @@ export function observeVirtualizedListScrollMargin(
   }
 }
 
-export function VirtualizedList<TRow>({
-  rows,
-  getRowKey,
-  renderRow,
-  scrollElement,
-  estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
-  activeRowKey,
-  revealActiveRowOnKeyChangeOnly = false,
-  minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
-  announceListPosition = false,
-  hasUnloadedRows,
-  stickyRowKeys,
-  stickyRowHeightPx = 0,
-  fixedRowHeight = false
-}: {
-  rows: readonly TRow[]
-  getRowKey: (row: TRow) => string
-  renderRow: (row: TRow) => React.ReactNode
-  // State tracks scroller attachment; ancestor refs arrive after mount effects and alone would leave the virtualizer unobserved.
-  scrollElement: HTMLDivElement | null
-  // Callers supply different row padding; wrong initial estimates jump the scrollbar before measurement corrects them.
-  estimateRowHeightPx?: number
-  // Why: keyboard-driven lists must mount and reveal selections outside the current window.
-  activeRowKey?: string
-  // Lists whose active row follows focus: a reorder that only shifts that row must not scroll back to it.
-  revealActiveRowOnKeyChangeOnly?: boolean
-  minimumRows?: number
-  // Expose list semantics only by opt-in on the windowed path; small fragments have no role container, and other surfaces own their a11y roles.
-  announceListPosition?: boolean
-  // Paged callers cannot announce loaded count as total; ARIA represents unknown totals as -1.
-  hasUnloadedRows?: boolean
-  // Group headings that pin to the scroller top; the windowed path keeps the current one mounted in flow.
-  stickyRowKeys?: ReadonlySet<string>
-  // Height a pinned heading covers, so revealing a row never parks it underneath.
-  stickyRowHeightPx?: number
-  // Skip ResizeObserver measurement when every row renders at estimateRowHeightPx.
-  fixedRowHeight?: boolean
-}): React.JSX.Element {
-  const containerRef = useRef<HTMLDivElement>(null)
-  // The row last revealed, and in which scroller, so a list that reattaches reveals again.
-  const revealedRef = useRef<{ key: string; scrollElement: HTMLDivElement } | null>(null)
+// The observer lives until scroller detach. Keep the rows out of its closure scope.
+function useScrollMargin(
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  scrollElement: HTMLDivElement | null,
+  virtualize: boolean
+): number {
   const [scrollMargin, setScrollMargin] = useState(0)
-  const virtualize = rows.length >= minimumRows
-  const activeIndex = useMemo(
-    () =>
-      activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey),
-    [activeRowKey, getRowKey, rows]
-  )
-  const stickyIndexes = useMemo(() => {
-    if (!stickyRowKeys || stickyRowKeys.size === 0) {
-      return []
+  // Shared scrollers need this list’s offset; measure on attachment/layout shifts, never ordinary renders.
+  useLayoutEffect(() => {
+    if (!virtualize) {
+      return
     }
-    const indexes: number[] = []
-    rows.forEach((row, index) => {
-      if (stickyRowKeys.has(getRowKey(row))) {
-        indexes.push(index)
-      }
-    })
-    return indexes
-  }, [getRowKey, rows, stickyRowKeys])
+    const container = containerRef.current
+    if (!container || !scrollElement) {
+      return
+    }
+
+    const updateMargin = (): void => {
+      const nextMargin = measureVirtualizedListScrollMargin(container, scrollElement)
+      setScrollMargin((current) => (current === nextMargin ? current : nextMargin))
+    }
+
+    updateMargin()
+    return observeVirtualizedListScrollMargin(container, scrollElement, updateMargin)
+  }, [containerRef, scrollElement, virtualize])
+
+  return scrollMargin
+}
+
+// The virtualizer retains its first callbacks. Keep them outside the scope that holds the rows.
+function scrollOptions(scrollElement: HTMLDivElement | null) {
+  return {
+    getScrollElement: () => scrollElement,
+    // Threshold crossing first attaches the virtualizer. Preserve the scroller's position.
+    initialOffset: () => scrollElement?.scrollTop ?? 0
+  }
+}
+
+function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
   // Written by rangeExtractor during measurement, read by the same render's row loop.
   const pinnedIndexRef = useRef(-1)
   const rangeExtractor = useCallback(
@@ -145,53 +125,132 @@ export function VirtualizedList<TRow>({
     [activeIndex, stickyIndexes]
   )
 
-  // Shared scrollers need this list’s offset; measure on attachment/layout shifts, never ordinary renders.
-  useLayoutEffect(() => {
-    if (!virtualize) {
-      return
-    }
-    const container = containerRef.current
-    if (!container || !scrollElement) {
-      return
-    }
+  return { rangeExtractor, pinnedIndexRef }
+}
 
-    const updateMargin = (): void => {
-      const nextMargin = measureVirtualizedListScrollMargin(container, scrollElement)
-      setScrollMargin((current) => (current === nextMargin ? current : nextMargin))
-    }
+function RowContent<TRow>({
+  row,
+  renderRow
+}: {
+  row: TRow
+  renderRow: (row: TRow) => React.ReactNode
+}): React.ReactNode {
+  return renderRow(row)
+}
 
-    updateMargin()
-    return observeVirtualizedListScrollMargin(container, scrollElement, updateMargin)
-  }, [scrollElement, virtualize])
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: memo preserves the row and renderer's shared generic type.
+const MemoRowContent = memo(RowContent) as typeof RowContent
 
-  // TanStack rebuilds measurements when getItemKey changes, so tie it to the rows and height estimate.
-  const measurementOptions = useMemo(
-    () => ({
-      estimateSize: () => estimateRowHeightPx,
-      getItemKey: (index: number) => {
-        const row = rows[index]
-        return row === undefined ? index : getRowKey(row)
-      }
-    }),
-    [estimateRowHeightPx, getRowKey, rows]
+export function VirtualizedList<TRow>({
+  rows,
+  getRowKey,
+  renderRow,
+  scrollElement,
+  estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
+  activeRowKey,
+  revealActiveRow = true,
+  revealActiveRowOnKeyChangeOnly = false,
+  revealActiveRowOnMount = true,
+  minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
+  announceListPosition = false,
+  hasUnloadedRows,
+  stickyRowKeys,
+  stickyRowHeightPx = 0,
+  scrollPaddingStart = 0,
+  scrollPaddingEnd = 0,
+  fixedRowHeight = false,
+  scrollResetKey
+}: {
+  rows: readonly TRow[]
+  getRowKey: (row: TRow) => string
+  renderRow: (row: TRow) => React.ReactNode
+  // State tracks scroller attachment; ancestor refs arrive after mount effects and alone would leave the virtualizer unobserved.
+  scrollElement: HTMLDivElement | null
+  // Callers supply different row padding; wrong initial estimates jump the scrollbar before measurement corrects them.
+  /** A function where rows of different kinds differ in height. */
+  estimateRowHeightPx?: number | ((row: TRow) => number)
+  // Why: keyboard-driven lists must mount and reveal selections outside the current window.
+  activeRowKey?: string
+  // Off where the active row follows DOM focus: scrolling on pointer down would move the row from under the click.
+  revealActiveRow?: boolean
+  // Lists whose active row follows focus: a reorder that only shifts that row must not scroll back to it.
+  revealActiveRowOnKeyChangeOnly?: boolean
+  // Off where the scroller opens at its top, with content above the rows that must stay in view.
+  revealActiveRowOnMount?: boolean
+  minimumRows?: number
+  // Expose list semantics only by opt-in on the windowed path; small fragments have no role container, and other surfaces own their a11y roles.
+  announceListPosition?: boolean
+  // Paged callers cannot announce loaded count as total; ARIA represents unknown totals as -1.
+  hasUnloadedRows?: boolean
+  // Group headings that pin to the scroller top; the windowed path keeps the current one mounted in flow.
+  stickyRowKeys?: ReadonlySet<string>
+  // Height a pinned heading covers, so revealing a row never parks it underneath.
+  stickyRowHeightPx?: number
+  // Sticky siblings in a shared scroller can cover either edge.
+  scrollPaddingStart?: number
+  scrollPaddingEnd?: number
+  // Skip ResizeObserver measurement when every row renders at estimateRowHeightPx.
+  fixedRowHeight?: boolean
+  // A change scrolls to the top, e.g. when a filter replaces the rows in a reused scroller.
+  scrollResetKey?: string
+}): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
+  // The row last revealed, and in which scroller, so a list that reattaches reveals again.
+  const revealedRef = useRef<{ key: string; scrollElement: HTMLDivElement } | null>(null)
+  const virtualize = rows.length >= minimumRows
+  const activeIndex = useMemo(
+    () =>
+      activeRowKey === undefined ? -1 : rows.findIndex((row) => getRowKey(row) === activeRowKey),
+    [activeRowKey, getRowKey, rows]
   )
+  const stickyIndexes = useMemo(() => {
+    if (!stickyRowKeys || stickyRowKeys.size === 0) {
+      return []
+    }
+    const indexes: number[] = []
+    rows.forEach((row, index) => {
+      if (stickyRowKeys.has(getRowKey(row))) {
+        indexes.push(index)
+      }
+    })
+    return indexes
+  }, [getRowKey, rows, stickyRowKeys])
+
+  const { rangeExtractor, pinnedIndexRef } = useRowRange(activeIndex, stickyIndexes)
+  const scrollMargin = useScrollMargin(containerRef, scrollElement, virtualize)
+  const measurementOptions = useRowMeasurements(rows, getRowKey, estimateRowHeightPx)
   const virtualizer = useVirtualizer({
     ...measurementOptions,
+    ...scrollOptions(scrollElement),
     count: rows.length,
-    // Why the null half: disabled nulls scrollOffset, so initialOffset() cannot latch 0 pre-attach.
+    // Disabled nulls scrollOffset, so initialOffset() cannot latch 0 pre-attach.
     enabled: virtualize && scrollElement !== null,
-    getScrollElement: () => scrollElement,
     overscan: VIRTUALIZED_LIST_OVERSCAN,
     rangeExtractor,
     scrollMargin,
-    scrollPaddingStart: stickyIndexes.length > 0 ? stickyRowHeightPx : 0,
-    // Threshold crossing first attaches the virtualizer; preserve current scroll position instead of its initial zero.
-    initialOffset: () => scrollElement?.scrollTop ?? 0,
+    scrollPaddingStart: scrollPaddingStart + (stickyIndexes.length > 0 ? stickyRowHeightPx : 0),
+    scrollPaddingEnd,
     useFlushSync: false
   })
 
+  const scrollResetKeyRef = useRef(scrollResetKey)
   useLayoutEffect(() => {
-    if (!scrollElement || activeRowKey === undefined) {
+    if (scrollResetKeyRef.current === scrollResetKey) {
+      return
+    }
+    scrollResetKeyRef.current = scrollResetKey
+    // A raw scrollTop write leaves the virtualizer's offset stale; its next row measurement scrolls back.
+    if (virtualize) {
+      virtualizer.scrollToOffset(0)
+      // The browser reports the scroll after painting; until then the rows of the old offset would leave the list blank.
+      scrollElement?.dispatchEvent(new Event('scroll'))
+    } else if (scrollElement) {
+      scrollElement.scrollTop = 0
+    }
+  }, [scrollElement, scrollResetKey, virtualize, virtualizer])
+
+  useLayoutEffect(() => {
+    if (!scrollElement || activeRowKey === undefined || !revealActiveRow) {
       revealedRef.current = null
       return
     }
@@ -200,6 +259,10 @@ export function VirtualizedList<TRow>({
       if (revealActiveRowOnKeyChangeOnly) {
         revealedRef.current = { key: activeRowKey, scrollElement }
       }
+      return
+    }
+    if (!revealActiveRowOnMount && revealedRef.current === null) {
+      revealedRef.current = { key: activeRowKey, scrollElement }
       return
     }
     const revealed = revealedRef.current
@@ -216,7 +279,9 @@ export function VirtualizedList<TRow>({
   }, [
     activeIndex,
     activeRowKey,
+    revealActiveRow,
     revealActiveRowOnKeyChangeOnly,
+    revealActiveRowOnMount,
     scrollElement,
     virtualize,
     virtualizer
@@ -265,7 +330,7 @@ export function VirtualizedList<TRow>({
                   : { transform: `translateY(${item.start - scrollMargin}px)` }
             }
           >
-            {renderRow(row)}
+            <MemoRowContent row={row} renderRow={renderRow} />
           </div>
         )
       })}

@@ -1,7 +1,7 @@
 // One durable retry queue for desktop connectors' owned turn-end replies (e.g. worker reports).
-import type { JournalConnectorFilledReply } from '../../shared/agent-session/journal/journal-connector-reply'
-import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import type { JournalConnectorFilledReply } from '#shared/agent-session/journal/journal-connector-reply'
+import type { ConnectorTurnOrigin } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
@@ -15,7 +15,9 @@ import {
   type SlackMirrorTurn
 } from './external-conversation-turn-ends'
 import { conversationPane } from './external-conversation-types'
+import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 import { localReplyAccount, localTurnReplyEntry } from './local-connector-replies'
+import { noteLarkReport } from '../lark/lark-own-answers'
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
@@ -27,7 +29,7 @@ type QueuedLocalReply = {
   entry: JournalConnectorFilledReply
 }
 
-export type LocalTurnReplyQueueDeps = {
+type LocalTurnReplyQueueDeps = {
   journal: () => ConnectorReplyJournal | null
   onSaved?: () => void
   setTimer?: (run: () => void, delayMs: number) => TimerHandle
@@ -63,6 +65,7 @@ export class LocalTurnReplyQueue {
     if (!entry) {
       return false
     }
+    noteLarkReport(event)
     const key = `${entry.account}\0${entry.deliveryId}`
     if (this.queuedKeys.has(key)) {
       return true
@@ -90,8 +93,9 @@ export class LocalTurnReplyQueue {
     if (!entry) {
       return false
     }
+    noteLarkReport(event)
     try {
-      if (await journal.enqueueFilled(entry)) {
+      if (await enqueueLocalFilledReply(journal, entry)) {
         if (!this.disposed) {
           this.deps.onSaved?.()
         }
@@ -148,7 +152,7 @@ export class LocalTurnReplyQueue {
       }
       let saved = false
       try {
-        saved = await journal.enqueueFilled(head.entry)
+        saved = await enqueueLocalFilledReply(journal, head.entry)
       } catch (error) {
         console.warn('[connector] could not save local turn reply; will retry', error)
       }

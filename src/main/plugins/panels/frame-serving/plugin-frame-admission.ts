@@ -1,13 +1,13 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 
 /** Buffered requests one guest session serves at once; more wait for a free slot. */
-export const PLUGIN_FRAME_MAX_IN_FLIGHT = 32
+const PLUGIN_FRAME_MAX_IN_FLIGHT = 32
 /** Buffered requests one guest session may have waiting for a slot; more get 503. */
-export const PLUGIN_FRAME_MAX_QUEUED = 1024
+const PLUGIN_FRAME_MAX_QUEUED = 1024
 /** How long a buffered request waits for a slot before it gets 503. */
-export const PLUGIN_FRAME_MAX_WAIT_MS = 10_000
+const PLUGIN_FRAME_MAX_WAIT_MS = 10_000
 /** Streamed bodies one guest session may hold open; more get 503 at once. */
-export const PLUGIN_FRAME_MAX_STREAMS = 32
+const PLUGIN_FRAME_MAX_STREAMS = 32
 
 type PluginFrameAdmission =
   | { release: () => void }

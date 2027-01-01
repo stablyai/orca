@@ -1,10 +1,7 @@
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import type { AppState } from '../../types'
-import {
-  TAB_CONTENT_TRAITS,
-  type Tab
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { TAB_CONTENT_TRAITS, type Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
 import { ensureWorktreeGroup, updateGroup } from './tab-group-state'
 import { sanitizeRecentTabIds } from './tab-selection-history'
 import { pruneTabGroupLayoutForGroups } from './tabs-hydration'
@@ -247,9 +244,19 @@ export function projectWorktreeTabModelReconciliation(
     }
   }
 
+  // A paired desktop's page waits in no group until the workspace's server answers (#77165).
+  const pairedDesktopTabIds = new Set(
+    state.browserTabsByWorktree[worktreeId]?.flatMap((tab) =>
+      tab.isPairedDesktopPage ? [tab.id] : []
+    )
+  )
+  const isDrawn = (tab: Tab): boolean =>
+    !pairedDesktopTabIds.has(tab.entityId) ||
+    nextGroups.some((group) => group.tabOrder.includes(tab.id))
+
   return {
     patch,
-    renderableTabCount: validTabs.length,
+    renderableTabCount: validTabs.filter(isDrawn).length,
     activeRenderableTabId:
       nextGroups.find((group) => group.id === nextActiveGroupId)?.activeTabId ??
       nextGroups.find((group) => group.activeTabId !== null)?.activeTabId ??

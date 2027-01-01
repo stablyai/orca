@@ -3,12 +3,13 @@ import { getBrowserPlatform } from '../web-storage'
 import {
   assertClipboardTextWithinLimitWithYield,
   type ReadClipboardTextOptions
-} from '../../../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import {
   shouldProbeClipboardPasteImage,
   type ClipboardPasteContent,
   type ReadClipboardPasteContentOptions
-} from '../../../../../shared/clipboard/clipboard-paste-content'
+} from '#shared/clipboard/clipboard-paste-content'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function readWebClipboardText(options?: ReadClipboardTextOptions): Promise<string> {
   return assertClipboardTextWithinLimitWithYield(
@@ -35,7 +36,7 @@ export async function readWebClipboardPasteContent(
       hasImage: (await clipboardHasImage()) === true
     }
   } catch (error) {
-    const imageProbeError = error instanceof Error ? error.message : String(error)
+    const imageProbeError = errorMessage(error)
     return { text, filePaths, linkHtml: '', hasImage: false, imageProbeError }
   }
 }

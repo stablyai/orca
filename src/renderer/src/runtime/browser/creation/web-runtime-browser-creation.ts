@@ -1,6 +1,6 @@
 import { translate } from '../../../i18n/i18n'
 import { useAppStore } from '../../../store/index'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
@@ -24,6 +24,7 @@ import {
   finishWebRuntimeBrowserCreationFailure,
   prepareWebRuntimeBrowserCreationFailure
 } from './web-runtime-browser-creation-failure'
+import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../../../store/slices/browser/tabs/paired-browser-tab-creator'
@@ -38,13 +39,13 @@ import {
   settleFrameDrawnBrowserCreate,
   waitForLayoutFrame
 } from './web-runtime-browser-frame-drawn-create'
-import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
 import {
   assertCurrentNavigationRequest,
   finishCreatedBrowserNavigation,
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
-import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -86,7 +87,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
           selector: environmentId,
           expectedPairingRevision: context.intentOwner.pairingRevision,
-          preference: placementPreference
+          preference: placementPreference,
+          openingTab: true
         })
       } catch (error) {
         console.warn(
@@ -145,6 +147,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       context.staged !== null && !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId)
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
+    if (!context.frameDrawn && context.releaseDrawn) {
+      // Use the mirror unless the server took over this workspace with the create's frame.
+      await waitForLayoutFrame(created.frameSeq, environmentId)
+      context.frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
+      if (stagedClosedByUser()) {
+        throw new StagedWebRuntimeBrowserTabCancelledError()
+      }
     }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
@@ -264,7 +274,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         if (!closeResult.closed) {
           throw new Error('The paired runtime did not close the unreconciled browser tab.')
         }
-        if (context.frameDrawn) {
+        if (context.frameDrawn || context.releaseDrawn) {
           // The hold ends after the frame without the tab, so the closed placeholder never redraws.
           await waitForLayoutFrame(closeResult.frameSeq, environmentId)
         }

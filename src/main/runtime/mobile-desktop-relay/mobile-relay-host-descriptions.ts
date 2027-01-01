@@ -68,8 +68,10 @@ export function describeRelayHostListing(
         environmentId: host.environmentId,
         identity: { pairingRevision: identity.pairingRevision, runtimeId: identity.runtimeId },
         label: host.label,
-        health: host.health,
+        health: legacyRelayHostHealth(host.health),
         relay: relayVerdict(host.health, answer),
+        ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
+        ...(host.vmState ? { vmState: host.vmState } : {}),
         ...(host.installationId ? { installationId: host.installationId } : {}),
         ...(liveRuntimeId ? { runtimeId: liveRuntimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
@@ -110,12 +112,14 @@ export function toMobileRelayHost({
   label,
   health,
   relay,
+  blockedReason,
   stoppedOnDesktop,
   unavailableOnDesktop,
   installationId,
   runtimeId,
   rowChanges,
   managedOverSsh,
+  vmState,
   wsl
 }: DescribedRelayHost): MobileRelayHost {
   return {
@@ -123,14 +127,30 @@ export function toMobileRelayHost({
     label,
     health,
     relay,
+    ...(blockedReason ? { blockedReason } : {}),
     ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
     ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
     ...(installationId ? { installationId } : {}),
     ...(runtimeId ? { runtimeId } : {}),
     ...(rowChanges ? { rowChanges } : {}),
+    sleepAwareEmptyChats: true,
     ...(managedOverSsh ? { managedOverSsh } : {}),
+    ...(vmState ? { vmState } : {}),
     ...(wsl ? { wsl } : {})
   }
+}
+
+// Shipped phones only recognize the 6 legacy health arms and catch unknown arms as 'error'; carry VM states in `vmState`.
+function legacyRelayHostHealth(
+  health: MobileRelayHost['health']
+): Exclude<MobileRelayHost['health'], 'provisioning' | 'suspended' | 'waking'> {
+  if (health === 'suspended') {
+    return 'disconnected'
+  }
+  if (health === 'waking' || health === 'provisioning') {
+    return 'connecting'
+  }
+  return health
 }
 
 function publishesRowChanges(answer: RuntimeStatus | null): boolean {

@@ -1,8 +1,5 @@
-import { sameNativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import { sameNativeChatTurnDiff } from '#shared/native-chat/tools/native-chat-turn-diffs'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { sameMobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { MobileNativeChatRowContentProps } from './MobileNativeChatRowItemSource'
 
@@ -56,6 +53,9 @@ export function equalMobileNativeChatRowContent(
     }
     if (key === 'message') {
       return sameMessage(a.message, b.message)
+    }
+    if (key === 'turnEffects') {
+      return sameSequence(a.turnEffects, b.turnEffects, sameMessage)
     }
     if (key === 'workRun') {
       return sameSequence(a.workRun, b.workRun, sameMessage)

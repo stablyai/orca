@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { NativeChatLaunchPrompt } from '../../../drafts/native-chat-launch-prompt'
+import type { NativeChatLaunchPrompt } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import type { useNativeChatRetainedSession } from '../read/use-native-chat-retained-session'
 import { launchPromptAsMessage } from './native-chat-pending'
 import {

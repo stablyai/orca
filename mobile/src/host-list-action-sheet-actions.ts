@@ -37,13 +37,14 @@ export function getHostListActionSheetActions(args: {
   onDisconnect: (hostId: string) => void
   onDiagnostics: (hostId: string) => void
   onEdit: (hostId: string) => void
-  onRemove: (host: HostProfile) => void
-  floatingWorkspace: HostFloatingWorkspaceSupport
-  relayServers: readonly HostListRelayServer[]
-  onOpenTerminal: (hostId: string, executionHost?: ExecutionHostId) => void
+  /** None for a computer that is on the account. */
+  onRemove: ((host: HostProfile) => void) | undefined
+  floatingWorkspace?: HostFloatingWorkspaceSupport
+  relayServers?: readonly HostListRelayServer[]
+  onOpenTerminal?: (hostId: string, executionHost?: ExecutionHostId) => void
   t: Translate
 }): ActionSheetAction[] {
-  const { host, t } = args
+  const { host, onRemove, t } = args
   if (!host) {
     return []
   }
@@ -62,6 +63,8 @@ export function getHostListActionSheetActions(args: {
           ? t('hostScreen.hostListActionSheetActions.reconnect', 'Reconnect')
           : t('hostScreen.hostListActionSheetActions.connect', 'Connect'),
       icon: RefreshCw,
+      // One from the sign-in may have to be paired anew, on a page of its own.
+      closeBeforePress: host.openedBy !== undefined,
       onPress: () => {
         args.onDismiss()
         args.onReconnect(host.id)
@@ -85,15 +88,17 @@ export function getHostListActionSheetActions(args: {
       args.onDismiss()
       args.onEdit(host.id)
     }, t),
-    {
-      id: 'remove',
-      label: t('common.remove', 'Remove'),
-      destructive: true,
-      closeBeforePress: true,
-      onPress: () => {
-        args.onRemove(host)
-      }
-    }
+    ...(onRemove
+      ? [
+          {
+            id: 'remove',
+            label: t('common.remove', 'Remove'),
+            destructive: true,
+            closeBeforePress: true,
+            onPress: () => onRemove(host)
+          }
+        ]
+      : [])
   ]
 }
 
@@ -101,22 +106,27 @@ export function getHostListActionSheetActions(args: {
 function hostOpenTerminalActions(args: {
   host: HostProfile
   state: ConnectionState
-  floatingWorkspace: HostFloatingWorkspaceSupport
-  relayServers: readonly HostListRelayServer[]
-  onOpenTerminal: (hostId: string, executionHost?: ExecutionHostId) => void
+  floatingWorkspace?: HostFloatingWorkspaceSupport
+  relayServers?: readonly HostListRelayServer[]
+  onOpenTerminal?: (hostId: string, executionHost?: ExecutionHostId) => void
   t: Translate
 }): ActionSheetAction[] {
-  const { host, t } = args
+  const { host, onOpenTerminal, t } = args
+  if (!onOpenTerminal) {
+    return []
+  }
+  const floatingWorkspace = args.floatingWorkspace ?? 'unsupported'
+  const relayServers = args.relayServers ?? []
   const connected = args.state === 'connected'
   const actions: ActionSheetAction[] = []
-  if (!connected || args.floatingWorkspace !== 'unsupported') {
+  if (!connected || floatingWorkspace !== 'unsupported') {
     actions.push({
       id: 'openTerminal',
       label: t('hostScreen.hostListActionSheetActions.openTerminal', 'Open terminal'),
       icon: SquareTerminal,
       closeBeforePress: true,
-      disabled: !connected || args.floatingWorkspace === 'pending',
-      loading: connected && args.floatingWorkspace === 'pending',
+      disabled: !connected || floatingWorkspace === 'pending',
+      loading: connected && floatingWorkspace === 'pending',
       ...(connected
         ? {}
         : {
@@ -125,13 +135,13 @@ function hostOpenTerminalActions(args: {
               'Connect to open a terminal'
             )
           }),
-      onPress: () => args.onOpenTerminal(host.id)
+      onPress: () => onOpenTerminal(host.id)
     })
   }
   if (!connected) {
     return actions
   }
-  for (const server of args.relayServers) {
+  for (const server of relayServers) {
     if (server.relay === 'ready' && server.floatingWorkspace === 'unsupported') {
       continue
     }
@@ -158,7 +168,7 @@ function hostOpenTerminalActions(args: {
             )
           }
         : {}),
-      onPress: () => args.onOpenTerminal(host.id, server.hostId)
+      onPress: () => onOpenTerminal(host.id, server.hostId)
     })
   }
   return actions

@@ -5,7 +5,7 @@
 // a process that has seen no wake yet.
 import { runProcess } from '@orca/process-host'
 
-export type PmsetRun = (args: string[]) => Promise<string>
+type PmsetRun = (args: string[]) => Promise<string>
 
 const PMSET = '/usr/bin/pmset'
 const PMSET_TIMEOUT_MS = 2_000
@@ -24,7 +24,7 @@ const runPmset: PmsetRun = async (args) => {
 }
 
 /** The capabilities `pmset -g systemstate` lists; null when its output has none. */
-export function parseSystemCapabilities(output: string): string[] | null {
+function parseSystemCapabilities(output: string): string[] | null {
   const line = /Current System Capabilities are:(.*)/.exec(output)
   return line ? line[1].trim().split(/\s+/).filter(Boolean) : null
 }
@@ -56,11 +56,6 @@ export async function readMacosWakeState(run: PmsetRun = runPmset): Promise<Maco
     console.warn('[power] could not read the system power state', error)
     return 'failed'
   }
-}
-
-/** True in full wake, false in a dark wake, null when the state can't be read. */
-export async function readMacosFullWake(run: PmsetRun = runPmset): Promise<boolean | null> {
-  return fullWakeOf(await readMacosWakeState(run))
 }
 
 export function fullWakeOf(reading: MacosWakeReading): boolean | null {

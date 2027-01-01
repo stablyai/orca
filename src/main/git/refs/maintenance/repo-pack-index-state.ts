@@ -1,20 +1,21 @@
 import { open, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { openDirectory } from '../../../../shared/open-directory'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { openDirectory } from '#shared/open-directory'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 // Batch refills to avoid libuv round-trip timeouts without large DT_UNKNOWN sync-stat bursts.
 const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
 // Blobless partial clones accumulate 3–4 files per pack (.pack/.idx/.promisor/.rev).
-export const PACK_INDEX_PROBE_ENTRY_LIMIT = 524_288
-export const PACK_INDEX_PROBE_TIMEOUT_MS = 5_000
+const PACK_INDEX_PROBE_ENTRY_LIMIT = 524_288
+const PACK_INDEX_PROBE_TIMEOUT_MS = 5_000
 export const PACK_INDEX_TIMEOUT_MS = 180_000
 // Suppress back-to-back rescans of a timed-out pack directory across repack and MIDX phases in the same attempt.
 const PROBE_TIMEOUT_MEMO_MS = 30_000
 
-export type PackDirectoryProbeResult = {
+type PackDirectoryProbeResult = {
   packCountFloor: number
   eligiblePackCountFloor: number
   eligiblePackCountExact: number
@@ -98,16 +99,12 @@ export async function isPackStoreBelowThreshold(
   return count !== undefined && count < packThreshold
 }
 
-export function isMissingPackIndexPath(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export async function readRepoPackDirectoryStamp(directory: string): Promise<string | undefined> {
   try {
     const value = await stat(directory, { bigint: true })
     return `${value.dev}:${value.ino}:${value.mtimeNs}:${value.ctimeNs}`
   } catch (error) {
-    if (isMissingPackIndexPath(error)) {
+    if (isFileMissing(error)) {
       return undefined
     }
     throw error
@@ -118,7 +115,7 @@ async function hasUnsupportedPackIndex(directory: string): Promise<boolean> {
   const paths = isWindowsAbsolutePathLike(directory) ? win32 : posix
   const handle = await open(paths.join(directory, 'multi-pack-index'), 'r').catch(
     (error: unknown) => {
-      if (isMissingPackIndexPath(error)) {
+      if (isFileMissing(error)) {
         return undefined
       }
       throw error

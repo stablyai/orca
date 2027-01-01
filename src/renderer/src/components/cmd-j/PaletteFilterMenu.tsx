@@ -1,7 +1,13 @@
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
-import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { ChevronRight, ListFilter, X } from 'lucide-react'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -12,12 +18,12 @@ import { hasPaletteFilterChoices, type PaletteFilterModel } from './palette-filt
 import {
   addPaletteFilterValues,
   clearPaletteFilterField,
-  EMPTY_PALETTE_FILTER,
+  EMPTY_PALETTE_SELECTION,
   getPaletteFilterSelectionCount,
-  isPaletteFilterActive,
+  isPaletteSelectionActive,
   togglePaletteFilterValue,
   type PaletteFilterField,
-  type PaletteFilterState
+  type PaletteFilterSelection
 } from './palette-filter'
 import { PaletteFilterFieldOptions, type PaletteFilterGroup } from './PaletteFilterFieldOptions'
 
@@ -28,8 +34,13 @@ function CategoryRoot({
   groups: readonly PaletteFilterGroup[]
   onOpenField: (field: PaletteFilterField) => void
 }): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    listRef.current?.focus()
+  }, [])
+
   return (
-    <CommandList className="scrollbar-sleek max-h-[280px] py-1">
+    <CommandList ref={listRef} variant="menu">
       <CommandGroup>
         {groups.map((group) => {
           const selectedCount = group.selected.length
@@ -78,8 +89,8 @@ export default function PaletteFilterMenu({
 }: {
   ref?: React.Ref<PaletteFilterMenuHandle>
   model: PaletteFilterModel
-  filter: PaletteFilterState
-  onFilterChange: (next: PaletteFilterState) => void
+  filter: PaletteFilterSelection
+  onFilterChange: (next: PaletteFilterSelection) => void
   onRequestInputFocus: () => void
   portalContainer: HTMLElement | null
   /** Set while filters don't apply (showing only bots): the trigger keeps its count but never opens. */
@@ -108,36 +119,32 @@ export default function PaletteFilterMenu({
         // "Projects" is the user-facing term for repository-granular choices; see filter.emptySubtitle.
         heading: t('worktreeJumpPalette.filter.projects', 'Projects'),
         options: model.repositories,
-        selected: filter.repoIds
+        selected: filter.projectKeys
       })
     }
     return entries
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [filter.hostIds, filter.repoIds, model.hosts, model.repositories, languageRevision, t])
+  }, [filter.hostIds, filter.projectKeys, model.hosts, model.repositories, languageRevision, t])
 
   const activeGroup =
     activeField == null ? null : (groups.find((group) => group.field === activeField) ?? null)
 
   const selectionCount = getPaletteFilterSelectionCount(filter)
-  const active = isPaletteFilterActive(filter)
-
-  const resetMenuState = useCallback(() => {
-    setActiveField(null)
-    setOptionQuery('')
-  }, [])
+  const active = isPaletteSelectionActive(filter)
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
       setOpen(nextOpen)
       if (!nextOpen) {
-        resetMenuState()
+        // Close autofocus waits for the exit animation; keys typed before then belong to the palette.
+        onRequestInputFocus()
         return
       }
-      if (groups.length === 1) {
-        setActiveField(groups[0].field)
-      }
+      // Reset here, not on close: a page swapped in during the exit animation would take focus.
+      setActiveField(groups.length === 1 ? groups[0].field : null)
+      setOptionQuery('')
     },
-    [groups, resetMenuState]
+    [groups, onRequestInputFocus]
   )
 
   useImperativeHandle(
@@ -159,16 +166,24 @@ export default function PaletteFilterMenu({
     setOptionQuery('')
   }, [])
 
-  // Keep keys from ancestor cmdk; Escape returns from options to categories when both axes exist.
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      event.stopPropagation()
-      if (event.key === 'Escape' && activeGroup != null && groups.length > 1) {
+  // Escape returns from options to categories when both axes exist.
+  const handleEscapeKeyDown = useCallback(
+    (event: KeyboardEvent) => {
+      if (activeGroup != null && groups.length > 1) {
         event.preventDefault()
         goBackToRoot()
       }
     },
     [activeGroup, goBackToRoot, groups.length]
+  )
+
+  const handleCloseAutoFocus = useCallback(
+    (event: Event) => {
+      // Why: Radix would return focus to the trigger button, leaving typing dead.
+      event.preventDefault()
+      onRequestInputFocus()
+    },
+    [onRequestInputFocus]
   )
 
   if (!hasPaletteFilterChoices(model)) {
@@ -237,9 +252,10 @@ export default function PaletteFilterMenu({
         sideOffset={6}
         portalContainer={portalContainer}
         collisionBoundary={portalContainer ?? undefined}
-        onKeyDown={handleKeyDown}
-        // Keep typing in the palette after the filter closes.
-        onCloseAutoFocus={(event) => restoreFocusOnClose(event, onRequestInputFocus)}
+        // Keep keys from ancestor cmdk.
+        onKeyDown={(event) => event.stopPropagation()}
+        onEscapeKeyDown={handleEscapeKeyDown}
+        onCloseAutoFocus={handleCloseAutoFocus}
         className="popover-wheel-scroll w-[290px] p-0"
       >
         <Command shouldFilter={false} className="bg-transparent">
@@ -273,7 +289,7 @@ export default function PaletteFilterMenu({
             </span>
             <button
               type="button"
-              onClick={() => onFilterChange(EMPTY_PALETTE_FILTER)}
+              onClick={() => onFilterChange(EMPTY_PALETTE_SELECTION)}
               className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <X className="size-3" aria-hidden="true" />

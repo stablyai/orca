@@ -6,16 +6,24 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { waitForClaudeKeychainRead } from '../../../claude-accounts/runtime-auth/keychain-approval-reads'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 export type ClaudeOAuthCredentialSource =
   | 'scoped-keychain'
   | 'legacy-keychain'
   | 'credentials-file'
   | 'none'
+/** Non-secret identity of an MCP server Claude Code holds OAuth tokens for. */
+export type ClaudeMcpOAuthEntry = {
+  readonly name: string
+  readonly url: string
+  readonly hasRefreshToken?: boolean
+  /** Epoch ms Claude Code stored for the server's access token. */
+  readonly expiresAt?: number
+}
 export type ClaudeOAuthCredentialReadResult = {
   token: string | null
   hasRefreshableCredentials: boolean
@@ -29,6 +37,7 @@ export type ClaudeOAuthCredentialReadResult = {
   refreshTokenExpiresAt?: number
   /** Last plan Claude Code wrote beside this token, e.g. "pro" or "max_20x"; not live billing. */
   planType?: string
+  mcpOAuthServers?: readonly ClaudeMcpOAuthEntry[]
   source: ClaudeOAuthCredentialSource
   keychainUnavailable?: boolean
   unavailable?: boolean
@@ -52,15 +61,52 @@ const schema = lazyZodSchema(() =>
         subscriptionType: z.unknown().optional(),
         rateLimitTier: z.unknown().optional()
       })
+      .optional(),
+    // A malformed MCP entry must never hide the Claude login itself.
+    mcpOAuth: z
+      .record(
+        z.string(),
+        z
+          .object({
+            serverName: z.string(),
+            serverUrl: z.string(),
+            accessToken: z.string().optional(),
+            refreshToken: z.string().optional(),
+            expiresAt: z.unknown().optional()
+          })
+          .nullable()
+          .catch(null)
+      )
       .optional()
+      .catch(undefined)
   })
 )
+// Claude Code treats an MCP server as signed in only while it holds an access or refresh token.
+function readMcpOAuthServers(
+  mcpOAuth: z.infer<typeof schema>['mcpOAuth']
+): readonly ClaudeMcpOAuthEntry[] | undefined {
+  const servers = Object.values(mcpOAuth ?? {}).flatMap((entry) =>
+    entry && (entry.accessToken || entry.refreshToken)
+      ? [
+          {
+            name: entry.serverName,
+            url: entry.serverUrl,
+            ...(entry.refreshToken ? { hasRefreshToken: true } : {}),
+            ...(typeof entry.expiresAt === 'number' ? { expiresAt: entry.expiresAt } : {})
+          }
+        ]
+      : []
+  )
+  return servers.length > 0 ? servers : undefined
+}
 export function parseClaudeOAuthCredentialsJson(
   raw: string,
   source: ClaudeOAuthCredentialSource
 ): ClaudeOAuthCredentialReadResult {
   try {
-    const oauth = schema.parse(parseJsonWithoutByteOrderMark(raw)).claudeAiOauth
+    const parsed = schema.parse(parseJsonWithoutByteOrderMark(raw))
+    const oauth = parsed.claudeAiOauth
+    const mcpOAuthServers = readMcpOAuthServers(parsed.mcpOAuth)
     const planType = readClaudePlanType(oauth?.subscriptionType, oauth?.rateLimitTier)
     const hasSubscriptionRecord = Boolean(
       planType || (typeof oauth?.rateLimitTier === 'string' && oauth.rateLimitTier.trim())
@@ -79,6 +125,7 @@ export function parseClaudeOAuthCredentialsJson(
         ? { refreshTokenExpiresAt: oauth.refreshTokenExpiresAt }
         : {}),
       ...(planType ? { planType } : {}),
+      ...(mcpOAuthServers ? { mcpOAuthServers } : {}),
       source
     }
   } catch {
@@ -98,56 +145,63 @@ function readClaudePlanType(subscription: unknown, tier: unknown): string | unde
 export function emptyClaudeOAuthCredentialReadResult(): ClaudeOAuthCredentialReadResult {
   return { token: null, hasRefreshableCredentials: false, source: 'none' }
 }
-export async function readClaudeCredentialsFromStrictKeychain(
+const keychainUnavailable = (): ClaudeOAuthCredentialReadResult => ({
+  ...emptyClaudeOAuthCredentialReadResult(),
+  unavailable: true,
+  keychainUnavailable: true
+})
+async function readClaudeCredentialsFromStrictKeychain(
   configDir: string | undefined,
   source: ClaudeOAuthCredentialSource,
-  batchAliases?: boolean
+  signal: AbortSignal,
+  renewalDir?: string
 ): Promise<ClaudeOAuthCredentialReadResult> {
   try {
-    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, batchAliases)
+    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, signal, renewalDir)
     return contents
       ? parseClaudeOAuthCredentialsJson(contents, source)
       : emptyClaudeOAuthCredentialReadResult()
   } catch {
-    return {
-      ...emptyClaudeOAuthCredentialReadResult(),
-      unavailable: true,
-      keychainUnavailable: true
-    }
+    return keychainUnavailable()
   }
 }
 async function readClaudeKeychainCredentials(
+  signal: AbortSignal,
   options?: ClaudeOAuthCredentialReadOptions
 ): Promise<ClaudeOAuthCredentialReadResult> {
   if (!options?.keychainConfigDir) {
-    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', signal)
   }
   const scoped = await readClaudeCredentialsFromStrictKeychain(
     options.keychainConfigDir,
     'scoped-keychain',
-    options.forRenewalCheck
+    signal,
+    options.forRenewalCheck ? options.credentialsFileConfigDir : undefined
   )
   if (scoped.token || !options.unsuffixedKeychainFallback) {
     return scoped
   }
-  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', signal)
   // A readable token takes precedence over an unavailable keychain item.
   const candidates = [scoped, legacy]
-  return (
+  const found =
     candidates.find((candidate) => candidate.token) ??
     candidates.find((candidate) => candidate.unavailable) ??
     candidates.find(
       (candidate) => candidate.hasRefreshableCredentials || candidate.hasSubscriptionRecord
     ) ??
     legacy
-  )
+  return options.forRenewalCheck && scoped.unavailable ? { ...found, unavailable: true } : found
 }
 export async function readClaudeOAuthCredentials(
-  options?: ClaudeOAuthCredentialReadOptions
+  options?: ClaudeOAuthCredentialReadOptions,
+  signal?: AbortSignal
 ): Promise<ClaudeOAuthCredentialReadResult> {
   const keychain =
     process.platform === 'darwin'
-      ? await readClaudeKeychainCredentials(options)
+      ? await waitForClaudeKeychainRead((signal) =>
+          readClaudeKeychainCredentials(signal, options)
+        ).catch(keychainUnavailable)
       : emptyClaudeOAuthCredentialReadResult()
   const keychainExpired =
     keychain.accessTokenExpiresAt !== undefined && keychain.accessTokenExpiresAt <= Date.now()
@@ -161,7 +215,7 @@ export async function readClaudeOAuthCredentials(
           options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude'),
           '.credentials.json'
         ),
-        'utf8'
+        { encoding: 'utf8', signal }
       ),
       'credentials-file'
     )
@@ -181,6 +235,10 @@ export async function readClaudeOAuthCredentials(
       // A file with no token must not hide a refreshable, subscription, or unreadable Keychain login.
       result = keychain
     }
+    if (result === file && keychain.source !== 'none') {
+      // Claude Code reads mcpOAuth only from its Keychain item whenever one exists.
+      result = { ...file, mcpOAuthServers: keychain.mcpOAuthServers }
+    }
     // A fallback can answer this check while a failed read still needs retrying next time.
     if (options?.forRenewalCheck && (keychain.unavailable || file.unavailable)) {
       return { ...result, unavailable: true }
@@ -194,7 +252,8 @@ export async function readClaudeOAuthCredentials(
   }
 }
 export function resolveClaudeOAuthCredentialReadOptions(
-  authPreparation?: ClaudeRuntimeAuthPreparation
+  authPreparation: ClaudeRuntimeAuthPreparation | undefined,
+  userConfigDir: () => string | undefined
 ): ClaudeOAuthCredentialReadOptions | undefined {
   if (!authPreparation) {
     return undefined
@@ -203,10 +262,7 @@ export function resolveClaudeOAuthCredentialReadOptions(
   return {
     credentialsFileConfigDir: authPreparation.configDir,
     // Claude keys System Default items by the user config folder resolved from the login environment.
-    keychainConfigDir:
-      accountDir ??
-      getClaudeProfileRouter()?.userConfigDir() ??
-      readUserClaudeConfigDir(process.env),
+    keychainConfigDir: accountDir ?? userConfigDir() ?? readUserClaudeConfigDir(process.env),
     // An unsuffixed lookup is exclusively System default, never a fallback from an account.
     unsuffixedKeychainFallback: !accountDir
   }

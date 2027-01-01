@@ -51,7 +51,7 @@ import type {
   MacosTccPromptsApi,
   NotificationsApi
 } from './api/desktop-permissions/os-permission-api'
-import type { PetApi } from './api/pets/pet-api'
+import type { PetApi, PetWindowApi } from './api/pets/pet-api'
 import type { AppIconApi } from './api/window-ui/app-icon-api'
 import type { BrowserPasswordsApi } from './api/browser/browser-passwords-api'
 import type { PluginsApi } from './api/plugins/plugin-host-api'
@@ -76,17 +76,13 @@ import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh/ssh-api'
 import type { PlainSshTerminalApi } from './api/terminal/plain-ssh-terminal-bridge'
 import type { LegacyRelayBridgeApi } from './api/mobile/legacy-relay-bridge-api'
-import type {
-  DiagnosticsApi,
-  MemoryApi,
-  StatsApi,
-  TelemetryApi
-} from './api/diagnostics/telemetry-api'
+import type { DiagnosticsApi, MemoryApi, TelemetryApi } from './api/diagnostics/telemetry-api'
 import type { UiCommandEventApi } from './api/window-ui/ui-command-event-api'
 import type { HistorySwipeUiApi } from './api/window-ui/ui-history-swipe-api'
 import type { StartupDraftUiApi } from './api/window-ui/ui-startup-draft-api'
 import type { UiWindowApi } from './api/window-ui/ui-window-api'
 import type { WindowOwnershipApi } from './api/window-ui/ownership-api'
+import type { OrcaAwayApi } from './api/window-ui/orca-away-api'
 import type { BotLinkEventApi } from './api/bot-link-event-api'
 import type { UpdaterApi } from './api/updater/updater-api'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspaces/workspace-cleanup-api'
@@ -94,7 +90,6 @@ import type {
   LocalhostWorktreeLabelsApi,
   WorkspacePortsApi
 } from './api/workspaces/workspace-port-api'
-import type { LinkPreviewApi } from './api/link-preview/link-preview-api'
 import type { WorkspaceSessionApi } from './api/workspaces/workspace-session-api'
 import type {
   FolderWorkspacesApi,
@@ -119,7 +114,6 @@ export type PreloadApi = {
   workspaceCleanup: WorkspaceCleanupApi
   workspaceSpace: WorkspaceSpaceApi
   workspacePorts: WorkspacePortsApi
-  linkPreview: LinkPreviewApi
   pty: PtyApi
   feedback: FeedbackApi
   crashReports: CrashReportsApi
@@ -137,6 +131,7 @@ export type PreloadApi = {
   telemetryGetConsentState: TelemetryApi['telemetryGetConsentState']
   telemetryAssignBrowserExtensionsBanner: TelemetryApi['telemetryAssignBrowserExtensionsBanner']
   telemetryAcknowledgeBanner: TelemetryApi['telemetryAcknowledgeBanner']
+  telemetryCountOpen?: TelemetryApi['telemetryCountOpen']
   agentCliAutoUpdate: typeof agentCliAutoUpdateApi
   settings: SettingsApi
   agentAwake: AgentAwakeApi
@@ -167,6 +162,7 @@ export type PreloadApi = {
   avatarGeneration: AvatarGenerationApi
   skills: SkillsApi
   pet: PetApi
+  petWindow: PetWindowApi
   appIcon: AppIconApi
   browser: BrowserApi
   browserPasswords: BrowserPasswordsApi
@@ -178,7 +174,6 @@ export type PreloadApi = {
   updater: UpdaterApi
   notebook: FilesystemApi['notebook']
   docPreview: DocPreviewApi['docPreview']
-  stats: StatsApi
   memory: MemoryApi
   claudeUsage: ClaudeUsageApi
   codexUsage: CodexUsageApi
@@ -214,13 +209,13 @@ export type PreloadApi = {
   backgroundWorker?: BackgroundWorkerApi
   /** Desktop only: multi-window workspace ownership snapshot and cross-window selection. */
   ownership?: WindowOwnershipApi
+  /** Desktop backend mode only: since when Orca's backend is gone. */
+  orcaAway?: OrcaAwayApi
   automations: AutomationsApi
   wsl: RuntimeApi['wsl']
   wslMove: WslMoveApi
   wslDriveProject: WslDriveProjectApi
   wslDriveUnc: WslDriveUncConversionApi
-  pwsh: RuntimeApi['pwsh']
-  gitBash: RuntimeApi['gitBash']
   plugins: PluginsApi
   agentStatus: AgentStatusApi
   mobile: MobileApi

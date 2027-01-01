@@ -1,9 +1,6 @@
 import React from 'react'
-import type {
-  ActivityBarPosition,
-  ActiveRightSidebarTab
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { ActivityBarPosition, ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
+import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import { cn } from '@/lib/class-names'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import {
@@ -60,9 +57,6 @@ export function TopActivityOverflowMenuContent({
       onCloseAutoFocus={(event) => {
         const before = focusBeforeOpenRef.current
         focusBeforeOpenRef.current = null
-        if (event.defaultPrevented) {
-          return
-        }
         // Keep focus that moved on (e.g. into Agents search); else return it to where the menu opened from.
         event.preventDefault()
         const active = document.activeElement

@@ -21,16 +21,16 @@ type WorkspaceRow = {
   removalRecorded?: true
 }
 
-export type PluginEditorWorkspace = {
+type PluginEditorWorkspace = {
   worktreeId: string
   relativePath: string
   filePath: string
-  /** Set when no workspace held the file, so its folder was added as this project. */
+  /** Set when no project held the file, so its folder was added as this new one. */
   addedRepoId?: string
 }
 
 /** Folder workspaces as rows keyed like the tabs they hold, on their own host. */
-export function folderWorkspaceRows(
+function folderWorkspaceRows(
   folderWorkspaces:
     | readonly Pick<
         FolderWorkspace,
@@ -121,13 +121,20 @@ export async function showWorkspaceForFile(
   let addedRepoId: string | undefined
   if (!found) {
     const state = useAppStore.getState()
+    let created = false
     // Why local: plugin open resolves paths on the Orca that runs it, which is this one.
-    const repo = await state.addRepoPath(fallbackFolder, 'folder', { runtimeEnvironmentId: null })
+    const repo = await state.addRepoPath(fallbackFolder, 'folder', {
+      runtimeEnvironmentId: null,
+      onProjectCreated: () => {
+        created = true
+      }
+    })
     if (!repo) {
       return null
     }
     await useAppStore.getState().fetchWorktrees(repo.id)
-    addedRepoId = repo.id
+    // A registered project whose workspace is archived or not listed yet comes back as it was.
+    addedRepoId = created ? repo.id : undefined
     found = find()
   }
   if (!found || found === 'removing') {

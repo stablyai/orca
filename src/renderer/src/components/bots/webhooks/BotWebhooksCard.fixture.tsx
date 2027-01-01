@@ -1,9 +1,16 @@
 // The Webhooks page in the Connectors tab at the sidebar's narrowest, a narrow and a wide width.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
-import { openBotConnectorPage } from '../bot-connector-page'
-import { clickWhenShown, empty, named, Panel, settle, stub } from '../bot-connectors-host-fixture'
+import type { Bot } from '#shared/bot-types'
+import type { WebhookCallRow } from '#shared/rpc-contract/webhooks-params'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import {
+  clickWhenShown,
+  empty,
+  named,
+  Panel,
+  settle,
+  stub
+} from '../connectors/bot-connectors-host-fixture'
 import { webhookCallsFixture, webhookSummaryFixture } from './webhook-summary.test-fixture'
 
 const scout: Bot = { ...empty, id: 'bot-hooks' }

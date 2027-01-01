@@ -2,7 +2,12 @@ import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import {
+  isRunningAppImageGenerationReady,
+  runningAppImageGeneration
+} from '../../cli/appimage/appimage-running-generation'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
@@ -22,7 +27,12 @@ function platformArchVariants(): string[] {
   return [base]
 }
 
-export function rustPtyHostCandidates(
+function appImageGenerationHostPath(): string | null {
+  const generation = process.platform === 'linux' ? runningAppImageGeneration() : null
+  return generation && join(generation.rootPath, 'resources/bin', binaryName())
+}
+
+function everyHostCandidate(
   layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
 ): string[] {
   const binName = binaryName()
@@ -45,7 +55,7 @@ export function rustPtyHostCandidates(
   // Never probe relative to /tmp (e.g. AppImage /tmp/.mount_*/orca -> /tmp/Resources/...).
   const macHelperBundleCandidates =
     process.platform === 'darwin' && normalizedExecDir.endsWith('/Contents/MacOS')
-      ? [resolve(execDir, '../Resources/daemon/bin', binName)]
+      ? [join(execDir, binName)]
       : []
   const appImageGenCandidates =
     process.platform === 'linux' && normalizedExecDir.endsWith('/resources/node-runtime/bin')
@@ -63,14 +73,11 @@ export function rustPtyHostCandidates(
       ]
     : []
 
+  const generationHost = appImageGenerationHostPath()
   const candidates = [
     ...(envBin && isAbsolute(envBin) ? [envBin] : []),
-    ...(layout.resourcesPath
-      ? [
-          join(layout.resourcesPath, 'daemon', 'bin', binName),
-          join(layout.resourcesPath, 'bin', binName)
-        ]
-      : []),
+    ...(generationHost ? [generationHost] : []),
+    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
     ...macHelperBundleCandidates,
     ...appImageGenCandidates,
     ...moduleRelativeCandidates,
@@ -81,6 +88,19 @@ export function rustPtyHostCandidates(
   ]
 
   return [...new Set(candidates)]
+}
+
+const isInAppImageMount = (candidate: string): boolean =>
+  process.platform === 'linux' && appImageEphemeralRootOf(candidate) !== null
+
+/** A detached host outlives its daemon, so it must never run from a mount that goes away. */
+export function rustPtyHostCandidates(layout?: WorkerEntryLayout): string[] {
+  return everyHostCandidate(layout).filter((candidate) => !isInAppImageMount(candidate))
+}
+
+/** Only to copy from, never to run. */
+export function rustPtyHostMountCandidates(layout?: WorkerEntryLayout): string[] {
+  return everyHostCandidate(layout).filter(isInAppImageMount)
 }
 
 export function isRustPtyHostEnabled(): boolean {
@@ -97,8 +117,12 @@ export async function resolveRustPtyHostBinaryCandidates(
     return []
   }
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
+  const generationHost = appImageGenerationHostPath()
   const found: string[] = []
   for (const candidate of rustPtyHostCandidates(layout)) {
+    if (candidate === generationHost && !(await isRunningAppImageGenerationReady())) {
+      continue
+    }
     try {
       await access(candidate, mode)
       found.push(candidate)

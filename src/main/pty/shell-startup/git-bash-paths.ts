@@ -1,5 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
-import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
 
 function readEnv(env: NodeJS.ProcessEnv, names: string[]): string | undefined {
   for (const name of names) {
@@ -97,7 +97,7 @@ const GIT_FOR_WINDOWS_ROOT = String.raw`(?:^|\\)(?:git|portablegit|apps\\git\\(?
 const GIT_FOR_WINDOWS_BASH_PATTERN = new RegExp(
   String.raw`${GIT_FOR_WINDOWS_ROOT}(?:\\usr)?\\bin\\bash\.exe$`
 )
-export const GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN = new RegExp(
+const GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN = new RegExp(
   String.raw`${GIT_FOR_WINDOWS_ROOT}\\bin\\bash\.exe$`
 )
 
@@ -116,7 +116,7 @@ export const GIT_FOR_WINDOWS_ROOT_MARKERS = [
   ['git-bash.exe']
 ] as const
 
-export type BashLauncherLexicalCheck =
+type BashLauncherLexicalCheck =
   | { kind: 'known'; isLauncher: boolean }
   | { kind: 'check-root'; installRoot: string; key: string }
 
@@ -137,7 +137,7 @@ export function classifyGitForWindowsBashLauncher(shellPath: string): BashLaunch
   return { kind: 'check-root', installRoot: pathWin32.dirname(binDirectory), key }
 }
 
-export type GitBashShellRequest =
+type GitBashShellRequest =
   | { kind: 'none' }
   | { kind: 'default' }
   | { kind: 'explicit'; candidate: string }

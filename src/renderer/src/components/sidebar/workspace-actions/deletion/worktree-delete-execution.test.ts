@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
+import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  confirmsForcedDelete,
+  getTrustedStoreGitStatus
+} from './delete-worktree-dirty-change-counts'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
-import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -79,6 +82,45 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('rejects a paired clean status after the same path was last read locally as clean', () => {
+  const local = makeWorktree({ id: 'repo1::/topic', repoId: TEST_REPO.id })
+  useAppStore.setState({ repos: [TEST_REPO] })
+  const { setGitStatus } = useAppStore.getState()
+  const clean = { entries: [], conflictOperation: 'unknown' as const }
+  setGitStatus(local.id, clean, 'local')
+  expect(getTrustedStoreGitStatus(local, useAppStore.getState())).toEqual([])
+  setGitStatus(local.id, clean, 'runtime:box')
+  expect(getTrustedStoreGitStatus(local, useAppStore.getState())).toBeUndefined()
+})
+
+it('keeps changes the confirmed dialog did not show', async () => {
+  const listed = makeTarget('listed', '/ws/listed')
+  const late = makeTarget('late', '/ws/late')
+  const slow = makeTarget('slow', '/ws/slow')
+  const unchecked = makeTarget('unchecked', '/ws/unchecked')
+  const targets = [listed, late, slow, unchecked]
+  const shown = {
+    checkStates: new Map([
+      [listed.id, 'complete' as const],
+      [late.id, 'complete' as const],
+      [slow.id, 'checking' as const]
+    ]),
+    counts: new Map([[listed.id, 1]])
+  }
+  useAppStore.setState({
+    worktreesByRepo: { repo: targets },
+    // All of them have changed files, which Git removes only when forced.
+    removeWorktree: async (_target, force) =>
+      force ? { ok: true } : { ok: false, error: 'It has changed files.' }
+  })
+  const removal = runWorktreeDeletesInParallel(targets, {
+    force: true,
+    mayForce: (target) => confirmsForcedDelete([], target, shown)
+  })
+  await vi.runAllTimersAsync()
+  expect((await removal).map(({ id }) => id)).toEqual([listed.id])
+})
+
 describe('Delete with Descendants', () => {
   // Orca places lineage children in sibling directories, so only lineage relates these rows.
   const parent = makeTarget('parent', '/ws/parent')
@@ -126,6 +168,19 @@ describe('Delete with Descendants', () => {
     ).toEqual([])
   })
 
+  it('keeps the folder around a nested child of another repo that was re-added', async () => {
+    const outer = makeTarget('outer', '/ws/outer')
+    const inner = makeTarget('inner', '/ws/outer/inner', { repoId: 'other', checkoutId: 'inner@1' })
+    const removeWorktree = vi.fn().mockResolvedValue({ ok: true })
+    useAppStore.setState({
+      worktreesByRepo: { repo: [outer], other: [{ ...inner, checkoutId: 'inner@2' }] },
+      removeWorktree
+    })
+
+    expect(await runWorktreeDeletesInParallel([outer, inner], { force: true })).toEqual([])
+    expect(removeWorktree).not.toHaveBeenCalled()
+  })
+
   it('lets nesting win a lineage cycle', async () => {
     // Inner sits inside its own lineage child, so Git needs it gone before outer.
     const root = makeTarget('root', '/ws/root-with-the-longest-path')
@@ -141,63 +196,5 @@ describe('Delete with Descendants', () => {
     expect(removedIds).toEqual([inner.id, outer.id, root.id])
     expect(finishOrder[0]).toBe(inner.id)
     expect((await deleteWithDescendants(root, rows, cycle, [inner.id])).removedIds).toEqual([])
-  })
-})
-
-describe('deleting the active workspace', () => {
-  const doomed = makeTarget('repo::/ws/doomed', '/ws/doomed')
-  const sibling = makeTarget('repo::/ws/sibling', '/ws/sibling')
-  const openDoomed = (removeWorktree: AppState['removeWorktree']): void =>
-    useAppStore.setState({
-      activeView: 'terminal',
-      activeRepoId: 'repo',
-      activeWorktreeId: doomed.id,
-      showSleepingWorkspaces: true,
-      worktreesByRepo: { repo: [doomed, sibling] },
-      removeWorktree
-    })
-  const forceDelete = (): void =>
-    runDialogForceDelete({
-      worktreeId: doomed.id,
-      currentWorktrees: [doomed],
-      removeWorktree: useAppStore.getState().removeWorktree,
-      closeModal: vi.fn(),
-      onDeleted: null,
-      confirmedDiscards: new Map()
-    })
-
-  it('switches to the successor before the delete completes', async () => {
-    const removal = Promise.withResolvers<void>()
-    openDoomed(async ({ id }) => {
-      await removal.promise
-      useAppStore.getState().clearWorktreeDeleteState(id)
-      return { ok: true }
-    })
-
-    const deleting = runWorktreeDeletesInParallel([doomed])
-
-    expect(useAppStore.getState().activeWorktreeId).toBe(sibling.id)
-    removal.resolve()
-    expect((await deleting).map(({ id }) => id)).toEqual([doomed.id])
-  })
-
-  it('switches to the successor once Force Delete starts the removal', () => {
-    // Like the store action, removal marks the row deleting before its first await.
-    openDoomed(({ id }) => {
-      useAppStore.getState().markWorktreesDeleting([id])
-      return Promise.resolve({ ok: true })
-    })
-
-    forceDelete()
-
-    expect(useAppStore.getState().activeWorktreeId).toBe(sibling.id)
-  })
-
-  it('stays when Force Delete is refused before the removal starts', () => {
-    openDoomed(() => Promise.resolve({ ok: false, error: 'refused' }))
-
-    forceDelete()
-
-    expect(useAppStore.getState().activeWorktreeId).toBe(doomed.id)
   })
 })

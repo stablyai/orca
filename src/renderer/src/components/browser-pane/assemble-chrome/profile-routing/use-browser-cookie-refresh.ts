@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   captureCookieRefreshPairingRevision,
   cookieRefreshRouteKey,
@@ -16,7 +17,7 @@ import {
   tryStartCookieRefresh
 } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { emitBrowserCookieRefreshToast } from '@/lib/browser/cookies/browser-cookie-refresh-toast'
-import type { BrowserCookieRefreshSource } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
+import type { BrowserCookieRefreshSource } from '#shared/browser/cookies/browser-cookie-refresh'
 
 export function useIsCookieRefreshActive(route: BrowserCookieRefreshRoute): boolean {
   const key = cookieRefreshRouteKey(route)
@@ -41,12 +42,18 @@ export function useBrowserCookieRefresh({
   const mountedRef = useMountedRef()
   const [revision, setRevision] = useState(0)
   const routeKey = cookieRefreshRouteKey({ profileId, pageRoute, destinationRoute })
+  // Switching who draws a server's pages also switches the jar its profile row describes.
+  const drawnHere = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserClientHostedRemoteEnabled !== false
+  )
+  const sourceKey = `${routeKey}:${drawnHere}`
   const refreshing = useIsCookieRefreshActive({ profileId, pageRoute, destinationRoute })
   const [loaded, setLoaded] = useState<{
     key: string
     source: BrowserCookieRefreshSource | null
     loadedAt: number
-  }>({ key: routeKey, source: null, loadedAt: 0 })
+  }>({ key: sourceKey, source: null, loadedAt: 0 })
   const onChooseSourceRef = useRef(onChooseSource)
   const routeRef = useRef<BrowserCookieRefreshRoute>({ profileId, pageRoute, destinationRoute })
 
@@ -69,15 +76,15 @@ export function useBrowserCookieRefresh({
     let current = true
     void readBrowserCookieRefreshSource(routeRef.current).then((source) => {
       if (current) {
-        setLoaded({ key: routeKey, source, loadedAt: Date.now() })
+        setLoaded({ key: sourceKey, source, loadedAt: Date.now() })
       }
     })
     return () => {
       current = false
     }
-  }, [enabled, routeKey, revision])
+  }, [enabled, sourceKey, revision])
 
-  const source = loaded.key === routeKey ? loaded.source : null
+  const source = loaded.key === sourceKey ? loaded.source : null
 
   const runRefresh = (
     routeSnapshot: BrowserCookieRefreshRoute,
@@ -111,7 +118,7 @@ export function useBrowserCookieRefresh({
 
   return {
     source,
-    loadedAt: loaded.key === routeKey ? loaded.loadedAt : 0,
+    loadedAt: loaded.key === sourceKey ? loaded.loadedAt : 0,
     refreshing,
     refresh: (includeChanged = false) => {
       if (!source) {

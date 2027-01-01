@@ -1,6 +1,6 @@
 import { getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
-import { MANAGED_DATA_ACCOUNT_POWERSHELL_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
-import { getPowerShellAgentWrappers } from '../../../shared/shell/launch/agents/powershell-agent-wrappers'
+import { MANAGED_DATA_ACCOUNT_POWERSHELL_RESTORE } from '#shared/shell/launch/agents/managed-data-account-shell'
+import { getPowerShellAgentWrappers } from '#shared/shell/launch/agents/powershell-agent-wrappers'
 
 // Inline scripts work under Restricted/AllSigned policies that block dot-sourced files.
 // EncodedCommand preserves quoting for appended cwd/startup commands; AMSI and script logging still decode it.
@@ -20,15 +20,16 @@ if ($ExecutionContext.SessionState.LanguageMode -eq "FullLanguage" -and
     # Preserve Windows CJK output by keeping ConPTY on UTF-8 without bypassing
     # profile loading or execution-policy checks.
     try {
-        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
-        [Console]::InputEncoding = [System.Text.UTF8Encoding]::new()
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+        [Console]::InputEncoding = [Text.UTF8Encoding]::new()
         $OutputEncoding = [Console]::OutputEncoding
-    } catch { Write-Error $_ -ErrorAction Continue }
+    } catch { Write-Error $_ -ea Continue }
 
 ${getPowerShellOmpShellWrapper()}
 ${getPowerShellAgentWrappers()}
 
-    $Global:__OrcaOsc133State = @{
+    & {
+    $__os = $Global:__OrcaOsc133State = @{
         OriginalPrompt = $function:prompt
         OriginalReadLine = $function:PSConsoleHostReadLine
         HasSeenPrompt = $false
@@ -39,65 +40,72 @@ ${getPowerShellAgentWrappers()}
 
     function Global:prompt {
         # Capture FIRST; any other expression can clobber PowerShell's success bit.
-        $fakeExitCode = [int](!$global:?)
+        $__oe = [int](!$global:?)
         Set-StrictMode -Off
-        $result = ""
+        # Windows wrappers end in a successful assignment even when the agent crashed.
+        $__od = if ($Global:__ox -and $env:OS -eq 'Windows_NT') { $__ox } else { $__oe }
+        $Global:__ox = 0
+        $__oo = $Global:__OrcaOsc133State
+        $__or = ""
 
         if ($PWD.Provider.Name -eq 'FileSystem') {
-            $cwdPath = $PWD.ProviderPath
-            if ([System.IO.Path]::DirectorySeparatorChar -eq [char]92) {
-                $cwdPath = $cwdPath.Replace([char]92, [char]47)
-                $cwdPath = $cwdPath -replace '^//[?.]/UNC/', '//' -replace '^//[?.]/(?=[A-Za-z]:/)', ''
+            $__op = $PWD.ProviderPath
+            if ([IO.Path]::DirectorySeparatorChar -eq [char]92) {
+                $__op = $__op.Replace([char]92, [char]47)
+                $__op = $__op -replace '^//[?.]/UNC/', '//' -replace '^//[?.]/(?=[A-Za-z]:/)', ''
             }
-            if ($cwdPath -match '^[A-Za-z]:/') { $cwdPath = '/' + $cwdPath }
-            $cwdPath = ($cwdPath.Split('/') | ForEach-Object { [System.Uri]::EscapeDataString($_) }) -join '/'
-            $result += "$($Global:__OrcaOsc133State.Esc)]7;file://localhost$cwdPath$($Global:__OrcaOsc133State.Bel)"
+            if ($__op -match '^[A-Za-z]:/') { $__op = '/' + $__op }
+            $__op = ($__op.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
+            $__or += "$($__oo.Esc)]7;file://localhost$__op$($__oo.Bel)"
         }
 
         # Emit D from prompt, not readline state. Some profile setups bypass
         # PSConsoleHostReadLine; the consumer only needs completion.
-        if ($Global:__OrcaOsc133State.HasSeenPrompt) {
-            $result += "$($Global:__OrcaOsc133State.Esc)]133;D;$fakeExitCode$($Global:__OrcaOsc133State.Bel)"
+        if ($__oo.HasSeenPrompt) {
+            $__or += "$($__oo.Esc)]133;D;$__od$($__oo.Bel)"
         }
-        $Global:__OrcaOsc133State.HasSeenPrompt = $true
+        $__oo.HasSeenPrompt = $true
 
-        $result += "$($Global:__OrcaOsc133State.Esc)]133;A$($Global:__OrcaOsc133State.Bel)"
+        $__or += "$($__oo.Esc)]133;A$($__oo.Bel)"
         # Preserve the previous success/failure value for prompts that inspect it.
-        if ($fakeExitCode -ne 0) { Write-Error "failure" -ea ignore }
-        $result += $Global:__OrcaOsc133State.OriginalPrompt.Invoke()
-        $result += "$($Global:__OrcaOsc133State.Esc)]133;B$($Global:__OrcaOsc133State.Bel)"
-        $result
+        if ($__oe -ne 0) { Write-Error "failure" -ea ignore }
+        $__or += $__oo.OriginalPrompt.Invoke()
+        $__or += "$($__oo.Esc)]133;B$($__oo.Bel)"
+        $__or
     }
 
-    # Local ConPTY delivers real Alt+Left/Right (#29177); mirror Alt+B/F so Emacs-mode word motion survives.
-    if ($Global:__OrcaOsc133State.HasPSReadLine) {
-        & {
-            $bound = Get-PSReadLineKeyHandler -Bound -ErrorAction SilentlyContinue
-            foreach ($pair in ('LeftArrow', 'b'), ('RightArrow', 'f')) {
-                $source = $bound | Where-Object Key -ceq "Alt+$($pair[1])" | Select-Object -First 1
-                if ($source -and -not ($bound | Where-Object Key -eq "Alt+$($pair[0])")) {
-                    try { Set-PSReadLineKeyHandler -Chord "Alt+$($pair[0])" -Function $source.Function } catch {}
-                }
+    # Local ConPTY delivers real Alt+Left/Right (#29177) and maps Shift+Enter's ESC+CR to Alt+Enter; mirror missing chords.
+    if ($__os.HasPSReadLine) {
+        $bound = Get-PSReadLineKeyHandler -Bound -ea 0
+        foreach ($pair in ('Alt+LeftArrow', 'Alt+b'), ('Alt+RightArrow', 'Alt+f'), ('Alt+Enter', 'Shift+Enter')) {
+            $source = $bound | Where-Object Key -ceq $pair[1] | Select-Object -First 1
+            if ($source -and -not ($bound | Where-Object Key -eq $pair[0])) {
+                try { Set-PSReadLineKeyHandler -Chord $pair[0] -Function $source.Function } catch {}
             }
         }
     }
 
-    if ($Global:__OrcaOsc133State.HasPSReadLine -and
-        $null -ne $Global:__OrcaOsc133State.OriginalReadLine) {
+    if ($__os.HasPSReadLine -and $null -ne $__os.OriginalReadLine) {
         function Global:PSConsoleHostReadLine {
-            $commandLine = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()
-            [Console]::Write("$($Global:__OrcaOsc133State.Esc)]133;C$($Global:__OrcaOsc133State.Bel)")
-            return $commandLine
+            # Invoke FIRST; an assignment before it resets the $? that PSReadLine reports to predictors.
+            $__oc = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()
+            $__oo = $Global:__OrcaOsc133State
+            [Console]::Write("$($__oo.Esc)]133;C$($__oo.Bel)")
+            return $__oc
         }
+    }
     }
 }
 `
 
-// Strip comments and indentation to leave command-line space for appended startup commands (no multi-line strings).
+// Strip comments, blank lines, indentation and line breaks inside braces to leave command-line space for appended startup commands (no multi-line strings).
 const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
-  /^[ \t]*#.*\n/gm,
+  /^[ \t]*(?:#.*)?\n/gm,
   ''
-).replace(/^[ \t]+/gm, '')
+)
+  .replace(/^[ \t]+/gm, '')
+  .replace(/^(\$[\w:]+) = /gm, '$1=')
+  .replace(/(?<=\{)\n|\n(?=\})/g, '')
 
 export function getPowerShellOsc133Bootstrap(): string {
   return POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD

@@ -1,11 +1,11 @@
+import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
+import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
 import { publishClientHostLost } from './paired-runtime-browser-client-host-loss'
-import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { app } from 'electron'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
   BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
@@ -22,7 +22,11 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import {
+  BrowserClientNetworkRouteRegistry,
+  type BrowserClientNetworkRoute
+} from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
   legacyBrowserNativeExecutionHostStorageIdentity
@@ -32,10 +36,12 @@ import { deriveBrowserRoutePartitionStorageScope } from '../../routing/partition
 import { BrowserClientDownloadRelay } from '../file-transfers/browser-client-download-relay'
 import { BrowserClientFileChannelTransport } from '../file-transfers/browser-client-file-channel-transport'
 import { registerBrowserClientHostEnvironmentRoutes } from './browser-client-host-environment-routes'
+import { BrowserClientPageMetadataLeaseSource } from '../../client-pages/renderer/browser-client-page-metadata-source'
 import { BrowserClientPageCommandExecutor } from '../../client-pages/execution/browser-client-page-command-executor'
 import { createBrowserClientPageGuestBinding } from '../../client-pages/lifecycle/browser-client-page-guest-binding'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { browserClientFileStagingRoot } from '../file-transfers/browser-client-file-staging-root'
 import { BrowserClientUploadStaging } from '../file-transfers/browser-client-upload-staging'
 import {
   executeBrowserClientPageAutomation,
@@ -80,6 +86,15 @@ export {
 
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
+    sockets?: {
+      hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
+      hostedRoute(
+        server: PairedRuntimeBrowserClientHostStart,
+        authority: BrowserClientHostLeaseAuthority,
+        executionHost: BrowserNetworkExecutionHost,
+        unavailable: (error: Error) => void
+      ): BrowserClientNetworkRoute
+    }
     connection: PairedRuntimeConnection
     orcaProfileId: string
     storageScope: string
@@ -105,9 +120,9 @@ const browserClientHosts =
       const routes = registerBrowserClientHostEnvironmentRoutes(
         input.environmentId,
         downloadRelay,
-        (browserPageId) => executor?.pageCookieJar(browserPageId) ?? null,
-        (params) => executor?.recordPublishedPageUrl(params)
+        (browserPageId) => executor?.pageCookieJar(browserPageId) ?? null
       )
+      const pageMetadata = new BrowserClientPageMetadataLeaseSource()
       const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
@@ -115,8 +130,7 @@ const browserClientHosts =
           routes.release()
         },
         initialInput: input,
-        createRoutes: (next, authority) =>
-          createNetworkRoutes(next.connection, authority, next.storageScope, input),
+        createRoutes: (next, authority) => createNetworkRoutes(next, authority, input.viewer),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
           executor = new BrowserClientPageCommandExecutor({
             orcaProfileId: next.orcaProfileId,
@@ -134,8 +148,9 @@ const browserClientHosts =
             retireAutomation: retireBrowserClientPageAutomation,
             fileChannel,
             uploadStaging,
+            pageMetadata,
             claimRelayedDownload: (guestWebContentsId) =>
-              browserManager.claimNextDownload(guestWebContentsId, null),
+              browserManager.downloadClaims.claimNext(guestWebContentsId, null),
             // A window reload loses every guest before its new renderer attaches; recreating them earlier fails for good.
             onPageUnavailable: (browserPageId, generation) =>
               whenBrowserClientPageRendererAvailable(() =>
@@ -151,6 +166,7 @@ const browserClientHosts =
           const host = new PairedRuntimeBrowserClientHost({
             environmentId: input.environmentId,
             connection: next.connection,
+            subscribe: next.sockets?.hostedLease(next),
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
             hostCapabilities: [
@@ -170,11 +186,14 @@ const browserClientHosts =
             fileChannelProtocolVersion: 1,
             onAuthority,
             onTransportLost,
-            onReconnected,
+            onReconnected: (authority) => {
+              onReconnected(authority)
+              executor?.pageMetadata.sendUnsent()
+            },
             onError
           })
           fileChannel.bind(host)
-          routes.pageMetadata.bind(host)
+          pageMetadata.bind(host)
           return host
         },
         onError: (error) => retireFailedEnvironmentHost(input.environmentId, error),
@@ -188,6 +207,7 @@ registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =
 )
 
 export async function startPairedRuntimeBrowserClientHost(options: {
+  sockets?: ProductionBrowserClientHostStart['sockets']
   environment: KnownRuntimeEnvironment
   authorityRuntimeId: string
 }): Promise<BrowserClientHostLeaseAuthority> {
@@ -219,6 +239,7 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     )
   }
   const authority = await browserClientHosts.start({
+    sockets: options.sockets,
     environmentId: options.environment.id,
     pairingRevision,
     authorityRuntimeId: options.authorityRuntimeId,
@@ -269,16 +290,19 @@ export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
 }
 
 function createNetworkRoutes(
-  connection: PairedRuntimeConnection,
+  input: ProductionBrowserClientHostStart,
   authority: BrowserClientHostLeaseAuthority,
-  authorityStorageKey: string,
-  { environmentId, viewer }: Pick<ProductionBrowserClientHostStart, 'environmentId' | 'viewer'>
+  viewer: BrowserRouteViewer
 ): BrowserClientNetworkRouteRegistry {
+  const { environmentId, connection, storageScope: authorityStorageKey } = input
+  const onUnavailable = (error: Error) => retireFailedEnvironmentHost(environmentId, error)
   return new BrowserClientNetworkRouteRegistry({
     authority,
     authorityStorageKey,
     viewer,
+    applyProxy: (proxy) => browserRouteSessionRegistry.applyProxy(proxy),
     createRoute: (executionHost) =>
+      input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable) ??
       new PairedRuntimeBrowserNetworkRoute({
         environmentId,
         connection,
@@ -287,14 +311,9 @@ function createNetworkRoutes(
         executionHostRevision: executionHost.kind === 'native' ? executionHost.revision : 0,
         onError: reportBrowserClientHostError,
         // Retire the host after bounded recovery fails so its pages cannot keep issuing doomed requests.
-        onUnavailable: (error) => retireFailedEnvironmentHost(environmentId, error)
+        onUnavailable
       })
   })
-}
-
-function browserClientFileStagingRoot(environmentId: string): string {
-  const scope = createHash('sha256').update(environmentId).digest('hex').slice(0, 16)
-  return path.join(app.getPath('temp'), 'orca-browser-file-channel', scope)
 }
 
 function reportBrowserClientHostError(error: Error): void {
@@ -305,10 +324,7 @@ function retireFailedEnvironmentHost(environmentId: string, error: Error): void 
   reportBrowserClientHostError(error)
   // Retire the route identity too, or cookie imports could target a dead partition.
   void closePairedRuntimeBrowserClientHostEnvironment(environmentId, error).catch((closeError) => {
-    console.warn(
-      '[browser-client-host] Failed client host retirement:',
-      closeError instanceof Error ? closeError.message : String(closeError)
-    )
+    console.warn('[browser-client-host] Failed client host retirement:', errorMessage(closeError))
   })
   publishClientHostLost(environmentId, error)
 }

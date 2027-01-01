@@ -11,12 +11,12 @@ export const DSH_MAX_SUPPORTED_SESSION_FORMAT_VERSION = 4
 
 const DSH_SESSION_FILE_PATTERN = /^session(?:\.v(\d+))?\.jsonl(\.zstd)?$/i
 
-export type DshSessionFileDescriptor = {
+type DshSessionFileDescriptor = {
   version: number
   compressed: boolean
 }
 
-export function parseDshSessionFileName(fileName: string): DshSessionFileDescriptor | null {
+function parseDshSessionFileName(fileName: string): DshSessionFileDescriptor | null {
   const match = DSH_SESSION_FILE_PATTERN.exec(fileName)
   if (!match) {
     return null
@@ -68,14 +68,13 @@ export function selectDshCanonicalGenerationFiles<T extends { path: string; mtim
       bestByDir.set(dir, { file, version: parsed.version, compressed: parsed.compressed })
       continue
     }
-    if (parsed.version === current.version) {
-      // Same generation: prefer newer mtime, breaking ties toward compressed canonical logs.
-      if (
-        file.mtimeMs > current.file.mtimeMs ||
-        (file.mtimeMs === current.file.mtimeMs && parsed.compressed && !current.compressed)
-      ) {
-        bestByDir.set(dir, { file, version: parsed.version, compressed: parsed.compressed })
-      }
+    // Same generation: prefer newer mtime, breaking ties toward compressed canonical logs.
+    if (
+      parsed.version === current.version &&
+      (file.mtimeMs > current.file.mtimeMs ||
+        (file.mtimeMs === current.file.mtimeMs && parsed.compressed && !current.compressed))
+    ) {
+      bestByDir.set(dir, { file, version: parsed.version, compressed: parsed.compressed })
     }
   }
   return [...bestByDir.values()].map((entry) => entry.file)

@@ -1,5 +1,5 @@
 import type { MicrophoneDataEvent } from '@orca/expo-two-way-audio'
-import { enqueueMobileDictationAudioChunk } from '../../hooks/mobile-dictation-audio-chunk'
+import { enqueueMobileDictationAudioChunk } from '../../dictation/recording/mobile-dictation-audio-chunk'
 import type { DictationCaptureChunk } from './dictation-capture-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 

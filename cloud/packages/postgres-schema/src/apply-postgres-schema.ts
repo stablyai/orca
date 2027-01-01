@@ -93,9 +93,13 @@ async function nothingToDo(
   eventPrefix: string
 ): Promise<boolean> {
   const catalogQuery = options.catalogQuery
-  if (!catalogQuery || !target) return false
+  if (!catalogQuery || !target) {
+    return false
+  }
   const presence = await catalogObjectPresence(catalogQuery, target)
-  if (presence.present !== (target.skipWhen === 'present')) return false
+  if (presence.present !== (target.skipWhen === 'present')) {
+    return false
+  }
   console.log(
     JSON.stringify({
       event: `${eventPrefix}_object_${target.skipWhen}`,
@@ -108,6 +112,104 @@ async function nothingToDo(
   return true
 }
 
+type StatementOutcome = keyof SchemaApplySummary
+
+type SchemaRun = {
+  query: (statement: string) => Promise<unknown>
+  options: SchemaStartupOptions
+  eventPrefix: string
+  now: () => number
+  random: () => number
+  pause: (delayMs: number) => Promise<void>
+  deadlineAt: number
+}
+
+// Whether the statement may wait for the next boot. Logs either way.
+function deferredAfterLockTimeout(
+  statement: string,
+  sql: string,
+  target: SchemaLockTarget | undefined,
+  eventPrefix: string
+): boolean {
+  // Deferrable DDL yields instead of restarting every director into the same continuously written table’s lock queue.
+  if (schemaDeferrable(statement)) {
+    console.warn(
+      JSON.stringify({
+        event: `${eventPrefix}_object_deferred`,
+        code: LOCK_NOT_AVAILABLE,
+        kind: target?.kind,
+        name: target?.name,
+        statement: sql.split('\n')[0],
+        detail: 'could not take its lock; left unapplied for the next boot to retry'
+      })
+    )
+    return true
+  }
+  console.error(
+    JSON.stringify({
+      event: `${eventPrefix}_lock_timeout`,
+      code: LOCK_NOT_AVAILABLE,
+      statement: sql.split('\n')[0],
+      detail: 'boot-time DDL could not take its lock; retrying would requeue every writer'
+    })
+  )
+  return false
+}
+
+// One statement, retried until it is settled or the deadline of the whole run has passed.
+async function applyStatement(statement: string, run: SchemaRun): Promise<StatementOutcome> {
+  const { options, eventPrefix } = run
+  // Throws when an index or column statement's target cannot be read, rather than sending it
+  // unchecked into the lock queue.
+  const target = requireSchemaLockTarget(statement)
+  if (await nothingToDo(target, options, eventPrefix)) {
+    return 'skipped'
+  }
+  const sql = sqlWithoutComments(statement)
+  let attempt = 1
+  while (true) {
+    try {
+      await run.query(statement)
+      return 'ran'
+    } catch (error) {
+      if (constraintAlreadyApplied(error, sql) || dropAlreadyApplied(error, sql)) {
+        return 'skipped'
+      }
+      const code = String((error as { code?: unknown } | null)?.code)
+      // Prechecked missing objects lost the lock queue; retries would park writers for another timeout, so fail once.
+      if (code === LOCK_NOT_AVAILABLE && !options.retryLockTimeout) {
+        if (deferredAfterLockTimeout(statement, sql, target, eventPrefix)) {
+          return 'deferred'
+        }
+        throw error
+      }
+      // Re-ask catalog after concurrent creation; retrying CREATE INDEX re-takes SHARE for an existing object.
+      if (
+        concurrentCreateCollision((error as { code?: unknown; constraint?: unknown }) ?? {}, sql) &&
+        (await nothingToDo(target, options, eventPrefix))
+      ) {
+        return 'skipped'
+      }
+      const remainingMs = run.deadlineAt - run.now()
+      const retryable =
+        retryableSchemaError(error, sql) ||
+        (code === LOCK_NOT_AVAILABLE && options.retryLockTimeout === true)
+      if (!retryable || remainingMs <= 0) {
+        if (retryable) {
+          console.warn(
+            JSON.stringify({ event: `${eventPrefix}_retry_exhausted`, code, attempts: attempt })
+          )
+        }
+        throw error
+      }
+      const delayMs = Math.min(remainingMs, retryDelayMs(attempt, run.random))
+      console.warn(JSON.stringify({ event: `${eventPrefix}_retry`, code, attempt, delayMs }))
+      await run.pause(delayMs)
+      attempt += 1
+    }
+  }
+}
+
 export async function applyPostgresSchema(
   statements: string[],
   query: (statement: string) => Promise<unknown>,
@@ -115,85 +217,18 @@ export async function applyPostgresSchema(
 ): Promise<SchemaApplySummary> {
   const eventPrefix = options.eventPrefix ?? DEFAULT_EVENT_PREFIX
   const now = options.now ?? Date.now
-  const random = options.random ?? Math.random
-  const pause = options.wait ?? wait
-  const deadlineAt = now() + (options.retryDeadlineMs ?? DEFAULT_RETRY_DEADLINE_MS)
+  const run: SchemaRun = {
+    query,
+    options,
+    eventPrefix,
+    now,
+    random: options.random ?? Math.random,
+    pause: options.wait ?? wait,
+    deadlineAt: now() + (options.retryDeadlineMs ?? DEFAULT_RETRY_DEADLINE_MS)
+  }
   const summary: SchemaApplySummary = { ran: 0, skipped: 0, deferred: 0 }
-
   for (const statement of statements) {
-    // Throws when an index or column statement's target cannot be read, rather than sending it
-    // unchecked into the lock queue.
-    const target = requireSchemaLockTarget(statement)
-    if (await nothingToDo(target, options, eventPrefix)) {
-      summary.skipped += 1
-      continue
-    }
-    const sql = sqlWithoutComments(statement)
-    let attempt = 1
-    while (true) {
-      try {
-        await query(statement)
-        summary.ran += 1
-        break
-      } catch (error) {
-        if (constraintAlreadyApplied(error, sql) || dropAlreadyApplied(error, sql)) {
-          summary.skipped += 1
-          break
-        }
-        const code = String((error as { code?: unknown } | null)?.code)
-        // Prechecked missing objects lost the lock queue; retries would park writers for another timeout, so fail once.
-        if (code === LOCK_NOT_AVAILABLE && !options.retryLockTimeout) {
-          // Deferrable DDL yields instead of restarting every director into the same continuously written table’s lock queue.
-          if (schemaDeferrable(statement)) {
-            console.warn(
-              JSON.stringify({
-                event: `${eventPrefix}_object_deferred`,
-                code,
-                kind: target?.kind,
-                name: target?.name,
-                statement: sql.split('\n')[0],
-                detail: 'could not take its lock; left unapplied for the next boot to retry'
-              })
-            )
-            summary.deferred += 1
-            break
-          }
-          console.error(
-            JSON.stringify({
-              event: `${eventPrefix}_lock_timeout`,
-              code,
-              statement: sql.split('\n')[0],
-              detail: 'boot-time DDL could not take its lock; retrying would requeue every writer'
-            })
-          )
-          throw error
-        }
-        // Re-ask catalog after concurrent creation; retrying CREATE INDEX re-takes SHARE for an existing object.
-        if (
-          concurrentCreateCollision((error as { code?: unknown; constraint?: unknown }) ?? {}, sql) &&
-          (await nothingToDo(target, options, eventPrefix))
-        ) {
-          summary.skipped += 1
-          break
-        }
-        const remainingMs = deadlineAt - now()
-        const retryable =
-          retryableSchemaError(error, sql) ||
-          (code === LOCK_NOT_AVAILABLE && options.retryLockTimeout === true)
-        if (!retryable || remainingMs <= 0) {
-          if (retryable) {
-            console.warn(
-              JSON.stringify({ event: `${eventPrefix}_retry_exhausted`, code, attempts: attempt })
-            )
-          }
-          throw error
-        }
-        const delayMs = Math.min(remainingMs, retryDelayMs(attempt, random))
-        console.warn(JSON.stringify({ event: `${eventPrefix}_retry`, code, attempt, delayMs }))
-        await pause(delayMs)
-        attempt += 1
-      }
-    }
+    summary[await applyStatement(statement, run)] += 1
   }
   console.log(JSON.stringify({ event: `${eventPrefix}_applied`, ...summary }))
   return summary

@@ -1,4 +1,4 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
 
 export const detachedHeadAutoDerivedDisplayNames = new Map<string, string>()

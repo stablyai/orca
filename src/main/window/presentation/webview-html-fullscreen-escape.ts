@@ -1,5 +1,5 @@
 import type { BrowserWindow, Event as ElectronEvent, Input, WebContents } from 'electron'
-import { textInputOwnsComposition } from '../../../shared/keybindings/text-input-shortcut-policy'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { isAgentInjectingInput } from '../../browser/cdp/input/agent-input-injection'
 import { isRendererShortcutRecorderFocused } from '../renderer-focus-mirror'
 
@@ -25,6 +25,11 @@ export function setGuestHtmlFullscreenVisibility(
   } else {
     hiddenGuests.delete(guest)
   }
+}
+
+/** Undefined unless the guest is in HTML fullscreen. */
+export function guestHtmlFullscreenExit(guest: WebContents): (() => void) | undefined {
+  return fullscreenGuestExits.get(guest)
 }
 
 function isPlainEscapeKeyDown(input: Input): boolean {

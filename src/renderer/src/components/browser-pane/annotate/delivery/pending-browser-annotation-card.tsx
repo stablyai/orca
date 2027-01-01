@@ -19,12 +19,12 @@ import {
   getScreenSubmitModifierLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
-import type { BrowserDomNavDirection } from '../../../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import {
   GRAB_BUDGET,
   type BrowserAnnotationIntent,
   type BrowserGrabPayload
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BROWSER_ANNOTATION_INTENT_OPTIONS,
@@ -34,7 +34,11 @@ import { elementSelectionKey, selectedElementChipLabel } from '../grab/browser-m
 import { useBrowserAnnotationImages } from './use-browser-annotation-images'
 import { BrowserAnnotationImageStrip } from './browser-annotation-image-strip'
 
-export type BrowserAnnotationDraft = { comment: string; intent: BrowserAnnotationIntent }
+export type BrowserAnnotationDraft = {
+  comment: string
+  intent: BrowserAnnotationIntent
+  imagePaths?: readonly string[]
+}
 
 export function PendingBrowserAnnotationCard({
   payload,
@@ -89,13 +93,16 @@ export function PendingBrowserAnnotationCard({
   }, [card])
   const anchor = resolveAnchor(cardHeight)
   const [comment, setComment] = useState(initialDraft?.comment ?? '')
+  const commentRef = useRef<HTMLTextAreaElement>(null)
   const [intent, setIntent] = useState<BrowserAnnotationIntent>(initialDraft?.intent ?? 'change')
+  const { images, imagePaths, saving, handlePaste, removeImage } = useBrowserAnnotationImages(
+    worktreeId,
+    initialDraft?.imagePaths
+  )
   // Closing the card (Esc, outside click, Cancel) keeps what was typed for this element until the mode ends.
   useEffect(() => {
-    onDraftChange?.({ comment, intent })
-  }, [comment, intent, onDraftChange])
-  const { images, imagePaths, saving, handlePaste, removeImage } =
-    useBrowserAnnotationImages(worktreeId)
+    onDraftChange?.({ comment, intent, imagePaths })
+  }, [comment, intent, imagePaths, onDraftChange])
   const trimmed = comment.trim()
   const canAdd = Boolean(trimmed) && !saving
   const submitModifierLabel = getScreenSubmitModifierLabel()
@@ -276,6 +283,7 @@ export function PendingBrowserAnnotationCard({
           {t('auto.components.browser.pane.BrowserPane.d2a7092e6e', 'Annotation comment')}
         </Label>
         <ImeTextarea
+          ref={commentRef}
           id="browser-annotation-comment"
           value={comment}
           onChange={(event) => setComment(event.target.value)}
@@ -312,7 +320,13 @@ export function PendingBrowserAnnotationCard({
             }
           }}
         />
-        <BrowserAnnotationImageStrip images={images} onRemove={removeImage} />
+        <BrowserAnnotationImageStrip
+          images={images}
+          onRemove={(id) => {
+            removeImage(id)
+            commentRef.current?.focus({ preventScroll: true })
+          }}
+        />
         <ToggleGroup
           type="single"
           size="sm"

@@ -1,6 +1,6 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 import {
   claimStructuredAgentSessionPermissionPick,
@@ -24,6 +24,9 @@ export function applyStructuredAgentSessionPermissionPick(
   const mode = record ? structuredAgentSessionImmediatePermission(context.deps, record) : null
   // No child yet (an acquisition the host hasn't published) counts as starting too.
   if (mode && (!child || (child.phase === 'starting' && child.fence === fence && !child.close))) {
+    if (session) {
+      session.permissionPickedAtFence = fence
+    }
     adapter.permissionPickedWhileStarting?.({ sessionId, mode })
     return
   }

@@ -3,8 +3,8 @@ import {
   NativeChatPasteRequest,
   NATIVE_CHAT_ROOT_SELECTOR,
   nativeChatPasteUnavailableNotice
-} from '@/components/native-chat/paste/native-chat-paste-request'
-import { paneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
+} from '@/lib/text-input/paste/native-chat-paste-request'
+import { paneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 
 /** Route paste to this leaf’s chat; an unready input refuses visibly so bytes cannot reach its hidden terminal. */
 export function requestNativeChatCoverPaste(pane: { container: Element }): boolean {

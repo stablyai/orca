@@ -1,233 +1,301 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { useEffect, useRef, useState } from 'react'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
-import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
-import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
-import type {
-  BrowserDataImportCategoryResults,
-  BrowserDataImportSelection
-} from '../../../../../shared/browser/import/browser-data-import-types'
-import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
 import {
-  DEFAULT_BROWSER_IMPORT_SELECTION,
-  buildBrowserImportSourceOptions,
-  defaultBrowserImportSourceOption,
-  effectiveImportCategories,
-  failedCategoriesFromResults,
+  BROWSER_IMPORT_CATEGORY_ORDER,
+  NO_CATEGORIES,
   hasAnyCategorySelected,
-  supportsChromiumOnlyCategories,
-  type BrowserImportDestinationRoute,
   type BrowserImportRun,
-  type BrowserImportSourceOption,
-  type DetectedImportBrowser
-} from './browser-data-import-model'
-import { runBrowserDataImport } from './browser-data-import-runner'
+  type BrowserImportSourceOption
+} from '@/lib/browser/cookies/browser-data-import-model'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
+import type {
+  BrowserDataImportRequest,
+  BrowserDataImportSelection,
+  BrowserImportCategory,
+  BrowserImportFile
+} from '#shared/browser/import/browser-data-import-types'
+import {
+  ImportSourceExpiredError,
+  runBrowserDataImport,
+  type RunBrowserDataImportResult
+} from './browser-data-import-runner'
+import type { BrowserDataImportDialogProps } from './BrowserDataImportDialog'
+import type { BrowserImportSources } from './use-browser-import-sources'
 
-const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
-
-export type BrowserDataImportDialogProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  profileId: string
-  /** Omit in Settings callers to read `detectedBrowsers` from the store only while open. */
-  detectedBrowsers?: readonly DetectedImportBrowser[]
-  detectedBrowsersLoaded?: boolean
-  onFetchDetectedBrowsers?: () => void
-  pageRoute?: BrowserPageCookieImportRoute
-  /** Reads the opening page's site (registrable domain) once, offered as "only this site". */
-  readPageSite?: () => string | null
-  destinationRoute?: BrowserImportDestinationRoute
-  initialCategories?: Partial<BrowserDataImportSelection>
-  onImportCookieFile?: () => Promise<void> | void
-  onCompleted?: (results: BrowserDataImportCategoryResults) => void
-  /** Explicit connected element to focus when the dialog closes (for menu-item openers that unmount). */
-  returnFocusRef?: React.RefObject<HTMLElement | null>
+export function fileSource(file: BrowserImportFile): BrowserImportSourceOption {
+  return {
+    key: file.id,
+    browserFamily: 'file',
+    browserLabel: file.name,
+    profileName: '',
+    profileDirectory: file.id,
+    available: { ...NO_CATEGORIES, [file.kind]: true }
+  }
 }
 
-type DialogPhase = 'configure' | 'importing' | 'complete'
+type Step = {
+  source: BrowserImportSourceOption
+  categories: BrowserDataImportSelection
+  sourceStep?: BrowserDataImportRequest['sourceStep']
+}
+
+function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): Step[] {
+  const plan: Step[] = []
+  const { source, files } = run
+  const browser = { ...NO_CATEGORIES }
+  // Get permission before committing other data. Keep a browser's passwords and cookies together for one OS prompt.
+  if (selection.extensions) {
+    plan.push({ source, categories: { ...NO_CATEGORIES, extensions: true } })
+  }
+  for (const kind of ['passwords', 'cookies'] as const) {
+    if (!selection[kind]) {
+      continue
+    }
+    const file = files[kind]
+    if (file) {
+      plan.push({ source: fileSource(file), categories: { ...NO_CATEGORIES, [kind]: true } })
+    } else {
+      browser[kind] = true
+    }
+  }
+  if (hasAnyCategorySelected(browser)) {
+    plan.push({ source, categories: browser })
+  }
+  if (selection.history) {
+    plan.push({ source, categories: { ...NO_CATEGORIES, history: true } })
+  }
+  if (source.browserFamily !== 'folder' && source.browserFamily !== 'file') {
+    const installed = plan.filter((step) => step.source === source)
+    if (installed.length > 1) {
+      installed.forEach((step, index) => {
+        step.sourceStep = index === 0 ? 'first' : index === installed.length - 1 ? 'last' : 'next'
+      })
+    }
+  }
+  return plan
+}
+
+type ImportFailure = { message: string; expired: boolean }
+
+export type ImportProgress = RunBrowserDataImportResult & {
+  run: BrowserImportRun
+  active: BrowserDataImportSelection | null
+  preparing: boolean
+  errors: Partial<Record<BrowserImportCategory, ImportFailure>>
+  stopped: boolean
+  retrying: boolean
+}
+
+type Operation = {
+  id: string
+  cancel?: 'stop' | 'back'
+  skip?: boolean
+  approval?: BrowserExtensionInstallPromptRequest
+}
 
 export function useBrowserDataImport(
-  {
-    onOpenChange,
-    profileId,
-    detectedBrowsers: propBrowsers,
-    detectedBrowsersLoaded: propLoaded,
-    onFetchDetectedBrowsers,
-    pageRoute,
-    readPageSite,
-    destinationRoute,
-    initialCategories,
-    onImportCookieFile,
-    onCompleted
-  }: BrowserDataImportDialogProps,
-  activeProfileAccount: string | null
+  { profileId, pageRoute, onCompleted }: BrowserDataImportDialogProps,
+  { sshTargetId, cookiesOnlyRemote }: BrowserImportSources,
+  sourceChanged: (error: string) => void
 ) {
   const t = useTranslate()
-  const mountedRef = useMountedRef()
-  const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
-    propBrowsers ? null : detectedBrowsers
-  )
-  const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
-    propBrowsers ? true : detectedBrowsersLoaded
-  )
-  const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
-  const detectedBrowsersLoaded = propLoaded ?? storeLoaded
+  const mounted = useMountedRef()
+  const operation = useRef<Operation | null>(null)
+  const [progress, setProgress] = useState<ImportProgress | null>(null)
+  const [approval, setApproval] = useState<BrowserExtensionInstallPromptRequest | null>(null)
 
-  const route = pageRoute && pageRoute.kind !== 'local' ? pageRoute : destinationRoute
-  const cookiesOnlyRemote = route?.kind === 'client-host' || route?.kind === 'remote-runtime'
-  const sshTargetId = route?.kind === 'ssh' ? route.sshTargetId : undefined
-  const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
-
-  const options = useMemo(
-    () => buildBrowserImportSourceOptions(detectedBrowsers),
-    [detectedBrowsers]
+  useEffect(
+    () => () => {
+      const op = operation.current
+      if (op) {
+        op.cancel = 'stop'
+        void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
+      }
+    },
+    []
   )
 
-  const [selectedKey, setSelectedKey] = useState<string>('')
-  const [selection, setSelection] = useState<BrowserDataImportSelection>(() => ({
-    ...DEFAULT_BROWSER_IMPORT_SELECTION,
-    ...initialCategories
-  }))
-  const [phase, setPhase] = useState<DialogPhase>('configure')
-  const [activeCategories, setActiveCategories] = useState<BrowserDataImportSelection>(
-    DEFAULT_BROWSER_IMPORT_SELECTION
-  )
-  const [results, setResults] = useState<BrowserDataImportCategoryResults | null>(null)
-  // Retry reuses the source and sites of the run it retries, even if the source list changed.
-  const [activeRun, setActiveRun] = useState<BrowserImportRun | null>(null)
-  const [historyMergedCount, setHistoryMergedCount] = useState<number | null>(null)
-  const [topError, setTopError] = useState<string | null>(null)
-
-  const fetchCallbackRef = useRef(onFetchDetectedBrowsers)
-
-  useEffect(() => {
-    if (fetchCallbackRef.current) {
-      fetchCallbackRef.current()
-    } else {
-      void appStoreActions.fetchDetectedBrowsers()
+  function stop(reason: 'stop' | 'back') {
+    const op = operation.current
+    if (!op || op.cancel) {
+      return
     }
-  }, [])
-
-  const selectedOption =
-    phase === 'importing' && activeRun
-      ? activeRun.source
-      : (options.find((opt) => opt.key === selectedKey) ??
-        defaultBrowserImportSourceOption(detectedBrowsers, options, activeProfileAccount))
-  const supportsChromium = selectedOption
-    ? supportsChromiumOnlyCategories(selectedOption.browserFamily)
-    : false
-  const effectiveSelection = effectiveImportCategories(
-    selection,
-    selectedOption?.browserFamily ?? null,
-    cookiesOnlyRemote
-  )
-  const siteScope = useBrowserCookieImportSiteScope(readPageSite, selectedOption?.key ?? null)
-  const chosenSites = siteScope.sites(effectiveSelection.cookies)
-  const canImport = Boolean(
-    selectedOption &&
-    hasAnyCategorySelected(effectiveSelection) &&
-    (chosenSites === undefined || chosenSites.length > 0)
-  )
-  const retrySelection = failedCategoriesFromResults(results)
-  const hasRetryableError = hasAnyCategorySelected(retrySelection)
-
-  const closeIfIdle = (nextOpen: boolean): void => {
-    if (nextOpen || phase !== 'importing') {
-      onOpenChange(nextOpen)
+    op.cancel = reason
+    if (reason === 'stop') {
+      setProgress((state) => state && { ...state, stopped: true })
+    }
+    void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
+    if (op.approval) {
+      void window.api.browser
+        .respondExtensionInstallPrompt({ requestId: op.approval.requestId, accepted: false })
+        .catch(() => {})
     }
   }
 
-  const summarySource = activeRun?.source ?? selectedOption
-
-  const runCategories = async (
-    categoriesToRun: BrowserDataImportSelection,
-    source: BrowserImportSourceOption | null,
-    sites: string[] | undefined
-  ): Promise<void> => {
-    if (!source || !hasAnyCategorySelected(categoriesToRun)) {
+  async function approve(accepted: boolean) {
+    const op = operation.current
+    if (!op?.approval || op.cancel) {
       return
     }
-    setActiveRun({ source, sites })
-    setPhase('importing')
-    setActiveCategories(categoriesToRun)
-    setTopError(null)
+    const { requestId } = op.approval
+    op.approval = undefined
+    op.skip = !accepted
+    setApproval(null)
+    const handled = await window.api.browser
+      .respondExtensionInstallPrompt({ requestId, accepted })
+      .catch(() => false)
+    if (!handled && operation.current === op) {
+      stop('back')
+    }
+  }
 
-    try {
-      const outcome = await runBrowserDataImport({
-        profileId,
-        option: source,
-        categoriesToRun,
-        existingResults: results,
-        existingHistoryMergedCount: historyMergedCount,
-        pageRoute,
-        sshTargetId,
-        cookiesOnlyRemote,
-        sites: categoriesToRun.cookies ? sites : undefined
+  async function start(run: BrowserImportRun, retry?: BrowserImportCategory) {
+    if (operation.current) {
+      return
+    }
+    const selection = retry ? { ...NO_CATEGORIES, [retry]: true } : run.categories
+    const op: Operation = { id: createNonSecureContextUuid() }
+    operation.current = op
+    let outcome: RunBrowserDataImportResult =
+      retry && progress
+        ? { results: { ...progress.results }, historyMergedCount: progress.historyMergedCount }
+        : { results: {}, historyMergedCount: null }
+    const errors = { ...(retry ? progress?.errors : {}) }
+    if (retry) {
+      delete errors[retry]
+      delete outcome.results[retry]
+    }
+    const plan = steps(run, selection)
+    let currentRun = run
+    const paint = (active: BrowserDataImportSelection | null) => {
+      setProgress({
+        ...outcome,
+        run: currentRun,
+        active,
+        preparing: Boolean(active?.extensions && !retry),
+        errors: { ...errors },
+        retrying: Boolean(retry),
+        stopped: op.cancel === 'stop'
       })
-      if (!mountedRef.current) {
+    }
+    const off = selection.extensions
+      ? window.api.browser.onExtensionInstallPrompt((request) => {
+          if (request.importReview?.runId !== op.id || op.cancel || operation.current !== op) {
+            return
+          }
+          op.approval = request
+          setProgress((state) => state && { ...state, preparing: false })
+          setApproval(request)
+        })
+      : undefined
+    function recordFailure(categories: BrowserDataImportSelection, failure: ImportFailure) {
+      for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
+        if (categories[category]) {
+          errors[category] = failure
+        }
+      }
+    }
+    async function runSteps() {
+      let sourceFailure: ImportFailure | undefined
+      for (const { source, categories, sourceStep } of plan) {
+        if (op.cancel || !mounted.current) {
+          break
+        }
+        // A whole-source failure ends the installed run. Independent files can still import.
+        if (sourceStep && sourceFailure) {
+          recordFailure(categories, sourceFailure)
+          continue
+        }
+        paint(categories)
+        try {
+          const next = await runBrowserDataImport({
+            profileId,
+            option: source,
+            categoriesToRun: categories,
+            existingResults: outcome.results,
+            existingHistoryMergedCount: outcome.historyMergedCount,
+            pageRoute,
+            sshTargetId,
+            cookiesOnlyRemote,
+            runId: op.id,
+            sourceStep,
+            extensionIds: categories.extensions ? run.extensionIds : undefined,
+            sites: categories.cookies && source.browserFamily !== 'file' ? run.sites : undefined
+          })
+          if (op.cancel === 'stop') {
+            for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
+              if (categories[category] && next.results[category]?.status === 'error') {
+                delete next.results[category]
+              }
+            }
+          }
+          if (op.approval && !op.cancel) {
+            op.cancel = 'back'
+            void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
+          }
+          if (categories.extensions && op.skip) {
+            currentRun = { ...run, categories: { ...run.categories, extensions: false } }
+          } else {
+            outcome = next
+          }
+        } catch (error) {
+          if (op.cancel || !mounted.current) {
+            break
+          }
+          const message =
+            error instanceof Error
+              ? error.message
+              : t('browser.import.failed', 'Couldn’t import this data. Try again.')
+          if (source.machine) {
+            setProgress(null)
+            sourceChanged(message)
+            return
+          }
+          const failure = { message, expired: error instanceof ImportSourceExpiredError }
+          recordFailure(categories, failure)
+          if (sourceStep) {
+            sourceFailure = failure
+            void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
+          }
+        }
+      }
+      if (!mounted.current) {
         return
       }
-      setResults(outcome.results)
-      setHistoryMergedCount(outcome.historyMergedCount)
-      setPhase('complete')
+      if (op.cancel === 'back') {
+        setProgress(progress)
+        return
+      }
+      paint(null)
       onCompleted?.(outcome.results)
-    } catch (error) {
-      if (!mountedRef.current) {
-        return
+    }
+    await runSteps().finally(() => {
+      off?.()
+      operation.current = null
+      if (mounted.current) {
+        setApproval(null)
       }
-      setTopError(error instanceof Error && error.message ? error.message : String(error))
-      setPhase(results ? 'complete' : 'configure')
-    }
+    })
   }
 
-  const handleImportFile = async (): Promise<void> => {
-    if (onImportCookieFile) {
-      closeIfIdle(false)
-      await onImportCookieFile()
-      return
-    }
-    closeIfIdle(false)
-    const fileResult = await appStoreActions.importCookiesToProfile(profileId, pageRoute)
-    if (fileResult.ok) {
-      emitBrowserCookieImportToast(
-        fileResult.summary,
-        t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
-          count: fileResult.summary.importedCookies
-        }),
-        fileResult
-      )
-    } else if (fileResult.reason !== 'canceled') {
-      toast.error(browserCookieImportFailureText(fileResult))
-    }
-  }
-
+  // Keep the checklist in place until the store has supplied the actual permissions.
   return {
-    closeIfIdle,
-    phase,
-    results,
-    summarySource,
-    topError,
-    historyMergedCount,
-    hasRetryableError,
-    options,
-    selectedOption,
-    detectedBrowsersLoaded,
-    setSelectedKey,
-    supportsChromium,
-    cookiesOnlyRemote,
-    remoteHostLabel,
-    effectiveSelection,
-    activeCategories,
-    setSelection,
-    route,
-    siteScope,
-    handleImportFile,
-    canImport,
-    retry: () => runCategories(retrySelection, summarySource, activeRun?.sites),
-    submit: () => runCategories(effectiveSelection, selectedOption, chosenSites)
+    preparing: Boolean(progress?.preparing),
+    progress: progress?.preparing ? null : progress,
+    approval,
+    approve,
+    canStop: !cookiesOnlyRemote,
+    stop,
+    start,
+    retry: (category: BrowserImportCategory) => {
+      if (progress) {
+        void start(progress.run, category)
+      }
+    },
+    reset: () => setProgress(null)
   }
 }
+
+export type DataImporter = ReturnType<typeof useBrowserDataImport>

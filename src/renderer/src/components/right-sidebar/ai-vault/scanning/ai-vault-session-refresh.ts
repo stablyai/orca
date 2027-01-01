@@ -7,23 +7,23 @@ import {
   useAiVaultPartialSessions,
   type PartialSessionsState
 } from './use-ai-vault-partial-sessions'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 import { AiVaultSessionPublicationGate } from './ai-vault-session-publication-gate'
 import { EMPTY_AI_VAULT_SESSIONS } from '../session-list/ai-vault-session-identity'
 import { createAiVaultAppliedScanBuilder, useAppliedAiVaultScan } from './ai-vault-applied-scan'
 import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-refresh-events'
 import { isAiVaultScopeListAskedByPerson } from '../scope/ai-vault-host-scope-choice'
 import { AiVaultPendingRefresh, type AiVaultRefreshArgs } from './ai-vault-pending-refresh'
-import { aiVaultSessionResultCacheKey } from './ai-vault-session-result-cache'
+import { aiVaultSessionResultCacheKey } from '@/lib/agent-session/history/ai-vault-session-result-cache'
 import {
   refreshAiVaultSessionList,
   type AiVaultConditionalSnapshot,
   cacheAiVaultSessionList,
   readCachedAiVaultSessionList,
   readLastAiVaultSessionList
-} from './ai-vault-session-list-request'
+} from '@/lib/agent-session/history/ai-vault-session-list-request'
 import { useAiVaultNewSessionRescan } from './ai-vault-new-session-rescan'
-import { saveAiVaultSessionList } from './ai-vault-saved-session-lists'
+import { saveAiVaultSessionList } from '@/lib/agent-session/history/ai-vault-saved-session-lists'
 import { useAiVaultAssociationObservation } from './ai-vault-association-observation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { claimAiVaultForcedRescan } from './ai-vault-forced-rescan-budget'
@@ -32,6 +32,7 @@ import {
   type AiVaultSession,
   isAiVaultScanCancelledError as isAiVaultScanCancellation
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 // Desktop IPC resolves cancellations; web/runtime RPC rejects, so recognize both.
 
@@ -43,6 +44,8 @@ export function useAiVaultSessionRefresh(
 ): {
   error: string | null
   loading: boolean
+  /** A foreground refresh is queued or running, even when a cached list hides its spinner. */
+  refreshing: boolean
   scopePending: boolean
   refresh: (args?: AiVaultRefreshArgs) => Promise<void>
   scanResult: AiVaultListResult | null
@@ -64,6 +67,8 @@ export function useAiVaultSessionRefresh(
   const associations = useAiVaultAssociationObservation(executionHostScope)
   const associationsRef = useRef(associations)
   const [loading, setLoading] = useState(false)
+  // Starts true: mounting always starts a foreground refresh.
+  const [refreshing, setRefreshing] = useState(true)
   const [failure, setFailure] = useState<{ scopeKey: string; cause: string } | null>(null)
   const [terminalScopeKey, setTerminalScopeKey] = useState<string | null>(null)
   const requestTokenRef = useRef<string>(undefined!)
@@ -119,6 +124,9 @@ export function useAiVaultSessionRefresh(
   )
   const refresh = useCallback(
     async (args: AiVaultRefreshArgs = {}): Promise<void> => {
+      if (args.background !== true) {
+        setRefreshing(true)
+      }
       const observation = associationsRef.current
       const associationRevision = observation.getSnapshot()
       const associationCurrent = () =>
@@ -226,16 +234,17 @@ export function useAiVaultSessionRefresh(
           if (!isAiVaultScanCancellation(err)) {
             setFailure({
               scopeKey: scanKey,
-              cause: err instanceof Error ? err.message : String(err)
+              cause: errorMessage(err)
             })
           }
         }
       } finally {
         refreshInFlightRef.current = false
+        const queued = mountedRef.current ? pending.take() : null
         if (mountedRef.current && refreshIdRef.current === refreshId) {
           setLoading(false)
+          setRefreshing(queued?.foreground === true)
         }
-        const queued = mountedRef.current ? pending.take() : null
         if (queued) {
           void refresh(queued)
         }
@@ -313,6 +322,7 @@ export function useAiVaultSessionRefresh(
   return {
     error,
     loading: loading || scopePending,
+    refreshing: refreshing || scopePending,
     scopePending,
     refresh,
     scanResult: shown?.result ?? null,

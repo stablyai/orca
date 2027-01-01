@@ -43,14 +43,6 @@ export class LegacyHydratedEditorFileIndex {
     return JSON.stringify([worktreeId, runtimeOwnerKey(runtimeEnvironmentId)])
   }
 
-  hasOwner(file: PersistedOpenFile, worktreeId: string): boolean {
-    return (
-      this.filesByPath
-        .get(file.filePath)
-        ?.has(this.ownerKey(worktreeId, file.runtimeEnvironmentId)) ?? false
-    )
-  }
-
   resolve(file: PersistedOpenFile, worktreeId: string): string {
     const owner = this.ownerKey(worktreeId, file.runtimeEnvironmentId)
     const existing = this.filesByPath.get(file.filePath)?.get(owner)
@@ -128,7 +120,9 @@ export function areStringArraysEqual(
 
 export function migrateHydratedEditorTabsAndGroups(
   state: Pick<AppState, 'unifiedTabsByWorktree' | 'groupsByWorktree'>,
-  migrationsByWorktree: Record<string, Map<string, string>>
+  migrationsByWorktree: Record<string, Map<string, string>>,
+  /** Old file id → the label of a file that got a new name. */
+  labels?: ReadonlyMap<string, string>
 ): Partial<Pick<AppState, 'unifiedTabsByWorktree' | 'groupsByWorktree'>> {
   const tabsDraft = tabBucketDraft<Tab>(state.unifiedTabsByWorktree)
   const tabIdMigrationsByWorktree: Record<string, Map<string, string>> = {}
@@ -154,7 +148,12 @@ export function migrateHydratedEditorTabsAndGroups(
       if (nextId !== tab.id) {
         tabIdMigrations.set(tab.id, nextId)
       }
-      return { ...tab, id: nextId, entityId: nextEntityId }
+      return {
+        ...tab,
+        id: nextId,
+        entityId: nextEntityId,
+        label: labels?.get(tab.entityId) ?? tab.label
+      }
     })
     if (tabIdMigrations.size > 0) {
       tabIdMigrationsByWorktree[worktreeId] = tabIdMigrations

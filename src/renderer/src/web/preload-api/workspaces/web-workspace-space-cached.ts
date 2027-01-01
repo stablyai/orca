@@ -1,6 +1,7 @@
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { WorkspaceSpaceAnalysis } from '../../../../../shared/workspace-disk-space/workspace-space-types'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { WorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-types'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
@@ -21,9 +22,7 @@ const CACHED_ANALYSIS_UNARY_METHOD = 'workspaceSpace.getCachedAnalysis'
 const ANALYSIS_PAGE_TIMEOUT_MS = 30_000
 
 function isUnsupportedPageMethodError(error: unknown): boolean {
-  return (
-    hasRuntimeRpcErrorCode(error, 'method_not_found') || hasRuntimeRpcErrorCode(error, 'forbidden')
-  )
+  return isMethodMissing(error, HOSTS_BEFORE.v1_4_313) || hasRuntimeRpcErrorCode(error, 'forbidden')
 }
 
 function isEnvironmentStillActive(environment: StoredWebRuntimeEnvironment): boolean {

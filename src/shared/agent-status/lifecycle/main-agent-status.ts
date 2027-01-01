@@ -14,6 +14,10 @@ export type AgentMainAgentStatus = {
   failure?: AgentTurnFailure
   /** A user’s Stop is ending the working turn. Structured hosts publish it; readers display it without storing it. */
   stopping?: true
+  /** The host watches Claude's transcript for the end of a shell this idle lead waits on. Older hosts omit it. */
+  shellEndWatched?: true
+  /** Live notification hint for this failed turn only. */
+  limitSwitchRegistered?: true
   /** When the main agent’s state began (ms); the row’s stateStartedAt dates its combined state and can differ while children run. */
   stateStartedAt: number
 }
@@ -67,6 +71,8 @@ export function mainAgentStatusEqual(
     a.failure?.resetsAt === b.failure?.resetsAt &&
     structuralValuesEqualIgnoringUndefined(a.failure?.usageLimit, b.failure?.usageLimit) &&
     a.stopping === b.stopping &&
+    a.shellEndWatched === b.shellEndWatched &&
+    a.limitSwitchRegistered === b.limitSwitchRegistered &&
     a.stateStartedAt === b.stateStartedAt
   )
 }

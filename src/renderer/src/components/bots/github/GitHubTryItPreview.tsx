@@ -4,9 +4,9 @@ import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { GITHUB_BOT_MENTION } from '../../../../../shared/connector-bot-github-contract'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BotAvatar } from '../BotAvatar'
+import { GITHUB_BOT_MENTION } from '#shared/connector-bot-github-contract'
+import type { Bot } from '#shared/bot-types'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { gitHubMention } from './bot-github-copy'
 
 // GitHub sets a mention bold in its link blue; the theme's accent is that blue in either scheme.

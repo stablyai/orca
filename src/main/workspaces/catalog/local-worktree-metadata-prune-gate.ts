@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { getPersistedWorktreeOwnerId } from '../../persistence/restoring-sessions/session-worktree-ownership'
 import {
   recordLocalWorktreeMetadataPruneBump,
@@ -98,7 +98,7 @@ export function recordLocalWorktreeListingForPruneGate(
   return true
 }
 
-export function forgetLocalWorktreeMetadataPruneGate(repoId: string): void {
+function forgetLocalWorktreeMetadataPruneGate(repoId: string): void {
   observedGenerationByRepo.delete(repoId)
   listingFingerprintByRepo.delete(repoId)
 }

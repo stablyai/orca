@@ -1,4 +1,5 @@
 import type { GitUpstreamStatus } from '../status/git-status-types'
+import type { GitPushLease } from '../../worktree/types'
 
 export type GitUpstreamDivergedProbeMode = 'exact' | 'fast'
 
@@ -37,6 +38,7 @@ export function preserveVerifiedDivergenceFields(
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
     ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+    ...(prev.pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
     ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
   }
 }
@@ -52,6 +54,15 @@ export function shouldForcePushWithLeaseForUpstream(
   )
 }
 
+/** The remote commit on screen. A status without one leaves Force Push on Git's own, weaker lease. */
+export function displayedPushLease(
+  status: Pick<GitUpstreamStatus, 'hasUpstream' | 'upstreamName' | 'upstreamOid'> | undefined
+): GitPushLease | undefined {
+  return status?.hasUpstream && status.upstreamName && status.upstreamOid
+    ? { upstreamName: status.upstreamName, upstreamOid: status.upstreamOid }
+    : undefined
+}
+
 export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefined): boolean {
   return (
     status?.hasUpstream === true &&
@@ -60,6 +71,14 @@ export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefine
     status.hasPatchIdCollision === true &&
     status.behindCommitsArePatchEquivalent !== true
   )
+}
+
+/** Read live, and only once twins are found, so polls of other branches spawn nothing extra. */
+export async function readPullFastForwardOnly(
+  runGit: (args: string[]) => Promise<{ stdout: string }>
+): Promise<boolean> {
+  const pullFf = await runGit(['config', '--get', 'pull.ff']).catch(() => null)
+  return pullFf?.stdout.trim() === 'only'
 }
 
 // Create PR auto-prepare can fast-forward only behind-only branches with no local unique commits; share eligibility with intent resolution.

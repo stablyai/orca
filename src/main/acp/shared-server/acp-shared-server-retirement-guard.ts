@@ -8,7 +8,7 @@ import {
 import type { AcpSharedServer } from './acp-shared-server'
 import { awaitWithAbort } from './acp-shared-server-process'
 
-export type ActiveSharedServerOpen = {
+type ActiveSharedServerOpen = {
   accountKey: string | undefined
   hasLoginRevision: boolean
   refreshing: boolean

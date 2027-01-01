@@ -3,7 +3,7 @@ import {
   SkillInstallRequestSchema,
   type SkillInstallRequest,
   type SkillInstallResult
-} from '../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/installation/skill-install-contract'
 import {
   resolveSkillInstallDestination,
   type SkillInstallDestinationAuthority
@@ -11,7 +11,7 @@ import {
 import { installSharedSkill } from './skill-installation'
 import { downloadSkillPackageGrant } from '../package-download/skill-package-download'
 import { detectSkillProvidersInWsl } from '../providers/skill-wsl-provider-detection'
-import { selectedOrDetectedSkillProviders } from '../../../shared/skills/installation/skill-install-providers'
+import { selectedOrDetectedSkillProviders } from '#shared/skills/installation/skill-install-providers'
 import { createWslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import { skillInstallFailureFromError } from './skill-install-operation-error'
 import { startSkillInstallOperation } from '../observability/skill-operation-observability'
@@ -22,7 +22,7 @@ type StagedSkillPackage = {
   cleanup(): Promise<void>
 }
 
-export type SkillInstallRequestDependencies = {
+type SkillInstallRequestDependencies = {
   authority: SkillInstallDestinationAuthority
   stateDirectory: string
   allowedDownloadOrigins: readonly string[]
@@ -130,6 +130,7 @@ async function executeParsedSkillInstallRequest(
       expectedPackageId: request.package.packageId,
       expectedVersionId: request.package.versionId,
       conflictResolution: request.conflictResolution,
+      knownDigests: request.knownDigests,
       filesystem,
       wslDistro: destination.wslDistro,
       signal: dependencies.signal

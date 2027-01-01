@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/execution-host/execution-host'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
@@ -128,6 +128,7 @@ function renderRunPage(runId: string, scenario: Scenario = {}) {
           workspaceRemoved
         })}
         workspaceActionLabel={actionLabel}
+        linkTarget={null}
         canRerun={canRerunAutomationRun({ automation, run })}
         isRerunPending={scenario.isRerunPending ?? false}
         onRerun={noop}
@@ -163,12 +164,37 @@ const scenarios = {
     },
     hostLabel: 'build-box.example.net'
   },
+  partlyPriced: {
+    run: {
+      workspaceId: 'ws-1',
+      workspaceDisplayName: 'Release notes',
+      usage: makeRunUsage({
+        provider: 'codex',
+        model: 'Mixed models',
+        totalTokens: 9_001_000,
+        estimatedCostUsd: 0.42,
+        hasUnpricedModels: true
+      })
+    }
+  },
   shortName: {
     run: {
       workspaceId: 'ws-2',
       workspaceDisplayName: 'Release notes',
       trigger: 'manual',
       usage: makeRunUsage({ totalTokens: 21_000, estimatedCostUsd: 0.08 })
+    }
+  },
+  usageNotEnabled: {
+    run: {
+      workspaceId: 'ws-2',
+      workspaceDisplayName: 'Release notes',
+      usage: makeRunUsage({
+        status: 'unavailable',
+        totalTokens: null,
+        estimatedCostUsd: null,
+        unavailableReason: 'usage_not_enabled'
+      })
     }
   },
   notLaunched: {
@@ -206,6 +232,14 @@ export const longNameUsageNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.longNameUsage)
 })
+export const partlyPricedWide = defineFixture({
+  width: 1280,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
+export const partlyPricedNarrow = defineFixture({
+  width: 400,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
 export const shortNameWide = defineFixture({
   width: 1280,
   render: () => renderRunPage('run-23', scenarios.shortName)
@@ -225,6 +259,10 @@ export const shortNameNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.shortName)
 })
+export const usageNotEnabledWide = defineFixture({
+  width: 1280,
+  render: () => renderRunPage('run-23', scenarios.usageNotEnabled)
+})
 export const notLaunchedWide = defineFixture({
   width: 1280,
   render: () => renderRunPage('run-23', scenarios.notLaunched)
@@ -232,6 +270,56 @@ export const notLaunchedWide = defineFixture({
 export const notLaunchedNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.notLaunched)
+})
+export const foldedSkipWide = defineFixture({
+  width: 1280,
+  render: () =>
+    renderRunPage('run-23', {
+      run: {
+        status: 'skipped_unavailable',
+        trigger: 'scheduled',
+        error: 'The sample host was unavailable.',
+        scheduledFor: NOW - 25 * HOUR,
+        createdAt: NOW - 25 * HOUR,
+        lastOccurrenceAt: NOW - HOUR,
+        occurrenceCount: 2,
+        startedAt: null,
+        dispatchedAt: null,
+        outputSnapshot: null
+      }
+    })
+})
+export const rerunFailedBeforeLaunchWide = defineFixture({
+  width: 1280,
+  render: () =>
+    renderRunPage('run-23', {
+      run: {
+        status: 'dispatch_failed',
+        trigger: 'manual',
+        rerun: { sourceRunId: 'run-22', originalRunId: 'run-22' },
+        error: 'The base branch no longer exists.',
+        scheduledFor: NOW - 34 * HOUR,
+        createdAt: NOW - 4.5 * HOUR,
+        startedAt: NOW - 4.5 * HOUR,
+        dispatchedAt: null,
+        outputSnapshot: null
+      }
+    })
+})
+export const rerunLaunchedLateWide = defineFixture({
+  width: 1280,
+  render: () =>
+    renderRunPage('run-23', {
+      run: {
+        trigger: 'manual',
+        rerun: { sourceRunId: 'run-22', originalRunId: 'run-22' },
+        scheduledFor: NOW - 34 * HOUR,
+        createdAt: NOW - 4.5 * HOUR,
+        startedAt: NOW - 4.5 * HOUR,
+        dispatchedAt: NOW - 4.5 * HOUR,
+        launchedAt: NOW - 4.5 * HOUR
+      }
+    })
 })
 export const removedWide = defineFixture({
   width: 1280,

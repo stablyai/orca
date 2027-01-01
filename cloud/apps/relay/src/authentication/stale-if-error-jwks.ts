@@ -18,7 +18,7 @@ export type RelayJWKSet = JWTVerifyGetKey & {
 
 // Auth rotates without key overlap: 10min cache + 5min token + 60s grace expires legitimate stale-key tokens by ~16min.
 // 30min caps trust in rotated/leaked keys during outages or isolation; restart purges cache and fails closed until fetch succeeds (orca-relay-operations.md).
-export const RELAY_JWKS_MAX_STALE_MS = 30 * 60 * 1000
+const RELAY_JWKS_MAX_STALE_MS = 30 * 60 * 1000
 // After a failed fetch, verifies use the stale set without waiting on another fetch's timeout.
 const FETCH_RETRY_AFTER_MS = 30 * 1000
 
@@ -41,8 +41,12 @@ export function createStaleIfErrorJWKSet(
   })
   const staleKeys = (): ReturnType<typeof createLocalJWKSet> | undefined => {
     const { uat, jwks } = cache
-    if (uat === undefined || jwks === undefined || Date.now() - uat > maxStaleMs) return undefined
-    if (stale?.fetchedAt !== uat) stale = { fetchedAt: uat, keys: createLocalJWKSet(jwks) }
+    if (uat === undefined || jwks === undefined || Date.now() - uat > maxStaleMs) {
+      return undefined
+    }
+    if (stale?.fetchedAt !== uat) {
+      stale = { fetchedAt: uat, keys: createLocalJWKSet(jwks) }
+    }
     return stale.keys
   }
   const getKey: JWTVerifyGetKey = async (protectedHeader, token) => {
@@ -56,9 +60,13 @@ export function createStaleIfErrorJWKSet(
       return key
     } catch (error) {
       // A set auth did serve that lacks the key is an answer, not an outage.
-      if (error instanceof errors.JWKSNoMatchingKey) throw error
+      if (error instanceof errors.JWKSNoMatchingKey) {
+        throw error
+      }
       const fallback = staleKeys()
-      if (!fallback) throw error
+      if (!fallback) {
+        throw error
+      }
       failedAt = Date.now()
       return await fallback(protectedHeader, token)
     }

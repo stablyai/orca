@@ -1,3 +1,4 @@
+import type { ChatMoveCommand, MoveResult } from './agent-session-move'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionOperationClaim,
@@ -59,6 +60,7 @@ import {
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionStoreCommand =
+  | { kind: 'chat-move'; move: ChatMoveCommand }
   | {
       kind: 'reserve' | 'found'
       request: Omit<AgentSessionReserveRequest, 'spawnToken'> & { spawnToken: string }
@@ -79,6 +81,7 @@ export type AgentSessionStoreCommand =
   | { kind: 'admit-mutation'; args: AgentSessionMutationOperationAdmission }
   | { kind: 'claim'; args: { callerKey: string; operationId: string } }
   | { kind: 'tabs-initialize'; legacyTabIds: readonly string[] }
+  | { kind: 'tabs-hide'; sessionIds: readonly string[]; legacyTabIds: readonly string[] }
   | { kind: 'tabs-show'; sessionIds: readonly string[]; legacyTabIds: readonly string[] }
   | {
       kind: 'tab-visibility'
@@ -100,8 +103,11 @@ export type AgentSessionStoreCommand =
       tabless?: boolean
     } & AgentSessionIdleForget)
   | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
+  /** Saves the tombstones again, as their copies went or were tried. */
+  | { kind: 'deleted-chats'; chats: readonly AgentSessionChatForget[] }
 
 type AgentSessionStoreCommandResultMap = {
+  'chat-move': MoveResult
   reserve: AgentSessionReserveResult
   found: AgentSessionReserveResult
   'failed-acquisition': AgentSessionRecord
@@ -139,6 +145,9 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
   pruneAt?: number
 } {
   switch (command.kind) {
+    case 'chat-move':
+    case 'deleted-chats':
+      return { recordIds: [] }
     case 'reserve':
     case 'found':
       return {
@@ -179,6 +188,7 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
         allCallers: command.args.operationIdScope === 'global',
         pruneAt: command.args.now
       }
+    case 'tabs-hide':
     case 'tabs-initialize':
       return { recordIds: [], legacyRecordIds: command.legacyTabIds, tabs: true }
     case 'tabs-show':
@@ -213,6 +223,8 @@ export function applyAgentSessionStoreCommand(
   command: AgentSessionStoreCommand
 ): unknown {
   switch (command.kind) {
+    case 'chat-move':
+      throw new Error('chat move requires its writer transaction')
     case 'reserve':
       return commitAgentSessionReservation(
         state,
@@ -259,6 +271,11 @@ export function applyAgentSessionStoreCommand(
       return claimAgentSessionOperationInto(state, command.args)
     case 'tabs-initialize':
       return initializeAgentSessionTabs(state, command.legacyTabIds)
+    case 'tabs-hide':
+      for (const id of command.sessionIds) {
+        setAgentSessionTabVisibility(state, id, false, undefined, command.legacyTabIds)
+      }
+      return
     case 'tabs-show':
       return showAgentSessionTabs(state, command.sessionIds, command.legacyTabIds)
     case 'tab-visibility': {
@@ -288,6 +305,9 @@ export function applyAgentSessionStoreCommand(
       return forgetIdleAgentSessionRecord(state, command, command.legacyTabIds)
     case 'forget-chat':
       return forgetAgentSessionChat(state, command, command.legacyTabIds)
+    case 'deleted-chats':
+      // The writer saves them: no record changes.
+      return undefined
     case 'permission-backfill':
       applyAgentSessionPermissionBackfill(state.records, command.fullAccess)
       return undefined

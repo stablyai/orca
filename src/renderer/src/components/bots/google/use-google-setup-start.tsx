@@ -4,10 +4,11 @@ import { useHostBots } from '@/lib/bot-catalog'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { NewBotDialog } from '../NewBotDialog'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { errorMessage } from '#shared/errors/error-message'
+import { NewBotDialog } from '../create/NewBotDialog'
 import { startGoogleSetupInChat } from './setup-cards/google-setup-run-store'
 
 /** The host's agent whose chat the person was in last; the host's setup starts there. */
@@ -54,7 +55,7 @@ export function useGoogleSetupStart(hostId: ExecutionHostId): {
   const [creating, setCreating] = useState<{ newApp?: true } | null>(null)
   const startIn = (target: Bot, options?: { newApp?: true }): void => {
     void startGoogleSetupInChat(target, 'settings', options).catch((error: unknown) =>
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     )
   }
   return {

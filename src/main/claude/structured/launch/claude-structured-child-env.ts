@@ -16,7 +16,14 @@ import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/envir
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
 import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../../shared/shell/launch/environment-overlay'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 
 function cloneDefinedEnv(env: NodeJS.ProcessEnv | Record<string, string>): Record<string, string> {
   const next: Record<string, string> = {}
@@ -53,13 +60,25 @@ export type ClaudeChildEnvSources = StructuredAgentCommand & {
   inheritedEnv: Record<string, string>
 }
 
+/** The home Claude itself resolves `~/` from, for the Arguments setting. */
+export function claudeChildHomePath({
+  inheritedEnv,
+  overlay
+}: Pick<ClaudeChildEnvSources, 'inheritedEnv' | 'overlay'>): string | undefined {
+  const env = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
+  return readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME')
+}
+
 export function resolveClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChildEnvSources> {
   return resolveAgainAfterRefreshOnMissingProgram(
     () => readClaudeChildEnvSources(deps),
     deps.refreshEnvironmentAfterMiss,
     {
-      env: ({ inheritedEnv, overlay }) =>
-        overlayEnvironmentVariables(inheritedEnv, overlay, process.platform),
+      env: ({ inheritedEnv, overlay }) => {
+        const effective = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
+        inheritWindowsDiscoveryPath(inheritedEnv, effective)
+        return effective
+      },
       cwd: deps.resolveWorkingDirectory,
       signal: resolutionSignal(deps.signal, deps.operation)
     },
@@ -81,8 +100,10 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
   assertStructuredAgentResolutionCurrent(deps.operation)
   signal?.throwIfAborted()
   const effectiveEnv = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
+  inheritWindowsDiscoveryPath(inheritedEnv, effectiveEnv)
   const options = {
-    pathEnv: effectiveEnv.PATH ?? effectiveEnv.Path ?? null,
+    pathEnv:
+      readWindowsDiscoveryPath(effectiveEnv) ?? effectiveEnv.PATH ?? effectiveEnv.Path ?? null,
     homePath: effectiveEnv.HOME ?? effectiveEnv.USERPROFILE,
     ...(signal ? { signal } : {})
   }
@@ -124,19 +145,7 @@ export async function claudeChildEnvAsync(
     : env
 }
 
-// Version probes need the launch runtime and PATH, without auth credentials.
-export function claudeProbeEnv(sources: ClaudeChildEnvSources): Record<string, string> {
-  return withOrcaClaudeChatEntrypoint(
-    applyClaudeEnvPatch(
-      claudeChildEnv(sources),
-      {},
-      { stripAuthEnv: true, platform: process.platform }
-    ),
-    process.platform
-  )
-}
-
-/** Async counterpart to claudeProbeEnv, keeping runtime PATH pairing off the main thread. */
+/** Keeps runtime PATH pairing off the main thread. */
 export async function claudeProbeEnvAsync(
   sources: ClaudeChildEnvSources
 ): Promise<Record<string, string>> {

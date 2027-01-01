@@ -8,7 +8,7 @@ export type WslLinkedWorktreeRoutingFileSystem = {
 }
 
 /** known: false includes half-written or unclassifiable .git files. */
-export type WslLinkedWorktreeGitRouteProbeResult = {
+type WslLinkedWorktreeGitRouteProbeResult = {
   usesHostGit: boolean
   known: boolean
 }
@@ -18,11 +18,6 @@ const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[/\\]/
 function parseLinkedGitdir(content: string): string | null {
   const firstLine = content.split(/\r?\n/, 1)[0] ?? ''
   return firstLine.match(/^gitdir:\s*(\S.*?)\s*$/i)?.[1] ?? null
-}
-
-export function parseWindowsLinkedGitdir(content: string): string | null {
-  const gitdir = parseLinkedGitdir(content)
-  return gitdir !== null && WINDOWS_DRIVE_PATH.test(gitdir) ? gitdir : null
 }
 
 export const defaultWslLinkedWorktreeRoutingFileSystem: WslLinkedWorktreeRoutingFileSystem = {

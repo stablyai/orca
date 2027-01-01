@@ -37,7 +37,7 @@ import {
 import { installBotJourneyMainSpies } from './multi-window-bot-golden-spies'
 import { triggerOffscreenBotChatNotification } from './multi-window-bot-golden-notifications'
 
-/** End-to-end 8-step golden journey for multi-window bot pop-out (B6). */
+/** End-to-end 8-step golden journey for multi-window bot pop-out. */
 export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promise<void> {
   const repoPath = createSeededTestRepo({ publishPath: false })
   const stubRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-mw-bot-golden-'))
@@ -173,7 +173,7 @@ export async function runMultiWindowBotPopoutJourney(testInfo: TestInfo): Promis
     })
     await checkStep('3. after opening worker inside bot window', 2, botWindowKey, null)
 
-    // 4. Pop the side chat out as a tab window (and verify Home Chat refuses tab pop-out, B7).
+    // 4. Pop the side chat out as a tab window (and verify Home Chat refuses tab pop-out).
     await assertHomeChatRefusesTabPopout(botPage, seeded.botHomeKey, seeded.homeUnifiedTabId)
 
     const sideTabWindowKey = await claimNewWindow(botPage, {

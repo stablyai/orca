@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalPromptIntent } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalPromptIntent } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'
@@ -77,6 +77,8 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
 }
 
 export const GOOSE_ACP_DIALECT: AcpDialect = {
+  // Goose reports thought_level only for the running model; probe the others when picked.
+  probesModelEfforts: 'on-demand',
   normalizeToolUpdate,
   // Titles are `<tool> · <preview>`, and Goose may later replace them with a generated summary.
   toolName: (update) =>

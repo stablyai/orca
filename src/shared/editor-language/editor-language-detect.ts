@@ -22,10 +22,15 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.cjs': 'javascript',
   '.json': 'json',
   '.jsonc': 'json',
+  '.code-workspace': 'json',
+  '.geojson': 'json',
+  '.webmanifest': 'json',
+  '.tfstate': 'json',
   // Excalidraw scenes are JSON documents; Source shows them as such.
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
   '.jsonl': 'jsonl',
+  '.ndjson': 'jsonl',
   '.env': 'dotenv',
   '.ipynb': 'notebook',
   '.md': 'markdown',
@@ -50,6 +55,24 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.twig': 'twig',
   '.xml': 'xml',
   '.svg': 'xml',
+  '.resx': 'xml',
+  '.fsproj': 'xml',
+  '.vbproj': 'xml',
+  '.vcxproj': 'xml',
+  '.shproj': 'xml',
+  '.wixproj': 'xml',
+  '.proj': 'xml',
+  '.dbproj': 'xml',
+  '.sqlproj': 'xml',
+  '.projitems': 'xml',
+  '.resw': 'xml',
+  '.csdef': 'xml',
+  '.cscfg': 'xml',
+  '.slnx': 'xml',
+  '.nuspec': 'xml',
+  '.pubxml': 'xml',
+  '.wsdl': 'xml',
+  '.rss': 'xml',
   '.entitlements': 'xml',
   '.storyboard': 'xml',
   '.xib': 'xml',
@@ -73,6 +96,11 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.cc': 'cpp',
   '.cxx': 'cpp',
   '.hpp': 'cpp',
+  '.inl': 'cpp',
+  '.ipp': 'cpp',
+  '.tpp': 'cpp',
+  // Arduino sketches are C++.
+  '.ino': 'cpp',
   '.cu': 'cuda-cpp',
   '.cuh': 'cuda-cpp',
   '.cs': 'csharp',
@@ -88,6 +116,11 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.just': 'shell',
   '.bash': 'shell',
   '.zsh': 'shell',
+  '.zsh-theme': 'shell',
+  '.ksh': 'shell',
+  // Gentoo ebuilds and eclasses are bash scripts.
+  '.ebuild': 'shell',
+  '.eclass': 'shell',
   '.fish': 'shell',
   '.bat': 'bat',
   '.cmd': 'bat',
@@ -122,6 +155,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.erl': 'erlang',
   '.hrl': 'erlang',
   '.hs': 'haskell',
+  // Monaco lists .ml and .mli under F#, whose // comments are not valid OCaml.
+  '.ml': 'ocaml',
+  '.mli': 'ocaml',
   '.clj': 'clojure',
   // Why: Monaco registers Solidity under the id 'sol'; 'solidity' is only an alias.
   '.sol': 'sol',
@@ -142,9 +178,19 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tf': 'hcl',
   '.hcl': 'hcl',
   '.abap': 'abap',
-  '.prisma': 'graphql',
+  '.prisma': 'prisma',
   '.csv': 'csv',
-  '.tsv': 'tsv'
+  '.tsv': 'tsv',
+  // Ignore files with # comments, shown like .gitignore; also web.dockerignore and the like.
+  '.dockerignore': 'ini',
+  '.containerignore': 'ini',
+  '.npmignore': 'ini',
+  '.prettierignore': 'ini',
+  '.eslintignore': 'ini',
+  '.stylelintignore': 'ini',
+  '.helmignore': 'ini',
+  '.gcloudignore': 'ini',
+  '.vscodeignore': 'ini'
 }
 
 const FILENAME_TO_LANGUAGE: Record<string, string> = {
@@ -155,15 +201,28 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   GNUmakefile: 'makefile',
   Snakefile: 'python',
   Justfile: 'shell',
+  // Arch and Alpine package recipes are bash scripts without a shebang.
+  PKGBUILD: 'shell',
+  APKBUILD: 'shell',
   '.justfile': 'shell',
   'CMakeLists.txt': 'cmake',
   Fastfile: 'ruby',
   Appfile: 'ruby',
   'pubspec.lock': 'yaml',
   'Podfile.lock': 'yaml',
+  // Package files that are TOML (shown as ini, like .toml) or JSON under another name.
+  'Cargo.lock': 'ini',
+  'poetry.lock': 'ini',
+  'uv.lock': 'ini',
+  Pipfile: 'ini',
+  'Pipfile.lock': 'json',
+  'composer.lock': 'json',
+  'deno.lock': 'json',
+  'flake.lock': 'json',
   '.gitignore': 'ini',
   '.gitattributes': 'ini',
   '.editorconfig': 'ini',
+  '.gitmodules': 'ini',
   '.env': 'dotenv',
   '.env.local': 'dotenv',
   '.env.development': 'dotenv',
@@ -174,7 +233,9 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   '.bash_profile': 'shell',
   '.bash_login': 'shell',
   '.bash_logout': 'shell',
+  '.bash_aliases': 'shell',
   '.profile': 'shell',
+  '.xprofile': 'shell',
   '.zshrc': 'shell',
   '.zshenv': 'shell',
   '.zprofile': 'shell',
@@ -245,15 +306,11 @@ export function detectLanguage(filePath: string, content?: string): string {
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerFilename.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
-    // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
-    (/^(docker|container)file\./.test(lowerFilename) &&
-    ext !== '.dockerignore' &&
-    ext !== '.containerignore'
-      ? 'dockerfile'
-      : undefined) ??
+    // Build variants like Dockerfile.dev.
+    (/^(docker|container)file\./.test(lowerFilename) ? 'dockerfile' : undefined) ??
     (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
-  // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
-  if (language === 'plaintext' && ext === '' && content !== undefined) {
+  // Why: only extensionless names and dotfiles like .pre-commit use the shebang; unmapped extensions like .txt stay plaintext.
+  if (language === 'plaintext' && (ext === '' || ext === lowerFilename) && content !== undefined) {
     return detectShebangLanguage(content) ?? 'plaintext'
   }
   return language

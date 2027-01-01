@@ -1,9 +1,9 @@
 import type { AppState } from '@/store/types'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import { aliasKey } from './orchestration-row-identities'
 
 export const EMPTY: Record<string, never> = {}
@@ -25,7 +25,7 @@ export type HostContribution = {
   host: string | null
 }
 
-export type MergedHostMap = {
+type MergedHostMap = {
   values: Map<string, string | null>
   singleCounts: Map<string, number>
   multiCounts: Map<string, Map<string | null, number>>

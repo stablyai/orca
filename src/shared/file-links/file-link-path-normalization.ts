@@ -2,15 +2,16 @@ import {
   isWindowsAbsolutePathLike,
   msysDrivePathToWindows
 } from '../file-access/cross-platform-path'
+import { stripWin32LongPathPrefix } from '../file-access/windows-path-access'
 import { isWslUncPath } from '../file-access/wsl-paths'
 
-export type NormalizedAbsolutePath = {
+type NormalizedAbsolutePath = {
   normalized: string
   comparisonKey: string
   rootKind: 'posix' | 'windows' | 'unc'
 }
 
-export type WindowsDriveRelativePath = {
+type WindowsDriveRelativePath = {
   driveLetter: string
   relativePath: string
 }
@@ -63,9 +64,10 @@ export type NormalizeAbsolutePathOptions = {
 }
 
 export function normalizeAbsolutePath(
-  pathValue: string,
+  rawPathValue: string,
   options?: NormalizeAbsolutePathOptions
 ): NormalizedAbsolutePath | null {
+  const pathValue = stripWin32LongPathPrefix(rawPathValue)
   // Require a separator after the drive colon (or bare `D:` root) so `C:foo` is not read as `C:/foo`.
   const windowsDriveMatch = /^([A-Za-z]):(?:[\\/]([\s\S]*)|$)$/.exec(pathValue)
   if (windowsDriveMatch) {

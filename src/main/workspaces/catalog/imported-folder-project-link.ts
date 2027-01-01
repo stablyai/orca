@@ -1,39 +1,26 @@
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   assertImportedFolderRemoteMatchesProject,
+  importedFolderOriginNamesProject,
   resolveExplicitFolderLink,
   resolveImportedFolderProjectLink
-} from '../../../shared/project/host-setup/imported-folder-project-identity'
+} from '#shared/project/host-setup/imported-folder-project-identity'
 import {
   getProjectIdentityKey,
   getProjectIdForProviderIdentity,
   hasProjectRemoteIdentity
-} from '../../../shared/project/host-setup/project-host-setup-projection'
-import type { ProjectHostSetupExistingFolderArgs } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { assertWslMoveHostSetupWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
+import { noteProjectRowLinked } from '../../persistence/tracking-repos/project-add-claims'
 
 export type RepositoryMetadataOwner = {
   enqueueRepositoryMetadata: (repos: readonly Repo[]) => void
   resolveRepositoryMetadata: (repo: Repo) => Promise<boolean>
-}
-
-/** A concurrent import can claim a new registration while its creator is awaiting metadata. */
-export function rollbackUnclaimedRegistration(store: RuntimeStore | null, repo: Repo): void {
-  const host = getRepoExecutionHostId(repo)
-  const current = store
-    ?.getRepos()
-    .find((entry) => entry.id === repo.id && getRepoExecutionHostId(entry) === host)
-  if (
-    current &&
-    current.path === repo.path &&
-    !current.linkedFolderProjectId &&
-    current.projectHostSetupMethod === repo.projectHostSetupMethod
-  ) {
-    store?.removeProjectForHost?.(current)
-  }
+  proveOriginIsNotFork: (repo: Repo, projectId: string) => Promise<boolean>
 }
 
 export async function linkImportedFolderToProject(
@@ -70,7 +57,7 @@ export async function linkImportedFolderToProject(
     })
     return repo
   }
-  const project = store.getProjects?.().find((entry) => entry.id === args.projectId)
+  const project = store.getProjects().find((entry) => entry.id === args.projectId)
   const provider = project?.providerIdentity ?? args.projectProviderIdentity
   const selectedProvider =
     provider && getProjectIdForProviderIdentity(provider) === args.projectId ? provider : undefined
@@ -110,12 +97,20 @@ export async function linkImportedFolderToProject(
     assertImportedFolderRemoteMatchesProject(folderRemote, selectedProvider)
   }
   if (projectedId !== args.projectId) {
+    // The saved null may describe an older origin, so only fresh evidence rules out a fork.
+    const originIsProvenNonFork =
+      repo.upstream === null &&
+      selectedProvider !== undefined &&
+      importedFolderOriginNamesProject(folderRemote, args.projectId) &&
+      (await metadata.proveOriginIsNotFork(repo, args.projectId))
+    repo = currentRow()
     Object.assign(
       updates,
       resolveImportedFolderProjectLink(
-        { ...candidate, ...folderRemote },
+        { ...repo, ...updates, ...folderRemote },
         args.projectId,
-        selectedProvider
+        selectedProvider,
+        originIsProvenNonFork && repo.upstream === null
       )
     )
   } else if (needsEvidence && repo.upstream === undefined) {
@@ -129,6 +124,7 @@ export async function linkImportedFolderToProject(
   if (!updated) {
     throw new Error(`Project setup repo disappeared before it could be linked: ${repo.id}`)
   }
+  noteProjectRowLinked(updated, updates.linkedFolderProjectId)
   if (getProjectIdentityKey(updated) !== args.projectId) {
     throw new Error('Imported folder does not match the selected project identity.')
   }

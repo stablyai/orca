@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '../../ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { MobileEmulatorAgentSetupGuideSteps } from './MobileEmulatorAgentSetupGuideSteps'
 import type { useMobileEmulatorAgentSetupState } from './use-mobile-emulator-agent-setup-state'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,7 +41,7 @@ export function MobileEmulatorAgentSetupGuide({
       className="overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]"
     >
       <div className="flex items-center gap-2 px-3 py-2">
-        <p className="min-w-0 flex-1 text-[11px] leading-4 text-muted-foreground">
+        <p role="status" className="min-w-0 flex-1 text-[11px] leading-4 text-muted-foreground">
           {setup.setupComplete ? (
             <span className="font-medium text-foreground">
               {t(
@@ -97,15 +98,33 @@ export function MobileEmulatorAgentSetupGuide({
                 aria-expanded={expanded}
                 onClick={() => setExpanded((value) => !value)}
               >
-                {expanded
-                  ? t(
-                      'auto.components.emulator.pane.MobileEmulatorAgentSetupGuide.6d950431d2',
-                      'Hide'
-                    )
-                  : t(
-                      'auto.components.emulator.pane.MobileEmulatorAgentSetupGuide.ebceac65a4',
-                      'Set up'
-                    )}
+                <span className="inline-grid text-center">
+                  <span className="col-start-1 row-start-1">
+                    {expanded
+                      ? t(
+                          'auto.components.emulator.pane.MobileEmulatorAgentSetupGuide.6d950431d2',
+                          'Hide'
+                        )
+                      : t(
+                          'auto.components.emulator.pane.MobileEmulatorAgentSetupGuide.ebceac65a4',
+                          'Set up'
+                        )}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="invisible col-start-1 row-start-1 select-none"
+                  >
+                    {expanded
+                      ? t(
+                          'auto.components.emulator.pane.MobileEmulatorAgentSetupGuide.ebceac65a4',
+                          'Set up'
+                        )
+                      : t(
+                          'auto.components.emulator.pane.MobileEmulatorAgentSetupGuide.6d950431d2',
+                          'Hide'
+                        )}
+                  </span>
+                </span>
                 {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
               </Button>
             </>
@@ -113,7 +132,7 @@ export function MobileEmulatorAgentSetupGuide({
         </div>
       </div>
 
-      {expanded && !setup.setupComplete ? (
+      <Collapse open={expanded && !setup.setupComplete}>
         <div className="scrollbar-sleek max-h-[min(36vh,16rem)] overflow-y-auto border-t border-border/60 px-3 pb-2">
           <MobileEmulatorAgentSetupGuideSteps setup={setup} />
           <div className="pb-1 pt-1">
@@ -129,7 +148,7 @@ export function MobileEmulatorAgentSetupGuide({
             </button>
           </div>
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

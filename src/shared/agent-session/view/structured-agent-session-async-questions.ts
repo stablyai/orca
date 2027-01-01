@@ -9,9 +9,9 @@ import {
   type AsyncQuestionContributor
 } from '../../native-chat/input/native-chat-ask'
 import { isDeliveredNativeChatUserMessage } from '../../native-chat/input/questions/native-chat-ask-answer'
+import type { AgentSessionAwaitedQuestion } from '../agent-session-wire'
 import { projectStructuredAgentSessionMessages } from './structured-agent-session-message-projection'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
-import type { AgentSessionAwaitedQuestion } from '../agent-session-wire'
 import { normalizeOptionalMultilineField } from '../../agent-status/contracts/agent-status-field-normalization'
 import { AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 
@@ -38,9 +38,25 @@ export function newestOpenStructuredAgentSessionAsyncQuestion(
   }
   // Kept whole and multiline, bounded like the assistant's own prose, so a card can show it as asked.
   const text = open.questions.map((question) => question.question).join('\n\n')
+  const [only] = open.questions
+  const singlePick =
+    open.questions.length === 1 &&
+    only !== undefined &&
+    !only.multiSelect &&
+    only.options.length > 0
   return {
     itemId: open.sourceRowId,
-    text: normalizeOptionalMultilineField(text, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH) ?? ''
+    text: normalizeOptionalMultilineField(text, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH) ?? '',
+    ...(singlePick
+      ? {
+          singlePick: true as const,
+          ...(only.header ? { header: only.header } : {}),
+          options: only.options.map(({ label, description }) => ({
+            label,
+            ...(description ? { description } : {})
+          }))
+        }
+      : {})
   }
 }
 
@@ -64,7 +80,14 @@ export function shownStructuredAgentSessionAsyncQuestions(
             sourceRowId: awaiting.itemId,
             callSlot: 0,
             timestamp: null,
-            questions: [{ question: awaiting.text, multiSelect: false, options: [] }],
+            questions: [
+              {
+                question: awaiting.text,
+                multiSelect: false,
+                ...(awaiting.singlePick && awaiting.header ? { header: awaiting.header } : {}),
+                options: awaiting.singlePick ? (awaiting.options ?? []) : []
+              }
+            ],
             responseMode: 'message' as const
           }
         ]
@@ -73,7 +96,7 @@ export function shownStructuredAgentSessionAsyncQuestions(
 }
 
 /** Skip hides the skipped row's questions and every earlier one; a row not among them hides none. */
-export function asyncQuestionsAfterSkip<T extends { sourceRowId: string }>(
+function asyncQuestionsAfterSkip<T extends { sourceRowId: string }>(
   contributors: readonly T[],
   skippedThrough: string | undefined
 ): readonly T[] {

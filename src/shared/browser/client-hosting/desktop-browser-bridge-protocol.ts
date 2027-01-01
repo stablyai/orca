@@ -16,13 +16,14 @@ export const DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY = 'browser.desktopBrid
 export const DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY =
   'browser.desktopBridge.mouse-click-expect-url.v1'
 /** Older desktops drop the whole attachment on a method they don't allow, so tab annotations need this. */
-export const DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY =
-  'browser.desktopBridge.tab-annotations.v1'
+const DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY = 'browser.desktopBridge.tab-annotations.v1'
 /** Same reason: pdf, network log, device/media/offline/geolocation emulation and page storage need this. */
 export const DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY = 'browser.desktopBridge.page-tools.v1'
 /** Older desktops drop tab create's activate, so `tab create --focus` needs this. */
 export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
   'browser.desktopBridge.tab-create-focus.v1'
+/** Older desktops send a random per-launch bridgeClientId instead of their declared installation id. */
+export const DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY = 'browser.desktopBridge.instance-id.v1'
 /** What the desktop's attach stream claims on top of its ordinary client capabilities. */
 export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
@@ -32,10 +33,12 @@ export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
 ] as const
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE = 'desktop_browser_bridge_unavailable'
+export const DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE = 'desktop_browser_bridge_ambiguous'
 export const DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE = 'desktop_browser_bridge_not_forwarded'
 export const DESKTOP_BROWSER_BRIDGE_SCOPE_CODE = 'desktop_browser_bridge_out_of_scope'
 export const DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE = 'desktop_browser_bridge_unrouted'
@@ -43,7 +46,7 @@ export const DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE = 'desktop_browser_bridge_unro
 export const DESKTOP_BROWSER_BRIDGE_SETTING_LABEL = 'Browser tab control'
 
 /** The desktop also withholds the bridge while this host's pages browse from the desktop's own network. */
-export const DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL = 'Settings › Browser › SSH workspaces'
+const DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL = 'Settings › Browser › SSH workspaces'
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Orca desktop is sharing its browser with this host. On your desktop, open this host's SSH settings and turn on "${DESKTOP_BROWSER_BRIDGE_SETTING_LABEL}", make sure ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} is "SSH host" (and click "Use SSH host" next to this host if listed), and keep the host connected. The desktop needs an Orca version that supports it.`
 
@@ -107,7 +110,7 @@ export const DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES: ReadonlyMap<string, str
 ])
 
 /** Unlike the pre-1.4.225 arbitrary CLI relay, allow browser commands only: no desktop files, clipboard, cookies/headers, raw agent-browser, profile/identity changes or certificate bypass. Upload and download move the host's own files, never the desktop's. */
-export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
+const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.tabList',
   'browser.tabCurrent',
   'browser.tabShow',

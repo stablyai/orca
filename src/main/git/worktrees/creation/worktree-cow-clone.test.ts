@@ -317,23 +317,30 @@ describeCow('worktree CoW clone helper and template engine', () => {
     }
   })
 
-  it('checks out under the target branch config and retires the template', async () => {
+  it('builds full templates beside a sparse worktree but never from a sparse checkout', async () => {
     if ((await probeCowSupport(root, root)) === null) {
       return
     }
-    const repoDir = join(root, 'onbranch-repo')
-    const wtsDir = join(root, 'onbranch-wts')
-    await mkdir(wtsDir, { recursive: true })
-    await initRepo(repoDir)
-    expect(await ensureCowTemplateForRepo(repoDir, wtsDir, 'main')).toBe(true)
+    const repo = join(root, 'repo')
+    const wts = join(root, 'wts')
+    await mkdir(wts)
+    await initRepo(repo)
+    const sparse = join(root, 'sparse')
+    await git(repo, 'worktree', 'add', '--detach', sparse)
+    await git(repo, 'config', 'extensions.worktreeConfig', 'true')
+    await git(sparse, 'sparse-checkout', 'init', '--cone')
+    await expect(lstat(join(sparse, 'src'))).rejects.toThrow()
 
-    await writeFile(join(repoDir, '.git', 'feature.conf'), '[core]\n\tautocrlf = true\n')
-    await git(repoDir, 'config', 'includeIf.onbranch:feature-*.path', 'feature.conf')
-    const featureWt = join(wtsDir, 'wt-feature')
-    await addWorktree(repoDir, featureWt, 'feature-crlf', 'main')
-    expect(await readFile(join(featureWt, 'README.md'), 'utf8')).toBe('v2\r\n')
-    if (await supportsGitHookRun(repoDir)) {
-      expect(getReadyCowTemplate(repoDir, wtsDir)).toBeNull()
-    }
+    expect(await ensureCowTemplateForRepo(repo, wts, 'main')).toBe(true)
+    const templatePath = getReadyCowTemplate(repo, wts)!.templatePath
+    expect(await readFile(join(templatePath, 'src', 'second.txt'), 'utf8')).toBe('second\n')
+    const full = join(wts, 'full')
+    await addWorktree(repo, full, 'feat/full', 'main')
+    expect(await readFile(join(full, 'src', 'second.txt'), 'utf8')).toBe('second\n')
+    expect(await git(full, 'status', '--porcelain')).toBe('')
+
+    await _resetCowTemplatesForTests()
+    await git(repo, 'sparse-checkout', 'init', '--cone')
+    expect(await ensureCowTemplateForRepo(repo, wts, 'main')).toBe(false)
   })
 })

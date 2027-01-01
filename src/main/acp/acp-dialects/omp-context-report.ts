@@ -2,9 +2,14 @@ import {
   MAX_CONTEXT_CATEGORIES,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   type AgentSessionContextUsageCategory
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import type { AcpContextReport } from './acp-context-report-dialect'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import type { AcpContextReport, AcpContextReportCommand } from './acp-context-report-dialect'
+
+export const OMP_CONTEXT_REPORT: AcpContextReportCommand = {
+  name: 'context',
+  read: readOmpContextReport
+}
 
 const HEADER = /^Context window: (\d+) tokens \((\d+)% used\)$/u
 // The bar's filled and empty blocks, escaped: the server bundle is ASCII only.
@@ -12,9 +17,9 @@ const ROW = /^ {2}(\S.*?) +\[[\u2588\u2591]+\] +\d+% +(\d+) tokens$/u
 // Savings estimates after the bars, not part of the window: `Snapcompact: …` or `Snapcompact (…):`.
 const TRAILER = /^Snapcompact\b/u
 // Rows for space not in use, under the names Claude's report gives them.
-const UNUSED_ROWS: Readonly<Record<string, string>> = {
-  'Auto-compact buf': 'Autocompact buffer',
-  Free: 'Free space'
+const UNUSED_ROWS: Readonly<Record<string, { id: string; name: string }>> = {
+  'Auto-compact buf': { id: 'autocompact_buffer', name: 'Autocompact buffer' },
+  Free: { id: 'free_space', name: 'Free space' }
 }
 
 /** Reads `/context` (context-report.ts): a header, then one bar per category. */
@@ -52,7 +57,7 @@ export function readOmpContextReport(text: string): AcpContextReport | null {
       categories.length < MAX_CONTEXT_CATEGORIES &&
       label.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS
     ) {
-      categories.push({ name: unused ?? label, tokens })
+      categories.push(unused ? { ...unused, tokens } : { name: label, tokens })
     }
   }
   return usedTokens > 0
