@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
-import { useUnsentFolderPrompts } from './unsent-folder-prompts'
+import { useUnsentFolderPrompts } from '@/lib/workspace/creation/folder/unsent-folder-prompts'
 
 export default function UnsentFolderPromptDialog({
   prompt

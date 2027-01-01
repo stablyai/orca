@@ -1,5 +1,5 @@
-import { useUnsentFolderPrompts } from '@/components/sidebar/workspace-creation/folder/unsent-folder-prompts'
-import { revealFolderAfterStartupRefusal } from '@/components/sidebar/workspace-creation/folder/reveal-folder-after-startup-refusal'
+import { useUnsentFolderPrompts } from './unsent-folder-prompts'
+import { revealFolderAfterStartupRefusal } from './reveal-folder-after-startup-refusal'
 import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,

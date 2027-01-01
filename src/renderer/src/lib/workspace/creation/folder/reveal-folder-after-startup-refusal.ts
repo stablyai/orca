@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
@@ -40,7 +40,7 @@ export function revealFolderAfterStartupRefusal(
           ),
           onClick: async (event) => {
             event.preventDefault()
-            await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId })
+            await appStoreActions.fetchFolderWorkspaces({ runtimeEnvironmentId })
             revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
           }
         }

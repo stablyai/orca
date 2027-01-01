@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react'
 import { ModalBoundary } from '@/app-shell/root-surfaces/app-root-surface-boundaries'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useUnsentFolderPrompts } from './unsent-folder-prompts'
+import { useUnsentFolderPrompts } from '@/lib/workspace/creation/folder/unsent-folder-prompts'
 
 function createDialog() {
   // Reloading the window would erase the unsent prompts.
