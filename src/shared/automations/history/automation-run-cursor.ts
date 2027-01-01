@@ -7,18 +7,22 @@ type AutomationRunCursor =
   | { kind: 'key'; createdAt: number; id: string }
   | { kind: 'offset'; offset: number }
 
-function decodeAutomationRunCursor(cursor: string | undefined): AutomationRunCursor | null {
+export function decodeAutomationRunCursor(cursor: string | undefined): AutomationRunCursor | null {
   if (!cursor) {
     return null
   }
   const separator = cursor.indexOf(':')
-  if (separator === -1) {
-    const offset = Number.parseInt(cursor, 10)
-    return Number.isFinite(offset) && offset > 0 ? { kind: 'offset', offset } : null
+  const digits = separator === -1 ? cursor : cursor.slice(0, separator)
+  const value = Number(digits)
+  if (!/^\d+$/.test(digits) || !Number.isSafeInteger(value)) {
+    return null
   }
-  const createdAt = Number.parseInt(cursor.slice(0, separator), 10)
+  if (separator === -1) {
+    // A legacy offset indexes a JS array. A timestamp missing its :id cannot fit.
+    return value > 0 && value < 2 ** 32 ? { kind: 'offset', offset: value } : null
+  }
   const id = cursor.slice(separator + 1)
-  return Number.isFinite(createdAt) && id ? { kind: 'key', createdAt, id } : null
+  return id && !/\s/.test(id) ? { kind: 'key', createdAt: value, id } : null
 }
 
 /** The keyset cursor that resumes after `run`. */

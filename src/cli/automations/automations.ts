@@ -1,4 +1,5 @@
 import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import { decodeAutomationRunCursor } from '#shared/automations/history/automation-run-cursor'
 import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -273,6 +274,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const automationId = getPresentStringFlag(flags, 'id')
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     const cursor = getPresentStringFlag(flags, 'cursor')
+    if (cursor !== undefined && !decodeAutomationRunCursor(cursor)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Invalid --cursor. Use the next cursor from orca automations runs.'
+      )
+    }
     if (limit === undefined && cursor === undefined) {
       printResult(
         await readAllAutomationRuns(automationRunsRpc(client), automationId),
