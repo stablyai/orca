@@ -4,6 +4,7 @@ import { buildRelativeImportCandidates, normalizePosixUnderRoot } from './import
 import { resolveImportTargetPath } from './import-path-resolver'
 import { clearDefinitionResolutionCache } from './symbol-definition-resolver'
 import { extractDeclarationSnippet, formatHoverMarkdownBlocks } from './symbol-hover-resolver'
+import { areSameFilePaths } from './same-file-paths'
 import {
   buildTsconfigAliasCandidates,
   clearTsconfigPathsCache,
@@ -159,6 +160,18 @@ describe('tsconfig-paths-resolver & path security', () => {
 })
 
 describe('POSIX literal backslash in navigation paths', () => {
+  it('matches local Windows UNC paths without folding WSL UNC tails', () => {
+    expect(
+      areSameFilePaths('\\\\server\\share\\Src\\App.ts', '\\\\SERVER\\SHARE\\src\\app.ts')
+    ).toBe(true)
+    expect(
+      areSameFilePaths(
+        '\\\\wsl.localhost\\Ubuntu\\home\\user\\App.ts',
+        '\\\\WSL.LOCALHOST\\ubuntu\\home\\user\\app.ts'
+      )
+    ).toBe(false)
+  })
+
   it('keeps a literal backslash in a POSIX cross-file candidate path', () => {
     const candidate = (filePath: string, relativePath: string) => ({
       filePath,

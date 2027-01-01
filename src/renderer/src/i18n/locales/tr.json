@@ -3729,6 +3729,7 @@
         "importedOne": "1 değişken eklendi",
         "importedMany": "{{count}} değişken eklendi",
         "invalidNameShort": "A–Z, 0–9 ve _ kullanın",
+        "invalidNameMixedCase": "A–Z, a–z, 0–9 ve _ kullanın",
         "duplicateName": "{{key}} zaten mevcut",
         "removedToast": "{{key}} kaldırıldı",
         "title": "Ortam değişkenleri",
@@ -26400,6 +26401,8 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} gönderilmemiş sohbet mesajı silinecek.",
           "chatDrafts_other": "{{count}} gönderilmemiş sohbet mesajı silinecek.",
+          "commitMessages_one": "{{count}} gönderilmemiş commit mesajı silinecek.",
+          "commitMessages_other": "{{count}} gönderilmemiş commit mesajı silinecek.",
           "savedTerminals_one": "{{count}} terminalin kaydedilmiş metni silinecek.",
           "savedTerminals_other": "{{count}} terminalin kaydedilmiş metni silinecek.",
           "keptFiles_one": "Kayıp bir çalışma alanından saklanan {{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}",
