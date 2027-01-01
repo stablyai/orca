@@ -3,7 +3,6 @@ import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpand
 import { nativeChatToolRunDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
-import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -19,8 +18,7 @@ import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/
 import { nativeChatRunCallWords, nativeChatToolRunSentence } from './native-chat-tool-run-label'
 import {
   NativeChatLiveClock,
-  NativeChatLiveStepContext,
-  NativeChatLiveSweep
+  NativeChatLiveStepContext
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
@@ -32,8 +30,12 @@ import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInpu
 import { NativeChatBackgroundTaskRun } from '../tasks/NativeChatBackgroundTaskRun'
 import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { useNativeChatCommandFind } from '../../viewport/find/use-native-chat-command-find'
-import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
 import { NativeChatLiveRunLine, useNativeChatLiveRunLine } from './NativeChatLiveRunLine'
+import {
+  NativeChatRunHeaderButton,
+  NativeChatRunHeaderCheck,
+  NativeChatRunHeaderWords
+} from './NativeChatRunHeader'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
@@ -211,8 +213,8 @@ export function NativeChatToolRun({
       {!showsHeader ? null : (
         <div className="flex items-start gap-1">
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
-          <button
-            type="button"
+          <NativeChatRunHeaderButton
+            iconName={settledHeaderIcon}
             onClick={() => {
               if (!open && !live) {
                 transcriptScroll?.readerLeavesEnd()
@@ -220,21 +222,13 @@ export function NativeChatToolRun({
               setClickedCall(open ? undefined : liveLine?.call)
               setOpen(!open)
             }}
-            className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex-1"
             aria-expanded={open}
             // Hover text, which screen readers read after the row's words.
             title={loneCommand ? truncateToolDetail(loneCommand.command) : undefined}
             aria-live="polite"
             data-native-chat-tool-run-state={live ? 'live' : 'settled'}
           >
-            {settledHeaderIcon ? (
-              <span className="flex h-[1lh] shrink-0 items-center self-start">
-                <NativeChatToolRunIcon
-                  iconName={settledHeaderIcon}
-                  className="text-chat-foreground-faint"
-                />
-              </span>
-            ) : null}
             {liveLine ? (
               <NativeChatLiveRunLine
                 line={liveLine}
@@ -245,34 +239,25 @@ export function NativeChatToolRun({
             ) : (
               <>
                 {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
-                <span
+                <NativeChatRunHeaderWords
+                  words={headerWords}
+                  running={running}
                   dir={ownWords ? 'auto' : undefined}
                   className={cn(
-                    'min-w-0 text-sm leading-relaxed transition-colors',
                     (ownWords ? found === null : live)
                       ? 'truncate'
                       : 'whitespace-normal break-words',
                     !ownWords && !live && 'line-clamp-2',
                     // Leaves the call, failure count and clock their room; the count gives way first.
-                    live && callLabel !== null && 'max-w-[max(3rem,100%-10rem)] shrink-0',
-                    running
-                      ? 'relative text-muted-foreground'
-                      : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
+                    live && callLabel !== null && 'max-w-[max(3rem,100%-10rem)] shrink-0'
                   )}
-                >
-                  {headerWords}
-                  {running ? <NativeChatLiveSweep words={headerWords} /> : null}
-                </span>
+                />
                 <NativeChatToolRunCallCounts
                   failed={failedCallCount}
                   interrupted={interruptedCallCount}
                 />
                 {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
-                {!live && runSucceeded ? (
-                  <span className="flex h-[1lh] shrink-0 items-center self-start">
-                    <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
-                  </span>
-                ) : null}
+                {!live && runSucceeded ? <NativeChatRunHeaderCheck /> : null}
                 {callLabel ? (
                   <span
                     className={cn(
@@ -286,7 +271,7 @@ export function NativeChatToolRun({
                 {clock ? <NativeChatLiveClock /> : null}
               </>
             )}
-          </button>
+          </NativeChatRunHeaderButton>
           <NativeChatBrowserRunPageButton calls={headerBlocks.filter(isToolCallBlock)} />
           <NativeChatMcpAppToggles blocks={headerBlocks} />
         </div>

@@ -10,7 +10,7 @@ import { useNativeChatLaunchCall } from './native-chat-launch-call-context'
 const CODE_CLASS =
   'overflow-auto whitespace-pre-wrap font-mono text-chat-code [overflow-wrap:anywhere] scrollbar-sleek'
 
-export function NativeChatBackgroundCommandOutput({
+function NativeChatBackgroundCommandOutput({
   output,
   failed
 }: {

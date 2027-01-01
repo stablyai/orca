@@ -1,33 +1,21 @@
-import { useContext } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import { nativeChatBackgroundTaskRun } from '#shared/native-chat/transcript/turns/native-chat-background-task-run'
-import {
-  nativeChatLooksLikeCommand,
-  nativeChatTidyCommand
-} from '#shared/native-chat/tools/native-chat-tidy-command'
 import { sayBackgroundTaskTranslated } from '@/lib/agent-status/presentation/background-task-words-text'
 import { NativeChatLiveSweep } from '../../conversation/turns/NativeChatLiveClock'
 import { NativeChatEventRow } from '../../messages/events/NativeChatEventRow'
 import { SubagentElapsed } from '../../subagents/NativeChatSubagentRun'
-import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
-import {
-  NativeChatBackgroundCommandDetails,
-  NativeChatBackgroundCommandOutput
-} from './NativeChatBackgroundCommandDetails'
+import { NativeChatBackgroundCommandRun } from './NativeChatBackgroundCommandRun'
 
-/** One background task in words, like a subagent's row: its name, its state unless it finished
- *  well, then its time. A command opens to what it ran and reported. */
+/** One background task. A command reads as the tool runs around it; any other task in words, like a
+ *  subagent's row: its name, its state unless it finished well, then its time. */
 export function NativeChatBackgroundTaskRun({
   block,
-  showsCommand = true,
   countsTime = true
 }: {
   block: NativeChatBackgroundTaskBlock
-  /** False where the command is already shown above the row: output then reads open, without a disclosure. */
-  showsCommand?: boolean
   /** False where the block is read once: a running time would count on past the task's end. */
   countsTime?: boolean
 }): React.JSX.Element {
@@ -36,78 +24,34 @@ export function NativeChatBackgroundTaskRun({
   const row = recomputeOn([t], () =>
     nativeChatBackgroundTaskRun(block, sayBackgroundTaskTranslated, t)
   )
-  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
-  const { dotState, exitCode, commandOutput } = row
-  const failed = dotState === 'failed'
-  const working = dotState === 'working'
-  const opens = row.kind === 'command' && showsCommand
-  // The row names what ran; the `cd … &&` and env setup stay in the tooltip and the open details.
-  const name =
-    row.kind === 'command' && nativeChatLooksLikeCommand(row.label)
-      ? nativeChatTidyCommand(row.label)
-      : row.label
-  const exitWords =
-    exitCode === null
-      ? null
-      : t('components.native-chat.tool.exitCode', 'exit {{value0}}', { value0: exitCode })
-  const badExit = exitCode !== null && exitCode !== 0
+  if (row.kind === 'command') {
+    return <NativeChatBackgroundCommandRun block={block} row={row} countsTime={countsTime} />
+  }
+  const failed = row.dotState === 'failed'
+  const working = row.dotState === 'working'
   const stateWords = working
     ? t('components.native-chat.eventRow.running', 'Running')
-    : badExit
-      ? exitWords
-      : failed
-        ? t('components.native-chat.eventRow.failed', 'Failed')
-        : dotState === 'done'
-          ? opens
-            ? null
-            : exitWords
-          : row.stateWords
-  // A finished command's outcome waits with its log; a failure keeps its reason on the row.
-  const settledOutcome = opens && !failed && !badExit ? (exitWords ?? row.sentence) : null
+    : failed
+      ? t('components.native-chat.eventRow.failed', 'Failed')
+      : row.dotState === 'done'
+        ? null
+        : row.stateWords
   const facts = [row.tokens, row.duration].filter(Boolean).join(' · ')
   return (
     <div className="min-w-0 font-sans text-sm leading-relaxed text-chat-foreground-faint">
-      <NativeChatEventRow
-        label={[name, stateWords ?? exitWords ?? row.stateWords, facts].filter(Boolean).join(', ')}
-        cutTitle={row.label}
-        disclosureKey={`background-task:${block.taskId}`}
-        chevronInline
-        chevronAtRest={working}
-        clampDetails={false}
-        onOpenChange={(open) => {
-          // Opening tall details while following the end would push the clicked row away.
-          if (open) {
-            transcriptScroll?.readerLeavesEnd()
-          }
-        }}
-        details={
-          opens ? (
-            <NativeChatBackgroundCommandDetails
-              block={block}
-              label={row.label}
-              output={commandOutput}
-              sentence={settledOutcome}
-              outputFile={row.output}
-              failed={failed}
-            />
-          ) : null
-        }
-      >
+      <NativeChatEventRow>
         <span
-          // An opening row's button carries the whole name instead.
-          title={opens ? undefined : row.label}
+          title={row.label}
           className={cn(
             'truncate',
             working ? 'relative text-muted-foreground' : 'text-chat-foreground'
           )}
         >
-          {name}
-          {working ? <NativeChatLiveSweep words={name} /> : null}
+          {row.label}
+          {working ? <NativeChatLiveSweep words={row.label} /> : null}
         </span>
         {stateWords === null ? null : (
-          <span
-            className={cn('ml-1 shrink-0 tabular-nums', (failed || badExit) && 'text-destructive')}
-          >
+          <span className={cn('ml-1 shrink-0 tabular-nums', failed && 'text-destructive')}>
             {stateWords}
           </span>
         )}
@@ -128,18 +72,12 @@ export function NativeChatBackgroundTaskRun({
           </span>
         ) : null}
       </NativeChatEventRow>
-      {/* A sentence that only says how the command exited repeats the exit code beside it. */}
-      {row.sentence === null || exitCode !== null || settledOutcome !== null ? null : (
+      {row.sentence === null ? null : (
         <p className={cn('text-xs [overflow-wrap:anywhere]', failed && 'text-destructive')}>
           {row.sentence}
         </p>
       )}
-      {opens || commandOutput === null ? null : (
-        <div className="mt-1 rounded-[10px] bg-foreground/[0.035] px-2 py-1.5 dark:bg-foreground/[0.045]">
-          <NativeChatBackgroundCommandOutput output={commandOutput} failed={failed} />
-        </div>
-      )}
-      {opens || row.output === null ? null : (
+      {row.output === null ? null : (
         <p className="mt-0.5 truncate font-mono text-xs">{row.output}</p>
       )}
     </div>

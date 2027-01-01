@@ -153,7 +153,7 @@ export function WorkerDockProviderDetailsDialog({
           />
         ) : null}
         {isCommand ? null : block ? (
-          <NativeChatBackgroundTaskRun block={block} showsCommand countsTime={false} />
+          <NativeChatBackgroundTaskRun block={block} countsTime={false} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {row.reason ??
