@@ -1,6 +1,7 @@
 import type { editor } from 'monaco-editor'
 import { StatusBar, VimMode } from 'monaco-vim'
 import { defineVimDisplayLineMotions } from './vim-display-line-motions'
+import { attachVimLineNumbers } from './vim-line-numbers'
 
 export function attachVim(
   editor: editor.IStandaloneCodeEditor,
@@ -11,8 +12,10 @@ export function attachVim(
   // The bundled initializer refocuses the editor on disposal, even from another pane.
   const bar = new StatusBar(status, editor)
   const vim = Object.assign(new VimMode(editor), { save })
+  const detachLineNumbers = attachVimLineNumbers(editor)
   const detach = (): void => {
     vim.dispose()
+    detachLineNumbers()
     bar.toggleVisibility(false)
     bar.clear()
   }

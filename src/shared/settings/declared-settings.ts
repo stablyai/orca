@@ -19,6 +19,12 @@ type NewProfilesOnlyStaysHere =
 
 /** On/off settings, one entry each: the type, default, settings.json name and access of paired devices follow from it. */
 const DECLARED_SETTINGS = {
+  /** Vim mode's `:set relativenumber` changes it too. */
+  editorVimRelativeLineNumbers: {
+    byDefault: false,
+    settingsFile: 'editor.vimRelativeLineNumbers',
+    clients: 'no-access'
+  },
   diffWordWrap: { byDefault: false, settingsFile: 'diff.wordWrap', clients: 'no-access' },
   diffShowWhitespace: {
     byDefault: false,
