@@ -8,10 +8,10 @@ const JOB_RETIREMENT_POLL_MS = 250
 const NEVER_RUN_RELEASE_WAIT_MS = 2_000
 const JOB_KICKSTART_TIMEOUT_MS = 5_000
 
-type MacDaemonJobState = 'running' | 'stopped' | 'missing' | 'unverifiable'
-type MacDaemonStartupJobState = MacDaemonJobState | 'starting'
+export type MacDaemonJobState = 'running' | 'stopped' | 'missing' | 'unverifiable'
+export type MacDaemonStartupJobState = MacDaemonJobState | 'starting'
 
-function parseMacDaemonJobState(
+export function parseMacDaemonJobState(
   stdout: string,
   options?: { treatNeverStartedAsStarting?: boolean }
 ): MacDaemonStartupJobState {
@@ -63,7 +63,7 @@ async function queryMacDaemonJobState(
   }
 }
 
-async function readMacDaemonJobState(service: string): Promise<MacDaemonJobState> {
+export async function readMacDaemonJobState(service: string): Promise<MacDaemonJobState> {
   const state = await queryMacDaemonJobState(service, false)
   return state === 'starting' ? 'stopped' : state
 }
