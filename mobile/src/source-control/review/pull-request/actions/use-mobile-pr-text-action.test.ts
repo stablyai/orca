@@ -3,10 +3,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { buildUpdatePRBodyParams } from './pr-title-edit'
 import { useMobilePrTextAction } from './use-mobile-pr-text-action'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
+
+it('preserves edits that only add or remove Markdown code block indentation', () => {
+  expect(buildUpdatePRBodyParams(1, '    npm test', 'npm test')).toEqual({
+    prNumber: 1,
+    body: '    npm test'
+  })
+  expect(buildUpdatePRBodyParams(1, 'npm test', '    npm test')).toEqual({
+    prNumber: 1,
+    body: 'npm test'
+  })
+})
 
 // Race: a branch switch changes the PR under the mounted hook while a save is still out.
 it("keeps one PR's unanswered save from locking the next PR's editor", async () => {
