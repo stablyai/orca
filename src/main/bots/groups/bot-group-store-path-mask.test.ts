@@ -29,6 +29,21 @@ describe('masking attachment-store paths', () => {
     )
   })
 
+  it('keeps an earlier web address or unrelated path, but never starts inside a path', () => {
+    const keep = 'Keep the colors unchanged.'
+    for (const url of ['https://example.com/home/help', 'https://example.com/a/-/blob/main/x']) {
+      expect(mask(`ref:${url} ${keep} relative/${STORE}/a.png ok`)).toBe(
+        `ref:${url} ${keep} [image] ok`
+      )
+    }
+    expect(mask(`ref:/home/bob/notes.txt ${keep} file:/opt/My Files/${STORE}/a.png ok`)).toBe(
+      `ref:/home/bob/notes.txt ${keep} file:[image] ok`
+    )
+    expect(mask(`path:/Users/ada/我的 文件/docs/My Files/${STORE}/a.png ok`)).toBe(
+      'path:[image] ok'
+    )
+  })
+
   it('masks each of several paths on one line, and leaves other words alone', () => {
     expect(mask(`two /Users/A B/${STORE}/a.png and /Users/C D/${STORE}/b.png`)).toBe(
       'two [image] and [image]'
