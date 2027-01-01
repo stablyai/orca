@@ -15,7 +15,7 @@ import {
   useConnectorConnect
 } from './connector-connect-state'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
-import { refreshBotGitHub, useBotGitHubRead } from '@/lib/bot-github-state'
+import { refreshBotGitHub, useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
 import {
   addGitHubAccount,
   closeGitHubInstall,

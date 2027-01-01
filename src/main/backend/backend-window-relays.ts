@@ -19,7 +19,6 @@ import type {
   RendererReply,
   RendererRequest
 } from '../runtime/construction/runtime-desktop-surface'
-import type { StarNagWindows } from '../star-nag/service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import { requestRendererReply } from '../window/renderer-relays/renderer-reply-request'
@@ -35,6 +34,7 @@ import type {
 } from '../window/runtime-notifier/runtime-notifier-targets'
 import { setWorkspaceOwnerWindowResolver } from '../window/workspace-window-owner'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import { createStarNagWindows } from './backend-star-nag-windows'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 
 type WindowEntry = {
@@ -244,6 +244,8 @@ function createWindowDirectory(
   }
 }
 
+export type BackendWindowDirectory = ReturnType<typeof createWindowDirectory>
+
 /** Wires backend runtime notifier, desktop window surface, and reveal/sleeping-mail relays. */
 export function installBackendWindowRelays(deps: {
   readonly runtime: OrcaRuntimeService
@@ -440,61 +442,6 @@ export function installBackendWindowRelays(deps: {
         dir.dispose()
         deps.syncLimitsWindows?.(null, false)
       }
-    }
-  }
-}
-
-function createStarNagWindows(
-  dir: ReturnType<typeof createWindowDirectory>,
-  windowsPort: RuntimeNotifierWindowsPort
-) {
-  let startReminder: (() => void) | undefined
-  let refreshRecorder: (() => void) | undefined
-  const primary = () => {
-    const entry = dir.byKey.get(MAIN_WINDOW_KEY)
-    return entry && !entry.row.crashed ? entry : undefined
-  }
-  const recorder = () =>
-    primary() ? undefined : dir.liveEntries().find((e) => e.row.kind !== 'main')
-  const starNagWindows: StarNagWindows = {
-    primaryId: () => primary()?.row.rendererId,
-    show: (mode) => {
-      const target = primary()
-      return !!target && dir.sendToWindow(target.window, 'star-nag:show', { mode })
-    },
-    hide: () => windowsPort.sendToAllFull('star-nag:hide'),
-    recorderId: () => recorder()?.row.rendererId,
-    watchRecorder: (stop) => {
-      let current = recorder()
-      refreshRecorder = () => {
-        const next = recorder()
-        if (current !== next) {
-          current?.notifications.send('star-nag:recorderChanged', false)
-          current = next
-          next?.notifications.send('star-nag:recorderChanged', true)
-        }
-        if (!next && ![...dir.byKey.values()].some((entry) => entry.row.kind !== 'main')) {
-          stop()
-        }
-      }
-      return () => {
-        refreshRecorder = undefined
-        current?.notifications.send('star-nag:recorderChanged', false)
-      }
-    }
-  }
-
-  return {
-    windows: starNagWindows,
-    afterFirstWindow(start: () => void) {
-      startReminder = start
-    },
-    sync() {
-      if (dir.byKey.size > 0 && startReminder) {
-        startReminder()
-        startReminder = undefined
-      }
-      refreshRecorder?.()
     }
   }
 }

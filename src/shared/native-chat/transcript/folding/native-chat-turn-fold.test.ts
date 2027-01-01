@@ -4,10 +4,14 @@ import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../agent-session/journ
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
+  isToolResultBlock,
+  type NativeChatBackgroundTaskBlock,
   type NativeChatMessage,
   type NativeChatTextBlock,
   type NativeChatToolCallBlock
 } from '../../native-chat-types'
+import { backgroundTaskJournalBody } from '../../input/task-lists/native-chat-background-task-row'
+import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { projectNativeChatTranscriptMessages } from '../native-chat-transcript-projection'
 import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
 import { nativeChatStoppedTurnKeys } from '../turns/native-chat-turn-status'
@@ -231,5 +235,222 @@ describe('a failed call the agent went silent after', () => {
       'opener',
       ...visible
     ])
+  })
+})
+
+describe('background commands in a settled turn', () => {
+  function taskRow(
+    id: string,
+    block: Partial<NativeChatBackgroundTaskBlock>,
+    timestamp = 10
+  ): NativeChatMessage {
+    const task: NativeChatBackgroundTaskBlock = {
+      type: 'background-task',
+      taskId: id,
+      kind: 'command',
+      label: 'pnpm lint',
+      state: 'done',
+      ...block
+    }
+    return {
+      id,
+      role: 'system',
+      blocks: backgroundTaskJournalBody(task).blocks,
+      timestamp,
+      source: 'transcript'
+    }
+  }
+
+  it.each<[string, NativeChatMessage[], string[]]>([
+    [
+      'done',
+      [
+        taskRow('cmd', { state: 'done', settledAt: 20 }),
+        { ...row('reply', 'assistant', 'Done.'), timestamp: 30 }
+      ],
+      ['reply']
+    ],
+    [
+      'stopped',
+      [
+        taskRow('cmd', { state: 'idle', settledAt: 20 }),
+        { ...row('reply', 'assistant', 'Stopped.'), timestamp: 30 }
+      ],
+      ['reply']
+    ],
+    [
+      'answered failure',
+      [
+        taskRow('cmd', { state: 'blocked', settledAt: 20, error: 'exit 1' }),
+        { ...row('reply', 'assistant', 'It failed.'), timestamp: 30 }
+      ],
+      ['reply']
+    ],
+    [
+      'answered failure before a reply with an older timestamp',
+      [
+        taskRow('cmd', { state: 'blocked', settledAt: 20 }),
+        { ...row('reply', 'assistant', 'It failed.'), timestamp: 30 },
+        { ...row('older', 'assistant', 'Retrying.'), timestamp: 15 }
+      ],
+      ['reply', 'older']
+    ],
+    [
+      'late failure',
+      [
+        taskRow('cmd', { state: 'blocked', settledAt: 40, error: 'exit 1' }),
+        { ...row('reply', 'assistant', 'Started it.'), timestamp: 30 }
+      ],
+      ['cmd', 'reply']
+    ],
+    [
+      'unanswered failure after words',
+      [
+        { ...row('reply', 'assistant', 'Started it.'), timestamp: 20 },
+        taskRow('cmd', { state: 'blocked', settledAt: 20, error: 'exit 1' }, 20)
+      ],
+      ['reply', 'cmd']
+    ],
+    [
+      'running',
+      [
+        taskRow('cmd', { state: 'working' }),
+        { ...row('reply', 'assistant', 'Running.'), timestamp: 30 }
+      ],
+      ['cmd', 'reply']
+    ],
+    [
+      'lost',
+      [
+        taskRow('cmd', { state: 'unverifiable', settledAt: 20 }),
+        { ...row('reply', 'assistant', 'Lost contact.'), timestamp: 30 }
+      ],
+      ['cmd', 'reply']
+    ],
+    [
+      'workflow stays outside',
+      [
+        taskRow('wf', { kind: 'workflow', state: 'done', settledAt: 20 }),
+        { ...row('reply', 'assistant', 'Done.'), timestamp: 30 }
+      ],
+      ['wf', 'reply']
+    ]
+  ])('%s', (_name, turn, visible) => {
+    const rows = [row('opener', 'user', 'Run lint.'), ...turn]
+    const { foldedRows } = nativeChatTurnFold({
+      rows: rows.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+      settledTurnKeys: new Set(['opener']),
+      expandedTurnKeys: new Set()
+    })
+    expect(rows.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+      'opener',
+      ...visible
+    ])
+  })
+
+  it('merges a finished own-call command into its step and keeps other task ids separate', () => {
+    const call = (id: string): NativeChatMessage => ({
+      id: `call-${id}`,
+      role: 'assistant',
+      blocks: [
+        {
+          type: 'tool-call',
+          name: 'Bash',
+          input: { command: 'pnpm lint' },
+          callId: id,
+          state: 'completed'
+        }
+      ],
+      timestamp: 5,
+      source: 'transcript'
+    })
+    const sameId = projectNativeChatTranscriptMessages([
+      row('opener', 'user', 'Run lint.'),
+      call('call-1'),
+      taskRow('task-1', {
+        taskId: 'call-1',
+        parentToolUseId: 'call-1',
+        state: 'done',
+        summary: 'All clear'
+      })
+    ])
+    expect(sameId.map(({ id }) => id)).toEqual(['opener', 'call-call-1'])
+    const mergedResult = sameId[1]?.blocks.find(isToolResultBlock)
+    expect(mergedResult).toEqual({ type: 'tool-result', callId: 'call-1', output: 'All clear' })
+
+    const otherId = projectNativeChatTranscriptMessages([
+      row('opener', 'user', 'Run lint.'),
+      call('call-1'),
+      taskRow('task-2', {
+        taskId: 'bg-99',
+        parentToolUseId: 'call-1',
+        state: 'done',
+        summary: 'Separate output'
+      })
+    ])
+    expect(otherId.map(({ id }) => id)).toEqual(['opener', 'call-call-1', 'task-2'])
+    expect(otherId[1]?.blocks.some(isToolResultBlock)).toBe(false)
+  })
+
+  it('keeps task output after a positional result and emits a later orphan once', () => {
+    const call: NativeChatMessage = {
+      ...row('call', 'assistant', ''),
+      blocks: [{ type: 'tool-call', name: 'Bash', input: {}, callId: 'cmd' }]
+    }
+    const task = taskRow('cmd', { parentToolUseId: 'cmd', summary: 'All clear' })
+    const result: NativeChatMessage = {
+      ...row('result', 'tool', ''),
+      blocks: [{ type: 'tool-result', output: 'Started' }]
+    }
+    expect.soft(foldToolMessages([call, result, task]).map(({ id }) => id)).toEqual(['call', 'cmd'])
+    const late: NativeChatMessage = {
+      ...result,
+      blocks: [{ type: 'tool-result', callId: 'cmd', output: 'Late' }]
+    }
+    expect(foldToolMessages([call, task, late]).map(({ id }) => id)).toEqual(['call', 'result'])
+  })
+
+  it('does not let an ended command break a bot reply kept before a quiet marker', () => {
+    const boundary: NativeChatMessage = {
+      id: 'wakeup',
+      role: 'system',
+      timestamp: 15,
+      source: 'transcript',
+      blocks: [
+        {
+          type: 'text',
+          text: '',
+          providerFrame: {
+            ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+            payload: { head: '', byteLength: 0, digest: '', truncated: false }
+          }
+        }
+      ]
+    }
+    const rows: NativeChatMessage[] = [
+      row('opener', 'user', 'Watch CI.'),
+      { ...row('first', 'assistant', 'Waiting on checks.'), timestamp: 10 },
+      boundary,
+      {
+        id: 'report',
+        role: 'assistant',
+        timestamp: 20,
+        source: 'transcript',
+        blocks: [
+          { type: 'text', text: 'Checks passed.' },
+          { type: 'tool-call', name: 'TaskStop', input: {}, state: 'completed' }
+        ]
+      },
+      taskRow('stopped', { state: 'idle', settledAt: 20 }, 21),
+      { ...row('marker', 'assistant', 'NO_REPLY'), timestamp: 22 }
+    ]
+    const { foldedRows } = nativeChatTurnFold({
+      rows: rows.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined, true)),
+      settledTurnKeys: new Set(['opener']),
+      expandedTurnKeys: new Set()
+    })
+    expect(rows.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toContain(
+      'report'
+    )
   })
 })
