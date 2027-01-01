@@ -18,7 +18,7 @@ import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   useWslHostsAcceptNewWork,
   useWslHostServerFilesMissing
-} from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+} from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useWslMappedDriveShare, wslMappedDriveLetterOf } from '../wsl-mapped-drive-share-store'
 import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'

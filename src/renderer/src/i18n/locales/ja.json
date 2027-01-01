@@ -35628,6 +35628,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "turnOn": {
         "title": "{{name}} の Google をオンにしますか？",
         "confirm": "オンにする"
@@ -36803,6 +36804,13 @@
       "wordsGo": "{{name}} の「{{words}}」はなくなります。",
       "today": "現在の行",
       "declines": "{{name}} の要望は拒否されます。"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}} を使える全員と共有中",
+      "everyone": "{{name}} を使える全員",
+      "note": "共有相手はすべてを読み、書き込めます。",
+      "share": "チャットを共有",
+      "failed": "このチャットの共有相手を変更できませんでした"
     }
   },
   "speechModelUpdate": {

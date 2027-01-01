@@ -35587,6 +35587,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "봇을 삭제했습니다. 일부 Google 설정 정보가 호스트에 남아 있을 수 있습니다.",
       "turnOn": {
         "title": "{{name}}에서 Google을 켤까요?",
         "confirm": "켜기"
@@ -36763,6 +36764,13 @@
       "wordsGo": "{{name}}의 “{{words}}” 문구가 사라집니다.",
       "today": "현재 문구",
       "declines": "{{name}}의 요청이 거절됩니다."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}}을(를) 사용하는 모든 사람과 공유됨",
+      "everyone": "{{name}}을(를) 사용하는 모든 사람",
+      "note": "채팅 전체를 읽고 메시지를 쓸 수 있습니다.",
+      "share": "채팅 공유",
+      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다"
     }
   },
   "plugins": {
