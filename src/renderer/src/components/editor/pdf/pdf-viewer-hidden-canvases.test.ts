@@ -170,6 +170,15 @@ describe('attachPdfViewerViewportLifecycle resize redraws', () => {
     vi.advanceTimersByTime(150)
     expect(harness.update).toHaveBeenCalledTimes(3)
 
+    // In page-width mode, updateviewarea firing before ResizeObserver must not skip the refit.
+    harness.setScaleValue('page-width')
+    harness.setSize(1050, 1100)
+    harness.rememberVisibleScroll()
+    harness.resize(1050, 1100)
+    vi.advanceTimersByTime(150)
+    expect(harness.scaleAssignments).toEqual(['page-width'])
+    expect(harness.update).toHaveBeenCalledTimes(4)
+
     harness.dispose()
   })
 

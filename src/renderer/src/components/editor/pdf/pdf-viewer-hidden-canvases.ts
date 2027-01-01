@@ -19,6 +19,90 @@ export class CanvasTrackingPdfViewer extends PdfJsViewer {
   }
 }
 
+type ViewportSize = { width: number; height: number }
+
+function readVisibleSize(container: HTMLElement): ViewportSize | null {
+  const width = container.clientWidth
+  const height = container.clientHeight
+  return width > 0 && height > 0 ? { width, height } : null
+}
+
+function isSameViewportSize(a: ViewportSize | null, b: ViewportSize): boolean {
+  return a !== null && a.width === b.width && a.height === b.height
+}
+
+function createPdfViewportResizeController(args: {
+  container: HTMLDivElement
+  viewer: CanvasTrackingPdfViewer
+  isCancelled: () => boolean
+}) {
+  const { container, viewer, isCancelled } = args
+  let lastVisibleSize = readVisibleSize(container)
+  let resizeTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clear = (): void => {
+    if (resizeTimer !== null) {
+      clearTimeout(resizeTimer)
+      resizeTimer = null
+    }
+  }
+
+  const apply = (): void => {
+    resizeTimer = null
+    if (isCancelled()) {
+      return
+    }
+    const size = readVisibleSize(container)
+    // Why: a hidden or collapsed pane measures zero and would fit pages to nothing.
+    if (!size || isSameViewportSize(lastVisibleSize, size)) {
+      return
+    }
+    lastVisibleSize = size
+    if (viewer.pagesCount === 0) {
+      return
+    }
+    if (viewer.currentScaleValue === 'page-width') {
+      viewer.currentScaleValue = 'page-width'
+    }
+    // Why: pdf.js's ResizeObserver only tracks metrics; update() redraws zoomed detail tiles.
+    viewer.update()
+  }
+
+  return {
+    clear,
+    syncOnViewAreaUpdate: (): void => {
+      // Why: updateviewarea does not refit page-width; keep prior width until ResizeObserver runs.
+      if (resizeTimer !== null || viewer.currentScaleValue === 'page-width') {
+        return
+      }
+      const size = readVisibleSize(container)
+      if (size) {
+        lastVisibleSize = size
+      }
+    },
+    completeHiddenRestore: (size: ViewportSize, restore: () => void): boolean => {
+      const previousSize = lastVisibleSize
+      restore()
+      if (viewer.currentScaleValue !== 'page-width' || previousSize?.width === size.width) {
+        lastVisibleSize = readVisibleSize(container)
+        clear()
+        return true
+      }
+      lastVisibleSize = previousSize
+      return false
+    },
+    scheduleIfResized: (size: ViewportSize): void => {
+      if (isSameViewportSize(lastVisibleSize, size)) {
+        clear()
+        return
+      }
+      // Why: each resize redraws visible pages or detail tiles, so wait for a split drag to settle.
+      clear()
+      resizeTimer = setTimeout(apply, VIEWPORT_RESIZE_SETTLE_MS)
+    }
+  }
+}
+
 /** Watches container size to refit/redraw on resize and release hidden GPU canvases in two stages. */
 export function attachPdfViewerViewportLifecycle(args: {
   container: HTMLDivElement
@@ -31,16 +115,10 @@ export function attachPdfViewerViewportLifecycle(args: {
   dispose: () => void
 } {
   const { container, viewer, eventBus, signal, isCancelled } = args
-  const readVisibleSize = (): { width: number; height: number } | null => {
-    const width = container.clientWidth
-    const height = container.clientHeight
-    return width > 0 && height > 0 ? { width, height } : null
-  }
   let lastVisibleScroll: { top: number; left: number } | null = null
-  let lastVisibleSize = readVisibleSize()
   let awaitingViewUpdate = false
   const renderedCanvases = new WeakMap<object, WeakRef<HTMLCanvasElement>>()
-  let resizeTimer: ReturnType<typeof setTimeout> | null = null
+  const viewportResize = createPdfViewportResizeController({ container, viewer, isCancelled })
   let offscreenReleaseTimer: ReturnType<typeof setTimeout> | null = null
   let activeReleaseTimer: ReturnType<typeof setTimeout> | null = null
   let hiddenStage: 'visible' | 'offscreen-released' | 'all-released' = 'visible'
@@ -48,10 +126,7 @@ export function attachPdfViewerViewportLifecycle(args: {
   const rememberVisibleScroll = (): void => {
     lastVisibleScroll = { top: container.scrollTop, left: container.scrollLeft }
     awaitingViewUpdate = false
-    const size = resizeTimer === null ? readVisibleSize() : null
-    if (size) {
-      lastVisibleSize = size
-    }
+    viewportResize.syncOnViewAreaUpdate()
   }
 
   const handleScroll = (): void => {
@@ -173,37 +248,6 @@ export function attachPdfViewerViewportLifecycle(args: {
   eventBus.on('pagerender', handlePageRender)
   eventBus.on('pagerendered', handlePageRendered)
 
-  const clearResizeTimer = (): void => {
-    if (resizeTimer !== null) {
-      clearTimeout(resizeTimer)
-      resizeTimer = null
-    }
-  }
-
-  const applyViewportResize = (): void => {
-    resizeTimer = null
-    if (isCancelled()) {
-      return
-    }
-    const size = readVisibleSize()
-    // Why: a hidden or collapsed pane measures zero and would fit pages to nothing.
-    if (!size) {
-      return
-    }
-    if (lastVisibleSize?.width === size.width && lastVisibleSize.height === size.height) {
-      return
-    }
-    lastVisibleSize = size
-    if (viewer.pagesCount === 0) {
-      return
-    }
-    if (viewer.currentScaleValue === 'page-width') {
-      viewer.currentScaleValue = 'page-width'
-    }
-    // Why: pdf.js's ResizeObserver only tracks metrics; update() redraws zoomed detail tiles.
-    viewer.update()
-  }
-
   const viewportObserver = new ResizeObserver(() => {
     if (isCancelled()) {
       return
@@ -211,7 +255,7 @@ export function attachPdfViewerViewportLifecycle(args: {
     const width = container.clientWidth
     const height = container.clientHeight
     if (width === 0 && height === 0) {
-      clearResizeTimer()
+      viewportResize.clear()
       if (hiddenStage === 'visible' && offscreenReleaseTimer === null) {
         offscreenReleaseTimer = setTimeout(() => {
           offscreenReleaseTimer = null
@@ -230,39 +274,32 @@ export function attachPdfViewerViewportLifecycle(args: {
       return
     }
     if (width <= 0 || height <= 0) {
-      clearResizeTimer()
+      viewportResize.clear()
       return
     }
+    const size = { width, height }
     const hiddenBeforeUpdate = activeReleaseTimer !== null && awaitingViewUpdate
     clearReleaseTimers()
     if (hiddenStage !== 'visible' || hiddenBeforeUpdate) {
-      const previousSize = lastVisibleSize
       hiddenStage = 'visible'
-      // Restore scroll offset if display:none reset it before triggering pdf.js to re-render missing pages.
-      if (
-        lastVisibleScroll &&
-        container.scrollTop === 0 &&
-        container.scrollLeft === 0 &&
-        (lastVisibleScroll.top > 0 || lastVisibleScroll.left > 0)
-      ) {
-        container.scrollTop = lastVisibleScroll.top
-        container.scrollLeft = lastVisibleScroll.left
-      }
-      viewer.update()
-      if (viewer.currentScaleValue !== 'page-width' || previousSize?.width === width) {
-        lastVisibleSize = readVisibleSize()
-        clearResizeTimer()
+      const handled = viewportResize.completeHiddenRestore(size, () => {
+        // Restore scroll offset if display:none reset it before triggering pdf.js to re-render missing pages.
+        if (
+          lastVisibleScroll &&
+          container.scrollTop === 0 &&
+          container.scrollLeft === 0 &&
+          (lastVisibleScroll.top > 0 || lastVisibleScroll.left > 0)
+        ) {
+          container.scrollTop = lastVisibleScroll.top
+          container.scrollLeft = lastVisibleScroll.left
+        }
+        viewer.update()
+      })
+      if (handled) {
         return
       }
-      lastVisibleSize = previousSize
     }
-    if (lastVisibleSize?.width === width && lastVisibleSize.height === height) {
-      clearResizeTimer()
-      return
-    }
-    // Why: each resize redraws visible pages or detail tiles, so wait for a split drag to settle.
-    clearResizeTimer()
-    resizeTimer = setTimeout(applyViewportResize, VIEWPORT_RESIZE_SETTLE_MS)
+    viewportResize.scheduleIfResized(size)
   })
   // Why: border-box ignores the scrollbar a refit can toggle, which would refit again in a loop.
   viewportObserver.observe(container, { box: 'border-box' })
@@ -274,7 +311,7 @@ export function attachPdfViewerViewportLifecycle(args: {
       eventBus.off('pagerendered', handlePageRendered)
       viewportObserver.disconnect()
       clearReleaseTimers()
-      clearResizeTimer()
+      viewportResize.clear()
     }
   }
 }
