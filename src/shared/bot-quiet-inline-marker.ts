@@ -78,6 +78,27 @@ function indexLastBacktickRuns(line: string, from: number): Map<number, number> 
   return last
 }
 
+function isEscaped(line: string, pos: number): boolean {
+  let backslashes = 0
+  while (pos - 1 - backslashes >= 0 && line.charCodeAt(pos - 1 - backslashes) === 92) {
+    backslashes += 1
+  }
+  return (backslashes & 1) === 1
+}
+
+/** The end of the next backtick run of exactly this length, or -1. */
+function closingBackticksEnd(line: string, from: number, run: number): number {
+  let pos = line.indexOf('`', from)
+  while (pos !== -1) {
+    const closeRun = countRun(line, pos, 96)
+    if (closeRun === run) {
+      return pos + closeRun
+    }
+    pos = line.indexOf('`', pos + closeRun)
+  }
+  return -1
+}
+
 /** Whether `limit` sits inside a CommonMark inline code span on `line`. */
 function insideInlineCode(
   line: string,
@@ -102,11 +123,7 @@ function insideInlineCode(
   }
   let lastByRun: Map<number, number> | undefined
   while (pos !== -1 && pos < limit) {
-    let backslashes = 0
-    while (pos - 1 - backslashes >= 0 && line.charCodeAt(pos - 1 - backslashes) === 92) {
-      backslashes += 1
-    }
-    if ((backslashes & 1) === 1) {
+    if (isEscaped(line, pos)) {
       pos = line.indexOf('`', pos + 1)
       continue
     }
@@ -119,17 +136,8 @@ function insideInlineCode(
       pos = line.indexOf('`', openEnd)
       continue
     }
-    let closePos = line.indexOf('`', openEnd)
-    let matchedCloseEnd = -1
-    while (closePos !== -1) {
-      const closeRun = countRun(line, closePos, 96)
-      if (closeRun === run) {
-        matchedCloseEnd = closePos + closeRun
-        break
-      }
-      closePos = line.indexOf('`', closePos + closeRun)
-    }
-    if (matchedCloseEnd === -1) {
+    const closeEnd = closingBackticksEnd(line, openEnd, run)
+    if (closeEnd === -1) {
       // Unclosed run: hold conservatively while streaming; literal text per CommonMark when settled.
       if (streamingLine) {
         return true
@@ -138,10 +146,10 @@ function insideInlineCode(
       pos = line.indexOf('`', openEnd)
       continue
     }
-    if (matchedCloseEnd > limit) {
+    if (closeEnd > limit) {
       return true
     }
-    pos = line.indexOf('`', matchedCloseEnd)
+    pos = line.indexOf('`', closeEnd)
   }
   return false
 }
