@@ -317,7 +317,7 @@ function BotPanelHeaderActions({
                   : t('bots.share.shareBot', 'Share bot…')}
               </DropdownMenuItem>
             ) : null}
-            {folderPath ? (
+            {owner && folderPath ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void copyPathText(folderPath)}>

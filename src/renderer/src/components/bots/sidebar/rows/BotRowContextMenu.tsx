@@ -117,6 +117,8 @@ export function BotRowMenuItems({
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Its folder is on its owner's computer.
+  const owner = useBotAccess(bot) === 'owner'
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -139,11 +141,15 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
-        <Copy className="size-3.5" />
-        {t('bots.row.copyPath', 'Copy Path')}
-      </ContextMenuItem>
+      {owner ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
+            <Copy className="size-3.5" />
+            {t('bots.row.copyPath', 'Copy Path')}
+          </ContextMenuItem>
+        </>
+      ) : null}
     </>
   )
 }

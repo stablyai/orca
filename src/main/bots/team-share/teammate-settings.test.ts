@@ -77,9 +77,23 @@ describe("a shared bot's settings", () => {
     const { botId } = TEAMMATE
     const { records } = r.runtime.parts.bots
     await records.update(botId, { permissionMode: 'ask', lookAround: { on: false } })
-    const updates = { permissionMode: 'full-access' }
-    expect(await mate.call('bots.update', { botId, updates })).toMatchObject({ ok: false })
-    expect(records.list().find(({ id }) => id === botId)?.permissionMode).toBe('ask')
+    const before = records.list().find(({ id }) => id === botId)
+    for (const updates of [
+      { permissionMode: 'full-access' },
+      { lookAround: { on: true } },
+      { tidyUp: { on: false } },
+      { itemsStale: 'never' },
+      { agent: 'codex' },
+      { avatarColor: '#112233' },
+      // With something they may change, all of it is refused.
+      { name: 'Two', lookAround: { on: true } }
+    ]) {
+      expect(
+        await mate.call('bots.update', { botId, updates }),
+        JSON.stringify(updates)
+      ).toMatchObject({ ok: false, error: { message: expect.stringMatching(/^(Only|Update)/) } })
+    }
+    expect(records.list().find(({ id }) => id === botId)).toEqual(before)
     // What they could change before stays, and its answer shows no more than the list.
     const renamed = await mate.call('bots.update', { botId, updates: { name: 'Two' } })
     expect(renamed).toMatchObject({ ok: true })
