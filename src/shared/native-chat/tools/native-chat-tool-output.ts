@@ -2,6 +2,7 @@ import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody
 } from '../../agent-session/journal/agent-session-journal-types'
+import { dropPartialSearchPreviewGrapheme } from '#shared/file-search/search-match-line-parts'
 import {
   ANSI_INTRODUCER_PATTERN,
   CSI_SEQUENCE_PATTERN,
@@ -116,7 +117,7 @@ export function nativeChatCommandOutputPreview(output: string): { text: string; 
     atEnd,
     text:
       atEnd && output.length > MAX_TOOL_DETAIL_LENGTH
-        ? `…${sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH)}`
+        ? `…${dropPartialSearchPreviewGrapheme(output, sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH))}`
         : truncateToolDetail(output)
   }
 }

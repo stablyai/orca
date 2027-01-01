@@ -53,6 +53,7 @@ type UseIpynbCellExecutionArgs = {
   fileId: string
   filePath: string
   worktreeId: string
+  executionHost: NotebookExecutionHost
   /** The workspace root, where the search for a project `.venv` stops. */
   rootPath: string | null
   notebook?: ParsedIpynb | null
@@ -64,17 +65,23 @@ export function useIpynbCellExecution({
   fileId,
   filePath,
   worktreeId,
+  executionHost,
   rootPath,
   notebook: displayed,
   flushSourceDrafts,
   applyContent
 }: UseIpynbCellExecutionArgs) {
-  const uncommittedRunKeys = useUncommittedRunKeys(filePath)
+  // Why: kernel sessions are keyed by local path, which a notebook on another host can share.
+  const kernelPath = executionHost === 'local' ? filePath : null
+  const uncommittedRunKeys = useUncommittedRunKeys(kernelPath)
   const [pendingRun, setPendingRun] = useState<QueuedCell[] | null>(null)
 
   const commitFinishedRuns = useCallback((): void => {
+    if (kernelPath === null) {
+      return
+    }
     // Another pane may have consumed the output, or a rerun may have replaced it since render.
-    const pending = uncommittedRuns(getSession(filePath))
+    const pending = uncommittedRuns(getSession(kernelPath))
     if (pending.length === 0) {
       return
     }
@@ -107,12 +114,12 @@ export function useIpynbCellExecution({
       updates = []
     }
     for (const [key] of pending) {
-      markRunCommitted(filePath, key, updates.find((update) => update.key === key)?.outputs)
+      markRunCommitted(kernelPath, key, updates.find((update) => update.key === key)?.outputs)
     }
     if (nextContent !== latestContent) {
       applyContent(nextContent)
     }
-  }, [applyContent, filePath, flushSourceDrafts])
+  }, [applyContent, flushSourceDrafts, kernelPath])
 
   // Keep completed outputs in the kernel session until the notebook document mounts to consume them.
   useEffect(() => {
@@ -174,6 +181,7 @@ export function useIpynbCellExecution({
   }
 
   return {
+    kernelPath,
     pendingRun,
     cancelPendingRun: () => setPendingRun(null),
     confirmPendingRun,

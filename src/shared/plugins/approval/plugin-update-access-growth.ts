@@ -13,7 +13,7 @@ import {
   pluginExecutionProfile,
   type PluginExecutionProfile
 } from '../contributions/plugin-execution-profile'
-import { pluginStatusBarItemDisplayFields } from '../contributions/plugin-status-bar-item-contribution'
+import { PLUGIN_STATUS_BAR_ITEM_DISPLAY_FIELD_KEYS } from '../contributions/plugin-status-bar-item-contribution'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
 
 type GrowthSubject = Pick<PluginManifest, 'capabilities' | 'main' | 'contributes'> & {
@@ -42,7 +42,7 @@ const AUTHORITY_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
 const DISPLAY_ONLY_FIELDS: Partial<Record<PluginContributionPoint, readonly string[]>> = {
   settings: ['title', 'description', 'enumLabels', 'placeholder'],
   // Why these: a worker may change them at runtime with `statusBar.update`; `alignment` only picks a side.
-  statusBarItems: [...Object.keys(pluginStatusBarItemDisplayFields), 'alignment']
+  statusBarItems: [...PLUGIN_STATUS_BAR_ITEM_DISPLAY_FIELD_KEYS, 'alignment']
 }
 
 /** What counts as the same entry. Why ids for panels: their code may change like any worker's;

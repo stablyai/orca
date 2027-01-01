@@ -34,8 +34,12 @@ export type RuntimeTerminalWriteOptions = {
   submitsPrompt?: true
   /** The bytes about to be sent as Enter, which can be more than one. */
   onEnterInput?: (input: string) => void
+  /** The text to type once the interrupt went first: only then is the program that reads it in front. */
+  prepareTextAfterInterrupt?: () => Promise<string | undefined>
   /** A cancelled request stops only the waits before typing: its client can ask for the result later. */
   finishOnceTyping?: true
+  /** Cancels a send with `finishOnceTyping` until its first key. */
+  signalBeforeTyping?: AbortSignal
 }
 
 export class RuntimeTerminalWriter {
@@ -51,7 +55,11 @@ export class RuntimeTerminalWriter {
     ) => WriteSettlement | Promise<WriteSettlement>,
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
     private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
-      AGENT_PROMPT_SUBMIT
+      AGENT_PROMPT_SUBMIT,
+    private readonly foreground: {
+      generationOf: (ptyId: string) => number
+      provesNoAgent: (ptyId: string) => Promise<boolean>
+    } = { generationOf: () => 0, provesNoAgent: async () => false }
   ) {}
 
   async writeAction(
@@ -71,7 +79,7 @@ export class RuntimeTerminalWriter {
         }
       : options
     try {
-      const settlement = await this.writeActionWithinLimit(ptyId, action, payload, guardedOptions)
+      const settlement = await this.writeActionInOrder(ptyId, action, payload, guardedOptions)
       return acknowledgedPrefix && settlement?.outcome === 'refused'
         ? writeUnverifiable('partial_write', true)
         : settlement
@@ -84,6 +92,44 @@ export class RuntimeTerminalWriter {
       }
       throw error
     }
+  }
+
+  /** After the text, an interrupt would cancel that text instead of the program that is running. */
+  private async writeActionInOrder(
+    ptyId: string,
+    action: { text?: string; enter?: boolean; interrupt?: boolean },
+    payload: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<WriteSettlement | undefined> {
+    if (!action.interrupt || !(action.text || action.enter)) {
+      return this.writeActionWithinLimit(ptyId, action, payload, options)
+    }
+    const generation = this.foreground.generationOf(ptyId)
+    // The terminal can restart during a wait; the input was not meant for the new process.
+    const assertCurrent = (signal = options.signal): void => {
+      if (signal?.aborted) {
+        throw new Error('request_aborted')
+      }
+      if (this.foreground.generationOf(ptyId) !== generation) {
+        throw new Error('terminal_handle_stale')
+      }
+    }
+    // An idle agent such as Codex quits on Ctrl+C and its shell would run the text, so an unproven
+    // foreground keeps the interrupt last.
+    const interruptsFirst = await this.foreground.provesNoAgent(ptyId)
+    assertCurrent(options.signalBeforeTyping)
+    if (!interruptsFirst) {
+      return this.writeActionWithinLimit(ptyId, action, payload, options)
+    }
+    const settlement = await this.writeChunks(ptyId, '\x03', options)
+    if (settlement && settlement.outcome !== 'accepted') {
+      return settlement
+    }
+    await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
+    assertCurrent()
+    const text = (await options.prepareTextAfterInterrupt?.()) ?? action.text
+    assertCurrent()
+    return this.writeActionWithinLimit(ptyId, { text, enter: action.enter }, payload, options)
   }
 
   private async writeActionWithinLimit(
@@ -216,6 +262,9 @@ export class RuntimeTerminalWriter {
 // Why 20 s: a phone's terminal.send times out at 30 s and a lost reply is unknown delivery, so the
 // held Enter leaves room for the launch-composer wait and relay latency.
 const MAX_KEY_EVENT_BURST_SUBMIT_DELAY_MS = 20_000
+
+// The interrupted program can still read keys while it ends, and would take the text.
+const INTERRUPT_SETTLE_MS = 1_000
 
 function isSingleLine(text: string): boolean {
   return !text.includes('\n') && !text.includes('\r')

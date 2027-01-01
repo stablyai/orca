@@ -302,6 +302,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       args: z.array(z.unknown()).max(4)
     }),
     z.object({
+      op: z.literal('openSignInPage'),
+      url: z.string()
+    }),
+    z.object({
       op: z.literal('profileRelaunch'),
       senderId: z.number().int().nonnegative(),
       reason: z.enum(['profile-switch', 'profile-transfer']),
@@ -372,7 +376,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
           kind: z.literal('status'),
           status: z.enum(MOBILE_RELAY_STATUSES),
           cellUrl: z.string().optional(),
-          clockOffsetMs: z.number().optional()
+          clockOffsetMs: z.number().optional(),
+          reason: z.string().optional()
         }),
         z.object({
           kind: z.literal('pairing'),
@@ -403,6 +408,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ])
     }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
+    z.object({
+      op: z.literal('profileSaveFailure'),
+      message: z.string(),
+      outcome: z.enum(['known-failure', 'indeterminate'])
+    }),
     z.object({
       op: z.literal('window'),
       action: BackendWindowHostActionSchema

@@ -231,6 +231,8 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
+  /** Switch fence of `agent` (`0` for a known never-switched record). Absent from older hosts. */
+  providerSwitchedAtFence?: number
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Working only for a conversation command (e.g. /compact), never a request turn. */
@@ -318,6 +320,9 @@ export type AgentSessionStatusSummary = {
   /** The host's record shows no name, turn, clear or rewind. Older hosts omit it, so its absence
    *  does not prove use. */
   unused?: true
+  /** The host's record shows no turn, provider handle, clear or rewind yet, even if user-named.
+   *  Older hosts omit it. */
+  noPrompt?: true
   /** Why the host could not name this chat, kept in memory only while the chat still has the
    *  name the failed run would have replaced. Absent from older hosts; older clients ignore it. */
   namingError?: AgentSessionNamingError
@@ -353,7 +358,7 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<
   AgentSessionStatusSummary,
-  'conversationNameSource' | 'forkedFrom' | 'movedTo' | 'movedFrom' | 'unused'
+  'conversationNameSource' | 'forkedFrom' | 'movedTo' | 'movedFrom' | 'unused' | 'noPrompt'
 >
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
