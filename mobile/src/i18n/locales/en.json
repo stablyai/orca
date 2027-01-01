@@ -2453,7 +2453,7 @@
       "pending": "Pending",
       "reviewed": "Reviewed",
       "title": "Reviewers",
-      "loadFailed": "Could not load reviewers. Tap refresh to try again.",
+      "loadFailedRetry": "Could not load reviewers.",
       "noReviewers": "No reviewers requested",
       "removeReviewer": "Remove {{login}}"
     },

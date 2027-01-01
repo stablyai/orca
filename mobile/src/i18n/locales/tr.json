@@ -4092,7 +4092,7 @@
       "requested": "İstendi",
       "reviewed": "İncelendi",
       "title": "İnceleyenler",
-      "loadFailed": "İnceleyenler yüklenemedi. Yeniden denemek için Yenile’ye dokunun."
+      "loadFailedRetry": "İnceleyenler yüklenemedi."
     },
     "tab": {
       "updated": "{{time}} güncellendi",

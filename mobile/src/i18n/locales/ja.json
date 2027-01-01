@@ -4336,7 +4336,7 @@
       "requested": "依頼済み",
       "reviewed": "レビュー済み",
       "title": "レビュアー",
-      "loadFailed": "レビュアーを読み込めませんでした。「更新」をタップして再試行してください。"
+      "loadFailedRetry": "レビュアーを読み込めませんでした。"
     },
     "gitlabMergeState": {
       "mergedHint": "この MR はすでにマージされています",

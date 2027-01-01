@@ -4460,7 +4460,7 @@
       "requested": "Solicitado",
       "reviewed": "Revisado",
       "title": "Revisores",
-      "loadFailed": "No se pudieron cargar los revisores. Toca Actualizar para reintentarlo."
+      "loadFailedRetry": "No se pudieron cargar los revisores."
     },
     "gitlabMergeState": {
       "mergedHint": "Este merge request ya está fusionado",

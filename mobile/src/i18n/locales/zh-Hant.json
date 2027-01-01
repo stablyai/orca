@@ -4267,7 +4267,7 @@
       "requested": "已要求審查",
       "reviewed": "已審查",
       "title": "審查人",
-      "loadFailed": "無法載入審查人。請點選「重新整理」再試一次。"
+      "loadFailedRetry": "無法載入審查人。"
     },
     "gitlabMergeState": {
       "mergedHint": "此合併請求已合併",

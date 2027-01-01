@@ -4343,7 +4343,7 @@
       "requested": "Angefordert",
       "reviewed": "Geprüft",
       "title": "Prüfer",
-      "loadFailed": "Prüfer konnten nicht geladen werden. Zum erneuten Laden auf „Aktualisieren“ tippen."
+      "loadFailedRetry": "Prüfer konnten nicht geladen werden."
     },
     "gitlabMergeState": {
       "mergedHint": "Dieser Merge Request wurde bereits gemergt",

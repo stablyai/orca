@@ -4460,7 +4460,7 @@
       "requested": "Revue demandée",
       "reviewed": "Revue effectuée",
       "title": "Reviewers",
-      "loadFailed": "Impossible de charger les reviewers. Appuyez sur Actualiser pour réessayer."
+      "loadFailedRetry": "Impossible de charger les reviewers."
     },
     "gitlabMergeState": {
       "mergedHint": "Cette merge request est déjà fusionnée",
