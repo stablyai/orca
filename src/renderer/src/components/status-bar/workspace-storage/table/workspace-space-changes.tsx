@@ -39,7 +39,13 @@ export function WorkspaceSpaceChanges({
     )
   }, [entries, normalizedQuery])
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) {
+          setQuery('')
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Badge variant="outline" asChild>
           <button

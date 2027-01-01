@@ -5,7 +5,8 @@ import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
+import { useHoldTaps, useReadBeforePress } from '../bottom-drawer/second-tap-guard'
 import { glassFillEdge } from '../glass/glass-surface'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 import { useTapAfterFlick } from '../list/use-tap-after-flick'
@@ -18,6 +19,8 @@ type ContentProps = {
   message?: string | readonly string[]
   /** Under the message, e.g. what a security confirm grants, one row each. */
   details?: ReactNode
+  /** What `details` say, where they can change, or which question it is, where the next can read the same. */
+  detailsId?: string
   confirmLabel?: string
   /** `null` drops the Cancel button, for a notice that only needs acknowledging. */
   cancelLabel?: string | null
@@ -50,6 +53,7 @@ export function ConfirmContent({
   title,
   message,
   details,
+  detailsId,
   confirmLabel,
   cancelLabel,
   destructive = false,
@@ -72,8 +76,14 @@ export function ConfirmContent({
     onCancelPress?.()
     onCancel()
   }, confirmInSheet?.busy === true)
+  const wasRead = useReadBeforePress(
+    [title, message, confirmLabel, confirmInSheet?.ready, detailsId].flat().join('\n')
+  )
   const confirm = useTapAfterFlick(
     () => {
+      if (!wasRead()) {
+        return
+      }
       holdTaps()
       if (destructive) {
         triggerMediumImpact()
@@ -110,7 +120,11 @@ export function ConfirmContent({
         )}
         {details}
       </View>
-      <RisenSheetRows style={[styles.buttons, stacked && styles.stacked]}>
+      {/* Keyed, so when another question takes this one's place a tap on this one can't answer it. */}
+      <ReadFirst
+        key={[title, message, confirmLabel].flat().join('\n')}
+        style={[styles.buttons, stacked && styles.stacked]}
+      >
         {cancelLabel === null ? null : (
           <AnswersRuler cancel={cancelText} confirm={confirmText} onCrowdedChange={setStacked} />
         )}
@@ -139,7 +153,7 @@ export function ConfirmContent({
           ]}
           labelStyle={destructive ? styles.destructiveText : styles.confirmText}
         />
-      </RisenSheetRows>
+      </ReadFirst>
     </>
   )
 }

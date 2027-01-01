@@ -65,6 +65,10 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
   '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
@@ -429,6 +433,24 @@ describe("a teammate's bots and the agent shared with them", () => {
     // Their own takes it, as their request: it answers nothing Ranger sent them.
     expect(await deliver(`orca_session_id:${RANGER_CHAT}`, 'b')).toMatchObject({ ok: true })
     expect(requestOf('b')).toMatchObject({ purpose: 'status', askers: [danaAsks] })
+  })
+
+  it("reads one of the agent's chats named with --chat by the same rule as its address", async () => {
+    whoseChats({
+      [RANGER_THREAD]: { kind: 'owner' },
+      [RANGER_CHAT]: { ...danaAsks, workspaceId: null, role: 'member' }
+    })
+    const named = (chat: string, id: string) =>
+      deliver('bot:Ranger', id, { chat, type: 'question' })
+    access = 'member'
+    expect(await named(RANGER_THREAD, 'a')).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('somebody else') }
+    })
+    expect(requestOf('a')).toBeNull()
+    expect(await named(RANGER_CHAT, 'b')).toMatchObject({ ok: true })
+    access = 'full'
+    expect(await named(RANGER_THREAD, 'c')).toMatchObject({ ok: true })
   })
 
   it.each([
