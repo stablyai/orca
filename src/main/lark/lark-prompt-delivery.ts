@@ -31,7 +31,7 @@ import { isLarkStreamConversation } from './lark-group-stream'
 import { LarkApiError } from './lark-http-transport'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
-import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
+import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -63,14 +63,13 @@ export async function postLarkPromptCard(
       /^([ \t]*(?:\d+(?=[.)])|(?=[-+#=|])))/gm,
       '$1\\'
     )
-    const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
-    const mentionName = target.isGroup && inTopic ? topicMentionName?.trim() : undefined
+    const mentionName = target.isGroup && !target.inStream ? topicMentionName?.trim() : undefined
     const note = larkCardText((words) =>
       !question.trim()
         ? `${words.needsAttention}\n\n${words.answerInOrca}`
         : !prompt.byReply
           ? words.answerInOrca
-          : target.isGroup && !inTopic
+          : target.isGroup && target.inStream
             ? words.answerByReply
             : mentionName
               ? fillLarkWords(words.answerByMentionInTopic, { name: larkPlainWords(mentionName) })
@@ -160,8 +159,7 @@ export async function putLarkItemCard(
   replyInThreadDisabled: Set<string>,
   topicMentionName?: string | null
 ): Promise<string> {
-  const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
-  const mentionName = target.isGroup && inTopic ? topicMentionName?.trim() : undefined
+  const mentionName = target.isGroup && !target.inStream ? topicMentionName?.trim() : undefined
   const card = closed
     ? buildResolvedPromptCard({
         title,

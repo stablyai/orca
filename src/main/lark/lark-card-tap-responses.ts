@@ -30,11 +30,12 @@ export function openLarkQuestionCard(
 ): LarkCardActionResponse {
   // A reply outside the topic reaches another chat of the assistant.
   const parsed = parseLarkConversationExternalId(externalId)
-  const inTopic = parsed?.containerId.startsWith('omt_')
   const thread = parsed
     ? stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
     : null
-  const mentionName = inTopic && !thread?.direct ? topicMentionName?.trim() : undefined
+  const inTopic = Boolean(parsed?.containerId.startsWith('omt_') || thread?.openedByRun)
+  // Require positive group-topic metadata so evicted DM topics fall back to replyInTopic.
+  const mentionName = thread && !thread.direct && inTopic ? topicMentionName?.trim() : undefined
   const way = inTopic
     ? 'replyInTopic'
     : isLarkStreamConversation(stateStore, externalId)
