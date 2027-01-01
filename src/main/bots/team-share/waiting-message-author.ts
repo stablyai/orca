@@ -8,6 +8,7 @@ import {
   QueuedMessageAdmissionUnavailableError,
   QueuedMessageNotOwedError
 } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { botShareSeesChat } from './bot-share-chats'
@@ -27,12 +28,19 @@ export function authorLostChat(
   }
   const person = { botId: bot.id, accountId: typedBy.accountId }
   const { shareRoles } = records
-  return (
-    shareRoles.accessOf(person) === 'none' ||
-    (shareRoles.readable() &&
-      shareRoles.roleOf(person) === 'member' &&
-      !botShareSeesChat(runtime, { kind: 'bot-share', ...person, member: true }, sessionId))
-  )
+  if (shareRoles.accessOf(person) === 'none') {
+    return true
+  }
+  const mayHaveLost = shareRoles.readable() && shareRoles.roleOf(person) === 'member'
+  const scope = { kind: 'bot-share', ...person, member: true } as const
+  if (!mayHaveLost || botShareSeesChat(runtime, scope, sessionId)) {
+    return false
+  }
+  // Closed or not loaded yet, either reads like a chat shared with nobody.
+  if (!runtime.parts.orchestration.getExistingOrchestrationDb() || !readAgentSessionRecordStore()) {
+    throw new Error('whom the chats are shared with cannot be read now')
+  }
+  return true
 }
 
 /** Stale, so whoever hands it over takes it back instead; a failed look means later, never that. */
