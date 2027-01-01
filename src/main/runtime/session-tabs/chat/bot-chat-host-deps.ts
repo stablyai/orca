@@ -63,7 +63,7 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
-      return bot ? botGitHubOf(bots).launchEnv(bot, env) : {}
+      return botGitHubOf(bots).launchEnv(record.sessionId, bot, env)
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
@@ -114,7 +114,8 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
-    ownNames: (bot) => knownBotOwnNames(bots, bot, host.servesWithoutWindow()),
+    ownNames: (bot, chat) =>
+      knownBotOwnNames(bots, bot, { ...chat, onServer: host.servesWithoutWindow() }),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }

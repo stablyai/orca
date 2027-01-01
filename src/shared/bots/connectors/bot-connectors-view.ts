@@ -207,7 +207,7 @@ function gitHubService(
   { gh, ownNames, ownerGitHubLogins = [], server }: LocalSignIns
 ): BotConnectorService {
   const own = ownNames?.github === 'bot'
-  const signedIn = gh === 'signed-in' || (own && gh !== 'missing')
+  const signedIn = gh === 'signed-in' || (own && gh === 'signed-out')
   const signedOutGap = gh === 'signed-out' ? ghSignedOutGap(server ?? null) : GH_UNREAD
   return {
     source: 'github',

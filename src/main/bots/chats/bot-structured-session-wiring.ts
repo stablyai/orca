@@ -112,8 +112,8 @@ export function botStructuredSessionWiring(
     cloudHasTeams?: () => boolean
     /** Whether it hands a bot's post in Teams to the bots it names. */
     teamsBotsHear?: () => boolean
-    /** As whom a bot works, as last read. */
-    ownNames?: (bot: Bot) => BotOwnNames | undefined
+    /** As whom a bot works in a chat, as last read; `sessionId` once the chat runs. */
+    ownNames?: (bot: Bot, chat: { agent: BotAgent; sessionId?: string }) => BotOwnNames | undefined
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
   }
@@ -141,15 +141,15 @@ export function botStructuredSessionWiring(
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots())
   const botById = (botId: string) => lookup.byId(botId)
-  const withChoices = (bot: Bot) => ({
+  const withChoices = (bot: Bot, sessionId?: string) => ({
     ...bot,
     choices: botWorkChoices(bot, deps.store().getSettings?.()),
     teamsBotsHear: deps.teamsBotsHear?.(),
-    ownNames: deps.ownNames?.(bot)
+    ownNames: (agent: BotAgent) => deps.ownNames?.(bot, { agent, sessionId })
   })
-  const rulesOwner = (botId: string) => {
+  const rulesOwner = (botId: string, sessionId?: string) => {
     const bot = botById(botId)
-    return bot ? withChoices(bot) : null
+    return bot ? withChoices(bot, sessionId) : null
   }
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)

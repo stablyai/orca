@@ -220,8 +220,8 @@ export type BotRulesOwner = Pick<Bot, 'name'> &
     choices: BotWorkChoices
     /** Whether the cloud hands a bot's post in Teams to the bots it names. */
     teamsBotsHear?: boolean
-    /** As whom it works, as far as that is known. */
-    ownNames?: BotOwnNames
+    /** As whom it works in a chat of that agent, as far as that is known. */
+    ownNames?: (agent: BotAgent) => BotOwnNames | undefined
   }
 
 export function buildBotPreamble(
@@ -260,6 +260,7 @@ function cachedBotRulesSections(
   agent: BotAgent,
   bot: BotRulesOwner | null,
   hasWakeConnection: boolean,
+  ownNames: BotOwnNames | undefined,
   cli = BOT_ORCA_CLI
 ): BotRulesSections {
   const sharing = teamSharingOn()
@@ -268,14 +269,14 @@ function cachedBotRulesSections(
   const localQuestionCards =
     bot !== null && Boolean(bot.telegramBots?.length || bot.larkApps?.length)
   const choices = bot?.choices ?? BOT_WORK_CHOICE_DEFAULTS
-  const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${localQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${choices.codeWork}:${choices.questions}:${JSON.stringify(bot?.ownNames)}:${cli}`
+  const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${localQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${choices.codeWork}:${choices.questions}:${JSON.stringify(ownNames)}:${cli}`
   const cached = botRulesByKey.get(key)
   if (cached) {
     return cached
   }
   const texts = botWorkChoiceTexts(choices)
   const delegation = texts.codeWork.rule(agent)
-  const identity = `## Who you act as\n\n${whoYouActAs(hasWakeConnection, bot?.ownNames).join('\n')}`
+  const identity = `## Who you act as\n\n${whoYouActAs(hasWakeConnection, ownNames).join('\n')}`
   const rules = `## Core rules\n\n${botCoreRules(agent, sharing, slackQuestionCards, localQuestionCards, hasWakeConnection, texts).join('\n')}`
   const guides = `## On-demand guides\n\n${botGuides(texts).join('\n')}`
   const alias = botCliAlias(cli)
@@ -290,7 +291,8 @@ export function botRulesSections(
   agent: BotAgent,
   bot: BotRulesOwner | null = null
 ): BotRulesSections {
-  return cachedBotRulesSections(agent, bot, bot === null || botHasWakeConnection(bot))
+  const wakes = bot === null || botHasWakeConnection(bot)
+  return cachedBotRulesSections(agent, bot, wakes, bot?.ownNames?.(agent))
 }
 
 /** The Orca instructions a running chat holds, as one block: what the update sends and its key hashes. */
@@ -302,16 +304,17 @@ export function botRulesBlock(
 ): string {
   const hasWakeConnection =
     bot === null || botHasWakeConnection(bot) || (chatApps !== undefined && chatApps.length > 0)
+  const ownNames = bot?.ownNames?.(agent)
   return renderBotBlockWithChatApps(
-    cachedBotRulesSections(agent, bot, hasWakeConnection, cliCommand),
+    cachedBotRulesSections(agent, bot, hasWakeConnection, ownNames, cliCommand),
     chatApps,
     {
       cliAlias: botCliAlias(cliCommand),
       hasWakeConnection,
-      wokenLine: wokenLine(bot?.ownNames),
-      workLine: workLine(bot?.ownNames),
+      wokenLine: wokenLine(ownNames),
+      workLine: workLine(ownNames),
       slackLine: WHO_YOU_ACT_AS_SLACK,
-      afterSlackLines: whoYouActAsAfterSlack(bot?.ownNames),
+      afterSlackLines: whoYouActAsAfterSlack(ownNames),
       slackLeaveThreadRule: SLACK_LEAVE_THREAD_RULE,
       slackGuideLine: SLACK_GUIDE_LINE,
       teamsBotsHear: bot?.teamsBotsHear === true

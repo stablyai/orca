@@ -35,6 +35,10 @@ import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import type { BotMessagingHosts } from '../../../../agent-session/bots/bot-removal'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { whomReadIsFor } from '../../../../../bots/turns/bot-read-for'
+import { botSessionAgent } from '../../../../../bots/turns/bot-preamble'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_ACT_METHOD } from '../../connectors/connector-act'
 
 type Workspaces = Pick<BotConnectorsView, 'workspaces' | 'workspacesNote'>
@@ -227,7 +231,17 @@ async function readLocalChatConnectors(
   return { services, workspaces }
 }
 
-async function ownerGitHubLogins(context: RpcContext): Promise<string[]> {
+/** The owner's GitHub names, in a turn that is the owner's alone. */
+async function ownerGitHubLogins(
+  context: RpcContext,
+  botId: string,
+  sessionId: string
+): Promise<string[]> {
+  const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const { turnFor } = await whomReadIsFor(context.runtime, botId, sessionId, caller)
+  if (turnFor !== 'owner') {
+    return []
+  }
   const state = await withHostCloudClient(context, (client) => client.githubState()).catch(
     () => null
   )
@@ -254,16 +268,26 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
     // The cloud's own words when it can't answer: signed out, not connected yet, or an older cloud.
     const act = (verb: 'capabilities' | 'places') =>
       CONNECTOR_ACT_METHOD.handler({ sessionId: callerSessionId, verb, args: {} }, context)
+    const ghSignIn = readGhSignIn()
+    const conversation =
+      getStructuredAgentSessionHost()?.deps.store.getConversation(callerSessionId)
     const [gh, own, capabilities, places, localChat] = await Promise.all([
-      readGhSignIn(),
-      readBotOwnNames(runtime.parts.bots, bot, runtime.parts.host.servesWithoutWindow()).then(
-        async (ownNames) => ({
-          ...(ownNames ? { ownNames } : {}),
-          ...(ownNames?.github === 'bot'
-            ? { ownerGitHubLogins: await ownerGitHubLogins(context) }
-            : {})
-        })
-      ),
+      ghSignIn,
+      readBotOwnNames(
+        runtime.parts.bots,
+        bot,
+        {
+          agent: botSessionAgent(bot.agent, conversation?.provider),
+          onServer: runtime.parts.host.servesWithoutWindow(),
+          sessionId: callerSessionId
+        },
+        ghSignIn
+      ).then(async (ownNames) => ({
+        ...(ownNames ? { ownNames } : {}),
+        ...(ownNames?.github === 'bot'
+          ? { ownerGitHubLogins: await ownerGitHubLogins(context, bot.id, callerSessionId) }
+          : {})
+      })),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
       readLocalChatConnectors(bot, runtime, runtime.parts.bots.chatAppHostLifecycle)
