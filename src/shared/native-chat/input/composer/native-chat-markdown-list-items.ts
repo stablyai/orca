@@ -168,7 +168,12 @@ export function listLineBreak(text: string, caret: number): MarkdownTextChange[]
     { from: line.start, to: line.end, text: marker },
     ...renumberFollowing(text, line, parent),
     // As on Shift+Tab, the remaining numbered siblings start a new list under this item.
-    ...(promoted ? renumberFollowing(text, line, item, 1, promoted.contentColumn - item.width) : [])
+    ...(promoted
+      ? renumberFollowing(text, line, item, 1, promoted.contentColumn - item.width)
+      : // Why: cancelling an inserted top-level step must close the gap it opened (2, 3 → 3, 4).
+        parent
+        ? []
+        : renumberFollowing(text, line, item, item.ordered?.number))
   ]
 }
 
