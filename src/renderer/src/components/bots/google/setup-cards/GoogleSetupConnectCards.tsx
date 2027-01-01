@@ -32,7 +32,7 @@ import {
 import { googleChoiceLogos, GoogleLogoStack } from '../GoogleServicePicker'
 import { GoogleAddServiceDialog } from '../GoogleAddServiceDialog'
 import { GoogleSignInWaiting } from '../GoogleSignInWaiting'
-import { shareGoogleApp, useGoogleHost } from '../google-connect-client'
+import { refreshGoogle, shareGoogleApp, useGoogleHost } from '../google-connect-client'
 import { googleFixLabel, googleReadinessFace, googleReadinessRows } from '../google-copy'
 import { useGoogleSignIn } from '../use-google-sign-in'
 import { useBotHostLabel } from '../../hosts/use-bot-host-label'
@@ -243,12 +243,36 @@ export function GoogleSetupConnectedCard({
   const [adding, setAdding] = useState(false)
   if (googleSetupLacksAccess(run, access, google?.accounts ?? null)) {
     return (
-      <GoogleSetupCardFrame heading={HEADING()}>
-        <GoogleSetupAccountsStep
-          bot={bot}
-          added={googleSetupAccount(run, google?.accounts ?? [])?.email}
-          run={run}
-        />
+      <GoogleSetupCardFrame heading={HEADING()} trailing={googleSetupOwnerStep(3)}>
+        {google ? (
+          <GoogleSetupAccountsStep
+            bot={bot}
+            added={googleSetupAccount(run, google.accounts)?.email}
+            run={run}
+          />
+        ) : (
+          <>
+            <p className="mt-0.5 text-sm font-medium text-foreground">
+              {t('bots.google.picker.caption', 'Accounts {{bot}} can use', { bot: bot.name })}
+            </p>
+            {host.status === 'failed' ? (
+              <div className="mt-1 flex items-center gap-3">
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">{host.error}</p>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void refreshGoogle(botTarget(bot))}
+                >
+                  {t('bots.google.retry', 'Try again')}
+                </Button>
+              </div>
+            ) : host.status === 'update-server' ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t('bots.google.updateServer', 'Update this server to connect Google.')}
+              </p>
+            ) : null}
+          </>
+        )}
       </GoogleSetupCardFrame>
     )
   }

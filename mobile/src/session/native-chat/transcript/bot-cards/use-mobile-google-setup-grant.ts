@@ -5,6 +5,7 @@ import { googleSetupAccount, googleSetupReadyAccount } from '#shared/google/goog
 import { googleSetupLacksAccess } from '#shared/google/google-setup-card-view'
 import {
   usePhoneGoogleStatus,
+  type PhoneGoogle,
   type PhoneGoogleStatus
 } from '../../../../bots/connectors/phone-google-accounts'
 import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
@@ -18,7 +19,10 @@ import { setupSignInPage } from './MobileGoogleSetupConnected'
 type GrantCard = Pick<MobileNativeChatCardProps, 'title' | 'text' | 'actions' | 'actionsUnread'>
 
 /** Opens this phone's Turn on for an account already signed in; null where this chat can't. */
-function useTurnOn({ botId, run }: MobileGoogleSetupScope): ((account: string) => void) | null {
+function useTurnOn({
+  botId,
+  run
+}: MobileGoogleSetupScope): ((account: string | undefined) => void) | null {
   const opener = useBotPanelOpener(botId)
   return (
     opener &&
@@ -36,10 +40,9 @@ function useTurnOn({ botId, run }: MobileGoogleSetupScope): ((account: string) =
 }
 
 /** The host's Google while a card shows it: read again on every change of the run and reconnect. */
-function useSetupStatus(scope: MobileGoogleSetupScope, shown: boolean): PhoneGoogleStatus | null {
+function useSetupGoogle(scope: MobileGoogleSetupScope, shown: boolean): PhoneGoogle {
   const connected = useClientState(scope.client) === 'connected'
   return usePhoneGoogleStatus(scope.client, scope.hostKey, shown && connected, scope.run.revision)
-    .status
 }
 
 /** What the setup still needs before the bot may use its account: the owner's Turn on, or a sign-in
@@ -47,8 +50,8 @@ function useSetupStatus(scope: MobileGoogleSetupScope, shown: boolean): PhoneGoo
 function grantFor(
   { run, access }: MobileGoogleSetupScope,
   face: 'connect' | 'connected',
-  status: PhoneGoogleStatus | null
-): { kind: 'reading' | 'sign-in' } | { kind: 'turn-on'; account: string } | null {
+  { status, unread }: PhoneGoogle
+): { kind: 'reading' | 'sign-in' } | { kind: 'turn-on'; account?: string } | null {
   const accounts = status?.accounts ?? []
   if (face === 'connect') {
     const ready =
@@ -66,7 +69,8 @@ function grantFor(
     return null
   }
   if (!status) {
-    return { kind: 'reading' }
+    // The page Turn on opens reads again, and says so when it can't.
+    return unread ? { kind: 'turn-on', account: run.account } : { kind: 'reading' }
   }
   const account = googleSetupAccount(run, accounts)
   return account && account.status !== 'reconnect'
@@ -81,10 +85,11 @@ export function useMobileGoogleSetupGrant(
 ): { google: PhoneGoogleStatus | null; grantCard: GrantCard | null } {
   const t = useMobileTranslation()
   const signsIn = face === 'connected' || face === 'connect' ? face : null
-  const google = useSetupStatus(scope, signsIn !== null)
+  const reading = useSetupGoogle(scope, signsIn !== null)
+  const google = reading.status
   const turnOn = useTurnOn(scope)
   const keepsAccounts = useRouteCapability(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY)
-  const grant = signsIn && grantFor(scope, signsIn, google)
+  const grant = signsIn && grantFor(scope, signsIn, reading)
   if (!grant) {
     return { google, grantCard: null }
   }
@@ -99,7 +104,7 @@ export function useMobileGoogleSetupGrant(
       }
     }
   }
-  const account = grant.kind === 'turn-on' ? grant.account : null
+  const account = grant.kind === 'turn-on' ? grant.account : undefined
   // An older host turns every account on, so the card names one only when there is no other.
   const grantsOne = keepsAccounts || (google?.accounts?.length ?? 0) <= 1
   return {
@@ -107,10 +112,10 @@ export function useMobileGoogleSetupGrant(
     grantCard: {
       title: t('bots.google.turnOn.title', 'Turn on Google for {{name}}?', { name: scope.botName }),
       text: !turnOn ? onComputer : grantsOne ? account : null,
-      actionsUnread: account === null,
+      actionsUnread: grant.kind === 'reading',
       actions: [
         turnOn &&
-          account !== null && {
+          grant.kind === 'turn-on' && {
             label: t('bots.google.turnOn.confirm', 'Turn on'),
             onPress: () => turnOn(account)
           }

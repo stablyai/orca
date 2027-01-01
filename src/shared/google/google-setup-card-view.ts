@@ -86,8 +86,8 @@ export function googleSetupLacksAccess(
   if (access.kind === 'all') {
     return false
   }
-  const known = accounts ?? (run.account ? [{ email: run.account }] : null)
-  return known ? googleSetupUsableAccount(run, access, known) === null : access.kind === 'off'
+  // Unread, a bot with its own accounts may be using another than the setup's.
+  return accounts ? googleSetupUsableAccount(run, access, accounts) === null : access.kind === 'off'
 }
 
 /** What a setup's Turn on sends with `on`: its own account joins those the bot has, and no other. Null
