@@ -1,3 +1,8 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readCodexLoginKey } from '../../../codex/app-server/codex-launch-login'
+import { isCodexSessionAuthSwitched } from '../../../codex/structured/launch/codex-auth-retirement'
 import { beginChildResetUpdate } from '../options/structured-agent-session-launch-reset'
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import {
@@ -79,7 +84,7 @@ async function retire(
     providerHoldsDispatch?: boolean
     launchAccountKey?: string
     launchAuthRetired?: boolean
-    launchAuthSwitched?: boolean
+    launchAuthSwitched?: boolean | (() => Promise<boolean>)
     accountSwitch?: boolean
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -150,7 +155,12 @@ async function retire(
       ? { launchAuthRetired: () => race.launchAuthRetired! }
       : {}),
     ...(race.launchAuthSwitched !== undefined
-      ? { launchAuthSwitched: () => race.launchAuthSwitched! }
+      ? {
+          launchAuthSwitched:
+            typeof race.launchAuthSwitched === 'function'
+              ? race.launchAuthSwitched
+              : () => race.launchAuthSwitched === true
+        }
       : {}),
     ...(race.accountSwitch
       ? {
@@ -254,4 +264,51 @@ it('keeps the current Antigravity login for its reset continue but replaces a sw
   )
   beginChildResetUpdate(session.child, {}, ['model'], false)
   expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(true)
+})
+
+it('ends a signed-out Codex chat over its background command only once the home has another account', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'codex-switched-login-'))
+  const signIn = (accountId: string, accessToken: string) =>
+    writeFile(
+      join(home, 'auth.json'),
+      JSON.stringify({ tokens: { access_token: accessToken, account_id: accountId } })
+    )
+  try {
+    await signIn('acct-a', 'token-1')
+    const launched = await readCodexLoginKey(home)
+    const codexSession = (launchLogin: string | null, retired = true) => ({
+      ended: false,
+      codexHome: home,
+      auth: { epoch: 0, retired },
+      connection: {
+        pid: 1,
+        closed: false,
+        request: async () => undefined,
+        notify: () => {},
+        respond: () => true,
+        respondWithError: () => {},
+        close: async () => true,
+        launchLogin: Promise.resolve(launchLogin)
+      }
+    })
+    const ends = (launchLogin: string | null, origin: 'client' | 'host', retired?: boolean) =>
+      retire(usageLimitedSession({ usageLimited: false, signedOut: true }).session, {
+        next: { ...MAIL_NOTICE_SUBMISSION, origin },
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAuthSwitched: () => isCodexSessionAuthSwitched(codexSession(launchLogin, retired))
+      })
+
+    await signIn('acct-a', 'token-2')
+    expect(await ends(launched, 'client')).toBe(false)
+    await writeFile(join(home, 'auth.json'), '{')
+    expect(await ends(launched, 'client')).toBe(false)
+    await signIn('acct-b', 'token-3')
+    expect(await ends(null, 'client')).toBe(false)
+    expect(await ends(launched, 'client', false)).toBe(false)
+    expect(await ends(launched, 'host')).toBe(false)
+    expect(await ends(launched, 'client')).toBe(true)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
 })

@@ -2,6 +2,7 @@ import { codexAuthEpochForHome, advanceCodexAuthEpochForHome } from './codex-aut
 export { codexAuthEpochForHome } from './codex-auth-epoch'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
+import { readCodexLoginKey } from '../../app-server/codex-launch-login'
 import { retireSharedCodexServersForAuth } from '../../app-server/shared-servers/codex-shared-server-pool'
 import type {
   CodexAcquisitionAttempt,
@@ -161,4 +162,17 @@ export function isCodexSessionAuthRetired(
     session.connection.authRetired === true ||
     isCodexHomeAuthRetired(session.codexHome, session.auth?.epoch)
   )
+}
+
+/** The home is signed in to another account than the one this retired server started on. Codex
+ *  reloads a changed login only for the same account, so this server's turns can't recover. */
+export async function isCodexSessionAuthSwitched(
+  session: Pick<CodexSession, 'ended' | 'connection' | 'codexHome' | 'auth'> | undefined
+): Promise<boolean> {
+  if (!session?.codexHome || !isCodexSessionAuthRetired(session)) {
+    return false
+  }
+  const launched = await session.connection.launchLogin
+  const current = launched ? await readCodexLoginKey(session.codexHome) : null
+  return current !== null && current !== launched
 }

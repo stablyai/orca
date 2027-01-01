@@ -81,6 +81,8 @@ export type CodexAppServerConnection = {
   readonly processTreeUnproven?: boolean
   /** The proven launch account binding of the server serving this connection, when pooled. */
   readonly launchAccount?: CodexLaunchAccountBinding
+  /** Key of the login its app-server started on (see `readCodexLaunchLoginKey`); null: unknown. */
+  readonly launchLogin?: Promise<string | null>
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
     /** Stable per-app-server daemon relay id, preserved across Orca restarts while the server lives. */
