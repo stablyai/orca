@@ -1,4 +1,5 @@
 import { EDITOR_PARK_SCOPE_ATTR } from '@/components/diff-comments/active-diff-comment-drafts'
+import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '@/components/editor/combined-diff/scroll-viewport/combined-diff-viewport'
 import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
@@ -6,8 +7,8 @@ import { useAppStore } from '@/store'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 
-const CODE_EDITOR_INPUT =
-  '.monaco-editor:not(.original-in-monaco-diff-editor) :is(.native-edit-context, textarea.inputarea)'
+/** A combined diff has an editor per file, and the first one can be scrolled out of view. */
+const CODE_EDITOR_INPUT = `.monaco-editor:not(.original-in-monaco-diff-editor, ${COMBINED_DIFF_VIEWPORT_SELECTOR} *) :is(.native-edit-context, textarea.inputarea)`
 /** Where a front editor tab takes the keys. */
 const EDITOR_SURFACE = `:is(${CODE_EDITOR_INPUT}, .rich-markdown-editor[contenteditable="true"], .markdown-preview)`
 
@@ -71,7 +72,7 @@ export function focusFrontPane(
     const surface =
       document.querySelector<HTMLElement>(`${scope} ${EDITOR_SURFACE}`) ??
       document.querySelector<HTMLElement>(
-        `${scope} :is([data-csv-owner], [data-pdf-viewport], [data-ipynb-viewport])`
+        `${scope} :is([data-csv-owner], [data-pdf-viewport], [data-ipynb-viewport], ${COMBINED_DIFF_VIEWPORT_SELECTOR})`
       )
     if (surface) {
       surface.focus({ preventScroll: true })
