@@ -1,5 +1,7 @@
 import type { CrashReportDetailValue } from './crash-reporting'
 import {
+  endsInPendingLabel,
+  LOWERCASE_PROFILE_NAME_SOURCE,
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   redactStackFramePaths,
   SPACED_PROFILE_PATH_SOURCE,
@@ -62,8 +64,10 @@ const NESTED_SECRET_LABEL = new RegExp(
   `${CJK_SECRET_LABEL.source}|${LABEL_AFTER_PATH_WITH_KEY_END}`,
   'gi'
 )
+// The closing quote \u2019 is also the apostrophe: before a letter or digit the value goes on.
+const APOSTROPHE = String.raw`\u2019(?=[\w\u00c0-\u052f])`
 const CJK_SECRET_VALUE = new RegExp(
-  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;${LABEL_AFTER_PATH}])+`,
+  String.raw`\u201c[^\r\n\u201d]*\u201d?|\u2018[^\r\n\u2019]*(?:${APOSTROPHE}[^\r\n\u2019${LABEL_AFTER_PATH}]*)*\u2019?|\u300c[^\r\n\u300d]*\u300d?|\u300e[^\r\n\u300f]*\u300f?|(?:(?!${CJK_SECRET_KEY}${CJK_KEY_END}|${CJK_VALUE_END})[^&\s,;${LABEL_AFTER_PATH}])+`,
   'iy'
 )
 // Tried in this order: an open quote after "API key" must not hide that the path ends at another label.
@@ -78,6 +82,10 @@ const CJK_LABELS_AT_PATH_END = [CJK_SECRET_KEY, CJK_API_KEY].map(
 // The Korean passphrase and the ja and ko "API key" labels have a space, where a path stops.
 const CJK_WORD_AFTER_SPACE = new RegExp(
   String.raw`^ (?:\ubb38\uad6c|\u30ad\u30fc|\ud0a4)${CJK_KEY_END}`
+)
+const CJK_APOSTROPHE_AT_PATH_END = new RegExp(
+  String.raw`(?:${CJK_SECRET_KEY}|${CJK_API_KEY})${CJK_KEY_END}\u2018[^\u2018\u2019]*(?:${APOSTROPHE}[^\r\n\u2018\u2019${LABEL_AFTER_PATH}]*)*$`,
+  'i'
 )
 
 function secretValueEnd(input: string, start: number, bareValue: RegExp): number | undefined {
@@ -119,6 +127,17 @@ function cjkSecretValueEnd(input: string, start: number, valueStart: number): nu
 const SPACED_PROFILE_PATH = new RegExp(String.raw`(?<!["'\x60])${SPACED_PROFILE_PATH_SOURCE}`, 'gu')
 // A path that took a secret's key is left to the generic rules, which keep the key for redactSecretLike.
 const SECRET_KEY_IN_PATH = new RegExp(String.raw`\b(?:${SECRET_KEY}(?:[:=]|\\?$)|Bearer$)`, 'i')
+// A profile name with a lowercase word is only marked at first. The name and the rest of its path go
+// after all other rules, so those find the same labels and values as without this rule.
+const LOWERCASE_PROFILE_NAME = new RegExp(
+  String.raw`(?<!["'\x60])${LOWERCASE_PROFILE_NAME_SOURCE}`,
+  'gu'
+)
+// Such a path glued to another profile path is the separator that keeps the other name whole.
+const SPACED_PROFILE_BEFORE = new RegExp(`${SPACED_PROFILE_PATH_SOURCE}$`, 'u')
+const PROFILE_MARKER = '[redacted-path-name]'
+const MARKED_PROFILE_PATH =
+  /\[redacted-path-name\](?:(?: [^\s\\/]+?){1,3}(?=[\\/[])(?:\\ |[^\s"'`<>)])*)?/g
 
 // Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
@@ -188,6 +207,10 @@ function redactPath(path: string, ...args: (string | number)[]): string {
   const cjkLabel = pathGoesOn
     ? undefined
     : CJK_LABELS_AT_PATH_END.map((pattern) => pattern.exec(path + colon)).find(Boolean)
+  if (!cjkLabel && !pathGoesOn && CJK_APOSTROPHE_AT_PATH_END.test(path)) {
+    // Ends past an apostrophe too, in a letter that is no \w, so a label right after it is still found.
+    return `[redacted-path]password\uff1a\u2018\u2019\u00e9${marker}${cutWord}`
+  }
   if (!cjkLabel) {
     return `[redacted-path]${marker}${cutWord}`
   }
@@ -282,6 +305,13 @@ export function sanitizeCrashReportString(
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
+  sanitized = sanitized.replace(LOWERCASE_PROFILE_NAME, (name, _separator, words, at, text) => {
+    if (SPACED_PROFILE_BEFORE.test(text.slice(Math.max(0, at - 600), at + 1))) {
+      return name
+    }
+    // Only error codes follow a name after a space, so no path is left to mark.
+    return text[at + name.length] === ' ' ? '[redacted-path]' : `${PROFILE_MARKER}${words}`
+  })
   for (const pattern of PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, (path, ...args) =>
       pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path)
@@ -295,8 +325,14 @@ export function sanitizeCrashReportString(
   }
   // After the rules above, so it can only hide more than they do, and only in crash reports.
   sanitized = redactSecretAssignments(sanitized, CJK_SECRET_LABEL)
-  // Last: a value taken here could include a CJK label, and the pass above would miss the value after it.
+  // Last secret rule: a value taken here could include a CJK label, and the pass above would miss the value after it.
   sanitized = redactSecretsAfterPaths(sanitized)
+  // After the secret rules, so a path can't take a label from them.
+  sanitized = sanitized.replace(MARKED_PROFILE_PATH, (path, at, text) =>
+    endsInPendingLabel(path, text.slice(at + path.length))
+      ? path.replaceAll(PROFILE_MARKER, '[redacted-path]')
+      : '[redacted-path]'
+  )
   return sanitized.length > maxLength
     ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
     : sanitized
