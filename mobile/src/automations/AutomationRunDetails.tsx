@@ -18,6 +18,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { RailMainAction } from '../components/nav-bar/RailMainAction'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { MobileMarkdown } from '../components/markdown/MobileMarkdown'
 import { TransientToast } from '../components/feedback/TransientToast'
@@ -36,6 +37,7 @@ import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
 import { useFullAutomationRun } from './use-full-automation-run'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
+import { useNavRail } from '../layout/nav-rail'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
   nativeChatFontScale,
@@ -183,6 +185,13 @@ export function AutomationRunDetails(props: {
   const reply = Boolean(run.outputSnapshot?.content.trim())
   // Open agent shows only when the run's pane can open; a gone pane reads as an error on tap.
   const canOpen = props.connected && Boolean(run.terminalPaneKey) && Boolean(run.workspaceId)
+  const inRail = useNavRail()
+  const open = {
+    label: t('automations.mobile.openAgent', 'Open agent'),
+    icon: SquareTerminal,
+    busy: opening,
+    onPress: () => void openAgent()
+  }
   return (
     <>
       <ScrollView style={styles.screen} contentContainerStyle={styles.grouped}>
@@ -259,20 +268,17 @@ export function AutomationRunDetails(props: {
         ) : null}
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
       </ScrollView>
-      {canOpen ? (
+      {!canOpen ? null : inRail ? (
+        <RailMainAction {...open} />
+      ) : (
         <View
           style={styles.bottomBar}
           onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
         >
-          <SheetPrimaryButton
-            label={t('automations.mobile.openAgent', 'Open agent')}
-            icon={SquareTerminal}
-            busy={opening}
-            onPress={() => void openAgent()}
-          />
+          <SheetPrimaryButton {...open} />
         </View>
-      ) : null}
-      <TransientToast message={props.toast} bottomInset={canOpen ? barHeight : 0} />
+      )}
+      <TransientToast message={props.toast} bottomInset={canOpen && !inRail ? barHeight : 0} />
     </>
   )
 }
@@ -280,7 +286,7 @@ export function AutomationRunDetails(props: {
 /** The run's bar: its title over its status, and ⋯ with Copy run ID. */
 export function automationRunBar(
   run: MobileAutomationRun,
-  onBack: () => void,
+  onBack: (() => void) | null,
   showToast: (message: string) => void,
   t: Translate
 ): AutomationHeaderBar {

@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "La conexión con el host cambió. Vuelve a intentar reanudar.",
-      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo."
+      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo.",
+      "oldFolder": "Este hilo se ejecutó en {{folder}} y es posible que su espacio de trabajo se haya movido desde entonces. Para reanudarlo, usa Orca en tu ordenador."
     },
     "interrupted": {
       "failed": "No se pudieron reanudar los chats interrumpidos.",
@@ -244,6 +245,7 @@
       "notificationSettingsFailed": "No se pudo actualizar la configuración de notificaciones. Inténtalo de nuevo.",
       "progress": "Progreso del onboarding",
       "saveChoiceFailed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
+      "saveChoiceUnconfirmed": "Orca no pudo confirmar que tu elección se haya guardado.",
       "stepProgress": "Paso {{step}} de {{total}}"
     },
     "notifications": {
@@ -3576,10 +3578,21 @@
         "openSite": "Quiere abrir {{site}}",
         "useTool": "Quiere usar {{tool}}"
       },
-      "moreWaiting": "{{count}} más esperando"
+      "moreWaiting": "{{count}} más esperando",
+      "previousAsk": "Anterior que te necesita",
+      "nextAsk": "Siguiente que te necesita",
+      "askPosition": "{{at}} de {{count}}"
     },
     "bottomBar": {
       "new": "Nuevo"
+    },
+    "beside": {
+      "opensFullScreen": "Esto se abre a pantalla completa",
+      "nothingOpen": "Nada abierto",
+      "pickFromList": "Elige algo de la lista para abrirlo aquí.",
+      "foldList": "Plegar la lista",
+      "allClear": "Todo listo. ¿Qué sigue?",
+      "whatsNext": "¿Qué sigue?"
     }
   },
   "hooks": {
@@ -3775,6 +3788,7 @@
       "markRead": "Marcar como leído",
       "markUnread": "Marcar como no leído",
       "muteNotifications": "Silenciar notificaciones",
+      "muteUnconfirmed": "Orca no pudo confirmar que tu cambio en las notificaciones se haya guardado.",
       "unmuteNotifications": "Reactivar notificaciones",
       "status": "Estado",
       "handOff": "Delegar",
@@ -3893,6 +3907,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Error al confiar en el script de archivado.",
+      "archiveUnreadable": "El script de archivado no se ejecutó: no se puede leer orca.yaml. El espacio de trabajo se conservó. Corrige el archivo o elimínalo de nuevo para eliminarlo sin el script.",
       "keptUnconfirmed": "No se pudo verificar con Git, así que Orca conservó el espacio de trabajo.",
       "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo.",
       "archiveScriptChanged": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script."
@@ -4476,6 +4491,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Cuenta de {{agent}} eliminada",
+      "removedDetail": "La conversación de esta terminal se eliminó con ella.",
+      "unreadable": "No se pudo leer la cuenta de {{agent}}",
+      "tryAgain": "Intentar de nuevo"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Ocultar teclado",
       "sendKey": "Enviar {{label}}",
@@ -4832,7 +4853,8 @@
       "sourceControl": "Control de código fuente",
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
-      "items": "Elementos"
+      "items": "Elementos",
+      "tabsAndFiles": "Pestañas y archivos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
@@ -5896,6 +5918,10 @@
       "confirmMessage": "La rama vuelve al estado en que estaba y se pierden los archivos resueltos.",
       "abortRebase": "Abortar rebase",
       "aborting": "Abortando…"
+    },
+    "forcePushConfirm": {
+      "title": "¿Hacer force push de {{branch}}?",
+      "message": "Esto reemplaza la rama en el remoto por tus commits. Se pueden perder los commits que otros hayan subido allí."
     },
     "content": {
       "cancelGeneration": "Cancelar la generación del mensaje de commit",
@@ -9701,7 +9727,13 @@
       "composioKeyNeedsPermission": "A esta clave de Composio le falta un permiso. Necesita {{permission}}.",
       "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita.",
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
-      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host.",
+      "deleteChatsUnavailable": "Orca no puede abrir los chats de este bot ahora mismo, así que no se eliminó nada.",
+      "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que no inició. Detenlo y luego elimina el bot.",
+      "deleteSharedWorkspace": "Otro bot usa el espacio de trabajo de este bot, así que no se puede eliminar.",
+      "deleteTrashFailed": "No se pudieron mover sus archivos a la Papelera, así que no se eliminó nada.",
+      "deleteRecycleBinFailed": "No se pudieron mover sus archivos a la Papelera de reciclaje, así que no se eliminó nada.",
+      "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "automations": {
       "couldNotFinish": "No pudo terminar",
