@@ -76,13 +76,21 @@ describe('isQoderComposerReady', () => {
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
 
-  it('recognizes the Chinese composer placeholder and vetoes the Chinese trust menu', async () => {
+  it('recognizes the active Chinese composer placeholder and vetoes an active Chinese trust menu without matching scrollback quotes', async () => {
     expect(isQoderComposerReady(['  输入消息或 @path/to/file'])).toBe(true)
     const chineseTrustRows = [
       ...qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键'),
       ' 2. 不信任并退出'
     ]
     expect(await readiness(chineseTrustRows, [7, 4])).toBe(false)
+
+    const quotedPlaceholderWithDraft = qoderScreen(' * rm -rf build and then')
+    quotedPlaceholderWithDraft[1] = '  输入消息或 @path/to/file'
+    expect(await readiness(quotedPlaceholderWithDraft, [7, 25])).toBe(false)
+
+    const quotedTrustAboveReadyComposer = qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键')
+    quotedTrustAboveReadyComposer[1] = ' 2. 不信任并退出'
+    expect(await readiness(quotedTrustAboveReadyComposer, [7, 4])).toBe(true)
   })
 })
 
