@@ -13,6 +13,7 @@ import {
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
 import { botGitHubOf } from './bot-github-runtime'
+import { BotGitHubSignIns } from './bot-github-sign-in'
 import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 
 const APP = { login: 'orca-bots[bot]', userId: '349' }
@@ -230,3 +231,71 @@ it("leaves a team's bot alone where its computer's GitHub sign-in is handled out
     await rm(home, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'waits for the cloud to hear of a new bot, and takes any other refusal at once',
+  async () => {
+    vi.useFakeTimers()
+    try {
+      const expiresAt = new Date(Date.now() + 3_600_000).toISOString()
+      const value = { ok: true, login: 'orca-bots[bot]', userId: '349', token: 't', expiresAt }
+      const ask = vi.fn()
+      let account = 'ada'
+      const signIns = new BotGitHubSignIns({
+        cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE]),
+        account: () => account,
+        onTeam: () => true,
+        ask
+      })
+      ask.mockResolvedValueOnce({ ok: false, error: 'unknown_bot' })
+      ask.mockResolvedValueOnce({ ok: false, error: 'unknown_bot' })
+      ask.mockResolvedValueOnce({ ok: true, value: { ...value, code: 'write' } })
+      const first = signIns.signIn({ id: 'new' }, 'acme/web')
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(first).resolves.toMatchObject({ as: 'app', token: 't' })
+      expect(ask).toHaveBeenCalledTimes(3)
+
+      // Another account signs in while it waits: not asked as that one.
+      ask.mockReset().mockResolvedValue({ ok: false, error: 'unknown_bot' })
+      const waiting = signIns.signIn({ id: 'new' }, 'acme/docs')
+      await vi.advanceTimersByTimeAsync(100)
+      account = 'grace'
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(waiting).resolves.toMatchObject({ as: 'nobody' })
+      expect(ask).toHaveBeenCalledOnce()
+
+      // The same while it asks: the answer is neither given nor kept.
+      const late = Promise.withResolvers<unknown>()
+      ask.mockReset().mockReturnValueOnce(late.promise)
+      const asking = signIns.signIn({ id: 'new' }, 'acme/docs')
+      await vi.advanceTimersByTimeAsync(0)
+      account = 'ada'
+      late.resolve({ ok: true, value: { ...value, code: 'write' } })
+      await expect(asking).resolves.toMatchObject({ as: 'nobody' })
+      account = 'grace'
+      ask.mockResolvedValue({ ok: false, error: 'unreachable' })
+      await expect(signIns.signIn({ id: 'new' }, 'acme/docs')).resolves.toMatchObject({
+        as: 'nobody'
+      })
+
+      // Never known: it ends, too.
+      ask.mockReset().mockResolvedValue({ ok: false, error: 'unknown_bot' })
+      const never = signIns.signIn({ id: 'gone' }, 'acme/web')
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(never).resolves.toMatchObject({ as: 'nobody' })
+
+      for (const answer of [
+        { ok: false, error: 'unreachable' },
+        { ok: true, value: { ok: false, error: 'not_installed' } }
+      ]) {
+        ask.mockReset().mockResolvedValue(answer)
+        await expect(signIns.signIn({ id: 'new' }, 'acme/api')).resolves.toMatchObject({
+          as: 'nobody'
+        })
+        expect(ask).toHaveBeenCalledOnce()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
