@@ -306,11 +306,11 @@ describe.skipIf(process.platform === 'win32')(
     )
 
     it.each([
-      ['arrives late', 'two\r\ngone\r\n\x1b[2J', ['gone']],
-      ['is lost with its stream', 'two\r\n', []]
+      ['arrives late', 'two\r\ngone\r\n\x1b[2J', ['gone'], 'three\r\n'],
+      ['is lost with its stream', 'two\r\n\x1b[3', [], '1mthree\r\n']
     ])(
       'keeps output that the restored copy got first and that %s',
-      async (fate, during, onlyLive) => {
+      async (fate, during, onlyLive, next) => {
         const fullRow = 'X'.repeat(80)
         await restartDuringOutput(false, [`${'one\r\n'.repeat(30)}${fullRow}`, '', during])
         heldOutput = []
@@ -330,7 +330,7 @@ describe.skipIf(process.platform === 'win32')(
           runtime.parts.recovery.notePtyEndpointLoss(ptyId, await lost)
           await attachMain()
         }
-        sub.emitOutput('three\r\n')
+        sub.emitOutput(next)
         const lines = [...Array<string>(30).fill('one'), `${fullRow}two`, ...onlyLive, 'three', '']
         await expect.poll(savedLines).toEqual(lines)
       }

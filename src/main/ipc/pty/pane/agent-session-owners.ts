@@ -7,6 +7,7 @@ import { ClaimedAgentPtyOwnerRegistry } from '#shared/agent-session/lifecycle/le
 import { isPtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
+import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -36,9 +37,14 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
     typeof result.lastTitle === 'string' && result.lastTitle.length > 0
       ? result.lastTitle
       : undefined
-  if (text !== undefined || lastTitle !== undefined) {
+  // Live output starts before the end of a copy that runs ahead, so its cut escape does not fit there.
+  const ahead = result.providerSequence && providerSnapshotLead(result.providerSequence) > 0
+  const pendingEscape = ahead ? undefined : result.pendingEscapeTailAnsi
+  if (text !== undefined || pendingEscape || lastTitle !== undefined) {
     runtime?.parts.screens.seedTerminalRestoreTail(result.id, {
-      ...(text !== undefined ? { text, isScreen: text === result.snapshot } : {}),
+      ...(text !== undefined ? { text } : {}),
+      isScreen: typeof result.snapshot === 'string',
+      pendingEscape,
       ...(lastTitle !== undefined ? { lastTitle } : {})
     })
   }
