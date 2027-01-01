@@ -137,12 +137,12 @@ function isShown(question: string, interactivePrompt: string): boolean {
   const rows = question.split('\n').map(squash).join('\n')
   return asked.map(squash).some((words) => {
     const isCut = words.endsWith('\u2026')
-    const spelled = Array.from(isCut ? words.slice(0, -1) : words, escapeRegex)
+    const spelled = isCut ? words.slice(0, -1) : words
     // A file is shown by its path from the project.
     const folders = approval && approval.tool !== 'Bash' ? words.split(/[\\/]/).slice(0, -1) : []
     const starts = [0, ...folders.map((_, at) => folders.slice(0, at + 1).join('/').length + 1)]
     return starts.some((start) => {
-      const text = spelled.slice(start).join('\\n?')
+      const text = Array.from(spelled.slice(start), escapeRegex).join('\\n?')
       // `$ ls`, `url: https://...` and `Read(/etc/hosts)` stand for what follows the label.
       const row = new RegExp(`^(?:\\$|url:|\\w+\\()?${text}${isCut ? '' : '\\)?$'}`, 'm')
       return text !== '' && row.test(rows)
