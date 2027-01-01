@@ -7,17 +7,22 @@ import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { piModelOptionIdRefusal } from '../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../../../shared/bot-avatar'
-import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY,
+  BOTS_CREATE_RUNTIME_CAPABILITY
+} from '../../../../../../shared/bot-runtime-capabilities'
 import type { BotAgent } from '../../../../../../shared/bot-types'
 import { unknownBotAgentRefusal } from '#shared/bots/core/bot-agents'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+  BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND,
   botCreateOfferBody,
   botCreateOfferRunText,
   botCreateOfferText,
   type BotCreateOfferRecord,
   type BotOfferDestination
 } from '../../../../../../shared/bots/create/bot-proposal'
+import { botOfferSourceKey } from '#shared/rpc-contract/bot-remote-offer-params'
 import { RuntimeHostDescriptorSchema } from '../../../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import { RuntimeEnvironmentStoreError } from '../../../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -71,7 +76,8 @@ async function checkBotOfferDestination(
   runtime: OrcaRuntimeService,
   selector: string,
   name: string,
-  agent: BotAgent
+  agent: BotAgent,
+  noGreeting?: boolean
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const server = await resolveOfferServer(runtime, selector)
   const id = server.environmentId
@@ -100,7 +106,8 @@ async function checkBotOfferDestination(
       selector,
       name,
       agent,
-      controller.signal
+      controller.signal,
+      noGreeting
     )
     if (disconnected()) {
       throw failure()
@@ -118,7 +125,8 @@ async function readBotOfferDestination(
   selector: string,
   name: string,
   agent: BotAgent,
-  signal: AbortSignal
+  signal: AbortSignal,
+  noGreeting?: boolean
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const read = async <T>(method: string, schema: z.ZodType<T>, params?: unknown): Promise<T> => {
     const result = schema.safeParse(
@@ -144,6 +152,12 @@ async function readBotOfferDestination(
     throw new RemoteRuntimeClientError(
       'incompatible_runtime',
       `${server.name} does not support bot creation. Update Orca on that server and try again.`
+    )
+  }
+  if (noGreeting && !status.capabilities.includes(BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY)) {
+    throw new RemoteRuntimeClientError(
+      'incompatible_runtime',
+      `${server.name} does not support deferring the initial greeting yet. Update Orca on that server or omit --no-greeting.`
     )
   }
   const installationId = status.hostDescriptor?.installationId
@@ -200,7 +214,13 @@ function remoteBotOfferBody(
     kind: 'status',
     text: botCreateOfferText(offer, botName),
     presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-    providerFrame: { provider: 'orca', kind: BOT_CREATE_OFFER_DESTINATION_FRAME_KIND, payload }
+    providerFrame: {
+      provider: 'orca',
+      kind: offer.proposal.noGreeting
+        ? BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND
+        : BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+      payload
+    }
   }
 }
 
@@ -252,7 +272,9 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       throw new InvalidArgumentError(refusal)
     }
     const remote =
-      on === undefined ? null : await checkBotOfferDestination(runtime, on, proposal.name, agent)
+      on === undefined
+        ? null
+        : await checkBotOfferDestination(runtime, on, proposal.name, agent, proposal.noGreeting)
     if (remote?.nameTaken) {
       return {
         offered: false,
@@ -285,6 +307,15 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       },
       offeredAt
     )
+    if (!remote && appended && proposal.noGreeting) {
+      runtime.parts.host
+        .requireStore()
+        .parts.bots.saveBotOfferRow(
+          'botOfferOptions',
+          botOfferSourceKey({ botId: bot.id, offerId }),
+          { noGreeting: true }
+        )
+    }
     if (remote) {
       if (!appended) {
         throw new InvalidArgumentError('Your asking chat changed before the offer could be shown.')
@@ -296,9 +327,10 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     }
     const setup = botCreateOfferRunText(offer.proposal)
     const agentLabel = setup ? ` on ${setup}` : ''
+    const greetingNote = proposal.noGreeting ? ' without running an initial greeting turn' : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
+      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}${greetingNote}.`
     }
   }
 })

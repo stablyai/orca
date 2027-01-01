@@ -63,6 +63,8 @@ import {
 import type { BotOwnNames } from '#shared/bots/access/bot-own-names'
 import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { createSessionStartupConfigTracker } from './bot-startup-config-fingerprint'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -124,6 +126,7 @@ export function botStructuredSessionWiring(
     | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
     | 'launchTools'
+    | 'launchStartupConfig'
     | 'resolveSessionLinkedSkills'
     | 'resolveSessionOwnSkills'
     | 'prepareSessionLinkedSkills'
@@ -176,6 +179,7 @@ export function botStructuredSessionWiring(
   >()
   const offlineSkills = createOfflineSkillsNotes()
   const launchedTools = createSessionLaunchedToolsStore()
+  const startupConfig = createSessionStartupConfigTracker()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const botKey = (id: string) => {
     const bot = botById(launchedBotIds.get(id) ?? '')
@@ -286,7 +290,9 @@ export function botStructuredSessionWiring(
       }
     },
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
-    prepareSessionLaunch: ownSkills.prepareSessionLaunch,
+    prepareSessionLaunch: async (record) => {
+      await ownSkills.prepareSessionLaunch(record)
+    },
     ...createBotProviderSwitchWiring({
       ...deps,
       botOfRecord,
@@ -324,6 +330,47 @@ export function botStructuredSessionWiring(
         const l = launchedTools.getWithServers(id)
         return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
       }
+    },
+    launchStartupConfig: {
+      capturePendingLaunch: async (record) => {
+        if (readOnlySession(record.sessionId) !== null) {
+          return
+        }
+        const bot = botOfRecord(record)
+        if (bot) {
+          await startupConfig.capturePendingLaunch(
+            record.sessionId,
+            record.provider,
+            botHomeFolder(bot)
+          )
+        }
+      },
+      bindChildLaunch: async (id, child, reattached) => {
+        if (reattached || readOnlySession(id) !== null) {
+          startupConfig.discardPendingLaunch(id)
+          return
+        }
+        const record = readAgentSessionRecordStore()?.getRecord(id)
+        const bot = record ? botOfRecord(record) : null
+        await startupConfig.bindChildLaunch(
+          id,
+          child,
+          bot && record ? { provider: record.provider, home: botHomeFolder(bot) } : undefined
+        )
+      },
+      changed: (id, child) => {
+        if (readOnlySession(id) !== null) {
+          return Promise.resolve(false)
+        }
+        const record = readAgentSessionRecordStore()?.getRecord(id)
+        const bot = record ? botOfRecord(record) : null
+        return startupConfig.changed(
+          id,
+          bot && record ? { provider: record.provider, home: botHomeFolder(bot) } : undefined,
+          child
+        )
+      },
+      forget: (id) => startupConfig.forget(id)
     },
     resolveSessionOwnSkills: async (record) => {
       const bot = botOfRecord(record)

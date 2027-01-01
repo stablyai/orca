@@ -234,8 +234,9 @@ async function runAttachUnderAbort(
           owner === 'acquired'
             ? attemptSink
             : (context.runtimeState.currentEventSink(sessionId) ?? attemptSink)
+        const reattached = providerRelayReattached(sessionId)
         // A reattached kept agent is the same writer: its running turn is not old work.
-        if (owner === 'acquired' && !providerRelayReattached(sessionId)) {
+        if (owner === 'acquired' && !reattached) {
           // Sweep old work before draining the new child’s buffered events.
           await settleStaleStructuredAgentSessionState({
             journal: attached.journal,
@@ -269,7 +270,15 @@ async function runAttachUnderAbort(
             void noteStructuredAgentSessionCompacted(context.deps, sessionId, fence, source)
           }
         })
-        const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }
+        const bound = {
+          acquisitionGeneration,
+          owner,
+          reattached,
+          fence,
+          journal,
+          current,
+          eventSink
+        }
         attempt.bound = { ...bound, ...launched }
       },
       // Drain outside commits; proven children also resolve uncertain rewinds before publication.

@@ -76,6 +76,11 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
    *  the kept child's replay isn't durable yet, so the input reaches neither child for now. */
   launchToolsRefreshDue: (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>
+  /** `due`: startup-only bot folder config changed (or explicit reload was deferred) and the child owes no work. */
+  launchStartupConfigRefreshDue?: (
+    sessionId: string,
+    continuingId: string
+  ) => Promise<LaunchToolsRefresh>
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -174,11 +179,15 @@ export async function refusedCliRefresh(
   return kept === 'pending' || kept === false || (await owesWork()) ? 'pending' : 'due'
 }
 
-/** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
+/** Combined pre-write launch refresh check for changed tools, upgraded CLI, or changed startup config. */
 export async function launchRefreshDue(
   deps: Pick<
     StructuredAgentSessionDeliveryLoopDeps,
-    'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
+    | 'sessions'
+    | 'adapter'
+    | 'retainedWork'
+    | 'launchToolsRefreshDue'
+    | 'launchStartupConfigRefreshDue'
   >,
   sessionId: string,
   continuingId: string,
@@ -194,11 +203,19 @@ export async function launchRefreshDue(
     return refused
   }
   const child = deps.sessions.get(sessionId)?.child
-  if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
+  if (!child || child.phase !== 'ready' || child.close) {
     return 'not-due'
   }
-  const outdated = await deps.adapter.requiresCliUpgradeRestart(sessionId, child.fence, owes)
-  return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
+  if (deps.adapter.requiresCliUpgradeRestart) {
+    const outdated = await deps.adapter.requiresCliUpgradeRestart(sessionId, child.fence, owes)
+    if (outdated === 'pending') {
+      return 'pending'
+    }
+    if (outdated === true) {
+      return 'due'
+    }
+  }
+  return (await deps.launchStartupConfigRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
 }
 
 export function structuredAgentSessionPermissionRequiresAcquisition(

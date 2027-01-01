@@ -2,6 +2,7 @@
 // they press Create bot. Creating a bot is the owner's, in Orca.
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
+  BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
@@ -23,7 +24,7 @@ import { resolveBotAgentId } from './bot-agent-id'
 import { callBots } from './bot-client'
 import { handedWorkspacesOf } from './bot-create-workspaces'
 
-function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
+export function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return null
   }
@@ -45,7 +46,12 @@ function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
 }
 
 function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOffer'>) {
-  if (params.agent === undefined && params.launch === undefined && params.on === undefined) {
+  if (
+    params.agent === undefined &&
+    params.launch === undefined &&
+    params.on === undefined &&
+    params.noGreeting !== true
+  ) {
     return callBots(client, 'bots.createOffer', params)
   }
   return client.call('bots.createOffer', params, {
@@ -83,6 +89,15 @@ function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOf
           throw new RuntimeClientError(
             'incompatible_runtime',
             'This Orca can’t put an agent on a card yet. Update Orca, or leave out --agent.'
+          )
+        }
+        if (
+          params.noGreeting === true &&
+          !capabilities.includes(BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY)
+        ) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This Orca can’t defer the initial greeting on a bot offer yet. Update Orca, or leave out --no-greeting.'
           )
         }
         return params
@@ -133,6 +148,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')
+  const noGreeting = flags.has('no-greeting')
   const result = await createOffer(client, {
     callerSessionId,
     name:
@@ -147,7 +163,8 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(worktrees.length ? { worktrees } : {}),
     ...(agent ? { agent } : {}),
     ...(launch ? { launch } : {}),
-    ...(on !== undefined ? { on } : {})
+    ...(on !== undefined ? { on } : {}),
+    ...(noGreeting ? { noGreeting: true } : {})
   })
   printResult(result, json, (value) => value.message)
 }

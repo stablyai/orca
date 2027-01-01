@@ -40,6 +40,7 @@ import {
   structuredAgentSessionChildOnOtherAccount as otherAccount
 } from './structured-agent-session-outgrown-retirement'
 import { createPendingOffAccountRetirements } from './structured-agent-session-pending-off-account'
+import { createPendingSessionReloads } from './structured-agent-session-pending-reload'
 import { closeWhatTheUserClosed } from '../structured-agent-session-user-closed-sends'
 import { recoverStructuredAgentSessionKeptOpen } from '../host/structured-agent-session-kept-at-open'
 import { StructuredAgentSessionKeptOpens } from './structured-agent-session-kept-open-reconciler'
@@ -106,11 +107,35 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const toolsRefreshDue = launchToolsRefreshDue(deps.launchTools, owesWork, (id, outdated, owes) =>
     deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
   )
+  const pendingReload = createPendingSessionReloads({
+    sessions,
+    serialize: input.serialize,
+    delivering: (id) => loop.isRunning(id),
+    startingFlight: (id) => startFlights.has(id) || acquireAborts.has(id),
+    readStopping: input.clientDelivery.readStopping,
+    retainedWork: (id) => retainedWork(id),
+    keptLaunchOutgrown: (id, owes) => deps.adapter.keptLaunchOutgrown?.(id, true, owes),
+    stopReloadAgent: (id, onlyIf) => {
+      deps.store.requireWritableRecord(id)
+      return input.stopAgent(id, {
+        cause: 'evict',
+        evictedBy: 'bot-reload',
+        resting: true,
+        onlyIf
+      })
+    },
+    isDisposed: () => loop.isDisposed,
+    logger: deps.logger
+  })
   const retireOutgrownChild = createStructuredAgentSessionOutgrownRetirement({
     deps,
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
+    reloadRequested: (id) => {
+      const child = sessions.get(id)?.child
+      return Boolean(child && pendingReload.isPendingForChild(id, child))
+    },
     stopOutgrownAgent: (id, onlyIf, onEvicted) =>
       input.stopAgent(id, {
         cause: 'evict',
@@ -185,7 +210,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const loop = new StructuredAgentSessionDeliveryLoop({
     activityChanged: (id) => sessions.get(id)?.workChanged?.(),
     onWake: notifyReplacementWaiters,
-    onParked: offAccount.retryIfPending,
+    onParked: (id) => {
+      offAccount.retryIfPending(id)
+      pendingReload.retryIfPending(id)
+    },
     sessions,
     adapter: deps.adapter,
     agents: deps.agents,
@@ -216,6 +244,29 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     },
     retainedWork: owesWork,
     launchToolsRefreshDue: toolsRefreshDue,
+    launchStartupConfigRefreshDue: async (id, continuingId) => {
+      const child = sessions.get(id)?.child
+      if (!child || child.phase !== 'ready' || child.close) {
+        return 'not-due'
+      }
+      const reloadPending = pendingReload.isPendingForChild(id, child)
+      const configChanged =
+        !reloadPending &&
+        (await deps.launchStartupConfig?.changed(id, child).catch(() => false)) === true
+      if (!reloadPending && !configChanged) {
+        return 'not-due'
+      }
+      if (await owesWork(id, continuingId)) {
+        return 'not-due'
+      }
+      const kept = await deps.adapter.keptLaunchOutgrown?.(id, true, () =>
+        owesWork(id, continuingId)
+      )
+      if (kept === 'pending') {
+        return 'pending'
+      }
+      return kept === false ? 'not-due' : 'due'
+    },
     readiness: input.readiness,
     startFlights,
     deliveryOrder,
@@ -312,6 +363,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       loop.wake(sessionId)
     } else {
       offAccount.retryIfPending(sessionId)
+      pendingReload.retryIfPending(sessionId)
     }
   }
   const commitWakes = createHostDeliveryAfterCommit({
@@ -350,6 +402,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       switchHooks.clearSession(sessionId)
       keptOpens.closed(sessionId)
       offAccount.clear(sessionId)
+      pendingReload.clear(sessionId)
     },
     notifyWorkCleared: (sessionId: string) => {
       notifyReplacementWaiters(sessionId)
@@ -365,6 +418,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       commitWakes.afterCommit(sessionId, journal)
       if (!loop.isRunning(sessionId)) {
         offAccount.retryIfPending(sessionId)
+        pendingReload.retryIfPending(sessionId)
       }
     },
     afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => {
@@ -372,6 +426,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       input.clientDelivery.publishStatusAndSettlement(sessionId)
       commitWakes.afterCommit(sessionId, journal)
       offAccount.retryIfPending(sessionId)
+      pendingReload.retryIfPending(sessionId)
     },
     adoptOpened,
     keptOpens,
@@ -379,11 +434,16 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     hasPendingOffAccount: offAccount.hasPending,
     retryOffAccount: offAccount.retryIfPending,
     noteOffAccountCommit: offAccount.noteCommitWhileRetrying,
+    reloadSession: pendingReload.reloadSession,
+    hasPendingReload: pendingReload.hasPending,
+    retryPendingReload: pendingReload.retryIfPending,
     dispose: () => {
       for (const sessionId of replacementWaiters.keys()) {
         notifyReplacementWaiters(sessionId)
       }
-      ;[offAccount, switchHooks, loop, keptOpens, pendingGoneRunRepairs].forEach((d) => d.dispose())
+      ;[offAccount, pendingReload, switchHooks, loop, keptOpens, pendingGoneRunRepairs].forEach(
+        (d) => d.dispose()
+      )
       stopResettling()
     },
     open: (sessionId: string, options?: StructuredAgentSessionConversationOpenOptions) =>

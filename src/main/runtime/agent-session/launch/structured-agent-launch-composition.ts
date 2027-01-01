@@ -61,6 +61,8 @@ export type StructuredAgentLaunchSources = {
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** Saves a look-around run's suggestion; it refuses any other session. */
   suggestFromLook?: (sessionId: string, input: SuggestInput) => SuggestOutcome
+  /** Captures startup-only folder config on real child launches (never `composeStructuredLaunchRead`). */
+  captureLaunchStartupConfig?: (record: AgentSessionRecord, spawnToken?: string) => Promise<void>
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
   prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
@@ -294,6 +296,7 @@ export function composeStructuredLaunch<L>(
     const resolved = await composedPart(definition, sources, part, input)
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)
+      await sources.captureLaunchStartupConfig?.(record, spawnToken)
       const sessionEnv = (await sources.resolveSessionEnv?.(record, resolved)) ?? null
       const child = await sealStructuredLaunchChildAsync({
         agent: definition.agent,
@@ -369,6 +372,9 @@ export function structuredAgentLaunchSources(
       ? { resolveToolServers: deps.resolveSessionToolServers }
       : {}),
     ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
+    ...(deps.launchStartupConfig?.capturePendingLaunch
+      ? { captureLaunchStartupConfig: deps.launchStartupConfig.capturePendingLaunch }
+      : {}),
     ...(deps.resolveSessionLinkedSkills
       ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
       : {}),

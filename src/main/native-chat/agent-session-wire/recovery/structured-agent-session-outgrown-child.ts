@@ -145,6 +145,27 @@ async function launchedWithOutdatedCli(
   return await outdated().catch(() => false)
 }
 
+/** Startup-only bot folder config changed since this child launched; a fresh child reads it again. */
+async function launchedWithOtherStartupConfig(
+  child: OutgrownChildReading['child'],
+  changed: (() => Promise<boolean>) | undefined
+): Promise<boolean> {
+  if (!child || child.phase === 'starting' || child.close || !changed) {
+    return false
+  }
+  return await changed().catch(() => false)
+}
+
+async function launchedWithReloadRequested(
+  child: OutgrownChildReading['child'],
+  requested: (() => Promise<boolean> | boolean) | undefined
+): Promise<boolean> {
+  if (!child || child.phase === 'starting' || child.close || !requested) {
+    return false
+  }
+  return (await Promise.resolve(requested()).catch(() => false)) === true
+}
+
 function canReuseLimitAgent(
   deps: Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2],
   child: NonNullable<OutgrownChildReading['child']>,
@@ -185,6 +206,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchToolsChanged?: () => Promise<boolean>
     refusedCliRefresh?: () => Promise<'due' | 'not-due' | 'pending'>
     launchCliOutdated?: () => Promise<boolean>
+    launchStartupConfigChanged?: () => Promise<boolean>
+    reloadRequested?: () => Promise<boolean> | boolean
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -291,7 +314,14 @@ export async function retireOutgrownStructuredAgentSessionChild(
                     ? 'tools'
                     : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
                       ? 'cli-upgrade'
-                      : null
+                      : (await launchedWithOtherStartupConfig(
+                            session.child,
+                            deps.launchStartupConfigChanged
+                          ))
+                        ? 'startup-config'
+                        : (await launchedWithReloadRequested(session.child, deps.reloadRequested))
+                          ? 'reload'
+                          : null
   if (reason === null) {
     return 'current'
   }
@@ -314,7 +344,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
     hostUsageLimitContinueTag(next) === usageLimitContinueTag(continuation)
   if (
     canReuseLimitAgent(deps, child, limitContinue, switchedSpentAccount) &&
-    !(await launchedWithOtherTools(child, deps.launchToolsChanged))
+    !(await launchedWithOtherTools(child, deps.launchToolsChanged)) &&
+    !(await launchedWithOtherStartupConfig(child, deps.launchStartupConfigChanged)) &&
+    !(await launchedWithReloadRequested(child, deps.reloadRequested))
   ) {
     return 'current'
   }

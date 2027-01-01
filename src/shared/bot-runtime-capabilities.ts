@@ -223,6 +223,12 @@ export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as co
 // Host's phone page picks a bot in the form behind Home's +; an older host's form has no bots, so there + lists them itself.
 export const BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY = 'bots.in-launcher.v1' as const
 
+// Host supports `bots.reload` to cleanly retire idle bot child processes (or defer while busy) so the next turn reloads rules/hooks/skills.
+export const BOTS_RELOAD_RUNTIME_CAPABILITY = 'bots.reload.v1' as const
+
+// Host takes `noGreeting` on `bots.create`, `bots.createOffer` and remote offer creation to defer the initial Home Chat greeting turn.
+export const BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY = 'bots.create-no-greeting.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -279,5 +285,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
   BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY,
-  BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY
+  BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY,
+  BOTS_RELOAD_RUNTIME_CAPABILITY,
+  BOTS_CREATE_NO_GREETING_RUNTIME_CAPABILITY
 ] as const

@@ -245,6 +245,7 @@ export async function installOnJournal(
       ? { configuredPermissionMode: deps.configuredPermissionMode }
       : {}),
     onChildEnded: (sessionId) => {
+      deps.launchStartupConfig?.forget?.(sessionId)
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
@@ -272,6 +273,7 @@ export async function installOnJournal(
     ...(deps.onPermissionPicked ? { onPermissionPicked: deps.onPermissionPicked } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
+    ...(deps.launchStartupConfig ? { launchStartupConfig: deps.launchStartupConfig } : {}),
     isReadOnlySession: isReadOnly,
     ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),

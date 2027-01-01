@@ -79,6 +79,20 @@ export const BotChatReset = lazyZodSchema(() =>
   })
 )
 
+/** Retire idle warm child process(es) for a bot so its next turn loads updated folder rules, hooks or skills. */
+export const BotReload = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    /** Specific chat id to reload; omit to target the bot's open owner chats (starting with Home Chat). */
+    chatId: OptionalString,
+    callerSessionId: OptionalString,
+    /** Local CLI bot tool token for host-verified provenance only; ignored across paired hosts. */
+    botToken: OptionalString
+  })
+)
+
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>
@@ -223,6 +237,7 @@ export const BotRunSendAgainParams = lazyZodSchema(() =>
 
 export type BotTakeOverParams = z.infer<typeof BotTakeOverParams>
 export type BotChatResetParams = z.infer<typeof BotChatReset>
+export type BotReloadParams = z.infer<typeof BotReload>
 
 /** Who can ask after the people an update takes off and adds, applied to the list the host has now.
  *  Throws botMembersFullError, saving nothing, when an add would pass a limit. */

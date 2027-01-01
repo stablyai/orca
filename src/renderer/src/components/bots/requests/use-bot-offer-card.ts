@@ -50,9 +50,13 @@ function useBotOfferAcceptance(
   )
   const statuses = useRuntimeStatusByEnvironmentId()
   const installationId = useOwnInstallation()
+  const requireNoGreeting = offer.proposal.noGreeting === true
   const routes = useMemo(
-    () => (environments ? botOfferRoutes(environments, statuses, installationId) : []),
-    [environments, statuses, installationId]
+    () =>
+      environments
+        ? botOfferRoutes(environments, statuses, installationId, { requireNoGreeting })
+        : [],
+    [environments, statuses, installationId, requireNoGreeting]
   )
   const selectSource = useShallow((choices: readonly BotOfferRoute[]) =>
     choices.find(({ hostId }) => hostId === sourceHostId)

@@ -136,6 +136,21 @@ type BotGoogleSetupAnswer = {
   keyMissing?: boolean
 }
 
+export type BotReloadChatStatus = 'reloaded' | 'deferred' | 'notRunning'
+
+export type BotReloadChatOutcome = {
+  chatId: string
+  home: boolean
+  status: BotReloadChatStatus
+}
+
+export type BotReloadResult = {
+  botId: string
+  bot: string
+  status: BotReloadChatStatus
+  chats: BotReloadChatOutcome[]
+}
+
 export type BotRpcResults = {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
@@ -266,6 +281,7 @@ export type BotRpcResults = {
   'bots.offer.reservation': BotOfferSourceState | null
   'bots.offer.reserve': BotOfferSourceState
   'bots.offer.settle': BotOfferSourceState | null
+  'bots.reload': BotReloadResult
   'bots.request.outcome': BotRequestCardReading
   'bots.roster': {
     bots: BotRosterEntry[]

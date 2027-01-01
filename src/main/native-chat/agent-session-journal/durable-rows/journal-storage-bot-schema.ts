@@ -95,7 +95,8 @@ export const storedBotCreateOffer = lazyZodSchema(() =>
       mascot: text,
       worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
       agent: text,
-      launch: BotLaunchSchema.optional()
+      launch: BotLaunchSchema.optional(),
+      noGreeting: z.boolean().optional()
     }),
     offeredAt: z.number()
   })
@@ -306,6 +307,7 @@ export const storedBotStatusNotes = {
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),
   botCreateOfferWithAgent: lazyZodSchema(() => storedBotCreateOffer.optional()),
+  botCreateOfferWithNoGreeting: lazyZodSchema(() => storedBotCreateOffer.optional()),
   botImportPlan: lazyZodSchema(() => storedBotImportPlan.optional()),
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),

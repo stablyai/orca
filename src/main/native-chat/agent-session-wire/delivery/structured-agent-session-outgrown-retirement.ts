@@ -160,6 +160,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
   stopOutgrownAgent: RetirementDeps['stopAgent']
+  reloadRequested?: (sessionId: string) => boolean
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
   const { launchTools } = deps
@@ -176,6 +177,12 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         : undefined
     const account = childAccountReads(deps, sessionId)
     let retired = false
+    const keptAllowsRetirement = async (): Promise<boolean> => {
+      const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, () =>
+        structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+      )
+      return kept === true || kept === undefined
+    }
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
       provider: next?.origin === 'host' ? deps.store.getRecord(sessionId)?.provider : undefined,
@@ -258,6 +265,23 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
         return outdated === true
       },
+      ...(deps.launchStartupConfig
+        ? {
+            launchStartupConfigChanged: async () => {
+              const child = session?.child
+              if (!child || !(await deps.launchStartupConfig!.changed(sessionId, child))) {
+                return false
+              }
+              return keptAllowsRetirement()
+            }
+          }
+        : {}),
+      ...(input.reloadRequested
+        ? {
+            reloadRequested: async () =>
+              input.reloadRequested!(sessionId) ? keptAllowsRetirement() : false
+          }
+        : {}),
       logger: deps.logger,
       ...(committed && session
         ? {

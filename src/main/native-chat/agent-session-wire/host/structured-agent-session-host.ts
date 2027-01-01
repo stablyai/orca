@@ -85,6 +85,9 @@ export class StructuredAgentSessionHost {
         if (this.conversationDelivery?.hasPendingOffAccount(sessionId)) {
           this.conversationDelivery.retryOffAccount(sessionId)
         }
+        if (this.conversationDelivery?.hasPendingReload(sessionId)) {
+          this.conversationDelivery.retryPendingReload(sessionId)
+        }
         this.conversationDelivery?.notifyWorkCleared(sessionId)
       }
     },
@@ -131,7 +134,10 @@ export class StructuredAgentSessionHost {
       (expired) => this.lifetime.expireStartup(expired),
       (id) => this.conversationDelivery?.loop.isRunning(id) ?? false,
       this.clientDelivery,
-      (id) => this.conversationDelivery?.retryOffAccount(id)
+      (id) => {
+        this.conversationDelivery?.retryOffAccount(id)
+        this.conversationDelivery?.retryPendingReload(id)
+      }
     )
     this.conversationDelivery = conversation.createStructuredAgentSessionConversationDelivery({
       deps,
@@ -268,6 +274,7 @@ export class StructuredAgentSessionHost {
   }))
   readonly reads = createStructuredAgentSessionConversationReads(this.contexts.readsContext)
   releaseOffAccount = (...a: [string, () => boolean]) => this.conversationDelivery.offAccount(...a)
+  reloadSessionChild = (sessionId: string) => this.conversationDelivery.reloadSession(sessionId)
 
   handleAdapterEvent = (e: Parameters<EventRecovery['handle']>[0]) => this.eventRecovery.handle(e)
 

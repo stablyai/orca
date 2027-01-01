@@ -6,6 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { installFakeAppEnvironment } from '../../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import {
+  BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+  BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND,
+  botCreateOfferBody,
+  botCreateOfferOf
+} from '#shared/bots/create/bot-proposal'
+import { nativeChatBotCardOf } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { BotRemoteOfferReservation } from '#shared/rpc-contract/bot-remote-offer-params'
 import { BotController } from '../../../../../bots/core/bot-controller'
 import { deleteAutomationsOfBot } from '../../../../../bots/automations/bot-automations-removal'
@@ -22,7 +30,13 @@ import { RpcDispatcher } from '../../../dispatcher'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
 import { BOT_CREATE_METHOD } from '../roster/bots-create'
+import { BOT_CREATE_OFFER_METHOD } from './create-offer'
 import { BOT_REMOTE_OFFER_METHODS } from './remote-offers'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const { sendToChat, admitted } = vi.hoisted(() => ({
   sendToChat: vi.fn<(botId: string) => Promise<{ outcome: StructuredSessionTurnOutcome }>>(),
@@ -100,7 +114,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
   Object.assign(runtime.parts.bots, { records: bots })
   const dispatcher = new RpcDispatcher({
     runtime,
-    methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD]
+    methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD, BOT_CREATE_OFFER_METHOD]
   })
   const owner =
     role === 'source'
@@ -362,5 +376,155 @@ describe('paired bot offer acceptance', () => {
     expect(await destination.call('bots.offer.lookup', reservation)).toBeNull()
     expect(destination.bots.list()).toEqual([])
     expect(await source.call('bots.offer.reservation', offer)).toEqual({ reservation })
+  })
+
+  it('skips the initial Home Chat greeting turn when noGreeting is set on local create or remote offer', async () => {
+    const { source, destination } = await pairedHosts()
+
+    // Default local create still sends the initial greeting turn.
+    await source.call('bots.create', { name: 'Greeter', agent: 'codex' })
+    await vi.waitFor(() => expect(sendToChat).toHaveBeenCalledTimes(1))
+
+    // Local create with noGreeting skips the initial greeting turn completely.
+    sendToChat.mockClear()
+    const createdQuiet = z
+      .object({ bot: z.object({ id: z.string(), name: z.string() }) })
+      .parse(
+        await source.call('bots.create', { name: 'Quiet Local', agent: 'codex', noGreeting: true })
+      )
+    expect(createdQuiet.bot.name).toBe('Quiet Local')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sendToChat).not.toHaveBeenCalled()
+
+    // Remote offer create with noGreeting creates the bot without sending kickoff.
+    const quietCreate = { name: 'Quiet Remote', agent: 'codex', noGreeting: true } as const
+    const { reservation } = z.object({ reservation: BotRemoteOfferReservation }).parse(
+      await source.call('bots.offer.reserve', {
+        offer: { botId: sourceBot.id, offerId: 'offer-quiet' },
+        destinationInstallationId: DESTINATION_ID,
+        create: quietCreate
+      })
+    )
+    expect(
+      await destination.call('bots.offer.create', { reservation, create: quietCreate })
+    ).toMatchObject({ result: { state: 'created' } })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sendToChat).not.toHaveBeenCalled()
+    expect(destination.bots.list().map((entry) => entry.name)).toEqual(['Quiet Remote'])
+  })
+
+  it('prevents older owner clients from dropping noGreeting via separate offer envelopes and host-side fromOffer enforcement', async () => {
+    const baseOffer = {
+      botId: sourceBot.id,
+      offerId: 'offer-envelope-1',
+      proposal: { name: 'QuietBot', purpose: 'Setup first', agent: 'codex' as const },
+      offeredAt: 1
+    }
+    const legacyBody = botCreateOfferBody(baseOffer, sourceBot.name)
+    expect('botCreateOfferWithAgent' in legacyBody).toBe(true)
+    expect(botCreateOfferOf(legacyBody)?.proposal.noGreeting).toBeUndefined()
+
+    const quietBody = botCreateOfferBody(
+      { ...baseOffer, proposal: { ...baseOffer.proposal, noGreeting: true } },
+      sourceBot.name
+    )
+    expect('botCreateOffer' in quietBody).toBe(false)
+    expect('botCreateOfferWithAgent' in quietBody).toBe(false)
+    expect(botCreateOfferOf(quietBody)?.proposal.noGreeting).toBe(true)
+
+    // Host-side enforcement: local bots.create with fromOffer enforces saved noGreeting even if client omits it.
+    const { source } = await pairedHosts()
+    const appendedBodies: Parameters<typeof botCreateOfferOf>[0][] = []
+    const workspaceId = folderWorkspaceKey(sourceBot.folderWorkspaceId)
+    const stubHost = {
+      deps: {
+        store: {
+          getConversation: () => ({ location: { workspaceId } })
+        }
+      },
+      captureAgentStartDestination: async (sessionId: string) => ({
+        sessionId,
+        epoch: 1,
+        contextId: null
+      }),
+      appendAgentStart: async (
+        _dest: unknown,
+        entry: { body: Parameters<typeof botCreateOfferOf>[0] }
+      ) => {
+        appendedBodies.push(entry.body)
+        return true
+      }
+    }
+    setStructuredAgentSessionHost(Object.assign(Object.create(null), stubHost))
+    try {
+      const callerSessionId = '11111111-1111-4111-8111-111111111111'
+      source.store.saveBot({ ...sourceBot, chatSessionId: callerSessionId })
+      const offered = await source.call('bots.createOffer', {
+        callerSessionId,
+        name: 'Quiet Offered',
+        purpose: 'Created without greeting',
+        agent: 'codex',
+        noGreeting: true
+      })
+      expect(offered).toMatchObject({ offered: true })
+      const savedCard = botCreateOfferOf(appendedBodies[0]!)
+      expect(savedCard?.proposal.noGreeting).toBe(true)
+
+      sendToChat.mockClear()
+      await source.call('bots.create', {
+        name: 'Quiet Offered',
+        agent: 'codex',
+        fromOffer: { botId: sourceBot.id, offerId: savedCard!.offerId }
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(sendToChat).not.toHaveBeenCalled()
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+
+    // Remote destination offer with noGreeting uses a distinct frame kind older clients do not accept.
+    expect(BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND).not.toBe(
+      BOT_CREATE_OFFER_DESTINATION_FRAME_KIND
+    )
+    const remoteOfferPayload = {
+      ...baseOffer,
+      proposal: {
+        ...baseOffer.proposal,
+        noGreeting: true,
+        destination: { version: 1, installationId: DESTINATION_ID, label: 'Remote' }
+      }
+    }
+    const parsedRemoteNoGreeting = nativeChatBotCardOf({
+      providerFrame: {
+        provider: 'orca',
+        kind: BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND,
+        payload: boundPayload(JSON.stringify(remoteOfferPayload), PROVIDER_FRAME_PAYLOAD_LIMITS)
+      }
+    })
+    expect(parsedRemoteNoGreeting?.kind).toBe('createOffer')
+    if (parsedRemoteNoGreeting?.kind === 'createOffer') {
+      expect(parsedRemoteNoGreeting.value.proposal.noGreeting).toBe(true)
+    }
+    expect(
+      nativeChatBotCardOf({
+        providerFrame: {
+          provider: 'orca',
+          kind: BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+          payload: boundPayload(
+            JSON.stringify({
+              ...baseOffer,
+              proposal: {
+                ...baseOffer.proposal,
+                destination: { version: 1, installationId: DESTINATION_ID, label: 'Remote' }
+              }
+            }),
+            PROVIDER_FRAME_PAYLOAD_LIMITS
+          )
+        }
+      })?.kind
+    ).toBe('createOffer')
   })
 })

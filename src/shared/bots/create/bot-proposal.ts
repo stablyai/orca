@@ -76,7 +76,9 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
     agent: BotAgentSchema.optional(),
     launch: BotLaunchSchema.optional(),
-    destination: BotOfferDestinationSchema.optional()
+    destination: BotOfferDestinationSchema.optional(),
+    /** Skip the initial Home Chat greeting turn when the bot is created. */
+    noGreeting: z.boolean().optional()
   })
 )
 
@@ -147,6 +149,7 @@ export function proposalCreateParams(
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
     ...(proposal.worktrees?.length ? { handOff: proposal.worktrees } : {}),
+    ...(proposal.noGreeting ? { noGreeting: true } : {}),
     seed,
     ...(template && target.templatePackages
       ? { fromTemplate: { id: template.id, skills: [...(target.skills ?? template.skills)] } }
@@ -224,6 +227,8 @@ export function isProposalSoul(soul: string): boolean {
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
 export const BOT_CREATE_OFFER_DESTINATION_FRAME_KIND = 'bot-create-offer:destination.v1'
+export const BOT_CREATE_OFFER_DESTINATION_NO_GREETING_FRAME_KIND =
+  'bot-create-offer:destination-no-greeting.v1'
 
 export const BotCreateOfferSchema = lazyZodSchema(() =>
   z.object({
@@ -270,17 +275,25 @@ export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string)
   return `${botName} suggests a new bot, ${name}: ${purpose}${sentenceStop(purpose)}${takes}${runs}${action}`
 }
 
-/** A card that names its agent goes under its own key: older clients show the line instead. */
+/** A card with newer options (noGreeting, agent) goes under its own key: older clients show the line instead. */
 export function botCreateOfferBody(
   offer: BotCreateOffer,
   botName: string
 ): AgentJournalPlainStatusItem &
-  ({ botCreateOffer: BotCreateOffer } | { botCreateOfferWithAgent: BotCreateOffer }) {
+  (
+    | { botCreateOffer: BotCreateOffer }
+    | { botCreateOfferWithAgent: BotCreateOffer }
+    | { botCreateOfferWithNoGreeting: BotCreateOffer }
+  ) {
   return {
     kind: 'status',
     text: botCreateOfferText(offer, botName),
     presentation: BOT_CREATE_OFFER_PRESENTATION,
-    ...(offer.proposal.agent ? { botCreateOfferWithAgent: offer } : { botCreateOffer: offer })
+    ...(offer.proposal.noGreeting
+      ? { botCreateOfferWithNoGreeting: offer }
+      : offer.proposal.agent
+        ? { botCreateOfferWithAgent: offer }
+        : { botCreateOffer: offer })
   }
 }
 
@@ -291,7 +304,9 @@ export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | n
       ? BotCreateOfferSchema.safeParse(body.botCreateOffer)
       : 'botCreateOfferWithAgent' in body
         ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithAgent)
-        : null
+        : 'botCreateOfferWithNoGreeting' in body
+          ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithNoGreeting)
+          : null
   return offer?.success && !offer.data.proposal.destination ? offer.data : null
 }
 

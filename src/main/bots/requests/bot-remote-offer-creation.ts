@@ -117,12 +117,13 @@ export function botRemoteOfferCreation(deps: Dependencies) {
           if (!latest) {
             throw new Error('The bot was removed before the offer finished.')
           }
-          const ready: Bot = { ...latest, remoteOfferKickoff: true }
+          const skipKickoff = create.noGreeting === true
+          const ready: Bot = skipKickoff ? latest : { ...latest, remoteOfferKickoff: true }
           const entry = {
             reservation,
             state: 'created',
             botId: ready.id,
-            kickoffPending: true
+            ...(skipKickoff ? {} : { kickoffPending: true as const })
           } as const
           store.saveBot(ready)
           writeBotOfferDestination(store, entry)

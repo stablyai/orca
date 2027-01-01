@@ -2,6 +2,7 @@
 // (`bots.createOffer`); creating from its card records the new bot against that card.
 import type { Bot } from '../../../../../../shared/bot-types'
 import { BotCreate, type BotCreateParams } from '../../../../../../shared/rpc-contract/bots-params'
+import { botOfferSourceKey } from '#shared/rpc-contract/bot-remote-offer-params'
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
@@ -32,6 +33,7 @@ async function createOwnerBot(
   {
     handOff,
     takingOver,
+    noGreeting,
     fromOffer,
     fromShare,
     fromTemplate,
@@ -47,12 +49,18 @@ async function createOwnerBot(
     'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
   )
   let bot: Bot
+  let savedOfferNoGreeting = false
   if (fromShare) {
     bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
   } else if (fromOffer) {
     if (!runtime.parts.bots.records.list().some((entry) => entry.id === fromOffer.botId)) {
       throw new InvalidArgumentError('The bot that proposed this bot is gone.')
     }
+    savedOfferNoGreeting = Boolean(
+      runtime.parts.host
+        .requireStore()
+        .parts.bots.getBotOfferRow('botOfferOptions', botOfferSourceKey(fromOffer))?.noGreeting
+    )
     // A template offer is still made once per card, its package installed in that same step.
     const template = fromTemplate
       ? botTemplateCreation(botShareCreateDeps(runtime), { ...params, fromTemplate })
@@ -79,8 +87,8 @@ async function createOwnerBot(
   if (bot.projectId) {
     runtime.parts.events.notifyMcpServersChanged()
   }
-  // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
-  if (takingOver) {
+  // Made in Hand to bot or created with --no-greeting: skip the initial Home Chat greeting turn.
+  if (takingOver || noGreeting || savedOfferNoGreeting) {
     return changedBotAnswer(context, bot)
   }
   // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
