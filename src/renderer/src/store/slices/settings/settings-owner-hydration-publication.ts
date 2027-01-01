@@ -1,10 +1,6 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import {
-  getSettingsFocusedExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 import {
   hydrateOwnerWorktreeVisibilityDefaults,
@@ -17,8 +13,8 @@ const ownerVisibilityDefaultsHydrationByStore = new WeakMap<AppStoreGet, Promise
 let settingsPublicationGeneration = 0
 let publishedSettingsGeneration = 0
 let ownerSettingsHydrationGeneration = 0
-let ownerSettingsHydrationHostId: ExecutionHostId | null = null
 let invalidatedOwnerSettingsHydrationGeneration = 0
+const invalidatedOwnerHydrationByHost = new Map<ExecutionHostId, number>()
 let defaultHostChangeGeneration = 0
 let defaultHostWrite: Promise<void> = Promise.resolve()
 
@@ -83,7 +79,7 @@ export function trackDefaultHostWrite<T>(write: Promise<T>): Promise<T> {
   return write
 }
 
-export type SettingsPublicationFenceOptions = {
+type SettingsPublicationFenceOptions = {
   invalidateOwnerHydration?: boolean
   ownerHostId?: ExecutionHostId
 }
@@ -100,22 +96,24 @@ export function createSettingsPublicationFence(
       return false
     }
     publishedSettingsGeneration = generation
-    if (
-      (options?.invalidateOwnerHydration ?? invalidateOwnerHydration) &&
-      (!options?.ownerHostId || options.ownerHostId === ownerSettingsHydrationHostId)
-    ) {
-      invalidatedOwnerSettingsHydrationGeneration = ownerSettingsHydrationGeneration
+    if (options?.invalidateOwnerHydration ?? invalidateOwnerHydration) {
+      if (options?.ownerHostId) {
+        invalidatedOwnerHydrationByHost.set(options.ownerHostId, ownerSettingsHydrationGeneration)
+      } else {
+        invalidatedOwnerSettingsHydrationGeneration = ownerSettingsHydrationGeneration
+        invalidatedOwnerHydrationByHost.clear()
+      }
     }
     return true
   }
 }
 
-export function createOwnerSettingsHydrationFence(ownerHostId: ExecutionHostId): () => boolean {
+export function createOwnerSettingsHydrationFence(): (ownerHostId: ExecutionHostId) => boolean {
   const generation = ++ownerSettingsHydrationGeneration
-  ownerSettingsHydrationHostId = ownerHostId
-  return () =>
+  return (ownerHostId) =>
     generation === ownerSettingsHydrationGeneration &&
-    generation > invalidatedOwnerSettingsHydrationGeneration
+    generation > invalidatedOwnerSettingsHydrationGeneration &&
+    generation > (invalidatedOwnerHydrationByHost.get(ownerHostId) ?? 0)
 }
 
 export function registerPendingOwnerWorktreeVisibilityDefaultsHydration(
@@ -154,9 +152,7 @@ export async function fetchSettingsWithOwnerHydration(args: {
     const ownerVisibilityDefaultsHydration = startOwnerWorktreeVisibilityDefaultsHydration({
       settings: localSettings,
       deferPublication: args.options?.deferOwnerWorktreeVisibilityDefaults === true,
-      shouldPublish: createOwnerSettingsHydrationFence(
-        getSettingsFocusedExecutionHostId(localSettings)
-      ),
+      shouldPublish: createOwnerSettingsHydrationFence(),
       set: args.set,
       get: args.get
     })
@@ -183,7 +179,7 @@ export async function fetchSettingsWithOwnerHydration(args: {
 export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
   settings: GlobalSettings
   deferPublication: boolean
-  shouldPublish: () => boolean
+  shouldPublish: (ownerHostId: ExecutionHostId) => boolean
   set: AppStoreSet
   get: AppStoreGet
 }): Promise<void> {
@@ -202,7 +198,7 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
   const defaultsByHostAtStart = args.get().worktreeVisibilityDefaultsByHost
   const hydration = hydrateOwnerWorktreeVisibilityDefaults(args.settings, defaultsByHostAtStart)
     .then((hydrated) => {
-      if (!args.shouldPublish()) {
+      if (!args.shouldPublish(hydrated.ownerHostId)) {
         return
       }
       args.set((state) => ({

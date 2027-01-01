@@ -345,9 +345,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
         await ownerHydration.startOwnerWorktreeVisibilityDefaultsHydration({
           settings,
           deferPublication: false,
-          shouldPublish: ownerHydration.createOwnerSettingsHydrationFence(
-            getSettingsFocusedExecutionHostId(settings)
-          ),
+          shouldPublish: ownerHydration.createOwnerSettingsHydrationFence(),
           set,
           get
         })
