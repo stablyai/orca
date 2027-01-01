@@ -245,7 +245,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
         if (
           s.sleepingBotsRevealed &&
           (!hydrated.showSleepingWorkspaces ||
-            turnsOnSleepingBotFilter(s.botSidebarView, hydrated.botSidebarView))
+            (s.botSidebarViewWritesInFlight === 0 &&
+              turnsOnSleepingBotFilter(s.botSidebarView, hydrated.botSidebarView)))
         ) {
           Object.assign(hydrated, { sleepingBotsRevealed: false })
         }
