@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
@@ -20,6 +21,10 @@ import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disc
 import { useAutomationRunWording } from './automation-run-wording'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
+
+// A page paints itself in the chat's canvas; here that is the opened row's own fill.
+const PAGE_ON_CARD =
+  '[--chat-canvas:color-mix(in_srgb,var(--foreground)_3.5%,var(--chat-pane))] dark:[--chat-canvas:color-mix(in_srgb,var(--foreground)_4.5%,var(--chat-pane))]'
 
 // The note carries no rules; past every schedule, so no schedule is worded.
 const NO_RULES = { dtstart: Number.MAX_SAFE_INTEGER, rrule: '' }
@@ -66,6 +71,8 @@ export function NativeChatAutomationResultRow({
       timestamp={note.at}
       open={open}
       onToggle={() => setOpen(!open)}
+      // Cut at four lines, a page would show only its heading.
+      clampDetails={pages === undefined}
     >
       <>
         <NativeChatMarkdown
@@ -74,7 +81,7 @@ export function NativeChatAutomationResultRow({
           visualSessionId={note.sessionId}
           variant="document"
           renderCodeBlock={NativeChatCodeBlock}
-          className="text-sm text-card-foreground"
+          className={cn('text-sm text-card-foreground', pages !== undefined && PAGE_ON_CARD)}
         />
         {note.untold ? null : (
           <p className={`${ROW_NOTE} mt-2`}>
