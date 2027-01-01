@@ -172,7 +172,7 @@ function SelectedStepAction(props: FeatureWallSetupChecklistProps): React.JSX.El
     )
   }
   if (activeStep.id === 'setup-script') {
-    return <SetupScriptAction />
+    return <SetupScriptAction hostScope={props.hostScope} />
   }
   return null
 }

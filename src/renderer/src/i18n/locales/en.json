@@ -38070,5 +38070,16 @@
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
     "writeFailureDetails": "Details"
+  },
+  "setupGuide": {
+    "setupScript": {
+      "projectGone": "Not saved. {{project}} is no longer available on {{host}}.",
+      "textKept": "{{project}} on {{host}}. Your text is still here.",
+      "noProjectOnHost": "No Git project on {{host}} yet. Add one first, then set its setup script.",
+      "unsavedGone": "Unsaved script for {{project}}, which is no longer available on {{host}}.",
+      "unsavedFor": "Unsaved script for {{project}} on {{host}}. {{other}} shows after you save or discard it.",
+      "project": "For {{project}} on {{host}}",
+      "discard": "Discard"
+    }
   }
 }
