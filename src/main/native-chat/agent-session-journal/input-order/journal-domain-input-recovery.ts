@@ -15,7 +15,7 @@ import {
   STOP_WITHDRAWAL,
   unsentSendKeptAsCard
 } from '../queued-messages/journal-unsent-send-hold'
-import { queuedByPersonInOrca } from '../queued-messages/queued-message-table'
+import { isPersonalQueueSend } from '../queued-messages/journal-queue-fold'
 import { readJournalDomainUserStopInForce } from '../queued-messages/journal-domain-queue-reads'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from '../projection/journal-dispatch-doubt-reasons'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
@@ -250,9 +250,7 @@ function holdUnsent(
       if (body && !existingCard) {
         const note =
           hold.cause === 'hostRestarted' &&
-          adm.origin === 'client' &&
-          !body.command &&
-          queuedByPersonInOrca({ body, unattended: !attempt.admittedPersonal })
+          isPersonalQueueSend(adm.origin, { body, unattended: !attempt.admittedPersonal })
             ? rejection
             : returned
         const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
@@ -265,8 +263,8 @@ function holdUnsent(
           fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
           state: returned ? ('returned' as const) : ('waiting' as const),
           holdReason: null,
-          returnedReason: note?.reason ?? null,
-          returnedRejection: note?.rejection ?? null,
+          returnedReason: note ? note.reason : null,
+          returnedRejection: note ? note.rejection : null,
           consumedAs: null,
           queuedAt: { epoch: target.epoch, sequence: submission.submittedSequence ?? 0 },
           deliveryMode: 'queue' as const,

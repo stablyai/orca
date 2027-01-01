@@ -57,6 +57,13 @@ export function dispatchedQueueCard(card: QueuedMessageRow, consumedAs: string):
   }
 }
 
+export function isPersonalQueueSend(
+  origin: AgentJournalSubmission['origin'] | null,
+  card: Pick<QueuedMessageRow, 'body' | 'unattended'>
+): boolean {
+  return origin === 'client' && queuedByPersonInOrca(card) && !card.body.command
+}
+
 /** Proven non-delivery waits again; uncertainty stays spent; reported command refusals need no returned card. */
 export function rejectedCardTransition(
   card: QueuedMessageRow,
@@ -65,12 +72,10 @@ export function rejectedCardTransition(
 ): QueuedMessageRow {
   const outcome = queuedHandOffOutcome(rejected)
   const personal =
-    rejected.origin === 'client' &&
+    isPersonalQueueSend(rejected.origin, card) &&
     rejected.handoverRecorded &&
     rejected.handedOverAt === undefined &&
-    rejected.rejection?.kind !== 'cancelled' &&
-    queuedByPersonInOrca(card) &&
-    !card.body.command
+    rejected.rejection?.kind !== 'cancelled'
   const retry = personal && (card.returnedReason != null || card.returnedRejection != null)
   if (personal && rejected.rejection?.kind === 'hostRestarted') {
     // An interrupted retry of a refusal still needs Send, even after Resume.
