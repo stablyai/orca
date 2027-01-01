@@ -5,23 +5,23 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
-import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
-import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
+} from '#shared/native-chat/input/native-chat-session-options'
+import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
+import { AgentLaunchSetupPermission } from './launch-setup/AgentLaunchSetupPermission'
+import { AgentLaunchEffortColumn } from './launch-setup/AgentLaunchEffortColumn'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** The draft edit a session option's new value makes; none for a text action's Arguments. */
 export function optionEdit(
-  entry: AgentPickerEntry,
+  entry: AgentPickerEntry | undefined,
   option: SessionOptionDescriptor,
   value: SessionOptionValue,
   currentModel: string | undefined
 ): AgentPickerEdit | null {
-  if (entry.textGeneration && value === 'arguments') {
+  if (entry?.textGeneration && value === 'arguments') {
     return null
   }
   return option.id === 'fastMode' || option.id === 'serviceTier'
@@ -41,11 +41,12 @@ export function AgentLaunchSetupSelectFooter({
   optionWriteInFlight,
   density = 'model',
   effortSlot,
+  unpicked,
   onEdit,
   children
 }: {
-  entry: AgentPickerEntry
-  draft: AgentPickerDraft
+  entry?: AgentPickerEntry
+  draft?: AgentPickerDraft
   optionRows: readonly SessionOptionDescriptor[]
   currentModel: string | undefined
   installed: boolean
@@ -55,6 +56,7 @@ export function AgentLaunchSetupSelectFooter({
   density?: 'model' | 'switcher'
   /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
   effortSlot?: HTMLElement | null
+  unpicked?: boolean
   onEdit: (edit: AgentPickerEdit) => void
   children?: ReactNode
 }): React.JSX.Element | null {
@@ -84,6 +86,7 @@ export function AgentLaunchSetupSelectFooter({
       ? createPortal(
           <AgentLaunchEffortColumn
             options={optionRows}
+            unpicked={unpicked}
             onSet={(option, value) => {
               const edit = optionEdit(entry, option, value, currentModel)
               if (edit) {
@@ -97,7 +100,7 @@ export function AgentLaunchSetupSelectFooter({
   const hasFooter =
     showOptions &&
     ((!optionsDocked && optionRows.length > 0) ||
-      Boolean(entry.keptSetup?.permissions) ||
+      Boolean(entry?.keptSetup?.permissions) ||
       Boolean(children))
   if (!hasFooter) {
     return column
@@ -120,7 +123,9 @@ export function AgentLaunchSetupSelectFooter({
               onEdit={onEdit}
             />
           )}
-          <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
+          {entry && draft && (
+            <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
+          )}
         </>
       ) : null}
       {showOptions ? children : null}
@@ -140,14 +145,17 @@ function AgentLaunchSetupOptionBar({
   optionWriteInFlight,
   onEdit
 }: {
-  entry: AgentPickerEntry
+  entry?: AgentPickerEntry
   optionRows: readonly SessionOptionDescriptor[]
   currentModel: string | undefined
   alwaysShow?: boolean
   optionWriteInFlight?: boolean
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
-  const longestLevelCount = useMemo(() => agentLongestLevelCount(entry), [entry])
+  const longestLevelCount = useMemo(
+    () => (entry ? agentLongestLevelCount(entry) : undefined),
+    [entry]
+  )
   if (!optionRows.length && !alwaysShow) {
     return null
   }

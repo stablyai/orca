@@ -20,7 +20,7 @@ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isAgentPermissionChoice } from '../../agent-launch/permissions/tui-agent-permission-choice'
 
 export type AutomationLaunchEdit = AutomationLaunchSetupPatch & { legacyOnly?: true }
-export type AutomationSourceEdit =
+type AutomationSourceEdit =
   | { kind: 'arguments'; value: AutomationArgumentEdit }
   | { kind: 'choices'; value: AgentChoicePatch }
   | { kind: 'legacy'; value: string }

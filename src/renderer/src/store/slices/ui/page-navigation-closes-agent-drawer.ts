@@ -1,4 +1,4 @@
-import type { TopLevelView } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { TopLevelView } from '#shared/ui-chrome/ui-chrome-types'
 import type { ChunkedStoreApi } from '../../create-chunked-store'
 import type { AppState } from '../../types'
 

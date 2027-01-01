@@ -37,6 +37,7 @@ import {
   useRepositoryHookSettingsDraft,
   type UpdateHookSettings
 } from './use-repository-hook-settings-draft'
+import { copyUnsavedHookScripts, markHookScriptsSaved } from './copy-unsaved-hook-script'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
 import {
   getRepositoryGitHooksSearchParts,
@@ -106,15 +107,20 @@ export function RepositoryHooksSection({
     onUpdateHookSettings,
     // A project group reports its own failures.
     onSaveFailed: gitRepo
-      ? () =>
-          toast.error(
-            t(
-              'components.settings.repositoryHooks.saveFailed',
-              'The hook settings for {{name}} may not have been saved. Check them and try again.',
-              { name: gitRepo.displayName }
+      ? (unsaved) => {
+          for (const options of copyUnsavedHookScripts(repoHostIdentity, unsaved)) {
+            toast.error(
+              t(
+                'components.settings.repositoryHooks.saveFailed',
+                'The hook settings for {{name}} may not have been saved. Check them and try again.',
+                { name: gitRepo.displayName }
+              ),
+              options
             )
-          )
-      : undefined
+          }
+        }
+      : undefined,
+    onSaved: (saved) => markHookScriptsSaved(repoHostIdentity, repo.displayName, saved)
   })
   const isFolder = isFolderRepo(repo)
   const hookSearch = getRepositoryGitHooksSearchParts(repo, t)

@@ -50,6 +50,8 @@ export type RefreshAgentsResult = {
   pathFailureReason: ShellHydrationFailureReason
   /** Present on user-initiated refreshes: true when host-native model catalogs were expired. */
   modelCatalogsExpired?: boolean
+  /** Availability derivation pass triggered by this refresh, for correlating stream frames. */
+  availabilityRevision?: number
 }
 
 export type RemoteWindowsTerminalCapabilities = {
@@ -60,8 +62,17 @@ export type RemoteWindowsTerminalCapabilities = {
   hostPlatform: NodeJS.Platform | null
 }
 
+export type InstalledCustomCliAgent = {
+  id: string
+  name: string
+}
+
 export type InstalledAgentsReply = {
   agents: TuiAgent[]
+  /** Enabled custom CLI agents whose executable is present on this host; older hosts omit it. */
+  customCliAgents?: InstalledCustomCliAgent[]
+  /** Custom ACP agents whose program is present on this host; older hosts omit it. */
+  customAcpAgents?: { id: string; name: string }[]
   /** Unset ones are left out. */
   settings: Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>
 }

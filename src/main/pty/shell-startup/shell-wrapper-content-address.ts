@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { ShellWrapperFile } from './shell-wrapper-file-writer'
 
-export type ShellWrapperFileBuilder = (root: string) => readonly ShellWrapperFile[]
+type ShellWrapperFileBuilder = (root: string) => readonly ShellWrapperFile[]
 
 // A fixed root avoids a circular digest; it must be the only path-dependent template input.
 const HASH_PROBE_ROOT = '/__orca_shell_wrapper_root__'

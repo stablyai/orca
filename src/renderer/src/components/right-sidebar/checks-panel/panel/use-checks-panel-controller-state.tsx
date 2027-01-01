@@ -14,20 +14,20 @@ import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../../shared/execution-host/project-runtime-preference'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { saveSourceControlAiActionRecipeForTarget } from '../../source-control/ai/recipe-persistence'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
-import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { PRRefreshErrorType } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { PRCommentsListSelectionClearRequest } from '../comments/pr-comments-list-selection'
 import {
   buildChecksPanelGitStatusContextKey,
@@ -85,13 +85,16 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const setComments = useCallback((next: SetStateAction<PRComment[]> | null | undefined) => {
     setCommentsRead((current) => {
       if (typeof next !== 'function') {
-        return { data: next, error: null }
+        return current.data === next && current.error === null
+          ? current
+          : { data: next, error: null }
       }
       const data = next(current.data ?? EMPTY_COMMENTS)
       return current.data == null && data.length === 0 ? current : { data, error: null }
     })
   }, [])
   const [commentsLoading, setCommentsLoading] = useState(false)
+  const commentsLoadingGenerationRef = useRef(0)
   const commentsRef = useRef<PRComment[]>([])
   const [commentsSelectionClearRequest, setCommentsSelectionClearRequest] =
     useState<PRCommentsListSelectionClearRequest | null>(null)
@@ -297,6 +300,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       setCommentsError,
       commentsLoading,
       setCommentsLoading,
+      commentsLoadingGenerationRef,
       commentsRef,
       commentsSelectionClearRequest,
       setCommentsSelectionClearRequest,

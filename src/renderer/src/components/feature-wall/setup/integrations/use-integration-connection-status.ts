@@ -6,12 +6,13 @@ import {
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
 
 export type IntegrationStepState = 'active' | 'done' | 'upcoming'
 
 // GitHub/GitLab issues satisfy the task step without a dedicated tracker.
-export function deriveIntegrationStepStates(input: {
+function deriveIntegrationStepStates(input: {
   reviewConnected: boolean
   trackerConnected: boolean
   codeHostTaskConnected: boolean
@@ -82,7 +83,7 @@ type ProviderStatusFacts = {
   preflightStatusError: string | null
   preflightStatusLoading: boolean
   expectedPreflightContextKey: string
-  linearStatus: { connected?: boolean }
+  linearStatus: Parameters<typeof hasUsableLinearAccess>[0]
   linearStatusChecked: boolean
   linearStatusContextKey: string | null
   jiraStatus: { connected?: boolean }
@@ -160,7 +161,7 @@ export function deriveIntegrationConnectionStatus(
   const linearChecking = !linearStatusCurrent || !facts.linearStatusChecked
   const jiraChecking = !jiraStatusCurrent || !facts.jiraStatusChecked
   const linearConnected =
-    !linearChecking && linearStatusCurrent && facts.linearStatus.connected === true
+    !linearChecking && linearStatusCurrent && hasUsableLinearAccess(facts.linearStatus)
   const jiraConnected = !jiraChecking && jiraStatusCurrent && facts.jiraStatus.connected === true
 
   const reviewProviderName = githubConnected

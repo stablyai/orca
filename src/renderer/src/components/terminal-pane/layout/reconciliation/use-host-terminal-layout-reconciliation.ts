@@ -6,9 +6,10 @@ import {
   selectRetiredPaneIds,
   trackRetiredLeafIds
 } from './terminal-live-layout-reconciliation'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
+import { notePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pane-started-on-server'
 import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
 import {
@@ -119,6 +120,7 @@ export function useHostTerminalLayoutReconciliation({
           }
           const expectedActiveLeafIds = takeOwnSplitPane(tabId, insertion)
           if (expectedActiveLeafIds) {
+            notePaneStartedOnServer(insertion.newLeafId)
             ownSplitPaneId = createdPane.id
             ownSplitExpectedLeafIds = expectedActiveLeafIds
           }

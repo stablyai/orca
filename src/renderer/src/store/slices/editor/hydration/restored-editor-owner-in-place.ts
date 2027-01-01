@@ -1,11 +1,11 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState } from '../../../types'
 import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../../record-transitions/keyed-record-transitions'
 
-type InPlaceTabState = Pick<
+export type RestoredEditorTabState = Pick<
   AppState,
   | 'activeFileIdByWorktree'
   | 'activeGroupIdByWorktree'
@@ -18,12 +18,12 @@ type InPlaceTabState = Pick<
 
 /** Reown inside a workspace by ID change only, preserving group/order/focus; cross-workspace moves append as new tabs. */
 export function rekeyRestoredEditorTabsInPlace(
-  s: InPlaceTabState,
+  s: RestoredEditorTabState,
   worktreeId: string,
   fileIdMigrations: ReadonlyMap<string, string>,
   tabIdMigrations: ReadonlyMap<string, string>,
   executionHostId: ExecutionHostId
-): InPlaceTabState {
+): RestoredEditorTabState {
   const tabId = (id: string): string => tabIdMigrations.get(id) ?? id
   const fileId = (id: string): string => fileIdMigrations.get(id) ?? id
   const activeFileId = s.activeFileIdByWorktree[worktreeId]

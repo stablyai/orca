@@ -1,7 +1,13 @@
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { observeElementOffset, useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
+import {
+  observeElementOffset,
+  useVirtualizer,
+  type Range,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
@@ -91,6 +97,12 @@ export function useFileExplorerRowScrolling({
     [inlineInputIndex, rowProjection]
   )
 
+  const editIndex = renamePath ? (rowProjection.getIndexByPath(renamePath) ?? -1) : inlineInputIndex
+  // Why: an unmounted name field loses its text without a blur, then takes the keyboard when it returns.
+  const rangeExtractor = useCallback(
+    (range: Range) => extractPinnedVirtualRange(range, [editIndex]),
+    [editIndex]
+  )
   const virtualizer = useVirtualizer({
     count: totalCount,
     getScrollElement,
@@ -100,6 +112,7 @@ export function useFileExplorerRowScrolling({
     paddingStart: 8,
     paddingEnd: 8,
     overscan: 10,
+    rangeExtractor,
     getItemKey,
     useFlushSync: false
   })
@@ -149,7 +162,6 @@ export function useFileExplorerRowScrolling({
   })
 
   // Splitting a compact path can move the rename field below the viewport.
-  const editIndex = renamePath ? (rowProjection.getIndexByPath(renamePath) ?? -1) : inlineInputIndex
   useEffect(() => {
     if (editIndex >= 0) {
       virtualizer.scrollToIndex(editIndex, { align: 'auto' })

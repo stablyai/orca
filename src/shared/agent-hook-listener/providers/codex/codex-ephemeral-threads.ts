@@ -40,39 +40,67 @@ export function codexHookEventForEphemeralThread(
   if (source === 'fork') {
     return recordFork()
   }
-  const row = state.lastStatusByPaneKey.get(paneKey)
   // Codex's hidden threads start like a new conversation; only their prompt tells them apart.
-  if (source === 'startup' && rowHoldsOtherCodexThread(row, sessionId)) {
+  if (source === 'startup') {
     state.codexHeldEphemeralStartByPaneKey.set(paneKey, sessionId)
     return undefined
   }
-  if (state.codexHeldEphemeralStartByPaneKey.get(paneKey) === sessionId) {
-    if (eventName !== 'UserPromptSubmit') {
-      return undefined
-    }
-    state.codexHeldEphemeralStartByPaneKey.delete(paneKey)
-    const prompt = readString(hookPayload, 'prompt')
-    const legacyRecap =
-      prompt?.startsWith(
-        'Write a brief catch-up for a user returning to this Codex task. In at most 40 words'
-      ) && prompt.includes('\n\nRecent conversation:\n')
-    // Replay the held start so every receiver lets the new conversation take the pane.
-    return legacyRecap ||
-      CODEX_HIDDEN_THREAD_PROMPT_PREFIXES.some((prefix) => prompt?.startsWith(prefix))
-      ? recordFork()
-      : 'SessionStart'
+  const held = state.codexHeldEphemeralStartByPaneKey.get(paneKey) === sessionId
+  if (held && eventName !== 'UserPromptSubmit') {
+    return undefined
   }
-  if (source === 'startup' || source === 'clear') {
+  if (held) {
+    state.codexHeldEphemeralStartByPaneKey.delete(paneKey)
+  }
+  // Checked without a held start too: a restart, or another thread's start, can lose it.
+  if (eventName === 'UserPromptSubmit' && isHiddenThreadPrompt(readString(hookPayload, 'prompt'))) {
+    return recordFork()
+  }
+  if (held) {
+    // Replay the held start so every receiver lets the new conversation take the pane.
+    return 'SessionStart'
+  }
+  if (source === 'clear') {
     return eventName
   }
-  return rowHoldsOtherCodexThread(row, sessionId) ? undefined : eventName
+  const row = state.lastStatusByPaneKey.get(paneKey)
+  return rowHoldsOtherCodexThread(row, sessionId, eventName === 'Stop') ? undefined : eventName
 }
 
-/** Whether the pane's stored Codex row is a different thread, one with a rollout. */
+function isHiddenThreadPrompt(prompt: string | undefined): boolean {
+  const legacyRecap =
+    prompt?.startsWith(
+      'Write a brief catch-up for a user returning to this Codex task. In at most 40 words'
+    ) && prompt.includes('\n\nRecent conversation:\n')
+  return Boolean(
+    legacyRecap || CODEX_HIDDEN_THREAD_PROMPT_PREFIXES.some((prefix) => prompt?.startsWith(prefix))
+  )
+}
+
+export function readUnboundCodexStop(
+  source: AgentHookEventPayload['source'],
+  eventName: unknown,
+  hookPayload: Record<string, unknown>,
+  previous: AgentHookEventPayload | undefined
+): true | undefined {
+  return source === 'codex' &&
+    eventName === 'Stop' &&
+    hookPayload.transcript_path === null &&
+    !readString(hookPayload, 'agent_id') &&
+    (!previous?.providerSession || previous.unboundCodexStop)
+    ? true
+    : undefined
+}
+
 export function rowHoldsOtherCodexThread(
-  row: Pick<AgentHookEventPayload, 'payload' | 'providerSession'> | undefined,
-  sessionId: string
+  row:
+    | Pick<AgentHookEventPayload, 'payload' | 'providerSession' | 'source' | 'hookEventName'>
+    | undefined,
+  sessionId: string,
+  ephemeralStop = false
 ): boolean {
   const thread = row?.payload.agentType === 'codex' ? row.providerSession : undefined
-  return Boolean(thread?.transcriptPath && thread.id !== sessionId)
+  // A launch can copy a prompt, and a side tool can arrive without one after a restart.
+  const resume = ephemeralStop && !row?.source && !row?.hookEventName
+  return Boolean(thread && thread.id !== sessionId && (thread.transcriptPath || resume))
 }

@@ -26,6 +26,7 @@ import {
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
+import { codexBoundModelSnapshot } from '#shared/agent-session/options/view/model-menu-options'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
 
 export function useMobileStructuredAgentOptions(args: {
@@ -41,7 +42,7 @@ export function useMobileStructuredAgentOptions(args: {
   hasTurn?: boolean
   unloadedTurnRevisions: number | undefined
   mutate: MobileStructuredAgentMutate
-  /** Shows a pick held before attach that the chat refused once attached. */
+  /** Shows a held pick the chat refused, or a pick not saved for new chats. */
   onOptionError?: (message: string) => void
   optionStamp?: string
   hostSupport: Pick<
@@ -109,7 +110,8 @@ export function useMobileStructuredAgentOptions(args: {
     sendSelection: hostSupport?.sendSelection === true,
     newLaunch: createdHere !== undefined,
     worktree: createdHere?.worktree,
-    coherentCatalog: hostSupport?.coherentModelCatalog === true
+    coherentCatalog: hostSupport?.coherentModelCatalog === true,
+    onOptionError: args.onOptionError
   })
 
   // The chat's own options read answers whether its agent takes images; until it does (again), the
@@ -146,9 +148,13 @@ export function useMobileStructuredAgentOptions(args: {
   // Before attach, picks are held and go out when the fence lands.
   const acceptsPicks = !!client && !!sessionId && enabled
   const appliesOnAttach = acceptsPicks && fence === null
+  const boundCodex =
+    agent === 'codex' &&
+    (args.hasTurn === true || !(optionState.sessionNeverStarted ?? createdHere !== undefined))
   const readBaseOptionSnapshot = useCallback(
     (view = readOptionState()) => {
-      const shown = structuredAgentSessionShownSnapshot(view)
+      const base = structuredAgentSessionShownSnapshot(view)
+      const shown = boundCodex ? codexBoundModelSnapshot(base) : base
       const snapshot = legacyHostPermissions ? [...shown, legacyHostPermissionDescriptor()] : shown
       if (!acceptsPicks) {
         return lockedStructuredAgentSessionOptionSnapshot(snapshot)
@@ -162,7 +168,7 @@ export function useMobileStructuredAgentOptions(args: {
           )
         : snapshot
     },
-    [acceptsPicks, appliesOnAttach, legacyHostPermissions, readOptionState]
+    [acceptsPicks, appliesOnAttach, boundCodex, legacyHostPermissions, readOptionState]
   )
   const readOptionSnapshot = useCallback(() => {
     const view = readOptionState()

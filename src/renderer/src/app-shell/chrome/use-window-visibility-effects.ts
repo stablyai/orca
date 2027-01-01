@@ -18,7 +18,7 @@ export function useWindowVisibilityEffects(): void {
     return () => document.removeEventListener('visibilitychange', handler)
   }, [])
 
-  // macOS occlusion can leave dvh stale because focus only invalidates. Relay hidden→visible to main’s full repaint so the status bar is not clipped (STA-2383).
+  // Uncovering an occluded macOS window may emit neither show nor focus; relay hidden-to-visible so main invalidates it.
   useEffect(() => {
     if (!isMac || isPairedWebClientWindow()) {
       return

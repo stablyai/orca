@@ -19,7 +19,15 @@ const ORCA_CONTEXT_OPENINGS = [
   NEXT_MESSAGE_OPENING
 ]
 
+const CLIPPED_ELLIPSIS = /(?:\u2026|\.{3})$/
+const MIN_CLIPPED_OPENING_LENGTH = 32
+
 /** Some agents title a chat with the start of its first prompt, which is Orca's context when any rode ahead. */
 export function isOrcaContextTitle(title: string): boolean {
-  return ORCA_CONTEXT_OPENINGS.some((opening) => title.startsWith(opening))
+  const clipped = title.replace(CLIPPED_ELLIPSIS, '').trimEnd()
+  return ORCA_CONTEXT_OPENINGS.some(
+    (opening) =>
+      title.startsWith(opening) ||
+      (clipped.length >= MIN_CLIPPED_OPENING_LENGTH && opening.startsWith(clipped))
+  )
 }

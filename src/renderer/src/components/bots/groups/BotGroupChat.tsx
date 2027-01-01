@@ -40,7 +40,7 @@ import {
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
-import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
+import { botGroupMemberBots, withCurrentBotGroupLooks } from '#shared/bots/groups/bot-group-roster'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
@@ -108,9 +108,13 @@ export function BotGroupChat({
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
-  const messages = useMemo(
+  const timeline = useMemo(
     () => botGroupRoomTimeline(loaded, data?.replies, data?.hasEarlier),
     [loaded, data?.replies, data?.hasEarlier]
+  )
+  const messages = useMemo(
+    () => withCurrentBotGroupLooks(timeline, group?.hostId, bots),
+    [timeline, group?.hostId, bots]
   )
   const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useBotGroupReaders(group, bots, messages)
@@ -162,10 +166,16 @@ export function BotGroupChat({
   }, [messages, ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
+  const cancelRestore = useRef<(() => void) | null>(null)
+  const onReaderScroll = useCallback(() => {
+    stopLoading()
+    cancelRestore.current?.()
+  }, [stopLoading])
   const follow = useBotTranscriptFollow({
     rows,
     revealRow,
-    onReaderScroll: stopLoading,
+    cancelRestoreRef: cancelRestore,
+    onReaderScroll,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -249,7 +259,12 @@ export function BotGroupChat({
     [roomScope, group, localBots]
   )
 
-  const { jumpToLatest, scrollMessageToTop } = follow
+  const { jumpToLatest: followJumpToLatest, scrollMessageToTop } = follow
+  const jumpToLatest = useCallback(() => {
+    // Cancel any pending clamped restore so later visual growth does not undo the jump to end.
+    cancelRestore.current?.()
+    followJumpToLatest()
+  }, [followJumpToLatest])
   // This visit takes a notification click's request from the tab, so leaving the room ends it.
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
@@ -311,7 +326,7 @@ export function BotGroupChat({
               toolRunScroll={follow.toolRunScroll}
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
-              onJump={follow.jumpToLatest}
+              onJump={jumpToLatest}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
@@ -361,6 +376,8 @@ export function BotGroupChat({
                       readerAtEnd={follow.readerAtEnd}
                       leaveEnd={follow.leaveEnd}
                       showLatest={isFront && latestAsked ? showLatest : null}
+                      repinIfFollowing={follow.repinIfFollowing}
+                      recordApplicationGeometry={follow.recordApplicationGeometry}
                       ownerRows={ownerRows}
                       roomContext={roomContext}
                       fileContexts={fileContexts}
@@ -370,6 +387,7 @@ export function BotGroupChat({
                       onStop={stop}
                       onReply={reply}
                       revealRef={revealRow}
+                      cancelRestoreRef={cancelRestore}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />

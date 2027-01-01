@@ -9,15 +9,15 @@ import {
   isOpenBotItemStatus,
   parseBotItemEventId,
   type BotItemStatus
-} from '../../../../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BotItemsList,
   BotItemsOwnerReassign,
   BotItemsReassign,
   BotItemsShow
-} from '../../../../../../shared/rpc-contract/bots-items-params'
+} from '#shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   claimSelfTakenItemUploads,
@@ -36,7 +36,7 @@ import { CHAT_OPEN_TARGET } from './chat-open-target'
 import { botHomeMailSession } from '../../../../../bots/chats/bot-mail-chat'
 import { isBotOwnChat } from '../../../../../bots/chats/bot-own-chat'
 import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, type RpcContext } from '../../../core'
@@ -49,8 +49,8 @@ import {
   botNamed,
   pageSize,
   parseCursor,
-  parseItemLink,
   resolveItem,
+  searchedItemLink,
   writerOf
 } from './write-support'
 import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
@@ -82,7 +82,10 @@ const LIST = defineMethod({
       : params.chat?.replace(/^chat:/, '')
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
-    const link = params.link !== undefined ? parseItemLink(params.link) : undefined
+    const link =
+      params.link !== undefined
+        ? await searchedItemLink(params.link, params.linkPath, bot)
+        : undefined
     const page = await runtime.parts.bots.botItems.store().list({
       botId: bot.id,
       statuses,

@@ -61,7 +61,7 @@ export type RuntimeWorktreeAgentRow = {
   /** Native canonical views win over the CLI roster, including an explicit empty list. */
   children?: AgentChildWorkView[]
   subagents?: AgentSubagentSnapshot[]
-  /** The host's freshness verdict; child clocks cannot be compared with the phone's clock. */
+  /** The host's freshness verdict, since its clock can differ from the client's. */
   subagentObservation?: 'live' | 'unverifiable'
   restoredUnconfirmed?: boolean
   /** A structured host still owns the provider child, so age alone cannot stale it. Old hosts omit this. */
@@ -76,6 +76,8 @@ export type RuntimeWorktreeAgentRow = {
   botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Omitted for workers and bots' chats, and by old hosts. */
   thread?: ThreadState
+  /** Orders it as desktop's thread list does: the person's last message, else its turn's or state's start. Old hosts omit it. */
+  placedAt?: number
 }
 
 export type RuntimeWorktreePsSummary = {
@@ -168,6 +170,8 @@ export type RuntimeWorktreePsSummary = {
   desktopOtherClient?: true
   /** Set by a relaying desktop that created this workspace's environment from a recipe. */
   recipeEnvironment?: { name: string; destroys?: boolean }
+  /** A listed multi-repo workspace's row covers this unused checkout, so lists skip it. Old hosts omit it. */
+  idleCompanion?: true
 }
 
 export type RuntimeGitLocalBranches = {

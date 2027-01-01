@@ -1,25 +1,35 @@
 import { MobileMarkdown } from '../../../components/markdown/MobileMarkdown'
 import { GitHubReferenceLinks } from '../../../components/markdown/links/GitHubReferenceLinks'
-import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../../components/markdown/mobile-markdown-styles'
+import { stylesSheet as markdownStylesSheet } from '../../../components/markdown/mobile-markdown-styles'
+import { type } from '../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 /** A PR body or comment: GitHub text whose bare `#123` links into the PR's own repository, as on
  *  desktop. `url` is the PR's or comment's github.com page. */
 export function PrMarkdown({
   content,
+  imageUrls,
   url,
-  document = false
+  compact = false
 }: {
   content: string
+  /** Signed addresses for its private pictures, by the address in the text. */
+  imageUrls?: Record<string, string>
   url: string | undefined
-  /** The PR body: 14pt document text; comments stay at 13pt. */
-  document?: boolean
+  /** Between lines of code: 13pt. Elsewhere it reads at the body size, as in the Comments list. */
+  compact?: boolean
 }) {
+  const { paragraph } = useThemedStyles(markdownStylesSheet)
+  const textScale = compact ? 1 : type.body.fontSize / paragraph.fontSize
   return (
     <GitHubReferenceLinks url={url}>
       <MobileMarkdown
         content={content}
         autoLoadRemoteImages
-        textScale={document ? MOBILE_MARKDOWN_DOCUMENT_SCALE : undefined}
+        imageUrls={imageUrls}
+        textScale={textScale}
+        // Leading scales with the text too, so this lands on the body role's own.
+        lineSpacing={compact ? 1 : type.body.lineHeight / (paragraph.lineHeight * textScale)}
       />
     </GitHubReferenceLinks>
   )

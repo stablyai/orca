@@ -1,15 +1,16 @@
 import { useMobileStructuredAsyncQuestions } from './use-mobile-structured-async-questions'
 import { useMobileStructuredReadError } from './use-mobile-structured-read-error'
 import { useMobileChatAttentionReadState } from '../status/use-mobile-chat-attention-read'
+import { useMobileStartFailureId } from '../status/use-mobile-start-failure-id'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileTuiAgentLabel } from '../../../agents/use-mobile-tui-agent-label'
 import {
   mobileStructuredAgentSessionWorking,
   preWorkAgent
 } from './mobile-structured-agent-session-working'
-import { runningStructuredAgentSessionTurnId } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
+import { runningStructuredAgentSessionTurnId } from '#shared/agent-session/view/structured-agent-session-live-turn'
 import { useMobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
 import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
@@ -23,8 +24,8 @@ import { useMobileStructuredStopPress } from '../composer/delivery/use-mobile-st
 import { queuedMessageControlHostFlags } from './mobile-structured-agent-session-host-support'
 import { useMobileStructuredSessionHostContext } from './use-mobile-structured-session-host-execution'
 import { useMobileStructuredHarnessSwitch } from './use-mobile-structured-harness-switch'
-import { queuedAgentSwitch } from '../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { structuredAgentSessionQueueSendsNext } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-sends-next'
+import { queuedAgentSwitch } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { structuredAgentSessionQueueSendsNext } from '#shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { useMobileStructuredPromptResponses } from '../input/prompts/use-mobile-structured-prompt-responses'
 import { useMobileStructuredAgentOptions } from '../input/session-options/use-mobile-structured-agent-options'
 import { useMobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
@@ -74,9 +75,7 @@ export function useMobileStructuredAgentSession(
   const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
   const { state, stateRef, queuedMessages, savedAt } = sessionState
   const common = { ...stateArgs, stateRef, onSendError, hostSupport }
-  const agentName = effectiveAgent
-    ? (tuiAgentDisplayName(effectiveAgent) ?? effectiveAgent)
-    : undefined
+  const agentName = useMobileTuiAgentLabel(effectiveAgent)
   const mutate = useMobileStructuredAgentMutate({ ...common, ...(agentName && { agentName }) })
   const turnId = runningStructuredAgentSessionTurnId(state)
   const options = useMobileStructuredAgentOptions({
@@ -104,19 +103,24 @@ export function useMobileStructuredAgentSession(
 
   const linked = useMobileStructuredLinkedPrompts(sessionState, args, sessionKey)
   const { approvalPrompt, questionPrompt } = linked
+  // The read starts a commit after the chat shows, which is part of the same wait.
+  const status = online && state.status === 'idle' ? 'loading' : state.status
 
+  const isWorking = mobileStructuredAgentSessionWorking(state)
+  // A new send also waits behind a queued one the host holds.
+  const sendsWait = isWorking || state.nextQueuedMessageId != null
   const sends = useMobileStructuredSends({
     ...common,
     cursor: state.cursor,
     submissions: state.submissions,
     queuedMessages,
+    sendsWait,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
   const optimistic = sends.optimistic
   const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
-  const isWorking = mobileStructuredAgentSessionWorking(state)
   const backgroundTasks = useMobileStructuredBackgroundTasks({
     sessionKey,
     state,
@@ -129,8 +133,6 @@ export function useMobileStructuredAgentSession(
     isWorking,
     isMonitoring: backgroundTasks.view.isMonitoring
   })
-  // A new send also waits behind a queued one the host holds.
-  const sendsWait = isWorking || state.nextQueuedMessageId != null
   const harnessSwitchBase = useMobileStructuredHarnessSwitch({
     ...args,
     sessionKey,
@@ -228,6 +230,7 @@ export function useMobileStructuredAgentSession(
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
     queuedMessages,
+    queueing: sends.queueing,
     queuePause: sessionState.queuePause,
     submissions: state.submissions,
     agentWorking: isWorking,
@@ -258,9 +261,10 @@ export function useMobileStructuredAgentSession(
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
-      status: state.status,
-      transcriptLoading: state.status === 'loading' || savedAt !== null,
-      ...useMobileStructuredReadError(state),
+      askers: state.askers,
+      status,
+      transcriptLoading: status === 'loading' || savedAt !== null,
+      ...useMobileStructuredReadError(state, sessionState.retryRead),
       clearing,
       hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,
       olderPages: sessionState.olderPages,
@@ -280,7 +284,7 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
+    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey, agentName }),
     question: projectStructuredQuestion(questionPrompt, sessionKey),
     ...promptResponses,
     queued,
@@ -304,6 +308,11 @@ export function useMobileStructuredAgentSession(
       send: rewindState.sendWithOutcome
     }),
     unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
+    startFailureId: useMobileStartFailureId(state, {
+      client,
+      sessionId,
+      enabled: statusFeedEnabled
+    }),
     promptSuggestion: sessionState.promptSuggestion,
     preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
     harnessSwitch: {

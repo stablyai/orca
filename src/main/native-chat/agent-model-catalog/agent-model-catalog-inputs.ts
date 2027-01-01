@@ -1,5 +1,8 @@
 import { agentModelCatalogEntry, type AgentModelCatalogEntry } from './agent-model-catalog-entry'
-import { PROCESS_CATALOG_STAMP } from './agent-model-catalog-discovery'
+import {
+  PROCESS_CATALOG_STAMP,
+  type AgentModelCatalogStampScope
+} from './agent-model-catalog-discovery'
 import { serializedAgentModelCatalogListing } from './agent-model-catalog-listing-key'
 import { withSeenRows } from './agent-model-catalog-seen-rows'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
@@ -56,6 +59,8 @@ type Stamp = {
   last?: string
   fallback?: string
   alternate?: string
+  /** The only folder `current` applies to, if its command or config files depend on the folder. */
+  folder?: string
   /** Start of the newest lookup whose result we accepted. */
   read: number
   /** Observation of the last concrete value, even before we know whether it was a change. */
@@ -150,7 +155,13 @@ export class AgentModelCatalogInputs {
             sameStamp(latest.fallback, stamp, alternate))
         )
       },
-      observe: (key: string, stamp: string | undefined, alternate?: string, spawned?: boolean) => {
+      observe: (
+        key: string,
+        stamp: string | undefined,
+        scope: AgentModelCatalogStampScope = {},
+        spawned?: boolean
+      ) => {
+        const alternate = scope.alternateInputStamp
         if (!tracked()) {
           return false
         }
@@ -188,8 +199,8 @@ export class AgentModelCatalogInputs {
         // A launch can confirm the same settings without switching an in-flight listing's folder.
         const accepted =
           spawned !== undefined && alternate && prior?.current === alternate
-            ? this.observeInputs(key, alternate, lookup, stamp)
-            : this.observeInputs(key, stamp, lookup, alternate)
+            ? this.observeInputs(key, alternate, lookup, { alternateInputStamp: stamp })
+            : this.observeInputs(key, stamp, lookup, scope)
         if (!spawned && (accepted || stamp === prior?.last || stamp === prior?.alternate)) {
           since = this.revision
         }
@@ -261,12 +272,16 @@ export class AgentModelCatalogInputs {
     fingerprint: string,
     stamp: string | undefined,
     read = ++this.revision,
-    alternate?: string
+    scope: AgentModelCatalogStampScope = {}
   ): boolean {
+    const { alternateInputStamp: alternate, stampFolder: folder } = scope
     const previous = this.stamp(fingerprint)
     const current = stamp ?? null
     if (previous && previous.read > read && previous.current !== alternate) {
       return stamp === undefined || previous.current === stamp
+    }
+    if (scope.joinsFolderListing && this.joinRunningListing(fingerprint, read, alternate)) {
+      return true
     }
     const entry = this.state.entries.get(fingerprint)
     const prior = previous?.last ?? entry?.configured?.inputStamp ?? entry?.inputStamp
@@ -276,6 +291,7 @@ export class AgentModelCatalogInputs {
       current,
       last: stamp ?? prior,
       alternate: stamp === undefined ? previous?.alternate : alternate,
+      folder,
       // Switching between equivalent listings must not let an older edit win.
       read: Math.max(read, previous?.read ?? 0),
       since,
@@ -289,8 +305,23 @@ export class AgentModelCatalogInputs {
       this.state.save(next)
     }
     if (previous?.current !== current && (previous || entry)) {
-      this.expireScope(fingerprint)
+      // Another folder's command or config is no change to this one: re-asking would end listings in turn.
+      this.expireScope(fingerprint, previous?.folder === folder)
     }
+    return true
+  }
+
+  /** Keeps the running listing's own stamp, so a later folder read still matches it. */
+  private joinRunningListing(fingerprint: string, read: number, alternate?: string): boolean {
+    const previous = this.stamp(fingerprint)
+    if (
+      !alternate ||
+      previous?.current !== alternate ||
+      !this.state.refreshes.get(fingerprint)?.current()
+    ) {
+      return false
+    }
+    this.remember(fingerprint, { ...previous, read: Math.max(read, previous.read) })
     return true
   }
 
@@ -298,9 +329,13 @@ export class AgentModelCatalogInputs {
     return this.stamp(fingerprint)?.last
   }
 
-  expireScope(fingerprint: string): void {
+  expireScope(fingerprint: string, askAgain = true): void {
     const flight = this.state.refreshes.get(fingerprint)
     if (flight) {
+      // Normal completion, including errors and empty success, never signals replacement.
+      if (askAgain) {
+        flight.invalidated.abort()
+      }
       retireAgentModelCatalogListing(
         this.state.refreshes,
         this.state.listingWaiters,

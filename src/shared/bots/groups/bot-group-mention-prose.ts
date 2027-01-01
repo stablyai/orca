@@ -1,5 +1,8 @@
 import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
-import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
+import {
+  getMarkdownFenceRanges,
+  type MarkdownFenceRanges
+} from '../../markdown/markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from '../../markdown/markdown-indented-code-cursor'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../../native-chat/input/composer/agent-image-paste'
 import { mentionStarts } from './bot-group-mention-starts'
@@ -27,6 +30,12 @@ const PAIRED_QUOTED =
 // line led by as many tildes.
 const UNADDRESSED_PROSE =
   /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
+const CLOSING_FENCE = /(?<=[\r\n]) {0,3}(`{3,}|~{3,}) *(?=[\r\n]{0,2}$)/
+const NESTED_OPENER = /[\r\n] {0,3}`{3,}[^`\s][^`\r\n]*(?=[\r\n])/
+// Backticks after code on their line that close nothing: more code follows, or the closing line does.
+// The full-width `，。：；！？` is escaped: the orcad bundle must stay ASCII.
+const TICKS_IN_CODE_LINE =
+  /(?=`)(?<!`)(?<=\S[ \t]*)(`{3,})(?:[ \t]*(?:\r\n?|\n)$|(?![\s@,.:;!?\uFF0C\u3002\uFF1A\uFF1B\uFF01\uFF1F`]))/g
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -41,6 +50,7 @@ const withFileReferences = (unaddressed: RegExp) =>
     `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|${unaddressed.source}`,
     'gmu'
   )
+const LIST_ITEM_QUOTE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+>.*$/gm
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
@@ -66,10 +76,14 @@ export function blankIndentedMentions(text: string): string {
 }
 
 export function maskGroupMentionData(text: string, reply: boolean): string {
-  return maskProse(
-    text.replace(QUOTED_FILE_REFERENCES, blank),
-    reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT
-  )
+  const source = text.replace(QUOTED_FILE_REFERENCES, blank)
+  // Only hide addresses on the explicit quote line. A quote mark here can still open
+  // a multiline quotation whose other lines must stay out of the audience too.
+  const prose =
+    !reply && source.includes('>')
+      ? source.replace(LIST_ITEM_QUOTE, (line) => line.replaceAll('@', ' '))
+      : source
+  return maskProse(prose, reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT)
 }
 
 function maskProse(source: string, pattern: RegExp): string {
@@ -77,6 +91,8 @@ function maskProse(source: string, pattern: RegExp): string {
   const lastClose = source.lastIndexOf('\u201d')
   let visible = ''
   let from = 0
+  let fences: MarkdownFenceRanges | undefined
+  let nextFence = 0
   pattern.lastIndex = 0
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     const start = match.index
@@ -86,6 +102,20 @@ function maskProse(source: string, pattern: RegExp): string {
       }
       pattern.lastIndex = source.indexOf('\u201d', start + 1) + 1
     }
+    if (match.groups?.ticks) {
+      fences ??= wholeFences(source)
+      while (nextFence < fences.length && fences[nextFence][1] <= start) {
+        nextFence += 1
+      }
+      const fence = fences[nextFence]
+      // A fence line is indented by three spaces at most, so a wider gap means another opener.
+      if (fence && start >= fence[0] && start - fence[0] <= 3) {
+        pattern.lastIndex = fence[1]
+        while (/[\r\n]/.test(source.charAt(pattern.lastIndex - 1))) {
+          pattern.lastIndex -= 1
+        }
+      }
+    }
     // Keep the punctuation next to a real name and the offsets of later handoffs.
     const example = match.groups?.example
     visible +=
@@ -94,6 +124,33 @@ function maskProse(source: string, pattern: RegExp): string {
     from = pattern.lastIndex
   }
   return visible + source.slice(from)
+}
+
+/** The Markdown fences of a message, or none unless backticks inside a line of code show that ending a
+ *  block at the next run is wrong. Mixing both rules shifts the pairs, and people do close blocks at
+ *  the end of a code line, so one unclosed fence, nested opener or stray run rules out all of them. */
+function wholeFences(source: string): MarkdownFenceRanges {
+  const fences = getMarkdownFenceRanges(source)
+  let from = 0
+  let ticksInCode = false
+  for (const [start, end] of fences) {
+    const block = source.slice(start, end)
+    const opener = block.trimStart().match(/^(?:`+|~+)/)?.[0] ?? ''
+    const close = CLOSING_FENCE.exec(block)
+    if (!close?.[1].startsWith(opener) || source.slice(from, start).includes('```')) {
+      return []
+    }
+    if (opener.startsWith('`')) {
+      if (NESTED_OPENER.test(block)) {
+        return []
+      }
+      ticksInCode ||= [...block.slice(0, close.index).matchAll(TICKS_IN_CODE_LINE)].some(
+        ([, ticks]) => ticks.length >= opener.length
+      )
+    }
+    from = end
+  }
+  return ticksInCode && !source.slice(from).includes('```') ? fences : []
 }
 
 // Native tab stops can leave no gap after a name. Keep the original tab for copying and delivery.

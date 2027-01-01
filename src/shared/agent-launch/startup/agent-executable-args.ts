@@ -98,7 +98,8 @@ export function findAgentExecutableIndex(
   return -1
 }
 
-function parseSafeAgentInvocation(
+/** Null unless the agent runs directly, behind only Orca's setup prefixes or env assignments. */
+export function parseSafeAgentInvocation(
   command: string,
   shell: AgentStartupShell,
   findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,

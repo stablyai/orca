@@ -31,6 +31,8 @@ import type { Stage } from './journal-fork-stage-state'
 import { ChatMoveReader, type JournalForkStageRows, type MovedChatRow } from './chat-move-rows'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
+const PAGE_BYTES = 1024 * 1024
+
 function copiedRows(items: readonly MovedChatRow[]): JournalForkStageRows {
   let at = 0
   return {
@@ -52,7 +54,11 @@ export function stageJournalForkPage(
   if (!('movedFrom' in stage.source)) {
     return applyJournalForkStagePage(db, stateDirectory, stage, copiedRows(operation.items), now)
   }
-  const reader = new ChatMoveReader(stage.source, stage.place)
+  const reader = new ChatMoveReader(
+    stage.source,
+    agentSessionAttachmentStoreRoot(stateDirectory),
+    stage.place
+  )
   try {
     const page = applyJournalForkStagePage(db, stateDirectory, stage, reader, now)
     const { lastItemId } = page.next
@@ -71,6 +77,140 @@ function rowFence({ body }: AgentJournalRenderItem, { moved }: JournalForkStageR
   return moved && body.kind === 'status' && body.threadGoal ? stage.fence : 0
 }
 
+/** The next row an already staged item still needs: a name to drop, a name to add or an attachment to claim. */
+function nextAuxiliaryRow(
+  db: Database.Database,
+  stage: Stage,
+  aux: NonNullable<Stage['auxiliary']>,
+  now: number
+): { bytes: number; write: () => void } | null {
+  const { sessionId } = stage.target
+  const nameBytes = (id: string) => Buffer.byteLength(id) + Buffer.byteLength(aux.item.itemId) + 64
+  if (aux.oldName < aux.oldNames.length) {
+    const id = aux.oldNames[aux.oldName]!
+    return {
+      bytes: nameBytes(id),
+      write: () => {
+        db.prepare(
+          'DELETE FROM journal_item_subagent_names WHERE session_id=? AND epoch=? AND subagent_id=? AND item_id=?'
+        ).run(sessionId, stage.epoch, id, aux.item.itemId)
+        aux.oldName++
+      }
+    }
+  }
+  if (aux.name < aux.names.length) {
+    const id = aux.names[aux.name]!
+    return {
+      bytes: nameBytes(id),
+      write: () => {
+        db.prepare(
+          `INSERT OR IGNORE INTO journal_item_subagent_names(session_id,epoch,subagent_id,item_id,sequence,sequence_index,ordinal,hidden) VALUES(?,?,?,?,?,?,?,0)`
+        ).run(
+          sessionId,
+          stage.epoch,
+          id,
+          aux.item.itemId,
+          aux.item.sequence,
+          aux.item.sequenceIndex ?? 0,
+          aux.ordinal
+        )
+        aux.name++
+      }
+    }
+  }
+  if (aux.claim < aux.claims.length) {
+    const upload = aux.claims[aux.claim]!
+    return {
+      bytes: Buffer.byteLength(upload) + Buffer.byteLength(sessionId) + 16,
+      write: () => {
+        db.prepare(
+          'INSERT OR IGNORE INTO agent_session_attachment_claims(upload_id,session_id,claimed_at) VALUES(?,?,?)'
+        ).run(upload, sessionId, now)
+        aux.claim++
+      }
+    }
+  }
+  return null
+}
+
+/** Writes one item with the queue facts read from it; returns the subagents it names. */
+function writeStagedItem(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  row: {
+    input: MovedChatRow
+    item: AgentJournalRenderItem
+    previous: AgentJournalRenderItem | undefined
+    prepared: ReturnType<typeof prepareJournalDomainItemRow>
+    ordinal: number
+    /** The place of this write; a revised item keeps its own earlier sequence. */
+    sequence: number
+    ownerFence: number
+    /** The failure report the replaced row pointed at. */
+    previousReport: unknown
+  }
+) {
+  const { input, item, previous, prepared, ordinal, sequence, ownerFence, previousReport } = row
+  if (input.submission) {
+    insertJournalDomainImportedSubmission(
+      db,
+      target,
+      movedAttempt(input.submission, item.sequence, ordinal)
+    )
+  }
+  const failure = journalDomainQueueFailure(db, target, item, previous, sequence)
+  const note = journalDomainStopNote(item, (id) => {
+    const saved = db
+      .prepare(
+        'SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
+      )
+      .get(target.sessionId, target.epoch, id)
+    return saved
+      ? readJournalStoredItem(db, [target.sessionId, target.epoch], saved.payload_json)
+      : undefined
+  })
+  const names = insertJournalDomainItemRows(
+    db,
+    target,
+    [
+      {
+        ordinal,
+        ownerFence,
+        executionOwner: null,
+        hidden: false,
+        item,
+        turnItemId: item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null,
+        originalStopNoteJson: note.originalStopNoteJson,
+        queueCommandTurn: !!failure.commandTurn,
+        queueFailedOutcome: !!failure.failedOutcome,
+        queueFailedAt: failure.failedAt,
+        queueFailureWitnessedThrough: failure.witnessedThrough,
+        queueFailureReportTurnItemId: failure.reportTurnItemId
+      }
+    ],
+    true,
+    false,
+    prepared
+  )
+  refreshJournalDomainQueueFailureReports(
+    db,
+    target,
+    [previousReport == null ? null : String(previousReport), failure.reportTurnItemId],
+    sequence
+  )
+  return names
+}
+
+/** The uploads the item shows; the chat claims them, so they are kept as long as it is. */
+function attachmentClaims(stateDirectory: string, { body }: AgentJournalRenderItem): string[] {
+  return body.kind === 'message' ||
+    body.kind === 'tool-call' ||
+    body.kind === 'status' ||
+    body.kind === 'question'
+    ? [...agentSessionAttachmentReferences(agentSessionAttachmentStoreRoot(stateDirectory), body)]
+    : []
+}
+
 function applyJournalForkStagePage(
   db: Database.Database,
   stateDirectory: string,
@@ -87,63 +227,22 @@ function applyJournalForkStagePage(
   let bytes = 0
   let accepted = 0
   const budget = () =>
-    units < 64 && bytes < 1024 * 1024 && (units === 0 || performance.now() - start < 8)
+    units < 64 && bytes < PAGE_BYTES && (units === 0 || performance.now() - start < 8)
   while (budget()) {
     if (next.auxiliary) {
-      const aux = next.auxiliary
-      if (aux.oldName < aux.oldNames.length) {
-        const id = aux.oldNames[aux.oldName]!
-        const size = Buffer.byteLength(id) + Buffer.byteLength(aux.item.itemId) + 64
-        if (units && bytes + size > 1024 * 1024) {
+      const row = nextAuxiliaryRow(db, stage, next.auxiliary, now)
+      if (row) {
+        if (units && bytes + row.bytes > PAGE_BYTES) {
           break
         }
-        db.prepare(
-          'DELETE FROM journal_item_subagent_names WHERE session_id=? AND epoch=? AND subagent_id=? AND item_id=?'
-        ).run(stage.target.sessionId, stage.epoch, id, aux.item.itemId)
-        aux.oldName++
+        row.write()
         units++
-        bytes += size
-        continue
-      }
-      if (aux.name < aux.names.length) {
-        const id = aux.names[aux.name]!
-        const size = Buffer.byteLength(id) + Buffer.byteLength(aux.item.itemId) + 64
-        if (units && bytes + size > 1024 * 1024) {
-          break
-        }
-        db.prepare(
-          `INSERT OR IGNORE INTO journal_item_subagent_names(session_id,epoch,subagent_id,item_id,sequence,sequence_index,ordinal,hidden) VALUES(?,?,?,?,?,?,?,0)`
-        ).run(
-          stage.target.sessionId,
-          stage.epoch,
-          id,
-          aux.item.itemId,
-          aux.item.sequence,
-          aux.item.sequenceIndex ?? 0,
-          aux.ordinal
-        )
-        aux.name++
-        units++
-        bytes += size
-        continue
-      }
-      if (aux.claim < aux.claims.length) {
-        const upload = aux.claims[aux.claim]!
-        const size = Buffer.byteLength(upload) + Buffer.byteLength(stage.target.sessionId) + 16
-        if (units && bytes + size > 1024 * 1024) {
-          break
-        }
-        db.prepare(
-          'INSERT OR IGNORE INTO agent_session_attachment_claims(upload_id,session_id,claimed_at) VALUES(?,?,?)'
-        ).run(upload, stage.target.sessionId, now)
-        aux.claim++
-        units++
-        bytes += size
+        bytes += row.bytes
         continue
       }
       delete next.auxiliary
     }
-    const input = rows.next(units ? 1024 * 1024 - bytes : Infinity)
+    const input = rows.next(units ? PAGE_BYTES - bytes : Infinity)
     if (!input) {
       break
     }
@@ -179,75 +278,22 @@ function applyJournalForkStagePage(
     const item = previous ? journalItemRevisionValue(previous, rendered) : rendered
     const prepared = prepareJournalDomainItemRow(item)
     const size = prepared.bytes + rows.rowBytes(input) + 256
-    if (units && bytes + size > 1024 * 1024) {
+    if (units && bytes + size > PAGE_BYTES) {
       break
     }
     const ordinal = stored ? Number(stored.ordinal) : next.count + 1
     const stageTarget = { sessionId: stage.target.sessionId, epoch: stage.epoch }
-    if (input.submission) {
-      insertJournalDomainImportedSubmission(
-        db,
-        stageTarget,
-        movedAttempt(input.submission, item.sequence, ordinal)
-      )
-    }
-    const failure = journalDomainQueueFailure(db, stageTarget, item, previous, rendered.sequence)
-    const note = journalDomainStopNote(item, (id) => {
-      const saved = db
-        .prepare(
-          'SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?'
-        )
-        .get(stageTarget.sessionId, stageTarget.epoch, id)
-      return saved
-        ? readJournalStoredItem(db, [stageTarget.sessionId, stageTarget.epoch], saved.payload_json)
-        : undefined
+    const names = writeStagedItem(db, stageTarget, {
+      input,
+      item,
+      previous,
+      prepared,
+      ordinal,
+      sequence: rendered.sequence,
+      ownerFence: rowFence(item, rows, stage),
+      previousReport: stored?.queue_failure_report_turn_item_id
     })
-    const names = insertJournalDomainItemRows(
-      db,
-      { sessionId: stage.target.sessionId, epoch: stage.epoch },
-      [
-        {
-          ordinal,
-          ownerFence: rowFence(item, rows, stage),
-          executionOwner: null,
-          hidden: false,
-          item,
-          turnItemId: item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null,
-          originalStopNoteJson: note.originalStopNoteJson,
-          queueCommandTurn: !!failure.commandTurn,
-          queueFailedOutcome: !!failure.failedOutcome,
-          queueFailedAt: failure.failedAt,
-          queueFailureWitnessedThrough: failure.witnessedThrough,
-          queueFailureReportTurnItemId: failure.reportTurnItemId
-        }
-      ],
-      true,
-      false,
-      prepared
-    )
-    refreshJournalDomainQueueFailureReports(
-      db,
-      stageTarget,
-      [
-        stored?.queue_failure_report_turn_item_id == null
-          ? null
-          : String(stored.queue_failure_report_turn_item_id),
-        failure.reportTurnItemId
-      ],
-      rendered.sequence
-    )
-    const claims =
-      item.body.kind === 'message' ||
-      item.body.kind === 'tool-call' ||
-      item.body.kind === 'status' ||
-      item.body.kind === 'question'
-        ? [
-            ...agentSessionAttachmentReferences(
-              agentSessionAttachmentStoreRoot(stateDirectory),
-              item.body
-            )
-          ]
-        : []
+    const claims = attachmentClaims(stateDirectory, item)
     const oldNames = previous ? journalDomainNamedSubagentIds(previous) : []
     if (oldNames.length > 0 || names.length > 0 || claims.length > 0) {
       next.auxiliary = {
@@ -270,12 +316,7 @@ function applyJournalForkStagePage(
     units++
     bytes += size
   }
-  if (
-    next.auxiliary &&
-    next.auxiliary.oldName >= next.auxiliary.oldNames.length &&
-    next.auxiliary.name >= next.auxiliary.names.length &&
-    next.auxiliary.claim >= next.auxiliary.claims.length
-  ) {
+  if (next.auxiliary && !nextAuxiliaryRow(db, stage, next.auxiliary, now)) {
     delete next.auxiliary
   }
   return { next, accepted, auxiliary: next.auxiliary !== undefined }

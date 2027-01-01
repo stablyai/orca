@@ -105,7 +105,7 @@ export type PluginViewRequestBody =
       wslHosts: readonly PluginViewWslHost[] | null
     }
 
-export type PluginViewReplay = {
+type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
   /** CSS pixels; absent takes the right sidebar's current width. */
   width?: number
@@ -151,3 +151,6 @@ export const PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS = 5_000
 
 /** An `ifShown` capture found another tab, a closed sidebar or another view on screen. */
 export const PLUGIN_VIEW_NOT_SHOWN_CODE = 'not_shown'
+
+/** A capture named a full page, which no shot can take. */
+export const PLUGIN_VIEW_PAGE_CAPTURE_CODE = 'page_capture_unsupported'

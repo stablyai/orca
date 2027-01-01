@@ -9,6 +9,7 @@ import { commandTurnsByBody } from '../../../../shared/agent-session/requests/st
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostContinueRejectionCause,
+  unsentContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut,
@@ -177,9 +178,9 @@ function resolveSwitchedContinueRoot(
       ...(head.fence !== undefined && { fence: head.fence }),
       ...(head.cause !== 'signed-out' && {
         cause: head.cause,
-        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model }),
-        ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId })
+        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model })
       }),
+      ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
       ...noSubscriptionStop(state, head, ptr.turnItemId),
       ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
     }
@@ -263,7 +264,13 @@ export function readJournalSqlSignedOutContinue(
       state.select({ kind: 'users', floor, before: beforePosition })[Symbol.iterator](),
       undefined,
       ({ item }) =>
-        openerKeys.has(item.itemId) || isJournalSqlSkippedRequestRow(state, item, commands)
+        openerKeys.has(item.itemId) ||
+        isJournalSqlSkippedRequestRow(
+          state,
+          item,
+          commands,
+          (send) => unsentContinueTag(send) === head.tag
+        )
     )
     if (scan.kind !== 'found') {
       return null
@@ -291,6 +298,7 @@ export function readJournalSqlSignedOutContinue(
         signedOut: {
           at: head.at,
           ...(head.fence !== undefined ? { fence: head.fence } : {}),
+          ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
           ...noSubscriptionStop(state, head, prev.item.itemId)
         }
       }

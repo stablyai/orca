@@ -7,7 +7,7 @@ import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspac
 import { buildLayoutFrameStorePatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { isShownInAnotherWindow } from '../frames/layout-frame-source-holds'
 import { serverShowsNoTabs } from './awaited-server-frames'
 

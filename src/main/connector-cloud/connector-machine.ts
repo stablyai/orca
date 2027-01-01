@@ -5,8 +5,8 @@ import type {
   ConnectorDelivery,
   ConnectorDeliveryResult,
   ConnectorTrigger
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorTurnAutomation } from '#shared/connectors/connector-trigger-event-contract'
 import type { TriggerDelivery } from './connector-triggers'
 import type { TurnAutomations } from './connector-turn-automations'
 import type { RecordHandled, ThreadMuteOutcome } from './connector-thread-mute'
@@ -51,6 +51,8 @@ export type ConnectorMachine = {
   webhookNotice?: (
     delivery: Extract<ConnectorDelivery, { kind: 'webhook_notice' }>
   ) => Promise<boolean>
+  /** Sends a file somebody accepted; false once it is gone. */
+  fileWanted?: (delivery: Extract<ConnectorDelivery, { kind: 'file_wanted' }>) => Promise<boolean>
   /** Holds the event for the wake of the bot whose worker owns the pull request, if one here does. */
   prEvent?: (delivery: Extract<ConnectorDelivery, { kind: 'pr_event' }>) => Promise<void>
   /** An invite on a bot's share list signed in as an Orca account; false once the share isn't that email's. */

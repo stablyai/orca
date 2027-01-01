@@ -14,6 +14,7 @@ export function StartPageNotices({
   host,
   projectErrorId,
   onAddProject,
+  botMentionBlocked,
   disabledReason,
   disabledReasonId,
   startsThread,
@@ -38,7 +39,7 @@ export function StartPageNotices({
   | 'onOpenSelectedBranchWorkspace'
   | 'createError'
 > &
-  Pick<StartPageComposerProps, 'startsThread' | 'noProject' | 'contact'> & {
+  Pick<StartPageComposerProps, 'startsThread' | 'noProject' | 'contact' | 'botMentionBlocked'> & {
     host: ComposerPageSections['host']
     projectErrorId: string
     onAddProject: () => void
@@ -49,6 +50,14 @@ export function StartPageNotices({
   const projectless = contact !== null || props.noProject?.selected === true
   return (
     <div className="flex min-w-0 flex-col gap-1.5 empty:hidden [&>[role=alert]]:px-3.5 [&>p]:px-3.75">
+      {botMentionBlocked ? (
+        <Hint status>
+          {t(
+            'startPage.botMentionBlocked',
+            'Switch back to chat on the original computer or remove the bot mentions to send.'
+          )}
+        </Hint>
+      ) : null}
       {contact?.unavailable ? (
         <Hint status>
           {t('startPage.contactAway', "{{name}} can't chat right now.", { name: contact.name })}
@@ -74,7 +83,7 @@ export function StartPageNotices({
             )}
         </Hint>
       ) : null}
-      {props.ephemeralVmRecipeError && !projectless ? (
+      {props.ephemeralVmRecipeError && !projectless && !startsThread ? (
         <Hint tone="error">{props.ephemeralVmRecipeError}</Hint>
       ) : null}
       {props.selectedRepoRequiresConnection && props.selectedRepoConnectionId && !projectless ? (

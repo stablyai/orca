@@ -37,6 +37,7 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'not-signed-in',
   'could-not-check',
   'history-cannot-move',
+  'chain_limit',
   'external_login',
   'source_unknown',
   'not_eligible',
@@ -84,6 +85,7 @@ export type AutomaticAccountSwitchRuntime = z.infer<typeof automaticAccountSwitc
 
 export const AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_RESULTS = [
   'turn_started',
+  'start_unconfirmed',
   'turn_completed',
   'signed_out_onward',
   'limit_again',
@@ -100,6 +102,7 @@ export type AutomaticAccountSwitchContinuedResult = z.infer<
 export const AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS = [
   'person_or_newer_work',
   'continue_failed',
+  'start_unconfirmed',
   'upstream_error',
   'request_refused',
   'auth_unconfirmed'
@@ -235,6 +238,11 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
     })
     .strict()
     .refine(({ surface, result, reason }) => {
+      if (result === 'start_unconfirmed' || reason === 'start_unconfirmed') {
+        return (
+          surface === 'chat' && result === 'start_unconfirmed' && reason === 'start_unconfirmed'
+        )
+      }
       if (surface === 'chat') {
         return !reason || reason === 'person_or_newer_work' || reason === 'continue_failed'
       }
@@ -367,6 +375,7 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'cli_unrunnable',
           'unsupported_cli',
           'config_blocked',
+          'policy_blocked',
           'wsl_setup',
           'callback_busy',
           'link_failed',
@@ -375,6 +384,8 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'taken_over',
           'identity_missing',
           'storage',
+          'keychain_refused',
+          'keychain_timeout',
           'plan_multiple',
           'plan_unrecognized',
           'no_plan',
@@ -410,6 +421,7 @@ const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
   'delegated-refresh-required',
   'deferred-by-live-session',
   'keychain-unavailable',
+  'keychain-permission-needed',
   'missing-scope',
   'no-subscription',
   'network',
@@ -423,6 +435,16 @@ const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
 ] as const satisfies readonly ('ok' | UsageRateLimitFailureKind)[]
 
 export const automaticAccountSwitchEventSchemas = {
+  automation_limit_run_ended: lazyZodSchema(() =>
+    z
+      .object({
+        provider: automaticAccountSwitchProviderSchema,
+        run: z.enum(['chat', 'bot']),
+        result: z.enum(['completed', 'failed', 'not_delivered', 'timed_out']),
+        way: z.enum(['wait', 'switch'])
+      })
+      .strict()
+  ),
   automatic_account_switch_attempt: lazyZodSchema(() =>
     z.union([
       automaticAccountSwitchAttemptSchema,

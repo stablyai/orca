@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { ConnectorPageBrowserPicker } from './ConnectorPageBrowserPicker'
 
 const bot = { id: 'example-bot', hostId: 'local' } as const

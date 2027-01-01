@@ -125,7 +125,7 @@ const withImages = (images: PluginHostImages | undefined) =>
 
 /** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
  *  a components panel ignores it. */
-export function projectPluginPanelRetention(
+function projectPluginPanelRetention(
   panel: Pick<PluginPanelContribution, 'whenHidden' | 'ui'>
 ): Pick<PluginHostPanel, 'retainWhenHidden'> {
   return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
@@ -281,7 +281,8 @@ export async function buildPluginList(
           title: panel.title,
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
-          ...projectPluginPanelRetention(panel)
+          ...projectPluginPanelRetention(panel),
+          ...(panel.placement === 'page' ? { placement: 'page' as const } : {})
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,

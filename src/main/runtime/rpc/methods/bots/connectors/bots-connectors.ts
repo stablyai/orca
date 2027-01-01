@@ -1,4 +1,5 @@
 // `orca bot connectors`: what a bot can use where, merged live from desktop connectors and Orca Cloud.
+import { readBotOwnNames } from '../../../../../bots/access/bot-own-names'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import {
@@ -13,8 +14,11 @@ import {
   type BotConnectorsView,
   type LocalChatConnectorState
 } from '../../../../../../shared/bots/connectors/bot-connectors-view'
+import { gitHubLinkedAccounts } from '#shared/connector-bot-github-contract'
 import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/external-conversation-link'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
+import { pluginWorkspaceRef } from '#shared/connectors/plugin-chat-accounts'
 import { BotConnectors } from '../../../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
@@ -29,7 +33,12 @@ import {
 import { ownerPostTarget } from '../../../../../local-connectors/post-to-owner'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import type { BotMessagingHosts } from '../../../../agent-session/bots/bot-removal'
-import { defineMethod, InvalidArgumentError } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { withHostCloudClient } from './bots-slack'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { whomReadIsFor } from '../../../../../bots/turns/bot-read-for'
+import { botSessionAgent } from '../../../../../bots/turns/bot-preamble'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_ACT_METHOD } from '../../connectors/connector-act'
 
 type Workspaces = Pick<BotConnectorsView, 'workspaces' | 'workspacesNote'>
@@ -161,27 +170,37 @@ async function readLocalChatConnectors(
   const pluginAccounts = botPluginAccounts(bot)
   if (pluginAccounts.length > 0) {
     const host = await pluginAccountHost?.startIfConfigured()
-    const connected = new Set(
+    const connected = new Map(
       host
         ?.list()
-        .flatMap(({ botId, listedId, state }) =>
-          botId === bot.id && state === 'connected' ? [listedId] : []
+        .flatMap(({ account, botId, listedId, state }) =>
+          botId === bot.id && state === 'connected'
+            ? [[listedId, host.connection(account)?.limits.writesFirst] as const]
+            : []
         )
     )
+    const ownerPost = await ownerPostTarget(runtime, bot.id).catch(() => null)
     for (const { id, appName, name } of pluginAccounts) {
       const available = connected.has(id)
+      const isOwnerPost =
+        ownerPost?.source === 'plugin' && ownerPost.externalId.startsWith(`${id}:`)
       services.push({
         source: 'plugin',
         name: appName,
         actsAs: 'bot',
         available,
         ...(available ? {} : { unavailableReason: `Orca has no connection to ${appName} now.` }),
-        tool: 'orca bot reply',
-        detail: 'replies in waking chats'
+        ...(connected.get(id)
+          ? {
+              tool: 'orca chat-app',
+              verbs: ['find', 'post'],
+              ...(isOwnerPost ? { detail: `\`${OWNER_POST}\` goes here` } : {})
+            }
+          : { tool: 'orca bot reply', detail: 'replies in waking chats' })
       })
       workspaces.push({
         source: 'plugin',
-        ref: `plugin:${id}:workspace`,
+        ref: pluginWorkspaceRef(id),
         label: name ? `${appName} · ${name}` : appName
       })
     }
@@ -212,6 +231,23 @@ async function readLocalChatConnectors(
   return { services, workspaces }
 }
 
+/** The owner's GitHub names, in a turn that is the owner's alone. */
+async function ownerGitHubLogins(
+  context: RpcContext,
+  botId: string,
+  sessionId: string
+): Promise<string[]> {
+  const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const { turnFor } = await whomReadIsFor(context.runtime, botId, sessionId, caller)
+  if (turnFor !== 'owner') {
+    return []
+  }
+  const state = await withHostCloudClient(context, (client) => client.githubState()).catch(
+    () => null
+  )
+  return state?.ok ? gitHubLinkedAccounts(state.value).map(({ login }) => login) : []
+}
+
 export const BOT_CONNECTORS_METHOD = defineMethod({
   name: 'bots.connectors',
   permission: 'workspace',
@@ -232,8 +268,25 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
     // The cloud's own words when it can't answer: signed out, not connected yet, or an older cloud.
     const act = (verb: 'capabilities' | 'places') =>
       CONNECTOR_ACT_METHOD.handler({ sessionId: callerSessionId, verb, args: {} }, context)
-    const [gh, capabilities, places, localChat] = await Promise.all([
-      readGhSignIn(),
+    const ghSignIn = readGhSignIn()
+    const conversation =
+      getStructuredAgentSessionHost()?.deps.store.getConversation(callerSessionId)
+    const [gh, own, capabilities, places, localChat] = await Promise.all([
+      ghSignIn,
+      readBotOwnNames(
+        runtime.parts.bots,
+        bot,
+        {
+          agent: botSessionAgent(bot.agent, conversation?.provider),
+          sessionId: callerSessionId
+        },
+        ghSignIn
+      ).then(async (ownNames) => ({
+        ...(ownNames ? { ownNames } : {}),
+        ...(ownNames?.github && ownNames.github !== 'owner'
+          ? { ownerGitHubLogins: await ownerGitHubLogins(context, bot.id, callerSessionId) }
+          : {})
+      })),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
       readLocalChatConnectors(bot, runtime, runtime.parts.bots.chatAppHostLifecycle)
@@ -267,6 +320,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         cloudHasTeams ? bot : { ...bot, teamsCompanies: undefined },
         {
           gh,
+          ...own,
           server: orcaSignInServer(runtime.parts.host),
           cloudFailure:
             capabilities instanceof Error
@@ -274,7 +328,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
               : capabilities && !capabilities.ok
                 ? capabilities.message
                 : undefined,
-          linear: (await runtime.linearStatus()).connected,
+          linear: hasUsableLinearAccess(await runtime.linearStatus()),
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
           googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },

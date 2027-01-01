@@ -1,9 +1,9 @@
 import type { AppState } from '@/store/types'
-import type { StructuredAgentSessionState } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
-import type { CommandDetailAuthority } from '../../../../../shared/agent-session/view/live-read/command-detail-authority'
+import type { CommandDetailAuthority } from '#shared/agent-session/view/live-read/command-detail-authority'
 
 export type WarmReadSnapshot = {
   snapshot: StructuredAgentSessionReadSnapshot

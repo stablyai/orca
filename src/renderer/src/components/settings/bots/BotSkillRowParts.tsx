@@ -2,7 +2,7 @@
 // and a folder line with Open folder.
 import React, { useId, useState } from 'react'
 import { Folder, LoaderCircle, Search, Trash2 } from 'lucide-react'
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,9 +13,9 @@ import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { BotSkillProjectView } from '../../../../../shared/bots/skills/bot-skill-projects'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+} from '#shared/execution-host/execution-host'
+import type { BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
+import { visibleWithOverflow } from '#shared/list-overflow'
 import { useHostProjectsCatalog } from '../mcp-servers/use-mcp-host-workspaces'
 
 const SHOWN_SKILLS = 5

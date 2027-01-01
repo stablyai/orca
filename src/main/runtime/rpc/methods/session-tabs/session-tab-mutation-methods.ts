@@ -1,5 +1,6 @@
+import { botShareMemberOf } from '../../../../bots/team-share/bot-share-chats'
 import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
-import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { resolveRuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -18,7 +19,7 @@ import {
   MoveTab,
   SetTabProps,
   UpdatePaneLayout
-} from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+} from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
@@ -120,9 +121,13 @@ export const SESSION_TAB_MUTATION_METHODS = [
       const tabTarget = await resolveSessionTabTarget(params, context)
       let translated: Parameters<typeof translateProjectedSessionTabMove>[2] = params
       if (clientKind) {
-        const raw = await tabTarget.list()
+        const shown = await tabTarget.list()
+        // A Member's own list may hold chats it does not show them, whose places the move keeps.
+        const raw = botShareMemberOf(context)
+          ? await runtime.parts.tabs.clientTabLists.readFor(shown.worktree, context.pairedDeviceId)
+          : shown
         const projected = projectSessionTabsForClient(
-          raw,
+          shown,
           clientKind,
           clientCapabilities,
           runtime.parts.browser,

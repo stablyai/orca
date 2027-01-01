@@ -34,8 +34,8 @@ import {
   type LayoutGroupsByWorkspace,
   type OwnershipLevels
 } from './window-group-claims'
-import { desiredOwners, ownerOf } from './window-owner-resolution'
-import { expectOwners, wsId } from './window-ownership.test-fixture'
+import { ownerOf } from './window-owner-resolution'
+import { desiredOwners, expectOwners, wsId } from './window-ownership.test-fixture'
 
 export const HOST = LOCAL_EXECUTION_HOST_ID
 

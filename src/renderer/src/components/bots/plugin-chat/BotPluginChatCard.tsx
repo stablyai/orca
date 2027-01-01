@@ -7,6 +7,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import type { Bot, BotPluginAccount } from '#shared/bot-types'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
+import { useOwnerConnectsNote } from '../connectors/OwnerConnectsGate'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
@@ -17,7 +18,8 @@ import {
   pluginCardFace,
   pluginLoginsUnreadable,
   pluginNotRunning,
-  pluginSays
+  pluginSays,
+  pluginUnreachable
 } from './bot-plugin-card-face'
 import { PLUGIN_BRAND, pluginSetup } from './plugin-setup-request'
 import { usePluginWhoCanAsk } from './use-plugin-who-can-ask'
@@ -73,7 +75,7 @@ export function BotPluginChatCard({
     void runCardAction(setBusy, async () => {
       const claim = await calls.claimState(ref)
       if (app && claim.ok && claim.value?.status === 'pending') {
-        pluginSetup.open(bot, { app, claim: claim.value })
+        pluginSetup.open(bot, { app, accountId: id, claim: claim.value })
       } else {
         void refreshBotPlugins(bot.hostId)
       }
@@ -83,6 +85,7 @@ export function BotPluginChatCard({
       await calls.retry(ref)
       void refreshBotPlugins(bot.hostId)
     })
+  const tryAgain = { label: t('bots.telegram.card.retry', 'Retry'), onAction: retry }
   const signIn = (label: string) =>
     app ? { label, onAction: () => void pluginSetup.open(bot, { app, accountId: id }) } : undefined
   const reconnect = signIn(t('bots.telegram.card.reconnect', 'Reconnect'))
@@ -114,15 +117,15 @@ export function BotPluginChatCard({
         app: appName,
         name: name ?? bot.name
       }),
-      action: { label: t('bots.telegram.card.retry', 'Retry'), onAction: retry },
+      action: tryAgain,
       said: true
     },
+    waiting: { text: pluginUnreachable(appName, t), action: tryAgain, said: true },
     unclaimed: {
       text: t('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code'),
-      action: {
-        label: t('bots.telegram.card.finishSetup', 'Finish setup'),
-        onAction: finishSetup
-      }
+      action: bot.shareViewer?.ownerConnects
+        ? undefined
+        : { label: t('bots.telegram.card.finishSetup', 'Finish setup'), onAction: finishSetup }
     },
     'host-start-failed': {
       text: t(
@@ -138,7 +141,11 @@ export function BotPluginChatCard({
         : signIn(t('bots.telegram.card.setUpAgain', 'Set up again'))
     }
   }
-  const notice = notices[kind]
+  const ownerNote = useOwnerConnectsNote(bot.shareViewer)
+  const notice =
+    ownerNote && ['signed-out', 'other-bot', 'lost'].includes(kind)
+      ? { ...notices[kind], text: ownerNote, action: undefined }
+      : notices[kind]
   const howToAsk = t(
     'bots.pluginChat.howToAsk',
     'Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.',
