@@ -1,3 +1,4 @@
+import type { EditorFileRecordKey, EditorSlice } from '../types/editor-slice'
 import type { AppState } from '../../../types'
 import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { pruneTabGroupLayoutForGroups } from '../../tabs/tabs-hydration'
@@ -19,6 +20,21 @@ export function rekeyFileIdRecord<T>(
     }
   }
   return changed ? next : record
+}
+
+export function rekeyEditorFileRecords(
+  s: Pick<EditorSlice, EditorFileRecordKey>,
+  migrations: ReadonlyMap<string, string>
+): Pick<EditorSlice, EditorFileRecordKey> {
+  return {
+    editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
+    editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
+    markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),
+    markdownRichModeSizeOverride: rekeyFileIdRecord(s.markdownRichModeSizeOverride, migrations),
+    editorViewMode: rekeyFileIdRecord(s.editorViewMode, migrations),
+    markdownFrontmatterVisible: rekeyFileIdRecord(s.markdownFrontmatterVisible, migrations),
+    markdownTableOfContentsVisible: rekeyFileIdRecord(s.markdownTableOfContentsVisible, migrations)
+  }
 }
 
 export function nextActiveIdAfterRemoval(

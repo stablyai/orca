@@ -24,6 +24,7 @@ import { selectWorktreeParent, showCrossStoreParentError } from './worktree-pare
 
 export { selectWorktreeParent }
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
 import type { Worktree } from '#shared/worktree/types'
 import {
   clampWorktreeParentPickerIndex,
@@ -114,6 +115,7 @@ export function WorktreeParentPickerPopover({
   const worktreeMap = useWorktreeMap()
   const repoMap = useRepoMap()
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const lineageById = useAppStoreKey('worktreeLineageById')
   const assignWorktreeParent = appStoreActions.assignWorktreeParent
   const assignCrossStoreWorktreeParent = appStoreActions.assignCrossStoreWorktreeParent
@@ -345,7 +347,10 @@ export function WorktreeParentPickerPopover({
                         candidate={candidate}
                         repo={repoMap.get(candidate.repoId)}
                         status={statuses.get(candidate.id) ?? 'inactive'}
-                        isCurrent={activeWorktreeId === candidate.id}
+                        isCurrent={isActiveSidebarWorkspace(candidate, {
+                          worktreeId: activeWorktreeId,
+                          hostId: activeWorkspaceExecutionHostId
+                        })}
                         machineHostId={
                           child && isCrossStoreParent(child, candidate)
                             ? candidate.hostId

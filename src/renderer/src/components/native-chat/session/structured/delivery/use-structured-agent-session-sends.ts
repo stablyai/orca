@@ -4,7 +4,10 @@ import type {
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_SEND_BEHIND_TURN_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
@@ -78,6 +81,13 @@ export function useStructuredAgentSessionSends(args: {
       target,
       AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
     ) === 'supported'
+  const behindTurnSupported =
+    useStructuredAgentSessionHostCapabilityState(
+      target,
+      AGENT_SESSION_SEND_BEHIND_TURN_RUNTIME_CAPABILITY,
+      false,
+      true
+    ) === 'supported'
   const subscribe = useCallback(
     (listener: () => void) => subscribeToStructuredAgentSessionPendingSends(sessionId, listener),
     [sessionId]
@@ -135,6 +145,8 @@ export function useStructuredAgentSessionSends(args: {
       const wire = structuredAgentSessionSendWire({
         requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
         queueSupported: queue.capability === 'supported',
+        isWorking,
+        behindTurnSupported,
         targetSelection: request?.targetSelection,
         currentAgent: activeAgent
       })
@@ -173,6 +185,7 @@ export function useStructuredAgentSessionSends(args: {
     },
     [
       activeAgent,
+      behindTurnSupported,
       isWorking,
       queue,
       queuedMessageIds,
