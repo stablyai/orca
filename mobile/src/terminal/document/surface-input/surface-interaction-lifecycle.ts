@@ -1,15 +1,14 @@
 import type { TerminalDocumentScope } from '../document-scope'
 import { stopSurfaceTouchGestures } from './surface-touch-gesture-stop'
 import { resetSmoothScrollOffset } from '../viewport/normal-buffer-smooth-scroll'
-import { clearLongPress } from './tap-dispatch'
+import { resetTapDispatch } from './tap-dispatch'
 import { stopEdgeScroll } from '../selection/selection-overlay'
 
 export function suspendSurfaceTouchGestures(scope: TerminalDocumentScope) {
   stopSurfaceTouchGestures(scope)
   resetSmoothScrollOffset(scope)
-  clearLongPress(scope)
+  resetTapDispatch(scope)
   stopEdgeScroll(scope)
-  scope.tapCandidate = null
   scope.mouseGesture = null
   scope.wheelAccumDeltaY = 0
   scope.touchGesture.velY = 0

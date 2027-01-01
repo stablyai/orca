@@ -62,14 +62,22 @@ export function notifyTerminalSurfaceTap(
   originY: number,
   focusKeyboard: boolean
 ) {
+  resolveTerminalSurfaceTap(scope, originX, originY, focusKeyboard)?.()
+}
+
+// Resolve immediately so terminal output during the double-tap interval cannot change the target.
+export function resolveTerminalSurfaceTap(
+  scope: TerminalDocumentScope,
+  originX: number,
+  originY: number,
+  focusKeyboard: boolean
+) {
   const tappedOscLink = oscLinkAtViewportPoint(scope, originX, originY)
   if (tappedOscLink && tappedOscLink.kind === 'file') {
-    notify(scope, { type: 'terminal-file-tap', candidates: [tappedOscLink.fileTap] })
-    return
+    return () => notify(scope, { type: 'terminal-file-tap', candidates: [tappedOscLink.fileTap] })
   }
   if (tappedOscLink && tappedOscLink.kind === 'url') {
-    notify(scope, { type: 'open-url', url: tappedOscLink.url })
-    return
+    return () => notify(scope, { type: 'open-url', url: tappedOscLink.url })
   }
   const cell = viewportToCell(scope, originX, originY)
   const term = scope.term
@@ -83,8 +91,7 @@ export function notifyTerminalSurfaceTap(
     }
     const url = findTerminalHttpLinkAtBufferPosition(buffer, position, term.cols)
     if (url) {
-      notify(scope, { type: 'open-url', url })
-      return
+      return () => notify(scope, { type: 'open-url', url })
     }
     const readings = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
     // Why: a terminal tap opens no folder, so asking the host would only delay or lose the tap. Absolute ones stay: a longer reading may be a file.
@@ -101,28 +108,30 @@ export function notifyTerminalSurfaceTap(
       const baseFallback = computeSurfaceTapFallback(scope, originX, originY, focusKeyboard)
       const fallback =
         baseFallback && links.length === 0 ? { ...baseFallback, guessOnly: true } : baseFallback
-      if (fallback?.type === 'tap') {
-        blurActiveElementInDocument(scope)
+      return () => {
+        if (fallback?.type === 'tap') {
+          blurActiveElementInDocument(scope)
+        }
+        notify(
+          scope,
+          fallback
+            ? { type: 'terminal-file-tap', candidates, fallback }
+            : { type: 'terminal-file-tap', candidates }
+        )
       }
-      notify(
-        scope,
-        fallback
-          ? { type: 'terminal-file-tap', candidates, fallback }
-          : { type: 'terminal-file-tap', candidates }
-      )
-      return
     }
   }
   const fallback = computeSurfaceTapFallback(scope, originX, originY, focusKeyboard)
   if (fallback?.type === 'click') {
     // Flush pending live text before a click can move the TUI cursor; keep IME closed when the TUI consumes the tap.
-    notify(scope, { type: 'terminal-input', bytes: fallback.bytes, click: true })
-    return
+    return () => notify(scope, { type: 'terminal-input', bytes: fallback.bytes, click: true })
   }
   // Fall back to native input focus when mouse tracking is inactive or unproven.
   if (fallback?.type === 'tap') {
-    blurActiveElementInDocument(scope)
-    notify(scope, { type: 'terminal-tap' })
+    return () => {
+      blurActiveElementInDocument(scope)
+      notify(scope, { type: 'terminal-tap' })
+    }
   }
 }
 

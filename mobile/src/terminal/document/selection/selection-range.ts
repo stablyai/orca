@@ -153,15 +153,16 @@ export type TerminalSelectionRange = {
   end: TerminalDocumentSelection['anchor']
 }
 
-export function seedWordSelection(scope: TerminalDocumentScope, col: number, absRow: number) {
+export function seedWordSelection(
+  scope: TerminalDocumentScope,
+  col: number,
+  absRow: number,
+  gesture: 'long-press' | 'double-tap' = 'long-press'
+) {
   const separators = scope.wordSeparator
-  const cells = wordCellRange(
-    scope.term?.buffer.active,
-    col,
-    absRow,
-    scope.term?.cols ?? 0,
-    separators
-  )
+  const cells =
+    (gesture === 'double-tap' ? doubleTapRange(scope, col, absRow) : null) ??
+    wordCellRange(scope.term?.buffer.active, col, absRow, scope.term?.cols ?? 0, separators)
   if (cells) {
     scope.sel = {
       anchor: cells.start,
@@ -218,17 +219,12 @@ export function isStartFirst(
 // wrapped message can span thousands of rows, and this runs on every handle move.
 const WRAP_WINDOW = 2
 
-function snapToGraphemeEdge(
-  scope: TerminalDocumentScope,
-  col: number,
+function nearbyGraphemes(
+  buffer: TerminalDocumentBuffer,
+  cols: number,
   row: number,
-  edge: 'start' | 'end'
-): { row: number; col: number } {
-  const term = scope.term
-  const buffer = term?.buffer.active
-  if (!term || !buffer || col < 0 || col >= term.cols) {
-    return { row, col }
-  }
+  omitWrapGap = false
+) {
   let top = row
   for (let i = 0; i < WRAP_WINDOW && top > 0 && buffer.getLine(top)?.isWrapped; i++) {
     top--
@@ -244,17 +240,92 @@ function snapToGraphemeEdge(
   const cells: SelectionCell[] = []
   for (let r = top; r <= bottom; r++) {
     const line = buffer.getLine(r)
-    const rowCells = line ? cellsOf(line, term.cols, r) : null
+    const rowCells = line ? cellsOf(line, cols, r) : null
     if (!rowCells) {
-      return { row, col }
+      return []
+    }
+    // Omit padding before a wide character that wrapped to the next row.
+    if (
+      omitWrapGap &&
+      r < bottom &&
+      rowCells.at(-1)?.blank &&
+      buffer
+        .getLine(r + 1)
+        ?.getCell?.(0)
+        ?.getWidth?.() === 2
+    ) {
+      rowCells.pop()
     }
     cells.push(...rowCells)
   }
-  const unit = segmentCells(cells).find(
-    (u) =>
-      (u.row < row || (u.row === row && u.start <= col)) &&
-      (u.endRow > row || (u.endRow === row && col <= u.end))
-  )
+  return segmentCells(cells)
+}
+
+function containsCell(col: number, row: number) {
+  return (u: SelectionSpan) =>
+    (u.row < row || (u.row === row && u.start <= col)) &&
+    (u.endRow > row || (u.endRow === row && col <= u.end))
+}
+
+let wordSegmenter: Intl.Segmenter | undefined
+
+function doubleTapRange(scope: TerminalDocumentScope, col: number, row: number) {
+  const term = scope.term
+  if (!term) {
+    return null
+  }
+  const units = nearbyGraphemes(term.buffer.active, term.cols, row, true)
+  const hit = units.findIndex(containsCell(col, row))
+  if (hit === -1) {
+    return null
+  }
+
+  const han = /^\p{Script=Han}/u
+  const chinese = han.test(units[hit].text)
+  const joins = ({ text }: SelectionSpan) =>
+    !isTerminalWordSeparator(text, scope.wordSeparator) &&
+    (chinese ? han.test(text) : !han.test(text) && /^[$\p{ID_Continue}]+$/u.test(text))
+  let start = hit
+  let end = hit
+  if (joins(units[hit])) {
+    while (start > 0 && joins(units[start - 1])) {
+      start--
+    }
+    while (end + 1 < units.length && joins(units[end + 1])) {
+      end++
+    }
+  }
+  if (chinese && typeof Intl.Segmenter === 'function') {
+    // Segmenter indexes UTF-16 code units, not terminal columns or graphemes.
+    const run = units.slice(start, end + 1)
+    const indices = run.flatMap((unit, i) =>
+      Array.from({ length: unit.text.length }, () => start + i)
+    )
+    const words = (wordSegmenter ??= new Intl.Segmenter('zh', { granularity: 'word' }))
+    const word = words.segment(run.map((u) => u.text).join('')).containing(indices.indexOf(hit))
+    if (word) {
+      start = indices[word.index]
+      end = indices[word.index + word.segment.length - 1]
+    }
+  }
+  return {
+    start: { col: units[start].start, row: units[start].row },
+    end: { col: units[end].end, row: units[end].endRow }
+  }
+}
+
+function snapToGraphemeEdge(
+  scope: TerminalDocumentScope,
+  col: number,
+  row: number,
+  edge: 'start' | 'end'
+): { row: number; col: number } {
+  const term = scope.term
+  const buffer = term?.buffer.active
+  if (!term || !buffer || col < 0 || col >= term.cols) {
+    return { row, col }
+  }
+  const unit = nearbyGraphemes(buffer, term.cols, row).find(containsCell(col, row))
   if (!unit) {
     return { row, col }
   }

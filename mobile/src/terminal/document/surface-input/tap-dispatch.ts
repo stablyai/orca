@@ -5,9 +5,14 @@ import { notify } from '../host-bridge/host-notify'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
 import { queuedNormalBufferScrollReachesRow } from '../viewport/normal-buffer-smooth-scroll'
-import { blurActiveElementInDocument, notifyTerminalSurfaceTap } from './surface-tap'
+import {
+  blurActiveElementInDocument,
+  notifyTerminalSurfaceTap,
+  resolveTerminalSurfaceTap
+} from './surface-tap'
 import {
   elementInRoot,
+  isIOSWebView,
   eventTargetInRoot,
   touchesInRoot,
   type TerminalDocumentTargetContainer
@@ -20,6 +25,60 @@ const LONG_PRESS_SLOP = 10
 export const TAP_SLOP = 24
 
 const TAP_MAX_MS = 700
+const DOUBLE_TAP_MS = 280
+const DOUBLE_TAP_RADIUS = 20
+
+function takePendingTap(scope: TerminalDocumentScope) {
+  const pending = scope.pendingTap
+  if (pending) {
+    clearTimeout(pending.timer)
+    scope.pendingTap = null
+  }
+  return pending
+}
+
+export function resetTapDispatch(scope: TerminalDocumentScope) {
+  takePendingTap(scope)
+  clearLongPress(scope)
+  scope.tapCandidate = null
+}
+
+function finishSurfaceTap(
+  scope: TerminalDocumentScope,
+  tap: NonNullable<TerminalDocumentScope['tapCandidate']>,
+  e: TouchEvent
+) {
+  if (!isIOSWebView()) {
+    notifyTerminalSurfaceTap(scope, tap.x, tap.y, true)
+    return
+  }
+  const cell = viewportToCell(scope, tap.x, tap.y)
+  if (tap.second) {
+    if (!cell || Date.now() - tap.t > DOUBLE_TAP_MS) {
+      return
+    }
+    e.preventDefault()
+    enterSelect(scope, cell.col, cell.row, 'double-tap')
+    return
+  }
+  const fire = tap.dismissOnly ? undefined : resolveTerminalSurfaceTap(scope, tap.x, tap.y, true)
+  const target = cell && scope.term?.buffer.active.getLine(cell.row)?.getCell?.(cell.col)
+  if (
+    !cell ||
+    (target?.getWidth?.() === 1 && !target.getChars?.()) ||
+    Date.now() - tap.t > DOUBLE_TAP_MS
+  ) {
+    fire?.()
+    return
+  }
+  const timer = setTimeout(() => {
+    scope.pendingTap = null
+    if (scope.interactionActive && scope.selMode !== 'select') {
+      fire?.()
+    }
+  }, DOUBLE_TAP_MS)
+  scope.pendingTap = { x: tap.x, y: tap.y, timer, fire }
+}
 
 export type TerminalTouchDispatch = {
   mode: string
@@ -113,6 +172,16 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   // Only fresh single-finger surface touches can arm taps; clear stale candidates before handle drags, pinches or dismissals.
   scope.tapCandidate = null
 
+  const pending = takePendingTap(scope)
+  const second =
+    !!pending &&
+    touches.length === 1 &&
+    inSurface &&
+    Math.hypot(t.clientX - pending.x, t.clientY - pending.y) <= DOUBLE_TAP_RADIUS
+  if (pending && !second && touches.length === 1 && inSurface && scope.selMode !== 'select') {
+    pending.fire?.()
+  }
+
   if (touches.length === 2) {
     if (scope.selMode === 'select') {
       notify(scope, { type: 'mobile-clip-cancel-by-pinch' })
@@ -139,21 +208,29 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
     return
   }
 
-  if (inSurface && scope.selMode === 'select') {
-    // Dismiss selection immediately but let the same gesture scroll/pan without requiring another touch.
-    cancelSelect(scope)
-    scope.touchDispatch.mode = 'surface'
-    scope.touchDispatch.touchId = t.identifier
-    // A touch that ended a selection stays the terminal's, never a sidebar swipe.
-    scope.touchGesture.keepTouchId = t.identifier
-    return
-  }
-
   if (inSurface) {
     scope.touchDispatch.mode = 'surface'
     scope.touchDispatch.touchId = t.identifier
-    scope.tapCandidate = { x: t.clientX, y: t.clientY, t: Date.now(), identifier: t.identifier }
-    armLongPress(scope, t)
+    const dismissOnly = scope.selMode === 'select'
+    if (dismissOnly) {
+      cancelSelect(scope)
+      // A touch that ended a selection stays the terminal's, never a sidebar swipe.
+      scope.touchGesture.keepTouchId = t.identifier
+      // On iOS the same touch can start a double-tap on a different word.
+      if (!isIOSWebView()) {
+        return
+      }
+    } else {
+      armLongPress(scope, t)
+    }
+    scope.tapCandidate = {
+      x: t.clientX,
+      y: t.clientY,
+      t: Date.now(),
+      identifier: t.identifier,
+      second,
+      dismissOnly
+    }
     return
   }
 
@@ -198,7 +275,11 @@ function onDocumentTouchMove(scope: TerminalDocumentScope, e: TouchEvent) {
       if (mt.identifier === scope.tapCandidate.identifier) {
         const dx = Math.abs(mt.clientX - scope.tapCandidate.x)
         const dy = Math.abs(mt.clientY - scope.tapCandidate.y)
-        if (dx + dy > TAP_SLOP) {
+        if (
+          scope.tapCandidate.second || scope.tapCandidate.dismissOnly
+            ? Math.hypot(dx, dy) > LONG_PRESS_SLOP
+            : dx + dy > TAP_SLOP
+        ) {
           scope.tapCandidate = null
         }
       }
@@ -244,7 +325,7 @@ function onDocumentTouchEnd(scope: TerminalDocumentScope, e: TouchEvent) {
     ) {
       // This capture listener runs before the surface touchend; a dispatched tap leaves no release velocity to coast.
       scope.touchGesture.velY = 0
-      notifyTerminalSurfaceTap(scope, scope.tapCandidate.x, scope.tapCandidate.y, true)
+      finishSurfaceTap(scope, scope.tapCandidate, e)
     }
     clearLongPress(scope)
     scope.tapCandidate = null
@@ -276,8 +357,7 @@ function onDocumentTouchCancel(scope: TerminalDocumentScope, e: TouchEvent) {
   if (!touchIsThisDocuments(scope, e)) {
     return
   }
-  clearLongPress(scope)
-  scope.tapCandidate = null
+  resetTapDispatch(scope)
   stopEdgeScroll(scope)
   if (scope.touchDispatch.mode === 'select-drag' && scope.sel) {
     scope.sel.activeHandle = null
@@ -295,13 +375,14 @@ export function startTapDispatch(scope: TerminalDocumentScope) {
   const cancel = (e: TouchEvent) => onDocumentTouchCancel(scope, e)
   document.addEventListener('touchstart', start, CAPTURE_ACTIVE)
   document.addEventListener('touchmove', move, CAPTURE_ACTIVE)
-  document.addEventListener('touchend', end, CAPTURE_PASSIVE)
+  const endOptions = isIOSWebView() ? CAPTURE_ACTIVE : CAPTURE_PASSIVE
+  document.addEventListener('touchend', end, endOptions)
   document.addEventListener('touchcancel', cancel, CAPTURE_PASSIVE)
   // Retain remover closures because removeEventListener matches each scope’s exact callback identity.
   scope.removeTapDispatch = () => {
     document.removeEventListener('touchstart', start, CAPTURE_ACTIVE)
     document.removeEventListener('touchmove', move, CAPTURE_ACTIVE)
-    document.removeEventListener('touchend', end, CAPTURE_PASSIVE)
+    document.removeEventListener('touchend', end, endOptions)
     document.removeEventListener('touchcancel', cancel, CAPTURE_PASSIVE)
   }
 }
@@ -311,5 +392,5 @@ export function stopTapDispatch(scope: TerminalDocumentScope) {
     scope.removeTapDispatch()
     scope.removeTapDispatch = null
   }
-  clearLongPress(scope)
+  resetTapDispatch(scope)
 }
