@@ -28,7 +28,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.worktreeNavigateUp', 'Previous worktree'),
   'worktree.navigateDown': () =>
     translate('keybindings.title.worktreeNavigateDown', 'Next worktree'),
-  'workspace.create': () => translate('keybindings.title.workspaceCreate', 'Create worktree'),
+  'workspace.create': () =>
+    translate('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace'),
   'workspace.rename': () => translate('keybindings.title.workspaceRename', 'Rename worktree'),
   'workspace.delete': () => translate('keybindings.title.1d2c86248c', 'Delete workspace'),
   'workspace.openBoard': () => translate('keybindings.title.1524825c2c', 'Toggle workspace board'),
@@ -211,6 +212,13 @@ const FORMER_TITLE_KEYWORDS_BY_ID = new Map<string, () => string[]>([
     'worktree.palette',
     () =>
       searchKeywords([['keybindings.searchKeyword.worktreePaletteFormerTitle', 'Switch worktree']])
+  ],
+  [
+    'workspace.create',
+    () =>
+      searchKeywords([
+        ['auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree']
+      ])
   ],
   [
     'tab.openQuickCommandsMenu',
