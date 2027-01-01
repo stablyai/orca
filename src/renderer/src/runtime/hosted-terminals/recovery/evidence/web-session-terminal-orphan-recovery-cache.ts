@@ -22,6 +22,7 @@ type StablePaneResolutionFailure = {
 type SurfaceInventoryAbsence = {
   fingerprint: string
   observations: number
+  firstFrameTag?: string
 }
 
 const MAX_CACHED_SURFACE_RESOLUTIONS = 512
@@ -36,8 +37,10 @@ function buildSurfaceRecoveryCacheKey(args: {
   worktreeId: string
   surfaceKey: string
   expectedEnvironmentPairingRevision?: number
+  expectedRuntimeId?: string
 }): string {
-  return `${args.environmentId}\0${args.expectedEnvironmentPairingRevision ?? 'unknown'}\0${args.worktreeId}\0${args.surfaceKey}`
+  const scope = args.expectedRuntimeId ?? args.expectedEnvironmentPairingRevision ?? 'unknown'
+  return `${args.environmentId}\0${scope}\0${args.worktreeId}\0${args.surfaceKey}`
 }
 
 function buildSurfaceRecoveryFingerprint(
@@ -133,13 +136,15 @@ function inventoryAbsenceCoordinates(args: {
   snapshot: RuntimeMobileSessionTabsResult
   surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
+  expectedRuntimeId?: string
 }): { key: string; fingerprint: string } {
   return {
     key: buildSurfaceRecoveryCacheKey({
       environmentId: args.environmentId,
       worktreeId: args.snapshot.worktree,
       surfaceKey: args.surface.surfaceKey,
-      expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+      expectedRuntimeId: args.expectedRuntimeId
     }),
     // Absence fingerprints identify surfaces, not publicationEpoch: including epoch resets evidence on republication and prevents two independent inventories confirming absence.
     fingerprint: [args.surface.handle ?? '', args.surface.expectedPtyId ?? ''].join('\0')
@@ -152,14 +157,28 @@ export function confirmSurfaceInventoryAbsence(args: {
   snapshot: RuntimeMobileSessionTabsResult
   surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
+  expectedRuntimeId?: string
+  allowSameFrameConfirmation?: boolean
 }): boolean {
   const { key, fingerprint } = inventoryAbsenceCoordinates(args)
+  const frameTag = `${args.snapshot.publicationEpoch}\0${args.snapshot.snapshotVersion}`
   const cached = surfaceInventoryAbsences.get(key)
+  if (
+    args.allowSameFrameConfirmation === false &&
+    cached?.fingerprint === fingerprint &&
+    cached.observations === 1 &&
+    cached.firstFrameTag === frameTag
+  ) {
+    surfaceInventoryAbsences.delete(key)
+    surfaceInventoryAbsences.set(key, cached)
+    return false
+  }
   const observations = cached?.fingerprint === fingerprint ? cached.observations + 1 : 1
   surfaceInventoryAbsences.delete(key)
   surfaceInventoryAbsences.set(key, {
     fingerprint,
-    observations: Math.min(observations, 2)
+    observations: Math.min(observations, 2),
+    firstFrameTag: cached?.fingerprint === fingerprint ? cached.firstFrameTag : frameTag
   })
   while (surfaceInventoryAbsences.size > MAX_CACHED_INVENTORY_ABSENCES) {
     const oldest = surfaceInventoryAbsences.keys().next().value
@@ -174,10 +193,30 @@ export function confirmSurfaceInventoryAbsence(args: {
 export function clearSurfaceInventoryAbsence(args: {
   environmentId: string
   snapshot: RuntimeMobileSessionTabsResult
+  surface: Pick<RecoverySurface | UnresolvedRecoverySurface, 'surfaceKey'>
+  expectedEnvironmentPairingRevision?: number
+  expectedRuntimeId?: string
+}): void {
+  surfaceInventoryAbsences.delete(
+    buildSurfaceRecoveryCacheKey({
+      ...args,
+      worktreeId: args.snapshot.worktree,
+      surfaceKey: args.surface.surfaceKey
+    })
+  )
+}
+
+/** True while this surface still stands at its first counted absence for the same identity. */
+export function hasFirstSurfaceInventoryAbsence(args: {
+  environmentId: string
+  snapshot: RuntimeMobileSessionTabsResult
   surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
-}): void {
-  surfaceInventoryAbsences.delete(inventoryAbsenceCoordinates(args).key)
+  expectedRuntimeId?: string
+}): boolean {
+  const { key, fingerprint } = inventoryAbsenceCoordinates(args)
+  const cached = surfaceInventoryAbsences.get(key)
+  return cached?.fingerprint === fingerprint && cached.observations === 1
 }
 
 /** Returns true when this exact snapshot already produced a stable unsupported/invalid result. */
@@ -186,12 +225,14 @@ export function readStablePaneResolutionFailure(args: {
   snapshot: RuntimeMobileSessionTabsResult
   surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
+  expectedRuntimeId?: string
 }): boolean {
   const key = buildSurfaceRecoveryCacheKey({
     environmentId: args.environmentId,
     worktreeId: args.snapshot.worktree,
     surfaceKey: args.surface.surfaceKey,
-    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+    expectedRuntimeId: args.expectedRuntimeId
   })
   const fingerprint = buildPaneResolutionFingerprint(args.snapshot, args.surface)
   const cached = cachedPaneResolutionFailures.get(key)
@@ -213,12 +254,14 @@ export function cacheStablePaneResolutionFailure(args: {
   snapshot: RuntimeMobileSessionTabsResult
   surface: RecoverySurface | UnresolvedRecoverySurface
   expectedEnvironmentPairingRevision?: number
+  expectedRuntimeId?: string
 }): void {
   const key = buildSurfaceRecoveryCacheKey({
     environmentId: args.environmentId,
     worktreeId: args.snapshot.worktree,
     surfaceKey: args.surface.surfaceKey,
-    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+    expectedRuntimeId: args.expectedRuntimeId
   })
   cachedPaneResolutionFailures.delete(key)
   cachedPaneResolutionFailures.set(key, {

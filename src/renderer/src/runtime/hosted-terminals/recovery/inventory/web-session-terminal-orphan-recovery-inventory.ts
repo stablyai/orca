@@ -110,6 +110,7 @@ export async function resolveTerminalOrphanInventory({
   environmentId,
   call,
   expectedEnvironmentPairingRevision,
+  expectedRuntimeId,
   isCurrent
 }: {
   candidates: readonly RecoverySurface[]
@@ -117,6 +118,7 @@ export async function resolveTerminalOrphanInventory({
   environmentId: string
   call: RuntimeCall
   expectedEnvironmentPairingRevision?: number
+  expectedRuntimeId?: string
   isCurrent: () => boolean
 }): Promise<TerminalOrphanInventoryResolution | null> {
   const evidenceOf = (surface: RecoverySurface): EvidenceArgs => ({
@@ -124,6 +126,10 @@ export async function resolveTerminalOrphanInventory({
     snapshot,
     surface,
     expectedEnvironmentPairingRevision
+  })
+  const absenceEvidenceOf = (surface: RecoverySurface) => ({
+    ...evidenceOf(surface),
+    expectedRuntimeId
   })
   const { removed, retained, toList } = partitionCandidates(candidates, snapshot, evidenceOf)
   const retainUnlisted = (): TerminalOrphanInventoryResolution => ({
@@ -173,7 +179,7 @@ export async function resolveTerminalOrphanInventory({
   for (const surface of toList) {
     const terminal = byHandle.get(surface.handle)
     if (terminal || surface.pending) {
-      clearSurfaceInventoryAbsence(evidenceOf(surface))
+      clearSurfaceInventoryAbsence(absenceEvidenceOf(surface))
     }
     if (terminal) {
       const claim = repeated.has(surface.handle)
@@ -188,7 +194,7 @@ export async function resolveTerminalOrphanInventory({
     } else if (
       !surface.pending &&
       absenceIsEvidence &&
-      confirmSurfaceInventoryAbsence(evidenceOf(surface))
+      confirmSurfaceInventoryAbsence(absenceEvidenceOf(surface))
     ) {
       removed.add(surface.surfaceKey)
     } else {

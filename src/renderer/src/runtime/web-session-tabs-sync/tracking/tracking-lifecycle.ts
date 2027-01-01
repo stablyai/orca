@@ -69,6 +69,11 @@ import {
   clearPendingFrameDrawnFollowsForEnvironment,
   resetPendingFrameDrawnFollowsForTests
 } from '../frame-drawn/frame-drawn-follow-intent'
+import {
+  clearUnboundAbsenceRecheckStateForEnvironment,
+  clearUnboundAbsenceRecheckStateForWorktree,
+  resetUnboundAbsenceRecheckStateForTests
+} from '@/runtime/hosted-terminals/recovery/panes/web-session-unbound-absence-recheck'
 
 const sessionTabsTrackingGenerations = createBoundedGenerationMap(512)
 
@@ -127,6 +132,7 @@ export function resetWebSessionTabsSnapshotFreshnessForTests(): void {
   resetMirroredTerminalTabsForTests()
   clearPendingBrowserActivity()
   resetPendingFrameDrawnFollowsForTests()
+  resetUnboundAbsenceRecheckStateForTests()
 }
 
 export function clearWebSessionTabsTrackingForWorktree(
@@ -155,6 +161,7 @@ export function clearWebSessionTabsTrackingForWorktree(
   forgetVisibleTabPicksForWorktree(environmentId, worktreeId)
   clearPendingBrowserActivity(environmentId, worktreeId)
   clearPendingFrameDrawnFollow(worktreeId)
+  clearUnboundAbsenceRecheckStateForWorktree(environmentId, worktreeId)
 }
 
 export function clearWebSessionTabsTrackingForEnvironment(environmentId: string): void {
@@ -231,6 +238,7 @@ export function clearWebSessionTabsTrackingForEnvironment(environmentId: string)
   forgetMirroredTerminalTabs(trimmedEnvironmentId)
   clearPendingBrowserActivity(trimmedEnvironmentId)
   clearPendingFrameDrawnFollowsForEnvironment(trimmedEnvironmentId)
+  clearUnboundAbsenceRecheckStateForEnvironment(trimmedEnvironmentId)
 }
 
 export function getWebSessionTabsTrackingGeneration(environmentId: string): number {

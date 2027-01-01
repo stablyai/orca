@@ -1,6 +1,5 @@
 import type { TerminalOrphanRecoveryOptions } from './web-session-terminal-orphan-recovery-options'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { callRuntimeEnvironmentWithRevision } from '../../rpc/calls/runtime-rpc-environment-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { getSessionTabsRuntimeIdFromResponse } from '../../web-session-tabs-sync/tracking/publisher-identity-fences'
@@ -33,6 +32,13 @@ import {
 import { resolveTerminalOrphanInventory } from './inventory/web-session-terminal-orphan-recovery-inventory'
 import { suppressCancelledStructuredSessionTabs } from '../../native-chat/tab-retirement/structured-agent-session-tab-retirement'
 import { resolvePersistedTerminalSurfaces } from './panes/web-session-terminal-orphan-recovery-pane'
+import {
+  canSnapshotClearUnboundAbsences,
+  classifyHostClosedTabSupport,
+  clearUnboundAbsenceRecheckStateForWorktree,
+  noteHostIssuedPaneHandles,
+  recordPendingUnboundAbsenceRecheck
+} from './panes/web-session-unbound-absence-recheck'
 import { clearSurfaceInventoryAbsence } from './evidence/web-session-terminal-orphan-recovery-cache'
 import {
   enqueueLatestTerminalRecovery,
@@ -84,16 +90,29 @@ async function recoverTerminalOrphans(
     environmentId,
     call,
     expectedEnvironmentPairingRevision,
+    expectedRuntimeId,
     isCurrent
   })
   if (!paneResolution || !isRecoveryCurrent()) {
     return null
   }
+  const withRecheck = (result: RuntimeMobileSessionTabsResult): RuntimeMobileSessionTabsResult => {
+    if (paneResolution.firstNotFoundAbsences.length > 0 && paneResolution.delayedRecheckRuntimeId) {
+      recordPendingUnboundAbsenceRecheck(result, {
+        environmentId,
+        runtimeId: paneResolution.delayedRecheckRuntimeId,
+        pairingRevision: expectedEnvironmentPairingRevision,
+        snapshot,
+        surfaces: paneResolution.firstNotFoundAbsences
+      })
+    }
+    return result
+  }
   const candidates = [...prepared.candidates, ...paneResolution.resolved]
   const unresolved = paneResolution.unresolved
   const retainedSurfaces: AnyRecoverySurface[] = [...prepared.retained, ...unresolved]
   if (candidates.length === 0) {
-    return mergeRetainedTerminalSurfaces(snapshot, retainedSurfaces)
+    return withRecheck(mergeRetainedTerminalSurfaces(snapshot, retainedSurfaces))
   }
   const inventory = await resolveTerminalOrphanInventory({
     candidates,
@@ -101,6 +120,7 @@ async function recoverTerminalOrphans(
     environmentId,
     call,
     expectedEnvironmentPairingRevision,
+    expectedRuntimeId,
     isCurrent
   })
   if (!inventory || !isRecoveryCurrent()) {
@@ -109,7 +129,7 @@ async function recoverTerminalOrphans(
   const { retained, removed, claims } = inventory
   retainedSurfaces.push(...retained)
   if (claims.length === 0) {
-    return mergeRetainedTerminalSurfaces(snapshot, retainedSurfaces, removed)
+    return withRecheck(mergeRetainedTerminalSurfaces(snapshot, retainedSurfaces, removed))
   }
 
   const localActiveTabId = recoveryState.activeTabIdByWorktree[snapshot.worktree]
@@ -136,7 +156,7 @@ async function recoverTerminalOrphans(
         expectedEnvironmentPairingRevision
       )
     }
-    return mergeFailedAdoption(snapshot, candidates, retainedSurfaces, claims, removed)
+    return withRecheck(mergeFailedAdoption(snapshot, candidates, retainedSurfaces, claims, removed))
   }
   let adoptionResponse: unknown = undefined
   let adoptionThrew = false
@@ -211,13 +231,21 @@ async function recoverTerminalOrphans(
   if (!adoptedSnapshot) {
     return retainAfterAdoptionFailure(false)
   }
+  noteHostIssuedPaneHandles(
+    environmentId,
+    adoptedSnapshot,
+    expectedEnvironmentPairingRevision,
+    expectedRuntimeId ?? getSessionTabsRuntimeIdFromResponse(adoptionResponse)
+  )
   const adoptedRows = terminalRowsBySurface(adoptedSnapshot)
   const missingClaims = claimedSurfaces.filter((surface) => {
     const rows = adoptedRows.get(surfaceKey(surface.tabId, surface.leafId))
     return !rows?.some(isValidReadySurface)
   })
   cacheRetainedSurfaces(environmentId, snapshot, missingClaims, expectedEnvironmentPairingRevision)
-  return mergeAdoptionResponse(adoptedSnapshot, retainedSurfaces, missingClaims, removed)
+  return withRecheck(
+    mergeAdoptionResponse(adoptedSnapshot, retainedSurfaces, missingClaims, removed)
+  )
 }
 
 function normalizeOptions(
@@ -246,15 +274,41 @@ export function recoverWebSessionTerminalOrphansBeforeApply(
   )
   if (isRemovedSnapshot(snapshot)) {
     supersedeTerminalRecovery(key)
+    clearUnboundAbsenceRecheckStateForWorktree(environmentId, snapshot.worktree)
     return Promise.resolve(snapshot)
   }
   const prepared = prepareTerminalOrphanRecovery(state, snapshot, environmentId)
+  const effectiveRuntimeId =
+    options.expectedRuntimeId ??
+    classifyHostClosedTabSupport(environmentId, options.expectedEnvironmentPairingRevision)
+      .verifiedRuntimeId ??
+    undefined
+  if (canSnapshotClearUnboundAbsences(environmentId, snapshot, effectiveRuntimeId)) {
+    noteHostIssuedPaneHandles(
+      environmentId,
+      snapshot,
+      options.expectedEnvironmentPairingRevision,
+      effectiveRuntimeId
+    )
+    for (const tab of snapshot.tabs) {
+      if (tab.type === 'terminal' && isValidReadySurface(tab)) {
+        clearSurfaceInventoryAbsence({
+          environmentId,
+          snapshot,
+          surface: { surfaceKey: surfaceKey(tab.parentTabId, tab.leafId) },
+          expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
+          expectedRuntimeId: effectiveRuntimeId
+        })
+      }
+    }
+  }
   for (const surface of prepared.observed) {
     clearSurfaceInventoryAbsence({
       environmentId,
       snapshot,
       surface,
-      expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
+      expectedRuntimeId: effectiveRuntimeId
     })
   }
   if (
@@ -272,14 +326,27 @@ export function recoverWebSessionTerminalOrphansBeforeApply(
   }
   const call: TerminalOrphanRecoveryCall =
     options.call ??
-    ((args) =>
-      callRuntimeEnvironmentWithRevision({
+    (async (args) => {
+      const response = await callRuntimeEnvironmentWithRevision({
         environmentId,
         method: args.method,
         params: args.params,
         timeoutMs: args.timeoutMs,
-        expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision
-      }) as Promise<RuntimeRpcResponse<unknown>>)
+        expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
+        ...(args.expectedEnvironmentRuntimeId
+          ? { expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId }
+          : {})
+      })
+      if (isRpcResponse(response)) {
+        return response
+      }
+      const code = 'invalid_runtime_response'
+      return {
+        id: 'invalid-runtime-response',
+        ok: false,
+        error: { code, message: code }
+      }
+    })
   return enqueueLatestTerminalRecovery(key, (isCurrent) =>
     recoverTerminalOrphans(
       state,
@@ -287,7 +354,7 @@ export function recoverWebSessionTerminalOrphansBeforeApply(
       environmentId,
       call,
       options.expectedEnvironmentPairingRevision,
-      options.expectedRuntimeId,
+      effectiveRuntimeId,
       isCurrent,
       options.getCurrentState
     )

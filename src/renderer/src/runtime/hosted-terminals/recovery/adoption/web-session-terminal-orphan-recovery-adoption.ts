@@ -39,6 +39,7 @@ export type TerminalOrphanRecoveryCall = (args: {
   params: unknown
   timeoutMs: number
   expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentRuntimeId?: string
 }) => Promise<RuntimeRpcResponse<unknown>>
 
 export function isAdoptionResult(value: unknown): value is RuntimeTerminalOrphanAdoptionResult {

@@ -268,6 +268,7 @@ export function installActiveSessionTabsSubscription({
               }
               const recoveryOptions = {
                 expectedEnvironmentPairingRevision: activeWorktreeRuntimePairingRevision,
+                expectedRuntimeId: runtimeId,
                 getCurrentState: () => useAppStore.getState()
               }
               const frame = recordReceivedSessionTabsStreamFrame(

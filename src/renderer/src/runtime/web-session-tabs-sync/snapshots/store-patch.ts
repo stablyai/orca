@@ -44,6 +44,7 @@ import {
   isWakeAttentionEdge,
   type MirrorCompletionNotification
 } from './wake-attention-edge'
+import { scheduleUnboundAbsenceRecheckAfterApply } from '@/runtime/hosted-terminals/recovery/panes/web-session-unbound-absence-recheck'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -246,13 +247,14 @@ export function applyWebSessionTabsStorePatch(
 
   useAppStore.getState().updateAgentStatusState(runStorePatch)
 
-  for (const { environmentId, source, decision } of hostMirrorVerdict.frames) {
-    if (decision.apply && source) {
+  for (const frame of hostMirrorVerdict.frames) {
+    if (frame.decision.apply && frame.source) {
       markStructuredAgentSessionLaunchesPublished(
-        toRuntimeExecutionHostId(environmentId),
-        publishedStructuredSessions([source])
+        toRuntimeExecutionHostId(frame.environmentId),
+        publishedStructuredSessions([frame.source])
       )
-      reportVisibleTabPickToHost(environmentId, source)
+      reportVisibleTabPickToHost(frame.environmentId, frame.source)
+      scheduleUnboundAbsenceRecheckAfterApply(frame)
     }
   }
   const settleHostMirror = createHostSessionMirrorSettle(hostMirrorVerdict)
