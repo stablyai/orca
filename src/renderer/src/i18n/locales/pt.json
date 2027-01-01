@@ -16656,7 +16656,12 @@
           "invalidPathRepeatedSeparators": "Caminho inválido: separadores repetidos",
           "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos",
           "parentFolder": "Pasta pai",
-          "homeFolder": "Pasta pessoal"
+          "homeFolder": "Pasta pessoal",
+          "newFolder": "Nova pasta",
+          "newFolderName": "Nome da pasta",
+          "createFolder": "Criar pasta",
+          "cancelNewFolder": "Cancelar nova pasta",
+          "newFolderHostTooOld": "Atualize o Orca neste servidor para criar pastas aqui"
         },
         "SetupScriptPromptCard": {
           "ff1e819a11": "Adicionar um script de configuração",
@@ -38296,6 +38301,14 @@
     "destinationLinkUnconfirmed": "Não foi possível confirmar o vínculo da pasta no host de destino.",
     "sourceLinkUnconfirmed": "O destino foi adicionado, mas não foi possível confirmar o vínculo da origem. Reconecte a origem e tente esta configuração novamente.",
     "folderLinkUpdateRequired": "Atualize o Orca neste host para vincular projetos de pasta."
+  },
+  "entryCreation": {
+    "invalidFolderName": "Digite um nome de pasta que não seja . nem .. e que não contenha / nem \\",
+    "driveRequired": "Abra uma unidade antes de criar uma pasta",
+    "nameTooLong": "Este nome ou o caminho completo é longo demais. Digite um nome mais curto.",
+    "alreadyExists": "Já existe um arquivo ou uma pasta com o nome \"{{name}}\" neste local",
+    "permissionDenied": "Permissão negada: não é possível criar \"{{name}}\"",
+    "windowsName": "\"{{name}}\" não pode ser usado como nome de arquivo ou pasta no Windows"
   },
   "forms": {
     "commentLeadingWhitespace": "Remova os espaços ou as linhas em branco em excesso no início do comentário.",

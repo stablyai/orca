@@ -83,13 +83,16 @@ async function publishNoClobber(tempPath: string, filePath: string): Promise<voi
   }
 }
 
-function createPathError(error: unknown, name: string): unknown {
+export function createPathError(error: unknown, name: string): unknown {
   if (error instanceof Error && 'code' in error) {
     if (error.code === 'EEXIST') {
       return new Error(`A file or folder named '${name}' already exists in this location`)
     }
     if (error.code === 'EACCES' || error.code === 'EPERM') {
       return new Error(`Permission denied: unable to create '${name}'`)
+    }
+    if (error.code === 'ENAMETOOLONG') {
+      return new Error('This name or its full path is too long. Enter a shorter name.')
     }
   }
   return error

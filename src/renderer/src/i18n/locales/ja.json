@@ -8347,7 +8347,12 @@
           "invalidPathRepeatedSeparators": "無効なパス: 区切り文字が連続しています",
           "invalidPathControlCharacters": "無効なパス: 制御文字は使用できません",
           "parentFolder": "親フォルダー",
-          "homeFolder": "ホームフォルダー"
+          "homeFolder": "ホームフォルダー",
+          "newFolder": "新規フォルダー",
+          "newFolderName": "フォルダー名",
+          "createFolder": "フォルダーを作成",
+          "cancelNewFolder": "新規フォルダーをキャンセル",
+          "newFolderHostTooOld": "ここでフォルダーを作成するには、このサーバーの Orca を更新してください"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "ワークスペースをスリープ",
@@ -37558,6 +37563,14 @@
     "destinationLinkUnconfirmed": "移動先ホストでフォルダーのリンクを確認できませんでした。",
     "sourceLinkUnconfirmed": "移動先は追加されましたが、ソース側のリンクを確認できませんでした。ソースに再接続して、このセットアップをやり直してください。",
     "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
+  },
+  "entryCreation": {
+    "invalidFolderName": "「.」や「..」以外で、/ と \\ を含まないフォルダー名を入力してください",
+    "driveRequired": "フォルダーを作成する前にドライブを開いてください",
+    "nameTooLong": "この名前またはフルパスが長すぎます。短い名前を入力してください。",
+    "alreadyExists": "この場所には「{{name}}」という名前のファイルまたはフォルダーがすでにあります",
+    "permissionDenied": "権限がないため「{{name}}」を作成できません",
+    "windowsName": "「{{name}}」は Windows でファイル名またはフォルダー名として使用できません"
   },
   "forms": {
     "commentLeadingWhitespace": "コメントの先頭にある余分なスペースや空行を削除してください。",

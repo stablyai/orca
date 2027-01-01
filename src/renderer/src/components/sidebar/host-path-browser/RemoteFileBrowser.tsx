@@ -1,15 +1,24 @@
 import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { LoaderCircle, Search } from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { FolderPlus, LoaderCircle, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { filterEntries, type DirEntry } from './remote-file-browser-entry-actions'
+import { filterEntries, isPathMode, type DirEntry } from './remote-file-browser-entry-actions'
 import { RemoteFileBrowserBreadcrumbs } from './RemoteFileBrowserBreadcrumbs'
 import { RemoteFileBrowserEntryList } from './RemoteFileBrowserEntryList'
+import { RemoteFileBrowserNewFolderRow } from './RemoteFileBrowserNewFolderRow'
 import { initialRemoteFileBrowserHighlight } from './remote-file-browser-highlight'
-import type { PreviewState } from './remote-file-browser-path-preview-resolver'
 import { useRemoteFileBrowserFilterKeyCommands } from './use-remote-file-browser-filter-key-commands'
 import { useRemoteFileBrowserListing } from './use-remote-file-browser-listing'
 import { fetchExistingBrowseListing } from './remote-file-browser-existing-path'
@@ -47,13 +56,14 @@ export function RemoteFileBrowser({
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
   const [fileHint, setFileHint] = useState(false)
-  // Tied to the list, preview and text it was moved on, so any new listing, preview or keystroke starts
-  // from its own default (a cached listing reappears as the same array; a typed path waits on a debounce).
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  // A new object per attempt to create a folder, which can finish after the user moved on.
+  const [createdIn, setCreatedIn] = useState<{ parentPath: string } | null>(null)
+  // By name, so it survives reading the same folder again; another folder or any typing drops it.
   const [highlight, setHighlight] = useState<{
-    entries: readonly DirEntry[]
-    preview: PreviewState | null
+    folder: string
     filter: string
-    index: number
+    name: string | undefined
   } | null>(null)
   const listboxId = useId()
   const genRef = useRef(0)
@@ -61,7 +71,10 @@ export function RemoteFileBrowser({
   const fileHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const { fetchListing, homePathRef } = useRemoteFileBrowserListing(targetId, runtimeEnvironmentId)
+  const { fetchListing, homePathRef, forgetListings } = useRemoteFileBrowserListing(
+    targetId,
+    runtimeEnvironmentId
+  )
 
   const clearFileHint = useCallback(() => {
     if (fileHintTimerRef.current) {
@@ -78,7 +91,8 @@ export function RemoteFileBrowser({
     discardPreview,
     resetPreviewForNavigation,
     cancelPreviewWork,
-    previewMatchesInput
+    previewMatchesInput,
+    refreshPreview
   } = useRemoteFileBrowserPathPreview({
     resolvedPath,
     pathFlavor,
@@ -156,10 +170,31 @@ export function RemoteFileBrowser({
       setFilter('')
       resetPreviewForNavigation()
       clearFileHint()
+      setNewFolderOpen(false)
       loadDir(dirPath)
     },
     [loadDir, clearFileHint, resetPreviewForNavigation]
   )
+
+  const refreshAfterCreate = useEffectEvent(async (parentPath: string) => {
+    refreshPreview()
+    // A folder still loading is read afresh anyway, and its entries must not be replaced by these.
+    if (loading || error !== null || resolvedPath !== parentPath) {
+      return
+    }
+    const gen = genRef.current
+    // Best effort: the list on screen still stands when this read fails.
+    const listing = await fetchListing(parentPath).catch(() => null)
+    if (listing && gen === genRef.current) {
+      setEntries(listing.entries)
+    }
+  })
+  // Not a passive effect: a click could navigate before that ran, while this still saw the old folder.
+  useLayoutEffect(() => {
+    if (createdIn) {
+      void refreshAfterCreate(createdIn.parentPath)
+    }
+  }, [createdIn])
 
   useEffect(() => {
     // A suggested folder may not exist on the host yet.
@@ -187,17 +222,27 @@ export function RemoteFileBrowser({
   )
   // Why: while a listing loads only the spinner renders, so the prior rows can't be targeted.
   const displayEntries = loading ? NO_ENTRIES : (previewFilteredEntries ?? filteredEntries)
+  // Preview rows resolve against their preview path rather than the committed directory.
+  const listParentPath = preview?.resolvedPath ?? resolvedPath
+  const highlightedIndex =
+    highlight?.folder === listParentPath && highlight.filter === filter
+      ? displayEntries.findIndex((entry) => entry.name === highlight.name)
+      : -1
   // Why: a resolving preview keeps its prior rows on screen, but they are no longer targetable.
   const activeIndex = preview?.loading
     ? -1
-    : highlight?.entries === displayEntries &&
-        highlight.preview === preview &&
-        highlight.filter === filter
-      ? highlight.index
-      : initialRemoteFileBrowserHighlight(displayEntries, preview !== null && preview.filter === '')
+    : highlightedIndex >= 0
+      ? highlightedIndex
+      : newFolderOpen
+        ? -1 // The new-folder row starts with the focus.
+        : initialRemoteFileBrowserHighlight(
+            displayEntries,
+            preview !== null && preview.filter === ''
+          )
   const moveHighlight = useCallback(
-    (index: number) => setHighlight({ entries: displayEntries, preview, filter, index }),
-    [displayEntries, preview, filter]
+    (index: number) =>
+      setHighlight({ folder: listParentPath, filter, name: displayEntries[index]?.name }),
+    [displayEntries, listParentPath, filter]
   )
 
   const triggerFileHint = useCallback(() => {
@@ -214,9 +259,6 @@ export function RemoteFileBrowser({
   const handleSelect = useCallback(() => {
     onSelect(resolvedPath)
   }, [resolvedPath, onSelect])
-
-  // Preview rows resolve against their preview path rather than the committed directory.
-  const listParentPath = preview?.resolvedPath ?? resolvedPath
 
   const handleRowClick = useCallback(
     (entry: DirEntry) => {
@@ -281,6 +323,13 @@ export function RemoteFileBrowser({
 
   // Disable Select while previewing another path so visible and selected directories cannot disagree.
   const selectDisabled = loading || !resolvedPath || (isPreviewActive && filter !== '')
+  // A typed path can show another folder than the one a new folder would go in.
+  const newFolderDisabled =
+    selectDisabled ||
+    error !== null ||
+    newFolderOpen ||
+    isPreviewActive ||
+    isPathMode(filter, pathFlavor)
 
   return (
     <div ref={setBrowserRootRef} className="flex flex-col gap-2 min-w-0 w-full">
@@ -303,7 +352,11 @@ export function RemoteFileBrowser({
           aria-label={t('auto.components.sidebar.RemoteFileBrowser.inputLabel', 'Filter or path')}
           autoFocus
           value={filter}
-          onChange={(e) => handleInputChange(e.target.value)}
+          onChange={(e) => {
+            setNewFolderOpen(false)
+            setHighlight(null)
+            handleInputChange(e.target.value)
+          }}
           onPaste={handleInputPaste}
           onKeyDown={handleFilterKeyDown}
           placeholder={t(
@@ -348,6 +401,25 @@ export function RemoteFileBrowser({
         inputRef={inputRef}
         handleRowClick={handleRowClick}
         handleRowDoubleClick={handleRowDoubleClick}
+        topRow={
+          newFolderOpen &&
+          runtimeEnvironmentId && (
+            <RemoteFileBrowserNewFolderRow
+              environmentId={runtimeEnvironmentId}
+              parentPath={resolvedPath}
+              genRef={genRef}
+              navigate={navigate}
+              onSettled={() => {
+                forgetListings()
+                setCreatedIn({ parentPath: resolvedPath })
+              }}
+              onClose={() => {
+                setNewFolderOpen(false)
+                inputRef.current?.focus()
+              }}
+            />
+          )
+        }
       />
 
       <p
@@ -366,6 +438,19 @@ export function RemoteFileBrowser({
             )}
       </p>
       <div className="flex items-center justify-end gap-2">
+        {/* An SSH host without its own Orca server can't take projects, so it gets no new folders. */}
+        {runtimeEnvironmentId && !targetId && (
+          <Button
+            variant="outline"
+            size="toolbar"
+            className="mr-auto"
+            onClick={() => setNewFolderOpen(true)}
+            disabled={newFolderDisabled}
+          >
+            <FolderPlus className="size-3.5" />
+            {t('auto.components.sidebar.RemoteFileBrowser.newFolder', 'New folder')}
+          </Button>
+        )}
         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onCancel}>
           {t('auto.components.sidebar.RemoteFileBrowser.f8b1deb1a4', 'Cancel')}
         </Button>

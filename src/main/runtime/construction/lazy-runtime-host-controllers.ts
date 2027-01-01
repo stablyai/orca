@@ -103,6 +103,9 @@ export class LazyRuntimeServerEnvironmentCommands {
   browseDirectory: RuntimeServerEnvironmentCommands['browseDirectory'] = async (...args) =>
     (await this.load()).browseDirectory(...args)
 
+  createDirectory: RuntimeServerEnvironmentCommands['createDirectory'] = async (...args) =>
+    (await this.load()).createDirectory(...args)
+
   isGitAvailable: RuntimeServerEnvironmentCommands['isGitAvailable'] = async () =>
     (await this.load()).isGitAvailable()
 }

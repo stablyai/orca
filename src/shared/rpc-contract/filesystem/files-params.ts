@@ -144,6 +144,17 @@ export const ServerDirectoryBrowse = lazyZodSchema(() =>
   })
 )
 
+export const ServerDirectoryCreate = lazyZodSchema(() =>
+  z.object({
+    parentPath: z
+      .string()
+      .min(1)
+      .max(4096)
+      .refine((path) => !path.includes('\0'), 'Path cannot contain null bytes'),
+    name: z.string().max(255)
+  })
+)
+
 export const FileChunkRange = {
   offset: z.number().int().nonnegative(),
   length: z

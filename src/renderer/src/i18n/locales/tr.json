@@ -9723,7 +9723,12 @@
           "invalidPathRepeatedSeparators": "Geçersiz yol: yinelenen ayırıcılar",
           "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez",
           "parentFolder": "Üst klasör",
-          "homeFolder": "Ana klasör"
+          "homeFolder": "Ana klasör",
+          "newFolder": "Yeni klasör",
+          "newFolderName": "Klasör adı",
+          "createFolder": "Klasör oluştur",
+          "cancelNewFolder": "Yeni klasörü iptal et",
+          "newFolderHostTooOld": "Buradan klasör oluşturmak için bu sunucudaki Orca'yı güncelleyin"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Çalışma alanını uyut",
@@ -37591,6 +37596,14 @@
     "destinationLinkUnconfirmed": "Hedef ana bilgisayardaki klasör bağlantısı doğrulanamadı.",
     "sourceLinkUnconfirmed": "Hedef eklendi ancak kaynak bağlantısı doğrulanamadı. Kaynağa yeniden bağlanıp bu kurulumu tekrar deneyin.",
     "folderLinkUpdateRequired": "Klasör projelerini bağlamak için bu ana bilgisayarda Orca’yı güncelleyin."
+  },
+  "entryCreation": {
+    "invalidFolderName": ". veya .. olmayan, / ya da \\ içermeyen bir klasör adı girin",
+    "driveRequired": "Klasör oluşturmadan önce bir sürücü açın",
+    "nameTooLong": "Bu ad veya tam yolu çok uzun. Daha kısa bir ad girin.",
+    "alreadyExists": "Bu konumda \"{{name}}\" adlı bir dosya veya klasör zaten var",
+    "permissionDenied": "İzin verilmedi: \"{{name}}\" oluşturulamıyor",
+    "windowsName": "\"{{name}}\", Windows'ta dosya veya klasör adı olarak kullanılamaz"
   },
   "forms": {
     "commentLeadingWhitespace": "Yorumun başındaki fazla boşlukları veya boş satırları kaldırın.",

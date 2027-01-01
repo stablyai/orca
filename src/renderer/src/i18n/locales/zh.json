@@ -8349,7 +8349,12 @@
           "invalidPathRepeatedSeparators": "无效路径：分隔符重复",
           "invalidPathControlCharacters": "无效路径：不允许使用控制字符",
           "parentFolder": "上级文件夹",
-          "homeFolder": "主文件夹"
+          "homeFolder": "主文件夹",
+          "newFolder": "新建文件夹",
+          "newFolderName": "文件夹名称",
+          "createFolder": "创建文件夹",
+          "cancelNewFolder": "取消新建文件夹",
+          "newFolderHostTooOld": "请更新此服务器上的 Orca，以便在此处创建文件夹"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "休眠工作区",
@@ -37585,6 +37590,14 @@
     "destinationLinkUnconfirmed": "无法确认目标主机上的文件夹关联",
     "sourceLinkUnconfirmed": "已添加目标，但无法确认源的关联。请重新连接源后重试此设置",
     "folderLinkUpdateRequired": "请更新此主机上的 Orca 以关联文件夹项目"
+  },
+  "entryCreation": {
+    "invalidFolderName": "请输入文件夹名称，不能是 . 或 ..，也不能包含 / 或 \\",
+    "driveRequired": "请先打开一个驱动器，再创建文件夹",
+    "nameTooLong": "此名称或其完整路径过长。请输入较短的名称",
+    "alreadyExists": "此位置已存在名为“{{name}}”的文件或文件夹",
+    "permissionDenied": "权限不足：无法创建“{{name}}”",
+    "windowsName": "“{{name}}”不能用作 Windows 上的文件或文件夹名称"
   },
   "forms": {
     "commentLeadingWhitespace": "请删除评论开头多余的空格或空行。",

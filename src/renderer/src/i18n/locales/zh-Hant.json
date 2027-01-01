@@ -9720,7 +9720,12 @@
           "invalidPathRepeatedSeparators": "無效路徑：分隔符號重複",
           "invalidPathControlCharacters": "無效路徑：不允許使用控制字元",
           "parentFolder": "上層資料夾",
-          "homeFolder": "家目錄"
+          "homeFolder": "家目錄",
+          "newFolder": "新增資料夾",
+          "newFolderName": "資料夾名稱",
+          "createFolder": "建立資料夾",
+          "cancelNewFolder": "取消新增資料夾",
+          "newFolderHostTooOld": "請更新此伺服器上的 Orca，才能在這裡建立資料夾"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "讓工作區進入休眠",
@@ -37585,6 +37590,14 @@
     "destinationLinkUnconfirmed": "無法確認目標主機上的資料夾連結。",
     "sourceLinkUnconfirmed": "已新增目標資料夾，但無法確認來源資料夾的連結。請重新連線至來源主機，再試一次這項設定。",
     "folderLinkUpdateRequired": "請先更新這台主機上的 Orca，才能連結資料夾專案。"
+  },
+  "entryCreation": {
+    "invalidFolderName": "請輸入資料夾名稱，不能是 . 或 ..，也不能包含 / 或 \\",
+    "driveRequired": "請先開啟磁碟機，再建立資料夾",
+    "nameTooLong": "此名稱或其完整路徑過長。請輸入較短的名稱。",
+    "alreadyExists": "此位置已有名為「{{name}}」的檔案或資料夾",
+    "permissionDenied": "權限不足：無法建立「{{name}}」",
+    "windowsName": "「{{name}}」不能用作 Windows 上的檔案或資料夾名稱"
   },
   "forms": {
     "commentLeadingWhitespace": "請移除留言開頭多餘的空格或空白行。",

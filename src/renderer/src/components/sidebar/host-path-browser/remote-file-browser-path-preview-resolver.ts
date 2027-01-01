@@ -95,13 +95,31 @@ export async function resolvePathInput({
     basePath = resolvedPath
   }
 
-  setPreview((prev) => ({
-    resolvedPath: prev?.resolvedPath ?? basePath,
-    entries: prev?.entries ?? [],
-    filter: prev?.filter ?? '',
-    error: null,
-    loading: true
-  }))
+  // Reading the previewed path again leaves its listing usable, also when the read fails. Only the
+  // folder spelled as typed: `app/` can show `application` until a real `app` appears.
+  const typedDirectory = parsed.committedSegments.reduce(
+    (dir, segment) =>
+      segment === '.'
+        ? dir
+        : segment === '..'
+          ? parentHostBrowsePath(dir, pathFlavor)
+          : joinHostBrowsePath(dir, segment, pathFlavor),
+    basePath
+  )
+  const rereads = committedPrefix(raw) === lastCommittedPrefixRef.current
+  const keptListing = (prev: PreviewState | null): PreviewState | null =>
+    rereads && prev?.resolvedPath === typedDirectory && !prev.loading && !prev.error ? prev : null
+
+  setPreview(
+    (prev) =>
+      keptListing(prev) ?? {
+        resolvedPath: prev?.resolvedPath ?? basePath,
+        entries: prev?.entries ?? [],
+        filter: prev?.filter ?? '',
+        error: null,
+        loading: true
+      }
+  )
 
   let currentPath = basePath
   try {
@@ -135,24 +153,28 @@ export async function resolvePathInput({
       return
     }
     lastCommittedPrefixRef.current = committedPrefix(raw)
-    setPreview({
+    setPreview((prev) => ({
       resolvedPath: finalListing.resolvedPath,
       entries: finalListing.entries,
-      filter: parsed.trailingFilter,
+      // A listing kept on screen can be filtered further meanwhile.
+      filter: keptListing(prev)?.filter ?? parsed.trailingFilter,
       error: null,
       loading: false
-    })
+    }))
   } catch (err) {
     if (gen !== previewGenRef.current) {
       return
     }
-    setPreview({
-      resolvedPath: currentPath,
-      entries: [],
-      filter: '',
-      error: readIpcErrorDetail(err) ?? String(err),
-      loading: false
-    })
+    setPreview(
+      (prev) =>
+        keptListing(prev) ?? {
+          resolvedPath: currentPath,
+          entries: [],
+          filter: '',
+          error: readIpcErrorDetail(err) ?? String(err),
+          loading: false
+        }
+    )
   }
 }
 

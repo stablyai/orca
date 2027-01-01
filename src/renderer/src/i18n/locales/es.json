@@ -8553,7 +8553,12 @@
           "invalidPathRepeatedSeparators": "Ruta no válida: separadores repetidos",
           "invalidPathControlCharacters": "Ruta no válida: no se permiten caracteres de control",
           "parentFolder": "Carpeta padre",
-          "homeFolder": "Carpeta personal"
+          "homeFolder": "Carpeta personal",
+          "newFolder": "Nueva carpeta",
+          "newFolderName": "Nombre de la carpeta",
+          "createFolder": "Crear carpeta",
+          "cancelNewFolder": "Cancelar nueva carpeta",
+          "newFolderHostTooOld": "Actualiza Orca en este servidor para crear carpetas desde aquí"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Suspender espacio de trabajo",
@@ -38280,6 +38285,14 @@
     "destinationLinkUnconfirmed": "No se pudo confirmar el vínculo de la carpeta en el host de destino.",
     "sourceLinkUnconfirmed": "Se añadió el destino, pero no se pudo confirmar el vínculo del origen. Vuelve a conectar el origen y reintenta esta configuración.",
     "folderLinkUpdateRequired": "Actualiza Orca en este host para vincular proyectos de carpeta."
+  },
+  "entryCreation": {
+    "invalidFolderName": "Escribe un nombre de carpeta que no sea . ni .. y que no contenga / ni \\",
+    "driveRequired": "Abre una unidad antes de crear una carpeta",
+    "nameTooLong": "Este nombre o su ruta completa es demasiado largo. Escribe un nombre más corto.",
+    "alreadyExists": "Ya existe un archivo o una carpeta con el nombre «{{name}}» en esta ubicación",
+    "permissionDenied": "Permiso denegado: no se puede crear «{{name}}»",
+    "windowsName": "«{{name}}» no se puede usar como nombre de archivo o carpeta en Windows"
   },
   "forms": {
     "commentLeadingWhitespace": "Elimina los espacios o las líneas en blanco que sobran al principio del comentario.",

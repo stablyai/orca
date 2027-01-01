@@ -21,6 +21,8 @@ type RemoteFileBrowserEntryListProps = {
   inputRef: RefObject<HTMLInputElement | null>
   handleRowClick: (entry: DirEntry) => void
   handleRowDoubleClick: (entry: DirEntry) => void
+  /** Shown above the entries, inside the list's fixed height. */
+  topRow?: React.ReactNode
 }
 
 export function RemoteFileBrowserEntryList({
@@ -35,7 +37,8 @@ export function RemoteFileBrowserEntryList({
   isPreviewActive,
   inputRef,
   handleRowClick,
-  handleRowDoubleClick
+  handleRowDoubleClick,
+  topRow
 }: RemoteFileBrowserEntryListProps): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -60,13 +63,14 @@ export function RemoteFileBrowserEntryList({
       })
 
   return (
-    <div className="border border-border rounded-md overflow-hidden bg-background">
+    <div className="flex h-[242px] flex-col border border-border rounded-md overflow-hidden bg-background">
+      {topRow}
       <div
         ref={scrollRef}
         id={listboxId}
         role="listbox"
         aria-label={t('auto.components.sidebar.RemoteFileBrowser.entriesLabel', 'Folder entries')}
-        className="h-[240px] overflow-y-auto scrollbar-sleek"
+        className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
       >
         {loading ? (
           <div className="flex items-center justify-center h-full">

@@ -17,6 +17,19 @@ export async function browseRuntimeServerDirectory(
   return { ...listing, entries: sortDirEntries(listing.entries) }
 }
 
+export function createRuntimeServerDirectory(
+  environmentId: string,
+  parentPath: string,
+  name: string
+): Promise<{ createdPath: string }> {
+  return callRuntimeRpc(
+    { kind: 'environment', environmentId },
+    'files.createServerDir',
+    { parentPath, name },
+    { timeoutMs: 15_000, wake: true }
+  )
+}
+
 /** A typed path's trailing space is a slip unless the host really has a folder with that name. */
 export async function withoutStrayTrailingSpaceOnHost(
   environmentId: string | null,
