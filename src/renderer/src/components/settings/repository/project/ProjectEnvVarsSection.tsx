@@ -107,6 +107,8 @@ export function ProjectEnvVarsSection({
             }),
         {
           description: reservedText ?? undefined,
+          // The skipped names are shown nowhere else.
+          duration: reservedText ? Infinity : undefined,
           action: undo.length ? undoAction(undo) : undefined
         }
       )
