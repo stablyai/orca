@@ -56,6 +56,16 @@ export function PlainRow(props: {
 /** `id` tells two skills of one name apart. */
 export type ListedSkill = { id: string; name: string; description: string | null; label?: string }
 
+function skillFieldMatcher(query: string) {
+  const search = toComposedSearchQuery(foldSearchText(query))
+  // A second combining mark can change which dot follows I. Try composing first on a miss.
+  const composed = search.composed && foldSearchText(query.normalize('NFC'))
+  return (text: string | null | undefined) =>
+    text != null &&
+    (includesComposedSearchText(foldSearchText(text), search) ||
+      (composed !== null && foldSearchText(text.normalize('NFC')).includes(composed)))
+}
+
 export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React.JSX.Element {
   const t = useTranslate()
   const listId = useId()
@@ -63,13 +73,9 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
   const [query, setQuery] = useState('')
   const searchable = skills.length >= SHOWN_SKILLS * 2
   const trimmed = searchable ? query.trim() : ''
-  const search = trimmed ? toComposedSearchQuery(foldSearchText(trimmed)) : null
+  const search = trimmed ? skillFieldMatcher(trimmed) : null
   const matches = search
-    ? skills.filter((skill) =>
-        [skill.name, skill.description, skill.label].some(
-          (part) => part != null && includesComposedSearchText(foldSearchText(part), search)
-        )
-      )
+    ? skills.filter((skill) => [skill.name, skill.description, skill.label].some(search))
     : skills
   const { visible, hiddenCount: hidden } = visibleWithOverflow(
     matches,
