@@ -25,7 +25,7 @@ export async function keepMovedModel(
   deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
   sessionId: string,
   to: UsageLimitFallbackEntry,
-  before: AgentSessionRecord['options']
+  before: Pick<AgentSessionRecord, 'options' | 'lastModelPick'>
 ): Promise<void> {
   const { store } = deps.host
   const moved = fallbackEntryTarget(to).options
@@ -36,7 +36,11 @@ export async function keepMovedModel(
       if (!current || current.provider !== to.agent || !to.model || !store.replaceSessionOptions) {
         return
       }
-      if (!sameModel(current.options, before) && !sameModel(current.options, moved)) {
+      if (!sameModel(current.options, before.options) && !sameModel(current.options, moved)) {
+        return
+      }
+      // Picks that end on the starting model are still the person's choice.
+      if (current.lastModelPick?.changedBy.at !== before.lastModelPick?.changedBy.at) {
         return
       }
       const { model: _model, effort: _effort, ...rest } = current.options ?? {}

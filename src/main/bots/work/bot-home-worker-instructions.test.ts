@@ -104,7 +104,8 @@ async function launch(orchestrationDb = () => db) {
       memory: createBotMemoryRecord(localBotHomeFilesystem),
       setHome: async () => bot,
       homeCleared: async () => {},
-      update: async () => bot
+      update: async () => bot,
+      agentChanges: () => 0
     },
     chats: NO_BOT_CHAT_JOURNAL,
     work: { turnNote: async () => null, handedOver: () => {}, turnEnded: () => {} },

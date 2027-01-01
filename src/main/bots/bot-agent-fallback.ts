@@ -1,5 +1,6 @@
 // Moves a bot's chat to its next fallback agent when its current one hits a usage limit.
 import type { Bot, BotLastFallback } from '#shared/bot-types'
+import type { BotFallbackHold } from '#shared/bots/core/bot-record-schemas'
 import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
 import { remainingBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
 import { botFallbackHoldState, withFallbackHold } from '#shared/bots/fallback/bot-fallback-holds'
@@ -16,7 +17,7 @@ import { botEffectiveLaunchOptions } from './chats/bot-start-options'
 
 export type BotAgentFallbackDeps = {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
-  bots: Pick<BotController, 'update'>
+  bots: Pick<BotController, 'update' | 'agentChanges'>
   /** Look around and Tidy-up chats never move: they run on the agent they were started on. */
   lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
   /** The host's settings, for the shared list a bot in `shared` mode follows. */
@@ -25,15 +26,44 @@ export type BotAgentFallbackDeps = {
 }
 
 type PendingMove = {
+  sessionId: string
   to: UsageLimitFallbackEntry
   from?: UsageLimitFallbackFrom
-  clientMessageId: string
 }
 
 export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   const now = deps.now ?? Date.now
   // Keyed to the fallback send itself, so a late commit stays Orca's and no other switch claims it.
   const pending = new Map<string, PendingMove>()
+  /** Takes the move that send made; once it ran, an older one of the chat no longer can. */
+  const take = (sessionId: string, clientMessageId: string): void => {
+    for (const [id, move] of pending) {
+      if (move.sessionId === sessionId) {
+        pending.delete(id)
+      }
+      if (id === clientMessageId) {
+        return
+      }
+    }
+  }
+  // A hold whose bot could not be saved yet still keeps its chat where it moved.
+  const unsaved = new Map<string, { botId: string; agentChanges: number; hold: BotFallbackHold }>()
+  const unsavedHold = (bot: Bot, sessionId: string): BotFallbackHold | undefined => {
+    const entry = unsaved.get(sessionId)
+    return entry?.botId !== bot.id
+      ? undefined
+      : deps.bots.agentChanges(bot.id) === entry.agentChanges
+        ? entry.hold
+        : { ...entry.hold, released: true }
+  }
+  const holdState = (bot: Bot, sessionId: string, provider: string) => {
+    const hold = unsavedHold(bot, sessionId)
+    return botFallbackHoldState(
+      hold ? { agent: bot.agent, fallbackHolds: [hold] } : bot,
+      sessionId,
+      provider
+    )
+  }
   const record = async (
     sessionId: string,
     bot: Bot,
@@ -59,14 +89,29 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         }
       : undefined
     // Saved on the bot, so default-follow leaves the chat where it moved after a restart too.
-    await deps.bots.update(bot.id, (current) => ({
-      ...(lastFallback ? { lastFallback } : {}),
-      fallbackHolds: withFallbackHold(current.fallbackHolds, {
-        sessionId,
-        botAgent: bot.agent,
-        to
-      })
-    }))
+    unsaved.set(sessionId, {
+      botId: bot.id,
+      agentChanges: deps.bots.agentChanges(bot.id),
+      hold: { sessionId, botAgent: bot.agent, to }
+    })
+    const written = new Map<string, unknown>()
+    await deps.bots.update(bot.id, (current) => {
+      let holds = current.fallbackHolds
+      // Any hold an earlier failed save left goes along.
+      for (const [id, entry] of unsaved) {
+        const hold = unsavedHold(current, id)
+        if (hold) {
+          holds = withFallbackHold(holds, hold)
+          written.set(id, entry)
+        }
+      }
+      return { ...(lastFallback ? { lastFallback } : {}), fallbackHolds: holds }
+    })
+    for (const [id, entry] of written) {
+      if (unsaved.get(id) === entry) {
+        unsaved.delete(id)
+      }
+    }
     return true
   }
   /** Whether the chat still runs what the bot starts on by default, whose model the host wrote out:
@@ -79,7 +124,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       bot.launch?.model === undefined &&
       session.options?.model !== undefined &&
       session.options.model === botEffectiveLaunchOptions(settings, bot).model &&
-      botFallbackHoldState(bot, session.sessionId, session.provider) === undefined
+      holdState(bot, session.sessionId, session.provider) === undefined
     )
   }
   const fallback: UsageLimitProviderFallback = {
@@ -102,32 +147,28 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
           )
     },
     begin: (sessionId, to, clientMessageId, from) => {
-      pending.set(sessionId, { to, clientMessageId, ...(from ? { from } : {}) })
+      pending.set(clientMessageId, { sessionId, to, ...(from ? { from } : {}) })
     },
     sent: (session, clientMessageId) => {
-      const move = pending.get(session.sessionId)
+      const move = pending.get(clientMessageId)
       const bot = deps.botOfRecord(session)
       // A move to another agent is recorded once its harness switch commits, when that agent runs;
       // one to another model of the same agent never switches, so its taken send records it.
-      if (
-        !move ||
-        move.clientMessageId !== clientMessageId ||
-        move.from?.agent !== move.to.agent ||
-        !bot
-      ) {
+      if (move?.sessionId !== session.sessionId || move.from?.agent !== move.to.agent || !bot) {
         return
       }
-      pending.delete(session.sessionId)
+      take(session.sessionId, clientMessageId)
       void record(session.sessionId, bot, move).catch((error: unknown) => {
         console.warn('[bots] the fallback move could not be recorded', bot.id, error)
       })
     },
-    abort: (sessionId) => {
-      pending.delete(sessionId)
+    abort: (_sessionId, clientMessageId) => {
+      pending.delete(clientMessageId)
     }
   }
   return {
     fallback,
+    holdState,
     /** The chat just switched agent: whether a usage limit caused it, which is then recorded on the
      *  bot as the agent that ran. The bot's own agent is never changed by it. */
     async switched(
@@ -135,11 +176,11 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       previousProvider: string | undefined,
       clientMessageId?: string
     ): Promise<boolean> {
-      const move = pending.get(session.sessionId)
-      if (!move || clientMessageId === undefined || move.clientMessageId !== clientMessageId) {
+      const move = clientMessageId === undefined ? undefined : pending.get(clientMessageId)
+      if (clientMessageId === undefined || move?.sessionId !== session.sessionId) {
         return false
       }
-      pending.delete(session.sessionId)
+      take(session.sessionId, clientMessageId)
       const bot = deps.botOfRecord(session)
       if (move.to.agent !== session.provider || !bot || previousProvider === undefined) {
         return false

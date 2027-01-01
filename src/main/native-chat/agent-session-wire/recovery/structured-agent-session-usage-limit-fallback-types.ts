@@ -23,7 +23,7 @@ export type UsageLimitProviderFallback = {
    *  switches harness later. */
   sent?: (record: AgentSessionRecord, clientMessageId: string) => void
   /** That send did not move the chat. */
-  abort: (sessionId: string) => void
+  abort: (sessionId: string, clientMessageId: string) => void
 }
 
 export type UsageLimitProviderFallbackDeps = {

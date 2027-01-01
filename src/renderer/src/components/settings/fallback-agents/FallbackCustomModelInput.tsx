@@ -74,13 +74,23 @@ export function FallbackCustomModelInput({
     }
   }
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div
+      className="flex min-w-0 flex-col gap-0.5"
+      data-owns-escape
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          // The editor closes, not the settings view around it.
+          event.preventDefault()
+          event.stopPropagation()
+          onCancel()
+        }
+      }}
+    >
       <div className="flex items-center gap-0.5">
         <Input
           autoFocus
           density="compact"
           data-control="custom-model"
-          data-owns-escape
           className="w-[150px]"
           value={text}
           spellCheck={false}
@@ -99,11 +109,6 @@ export function FallbackCustomModelInput({
             if (event.key === 'Enter') {
               event.preventDefault()
               submit()
-            } else if (event.key === 'Escape') {
-              // The input closes, not the settings view around it.
-              event.preventDefault()
-              event.stopPropagation()
-              onCancel()
             }
           }}
         />

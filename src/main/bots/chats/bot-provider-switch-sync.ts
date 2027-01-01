@@ -131,6 +131,8 @@ export function createBotDefaultTargetResolver(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+    /** Also knows the holds not saved on their bot yet. */
+    holdState?: ReturnType<typeof createBotAgentFallback>['holdState']
   }
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
@@ -139,7 +141,7 @@ export function createBotDefaultTargetResolver(
       return undefined
     }
     const { sessionId } = record
-    const hold = botFallbackHoldState(bot, sessionId, record.provider)
+    const hold = (deps.holdState ?? botFallbackHoldState)(bot, sessionId, record.provider)
     if (hold === 'held') {
       return undefined
     }
@@ -174,7 +176,7 @@ export function createConfiguredPermissionMode(deps: {
 export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
-    bots: Pick<BotController, 'setHome' | 'update'>
+    bots: Pick<BotController, 'setHome' | 'update' | 'agentChanges'>
     getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
       NewChatPermissionSettings &
       SharedFallbackAgentsSettings
@@ -189,7 +191,10 @@ export function createBotProviderSwitchWiring(
       ...deps,
       fallbackSwitched: agentFallback.switched
     }),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver({
+      ...deps,
+      holdState: agentFallback.holdState
+    }),
     configuredPermissionMode: createConfiguredPermissionMode(deps)
   }
 }

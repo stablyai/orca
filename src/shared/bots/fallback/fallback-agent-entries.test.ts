@@ -198,6 +198,7 @@ it('prints a model holding separators so the parser reads one entry back', () =>
   const entries = [
     { agent: 'opencode' as const, model: 'local/a,b c' },
     { agent: 'opencode' as const, model: 'local\\models\\x', effort: 'high' },
+    { agent: 'opencode' as const, model: 'local/edge ' },
     { agent: 'codex' as const }
   ]
   expect(parse(entries.map(formatFallbackEntry).join(','))).toEqual({ entries })

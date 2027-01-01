@@ -31,7 +31,8 @@ export function parseFallbackEntrySpec<A extends string>(
   if (colon === -1) {
     return { agent }
   }
-  const rest = word.slice(colon + 1).trim()
+  // Not trimmed: a space left in a word was escaped, so it is part of the model id.
+  const rest = word.slice(colon + 1)
   const at = rest.lastIndexOf('@')
   const bare = rest.endsWith('@')
   const effort =

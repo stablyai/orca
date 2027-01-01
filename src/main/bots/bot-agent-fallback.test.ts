@@ -217,7 +217,8 @@ describe('bot agent fallback on a usage limit', () => {
           bot = applyBotUpdates(bot, patch)
           updates.push(patch.lastFallback)
           return bot
-        }
+        },
+        agentChanges: () => 0
       },
       now
     })
@@ -267,6 +268,15 @@ describe('bot agent fallback on a usage limit', () => {
     expect(updates).toEqual([{ from: 'claude', to: 'codex', at: now, sessionId: 'owner-home' }])
   })
 
+  it('claims each of two overlapping moves of one chat by its own send', async () => {
+    const { agentFallback, updates } = fakeFallback()
+    agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'first')
+    agentFallback.fallback.begin('owner-home', { agent: 'gemini' }, 'second')
+    expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'first')).toBe(true)
+    expect(await agentFallback.switched(homeRecord('gemini'), 'codex', 'second')).toBe(true)
+    expect(updates).toMatchObject([{ to: 'codex' }, { to: 'gemini' }])
+  })
+
   it('claims a custom primary’s move, which the last-fallback note cannot name', async () => {
     const { agentFallback, updates, bot } = fakeFallback(() => 7, { agent: 'acp:custom' })
     agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'move')
@@ -302,6 +312,52 @@ describe('bot agent fallback on a usage limit', () => {
     // Picking the first agent again is a new choice; it does not bring the old hold back.
     await env.bots.update('bot-1', { agent: 'claude' })
     expect(restart().resolveDefaultTargetSelection(seat('codex'))).toMatchObject({
+      agent: 'claude'
+    })
+  })
+
+  const roomSeat = (provider: 'claude' | 'codex') =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only these record fields.
+    ({ sessionId: 'bot-group-member-room', provider }) as AgentSessionRecord
+  const roomWiring = async () => {
+    const env = await createBotHarness(botOf())
+    const wiring = createBotProviderSwitchWiring({
+      botOfRecord: () => env.bot(),
+      bots: env.bots,
+      getSettings: () => ({}),
+      groupMemberBotId: () => 'bot-1'
+    })
+    const moveToCodex = () => {
+      wiring.usageLimitProviderFallback.begin('bot-group-member-room', { agent: 'codex' }, 'move')
+      return wiring.onProviderSwitched(roomSeat('codex'), 'claude', undefined, undefined, 'move')
+    }
+    return { env, wiring, moveToCodex }
+  }
+
+  it('keeps a room chat where it moved while its bot cannot be saved, and saves that later', async () => {
+    const { env, wiring, moveToCodex } = await roomWiring()
+    const save = vi.spyOn(env.bots, 'update').mockRejectedValueOnce(new Error('disk full'))
+    await expect(moveToCodex()).rejects.toThrow('disk full')
+    save.mockRestore()
+    expect(env.bot().fallbackHolds).toBeUndefined()
+    expect(wiring.resolveDefaultTargetSelection(roomSeat('codex'))).toBeUndefined()
+    wiring.usageLimitProviderFallback.begin('owner-home', { agent: 'codex' }, 'next')
+    await wiring.onProviderSwitched(homeRecord('codex'), 'claude', undefined, undefined, 'next')
+    expect(env.bot().fallbackHolds?.map((hold) => hold.sessionId)).toEqual([
+      'bot-group-member-room',
+      'owner-home'
+    ])
+  })
+
+  it('follows an agent the owner picked and restored while the move was being saved', async () => {
+    const { env, wiring, moveToCodex } = await roomWiring()
+    const edits = [
+      env.bots.update('bot-1', { agent: 'gemini' }),
+      env.bots.update('bot-1', { agent: 'claude' })
+    ]
+    await Promise.all([moveToCodex(), ...edits])
+    expect(env.bot().fallbackHolds).toMatchObject([{ released: true }])
+    expect(wiring.resolveDefaultTargetSelection(roomSeat('codex'))).toMatchObject({
       agent: 'claude'
     })
   })

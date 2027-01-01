@@ -21,7 +21,8 @@ import { usageLimitContinueMutation } from './structured-agent-session-usage-lim
 import {
   cancelsCut,
   cutPredatesModelSwitch,
-  isUsageLimitChatOpen
+  isUsageLimitChatOpen,
+  usageLimitAsleep
 } from './structured-agent-session-usage-limit-disposition'
 import {
   pruneUsageLimitRestarts,
@@ -62,11 +63,14 @@ export async function sendUsageLimitProviderFallback(args: {
   const { deps, cold, attempts, id, cut } = args
   const fallback = deps.host.usageLimitProviderFallback
   const record = deps.host.store.getRecord(id)
+  const identity = attemptIdentity(cut)
   if (!fallback || !record || !isMovableCut(deps, record, cut)) {
-    attempts.delete(id)
+    // A hold such as workspace sleep can lift, so this cut's refused entries stay known.
+    if (attempts.get(id)?.identity !== identity) {
+      attempts.delete(id)
+    }
     return 'none'
   }
-  const identity = attemptIdentity(cut)
   let prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
   if (prior?.sent) {
     const move = prior.sentMove
@@ -118,9 +122,12 @@ export async function sendUsageLimitProviderFallback(args: {
   if (!release) {
     return 'waiting'
   }
+  let sentId: string | undefined
   // A move that surely did not go gives its launch back, as the usual continue's send does.
   const drop = (): void => {
-    fallback.abort(id)
+    if (sentId) {
+      fallback.abort(id, sentId)
+    }
     release()
   }
   const attempt: UsageLimitFallbackAttempt = {
@@ -145,7 +152,6 @@ export async function sendUsageLimitProviderFallback(args: {
     }
     return cut.resetsAt !== undefined && cut.resetsAt <= deps.now() ? 'none' : 'waiting'
   }
-  let sentId: string | undefined
   try {
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
@@ -180,7 +186,7 @@ export async function sendUsageLimitProviderFallback(args: {
     })
     if (result.ok) {
       if (to.agent === record.provider) {
-        await keepMovedModel(deps, id, to, record.options)
+        await keepMovedModel(deps, id, to, record)
       }
       fallback.sent?.(record, mutation.envelope.clientOperationId)
       attempts.set(id, {
@@ -251,7 +257,7 @@ function isMovableCut(
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
     host.ephemeralSession?.(record.sessionId) !== true &&
     record.location.executionHostId === host.store.hostId &&
-    host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) !== true &&
+    !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
     host.usageLimitAutoContinue?.isSupersededRun?.(record.sessionId, cut.turnEndedAt) !== true &&
     isUsageLimitChatOpen(host.store, record.sessionId) &&
     !cancelsCut(record.usageLimitContinueCancel, cut)

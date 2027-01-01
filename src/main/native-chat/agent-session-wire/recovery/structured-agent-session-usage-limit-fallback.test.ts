@@ -216,6 +216,43 @@ describe('usage-limit provider fallback', () => {
     expect(rig.events).toEqual([])
   })
 
+  it('goes on after the refused entry once a workspace that slept between attempts wakes', async () => {
+    const rig = harness(['codex', 'gemini'])
+    const refuse = { ok: false, refusal: { code: 'agent_session_operation_invalid' } }
+    let now = RESET_AT - 500_000
+    Object.assign(rig.deps, {
+      now: () => now,
+      send: async (params: Record<string, unknown>) => {
+        rig.sends.push(params)
+        return refuse
+      }
+    })
+    await rig.move()
+    now += 61_000
+    rig.setAsleep(true)
+    expect(await rig.move()).toBe('none')
+    rig.setAsleep(false)
+    await rig.move()
+    expect(rig.sends.map((send) => send.targetSelection)).toEqual([
+      { agent: 'codex' },
+      { agent: 'gemini' }
+    ])
+  })
+
+  it('moves a chat woken after its workspace was released', async () => {
+    const rig = harness(['codex'])
+    Object.assign(rig.deps.host.usageLimitAutoContinue!, {
+      isWorkspaceAsleep: (_id: string, _host?: string, awake?: boolean) => awake !== true
+    })
+    expect(await rig.move()).toBe('sent')
+    const asleep = harness(['codex'])
+    asleep.setRecord({ ...record, sleptAt: 1 } as AgentSessionRecord)
+    Object.assign(asleep.deps.host.usageLimitAutoContinue!, {
+      isWorkspaceAsleep: (_id: string, _host?: string, awake?: boolean) => awake !== true
+    })
+    expect(await asleep.move()).toBe('none')
+  })
+
   it('refuses the move at admission when the person cancelled it meanwhile', async () => {
     const rig = harness(['codex'])
     const admitted = admitAfter(rig, () =>
@@ -452,11 +489,34 @@ describe('usage-limit provider fallback', () => {
       rig.deps,
       'chat-1',
       { agent: 'claude', model: 'sonnet' },
-      {
-        model: 'opus'
-      }
+      { options: { model: 'opus' } }
     )
     expect(saved.options).toEqual({ model: 'sonnet' })
+  })
+
+  it('keeps a pick that went away from the starting model and back during the move', async () => {
+    const rig = harness([])
+    const picked = {
+      ...record,
+      updatedAt: 3,
+      options: { model: 'opus' },
+      lastModelPick: { fromModel: 'haiku', toModel: 'opus', changedBy: { at: 3 } }
+    } as AgentSessionRecord
+    const saves: unknown[] = []
+    rig.setRecord(picked)
+    Object.assign(rig.deps.host.store, {
+      replaceSessionOptions: async (args: unknown) => {
+        saves.push(args)
+        return picked
+      }
+    })
+    await keepMovedModel(
+      rig.deps,
+      'chat-1',
+      { agent: 'claude', model: 'sonnet' },
+      { options: { model: 'opus' } }
+    )
+    expect(saves).toEqual([])
   })
 
   it('keeps a restart slot another send still holds', () => {
