@@ -44,15 +44,26 @@ vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
     }
   })
 }))
+const rpcMocks = vi.hoisted(() => ({
+  call: vi.fn()
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async () => ({
-    runtimeId: 'current',
-    capabilities: ['agent-session.attachments.v1']
-  })
+  callRuntimeRpc: rpcMocks.call
 }))
 
+const ownerMocks = vi.hoisted(() => ({
+  current: {
+    kind: 'runtime-session' as const,
+    sessionId: 'session-1',
+    environmentId: 'env-1',
+    pairingRevision: 1
+  },
+  continued: true
+}))
 vi.mock('@/store/native-chat/attachments/native-chat-attachment-owner', () => ({
-  resolveNativeChatRuntimeSessionAttachmentOwner: () => OWNER
+  resolveNativeChatRuntimeSessionAttachmentOwner: () => ownerMocks.current,
+  continuedNativeChatRuntimeSessionAttachmentOwner: (owner: unknown) =>
+    ownerMocks.continued ? ownerMocks.current : owner
 }))
 
 const host = vi.hoisted((): { state: string; regained: Map<string, Set<() => void>> } => ({
@@ -92,6 +103,12 @@ describe('native-chat staged remote uploads', () => {
 
   beforeEach(() => {
     host.state = 'connected'
+    ownerMocks.current = { ...OWNER }
+    ownerMocks.continued = true
+    rpcMocks.call.mockReset().mockResolvedValue({
+      runtimeId: 'current',
+      capabilities: ['agent-session.attachments.v1']
+    })
     upload.mockReset()
     vi.stubGlobal('window', {
       api: {
@@ -293,5 +310,89 @@ describe('native-chat staged remote uploads', () => {
     } finally {
       window.api.fs.stat = origStat
     }
+  })
+  it('retries a failed upload with the current pairing revision instead of the stale one', async () => {
+    const path = '/tmp/stale.png'
+    upload.mockRejectedValueOnce(new Error('Upload failed.')).mockResolvedValue({
+      uploaded: [{ sourcePath: path, path: '/host/agent-session-attachments/u2/stale.png' }],
+      skipped: [],
+      failed: []
+    })
+    stageNativeChatDraftFile(scope, path)
+    await startNativeChatStagedUploads(scope, OWNER, [path])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({
+        status: 'failed',
+        owner: OWNER
+      })
+    )
+
+    // A reconnect rotated the pairing revision; the retry must reach the active endpoint.
+    ownerMocks.current = { ...OWNER, pairingRevision: 2 }
+    retryNativeChatStagedUpload(path)
+    await vi.waitFor(() => expect(getNativeChatStagedUploadState(path)).toBeUndefined())
+    expect(upload).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        environmentId: 'env-1',
+        sessionId: 'session-1',
+        expectedEnvironmentPairingRevision: 2,
+        expectedEnvironmentRuntimeId: 'current',
+        paths: [path]
+      })
+    )
+  })
+
+  it('records the attempted pairing when retry preparation rejects', async () => {
+    const path = '/tmp/prepare-reject.png'
+    upload.mockRejectedValueOnce(new Error('Link dropped'))
+    stageNativeChatDraftFile(scope, path)
+    await startNativeChatStagedUploads(scope, OWNER, [path])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({
+        status: 'failed',
+        owner: OWNER
+      })
+    )
+
+    ownerMocks.current = { ...OWNER, pairingRevision: 2 }
+    rpcMocks.call.mockRejectedValueOnce(new Error('Status RPC unavailable'))
+    retryNativeChatStagedUpload(path)
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({
+        status: 'failed',
+        owner: ownerMocks.current,
+        reason: expect.any(String)
+      })
+    )
+  })
+
+  it('does not retry against a re-paired host unless it is proven to be the same machine', async () => {
+    const path = '/tmp/repaired.png'
+    upload
+      .mockRejectedValueOnce(new Error('Upload failed.'))
+      .mockRejectedValueOnce(new Error('Host refused the old pairing'))
+    stageNativeChatDraftFile(scope, path)
+    await startNativeChatStagedUploads(scope, OWNER, [path])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({
+        status: 'failed'
+      })
+    )
+
+    // Same environment id, newer revision, but a re-pair to a different machine: not continued.
+    ownerMocks.current = { ...OWNER, pairingRevision: 2 }
+    ownerMocks.continued = false
+    retryNativeChatStagedUpload(path)
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(2))
+    // The retry did run, but never against the replacement machine's pairing.
+    expect(upload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedEnvironmentPairingRevision: 1 })
+    )
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({
+        status: 'failed',
+        owner: OWNER
+      })
+    )
   })
 })
