@@ -175,7 +175,8 @@ export class ManagedRuntimeAutoUpdater {
           join(this.root, state.installedVersion, RUNTIME_RELEASE_RECEIPT)
         ).catch(() => null)
         const age = receipt ? Date.now() - receipt.mtimeMs : Number.POSITIVE_INFINITY
-        if (age >= 0 && age < cooldown.intervalMs) {
+        // Allow sub-second/minor filesystem mtime skew ahead of Date.now() on freshly written receipts.
+        if (age >= -60_000 && age < cooldown.intervalMs) {
           return false
         }
       }
