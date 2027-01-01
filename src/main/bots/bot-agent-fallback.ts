@@ -7,7 +7,8 @@ import {
 } from '#shared/bots/core/bot-record-schemas'
 import {
   effectiveBotFallbackEntries,
-  remainingBotFallbackEntries
+  remainingBotFallbackEntries,
+  type BotFallbackEntry
 } from '#shared/bots/bot-fallback-agents'
 import { botFallbackHoldState, withFallbackHold } from '#shared/bots/fallback/bot-fallback-holds'
 import { botAutomationSetup, botOnSetup } from '#shared/bots/settings/bot-agent-setup'
@@ -43,6 +44,8 @@ export type BotAgentFallbackDeps = {
   chatDeleted?: (sessionId: string) => boolean
   /** The agent a chat runs on, so a released hold stays until its chat follows; absent, none is kept. */
   chatAgent?: (sessionId: string) => string | undefined
+  /** The first session of the chat's /clear lineage. */
+  rootOfSession?: (sessionId: string) => string
   now?: () => number
 }
 
@@ -103,11 +106,12 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     )
   }
   const record = async (
-    sessionId: string,
+    session: AgentSessionRecord,
     bot: Bot,
     move: PendingMove,
     previousProvider?: string
   ): Promise<boolean> => {
+    const { sessionId, providerSwitchedAtFence } = session
     const from = move.from?.agent ?? previousProvider
     const to = move.to.agent
     if (from === undefined || !isBuiltInBotAgent(to)) {
@@ -134,7 +138,16 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     unsaved.set(sessionId, {
       botId: bot.id,
       agentChanges: deps.bots.agentChanges(bot.id),
-      hold: { sessionId, botAgent: bot.agent, to, ...(moves.length ? { moves } : {}) }
+      hold: {
+        sessionId,
+        botAgent: bot.agent,
+        to,
+        entry: { ...move.to, agent: to },
+        ...(providerSwitchedAtFence === undefined
+          ? {}
+          : { switchedAtFence: providerSwitchedAtFence }),
+        ...(moves.length ? { moves } : {})
+      }
     })
     const written = new Map<string, unknown>()
     await deps.bots.update(bot.id, (current) => {
@@ -175,6 +188,30 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       session.options.model === botEffectiveLaunchOptions(settings, bot).model &&
       holdState(bot, session.sessionId, session.provider) === undefined
     )
+  }
+  /** A chat that never moved, and whose agent and model nobody picked, is where it started, whatever
+   *  the default model is now. */
+  const neverMoved = (bot: Bot, owner: Bot, session: AgentSessionRecord): boolean =>
+    session.provider === bot.agent &&
+    session.providerSwitchedAtFence === undefined &&
+    session.lastModelPick === undefined &&
+    session.forkedFrom === undefined &&
+    (deps.rootOfSession?.(session.sessionId) ?? session.sessionId) === session.sessionId &&
+    (unsavedHold(owner, session.sessionId) ?? savedHold(owner, session.sessionId)) === undefined
+  /** The entry the chat's last move put it on, unless someone picked another agent or model since. */
+  const movedTo = (owner: Bot, session: AgentSessionRecord): BotFallbackEntry | undefined => {
+    const { sessionId, provider, options } = session
+    const hold = unsavedHold(owner, sessionId) ?? savedHold(owner, sessionId)
+    return hold?.entry &&
+      holdState(owner, sessionId, provider) === 'held' &&
+      hold.switchedAtFence === session.providerSwitchedAtFence &&
+      // A reported model is no pick; an entry without a model is only ever reached by a switch,
+      // which clears earlier picks.
+      (hold.entry.model === undefined
+        ? session.lastModelPick === undefined
+        : hold.entry.model === options?.model)
+      ? hold.entry
+      : undefined
   }
   /** The bot a chat's fallback order starts from: a run on an agent its automation pins starts from
    *  that agent, and moves only when the automation opts in, since a person picked that agent.
@@ -224,7 +261,11 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
               effort: session.options?.effort
             },
             deps.getSettings?.(),
-            from.pinnedModel !== true && onPrimaryDefault(from.bot, session)
+            movedTo(owner, session) ??
+              (from.pinnedModel !== true &&
+              (neverMoved(from.bot, owner, session) || onPrimaryDefault(from.bot, session))
+                ? 'primary'
+                : undefined)
           )
     },
     begin: (sessionId, to, clientMessageId, from, turnItemId) => {
@@ -256,7 +297,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         return
       }
       take(session.sessionId, clientMessageId)
-      void record(session.sessionId, bot, move).catch((error: unknown) => {
+      void record(session, bot, move).catch((error: unknown) => {
         console.warn('[bots] the fallback move could not be recorded', bot.id, error)
       })
     },
@@ -283,7 +324,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       if (move.to.agent !== session.provider || !bot || previousProvider === undefined) {
         return false
       }
-      return record(session.sessionId, bot, move, previousProvider)
+      return record(session, bot, move, previousProvider)
     }
   }
 }

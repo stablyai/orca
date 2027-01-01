@@ -6,6 +6,7 @@ import {
 } from './fallback/shared-fallback-agents'
 import {
   fallbackAgentsOfEntries,
+  fallbackEntryKey,
   fallbackOrderIndex,
   isCurrentFallbackEntry,
   needsFallbackEntries,
@@ -84,11 +85,18 @@ export function remainingBotFallbackEntries(
   bot: BotFallbackFields,
   current: { agent: string; model?: string | undefined; effort?: string | undefined },
   settings?: SharedFallbackAgentsSettings | null,
-  /** The chat never moved and runs the primary's default model, so it sits at the primary. */
-  onPrimary = false
+  /** Where the chat is known to sit; without it, or once the owner removed that entry, it sits where
+   *  its agent and model do. */
+  place?: 'primary' | BotFallbackEntry
 ): BotFallbackEntry[] {
   const order = [primaryOf(bot), ...effectiveBotFallbackEntries(bot, settings)]
-  const at = onPrimary ? 0 : fallbackOrderIndex(order, current)
+  const saved =
+    place === 'primary'
+      ? 0
+      : place
+        ? order.findIndex((entry) => fallbackEntryKey(entry) === fallbackEntryKey(place))
+        : -1
+  const at = saved !== -1 ? saved : fallbackOrderIndex(order, current)
   return at === -1
     ? []
     : order

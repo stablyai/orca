@@ -105,6 +105,17 @@ export const BotFallbackHoldSchema = lazyZodSchema(() =>
     to: z.enum(BOT_AGENTS),
     /** The owner changed the bot's agent since, so the chat follows that agent again. */
     released: z.literal(true).optional().catch(undefined),
+    /** The list entry it moved to, and the chat's last agent switch then, so its place in the order
+     *  does not depend on the model it reports. Older hosts drop both. */
+    entry: z
+      .object({
+        agent: z.enum(BOT_AGENTS),
+        model: z.string().min(1).optional(),
+        effort: z.string().min(1).optional()
+      })
+      .optional()
+      .catch(undefined),
+    switchedAtFence: z.number().int().nonnegative().optional().catch(undefined),
     /** Each move's send by the turn whose limit it continued, newest last, so a run on that turn
      *  still follows it after a restart. Older hosts drop it. */
     moves: z

@@ -79,7 +79,7 @@ describe('bot fallback agents', () => {
     ])
     // On the primary's own default, a later entry naming that same model is not where it sits.
     const onDefault = { agent: 'claude', model: 'sonnet' }
-    expect(remainingBotFallbackEntries(bot, onDefault, undefined, true)).toEqual([
+    expect(remainingBotFallbackEntries(bot, onDefault, undefined, 'primary')).toEqual([
       opusHigh,
       { agent: 'codex' }
     ])
