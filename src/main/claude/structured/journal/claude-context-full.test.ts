@@ -3,9 +3,10 @@ import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-s
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
 function failuresAfterCompaction(
-  compactError: string,
+  compactError: string | null,
   result: string,
-  fields?: { terminal_reason?: string; api_error_status?: number }
+  fields?: { terminal_reason?: string; api_error_status?: number },
+  syntheticReply?: true
 ): string[] {
   const bodies: AgentJournalItemBody[] = []
   const journal = createClaudeJournalTranslator({
@@ -26,14 +27,26 @@ function failuresAfterCompaction(
   const text = (value: string) => [{ type: 'text', text: value }]
   send({ type: 'user', uuid: 'prompt', message: { role: 'user', content: text('hi') } }, true)
   // As Claude Code 2.1.354 reports it.
-  send({
-    type: 'system',
-    subtype: 'status',
-    uuid: 'status',
-    status: null,
-    compact_result: 'failed',
-    compact_error: compactError
-  })
+  if (compactError !== null) {
+    send({
+      type: 'system',
+      subtype: 'status',
+      uuid: 'status',
+      status: null,
+      compact_result: 'failed',
+      compact_error: compactError
+    })
+  }
+  if (syntheticReply) {
+    // Claude Code also writes the error as a synthetic assistant message before its result.
+    send({
+      type: 'assistant',
+      uuid: 'reply',
+      is_api_error_message: true,
+      api_error_status: 500,
+      message: { role: 'assistant', model: '<synthetic>', content: text(result) }
+    })
+  }
   send({
     type: 'result',
     subtype: 'success',
@@ -127,4 +140,78 @@ it('keeps the compacting line until its boundary, and never past a failure or th
   expect(linesAfter(ended('success'), boundary)).toEqual([line, null])
   expect(linesAfter(ended('success'), reply)).toEqual([line, null])
   expect(linesAfter(ended('failed'))).toEqual([line, null])
+})
+
+// A gateway wraps the provider's refusal in a 500 and Claude never compacts, so no compaction is held.
+const gatewayRefusal =
+  'Error calling acompletion for non-Anthropic model: BadRequestError: OpenAIException - input token limit is 1048576'
+
+it('identifies full context for a gateway input-token refusal without a held compaction', () => {
+  expect(
+    failuresAfterCompaction(null, `API Error: 500 ${gatewayRefusal}`, { api_error_status: 500 })
+  ).toEqual(['contextFull'])
+  expect(failuresAfterCompaction(null, gatewayRefusal)).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(null, `${gatewayRefusal} · Server-side issue`, {
+      api_error_status: 500
+    })
+  ).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(
+      null,
+      `API Error: 500 ${gatewayRefusal}. This is a server-side issue, usually temporary`,
+      {
+        api_error_status: 500
+      }
+    )
+  ).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(null, `API Error: 500 ${gatewayRefusal}\nSee the gateway log`, {
+      api_error_status: 500
+    })
+  ).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(
+      null,
+      `API Error: 500 ${gatewayRefusal}`,
+      { api_error_status: 500 },
+      true
+    )
+  ).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(
+      null,
+      `500 Error calling acompletion for non-Anthropic model: BadRequestError: OpenAIException - Input exceeds the context limit (1048568 tokens). Please shorten the input.`,
+      { api_error_status: 500 }
+    )
+  ).toEqual(['contextFull'])
+})
+
+it('leaves other 500s, overloads, rate limits and per-time-unit token limits as they read today', () => {
+  const texts = [
+    'API Error: 500 Internal server error',
+    'API Error: 529 Overloaded',
+    'API Error: 429 input token limit is 1048576 per minute',
+    'API Error: 500 input token limit is 30,000 per minute',
+    'API Error: 500 input token limit is 30000 (TPM)',
+    'API Error: 500 input token limit is 1.5M TPM',
+    'API Error: 500 rate limit: input tokens per minute exceeded'
+  ]
+  for (const text of texts) {
+    expect(
+      failuresAfterCompaction(null, text, { api_error_status: Number(/\d{3}/.exec(text)?.[0]) })
+    ).toEqual([text])
+  }
+  // The number ends at character 512, the limit for shown details.
+  const longText = `${' input token limit is 30000'.padStart(512, 'x')} per minute`
+  expect(failuresAfterCompaction(null, longText, { api_error_status: 500 })).not.toContain(
+    'contextFull'
+  )
+  // A turn the user stopped is no failure, so it never reads as a full chat.
+  expect(
+    failuresAfterCompaction(null, `API Error: 500 ${gatewayRefusal}`, {
+      api_error_status: 500,
+      terminal_reason: 'aborted_streaming'
+    })
+  ).not.toContain('contextFull')
 })

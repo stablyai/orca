@@ -77,7 +77,7 @@ function AddressPickerItem({
   )
 }
 
-export type AddressPickerProps = {
+type AddressPickerProps = {
   options: readonly AddressOption[]
   customOptions?: readonly AddressOption[]
   value: string | undefined

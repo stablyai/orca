@@ -131,7 +131,7 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
     },
     launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
     launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true,
-    launchAuthSwitched: () => deps.adapter.launchAuthSwitched?.(sessionId) === true
+    launchAuthSwitched: () => deps.adapter.launchAuthSwitched?.(sessionId) ?? false
   }
 }
 

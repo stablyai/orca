@@ -19,7 +19,7 @@ import {
   orcadLivenessProbeCommand,
   orcadLivenessProvenExited,
   parseOrcadLiveness
-} from '../install/orcad-remote-launch'
+} from '../install/launch/orcad-remote-launch'
 import {
   posixSlotLivePidShellFunction,
   posixSlotServerArgsMatchShellFunction

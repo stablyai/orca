@@ -5,6 +5,11 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import {
+  agentVerdictDisplayMark,
+  type AgentMainAgentVerdictSource
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { BotRosterEntry } from '../../shared/bot-roster'
 import { sliceAtGraphemeCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
@@ -57,6 +62,25 @@ export function ago(at: number | undefined, now: number): string | null {
 
 export function agentStateWords(state: string): string {
   return AGENT_STATE_WORDS[state] ?? state
+}
+
+export function agentOutcomeSuffix(
+  agent: AgentMainAgentVerdictSource,
+  subject = agent.state === 'done' ? '' : 'lead '
+): string {
+  const mark = agentVerdictDisplayMark(agent)
+  return mark ? ` (${subject}${mark})` : ''
+}
+
+/** The sidebar's freshness rule: an old report of a turn in progress doesn't say it still is. */
+export function reportedStateWords(agent: RuntimeWorktreeAgentRow, now: number): string {
+  const words = agentStateWords(agent.state) + agentOutcomeSuffix(agent)
+  const fresh = agent.subagentObservation
+    ? agent.subagentObservation === 'live'
+    : isAgentStatusFresh(agent, now)
+  return agent.state === 'done' || fresh
+    ? words
+    : `last reported ${words}, current state unverified`
 }
 
 /** Hosts up to v1.4.72 send rows without `agents`, which does not mean that none is open. */
@@ -129,8 +153,8 @@ function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: numb
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
   const state =
     !agent.address && agent.hasLivePty
-      ? 'open, no handle yet'
-      : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
+      ? `open, no handle yet${agentOutcomeSuffix(agent, 'last turn ')}`
+      : reportedStateWords(agent, now)
   const when = ago(agent.updatedAt, now)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)
