@@ -34,6 +34,13 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.wakeHomeOnSideChatFailure !== undefined) {
+    const refusal = 'Only the owner can change whether a failed side chat wakes Home Chat.'
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+    await ownersRequestOnly(context, refusal, { botToken: params.botToken })
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)

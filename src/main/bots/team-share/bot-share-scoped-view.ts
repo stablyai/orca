@@ -13,7 +13,7 @@ import { botShareListedBots } from './bot-share-access'
 import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
+import { botShareReachesSession, botShareScopeOf, holdToSharedAgent } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
@@ -221,7 +221,11 @@ export function changedBotAnswer(
   context: Parameters<typeof botShareScopedView>[0],
   bot: Bot
 ): { bot: Bot } {
-  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
+  holdToSharedAgent(context, bot.id)
+  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? {
+    ...bot,
+    wakeHomeOnSideChatFailure: bot.wakeHomeOnSideChatFailure ?? true
+  }
   return {
     bot: { ...shown, workChoiceDefaults: context.runtime.parts.bots.records.workChoices(null) }
   }

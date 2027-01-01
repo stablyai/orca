@@ -7,6 +7,7 @@ import {
   Brain,
   Eye,
   Laptop,
+  MessageSquareWarning,
   Moon,
   Plug,
   Server,
@@ -300,6 +301,7 @@ export function BotSettingsRoot({
   const deleteBot = useDeleteBot(bot, () => mounted.current)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
+  const wakeHomeLabel = t('settings.bots.wakeHomeOnSideChatFailure', 'Wake Home Chat on failure')
   const sharingOffered = useTeamSharingOffered()
   const [sharingCopy, setSharingCopy] = useState(false)
   const picture = useBotPictureSetting(bot, update)
@@ -384,6 +386,27 @@ export function BotSettingsRoot({
       </SettingsInsetGroup>
       <SettingsInsetGroup>
         <BotWorkChoiceRows bot={bot} update={update} />
+        {bot.wakeHomeOnSideChatFailure !== undefined ? (
+          <SettingsInsetRow
+            icon={<MessageSquareWarning />}
+            title={wakeHomeLabel}
+            detail={t(
+              'settings.bots.wakeHomeOnSideChatFailureDescription',
+              'When a side chat fails and won’t retry, send its error to Home Chat. The error stays visible in the side chat either way.'
+            )}
+            wrapDetail
+            end={
+              <BotSettingsSwitch
+                checked={bot.wakeHomeOnSideChatFailure}
+                disabled={controlsOff}
+                aria-label={wakeHomeLabel}
+                onCheckedChange={(wakeHomeOnSideChatFailure) =>
+                  void update({ wakeHomeOnSideChatFailure })
+                }
+              />
+            }
+          />
+        ) : null}
         <BotItemsSettingsGroup bot={bot} update={update} />
       </SettingsInsetGroup>
       <SettingsInsetGroup>

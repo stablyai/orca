@@ -2920,6 +2920,8 @@
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
       "useWorkers": "Use worker agents",
       "useWorkersDescription": "Bots hand code work to other agents, so several tasks can run at once. When off, they do it themselves.",
+      "wakeHomeOnSideChatFailure": "Wake Home Chat on failure",
+      "wakeHomeOnSideChatFailureDescription": "When a side chat fails and won’t retry, send its error to Home Chat. The error stays visible in the side chat either way.",
       "trackTasks": "Track tasks and questions",
       "defaultSaveFailed": "Couldn’t save this setting for your bots.",
       "trackTasksDescription": "Bots list them under Needs you and In progress. When off, they are only in the chat.",

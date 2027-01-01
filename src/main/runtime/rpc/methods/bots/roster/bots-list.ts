@@ -55,6 +55,8 @@ export const BOT_LIST_METHOD = defineMethod({
       bots: listing.bots.map((bot) => ({
         ...bot,
         workChoiceDefaults,
+        // An older host or a teammate's view omits the switch.
+        wakeHomeOnSideChatFailure: bot.wakeHomeOnSideChatFailure ?? true,
         itemsSeen: itemsSeenForViewer(viewer, bot),
         itemActivityMarks: bot.itemActivityMarks ?? {}
       })),
