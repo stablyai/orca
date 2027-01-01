@@ -212,12 +212,22 @@ export function assertRemovable(
   if (!account) {
     throw new Error('Antigravity account was not found.')
   }
-  const resolved = current ? resolveLogin(initial.accounts, current) : null
-  if (
-    (resolved?.status === 'match' && resolved.account.id === id) ||
-    (resolved?.status === 'ambiguous' && resolved.matches.some((entry) => entry.id === id))
-  ) {
-    throw new Error('Switch agy to another account before removing the one it is signed in to.')
+  if (current) {
+    const resolved = resolveLogin(initial.accounts, current)
+    // Removing a candidate must never make a shared email prove ownership of another login.
+    if (
+      (resolved.status === 'ambiguous' && resolved.matches.some((entry) => entry.id === id)) ||
+      (resolved.status === 'match' &&
+        resolved.account.id === id &&
+        resolveLogin(
+          initial.accounts.filter((entry) => entry.id !== id),
+          current
+        ).status !== 'none')
+    ) {
+      throw new Error(
+        'Switch agy to another account before removing a login with multiple matches.'
+      )
+    }
   }
   return account
 }

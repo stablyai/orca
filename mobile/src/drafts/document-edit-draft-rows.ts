@@ -1,11 +1,14 @@
+import { canonicalJson } from '#shared/json/canonical-json'
 import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
 import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   durableDraftRow,
+  fitsDeviceStore,
   keepDurableDraftRow,
   pageDraftRowBackend,
   releaseDurableDraftRow,
   resetDurableDraftRowsForTests,
+  splitDraftRowKey,
   workspaceDraftRowKey,
   type DurableDraftRow,
   type DurableDraftRowBackend,
@@ -55,6 +58,21 @@ const bumpDiscardVersion = (key: string): void => {
   }
 }
 
+type AdoptedListener = (before: DocumentEditDraft | null, now: DocumentEditDraft | null) => void
+const adoptedListeners = new Map<string, Set<AdoptedListener>>()
+
+/** Tells an open editor that another page changed its saved edits, so it decides again what to offer. */
+export function onDocumentEditDraftAdopted(key: string, listener: AdoptedListener): () => void {
+  const listeners = adoptedListeners.get(key) ?? new Set()
+  adoptedListeners.set(key, listeners.add(listener))
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      adoptedListeners.delete(key)
+    }
+  }
+}
+
 export const fileEditDraftKey = (scope: WorkspaceDraftScope, path: string): string =>
   workspaceDraftRowKey('fileEdit', scope, path)
 
@@ -89,6 +107,20 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
           const parsed = documentEditDraftSchema.safeParse(value)
           if (!created.saved && parsed.success) {
             created.draft = parsed.data
+          }
+        },
+        adopt: (value, before) => {
+          const ours = documentEditDraftSchema.safeParse(before).data ?? null
+          const theirs = documentEditDraftSchema.safeParse(value).data ?? null
+          // A draft past the store's cap comes back shrunk, which is no other page's doing.
+          const kept = ours && !fitsDeviceStore(ours) ? shrinkDocumentEditDraft(ours) : ours
+          if (
+            canonicalJson(created.draft) === canonicalJson(ours) &&
+            canonicalJson(theirs) !== canonicalJson(kept)
+          ) {
+            created.draft = theirs
+            created.offered = null
+            adoptedListeners.get(key)?.forEach((listener) => listener(ours, theirs))
           }
         }
       })
@@ -179,11 +211,12 @@ async function readStoredDraftValue(
   key: string,
   fallback?: DurableDraftRowBackend
 ): Promise<StoredDraftRead> {
-  const store = readPageDeviceStore()
+  const { hostId, storeKey } = splitDraftRowKey(key)
+  const store = readPageDeviceStore(hostId)
   if (!store?.available()) {
     return (fallback ?? pageDraftRowBackend(key)).read()
   }
-  const read = await store.read('draft', [key])
+  const read = await store.read('draft', [storeKey])
   if (read.status !== 'ok') {
     return { ok: false }
   }
