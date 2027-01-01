@@ -291,7 +291,7 @@ export class SessionSearchFileRecords {
     const unique = paths.length > 1 ? [...new Set(paths)] : paths
     const stmt = this.cachedStmt(
       `SELECT ${FILE_ROW_COLUMNS} FROM json_each(?) p
-       JOIN files f ON f.path = p.value LEFT JOIN sessions s ON s.id = f.session_row_id`
+       CROSS JOIN files f ON f.path = p.value LEFT JOIN sessions s ON s.id = f.session_row_id`
     )
     const rows: SessionSearchFileRow[] = []
     for (let start = 0; start < unique.length; start += FILES_BY_PATHS_CHUNK_SIZE) {

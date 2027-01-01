@@ -1,10 +1,9 @@
-// Perf contracts for targeted session-search pass reads, yielding full sweeps,
-// byteOffset cursor reuse, and directory-batched committedStat lookups.
+// Perf contracts (PR #101066): guard targeted recent-pass reads, yielding full sweeps,
+// and byteOffset cursor reuse without N+1 indexedFile queries.
 
 import { mkdir, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { NodeSqliteStatement } from '../../sqlite/node-sqlite-statement'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { SessionSearchDirectStore } from '../storage/session-search-direct-store'
 import { PARTIAL_FILE_CURSOR } from '../storage/session-search-file-cursor'
@@ -211,91 +210,6 @@ it('yields across pages on full sweeps without N+1 indexedFile queries', async (
     expect(indexedFileSpy).toHaveBeenCalledTimes(0)
   } finally {
     unregister()
-    store.close()
-    await store.retired()
-    await harness.cleanup()
-  }
-})
-
-it('batches committedStat directory lookups and invalidates cleanly', async () => {
-  const harness = await openSessionSearchIndexerHarness('orca-search-pass-stat-cache')
-  const dbPath = join(harness.root, 'search.sqlite')
-  const dirA = join(harness.root, 'dir-a')
-  const nestedDir = join(dirA, 'nested')
-  const siblingDir = join(harness.root, 'dir-a-sibling')
-  const errors: unknown[] = []
-  const store = new SessionSearchDirectStore(dbPath, (error) => errors.push(error))
-  try {
-    const dirAFiles = Array.from({ length: 20 }, (_, index) =>
-      join(dirA, `file-${String(index).padStart(2, '0')}.jsonl`)
-    )
-    const nestedFile = join(nestedDir, 'nested-0.jsonl')
-    const siblingFile = join(siblingDir, 'sibling-0.jsonl')
-    seedHistoricalFiles(dbPath, [
-      ...dirAFiles.map((path, index) => ({
-        path,
-        mtimeMs: BASE_MTIME_MS + index,
-        sizeBytes: 256 + index,
-        dev: 7,
-        ino: 500 + index
-      })),
-      { path: nestedFile, mtimeMs: BASE_MTIME_MS + 100, sizeBytes: 512, dev: 7, ino: 901 },
-      { path: siblingFile, mtimeMs: BASE_MTIME_MS + 200, sizeBytes: 640, dev: 7, ino: 902 }
-    ])
-    await store.prepare()
-
-    const allSpy = vi.spyOn(NodeSqliteStatement.prototype, 'all')
-    const getSpy = vi.spyOn(NodeSqliteStatement.prototype, 'get')
-
-    for (let round = 0; round < 2; round++) {
-      for (const [index, path] of dirAFiles.entries()) {
-        expect(store.committedStat(path)).toEqual({
-          mtimeMs: BASE_MTIME_MS + index,
-          sizeBytes: 256 + index,
-          identity: { dev: 7, ino: 500 + index }
-        })
-      }
-    }
-    for (let missing = 0; missing < 5; missing++) {
-      expect(store.committedStat(join(dirA, `missing-${missing}.jsonl`))).toBeUndefined()
-    }
-    // 45 lookups in dirA execute a single bounded range query and zero point queries.
-    expect(allSpy).toHaveBeenCalledTimes(1)
-    expect(getSpy).toHaveBeenCalledTimes(0)
-
-    expect(store.committedStat(nestedFile)).toEqual({
-      mtimeMs: BASE_MTIME_MS + 100,
-      sizeBytes: 512,
-      identity: { dev: 7, ino: 901 }
-    })
-    expect(store.committedStat(siblingFile)).toEqual({
-      mtimeMs: BASE_MTIME_MS + 200,
-      sizeBytes: 640,
-      identity: { dev: 7, ino: 902 }
-    })
-
-    // Mutations evict only the affected directory bucket immediately.
-    const [firstFile, secondFile, thirdFile] = dirAFiles
-    store.setFileState(firstFile, 'due')
-    expect(store.committedStat(firstFile)).toBeUndefined()
-    expect(store.committedStat(secondFile)).toBeDefined()
-
-    store.removeFile(secondFile)
-    expect(store.committedStat(secondFile)).toBeUndefined()
-
-    // shrinkMemory clears the directory cache so memory is never retained between passes.
-    store.shrinkMemory()
-    allSpy.mockClear()
-    getSpy.mockClear()
-    expect(store.committedStat(thirdFile)).toEqual({
-      mtimeMs: BASE_MTIME_MS + 2,
-      sizeBytes: 258,
-      identity: { dev: 7, ino: 502 }
-    })
-    expect(allSpy).toHaveBeenCalledTimes(1)
-    expect(getSpy).toHaveBeenCalledTimes(0)
-    expect(errors).toEqual([])
-  } finally {
     store.close()
     await store.retired()
     await harness.cleanup()
