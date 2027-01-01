@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
 import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '#shared/linear/linear-client-capabilities'
@@ -21,7 +21,9 @@ const { disconnectLinearLogin, keepConnectedLinearLogin, readWorkspaceLogin, sav
 const { readLinearSignIn } = await import('./linear-sign-in')
 const { connect, getClients, getStatus, selectWorkspace, testConnection } =
   await import('./linear-account-client')
-const { clearToken } = await import('./linear-token-store')
+const { clearToken, saveWorkspaceToken } = await import('./linear-token-store')
+const { LEGACY_WORKSPACE_ID, getLegacyViewerPath } = await import('./linear-credential-paths')
+const { resetLegacyViewerCache } = await import('./linear-legacy-viewer-store')
 const { resetCredentialCaches, saveApiKeyRefusal } = await import('./linear-workspace-registry')
 const { RuntimeLinearConnectionCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
@@ -104,6 +106,24 @@ describe('a saved Linear login whose expired token cannot be refreshed', () => {
     expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: true })
     await disconnectLinearLogin(WORKSPACE)
     expect(await readLinearSignIn(WORKSPACE)).toBeNull()
+  })
+
+  it('is the one named, also once ended, and not an old key of the same organization', async () => {
+    const path = getLegacyViewerPath()
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(
+      path,
+      JSON.stringify({ displayName: 'Old', organizationName: 'Acme', organizationId: WORKSPACE })
+    )
+    await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'old-key')
+    resetCredentialCaches()
+    resetLegacyViewerCache()
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: false })
+    serve(() => json(400, { error: 'invalid_grant' }))
+    await testConnection(WORKSPACE)
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: true })
+    await disconnectLinearLogin(WORKSPACE)
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Old', stopped: false })
   })
 
   it('is named by whoever signed in last', async () => {
