@@ -192,6 +192,31 @@ describe('redactLocalPaths', () => {
   )
 })
 
+describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
+  it.each([
+    [
+      '详情见https://example.com/a，文件在/Users/ada/secret/b.md',
+      '详情见https://example.com/a，文件在b.md'
+    ],
+    ['（https://example.com/a）/home/ada', '（https://example.com/a）~'],
+    [
+      String.raw`「https://example.com/a」はC:\Users\Ada Lovelace\b.md`,
+      '「https://example.com/a」はb.md'
+    ],
+    ['“https://example.com/a”和/Users/ada/b.md', '“https://example.com/a”和b.md'],
+    // Read as one path, this would show the second path's account name.
+    [String.raw`https://example.com/a，\\wsl$\Ubuntu\x /Users/ada`, 'https://example.com/a，x ~']
+  ])('hides a path that follows the punctuation after a URL %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
+
+  it('keeps URLs that hold such text, and whole link destinations', () => {
+    const text =
+      'https://ja.wikipedia.org/wiki/ジョン・スミス https://zh.wikipedia.org/wiki/北京（城市） https://example.com/wiki/北京/home/ada https://example.com/…/home/ada https://example.com/L’été/home/ada https://example.com/a，[my docs](https://example.com/图，一/home/ada)'
+    expect(redactLocalPaths(text)).toBe(text)
+  })
+})
+
 describe('redactLocalPaths with a spaced user-profile name', () => {
   it.each([
     [String.raw`Saved to C:\Users\John Smith\Documents\secret.txt now`, 'Saved to secret.txt now'],
