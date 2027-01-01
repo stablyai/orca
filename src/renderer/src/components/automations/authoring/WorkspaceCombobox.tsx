@@ -19,15 +19,12 @@ import {
   shownWorkspaceBranch
 } from './automation-picker-search'
 
-// Why: `py-1.5` around a 20px text line; fixed so rows never need measuring.
+// Fixed heights match the line and padding of each CommandOption density.
 const WORKSPACE_OPTION_HEIGHT = 32
+const MENU_OPTION_HEIGHT = 26
 const WORKSPACE_OPTION_OVERSCAN = 8
 // Why: matches `max-h-72`; seeds the first paint before the popover measures.
 const WORKSPACE_LIST_MAX_HEIGHT = 288
-
-function estimateWorkspaceOptionSize(): number {
-  return WORKSPACE_OPTION_HEIGHT
-}
 
 function WorkspaceName({
   worktree,
@@ -66,6 +63,8 @@ export function WorkspaceComboboxList({
   onSelect: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const menu = value === undefined ? 'menu' : undefined
+  const [inputFocused, setInputFocused] = React.useState(false)
   const listRef = React.useRef<HTMLDivElement | null>(null)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const optionIdPrefix = `${React.useId()}option`
@@ -90,7 +89,7 @@ export function WorkspaceComboboxList({
   const { virtualItems, totalSize, scrollToIndex, scrollToOffset } = useWindowedCommandVirtualizer({
     itemKeys: itemIds,
     scrollElement: () => listRef.current,
-    estimateSize: estimateWorkspaceOptionSize,
+    estimateSize: () => (menu ? MENU_OPTION_HEIGHT : WORKSPACE_OPTION_HEIGHT),
     activeIndex,
     overscan: WORKSPACE_OPTION_OVERSCAN,
     initialRect: { width: 0, height: WORKSPACE_LIST_MAX_HEIGHT }
@@ -131,9 +130,18 @@ export function WorkspaceComboboxList({
   }
 
   return (
-    <Command shouldFilter={false}>
+    <Command shouldFilter={false} surface={menu}>
       <CommandInput
         ref={setInputRef}
+        {...(menu && {
+          variant: menu,
+          wrapperClassName: 'relative h-7 shrink-0 border-0 px-0',
+          iconClassName:
+            'pointer-events-none absolute left-2.5 block size-3.5 stroke-[1.5] text-muted-foreground opacity-100',
+          className: 'h-full pl-8 pr-2.5',
+          onFocus: () => setInputFocused(true),
+          onBlur: () => setInputFocused(false)
+        })}
         value={query}
         onValueChange={handleQueryChange}
         onKeyDown={handleKeyDown}
@@ -144,7 +152,12 @@ export function WorkspaceComboboxList({
       />
       <CommandList ref={listRef} className="max-h-72">
         {filtered.length === 0 ? (
-          <div className="py-6 text-center text-sm text-muted-foreground">
+          <div
+            className={cn(
+              'text-center text-muted-foreground',
+              menu ? 'py-2 text-[13px]' : 'py-6 text-sm'
+            )}
+          >
             {t('auto.components.automations.WorkspaceCombobox.ee5b280eba', 'No workspaces found.')}
           </div>
         ) : (
@@ -158,14 +171,19 @@ export function WorkspaceComboboxList({
                 <CommandOption
                   key={worktree.id}
                   value={worktree.id}
-                  title={
-                    value === undefined ? `${worktree.displayName} · ${worktree.path}` : undefined
-                  }
+                  density={menu}
+                  selection={menu}
+                  title={menu ? `${worktree.displayName} · ${worktree.path}` : undefined}
                   id={`${optionIdPrefix}-${virtualRow.index}`}
                   aria-posinset={virtualRow.index + 1}
                   aria-setsize={filtered.length}
-                  selected={worktree.id === activeId}
-                  onHighlight={() => setHighlightedId(worktree.id)}
+                  selected={worktree.id === activeId && (!menu || inputFocused)}
+                  onHighlight={() => {
+                    if (menu && !inputFocused) {
+                      inputRef.current?.focus({ preventScroll: true })
+                    }
+                    setHighlightedId(worktree.id)
+                  }}
                   onSelect={() => onSelect(worktree.id)}
                   className="absolute left-0 top-0 w-full"
                   style={{
@@ -173,12 +191,12 @@ export function WorkspaceComboboxList({
                     transform: `translateY(${virtualRow.start}px)`
                   }}
                 >
-                  {value !== undefined ? (
+                  {!menu ? (
                     <Check
                       className={cn('size-4', value === worktree.id ? 'opacity-100' : 'opacity-0')}
                     />
                   ) : (
-                    <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                    <Folder className="size-3.5 shrink-0 stroke-[1.5] text-muted-foreground" />
                   )}
                   <span className="truncate">
                     <WorkspaceName worktree={worktree} sharedNames={sharedNames} />

@@ -7,6 +7,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
+import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { WorkspaceComboboxList } from '@/components/automations/authoring/WorkspaceCombobox'
 import { sharedWorkspaceNames } from '@/components/automations/authoring/automation-picker-search'
@@ -77,6 +78,7 @@ function WorkspaceItems({
   if (!from) {
     return null
   }
+  const showProjects = targets.some((row) => row.repoId !== project?.id)
   const move = (workspaceKey: string): void => {
     const { hostId } = from
     const elsewhere = ownerWindowKeyOfWorkspace(workspaceKey, hostId) !== currentWindowKey()
@@ -105,7 +107,7 @@ function WorkspaceItems({
       )}
       {targets.length > 0 ? (
         <div
-          className="w-80 max-w-full min-h-0"
+          className={cn('flex min-h-0 max-w-full flex-col', showProjects ? 'w-72' : 'w-60')}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               return
@@ -119,7 +121,7 @@ function WorkspaceItems({
         >
           <WorkspaceComboboxList
             preserveOrder
-            showProjects={targets.some((row) => row.repoId !== project?.id)}
+            showProjects={showProjects}
             worktrees={targets}
             sharedNames={sharedNames}
             setInputNode={setInputNode}
