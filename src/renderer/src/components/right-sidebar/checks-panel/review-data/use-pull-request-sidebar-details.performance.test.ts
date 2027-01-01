@@ -137,27 +137,44 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     expect(snap.current?.error).toContain('upstream/app#42')
   })
 
-  it('isolates settled and pending details when the project account changes', async () => {
-    const account = (user: string) => ({ ...REPO, ghAccount: { host: 'github.com', user } })
-    for (const pending of [false, true]) {
-      const pr = makePR(pending ? 99 : 42)
+  it.each(['settled', 'started', 'queued'])(
+    'isolates a %s read across account changes',
+    async (phase) => {
+      const pr = makePR(42)
       const snap: HookSnap = { current: null }
-      let body = 'read as alice'
-      const d = createDetailsDriver(() => makeDetails(pr, body))
-      const alice = pending
-        ? (d.held = Promise.withResolvers<GitHubWorkItemDetails | null>())
-        : null
-      await mountPR(pr, snap, account('alice'))
-      expect([d.calls, snap.current?.details?.body]).toEqual([1, pending ? undefined : body])
-      body = 'read as bob'
-      await mountPR(pr, snap, account('bob'))
-      expect.soft([d.calls, snap.current?.details?.body]).toEqual([2, 'read as bob'])
-      if (alice) {
-        await settle(() => alice.resolve(makeDetails(pr, 'late read as alice')))
-        expect.soft(snap.current?.details?.body).toBe('read as bob')
+      let user = 'alice'
+      const account = () => ({ ...REPO, ghAccount: { host: 'github.com', user } })
+      let calls = 0
+      const gate = Promise.withResolvers<void>()
+      const workItemDetails = async (args: { expectedGhAccount?: Repo['ghAccount'] | null }) => {
+        const first = ++calls === 1
+        if (first && phase === 'queued') {
+          await gate.promise
+        }
+        if (args.expectedGhAccount && args.expectedGhAccount.user !== user) {
+          throw new Error('Account changed')
+        }
+        const result = makeDetails(pr, `read as ${user}`)
+        if (first && phase === 'started') {
+          await gate.promise
+        }
+        return result
       }
+      vi.stubGlobal('api', { ...window.api, gh: { ...window.api?.gh, workItemDetails } })
+      const switchTo = async (login: string) => {
+        user = login
+        await mountPR(pr, snap, account())
+        return [calls, snap.current?.details?.body]
+      }
+      const initial = phase === 'settled' ? 'read as alice' : undefined
+      expect(await switchTo('alice')).toEqual([1, initial])
+      expect(await switchTo('bob')).toEqual([2, 'read as bob'])
+      await settle(() => gate.resolve())
+      expect(snap.current?.details?.body).toBe('read as bob')
+      const total = phase === 'queued' ? 3 : 2
+      expect(await switchTo('alice')).toEqual([total, 'read as alice'])
     }
-  })
+  )
 
   it('binds setBody to its originating PR so a late save after switching A -> B patches A and leaves B untouched', async () => {
     const d = createDetailsDriver((n) => makeDetails(makePR(n), `PR #${n} initial body`))

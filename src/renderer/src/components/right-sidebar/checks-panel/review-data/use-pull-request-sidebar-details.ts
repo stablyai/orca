@@ -110,11 +110,12 @@ export function callSidebarGitHub<
   return callGitHubTargetOperation<Method>({
     target: runtimeTargetForOwnerEnvironment(host.kind === 'runtime' ? host.environmentId : null),
     ownerRepo: opts?.ownerRepo ?? undefined,
+    expectedGhAccount: method === 'github.workItemDetails' ? (repo.ghAccount ?? null) : undefined,
     method,
     params: { repo: repo.id, ...params },
     read: opts?.read,
     canonical: opts?.canonical,
-    local: (exact) => localFn(exact.ownerRepo ? { ...base, ownerRepo: exact.ownerRepo } : base)
+    local: (exact) => localFn({ ...base, ...exact })
   })
 }
 
