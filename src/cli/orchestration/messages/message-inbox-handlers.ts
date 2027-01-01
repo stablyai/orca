@@ -18,6 +18,12 @@ import { formatMessageViewText, toMessageView, type MessageView } from './messag
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
+function formatEmptyInbox(otherMailboxes: readonly string[] = []): string {
+  return otherMailboxes.length === 0
+    ? 'No messages.'
+    : `No messages. Other mailboxes with mail: ${otherMailboxes.join(', ')} (pass one as --terminal).`
+}
+
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
@@ -106,14 +112,14 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
         }),
         text: (fields) =>
           fields.messages.length === 0
-            ? 'No messages.'
+            ? formatEmptyInbox(fields.otherMailboxes)
             : fields.messages.map((view) => formatMessageViewText(view)).join('\n\n')
       })
       return
     }
     printResult(result, json, (value) => {
       if (value.count === 0) {
-        return 'No messages.'
+        return formatEmptyInbox(value.otherMailboxes)
       }
       return value.messages
         .map((message) => {
