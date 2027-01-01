@@ -61,7 +61,8 @@ export const HOME_PREFIX = new RegExp(String.raw`^(?:${FILE_ROOT})?${HOME}(?=[\\
 const CJK_WORD = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u30fc]`
 const CLAUSE_MARK = String.raw`[\u3001\u3002\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\u3010\u3011]`
 const CJK_MARK = String.raw`(?:${CLAUSE_MARK}|[\u3008-\u300f\u2018\u2019\u201c\u201d](?=${CLAUSE_MARK}|${CJK_WORD}))`
-const AFTER_EXTENSION = String.raw`(?<=\.\d?[A-Za-z][A-Za-z0-9]{0,15}(?:[:#][LC\d:-]{1,32})?)(?:${CJK_MARK}|[\u2014\u2026]{0,2}${CJK_WORD})`
+const EXTENSION = String.raw`\.\d?[A-Za-z][A-Za-z0-9]{0,15}(?:[:#][LC\d:-]{1,32})?`
+const AFTER_EXTENSION = String.raw`(?<=${EXTENSION})(?:${CJK_MARK}|[\u2014\u2026]{0,2}${CJK_WORD})`
 // Brackets around part of a folder name are not prose.
 const BRACKETED = String.raw`[\uff08\u3010\u3008\u300a\u300c\u300e\u2018\u201c][^\\/\uff08\uff09\u3008-\u3011\u2018\u2019\u201c\u201d]{0,256}[\uff09\u3011\u3009\u300b\u300d\u300f\u2019\u201d]`
 const NEXT_TARGET = String.raw`(?:${LOCAL_ROOT}${END}|https?:\/\/)`
@@ -79,10 +80,15 @@ const pathBefore = (prose: string): RegExp => {
 export const CJK_TEXT = new RegExp(String.raw`${CJK_WORD}|${CLAUSE_MARK}`, 'u')
 /** The path at the start of a match that runs on into Chinese or Japanese prose. */
 export const PATH_BEFORE_PROSE = pathBefore(`(?:${AFTER_EXTENSION}|(?!${BRACKETED})${CJK_MARK})`)
-/** The same inside quotes or a code span, where a mark alone is more likely part of a name. */
+// Quotes or a code span usually hold one path, so text inside them needs more proof: another target, or a mark after an extension unless a file name comes last.
+const NEXT_HOME = String.raw`[^\\/]{0,64}(?:\/(?:${USERS}|${HOME_DIR})\/|(?<![A-Za-z])[A-Za-z]:[\\/]|https?:\/\/)`
+const BEFORE_TARGET = String.raw`${CJK_MARK}${NEXT_TARGET}|${AFTER_EXTENSION}${NEXT_HOME}`
+/** The same for a match that fills quotes or a code span. */
 export const DELIMITED_PATH_BEFORE_PROSE = pathBefore(
-  `(?:${AFTER_EXTENSION}|${CJK_MARK}${NEXT_TARGET})`
+  `(?:${BEFORE_TARGET}|(?<=${EXTENSION})${CJK_MARK})`
 )
+export const DELIMITED_PATH_BEFORE_TARGET = pathBefore(`(?:${BEFORE_TARGET})`)
+export const ENDS_IN_FILE = new RegExp(String.raw`${EXTENSION}[.,;:!?]*$`, 'u')
 /** What must not be left once a match is split: an account name, or a path still written out. */
 export const STILL_PRIVATE = new RegExp(
   String.raw`${ACCOUNT_PARENT}[\\/]|~[A-Za-z_]|${BARE_BOUNDARY}(?:${LOCAL_ROOT})(?=[\\/])`,
@@ -90,6 +96,6 @@ export const STILL_PRIVATE = new RegExp(
 )
 /** An account name before a space, comma or parenthesis, with the next word: it may belong to the name. */
 export const SPACED_ACCOUNT = new RegExp(
-  String.raw`(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+([^\s\\/()]+[\\/.,;:!?]*[ (),][^\s\\/()]*)`,
+  String.raw`(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+(?=([^\s\\/()]+(?:[\\/][\\/.,;:!?]*)?[ (),][^\s\\/()]*))`,
   'gu'
 )
