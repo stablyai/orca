@@ -21,7 +21,7 @@ type OrcadBrowserHelper = {
   stop: () => Promise<void>
 }
 
-export type OrcadBrowserInstallParkHandle = Omit<ServeBundlePark, 'holds'> & {
+type OrcadBrowserInstallParkHandle = Omit<ServeBundlePark, 'holds'> & {
   holds: () => boolean | Promise<boolean>
   /** When set, steady idle watches directory changes instead of polling; polling runs only while parked. */
   watch?: (onChange: () => void, onError: () => void) => Promise<(() => void) | null>

@@ -12,7 +12,10 @@ import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-connect-state'
+import {
+  connectAnotherAccount,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
 import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'

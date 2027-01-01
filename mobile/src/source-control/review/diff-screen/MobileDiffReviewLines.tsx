@@ -13,8 +13,8 @@ import { UnfoldVertical } from 'lucide-react-native'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { DIFF_LINE_ID_PREFIX } from '../diff-state/mobile-diff-format'
 import {
-  DIFF_LINE_ID_PREFIX,
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
   mobileCodeRowWidth,
@@ -38,9 +38,10 @@ import {
 } from '../diff-state/mobile-diff-review-rows'
 import {
   carryOpenedLines,
+  mobileDiffLineMoves,
   type LineRange,
   type OpenedLines
-} from '../diff-state/mobile-diff-line-moves'
+} from '../diff-state/mobile-diff-line-changes'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import { MobileDiffReviewThreadRow } from './MobileDiffReviewThreadRow'
@@ -433,7 +434,13 @@ export function MobileDiffReviewLines({
             ) : undefined
           }
         />
-        <DiffReadingPlace list={listRef} lines={lines} rows={rows} lineHeight={lineHeight} />
+        <DiffReadingPlace
+          list={listRef}
+          lines={lines}
+          rows={rows}
+          lineHeight={lineHeight}
+          movesOf={mobileDiffLineMoves}
+        />
       </View>
     </GestureDetector>
   )

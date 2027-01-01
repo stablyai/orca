@@ -12972,13 +12972,13 @@ M 4931 src/main/runtime/terminal/output/headless-terminal-query-reply-policy.ts
 F 4931 0 b0 - 1:1
 M 4932 src/shared/terminal/replay/pty-model-restore-marker.ts
 F 4932 0 b0 - 1:1
-M 4933 src/main/ipc/pty/delivery/pty-escape-boundary.ts
+M 4933 src/main/pty/delivery/pty-escape-boundary.ts
 F 4933 0 b0 - 1:1
-M 4934 src/main/ipc/pty/delivery/visibility-state.ts
+M 4934 src/main/pty/delivery/visibility-state.ts
 F 4934 0 b0 - 1:1
-M 4935 src/main/ipc/pty/delivery/pty-hidden-delivery-tail.ts
+M 4935 src/main/pty/delivery/pty-hidden-delivery-tail.ts
 F 4935 0 b0 - 1:1
-M 4936 src/main/ipc/pty/delivery/pty-hidden-delivery-gate.ts
+M 4936 src/main/pty/delivery/pty-hidden-delivery-gate.ts
 F 4936 0 b0 - 1:1
 M 4937 src/main/runtime/terminal/output/terminal-model-query-authority.ts
 F 4937 0 b0 - 1:1
@@ -17068,14 +17068,14 @@ M 6918 src/main/ipc/pty/ipc/attach-pane.ts
 F 6918 0 b0 - 1:1
 M 6919 src/main/window/renderer-relays/terminal-pane-move-commit-fence.ts
 F 6919 0 b0 - 1:1
-M 6920 src/main/ipc/pty/delivery/debug.ts
+M 6920 src/main/pty/delivery/debug.ts
 F 6920 0 b0 - 1:1
 F 4297 1 b0 - 23:1
-M 6921 src/main/ipc/pty/delivery/constants.ts
+M 6921 src/main/pty/delivery/constants.ts
 F 6921 0 b0 - 1:1
-M 6922 src/main/ipc/pty/delivery/pending-pty-chunks.ts
+M 6922 src/main/pty/delivery/pending-pty-chunks.ts
 F 6922 0 b0 - 1:1
-M 6923 src/main/ipc/pty/delivery/pty-inline-image-output.ts
+M 6923 src/main/pty/delivery/pty-inline-image-output.ts
 F 6923 0 b0 - 1:1
 M 6924 src/main/ipc/pty/delivery/payload.ts
 F 6924 0 b0 - 1:1
@@ -17087,9 +17087,9 @@ M 6927 src/main/ipc/pty/runtime/inventory-operations.ts
 F 6927 0 b0 - 1:1
 M 6928 src/main/ipc/pty/runtime/in-process-exit-observer.ts
 F 6928 0 b0 - 1:1
-M 6929 src/main/ipc/pty/delivery/pty-producer-flow-control.ts
+M 6929 src/main/pty/delivery/pty-producer-flow-control.ts
 F 6929 0 b0 - 1:1
-M 6930 src/main/ipc/pty/delivery/pty-pending-data-drain-queue.ts
+M 6930 src/main/pty/delivery/pty-pending-data-drain-queue.ts
 F 6930 0 b0 - 1:1
 M 6931 src/main/ipc/pty/session.ts
 F 6931 0 b0 - 1:1

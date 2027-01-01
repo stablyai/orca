@@ -66,7 +66,8 @@ export function useLauncherThreadStart(args: {
       project: bot ? '' : args.project,
       executionHost: server,
       computer: server && args.hostLabelById?.get(server),
-      thread: true
+      thread: true,
+      workspace: bot ? undefined : args.placeName
     }
     setStarting(true)
     try {
@@ -163,6 +164,8 @@ export function useLauncherThreadStart(args: {
       }
       // The text goes along, so it can't be sent a second time.
       left.current = send(true, null, unanswered.current, false)
+      // Unlike a new workspace's, its request goes out as good as at once.
+      void left.current.ask()
       return true
     }
   }

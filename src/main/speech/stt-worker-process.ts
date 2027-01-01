@@ -6,7 +6,7 @@ import type { SttRecognizerInit } from './stt-recognizer'
 /** Electron reports it as the utility process's name when it exits. */
 export const STT_UTILITY_PROCESS_NAME = 'Orca Speech'
 
-export const STT_WORKER_EXITED_ERROR = 'The speech engine stopped unexpectedly. Try again.'
+export { STT_WORKER_EXITED_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
 export const STT_WORKER_HUNG_ERROR = 'The speech engine stopped responding. Try again.'
 
 export type SttWorkerRequest =
@@ -18,9 +18,19 @@ export type SttWorkerRequest =
   | { type: 'discard'; streamId: string }
   | { type: 'attach-audio'; streamId: string }
 
+export type SttAudioReplay = {
+  stallSeconds: number
+  behind(decoded: number): void
+  replace(port: MessagePortMain): boolean
+}
+
 export type SttWorkerProcess = Omit<WorkerRequestTransport, 'unref'> & {
   /** False when the process can't take a port (orcad's forked child), so audio stays on IPC. */
-  attachAudioPort(streamId: string, port: MessagePortMain): boolean
+  attachAudioPort(
+    streamId: string,
+    port: MessagePortMain,
+    enableReplay?: (control: SttAudioReplay) => void
+  ): boolean
 }
 export type SpawnSttWorkerProcess = () => SttWorkerProcess
 

@@ -65,7 +65,10 @@ import { MobileBotItemDock } from './MobileBotItemDock'
 import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
-import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
+import {
+  resendFailedBotItemAnswer,
+  usePhoneBotItemPendingComments
+} from './use-phone-bot-item-pending-comments'
 import { botItemCommentDraftKey, useSavedBotItemCommentDrafts } from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftHasText } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
@@ -219,6 +222,11 @@ export function MobileBotItemPage({
   const replying =
     afterClose !== view.item ||
     pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
+  // An answer to an earlier question is still out: refused, its words come back to the comment box.
+  const answeringEarlier = pending.shown.some(
+    ({ failed, eventId, origin }) =>
+      !failed && eventId === null && origin !== undefined && origin !== openAsk?.askId
+  )
   const rides = roomBelow !== undefined
   const columnRef = useRef<HostInstance>(null)
   const keyboardLift = useMobileSessionKeyboardLift(roomBelow ?? 0, columnRef, rides)
@@ -229,8 +237,16 @@ export function MobileBotItemPage({
     online,
     hostName,
     replying,
+    answeringEarlier,
     host: view.item && !view.fromRow ? { item: view.item, events: view.events } : null,
-    send: quick,
+    send: (text, answering) => {
+      if (resendFailedBotItemAnswer(pending, answering.askId, text)) {
+        answered.mark(answering.askId)
+        jump.landAtTail()
+      } else {
+        quick(text, answering)
+      }
+    },
     onWordsLeft: ({ words, replaced }) => {
       returnPhoneBotItemWords(itemKey, draftKey, words)
       // Typing goes on where the words went.
@@ -318,7 +334,7 @@ export function MobileBotItemPage({
       ? item.chat.id
       : null
   const waitingQuestion =
-    waitingLine && !replying && !askOpen
+    waitingLine && !replying && !answeringEarlier && !askOpen
       ? { ...waitingLine, asker: item.owner.name ?? bot.name }
       : null
   return links.around(
@@ -445,7 +461,7 @@ export function MobileBotItemPage({
                     onReveal={jump.center}
                     sent={sent}
                     answeredThisVisit={answered.ids}
-                    asking={askOpen}
+                    asking={askOpen || answeringEarlier}
                     hasEarlier={view.hasEarlier}
                     earlierFailed={view.earlierFailed}
                     onLoadEarlier={view.loadEarlier}

@@ -28,8 +28,15 @@ import {
   parseMcpAddCommand
 } from './mcp/mcp-add-command-paste'
 
-/** `configName` is its name as the paste writes it, empty for a lone entry; null when Orca made one up. */
-type PastedServer = { server: BotToolServer; configName: string | null; disabled?: boolean }
+type PastedServer = {
+  server: BotToolServer
+  namedByPaste: boolean
+  /** Has a JSON key of its own, so it stays even when another key repeats its definition. */
+  keyed?: boolean
+  /** Its name as the paste writes it, empty for a lone entry; null when Orca made one up. */
+  configName: string | null
+  disabled?: boolean
+}
 
 /** In the reader's words; without `t` (the host) in English, with the code a phone words. */
 function pasteRefusal(code: ToolInputHostCopyCode, t: CopyTranslate | undefined): Error {
@@ -59,7 +66,7 @@ function readPastedServer(
     if (!result.success) {
       throw pasteRefusal('toolPasteBadUrl', t)
     }
-    return { server: result.data, configName: null }
+    return { server: result.data, namedByPaste: false, configName: null }
   }
   const backslashEscapes = platform !== 'win32'
   const lines = joinLineContinuations(text, backslashEscapes)
@@ -70,7 +77,7 @@ function readPastedServer(
       : null
   // A `claude mcp add` / `codex mcp add` line describes a server, not a program to run.
   if (line !== null && parsed?.ok && mcpAddCommandKind(parsed.tokens) !== null) {
-    return mcpAddLineServer(line, parsed, backslashEscapes, t)
+    return { ...mcpAddLineServer(line, parsed, backslashEscapes, t), namedByPaste: true }
   }
   if (
     line === null ||
@@ -97,6 +104,7 @@ function readPastedServer(
   }
   return {
     server: { name: input.name, command: input.command, args, ...(env ? { env } : {}) },
+    namedByPaste: false,
     configName: null
   }
 }
@@ -251,8 +259,9 @@ function mcpAddLineServer(
 /**
  * The servers a Custom server paste names: a URL, a start command, an `mcpServers` JSON block
  * (or one entry of it), or `claude mcp add` / `claude mcp add-json` / `codex mcp add` lines.
- * Names the paste chose (JSON keys, `mcp add` names) are last-wins; a name Orca made up from a URL
- * or command never replaces or gets replaced, it takes a free `-N` suffix. Throws when it names none.
+ * Names the paste chose (JSON keys, `mcp add` names) are last-wins; a name Orca made up from a URL,
+ * a command or a JSON key it can't use as is never replaces or gets replaced, it takes a free `-N`
+ * suffix. Throws when it names none.
  */
 export function parseMcpServersPaste(
   source: string,
@@ -269,32 +278,36 @@ export function parseMcpServersPaste(
     if (read === null) {
       throw pasteRefusal('mcpPasteBadJson', t)
     }
-    servers = read
+    servers = read.map((entry) => ({
+      ...entry,
+      namedByPaste: entry.configName === entry.server.name,
+      keyed: true
+    }))
   } else {
     servers = joinLineContinuations(text, platform !== 'win32')
       .map((line) => line.trim().replace(/^\$\s+/, ''))
       .filter((line) => line !== '' && !line.startsWith('#'))
       .map((line) => readPastedServer(line, platform, t))
   }
-  const named = servers.filter(({ configName }) => configName !== null)
+  const named = servers.filter(({ namedByPaste }) => namedByPaste)
   const chosen = new Map(named.map(({ server }) => [server.name, server]))
   const taken = new Set(chosen.keys())
   const seen = new Set([...chosen.values()].map((server) => agentMcpServerMergeKey('', server)))
   const kept: BotToolServer[] = []
-  for (const { server, configName, disabled } of servers) {
-    if (configName !== null) {
-      const last = chosen.get(server.name) === server
-      if (last) {
+  for (const { server, namedByPaste, keyed, configName, disabled } of servers) {
+    const replaced = namedByPaste && chosen.get(server.name) !== server
+    if (configName !== null && (replaced || disabled)) {
+      onLeftOut(configName)
+    }
+    if (namedByPaste) {
+      if (chosen.get(server.name) === server) {
         kept.push(server)
-      }
-      if (!last || disabled) {
-        onLeftOut(configName)
       }
       continue
     }
     // Why: `mcp-remote <url>` or two URLs on one host make the same name for different servers.
     const key = agentMcpServerMergeKey('', server)
-    if (!seen.has(key)) {
+    if (keyed || !seen.has(key)) {
       seen.add(key)
       const name = freeBotToolName(server.name, taken)
       taken.add(name)

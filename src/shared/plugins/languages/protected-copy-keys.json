@@ -1440,6 +1440,7 @@
     "bots.slack.errors.tripExpired",
     "bots.slack.errors.unknownBot",
     "bots.slack.errors.unreachable",
+    "bots.slack.errors.workspaceLimit",
     "bots.slack.errors.wrongAccount",
     "bots.slack.errors.wrongWorkspace",
     "bots.slack.handOff.anotherWay",

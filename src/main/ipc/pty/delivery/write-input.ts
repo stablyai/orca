@@ -15,7 +15,10 @@ import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
-import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
+import {
+  interactiveOutputCharsByPty,
+  lastInputAtByPty
+} from '../../../pty/delivery/visibility-state'
 import {
   isSettledWrite,
   type WriteSettlement

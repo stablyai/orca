@@ -9,6 +9,7 @@ import Animated, {
   type SharedValue
 } from 'react-native-reanimated'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { noteRowsMoving } from '../../platform/repeat-tap'
 // The same 200 ms as Reduce Motion's cross-fade: content fades while its box eases.
 import {
   CONTENT_RESIZE_MS,
@@ -171,6 +172,7 @@ function easeHeight(
     onDone?.()
     return
   }
+  noteRowsMoving(CONTENT_RESIZE_MS)
   height.value = withTiming(next, HEIGHT_TIMING, (finished) => {
     if (finished && onDone) {
       runOnJS(onDone)()

@@ -5,7 +5,7 @@ import {
   isPathInsideWorktree,
   toWorktreeRelativePath
 } from './terminal-links'
-import { readingsAt } from './terminal-file-link-readings.test-support'
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
@@ -80,6 +80,31 @@ describe('terminal path helpers', () => {
     expect(extractTerminalFileLinks('File \\"C:\\\\x\\\\a.py\\", line 12')).toMatchObject([
       { line: 12 }
     ])
+  })
+
+  it('offers a relative folder with spaces whole, but guesses nothing in a list of paths', () => {
+    const paths = (text: string) => allReadings(text).map(({ pathText }) => pathText)
+    expect(paths('temp/My Folder/')).toEqual(['temp/My', 'Folder/', 'temp/My Folder/'])
+    expect(paths('see: docs\\My Old Notes\\.')).toContain('docs\\My Old Notes\\')
+    expect(paths('temp/My Folder/. a.md')).toEqual(
+      expect.arrayContaining(['temp/My Folder/', 'temp/My Folder/. a.md'])
+    )
+    for (const list of [
+      'src/ lib/ dist/',
+      'bin/a lib/b/ c/',
+      'src/*.a lib/',
+      'bin/a@ lib/',
+      'bin/a -o out/',
+      'a/b */',
+      'temp/My Folder/..'
+    ]) {
+      expect(paths(list).filter((path) => path.includes(' '))).toEqual([])
+    }
+    expect(readingsAt('temp/My Folder/ line 12', 8)).toContainEqual({
+      pathText: 'temp/My Folder/',
+      line: null,
+      column: null
+    })
   })
 
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {

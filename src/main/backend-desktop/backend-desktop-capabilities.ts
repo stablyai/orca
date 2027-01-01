@@ -6,6 +6,7 @@ import {
   type WebContents,
   type WebFrameMain
 } from 'electron'
+import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { MAX_MEMORY_CLOUD_SESSIONS } from '#shared/orca-profiles/orca-profiles'
@@ -114,7 +115,8 @@ export function createBackendDesktopCapabilities(
       return heavyWorkers.handle(params)
     }
     if (
-      (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
+      (method === SERVER_EVENT ||
+        method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
       onRuntimeControl
     ) {

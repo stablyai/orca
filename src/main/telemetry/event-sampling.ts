@@ -111,6 +111,7 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   // Control group for the denied twin's rate; a tenth keeps rare folder classes readable.
   'daemon_pty_cwd_readable',
   'native_chat_reset_continue',
+  'automation_limit_run_ended',
   'terminal_agent_wake_outcome',
   'codex_account_restore',
   'wsl_hook_install',

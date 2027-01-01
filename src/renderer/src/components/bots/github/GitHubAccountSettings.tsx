@@ -11,13 +11,16 @@ import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { startConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import {
+  startConnectorConnect,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { awaitGitHubChange, refreshBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
-import { GITHUB_INSTALL_FOLLOW } from '@/lib/bot-github-install-record'
+import { GITHUB_INSTALL_FOLLOW } from '@/lib/bots/connectors/bot-github-install-record'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
-import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import {
   type ConnectorGitHubLinkedAccount,
   gitHubLinkedAccounts

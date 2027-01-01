@@ -29,7 +29,7 @@ export type PtyConnectionDeps = {
   /** Input handed off from a predecessor mount of the same deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Captures newly retained input for a remount-safe deferred split handoff. */
-  onPreconnectInput?: (input: PtyPreconnectInputEntry) => void
+  onPreconnectInput?: (input: PtyPreconnectInputEntry) => boolean
   onDiscardPreconnectInput?: () => void
   /** Releases a deferred split's detach fence when its initial spawn yields no PTY. */
   onDeferredCwdSpawnFailed?: () => void

@@ -207,10 +207,12 @@ it('refuses a file whole when it can’t take one of its servers as written', as
     const { approve, text } = await call('add', { source: source(other) })
     expect([approve, text.includes('other')]).toEqual([undefined, true])
   }
-  // Two keys that make one name: the first would go without a word.
+  // Two keys that make one name: each is kept, and shown with the name it gets.
   const twice = JSON.stringify({ 'my.docs': { command: 'one' }, 'my-docs': { command: 'two' } })
   const same = await call('add', { source: `{"mcpServers":${twice}}` })
-  expect([same.approve, same.text.includes('my.docs')]).toEqual([undefined, true])
+  expect(same.was).toBe('approval_required')
+  expect(same.text).toContain('- my-docs-2: one')
+  expect(same.text).toContain('- my-docs: two')
   // JSON keeps the last of a key given twice, without a word.
   const [one, two] = ['{"command":"one"}', '{"command":"two"}']
   for (const [text, name] of [
@@ -218,7 +220,8 @@ it('refuses a file whole when it can’t take one of its servers as written', as
     [`"docs":${one},"docs":${two}`, 'docs'],
     [`{"mcpServers":{"docs":${one}},"mcpServers":{"other":${two}}}`, 'mcpServers'],
     [`{"mcpServers":{"docs":${one}},"servers":{"other":${two}}}`, 'other'],
-    [`claude mcp add-json docs '{"command":"one","disabled":true}'`, 'docs']
+    [`claude mcp add-json docs '{"command":"one","disabled":true}'`, 'docs'],
+    [`{"mcpServers":{"my.docs":{"command":"one","disabled":true}}}`, 'my.docs']
   ] as const) {
     const { approve, text: said } = await call('add', { source: text })
     expect([approve, said.includes(`can’t add ${name} as`)]).toEqual([undefined, true])

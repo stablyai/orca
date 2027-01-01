@@ -29,7 +29,7 @@ export function providerSpawnedProcessIdentity(
   }
 }
 
-export async function providerProcessIdentity(
+async function providerProcessIdentity(
   input: { identity: AgentSessionJournalIdentity; spawnToken: string; pid: number | undefined },
   label: string,
   readStartTime: (pid: number) => Promise<number | null> = readProcessStartTimeMs

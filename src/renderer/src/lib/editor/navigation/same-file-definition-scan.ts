@@ -1,4 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { findCppLocalDeclaration } from './cpp-local-definition'
 import {
   findGoLocalDeclaration,
   findGoPackageQualifier,
@@ -177,11 +178,12 @@ export async function scanSameFileDefinitions(
       if (localBinding) {
         return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
       }
-      if (grammarId === 'go' && !moduleScopeOnly) {
+      if ((grammarId === 'go' || grammarId === 'cpp') && !moduleScopeOnly) {
         const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-        const local = user && findGoLocalDeclaration(user)
+        const findLocal = grammarId === 'go' ? findGoLocalDeclaration : findCppLocalDeclaration
+        const local = user && findLocal(user)
         if (local) {
-          // Hover shows the line of a listed `var` or `const`, but has none for a parameter.
+          // Hover shows the line of a listed `var`, `const` or `Lock guard(mutex);`, but has none for a parameter.
           const isListed = captures.definitionNodes.some((node) => node.id === local.id)
           return isListed
             ? { sites: [nodeToSite(local)], importStatementsText: null }

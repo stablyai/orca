@@ -652,3 +652,17 @@ it('matches a composed query against a decomposed macOS path in a quick command 
   const named = { id: 'n', label: 'ロク\u3099', command: 'echo', appendEnter: true }
   expect(searchTerminalQuickCommands([named], 'ログ').map((c) => c.id)).toEqual(['n'])
 })
+
+it('folds Turkish I, typographic apostrophes, and final sigma in quick command searches', () => {
+  const commands: TerminalQuickCommand[] = [
+    { id: 'istanbul', label: 'İstanbul deploy', command: 'echo deploy', appendEnter: true },
+    { id: 'isik', label: 'Işık build', command: 'echo isik', appendEnter: true },
+    { id: 'alex', label: 'Alex’s build', command: 'npm run build', appendEnter: true },
+    { id: 'odysseus', label: 'Οδυσσεύς build', command: 'echo odysseus', appendEnter: true }
+  ]
+
+  expect(searchTerminalQuickCommands(commands, 'istanbul').map((c) => c.id)).toEqual(['istanbul'])
+  expect(searchTerminalQuickCommands(commands, 'işik').map((c) => c.id)).toEqual(['isik'])
+  expect(searchTerminalQuickCommands(commands, "alex's").map((c) => c.id)).toEqual(['alex'])
+  expect(searchTerminalQuickCommands(commands, 'οδυσσεύσ').map((c) => c.id)).toEqual(['odysseus'])
+})

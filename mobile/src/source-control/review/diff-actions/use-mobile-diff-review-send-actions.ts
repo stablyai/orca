@@ -39,7 +39,7 @@ type SendActionsInput = {
     ReviewSheetIntents,
     'openSheet' | 'openSheetWhenIdle' | 'closeSheet' | 'updateSendSheet'
   >
-  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
+  saveReviewNotes: (comments: DiffComment[]) => Promise<unknown>
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {

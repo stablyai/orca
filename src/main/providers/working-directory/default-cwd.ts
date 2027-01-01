@@ -10,7 +10,7 @@ function homeDrivePath(env: NodeJS.ProcessEnv): string | null {
   return `${env.HOMEDRIVE}${env.HOMEPATH}`
 }
 
-export function isSafeImplicitPtyCwd(path: string | null | undefined): path is string {
+function isSafeImplicitPtyCwd(path: string | null | undefined): path is string {
   return !isRootLikePath(path)
 }
 

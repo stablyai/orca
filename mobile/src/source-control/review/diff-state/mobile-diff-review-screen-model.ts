@@ -58,7 +58,7 @@ export type ReviewDiffState =
   | { kind: 'error'; itemKey: string; message: string }
 
 export type ComposerState =
-  | { mode: 'create'; lineNumber: number }
+  | { mode: 'create'; lineNumber: number; noteId: string }
   | { mode: 'edit'; comment: DiffComment }
 
 export type SendSheetState =

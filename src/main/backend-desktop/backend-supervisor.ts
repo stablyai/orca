@@ -26,6 +26,7 @@ import {
   backendRoleMessages,
   createConnectionStateTracker,
   isBackendUnavailable,
+  withoutWslWake,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import { onAppWindowsChanged } from '../window/app-window-registry'
@@ -228,6 +229,7 @@ export class BackendSupervisor {
             signal.addEventListener('abort', abort, { once: true })
           })
         }
+        params = withoutWslWake(params)
       }
     }
   }

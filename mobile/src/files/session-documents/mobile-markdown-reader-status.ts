@@ -21,5 +21,7 @@ export function markdownReaderStatusText(
   if (doc.readOnlyReason) {
     return t('session.markdownReader.readOnly', 'Read only')
   }
-  return doc.stale ? t('session.markdownReader.changedOnDesktop', 'Changed on desktop') : null
+  return doc.stale || doc.conflict
+    ? t('session.markdownReader.changedOnDesktop', 'Changed on desktop')
+    : null
 }

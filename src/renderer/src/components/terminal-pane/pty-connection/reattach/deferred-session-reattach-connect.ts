@@ -302,6 +302,10 @@ function connectDeferredSessionReattach(
         session.deps.clearTabPtyId(session.deps.tabId, deferredReattachSessionId)
         return startFreshInstead()
       }
+      session.transport.earlyPaste?.shellStarted(
+        session.transport.getPtyId() ?? deferredReattachSessionId,
+        options.afterMainStart
+      )
       const accepted = await session.handleReattachResult(
         result,
         deferredReattachSessionId,

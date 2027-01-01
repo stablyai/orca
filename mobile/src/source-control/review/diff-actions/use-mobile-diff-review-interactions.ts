@@ -2,7 +2,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { LineRange } from '../diff-state/mobile-diff-line-moves'
+import type { LineRange } from '../diff-state/mobile-diff-line-changes'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -250,7 +250,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
       range: LineRange,
       terminals?: readonly MobileReviewTerminalTab[]
     ): Promise<{ ok: true } | { ok: false; error: string | null; unansweredId?: string }> => {
-      const saved = await saveRangeNote(range, sheet.picked)
+      const saved = await saveRangeNote(range, sheet)
       if (!('comment' in saved)) {
         return { ok: false, ...saved }
       }
