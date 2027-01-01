@@ -35899,7 +35899,6 @@
       "tab": "成员",
       "search": "搜索成员",
       "youOwner": "你 · 所有者",
-      "viewTabs": "查看标签页",
       "removeAccess": "移除访问权限…",
       "noMatch": "没有匹配的成员。",
       "newSinceLooked": "自上次查看以来的新增内容",
@@ -35908,7 +35907,9 @@
       "viewing": "正在查看 {{name}} 的工作区",
       "back": "返回",
       "backTip": "返回（Esc）",
-      "title": "人员"
+      "title": "人员",
+      "lastChat": "上次聊天：{{when}}",
+      "notOpened": "尚未打开 {{name}}"
     },
     "offline": "离线",
     "telegram": {

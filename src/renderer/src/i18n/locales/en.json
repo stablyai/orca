@@ -35866,7 +35866,6 @@
       "tab": "People",
       "search": "Search people",
       "youOwner": "You · owner",
-      "viewTabs": "View tabs",
       "removeAccess": "Remove access…",
       "noMatch": "No one matches.",
       "newSinceLooked": "New since you looked",
@@ -35879,7 +35878,9 @@
       "workspaceFailed": "Couldn’t load {{name}}’s workspace. Go back and open it again.",
       "workspaceLoading": "Loading {{name}}’s workspace…",
       "workspaceNoHome": "{{name}} has no Home Chat yet. It starts when they open {{bot}}.",
-      "workspaceNoTabs": "{{name}} has no open tabs."
+      "workspaceNoTabs": "{{name}} has no open tabs.",
+      "lastChat": "Last chat {{when}}",
+      "notOpened": "Hasn’t opened {{name}} yet"
     },
     "offline": "Offline",
     "windowMenu": {

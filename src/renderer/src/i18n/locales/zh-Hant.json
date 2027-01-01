@@ -35908,7 +35908,6 @@
       "tab": "人員",
       "search": "搜尋人員",
       "youOwner": "你 · 擁有者",
-      "viewTabs": "檢視分頁",
       "removeAccess": "移除存取權限…",
       "noMatch": "沒有符合的人員。",
       "newSinceLooked": "自上次查看後有新動態",
@@ -35917,7 +35916,9 @@
       "viewing": "正在檢視 {{name}} 的工作區",
       "back": "返回",
       "backTip": "返回（Esc）",
-      "title": "人員"
+      "title": "人員",
+      "lastChat": "上次聊天：{{when}}",
+      "notOpened": "尚未開啟 {{name}}"
     },
     "telegram": {
       "setup": {

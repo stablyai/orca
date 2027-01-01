@@ -35994,7 +35994,6 @@
       "tab": "사람",
       "search": "사람 검색",
       "youOwner": "나 · 소유자",
-      "viewTabs": "탭 보기",
       "removeAccess": "액세스 제거…",
       "noMatch": "일치하는 사람이 없습니다.",
       "newSinceLooked": "마지막 확인 이후 새 항목",
@@ -36003,7 +36002,9 @@
       "viewing": "{{name}}의 워크스페이스 보는 중",
       "back": "뒤로",
       "backTip": "뒤로 (Esc)",
-      "title": "사람"
+      "title": "사람",
+      "lastChat": "마지막 채팅: {{when}}",
+      "notOpened": "{{name}}: 아직 열지 않음"
     },
     "offline": "오프라인",
     "telegram": {

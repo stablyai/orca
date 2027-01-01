@@ -3,15 +3,17 @@
 // A teammate sees the same people by name and opens their workspaces as the owner does; asking and
 // removing people is the owner's alone.
 import { useMemo, useState } from 'react'
-import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
+import { Search, Share2, Trash2 } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
+import { useNow } from '@/lib/window-activity/use-now'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
-import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { botAccountDisplayName, botHome, botHomeStartedAt } from '#shared/bots/chats/bot-home-of'
 import { botChatPeople } from '#shared/bots/chats/bot-chat-people'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
@@ -220,6 +222,12 @@ function PeopleList({
   manage: PeopleManage | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const now = useNow(60_000)
+  const lastChat = (at: number): string =>
+    t('bots.people.lastChat', 'Last chat {{when}}', {
+      when: formatUiRelativeTime(Math.min(0, at - now), intlLocale, now)
+    })
   const [query, setQuery] = useState('')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const ownerKey = owner
@@ -252,6 +260,24 @@ function PeopleList({
       </div>
     )
   }
+  const shownNames = [
+    you.name,
+    ...(owner ? [owner.name] : []),
+    ...teammates.map(({ name }) => name),
+    ...waiting.map(teamSharePersonName)
+  ]
+  /** Tells two people of one name apart; anyone else's is left to the Share dialog and the search. */
+  const emailOfNamesake = (name: string, email: string): string =>
+    name !== email && shownNames.filter((other) => other === name).length > 1 ? email : ''
+  /** Only the owner's copy says for sure who never opened the bot. */
+  const activityOf = ({ accountId, lastActiveAt }: Teammate): string =>
+    lastActiveAt > 0
+      ? lastChat(lastActiveAt)
+      : manage &&
+          botHome(bot, { accountId }) === null &&
+          botHomeStartedAt(bot, { accountId }) === undefined
+        ? t('bots.people.notOpened', 'Hasn’t opened {{name}} yet', { name: bot.name })
+        : ''
   const showOwn = (): void =>
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
@@ -270,7 +296,6 @@ function PeopleList({
   const youShown = matches(youLabel, you.searchName)
   const ownerLabel = t('bots.teamShare.owner', 'Owner')
   const ownerShown = owner !== null && matches(owner.name, ownerLabel)
-  const viewTabs = t('bots.people.viewTabs', 'View tabs')
   return (
     <div className="scrollbar-sleek @container/connectors-panel flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3">
       <section className="flex flex-col gap-0.5">
@@ -299,7 +324,7 @@ function PeopleList({
             <PersonRow
               rowKey="you"
               name={you.name}
-              description={you.name === you.description ? null : you.description}
+              description={[you.name === you.description ? '' : you.description]}
               selected={viewed === undefined}
               onOpen={showOwn}
               actions={[]}
@@ -309,27 +334,18 @@ function PeopleList({
             <PersonRow
               rowKey="owner"
               name={owner.name}
-              description={owner.name === ownerLabel ? null : ownerLabel}
+              description={[
+                owner.name === ownerLabel ? '' : ownerLabel,
+                owner.lastActiveAt > 0 ? lastChat(owner.lastActiveAt) : ''
+              ]}
               selected={viewed === ownerKey}
               fresh={ownerKey !== null && fresh.has(ownerKey)}
-              lastActiveAt={owner.lastActiveAt}
               onOpen={
                 ownerOpens
                   ? () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')
                   : null
               }
-              actions={
-                ownerOpens
-                  ? [
-                      {
-                        key: 'view',
-                        label: viewTabs,
-                        icon: <ArrowRight />,
-                        onSelect: () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'row-menu')
-                      }
-                    ]
-                  : []
-              }
+              actions={[]}
             />
           ) : null}
           {shown.map((person) => (
@@ -337,27 +353,17 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={
-                [
-                  teamAccessLabel(person.shareId, everyone, t),
-                  person.name === person.email ? '' : person.email
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || null
-              }
+              description={[
+                activityOf(person),
+                teamAccessLabel(person.shareId, everyone, t),
+                emailOfNamesake(person.name, person.email)
+              ]}
               selected={viewed === person.key}
               fresh={fresh.has(person.key)}
-              lastActiveAt={person.lastActiveAt}
               onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
-              actions={[
-                {
-                  key: 'view',
-                  label: viewTabs,
-                  icon: <ArrowRight />,
-                  onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
-                },
+              actions={
                 // The team gives it to them: nothing to take away here.
-                ...(manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
+                manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
                   ? [
                       {
                         key: 'remove',
@@ -371,13 +377,18 @@ function PeopleList({
                           })
                       }
                     ]
-                  : [])
-              ]}
+                  : []
+              }
             />
           ))}
           {manage
             ? waitingShown.map((person) => (
-                <WaitingPersonRow key={person.key} person={person} list={manage.list} />
+                <WaitingPersonRow
+                  key={person.key}
+                  person={person}
+                  email={emailOfNamesake(teamSharePersonName(person), person.email)}
+                  list={manage.list}
+                />
               ))
             : null}
           {!youShown && !ownerShown && shown.length === 0 && waitingShown.length === 0 ? (

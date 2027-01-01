@@ -35744,7 +35744,6 @@
       "tab": "Kişiler",
       "search": "Kişilerde ara",
       "youOwner": "Siz · sahip",
-      "viewTabs": "Sekmeleri görüntüle",
       "removeAccess": "Erişimi kaldır…",
       "noMatch": "Eşleşen kimse yok.",
       "newSinceLooked": "Son baktığınızdan beri yeni",
@@ -35753,7 +35752,9 @@
       "viewing": "{{name}} adlı kişinin çalışma alanı görüntüleniyor",
       "back": "Geri",
       "backTip": "Geri (Esc)",
-      "title": "Kişiler"
+      "title": "Kişiler",
+      "lastChat": "Son sohbet: {{when}}",
+      "notOpened": "Henüz {{name}} botunu açmadı"
     },
     "offline": "Çevrimdışı",
     "telegram": {

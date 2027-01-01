@@ -1,7 +1,7 @@
 // A person on an agent's People tab, drawn on the connector row: the same actions on right-click and ⋯.
 import { Fragment, useState } from 'react'
 import { Ellipsis, Mail, Trash2, UserPlus } from 'lucide-react'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -20,7 +20,6 @@ import {
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
-import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
   teamSharePersonName,
@@ -29,13 +28,14 @@ import {
   type TeamSharePerson
 } from '../team-share/bot-team-share-people'
 import { BotConnectorPageRow } from '../connectors/BotConnectorPageRow'
-import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 
 export function WaitingPersonRow({
   person,
+  email,
   list
 }: {
   person: TeamSharePerson
+  email: string
   list: BotTeamShareList
 }): React.JSX.Element {
   const t = useTranslate()
@@ -73,7 +73,7 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      status={{ label: teamShareWaitingStatus(person, t), tone: declined ? 'warning' : 'neutral' }}
+      description={[teamShareWaitingStatus(person, t), email]}
       onOpen={null}
       muted
       actions={[...(ask ? [ask] : []), ...(isTeamShareId(person.key) ? [] : [remove])]}
@@ -92,29 +92,25 @@ type PersonAction = {
 export function PersonRow({
   rowKey,
   name,
-  description = null,
-  status = null,
+  description,
   avatar,
   selected = false,
   muted = false,
   fresh = false,
-  lastActiveAt = 0,
   onOpen,
   actions
 }: {
   rowKey: string
   name: string
-  description?: string | null
-  status?: BotConnectorStatus | null
+  /** The parts of the second line, in order; empty ones are left out. */
+  description: readonly string[]
   avatar?: React.ReactNode
   selected?: boolean
   muted?: boolean
   fresh?: boolean
-  lastActiveAt?: number
   onOpen: (() => void) | null
   actions: readonly PersonAction[]
 }): React.JSX.Element {
-  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
@@ -137,8 +133,8 @@ export function PersonRow({
         )
       }
       name={name}
-      description={description}
-      status={status}
+      status={null}
+      description={description.filter(Boolean).join(' · ') || null}
       trailing={
         <>
           {fresh ? (
@@ -148,18 +144,13 @@ export function PersonRow({
               className="size-1.5 shrink-0 rounded-full bg-foreground"
             />
           ) : null}
-          {lastActiveAt > 0 ? (
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {formatUiShortTimeAgo(lastActiveAt, intlLocale)}
-            </span>
-          ) : null}
           {actions.length > 0 ? (
             <DropdownMenu modal={false} onOpenChange={setDropdownOpen}>
               {/* Over the stretched row button, so it opens the menu rather than the row. */}
-              <span className="relative shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+              <span className="relative flex shrink-0 items-center">
                 <DropdownMenuTrigger asChild>
                   <Button
-                    variant="ghost"
+                    variant="ghost-muted"
                     size="icon-xs"
                     aria-label={t('bots.teamShare.personActions', 'Actions for {{name}}', {
                       name

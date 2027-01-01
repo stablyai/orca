@@ -36655,7 +36655,6 @@
       "tab": "Personas",
       "search": "Buscar personas",
       "youOwner": "Tú · propietario",
-      "viewTabs": "Ver pestañas",
       "removeAccess": "Quitar acceso…",
       "noMatch": "No hay coincidencias.",
       "newSinceLooked": "Nuevo desde tu última visita",
@@ -36664,7 +36663,9 @@
       "viewing": "Viendo el espacio de trabajo de {{name}}",
       "back": "Atrás",
       "backTip": "Atrás (Esc)",
-      "title": "Personas"
+      "title": "Personas",
+      "lastChat": "Último chat {{when}}",
+      "notOpened": "Aún no ha abierto {{name}}"
     },
     "offline": "Sin conexión",
     "telegram": {

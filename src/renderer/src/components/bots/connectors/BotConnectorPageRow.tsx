@@ -43,7 +43,9 @@ export function BotConnectorPageRow({
   const t = useTranslate()
   const shown = page === rowKey
   const open = (): void => openBotConnectorPage(rowKey)
-  const openRow = onOpen === undefined ? open : onOpen
+  // A chevron promises a page of its own; a row with another act has none.
+  const opensPage = onOpen === undefined
+  const openRow = opensPage ? open : onOpen
   const rowButton = useRef<HTMLButtonElement>(null)
   const backButton = useRef<HTMLButtonElement>(null)
   const wasShown = useRef(false)
@@ -178,7 +180,14 @@ export function BotConnectorPageRow({
                 <span className="truncate">{props.fix?.label ?? props.status?.label}</span>
               </p>
             ) : props.description ? (
-              <p className="truncate text-xs text-muted-foreground">{props.description}</p>
+              <p
+                className={cn(
+                  'text-xs text-muted-foreground',
+                  opensPage ? 'truncate' : 'wrap-anywhere'
+                )}
+              >
+                {props.description}
+              </p>
             ) : null}
           </div>
           {props.notice}
@@ -186,13 +195,12 @@ export function BotConnectorPageRow({
             <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
           ) : null}
           {props.trailing}
-          <ChevronRight
-            aria-hidden
-            className={cn(
-              'pointer-events-none size-4 shrink-0 text-muted-foreground group-hover/header:text-foreground',
-              !openRow && 'invisible'
-            )}
-          />
+          {opensPage ? (
+            <ChevronRight
+              aria-hidden
+              className="pointer-events-none size-4 shrink-0 text-muted-foreground group-hover/header:text-foreground"
+            />
+          ) : null}
         </div>
       )}
       <div hidden={!shown} className={shown ? 'flex flex-col' : undefined}>

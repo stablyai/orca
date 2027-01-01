@@ -36655,7 +36655,6 @@
       "tab": "Personnes",
       "search": "Rechercher des personnes",
       "youOwner": "Vous · propriétaire",
-      "viewTabs": "Voir les onglets",
       "removeAccess": "Retirer l’accès…",
       "noMatch": "Aucune personne ne correspond.",
       "newSinceLooked": "Nouveau depuis votre dernière visite",
@@ -36664,7 +36663,9 @@
       "viewing": "Affichage de l’espace de travail de {{name}}",
       "back": "Retour",
       "backTip": "Retour (Échap)",
-      "title": "Personnes"
+      "title": "Personnes",
+      "lastChat": "Dernier chat {{when}}",
+      "notOpened": "N’a pas encore ouvert {{name}}"
     },
     "offline": "Hors ligne",
     "telegram": {

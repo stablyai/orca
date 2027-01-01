@@ -1,7 +1,6 @@
 // The one place that enters and leaves a teammate's workspace as this window's active workspace.
 // Every way in or out comes through here, by name:
 //   in:  'people-row'  a teammate's row in the People panel
-//        'row-menu'    View tabs in that row's context menu
 //   out: 'pick-self'   your own row in the People panel
 //        'back'        the viewing row's Back button
 //        'escape'      Esc while a teammate's workspace is active
@@ -53,7 +52,7 @@ import {
   subscribeSharedBotHosts
 } from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-type TeammateViewEntry = 'people-row' | 'row-menu'
+type TeammateViewEntry = 'people-row'
 type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
 
 /** Whether this window can show a teammate's workspace for an agent: the owner's window on the host

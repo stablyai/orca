@@ -36562,7 +36562,6 @@
       "tab": "Pessoas",
       "search": "Buscar pessoas",
       "youOwner": "Você · proprietário",
-      "viewTabs": "Ver abas",
       "removeAccess": "Remover acesso…",
       "noMatch": "Ninguém corresponde.",
       "newSinceLooked": "Novidades desde a última vez que você viu",
@@ -36571,7 +36570,9 @@
       "viewing": "Visualizando o espaço de trabalho de {{name}}",
       "back": "Voltar",
       "backTip": "Voltar (Esc)",
-      "title": "Pessoas"
+      "title": "Pessoas",
+      "lastChat": "Último chat {{when}}",
+      "notOpened": "Ainda não abriu {{name}}"
     },
     "offline": "Offline",
     "telegram": {

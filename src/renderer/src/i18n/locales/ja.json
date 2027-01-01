@@ -36035,7 +36035,6 @@
       "tab": "メンバー",
       "search": "メンバーを検索",
       "youOwner": "自分 · オーナー",
-      "viewTabs": "タブを表示",
       "removeAccess": "アクセス権を削除…",
       "noMatch": "一致するメンバーはいません。",
       "newSinceLooked": "前回確認以降の新着",
@@ -36044,7 +36043,9 @@
       "viewing": "{{name}} さんのワークスペースを表示中",
       "back": "戻る",
       "backTip": "戻る（Esc）",
-      "title": "メンバー"
+      "title": "メンバー",
+      "lastChat": "最後のチャット: {{when}}",
+      "notOpened": "{{name}} をまだ開いていません"
     },
     "offline": "オフライン",
     "telegram": {
