@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -97,6 +97,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const activeHostLabel =
     activeTarget?.label ?? t('settings.project.secrets.localHost', 'This device')
   const hostUnsupported = unsupportedHostId === activeHostId
+  const projectId = project?.id
+  const owner = useMemo(() => ({ projectId, activeHostId }), [projectId, activeHostId])
+  const currentOwner = useRef<typeof owner | null>(null)
 
   const yamlSecretNames = useMemo(
     () => new Set((yamlHooks?.secrets ?? []).map((decl) => decl.name)),
@@ -117,8 +120,21 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const bindingsSeqRef = useRef(0)
   const readinessSeqRef = useRef(0)
 
+  useLayoutEffect(() => {
+    currentOwner.current = owner
+    setBindings([])
+    setReadinessState((prev) => ({ ...prev, byName: EMPTY_READINESS, checking: false }))
+    setCheckError(null)
+    setUnsupportedHostId(null)
+    return () => {
+      currentOwner.current = null
+      bindingsSeqRef.current += 1
+      readinessSeqRef.current += 1
+    }
+  }, [owner])
+
   const loadBindings = useCallback(async (): Promise<void> => {
-    if (!project) {
+    if (!project || currentOwner.current !== owner) {
       return
     }
     const seq = ++bindingsSeqRef.current
@@ -143,14 +159,14 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(readIpcErrorDetail(error) ?? String(error))
     }
-  }, [project, activeHostId])
+  }, [project, activeHostId, owner])
 
   useEffect(() => {
     void loadBindings()
   }, [loadBindings])
 
   // Invalidate any in-flight readiness check whenever secret connector enablement/config changes.
-  useEffect(() => {
+  useLayoutEffect(() => {
     readinessSeqRef.current += 1
   }, [connectorsKey])
 
@@ -159,18 +175,14 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     if (!matched) {
       return
     }
-    readinessSeqRef.current += 1
     setSelectedHostIdOverride(matched.id)
-    setBindings([])
-    setReadinessState({ key: connectorsKey, byName: EMPTY_READINESS, checking: false })
-    setCheckError(null)
   }
 
   const clearReadinessFor = (name: string): void => {
+    if (currentOwner.current !== owner) {
+      return
+    }
     setReadinessState((prev) => {
-      if (prev.key !== connectorsKey) {
-        return { key: connectorsKey, byName: EMPTY_READINESS, checking: false }
-      }
       const next = { ...prev.byName }
       delete next[name]
       return { ...prev, byName: next }
@@ -186,6 +198,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       clearReadinessFor(name)
       await loadBindings()
     } catch (error) {
+      if (currentOwner.current !== owner) {
+        return
+      }
       if (isProjectSecretsMethodUnsupportedError(error)) {
         setUnsupportedHostId(activeHostId)
         setCheckError(null)
@@ -237,7 +252,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       await setProjectSecretBinding(input, activeHostId)
     } catch (error) {
       if (isProjectSecretsMethodUnsupportedError(error)) {
-        setUnsupportedHostId(activeHostId)
+        if (currentOwner.current === owner) {
+          setUnsupportedHostId(activeHostId)
+        }
         throw new Error(
           t(
             'settings.project.secrets.hostUnsupported',
@@ -253,7 +270,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   }
 
   const checkReadiness = (): void => {
-    if (!project) {
+    if (!project || currentOwner.current !== owner) {
       return
     }
     const seq = ++readinessSeqRef.current
