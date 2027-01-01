@@ -78,12 +78,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'group-thread', 'create'],
     summary: 'Start a named thread with the current members of an existing local bot group',
     usage:
-      'orca bot group-thread create --group <id|name> --title <text> [--request-id <uuid>] [--json]',
+      'orca bot group-thread create --group <id|name> --title <text> [--json]\n       orca bot group-thread create --group <id> --title <text> --request-id <uuid> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'group', 'title', 'request-id'],
     notes: [
-      "Run from the group owner's local terminal. Give the group ID or its exact, unique name.",
+      "Run from the group owner's local terminal. Without --request-id, each run creates a new thread by group ID or exact, unique name.",
       'Starts a fresh chat for each member without sending a message. JSON includes groupId, threadId and the saved title.',
-      'For retries, supply the same --request-id UUID, group and title. By default each invocation starts a new thread.'
+      'With --request-id, use a group ID even on the first run. To retry, use the original group ID, title and request ID. Stop if you cannot confirm the original group ID.'
     ],
     examples: ['orca bot group-thread create --group "Review" --title "Release check" --json']
   },

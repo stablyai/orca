@@ -357,7 +357,9 @@ orca bot group-thread create --group "Review" --title "Release check" --json
 
 Orca starts a fresh session for each current member without sending a message. The JSON reply includes `result.groupId`, `result.threadId` and `result.title`. The title follows the same whitespace and length rules as a name entered in the app.
 
-Each run starts a new thread by default. For a retry, use the same group ID, title and `--request-id <uuid>`. If the connection drops before the reply arrives, use the request ID from the error. Orca returns the saved thread if its title still matches and refuses a conflicting title.
+Without `--request-id`, Orca generates a new request ID and starts a new thread each time. If you supply `--request-id <uuid>`, `--group` must be the exact group ID, even on the first run.
+
+If the connection drops before the reply arrives, retry with the **original group ID**, the original title and the request ID from the error. Stop if you cannot confirm the original group ID. Another group may now have the same name, and request IDs are scoped to a group. In the original group, Orca returns the saved thread if its title still matches and refuses a conflicting title.
 
 ## Chats
 

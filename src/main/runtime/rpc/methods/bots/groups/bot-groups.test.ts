@@ -59,7 +59,7 @@ function host() {
   })
   const rpc = new RpcDispatcher({ runtime, methods: BOT_GROUP_METHODS })
   const request = { id: 'r1', authToken: 't', method: 'bots.groups.createThread', params }
-  return { db, store, rpc, request }
+  return { db, store, rpc, request, runtime }
 }
 
 it('creates one named thread for concurrent retries and refuses a conflicting title', async () => {
@@ -82,6 +82,53 @@ it('creates one named thread for concurrent retries and refuses a conflicting ti
       title: 'Release check'
     })
   }
+})
+
+it('replays only the original group ID after another group takes its name', async () => {
+  const { store, rpc, request, runtime } = host()
+  const first = await rpc.dispatch(request, owner)
+  expect(first).toMatchObject({ ok: true, result: { groupId: 'review', title: 'Release check' } })
+  store.put({ ...store.get('review'), name: 'Renamed' })
+  store.put(room('other'))
+  const before = store.list({ strict: true })
+  const sessions = new Set(liveSessions)
+  const changed = vi.spyOn(runtime.parts.bots, 'notifyBotGroupsChanged')
+  const retry = (groupId: string) =>
+    rpc.dispatch(
+      { ...request, params: { groupId, title: params.title, requestId: params.requestId } },
+      owner
+    )
+
+  expect(await retry('Release')).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+  const replay = await retry('review')
+  expect(replay.ok && replay.result).toEqual(first.ok && first.result)
+  expect(store.list({ strict: true })).toEqual(before)
+  expect(liveSessions).toEqual(sessions)
+  expect(changed).not.toHaveBeenCalled()
+})
+
+it('requires exactly one selector and never resolves a missing ID as a group name', async () => {
+  const { store, rpc, request } = host()
+  const fields = { title: params.title, requestId: params.requestId }
+  const missingId = '55555555-5555-4555-8555-555555555555'
+  store.put({ ...room('ops'), name: missingId })
+  for (const selector of [{}, { groupId: missingId }, { groupId: 'ops', group: 'Release' }]) {
+    expect(
+      await rpc.dispatch({ ...request, params: { ...fields, ...selector } }, owner)
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+  }
+  expect(liveSessions.size).toBe(0)
+  expect(
+    await rpc.dispatch({ ...request, params: { ...fields, groupId: 'ops' } }, owner)
+  ).toMatchObject({
+    ok: true,
+    result: { groupId: 'ops', title: 'Release check' }
+  })
+  expect(store.get('ops').threads).toHaveLength(1)
+  expect(store.get('review').threads ?? []).toHaveLength(0)
 })
 
 it('rejects an unknown group without falling back to the only group', async () => {

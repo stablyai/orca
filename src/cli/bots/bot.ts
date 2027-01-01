@@ -63,9 +63,9 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       flags,
       'bot group threads. Run on the computer that owns the group.'
     )
-    const group = getRequiredStringFlag(flags, 'group').trim()
+    const group = getRequiredStringFlag(flags, 'group')
     const title = getRequiredStringFlag(flags, 'title').trim()
-    if (!group || !title) {
+    if (!group.trim() || !title) {
       throw new RuntimeClientError('invalid_argument', '--group and --title must contain text.')
     }
     if (readInjectedBotToken()) {
@@ -74,9 +74,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
         "Run this command from the group owner's local terminal."
       )
     }
-    const requestId = getPresentStringFlag(flags, 'request-id') ?? randomUUID()
+    const explicitRequestId = getPresentStringFlag(flags, 'request-id')
+    const requestId = explicitRequestId ?? randomUUID()
     const result = await callBots(client, 'bots.groups.createThread', {
-      group,
+      // Older hosts require group. Omit it so they cannot resolve a retry by name.
+      ...(explicitRequestId === undefined ? { group: group.trim() } : { groupId: group }),
       title,
       requestId
     }).catch((error: unknown) => {
@@ -88,8 +90,13 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ) {
         throw new RuntimeClientError(
           error.code,
-          `${error.message} The thread may already exist. Retry with the same group and title and --request-id ${requestId}.`,
-          { requestId }
+          `${error.message} The thread may already exist. Retry only with the original group ID in --group, the original --title and --request-id ${requestId}.`,
+          {
+            requestId,
+            nextSteps: [
+              'Stop if you cannot confirm the original group ID. Another group may now have that name.'
+            ]
+          }
         )
       }
       throw error

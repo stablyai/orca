@@ -180,7 +180,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotGroupCreateThread,
-    handler: async ({ group, title, requestId }, context) => {
+    handler: async ({ group, groupId: exactGroupId, title, requestId }, context) => {
       const evidence = context.orchestrationCompatibilityEvidence
       if (
         context.callerScope?.kind !== 'owner' ||
@@ -195,7 +195,12 @@ export const BOT_GROUP_METHODS = [
       context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       const all = groups.store.list({ strict: true })
-      const byId = all.find((item) => item.id === group)
+      const byId = all.find((item) => item.id === (exactGroupId ?? group))
+      if (!byId && exactGroupId !== undefined) {
+        throw new InvalidArgumentError(
+          `No local bot group has ID ${JSON.stringify(exactGroupId)}. With --request-id, --group requires a group ID. Stop if you cannot confirm the original group ID.`
+        )
+      }
       const matches = byId ? [byId] : all.filter((item) => item.name === group)
       if (!matches.length) {
         throw new InvalidArgumentError(
