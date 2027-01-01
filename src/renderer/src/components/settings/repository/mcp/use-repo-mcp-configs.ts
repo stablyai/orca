@@ -12,8 +12,6 @@ import {
 } from '#shared/execution-host/execution-host'
 import {
   canInspectLocalMcpConfigRoot,
-  inspectMcpConfigContent,
-  MCP_CONFIG_CANDIDATES,
   MCP_STARTER_CONFIG
 } from '#shared/mcp/configuration/mcp-config'
 import { useAppStore } from '../../../../store/index'
@@ -131,15 +129,7 @@ export function useRepoMcpConfigs(repo: Repo) {
       ),
     [configs]
   )
-  const missingInspections = useMemo(
-    () =>
-      MCP_CONFIG_CANDIDATES.map((candidate): LoadedMcpConfigInspection => ({
-        ...inspectMcpConfigContent(candidate, null),
-        absolutePath: joinPath(targetRootPath, candidate.relativePath)
-      })),
-    [targetRootPath]
-  )
-  const canCreateStarter = detectedCount === 0 && !inspectionUnavailable
+  const canCreateStarter = configs.length > 0 && detectedCount === 0 && !inspectionUnavailable
 
   const loadConfigs = useCallback(async (): Promise<void> => {
     if (!mountedRef.current) {
@@ -149,7 +139,7 @@ export function useRepoMcpConfigs(repo: Repo) {
     const isCurrent = (): boolean => mountedRef.current && loadGenerationRef.current === generation
     const failUnavailable = (message: string): void => {
       if (isCurrent()) {
-        setConfigs(missingInspections)
+        setConfigs([])
         setInspectionUnavailableMessage(message)
       }
     }
@@ -205,7 +195,6 @@ export function useRepoMcpConfigs(repo: Repo) {
     connectionId,
     fileContext,
     isWindows,
-    missingInspections,
     mountedRef,
     runtimeEnvironmentId,
     sshConnectionStatus,

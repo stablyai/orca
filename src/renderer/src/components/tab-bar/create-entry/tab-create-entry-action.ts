@@ -1,7 +1,7 @@
 import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { openQuickOpenFile } from '@/components/file-actions/quick-open/quick-open-file-navigation'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { isUncHostAccessCancelledError } from '#shared/file-access/local-file-access'
 import { joinPath } from '@/lib/path'
 import { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
@@ -16,7 +16,7 @@ import {
   DEFAULT_SEARCH_ENGINE,
   type SearchEngine,
   type SearchUrlOptions
-} from '../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import {
@@ -241,7 +241,12 @@ async function openTabEntryWithOperations({
 
   if (classification.kind === 'absolute-file') {
     await openAbsoluteTabEntryFile({
-      assertCurrent,
+      assertCurrent: () => {
+        if (isCurrent?.() === false) {
+          throw new Error('New tab selection was cancelled.')
+        }
+        assertCurrent()
+      },
       context: runtimeContext,
       groupId,
       operations,

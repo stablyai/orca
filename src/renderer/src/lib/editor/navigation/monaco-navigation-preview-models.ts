@@ -1,4 +1,5 @@
 import type * as Monaco from 'monaco-editor'
+import { BYTE_ORDER_MARK, hasByteOrderMark } from '#shared/text/byte-order-mark'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { mapWithBoundedConcurrency } from './definition-candidate-ranking'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
@@ -33,6 +34,8 @@ export function ensureNavigationPreviewModel(
   if (content.length > MAX_PARSE_BYTES) {
     return
   }
+  // A remaining U+FEFF is text. Monaco consumes one leading marker on createModel and setValue.
+  const modelText = hasByteOrderMark(content) ? BYTE_ORDER_MARK + content : content
   const key = uri.toString()
   const existing = monaco.editor.getModel(uri)
   if (existing) {
@@ -41,7 +44,7 @@ export function ensureNavigationPreviewModel(
       previewModels.delete(key)
       previewModels.set(key, existing)
       if (!existing.isAttachedToEditor() && existing.getValue() !== content) {
-        existing.setValue(content)
+        existing.setValue(modelText)
       }
     }
     return
@@ -69,7 +72,7 @@ export function ensureNavigationPreviewModel(
   }
 
   const language = detectLanguage(relativePath)
-  const created = monaco.editor.createModel(content, language, uri)
+  const created = monaco.editor.createModel(modelText, language, uri)
   previewModels.set(key, created)
 }
 

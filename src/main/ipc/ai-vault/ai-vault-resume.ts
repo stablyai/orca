@@ -1,5 +1,6 @@
 import { AiVaultPrepareSessionResumeParams } from '#shared/rpc-contract/ai-vault/ai-vault-params'
 import { prepareStructuredChatCliFork } from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { chatFolderNow } from '../../ai-vault/scope/moved-chat-folders'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AiVaultPrepareSessionResumeRequest,
@@ -62,6 +63,7 @@ export async function prepareAiVaultSessionResume(
     if (
       !('sourceChat' in args) &&
       !('copyCommandOnly' in args) &&
+      !('chatFolder' in args) &&
       args.agent === 'antigravity' &&
       !args.fork
     ) {
@@ -86,6 +88,9 @@ export async function prepareAiVaultSessionResume(
   // Why: the desktop process must never materialize transcript paths owned by an SSH host.
   if (executionHost?.kind === 'ssh') {
     return { useRealCodexHome: false }
+  }
+  if ('chatFolder' in args) {
+    return chatFolderNow(args)
   }
   if ('copyCommandOnly' in args) {
     return withInstalledOpenCode2Command(args, { useRealCodexHome: false })

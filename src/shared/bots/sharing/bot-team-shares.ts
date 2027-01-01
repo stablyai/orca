@@ -3,7 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BotAgentSchema } from '../core/bot-agents'
-import { BotShareViewerRoleFields } from './bot-share-role'
+import { BotShareViewerRoleFields, isTeamShareId } from './bot-share-role'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -147,7 +147,8 @@ export function withBotShareInvites(
 ): BotShare[] {
   const next = [...shares]
   for (const email of emails.map(normalizeShareEmail)) {
-    if (next.some((share) => share.email === email)) {
+    // One through the team doesn't count: whose address it is now shows once the invite resolves.
+    if (next.some((share) => share.email === email && !isTeamShareId(share.shareId))) {
       continue
     }
     if (next.length >= BOT_MAX_SHARES) {
@@ -182,7 +183,7 @@ export function withBotSharesEmailed(
 /**
  * An invite signed in as an Orca account, applied to the list as the host has it now: null when
  * the share is gone or no longer that email's (removed while the cloud resolved it). An account
- * already on the list keeps its own share, and the invite goes. A repeat for the account share, by
+ * already on the list by hand keeps its own share, and the invite goes. A repeat for the account share, by
  * its account, gives it the name it carries. The same list back: nothing to write.
  */
 export function withBotShareResolved(
@@ -198,8 +199,12 @@ export function withBotShareResolved(
   if (!share || share.email !== normalizeShareEmail(resolved.email)) {
     return null
   }
-  if (shares.some((entry) => entry.kind === 'account' && entry.accountId === resolved.accountId)) {
-    return shares.filter((entry) => entry.shareId !== share.shareId)
+  const theirs = shares.find(
+    (entry): entry is BotAccountShare =>
+      entry.kind === 'account' && entry.accountId === resolved.accountId
+  )
+  if (theirs && !isTeamShareId(theirs.shareId)) {
+    return shares.filter((entry) => entry !== share)
   }
   const account: BotAccountShare = {
     kind: 'account',
@@ -208,9 +213,17 @@ export function withBotShareResolved(
     ...(resolved.name ? { name: resolved.name } : {}),
     email: share.email,
     addedAt: share.addedAt,
-    ...(botShareUnemailed(share) ? { unemailed: true } : {})
+    ...(botShareUnemailed(share) ? { unemailed: true } : {}),
+    ...(theirs?.homeSessionId
+      ? {
+          homeSessionId: theirs.homeSessionId,
+          homeStartedAt: theirs.homeStartedAt,
+          homeAgent: theirs.homeAgent
+        }
+      : {})
   }
-  return shares.map((entry) => (entry === share ? account : entry))
+  // The one they had through the team ends, all but their Home chat: they answer this one anew.
+  return shares.flatMap((entry) => (entry === share ? account : entry === theirs ? [] : entry))
 }
 
 /** The list with that account's share named `name`; the same list when it has no name to give or
