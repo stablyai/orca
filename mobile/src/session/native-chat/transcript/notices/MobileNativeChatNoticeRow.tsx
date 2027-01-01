@@ -419,6 +419,7 @@ export function MobileNativeChatNoticeRow({
           action={action}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}
+          linked={failure?.modelRefused === true}
           fontScale={fontScale}
           onLongPress={onLongPress}
         />

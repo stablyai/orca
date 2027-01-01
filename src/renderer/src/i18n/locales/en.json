@@ -23711,6 +23711,7 @@
         "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
         "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
         "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
+        "modelRefused": "Model refused the request.",
         "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
         "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
         "selectedModel": "the selected model",
@@ -24005,7 +24006,8 @@
         "stopDetailStopped": "The app stopped on {{machine}}.",
         "stopDetailClosed": "The app was closed on {{machine}}.",
         "stopDetail": "This response was interrupted on {{machine}}.",
-        "stopDetailContinued": "The agent was asked to continue."
+        "stopDetailContinued": "The agent was asked to continue.",
+        "learnMore": "Learn more"
       },
       "composer": {
         "send": "Send",

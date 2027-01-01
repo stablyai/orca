@@ -23666,6 +23666,7 @@
         "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi inceleyip yeniden gönderin.",
         "providerSafetyStoppedInChat": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa sıfırdan başlamak için /clear gönderin.",
         "providerSafetyStoppedInGroup": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa yeni bir ileti dizisi başlatın.",
+        "modelRefused": "Model isteği reddetti.",
         "providerResponseFailed": "{{agent}} bu yanıtı tamamlayamadı. Daha fazla bilgi için ayrıntıları açın.",
         "providerResponseFailedQuoted": "{{agent}} bu yanıtı tamamlayamadı: {{detail}}.",
         "modelUnavailable": "{{agent}} şu modeli kullanamadı: {{detail}}. Başka bir model seçip yeniden gönderin.",
@@ -23991,7 +23992,8 @@
         "modelRequiresCliVersion": "{{model}}, {{cli}} {{minVersion}} veya daha yeni bir sürüm gerektirir.",
         "modelRequiresNewerCli": "{{model}}, daha yeni bir {{cli}} sürümü gerektirir.",
         "cliUpdatedSendAgain": "{{cli}} güncellendi. Yeniden gönderin.",
-        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın."
+        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
+        "learnMore": "Daha fazla bilgi"
       },
       "composer": {
         "planMode": "Planla",

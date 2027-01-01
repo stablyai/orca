@@ -23361,6 +23361,7 @@
         "providerSafetyStopped": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Vérifiez votre demande et renvoyez-la.",
         "providerSafetyStoppedInChat": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Reformulez votre message. Si cela se reproduit, envoyez /clear pour repartir de zéro.",
         "providerSafetyStoppedInGroup": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Reformulez votre message. Si cela se reproduit, démarrez un nouveau fil.",
+        "modelRefused": "Le modèle a refusé la demande.",
         "providerResponseFailed": "{{agent}} n’a pas pu terminer cette réponse. Ouvrez les détails pour en savoir plus.",
         "providerResponseFailedQuoted": "{{agent}} n’a pas pu terminer cette réponse : {{detail}}.",
         "modelUnavailable": "{{agent}} n'a pas pu utiliser {{detail}}. Choisissez un autre modèle, puis renvoyez le message.",
@@ -24216,7 +24217,8 @@
         "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
         "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
         "cliUpdatedSendAgain": "{{cli}} mise à jour. Renvoyez.",
-        "cliUpdatedNewChat": "{{cli}} mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version."
+        "cliUpdatedNewChat": "{{cli}} mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
+        "learnMore": "En savoir plus"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",

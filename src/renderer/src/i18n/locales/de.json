@@ -23674,6 +23674,7 @@
         "providerSafetyStopped": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Überprüfe deine Anfrage und sende sie erneut.",
         "providerSafetyStoppedInChat": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Formuliere deine Nachricht um. Wenn es wiederholt auftritt, sende /clear, um neu zu beginnen.",
         "providerSafetyStoppedInGroup": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Formuliere deine Nachricht um. Wenn es wiederholt auftritt, starte einen neuen Thread.",
+        "modelRefused": "Das Modell hat die Anfrage abgelehnt.",
         "providerResponseFailed": "{{agent}} konnte diese Antwort nicht abschließen. Öffne die Details für weitere Informationen.",
         "providerResponseFailedQuoted": "{{agent}} konnte diese Antwort nicht abschließen: {{detail}}.",
         "modelUnavailable": "{{agent}} konnte {{detail}} nicht verwenden. Ein anderes Modell auswählen und erneut senden.",
@@ -23991,7 +23992,8 @@
         "modelRequiresCliVersion": "{{model}} erfordert {{cli}} {{minVersion}} oder neuer.",
         "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
         "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende erneut.",
-        "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden."
+        "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
+        "learnMore": "Mehr erfahren"
       },
       "composer": {
         "send": "Senden",

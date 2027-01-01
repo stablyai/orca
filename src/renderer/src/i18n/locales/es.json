@@ -22577,6 +22577,7 @@
         "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Revisa tu solicitud y vuelve a enviarla.",
         "providerSafetyStoppedInChat": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, envía /clear para empezar de cero.",
         "providerSafetyStoppedInGroup": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, inicia un hilo nuevo.",
+        "modelRefused": "El modelo rechazó la solicitud.",
         "providerResponseFailed": "{{agent}} no pudo terminar esta respuesta. Abre los detalles para obtener más información.",
         "providerResponseFailedQuoted": "{{agent}} no pudo terminar esta respuesta: {{detail}}.",
         "modelUnavailable": "{{agent}} no pudo usar {{detail}}. Elige otro modelo y vuelve a enviar el mensaje.",
@@ -23625,7 +23626,8 @@
         "modelRequiresCliVersion": "{{model}} requiere {{cli}} {{minVersion}} o posterior.",
         "modelRequiresNewerCli": "{{model}} requiere una versión más reciente de {{cli}}.",
         "cliUpdatedSendAgain": "{{cli}} actualizada. Vuelve a enviar.",
-        "cliUpdatedNewChat": "{{cli}} actualizada. Inicia un chat nuevo para usar la nueva versión."
+        "cliUpdatedNewChat": "{{cli}} actualizada. Inicia un chat nuevo para usar la nueva versión.",
+        "learnMore": "Más información"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",

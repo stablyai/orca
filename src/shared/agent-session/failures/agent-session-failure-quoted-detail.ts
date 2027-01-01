@@ -36,6 +36,8 @@ export function agentSessionFailureDetailText(
   const detail = fact?.detail
   return detail &&
     fact.kind !== 'pluginInputRequired' &&
+    // The row already says it whole.
+    !fact.modelRefused &&
     !(detail.audience === 'log' && fact.kind === 'providerRetrying')
     ? detail.text
     : undefined

@@ -153,6 +153,10 @@ export function nativeChatNoticeLook(
   if (failure?.kind === 'compactionFailed' || failure?.kind === 'compactionUnconfirmed') {
     return { kind: 'compaction', failure }
   }
+  // Stored red so the turn reads as failed; the person has nothing broken to fix.
+  if (failure?.modelRefused) {
+    return { kind: 'line', tone: 'warning' }
+  }
   const hook =
     presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION
       ? hookSentBackReason(block.text)

@@ -38,6 +38,8 @@ export const PROVIDER_FAILURE_PIECES = {
       COPY.providerSafetyStoppedInGroup,
       values
     ),
+  modelRefused: (values) =>
+    translate('components.native-chat.failureWords.modelRefused', COPY.modelRefused, values),
   providerResponseFailed: (values) =>
     translate(
       'components.native-chat.failureWords.providerResponseFailed',

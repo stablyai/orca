@@ -33,6 +33,7 @@ import { isAddedClaudeModel } from '../../model-catalog/claude-published-models'
 import { track } from '../../../telemetry/client'
 import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
 import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
+import { claudeRefusalNotice } from './claude-refusal-notice'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
  *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
@@ -223,7 +224,10 @@ export class ClaudeAssistantFailures {
     if (!notice || notice.kind !== 'status' || !('failure' in notice) || !notice.failure) {
       return notice
     }
-    if (notice.failure.kind === 'providerResponseFailed') {
+    if (
+      notice.failure.kind === 'providerResponseFailed' ||
+      notice.failure.kind === 'providerSafetyStopped'
+    ) {
       return null
     }
     if (notice.failure.kind === 'notSignedIn' && !this.confirmedSignInRows.has(notice)) {
@@ -268,6 +272,17 @@ export class ClaudeAssistantFailures {
       const tooOld = minVersion ? this.cliTooOld(minVersion) : null
       if (tooOld) {
         return tooOld
+      }
+    }
+    const refusal = claudeRefusalNotice(message)
+    if (refusal) {
+      return {
+        ...this.failureRow(
+          'providerSafetyStopped',
+          providerDiagnostic(refusal.sentence, 'person'),
+          { modelRefused: true }
+        ),
+        providerFrame: refusal.providerFrame
       }
     }
     if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
@@ -370,12 +385,13 @@ export class ClaudeAssistantFailures {
   }
 
   private failureRow(
-    kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
+    kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed' | 'providerSafetyStopped',
     detail: ReturnType<typeof providerDiagnostic>,
     {
       cliTooOld,
-      noSubscription
-    }: { cliTooOld?: AgentSessionCliTooOld; noSubscription?: boolean } = {}
+      noSubscription,
+      modelRefused
+    }: { cliTooOld?: AgentSessionCliTooOld; noSubscription?: boolean; modelRefused?: boolean } = {}
   ): ClaudeFailureRow {
     const fact = agentSessionFailureFact(kind, {
       account: this.account?.(),
@@ -386,7 +402,8 @@ export class ClaudeAssistantFailures {
         : kind === 'modelUnavailable'
           ? { modelConfirmedGone: true as const }
           : {}),
-      ...(noSubscription ? { noSubscription: true as const } : {})
+      ...(noSubscription ? { noSubscription: true as const } : {}),
+      ...(modelRefused ? { modelRefused: true as const } : {})
     })
     const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }
