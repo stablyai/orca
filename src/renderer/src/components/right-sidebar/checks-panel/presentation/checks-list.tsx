@@ -18,7 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
 import { CheckRunDetails } from './check-run-details'
 import { CheckRunTime } from './check-run-time'
-import { ChecksListLoading } from './checks-list-loading'
+import { ChecksListLoading } from '@/components/github/checks-list-loading'
 import { getCheckStatusLabel } from '@/components/github/pr-check-presentation'
 import { type ChecksListProps, useChecksListState } from '../refresh/use-checks-list-state'
 import {

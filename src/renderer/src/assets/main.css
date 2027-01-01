@@ -2529,6 +2529,26 @@ body[data-modal-overlay-open]
   filter: var(--app-layout-modal-blur);
 }
 
+/* Blur each transcript row and everything around the transcripts on their own (modal-blur-path.ts). */
+.app-layout > [data-modal-blur-path] {
+  filter: none;
+}
+
+/* The path itself stays sharp, and a hairline is all but invisible once blurred. */
+:root:not([data-reduce-effects]) .app-layout [data-modal-blur-path] {
+  border-color: transparent;
+}
+
+:root:not([data-reduce-effects]) [data-modal-blur-part] {
+  filter: blur(2px);
+}
+
+/* A filtered part traps the z-index that keeps a collapsed sidebar's controls over the tab strip.
+   An open tinted sidebar paints under the workspace card's corners, so it stays below. */
+.app-layout [data-app-left-column]:not([data-sidebar-tinted])[data-modal-blur-part] {
+  z-index: 20;
+}
+
 :root:not([data-reduce-effects])
   body
   > :is(

@@ -3,7 +3,7 @@ import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { useOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { canStopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
-import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
+import { sessionWorkerLook } from '@/components/bots/work/orchestration-session-worker-status'
 import {
   sessionWorkerIsRunning,
   sessionWorkerNeverStarted,

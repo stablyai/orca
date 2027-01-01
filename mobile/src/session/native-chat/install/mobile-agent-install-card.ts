@@ -1,7 +1,7 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileManagedInstall } from './use-mobile-managed-install'
 
-export type MobileAgentInstallAction = {
+type MobileAgentInstallAction = {
   kind: 'install' | 'website' | 'cancel'
   label: string
   /** The strip's shorter label. */

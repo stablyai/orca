@@ -2150,6 +2150,7 @@
       "pairingTemporarilyUnavailable": "配對暫時無法使用",
       "unlockHint": "解鎖手機後，點一下以重試",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 個使用中",
+      "tapToConnect": "點一下以連線",
       "tapToPairAgain": "點一下重新配對",
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
@@ -8432,6 +8433,7 @@
     },
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
+      "openInFeed": "在「動態」中開啟 {{host}} 即可連線。",
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其 bots。",
       "waitingFor": "正在等待 {{host}}…",
       "notConnected": "{{host}} 未連線。請在電腦上檢查。",
@@ -10327,6 +10329,7 @@
       "turnOnShort": "啟用"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
       "isOn": "{{name}} 已啟用 Google",
       "continuesInChat": "Google 的設定會在 {{name}} 的聊天中繼續。",
       "file": {

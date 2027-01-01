@@ -4,7 +4,8 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import { WorkerDockResult } from '#shared/orchestration/dock/worker-dock'
 import { OrchestrationError } from '../orchestration-error'
 import { workerDockSession } from './worker-dock-source'
-import { epoch, launchOptions } from './worker-dock-row-values'
+import { epoch } from '../db/utc-timestamp'
+import { launchOptions } from './worker-dock-row-values'
 
 export function readWorkerDockResult(
   db: OrchestrationDb,
