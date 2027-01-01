@@ -9,7 +9,7 @@ import {
   getMarkdownPreviewAnchorScrollTop,
   scrollMarkdownPreviewToTopAnchor
 } from './markdown-preview-anchor-navigation'
-import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-preview-editor-reveal'
+import { cancelTrackedFrames } from '@/lib/dom/tracked-animation-frames'
 import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-review-timer-cleanup'
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
@@ -128,7 +128,7 @@ export function useMarkdownPreviewViewport({
     clearMarkdownPreviewReviewTimers(attentionReviewCommentTimeoutRef, reviewTimeouts)
     clearReviewNotesCopiedResetTimer()
     clearCopiedReviewNoteResetTimer()
-    cancelMarkdownPreviewEditorRevealFrames({ current: reviewFrames })
+    cancelTrackedFrames({ current: reviewFrames })
   }, [
     attentionReviewCommentTimeoutRef,
     clearCopiedReviewNoteResetTimer,

@@ -1,8 +1,8 @@
 // Mirror of cloud/packages/connector-contract/src/computer-messages.ts for the computer and the phone app.
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import * as z from 'zod'
-import { CONNECTOR_PATHS } from './connectors/connector-cloud-paths'
-import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { CONNECTOR_PATHS } from './connector-cloud-paths'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 const MAX_COMPUTERS = 100
 const MAX_OPEN_REQUESTS = 20
