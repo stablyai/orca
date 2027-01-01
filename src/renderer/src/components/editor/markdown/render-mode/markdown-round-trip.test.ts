@@ -83,6 +83,14 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(markdown, 'Before', 'Edited')).toContain('`sample]: code`')
   })
 
+  it('keeps a bracketed path in a link destination while inlining a shortcut reference', () => {
+    const markdown =
+      'Open [Page](app/users/[id]/page.tsx) and [id] for details.\n\n[id]: /guide/ids'
+    expect(roundTripMarkdown(markdown)).toBe(
+      'Open [Page](app/users/[id]/page.tsx) and [id](/guide/ids) for details.'
+    )
+  })
+
   it.each([
     '## Before',
     'Before\n===',

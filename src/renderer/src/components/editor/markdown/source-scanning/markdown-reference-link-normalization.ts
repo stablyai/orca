@@ -253,7 +253,7 @@ function replaceReferenceLinks(
       markdown,
       createMarkdownFenceRangeCursor(fencedRanges)
     ))
-  // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.
+  // Backticks and reference labels before this offset belong to inline HTML or a link target and are literal.
   let literalBacktickEnd = 0
 
   while (index < markdown.length) {
@@ -269,7 +269,7 @@ function replaceReferenceLinks(
       index = spanEnd
       continue
     }
-    if (insideFence || char !== '[' || isEscaped(markdown, index)) {
+    if (!canStartInline || char !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue
