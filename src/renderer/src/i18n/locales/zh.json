@@ -38203,6 +38203,13 @@
     "queued": "已加入队列",
     "readyForReview": "标记为可评审",
     "resolveComments": "解决评论",
-    "resolveConflicts": "解决冲突"
+    "resolveConflicts": "解决冲突",
+    "copyLink": "复制链接",
+    "copyLinkFailed": "无法复制链接",
+    "editTitle": "编辑标题",
+    "linkCopied": "链接已复制",
+    "notLinked": "此 {{review}} 未关联到此工作区",
+    "openedAt": "创建于 {{date}}",
+    "refreshing": "正在刷新…"
   }
 }

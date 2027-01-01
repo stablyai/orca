@@ -39614,6 +39614,13 @@
     "queued": "В очереди",
     "readyForReview": "Передать на проверку",
     "resolveComments": "Устранить замечания",
-    "resolveConflicts": "Разрешить конфликты"
+    "resolveConflicts": "Разрешить конфликты",
+    "copyLink": "Копировать ссылку",
+    "copyLinkFailed": "Не удалось скопировать ссылку",
+    "editTitle": "Изменить заголовок",
+    "linkCopied": "Ссылка скопирована",
+    "notLinked": "Этот {{review}} не связан с этим рабочим пространством.",
+    "openedAt": "Открыт: {{date}}",
+    "refreshing": "Обновление…"
   }
 }
