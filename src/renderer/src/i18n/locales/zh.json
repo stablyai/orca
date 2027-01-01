@@ -1744,6 +1744,7 @@
           "removeVariable": "移除变量 {{index}}",
           "addHeader": "+ 添加请求头",
           "addVariable": "+ 添加变量",
+          "pasteJoined": "换行符已替换为空格。在设置中通过 JSON 配置添加的服务器会保留换行符。",
           "secretsHint": "已保存的值会保密。将已保存的值留空可保留它，输入新值可替换它，移除其所在行可删除它",
           "unconfirmed": "未确认",
           "checkAgain": "重新检查",

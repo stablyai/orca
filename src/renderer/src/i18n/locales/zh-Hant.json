@@ -2714,6 +2714,7 @@
           "removeVariable": "移除變數 {{index}}",
           "addHeader": "+ 新增標頭",
           "addVariable": "+ 新增變數",
+          "pasteJoined": "換行已替換為空格。在設定中以 JSON 設定新增的伺服器會保留換行。",
           "secretsHint": "已儲存的值會保持私密。已儲存的值留空即保留，輸入新值即替換，移除該列即刪除。",
           "unconfirmed": "未確認",
           "checkAgain": "重新檢查",

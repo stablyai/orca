@@ -2771,6 +2771,7 @@
           "removeVariable": "Remove variable {{index}}",
           "addHeader": "+ Add header",
           "addVariable": "+ Add variable",
+          "pasteJoined": "Line breaks were replaced with spaces. A server added from a JSON config in Settings keeps them.",
           "secretsHint": "Saved values stay private. Leave a saved value blank to keep it, enter a value to replace it, or remove its row to delete it.",
           "unconfirmed": "Not confirmed",
           "checkAgain": "Check again",

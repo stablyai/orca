@@ -29,6 +29,8 @@ export function BotToolSecretRows({
   const t = useTranslate()
   const secretKind = kind === 'header' ? 'header' : 'env'
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
+  /** The start of a pasted value that had several lines, as a one-line input holds it. */
+  const [joinedPaste, setJoinedPaste] = useState('')
   const update = (index: number, changes: Partial<SecretDraft>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)))
   const toggleReveal = (id: string) =>
@@ -98,6 +100,13 @@ export function BotToolSecretRows({
                 maxLength={4096}
                 aria-invalid={row.key !== '' && !saved && row.value === ''}
                 onChange={(event) => update(index, { value: event.target.value })}
+                onPaste={(event) => {
+                  const text = event.clipboardData.getData('text').trim()
+                  const joined = text.replace(/\r\n|\r|\n/g, ' ')
+                  if (joined !== text) {
+                    setJoinedPaste(joined.slice(0, 64))
+                  }
+                }}
                 placeholder={
                   saved && dense
                     ? SAVED_DOTS
@@ -158,6 +167,14 @@ export function BotToolSecretRows({
             >
               {t('settings.bots.tools.details.remove', 'Remove')}
             </Button>
+            {kind === 'variable' && joinedPaste && row.value.includes(joinedPaste) ? (
+              <p role="status" className="text-xs text-muted-foreground sm:col-span-3">
+                {t(
+                  'settings.bots.tools.details.pasteJoined',
+                  'Line breaks were replaced with spaces. A server added from a JSON config in Settings keeps them.'
+                )}
+              </p>
+            ) : null}
           </div>
         )
       })}

@@ -1518,6 +1518,7 @@
           "removeVariable": "변수 {{index}} 제거",
           "addHeader": "+ 헤더 추가",
           "addVariable": "+ 변수 추가",
+          "pasteJoined": "줄바꿈이 공백으로 바뀌었습니다. 설정에서 JSON 구성으로 추가한 서버는 줄바꿈을 유지합니다.",
           "secretsHint": "저장된 값은 비공개로 유지됩니다. 저장된 값을 유지하려면 비워 두고, 바꾸려면 값을 입력하고, 삭제하려면 해당 행을 제거하세요.",
           "unconfirmed": "확인되지 않음",
           "checkAgain": "다시 확인",
