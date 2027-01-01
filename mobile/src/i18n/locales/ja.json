@@ -10352,7 +10352,9 @@
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で gh auth login を実行してください。",
         "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
         "connected": "@{{name}} として作業します。",
-        "stopped": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。"
+        "stopped": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。",
+        "appTeam": "orca-bots として作業します。",
+        "none": "{{bot}} は {{host}} ではまだ GitHub で作業できません。"
       },
       "connectAccount": {
         "title": "GitHub アカウントを接続",

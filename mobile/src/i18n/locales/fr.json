@@ -10569,7 +10569,9 @@
         "app": "Travaille en tant que orca-bots. Exécutez gh auth login sur {{host}} pour qu’il travaille en votre nom.",
         "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests.",
         "connected": "Travaille en tant que @{{name}}.",
-        "stopped": "La connexion de @{{name}} ne fonctionne plus. {{bot}} ne travaille pas dans GitHub tant qu’elle n’est pas rétablie."
+        "stopped": "La connexion de @{{name}} ne fonctionne plus. {{bot}} ne travaille pas dans GitHub tant qu’elle n’est pas rétablie.",
+        "appTeam": "Travaille en tant que orca-bots.",
+        "none": "{{bot}} ne peut pas encore travailler sur GitHub sur {{host}}."
       },
       "connectAccount": {
         "title": "Connecter un compte GitHub",

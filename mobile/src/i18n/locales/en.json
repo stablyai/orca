@@ -9461,7 +9461,9 @@
         "app": "Works as orca-bots. Run gh auth login on {{host}} to work as yourself.",
         "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
         "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
-        "connected": "Works as @{{name}}."
+        "connected": "Works as @{{name}}.",
+        "appTeam": "Works as orca-bots.",
+        "none": "{{bot}} can’t work on GitHub on {{host}} yet."
       },
       "connectAccount": {
         "again": "Connect again",
