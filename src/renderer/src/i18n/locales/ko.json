@@ -3744,6 +3744,7 @@
           "registerForWindowsShell": "명령 프롬프트 또는 PowerShell에서 Orca를 사용하려면 {{path}}을(를) 등록하세요.",
           "devLauncherOnly": "개발 모드에서는 검증용으로 생성된 실행기를 사용합니다.",
           "differentLauncher": "{{path}}이(가) 다른 실행기를 가리킵니다.",
+          "failedUpdateCopy": "Orca가 실패한 업데이트로 남은 임시 폴더에서 실행 중입니다. 다른 터미널에서 CLI를 사용하려면 Orca를 다시 설치하세요.",
           "launcherMissing": "이 Orca 빌드에 번들된 CLI 실행기가 없습니다.",
           "noWslDistro": "사용 가능한 WSL 배포판이 없습니다.",
           "notOrcaLauncherScript": "{{path}}이(가) 있지만 Orca 실행기 스크립트가 아닙니다.",
@@ -34569,6 +34570,7 @@
       "reconnecting": "다시 연결 중…",
       "credentialsUnreadable": "자격 증명을 읽을 수 없음",
       "credentialsUnreadableOwner": "{{host}}에 저장된 자격 증명을 읽을 수 없습니다. 소유자가 해당 컴퓨터에서 다시 설정해야 합니다.",
+      "ownerConnects": "이 봇의 소유자만 이 앱을 연결할 수 있습니다.",
       "failedToStart": "시작하지 못함"
     },
     "webhooks": {
@@ -35253,6 +35255,7 @@
         "ownChats": "{{owner}}님의 컴퓨터에서 내 채팅을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "ownWorkspace": "{{owner}}님의 컴퓨터에서 내 채팅, 터미널, 브라우저 탭을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "everyoneSeesChats": "접근 권한이 있는 모든 사람이 {{name}}의 모든 채팅을 볼 수 있습니다.",
+        "membersSeeOwnChats": "{{name}}을(를) 변경할 수 있는 사람은 모든 채팅을 볼 수 있습니다. 다른 사람은 자신의 채팅만 볼 수 있습니다.",
         "pausesThere": "그 컴퓨터가 꺼져 있는 동안에는 일시 중지됩니다."
       },
       "shareBot": "봇 공유…",
@@ -35851,6 +35854,10 @@
       },
       "teammate": "팀원",
       "everyone": {
+        "offTitle": "{{team}} 팀 전체의 액세스를 끌까요?",
+        "offTitleUnnamed": "팀 전체의 액세스를 끌까요?",
+        "offBody": "팀원은 {{agent}}에 대한 액세스 권한을 잃게 됩니다. 이 컴퓨터에 있는 팀원의 워크스페이스가 닫히고, 팀원을 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다. 직접 추가한 사용자의 액세스 권한은 유지됩니다.",
+        "offConfirm": "끄기",
         "title": "팀 전체",
         "tooMany": "{{team}}에 사람이 너무 많습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
         "paused": "지금 Orca가 {{team}}에 누가 있는지 확인할 수 없어 일시 중지되었습니다.",
@@ -35994,6 +36001,8 @@
       "tab": "사람",
       "search": "사람 검색",
       "youOwner": "나 · 소유자",
+      "lastChat": "마지막 채팅: {{when}}",
+      "notOpened": "{{name}}: 아직 열지 않음",
       "removeAccess": "액세스 제거…",
       "noMatch": "일치하는 사람이 없습니다.",
       "newSinceLooked": "마지막 확인 이후 새 항목",
@@ -36003,8 +36012,10 @@
       "back": "뒤로",
       "backTip": "뒤로 (Esc)",
       "title": "사람",
-      "lastChat": "마지막 채팅: {{when}}",
-      "notOpened": "{{name}}: 아직 열지 않음"
+      "workspaceFailed": "{{name}}님의 워크스페이스를 불러오지 못했습니다. 뒤로 돌아가서 다시 여세요.",
+      "workspaceLoading": "{{name}}님의 워크스페이스를 불러오는 중…",
+      "workspaceNoHome": "{{name}}님은 아직 홈 채팅이 없습니다. 이 사용자가 {{bot}}을(를) 열면 시작됩니다.",
+      "workspaceNoTabs": "{{name}}님에게 열린 탭이 없습니다."
     },
     "offline": "오프라인",
     "telegram": {

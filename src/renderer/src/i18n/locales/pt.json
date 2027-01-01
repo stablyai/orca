@@ -6403,6 +6403,7 @@
           "registerForWindowsShell": "Registre {{path}} para usar o Orca pelo Prompt de Comando ou PowerShell.",
           "devLauncherOnly": "O modo de desenvolvimento usa um launcher gerado apenas para validação.",
           "differentLauncher": "{{path}} aponta para outro launcher.",
+          "failedUpdateCopy": "O Orca está em execução a partir de uma pasta temporária deixada por uma atualização que falhou. Reinstale o Orca para usar a CLI em outros terminais.",
           "launcherMissing": "O launcher da CLI incluído está ausente nesta versão do Orca.",
           "noWslDistro": "Nenhuma distribuição WSL está disponível.",
           "notOrcaLauncherScript": "{{path}} existe, mas não é um script inicializador do Orca.",
@@ -35380,6 +35381,7 @@
         "ownChats": "Você tem suas próprias conversas no computador de {{owner}}, usando as contas de {{owner}}.",
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
+        "membersSeeOwnChats": "Quem pode alterar {{name}} vê todas as conversas. As outras pessoas veem só as próprias.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado."
       },
       "shareBot": "Compartilhar bot…",
@@ -36222,6 +36224,7 @@
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "Não foi possível ler as credenciais",
       "credentialsUnreadableOwner": "Não foi possível ler as credenciais salvas em {{host}}. O proprietário precisa configurar novamente nesse computador.",
+      "ownerConnects": "Só o proprietário deste bot pode conectar este app.",
       "failedToStart": "Falha ao iniciar"
     },
     "lookSteps": {
@@ -36419,6 +36422,10 @@
       },
       "teammate": "Colega de equipe",
       "everyone": {
+        "offTitle": "Desativar o acesso de todos da equipe {{team}}?",
+        "offTitleUnnamed": "Desativar o acesso de todos da sua equipe?",
+        "offBody": "Eles perdem o acesso a {{agent}}. Os espaços de trabalho deles no seu computador são fechados, e as automações criadas para eles são pausadas. Os chats deles permanecem. As pessoas que você adicionou manualmente mantêm o acesso.",
+        "offConfirm": "Desativar",
         "title": "Todos da equipe",
         "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
         "paused": "Em pausa, porque o Orca não consegue verificar agora quem está em {{team}}.",
@@ -36562,6 +36569,8 @@
       "tab": "Pessoas",
       "search": "Buscar pessoas",
       "youOwner": "Você · proprietário",
+      "lastChat": "Último chat {{when}}",
+      "notOpened": "Ainda não abriu {{name}}",
       "removeAccess": "Remover acesso…",
       "noMatch": "Ninguém corresponde.",
       "newSinceLooked": "Novidades desde a última vez que você viu",
@@ -36571,8 +36580,10 @@
       "back": "Voltar",
       "backTip": "Voltar (Esc)",
       "title": "Pessoas",
-      "lastChat": "Último chat {{when}}",
-      "notOpened": "Ainda não abriu {{name}}"
+      "workspaceFailed": "Não foi possível carregar o espaço de trabalho de {{name}}. Volte e abra-o novamente.",
+      "workspaceLoading": "Carregando o espaço de trabalho de {{name}}…",
+      "workspaceNoHome": "{{name}} ainda não tem um Home Chat. Ele começa quando essa pessoa abre {{bot}}.",
+      "workspaceNoTabs": "{{name}} não tem abas abertas."
     },
     "offline": "Offline",
     "telegram": {

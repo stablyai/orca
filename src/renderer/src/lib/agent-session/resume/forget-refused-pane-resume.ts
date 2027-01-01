@@ -2,11 +2,13 @@ import { useAppStore } from '@/store/index'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import type { AppState } from '@/store/types'
 import type { RefusedPaneResume } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
 type ResumeClaim = {
   agent?: string
+  harness?: AgentStatusHarness
   providerSession?: AgentProviderSessionMetadata
   connectionId?: string | null
 }
@@ -14,7 +16,7 @@ type ResumeClaim = {
 /** For claims pinned to the pane's exact record or turn, which host it names doesn't matter. */
 export function namesConversation(refused: RefusedPaneResume, claim: ResumeClaim): boolean {
   return (
-    conversationAgentOf(claim.agent) === refused.agent &&
+    conversationAgentOf(claim.agent, claim.harness) === refused.agent &&
     agentProviderSessionsEqual(refused.agent, claim.providerSession, refused.providerSession)
   )
 }

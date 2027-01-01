@@ -5061,6 +5061,7 @@
           "registerForWindowsShell": "Orca’yı Komut İstemi veya PowerShell’den kullanmak için {{path}} kaydedin.",
           "devLauncherOnly": "Geliştirme modu yalnızca doğrulama için oluşturulmuş bir başlatıcı kullanır.",
           "differentLauncher": "{{path}} farklı bir başlatıcıyı gösteriyor.",
+          "failedUpdateCopy": "Orca, başarısız bir güncellemeden kalan geçici bir klasörden çalışıyor. CLI'yi diğer terminallerde kullanmak için Orca'yı yeniden yükleyin.",
           "launcherMissing": "Bu Orca derlemesinde paketlenmiş CLI başlatıcısı eksik.",
           "noWslDistro": "Kullanılabilir WSL dağıtımı yok.",
           "notOrcaLauncherScript": "{{path}} mevcut ancak bir Orca başlatıcı betiği değil.",
@@ -33923,6 +33924,7 @@
         "ownChats": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "membersSeeOwnChats": "{{name}} ajanını değiştirebilenler tüm sohbetlerini görür. Diğerleri yalnızca kendi sohbetlerini görür.",
         "pausesThere": "O bilgisayar kapalıyken duraklar."
       },
       "none": "Yok",
@@ -35197,6 +35199,7 @@
       "reconnecting": "Yeniden bağlanılıyor…",
       "credentialsUnreadable": "Kimlik bilgileri okunamadı",
       "credentialsUnreadableOwner": "{{host}} üzerindeki kayıtlı kimlik bilgileri okunamadı. Sahibinin o bilgisayarda yeniden kurması gerekiyor.",
+      "ownerConnects": "Bu uygulamayı yalnızca bu botun sahibi bağlayabilir.",
       "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {
@@ -35601,6 +35604,10 @@
       },
       "teammate": "Ekip arkadaşı",
       "everyone": {
+        "offTitle": "{{team}} ekibindeki herkesin erişimi kapatılsın mı?",
+        "offTitleUnnamed": "Ekibinizdeki herkesin erişimi kapatılsın mı?",
+        "offBody": "Ekiptekiler artık {{agent}} ajanına erişemeyecek. Bilgisayarınızdaki çalışma alanları kapanacak ve onlar için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak. Tek tek eklediğiniz kişilerin erişimi sürecek.",
+        "offConfirm": "Kapat",
         "title": "Ekipteki herkes",
         "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "paused": "Duraklatıldı, çünkü Orca şu anda {{team}} ekibinde kimlerin olduğunu kontrol edemiyor.",
@@ -35744,6 +35751,8 @@
       "tab": "Kişiler",
       "search": "Kişilerde ara",
       "youOwner": "Siz · sahip",
+      "lastChat": "Son sohbet: {{when}}",
+      "notOpened": "Henüz {{name}} botunu açmadı",
       "removeAccess": "Erişimi kaldır…",
       "noMatch": "Eşleşen kimse yok.",
       "newSinceLooked": "Son baktığınızdan beri yeni",
@@ -35753,8 +35762,10 @@
       "back": "Geri",
       "backTip": "Geri (Esc)",
       "title": "Kişiler",
-      "lastChat": "Son sohbet: {{when}}",
-      "notOpened": "Henüz {{name}} botunu açmadı"
+      "workspaceFailed": "{{name}} adlı kişinin çalışma alanı yüklenemedi. Geri dönüp yeniden açın.",
+      "workspaceLoading": "{{name}} adlı kişinin çalışma alanı yükleniyor…",
+      "workspaceNoHome": "{{name}} adlı kişinin henüz ana sohbeti yok. Bu kişi {{bot}} botunu açtığında başlar.",
+      "workspaceNoTabs": "{{name}} adlı kişinin açık sekmesi yok."
     },
     "offline": "Çevrimdışı",
     "telegram": {

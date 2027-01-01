@@ -178,7 +178,11 @@ export class AntigravityAccountService {
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
-      return this.state(await this.saveCurrentLogin(vault, current, options))
+      return this.state(
+        options?.skipRemoved && isRemovedLogin(vault, current)
+          ? { vault, current }
+          : await this.saveCurrentLogin(vault, current, options)
+      )
     }
     return this.serialize(() => launch.withSwitchWindow(this.launchRestore, null, add))
   }
