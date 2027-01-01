@@ -6,8 +6,12 @@ import {
 import type { TerminalLinkClickBehavior } from './gestures/terminal-link-click-behavior'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
+import type { FileLinkTarget } from './files/terminal-file-link-target'
 
-export type TerminalLinkActionRequest = LinkActionRequest & { paneId: number }
+export type TerminalLinkActionRequest = LinkActionRequest & {
+  paneId: number
+  filePreviewTarget?: FileLinkTarget
+}
 
 export type TerminalLinkActionRequester = (request: TerminalLinkActionRequest) => void
 
@@ -25,7 +29,13 @@ export type TerminalLinkActionContext = {
 
 type LinkActionDetails = Pick<
   TerminalLinkActionRequest,
-  'destination' | 'copyValue' | 'kind' | 'primary' | 'alternate' | 'secondaryActions'
+  | 'destination'
+  | 'copyValue'
+  | 'kind'
+  | 'primary'
+  | 'alternate'
+  | 'secondaryActions'
+  | 'filePreviewTarget'
 > & {
   /** Runs only once the actions are shown, so a click that just opens the link asks nothing. */
   lookUpCopyValue?: () => Promise<string>

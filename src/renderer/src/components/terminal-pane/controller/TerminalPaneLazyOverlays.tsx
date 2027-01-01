@@ -10,9 +10,10 @@ import { useRetrySilentServicePanes } from '../errors/use-retry-silent-service-p
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
+import { canPeekTerminalFileTarget } from '../links/file-peek/terminal-file-peek-target'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import {
   selectWslHostAwaitingUserConnect,
@@ -44,6 +45,11 @@ const TerminalSessionStateSaveFailureDialog = lazy(() =>
 const LinkActionPopover = lazy(() =>
   import('@/components/link-actions/LinkActionPopover').then((module) => ({
     default: module.LinkActionPopover
+  }))
+)
+const TerminalLinkFilePreview = lazy(() =>
+  import('../links/file-peek/TerminalLinkFilePreview').then((module) => ({
+    default: module.TerminalLinkFilePreview
   }))
 )
 const TerminalAgentSessionForkDialog = lazy(() =>
@@ -97,6 +103,21 @@ export function TerminalPaneLazyOverlays({
   const { isActive, tabId } = tabSurface
   const { paneTransportsRef } = paneHost
   const { closeTerminalLinkActions, terminalLinkActionRequest } = linkAction
+  const filePreviewEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalLinkMenuFilePreview !== false
+  )
+  const linkedFile = terminalLinkActionRequest?.filePreviewTarget
+  // Why the request, not its file: xterm reuses the link, and each click should try again.
+  const [requestWithoutPreview, setRequestWithoutPreview] =
+    useState<typeof terminalLinkActionRequest>(null)
+  const filePreviewTarget =
+    filePreviewEnabled &&
+    linkedFile &&
+    terminalLinkActionRequest !== requestWithoutPreview &&
+    canPeekTerminalFileTarget(linkedFile)
+      ? linkedFile
+      : null
   const { searchInputRef, searchOpen, searchStateRef, setSearchOpen } = search
   const {
     agentSessionContinuation,
@@ -283,6 +304,16 @@ export function TerminalPaneLazyOverlays({
             request={terminalLinkActionRequest}
             onClose={(dismissed) =>
               closeTerminalLinkActions(dismissed ? terminalLinkActionRequest : undefined)
+            }
+            preview={
+              filePreviewTarget && (
+                <Suspense fallback={null}>
+                  <TerminalLinkFilePreview
+                    target={filePreviewTarget}
+                    onNoPreview={() => setRequestWithoutPreview(terminalLinkActionRequest)}
+                  />
+                </Suspense>
+              )
             }
           />
         </Suspense>
