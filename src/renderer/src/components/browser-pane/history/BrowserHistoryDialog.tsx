@@ -143,6 +143,12 @@ function BrowserHistoryDialogContent({
   const days = useMemo(() => groupBrowserHistoryRowsByDay(visibleRows), [visibleRows])
   const { dateFormat, timeFormat } = useMemo(() => getHistoryFormats(intlLocale), [intlLocale])
   const [opener] = useState(typingFocusTarget)
+  // The address bar selects all of its text on focus, so the next key would replace a half-typed address.
+  const [openerSelection] = useState(() =>
+    opener instanceof HTMLInputElement
+      ? ([opener.selectionStart, opener.selectionEnd] as const)
+      : null
+  )
   const openedRowRef = useRef(false)
   const close = useCallback(() => setBrowserHistoryPageId(null), [setBrowserHistoryPageId])
 
@@ -179,8 +185,11 @@ function BrowserHistoryDialogContent({
       onOpenChange={(next) => !next && close()}
       shouldFilter={false}
       onCloseAutoFocus={(event) => {
-        if (!openedRowRef.current) {
+        if (!openedRowRef.current && opener) {
           returnFocusFromBody(opener)
+          if (openerSelection && opener instanceof HTMLInputElement) {
+            opener.setSelectionRange(...openerSelection)
+          }
           return
         }
         // Request page focus after dialog teardown so its focus trap cannot pull it back.
