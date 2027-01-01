@@ -29,6 +29,7 @@ type Launch = { agent: Bot['agent']; model: string; effort?: string }
 type Start = {
   /** The chat's running selection, or null once its record is gone. */
   chat: Launch | null
+  agentCopy?: string
   flags?: {
     agent?: string
     model?: string
@@ -60,6 +61,7 @@ async function startFromChat(start: Start) {
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: SESSION })),
     provider,
+    agentCopy: start.agentCopy,
     options
   }
   const create = vi.fn<StructuredAgentSessionHost['create']>().mockResolvedValue({
@@ -73,6 +75,7 @@ async function startFromChat(start: Start) {
   vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([
     makeTestBot({
       folderWorkspaceId: HOME,
+      agentCopy: start.agentCopy,
       agent: 'claude',
       launch: { model: 'saved-model', options: { effort: 'low' } }
     })
@@ -81,6 +84,7 @@ async function startFromChat(start: Start) {
   vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: 'ask',
+      agentCopies: [{ id: 'claude.work', agent: 'claude', name: 'Work', chat: true }],
       agentCmdOverrides: start.claudeCommand ? { claude: start.claudeCommand } : {}
     })
   } as never)
@@ -194,6 +198,7 @@ async function startFromChat(start: Start) {
       hostLookup,
       chat: seeded && {
         agent: seeded.provider,
+        agentCopy: seeded.agentCopy,
         model: seeded.options?.model,
         effort: seeded.options?.effort
       },
@@ -377,4 +382,29 @@ it("sends a paired server the chat's agent and leaves the model and effort to th
     flags: { on: 'server', worktree: 'id:repo::remote' }
   })
   expect(sentToServer).toMatchObject({ agent: 'claude', model: undefined, effort: undefined })
+})
+
+it('starts workers as the bot chat copy unless a different agent is selected', async () => {
+  const agentCopy = 'claude.work'
+  const active = await startFromChat({ chat: OPUS_HIGH, agentCopy })
+  expect(active.chat).toEqual({ ...OPUS_HIGH, agentCopy })
+  const saved = await startFromChat({ chat: null, agentCopy, chatSupported: false })
+  expect(saved.terminal?.launchPreferences).toMatchObject({ agentCopy, model: 'saved-model' })
+  const base = await startFromChat({ chat: OPUS_HIGH, agentCopy, flags: { agent: 'claude' } })
+  expect(base.chat?.agentCopy).toBeUndefined()
+  const switched = await startFromChat({
+    chat: { agent: 'codex', model: 'gpt-6.2-sol' },
+    agentCopy
+  })
+  expect(switched.chat).toMatchObject({ agent: 'codex', agentCopy: undefined })
+  const paired = await startFromChat({
+    chat: OPUS_HIGH,
+    agentCopy,
+    flags: { on: 'server', worktree: 'id:repo::remote' }
+  })
+  expect(paired.sentToServer).toMatchObject({
+    agent: agentCopy,
+    model: undefined,
+    effort: undefined
+  })
 })

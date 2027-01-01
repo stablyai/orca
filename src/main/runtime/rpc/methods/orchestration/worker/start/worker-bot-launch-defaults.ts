@@ -1,3 +1,4 @@
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -70,9 +71,11 @@ export function withBotWorkerLaunchDefaults(
   const chat = record
     ? { agent: record.provider, options: record.options }
     : { agent: bot.agent, options: botLaunchSeedOptions(bot.launch) }
-  const agent = params.agent ?? chat.agent
+  const copy = agentCopyForAgent((record ?? bot).agentCopy ?? undefined, chat.agent)
+  const agent = params.agent ?? copy ?? chat.agent
   // A paired server resolves its own aliases, so only the agent's id is known to match there.
-  const launcher = params.on ? agent : resolveLauncher(parts.workers, agent)
+  const launcher =
+    agent === copy ? chat.agent : params.on ? agent : resolveLauncher(parts.workers, agent)
   if (!isTuiAgent(chat.agent) || launcher !== chat.agent) {
     return params
   }
