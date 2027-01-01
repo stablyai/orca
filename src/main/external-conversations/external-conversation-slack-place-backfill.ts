@@ -39,15 +39,16 @@ function foldersMissingPlaces(store: BackfillStore): FolderMissingPlaces[] {
     }
     const links = linksOf(folder.externalConversations)
     const missingIds = new Set(
-      links.flatMap((link) =>
-        link.source === 'slack' &&
-        link.bot?.kind === 'bot' &&
-        !link.slackPlace &&
-        !link.slackPlaceChecked &&
-        parseSlackPlace(link.externalId) === null
-          ? [link.externalId]
-          : []
-      )
+      links
+        .filter(
+          (link) =>
+            link.source === 'slack' &&
+            link.bot?.kind === 'bot' &&
+            !link.slackPlace &&
+            !link.slackPlaceChecked &&
+            parseSlackPlace(link.externalId) === null
+        )
+        .map((link) => link.externalId)
     )
     return missingIds.size > 0 ? [{ folderId: folder.id, links, missingIds }] : []
   })
