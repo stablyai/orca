@@ -71,6 +71,7 @@ function stub(bot: Bot = builder): void {
     Reflect.set(window.api, api, unlinked)
   }
   const answers: Record<string, (params: Record<string, unknown>) => unknown> = {
+    'project.list': () => ({ projects: [payments] }),
     'bots.activity': () => ({
       activity: {
         workers: [],

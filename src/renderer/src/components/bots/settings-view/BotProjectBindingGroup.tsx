@@ -1,13 +1,6 @@
-import { useMemo } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '#shared/execution-host/execution-host'
-import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   Select,
@@ -19,6 +12,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsInsetRow } from './BotSettingsRows'
+import { useBotProjectBindingCatalog } from './use-bot-project-binding-catalog'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -32,30 +26,16 @@ export function BotProjectBindingGroup({
   update
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
-  const projects = useAppStoreKey('projects')
-  const projectHostSetups = useAppStoreKey('projectHostSetups')
-  const repos = useAppStoreKey('repos')
-  const linkableProjects = useMemo(
-    () =>
-      projects.filter((project) => {
-        if (project.id === bot.projectId) {
-          return true
-        }
-        const hostIds = getProjectHostIds(project, projectHostSetups, repos)
-        // This computer's Orca also stores the projects on its SSH hosts.
-        return (
-          hostIds.has(bot.hostId) ||
-          (bot.hostId === LOCAL_EXECUTION_HOST_ID &&
-            [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
-        )
-      }),
-    [bot.hostId, bot.projectId, projectHostSetups, projects, repos]
-  )
-  const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
+  const projects = useBotProjectBindingCatalog(bot.hostId)
+  const boundProject = projects?.find((entry) => entry.id === bot.projectId)
+  const selectedValue = boundProject?.id ?? (projects && !bot.projectId ? STANDALONE_VALUE : '')
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
   const handleProjectChange = (value: string): void => {
+    if (!projects) {
+      return
+    }
     if (value === STANDALONE_VALUE) {
       void update({ projectId: null, projectSecretGrants: [] })
       return
@@ -78,22 +58,27 @@ export function BotProjectBindingGroup({
         title={t('bots.settingsView.project', 'Project')}
         wrapEnd="select"
         end={
-          <Select
-            value={boundProject ? boundProject.id : STANDALONE_VALUE}
-            onValueChange={handleProjectChange}
-          >
+          <Select disabled={!projects} value={selectedValue} onValueChange={handleProjectChange}>
             <SelectTrigger
               aria-label={t('bots.settingsView.project', 'Project')}
               size="xs"
               className="max-w-40"
             >
-              <SelectValue />
+              <SelectValue
+                placeholder={
+                  projects === null
+                    ? t('bots.settingsView.boundProjectsUnavailable', 'Projects unavailable')
+                    : projects === undefined
+                      ? t('bots.settingsView.boundProjectsLoading', 'Loading projects…')
+                      : t('bots.settingsView.boundProjectUnavailable', 'Bound project unavailable')
+                }
+              />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={STANDALONE_VALUE}>
                 {t('bots.settingsView.standaloneBot', 'None (standalone)')}
               </SelectItem>
-              {linkableProjects.map((project) => (
+              {projects?.map((project) => (
                 <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
                   <span className="inline-flex items-center gap-2">
                     <BotProjectMark project={project} />
