@@ -1,5 +1,4 @@
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
-import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
 import { PiRpcTurns } from '../../../../pi/rpc/rpc-turns'
 import { dispatchPiRpcMessage } from '../../../../pi/rpc/rpc-message-dispatch'
 import type { PiRpcSession } from '../../../../pi/rpc/rpc-session'
@@ -21,6 +20,7 @@ import {
   type AgentSessionQueueBatch
 } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   hostTestMessage,
   hostTestOperationId
@@ -405,7 +405,16 @@ it('requeues refused automations once while another answer runs', async () => {
       origin: 'automation-run' as const
     })),
     () => ({ unattended: true, options: { model: 'refused' } }),
-    { restartable: true, probeOwner: async () => ({ outcome: 'pid-absent' }) },
+    {
+      hostDeps: {
+        resolveSwitchAccountHome: async () => ({
+          variable: 'CLAUDE_CONFIG_DIR',
+          path: '/private-fixture/claude'
+        })
+      },
+      restartable: true,
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    },
     'initial'
   )
   const current = rig!
@@ -420,6 +429,13 @@ it('requeues refused automations once while another answer runs', async () => {
   await eventually(async () =>
     expect((await current.drafts()).map((c) => c.state)).toEqual(['returned', 'returned'])
   )
+  const bodies = ['first', 'second'].map((text) => [
+    {
+      type: 'text',
+      text: `[Orca sent this automation run. No person sent a new message.]\n\n${text}`
+    }
+  ])
+  expect(current.dispatch.mock.calls.slice(1).map(([input]) => input.body.blocks)).toEqual(bodies)
   const end = await openBatchTurn(current)
   const batch = await liveBatch()
   const request = batchRequest(current, batch)
@@ -444,11 +460,7 @@ it('requeues refused automations once while another answer runs', async () => {
   })
   current.dispatch.mockResolvedValueOnce(rejection)
   expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
-  await eventually(() =>
-    expect(current.dispatch.mock.calls[5]?.[0].body.blocks).toEqual([
-      { type: 'text', text: 'second' }
-    ])
-  )
+  await eventually(() => expect(current.dispatch.mock.calls[5]?.[0].body.blocks).toEqual(bodies[1]))
   expect(await current.handoff(first!)).toMatchObject({
     dispatchState: 'rejected',
     options: { model: 'new-model' }
@@ -460,9 +472,10 @@ it('requeues refused automations once while another answer runs', async () => {
     ])
   )
   await current.settleAccepted(await current.handoffId('third'), 'third')
-  expect(current.dispatch.mock.calls.slice(4).map(([input]) => input.body.blocks)).toEqual(
-    ['first', 'second', 'third'].map((text) => [{ type: 'text', text }])
-  )
+  expect(current.dispatch.mock.calls.slice(4).map(([input]) => input.body.blocks)).toEqual([
+    ...bodies,
+    [{ type: 'text', text: 'third' }]
+  ])
   await openBatchTurn(current, 'last')
   const target = { agent: 'claude' as const, options: { model: 'claude-opus-4-8' } }
   expect(await stageTarget(current, target)).toMatchObject({ ok: true })
@@ -475,5 +488,13 @@ it('requeues refused automations once while another answer runs', async () => {
   expect(await journal().queuedMessages.get(first!)).toMatchObject({
     state: 'waiting',
     targetSelection: target
+  })
+  expect(await current.queuePause()).toEqual({ reason: 'restarted' })
+  expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(9))
+  expect(current.store.getRecord(SESSION)?.provider).toBe(target.agent)
+  expect(await current.handoff(first!)).toMatchObject({
+    targetSelection: target,
+    options: target.options
   })
 })
