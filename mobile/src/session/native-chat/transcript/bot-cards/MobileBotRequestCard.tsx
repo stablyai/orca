@@ -37,7 +37,7 @@ import { botRequestOutcomeRead } from './mobile-bot-card-operations'
 import { foldMobileBotRequestMail } from './mobile-bot-request-folded-mail'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
-const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId'> = {
+const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId' | 'delivered'> = {
   outcome: null,
   answer: null,
   chatId: null
@@ -51,7 +51,7 @@ function useRequestReading(
   messageId: string | undefined,
   rereadKey: string,
   onClient = false
-): Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId'> {
+): Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId' | 'delivered'> {
   const [reading, setReading] = useState(UNREAD)
   const settled = onClient
     ? reading.outcome !== null
@@ -71,7 +71,8 @@ function useRequestReading(
             setReading({
               outcome: result.outcome,
               answer: result.answer,
-              chatId: result.chatId ?? null
+              chatId: result.chatId ?? null,
+              delivered: result.delivered
             })
           }
         })
@@ -267,7 +268,7 @@ function ClientAskRequestRow({
       preview={
         view.answer
           ? mobileNativeChatFirstLine(view.answer)
-          : waiting
+          : waiting && reading !== UNREAD && !reading.delivered
             ? t('chat.botCards.request.waitingOn', 'Waiting for approval on {{computer}}', {
                 computer
               })

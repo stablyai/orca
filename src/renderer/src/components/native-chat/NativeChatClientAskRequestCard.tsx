@@ -122,7 +122,7 @@ export function NativeChatClientAskRequestCard({
       ? t('components.native-chat.clientAsk.declined', 'Declined')
       : reading.outcome === 'unanswered'
         ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')
-        : reading.outcome === null
+        : reading.outcome === null && reading !== NOT_READ && !reading.delivered
           ? here
             ? askState === 'held'
               ? t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you')

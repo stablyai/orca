@@ -77,9 +77,6 @@ function setup(): void {
       if (fixtureParam(params, 'messageId') === 'mail-declined') {
         return { outcome: 'dropped', answer: 'Declined on Studio Mac.', mailIds: [] }
       }
-      if (fixtureParam(params, 'messageId') === 'mail-delivered') {
-        return { outcome: null, answer: null, mailIds: [], delivered: true }
-      }
       return { outcome: null, answer: null, mailIds: [] }
     }
   })

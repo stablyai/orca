@@ -30,6 +30,7 @@ import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type * as SharedHostKeys from '#shared/remote-runtime/pairing/shared-host-keys'
 import {
+  cards,
   DOCS_CHAT,
   journals,
   message,
@@ -40,6 +41,8 @@ import {
 import { runningTurnItems } from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import { openerOf, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
+import { tellSender } from '../messaging/bot-request-sender-notice'
+import { readClientAskOutcome } from '../messaging/client-ask-card'
 import { workerMailIsFor } from '../messaging/bot-request-record'
 import { storePulledPeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { sharedHostOwner } from '../../../../orchestration/federation/paired-server-asks/paired-server-display-name'
@@ -426,6 +429,80 @@ describe("a teammate's bots and the agent shared with them", () => {
       { runtime: side.runtime, orchestrationCaller: sessionCaller(from) } as RpcContext
     )
   }
+
+  it.each(['question', 'handoff'] as const)(
+    'leaves a card for a %s to a shared agent, which shows its answer',
+    async (type) => {
+      cards.length = 0
+      const { message: sent } = await docsAsksRanger({ type })
+      expect(cards).toEqual([
+        {
+          sessionId: DOCS_CHAT,
+          body: expect.objectContaining({
+            text: `${type === 'question' ? 'Asked' : 'Handed to'} Ranger on Maya’s computer: Cut a build`
+          })
+        }
+      ])
+      expect(readClientAskOutcome(dana.db, sent.id)).toMatchObject({
+        outcome: null,
+        delivered: true
+      })
+      const received = owner.db.botRequests.getBotRequest(sent.id)!
+      expect(JSON.parse(received.record).cardless).toBeUndefined()
+      await reply(owner, `orca_session_id:${RANGER_CHAT}`, sent.id, 'Build 7')
+      await vi.waitFor(() =>
+        expect(readClientAskOutcome(dana.db, sent.id)).toMatchObject({
+          outcome: 'answered',
+          answer: 'Build 7'
+        })
+      )
+    }
+  )
+
+  it.each(['question', 'handoff'])(
+    'shows a %s and a handoff in its thread each its own answer',
+    async (type) => {
+      const ranger = `orca_session_id:${RANGER_CHAT}`
+      const first = (await docsAsksRanger({ type })).message.id
+      const second = (await docsAsksRanger({ type: 'handoff', subject: 'Tag it', threadId: first }))
+        .message.id
+      const returned = vi.spyOn(dana.runtime.parts.mail, 'notifyPeerMailReturned')
+      await reply(owner, ranger, second, 'Tagged')
+      await reply(owner, ranger, first, 'Built')
+      await vi.waitFor(() =>
+        expect([first, second].map((id) => readClientAskOutcome(dana.db, id).answer)).toEqual([
+          'Built',
+          'Tagged'
+        ])
+      )
+      // What an open card rereads on.
+      await vi.waitFor(() => expect(returned).toHaveBeenCalled())
+    }
+  )
+
+  it('never shows word that a handoff was dropped as its answer', async () => {
+    const { message: sent } = await docsAsksRanger({ type: 'handoff' })
+    const request = owner.db.inbox.getMessageById(sent.id)!
+    tellSender(owner.runtime, owner.db, request, 'dropped', 'paused')
+    await vi.waitFor(() =>
+      expect(readClientAskOutcome(dana.db, sent.id)).toMatchObject({
+        outcome: 'unanswered',
+        answer: expect.stringContaining('paused')
+      })
+    )
+  })
+
+  it('leaves a request with no card for its sender to pass on', async () => {
+    cards.length = 0
+    const { message: sent } = await docsAsksRanger({
+      to: `orca_session_id:${RANGER_CHAT}`,
+      type: 'handoff'
+    })
+    await docsAsksRanger({ type: 'status' })
+    expect(cards).toEqual([])
+    const received = owner.db.botRequests.getBotRequest(sent.id)!
+    expect(JSON.parse(received.record).cardless).toBe(true)
+  })
 
   it("reads a shared host's mail that answers nothing as its owner's", async () => {
     const ranger = `orca_session_id:${RANGER_CHAT}`
