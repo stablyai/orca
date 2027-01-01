@@ -6,11 +6,6 @@ export const HOSTED_BROWSER = 'runtime-control.hostedBrowser'
 export const HOSTED_BROWSER_EVENT = 'runtime-stream.hostedBrowser'
 
 export type HostedPage = { page: string; held: boolean }
-export type HostedBrowserRestartOutcome =
-  | 'restored'
-  | 'lease_expired'
-  | 'route_failed'
-  | 'proxy_change_failed'
 export type HostedServer = { environmentId: string; pairingRevision: number }
 export type HostedChange = { op: 'change'; environmentId: string; page?: string; held?: boolean }
 export type HostedCall = { id: string } & (

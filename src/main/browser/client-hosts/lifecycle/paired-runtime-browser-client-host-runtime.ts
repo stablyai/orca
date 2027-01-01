@@ -1,4 +1,3 @@
-import type { HostedBrowserRestartOutcome } from '#shared/backend/backend-hosted-browser'
 import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
@@ -90,13 +89,8 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     sockets?: {
       viewHost?: string
       viewer: BrowserRouteViewer
-      registerHostedServer(
-        environmentId: string,
-        viewHost?: string,
-        hasPages?: () => boolean
-      ): () => void
+      registerHostedServer(environmentId: string, viewHost?: string): () => void
       hostedBrowserChange(id: string, page: string, held: boolean, refresh?: () => void): void
-      reportRestartOutcome?(environmentId: string, outcome: HostedBrowserRestartOutcome): void
       hostedLease(
         server: PairedRuntimeBrowserClientHostStart,
         pages: BrowserClientPageCommandExecutor
@@ -152,14 +146,7 @@ const browserClientHosts =
       const id = input.environmentId
       let sockets = input.sockets
       if (sockets) {
-        releaseHostedServer.set(
-          id,
-          sockets.registerHostedServer(
-            id,
-            sockets.viewHost,
-            () => (executor?.hostedPageIds().length ?? 0) > 0
-          )
-        )
+        releaseHostedServer.set(id, sockets.registerHostedServer(id, sockets.viewHost))
       }
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
@@ -354,26 +341,16 @@ function createNetworkRoutes(
   input: ProductionBrowserClientHostStart,
   authority: BrowserClientHostLeaseAuthority,
   viewer: BrowserRouteViewer
-) {
-  const { environmentId, connection, storageScope: authorityStorageKey, sockets } = input
+): BrowserClientNetworkRouteRegistry {
+  const { environmentId, connection, storageScope: authorityStorageKey } = input
   const onUnavailable = (error: Error) => retireFailedEnvironmentHost(environmentId, error)
-  let proxyFailed = false
-  const registry = new BrowserClientNetworkRouteRegistry({
+  return new BrowserClientNetworkRouteRegistry({
     authority,
     authorityStorageKey,
     viewer,
-    applyProxy: sockets
-      ? async (proxy) => {
-          try {
-            await browserRouteSessionRegistry.applyProxy(proxy)
-          } catch (error) {
-            proxyFailed = true
-            throw error
-          }
-        }
-      : (proxy) => browserRouteSessionRegistry.applyProxy(proxy),
+    applyProxy: (proxy) => browserRouteSessionRegistry.applyProxy(proxy),
     createRoute: (executionHost) =>
-      sockets?.hostedRoute(input, authority, executionHost, onUnavailable) ??
+      input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable) ??
       new PairedRuntimeBrowserNetworkRoute({
         environmentId,
         connection,
@@ -385,35 +362,6 @@ function createNetworkRoutes(
         onUnavailable
       })
   })
-  if (!sockets) {
-    return registry
-  }
-  let attempt = 0
-  const baseSuspend = registry.suspend.bind(registry)
-  const baseReconnect = registry.reconnect.bind(registry)
-  registry.suspend = (error?: Error) => ((attempt += 1), baseSuspend(error))
-  registry.reconnect = async () => {
-    const current = attempt
-    proxyFailed = false
-    try {
-      await baseReconnect()
-      if (attempt === current) {
-        sockets.reportRestartOutcome?.(environmentId, 'restored')
-      }
-    } catch (error) {
-      const superseded =
-        error instanceof Error &&
-        error.message === 'browser_client_network_route_recovery_superseded'
-      if (attempt === current && !superseded) {
-        sockets.reportRestartOutcome?.(
-          environmentId,
-          proxyFailed ? 'proxy_change_failed' : 'route_failed'
-        )
-      }
-      throw error
-    }
-  }
-  return registry
 }
 
 function reportBrowserClientHostError(error: Error): void {

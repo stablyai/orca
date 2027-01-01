@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
   HOSTED_BROWSER,
-  type HostedBrowserRestartOutcome,
   type HostedCall,
   type HostedEvent,
   type HostedServer
@@ -15,14 +14,6 @@ import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-
 import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-routes/paired-runtime-browser-network-transport'
 import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import type { BrowserClientNetworkRouteAddress } from '../browser/network/client-routes/browser-client-network-route-address'
-import { track } from '../telemetry/client'
-
-const OUTCOME_RANK: readonly HostedBrowserRestartOutcome[] = [
-  'restored',
-  'lease_expired',
-  'route_failed',
-  'proxy_change_failed'
-]
 
 type Backend = Pick<
   BackendSupervisor,
@@ -31,13 +22,13 @@ type Backend = Pick<
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type Receiver = (event: HostedEvent) => unknown
 const receivers = new Map<string, Receiver>()
-const servers = new Map<string, { viewHost?: string; hasPages?: () => boolean }>()
+const servers = new Map<string, string | undefined>()
 let booting: string[] = []
-const backendTrackers = new WeakMap<Backend, ReturnType<typeof createBackendTracker>>()
+let flushing: { backend: Backend; off: () => void } | undefined
 
 export function hostedBrowserServers() {
   booting = [...servers.keys()]
-  return Array.from(servers, ([environmentId, { viewHost }]) => ({ environmentId, viewHost }))
+  return Array.from(servers, ([environmentId, viewHost]) => ({ environmentId, viewHost }))
 }
 
 function hostedBrowserChange(
@@ -61,56 +52,28 @@ function hostedBrowserChange(
     })
 }
 
-function createBackendTracker(backend: Backend) {
-  let off: (() => void) | undefined
-  let wasConnected = backend.getConnectionState().connected
-  let cycle: { pending: Set<string>; worst: HostedBrowserRestartOutcome } | undefined
-  const queued: HostedBrowserRestartOutcome[] = []
-  const maybeUnsubscribe = () => {
-    if (!servers.size && !booting.length && !cycle && !queued.length) {
-      off?.()
-      off = undefined
-    }
+function syncBootingFlush(backend: Backend) {
+  if (!servers.size && !booting.length) {
+    flushing?.off()
+    flushing = undefined
+    return
   }
-  const ensureSubscribed = () => {
-    if (off) {
-      return
-    }
-    wasConnected = backend.getConnectionState().connected
-    off = backend.onConnectionStateChanged(({ connected }) => {
-      if (wasConnected && !connected) {
-        const open = [...servers].filter(([, s]) => s.hasPages?.()).map(([id]) => id)
-        if (open.length) {
-          cycle ??= { pending: new Set(), worst: 'restored' }
-          open.forEach((id) => cycle!.pending.add(id))
-        }
-      } else if (!wasConnected && connected) {
-        booting.splice(0).forEach((id) => !servers.has(id) && hostedBrowserChange(backend, id))
-        queued.splice(0).forEach((outcome) => track('backend_hosted_browser_restart', { outcome }))
-      }
-      wasConnected = connected
-      maybeUnsubscribe()
-    })
+  if (flushing?.backend === backend) {
+    return
   }
-  const reportRestartOutcome = (environmentId: string, outcome: HostedBrowserRestartOutcome) => {
-    if (!cycle?.pending.delete(environmentId)) {
-      return
+  flushing?.off()
+  const off = backend.onConnectionStateChanged(({ connected }) => {
+    if (connected) {
+      booting.splice(0).forEach((id) => !servers.has(id) && hostedBrowserChange(backend, id))
     }
-    if (OUTCOME_RANK.indexOf(outcome) > OUTCOME_RANK.indexOf(cycle.worst)) {
-      cycle.worst = outcome
-    }
-    if (!cycle.pending.size) {
-      const { worst } = cycle
-      cycle = undefined
-      if (backend.getConnectionState().connected) {
-        track('backend_hosted_browser_restart', { outcome: worst })
-      } else {
-        queued.push(worst)
+    if (!servers.size && !booting.length) {
+      off()
+      if (flushing?.off === off) {
+        flushing = undefined
       }
     }
-    maybeUnsubscribe()
-  }
-  return { ensureSubscribed, reportRestartOutcome, maybeUnsubscribe }
+  })
+  flushing = { backend, off }
 }
 
 export function hostedBrowserEvent(params: unknown): unknown {
@@ -175,11 +138,6 @@ function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void)
 }
 
 export function createHostedBrowserAdapters(backend: Backend) {
-  let tracker = backendTrackers.get(backend)
-  if (!tracker) {
-    tracker = createBackendTracker(backend)
-    backendTrackers.set(backend, tracker)
-  }
   return {
     hostedLease: (
       server: HostedServer,
@@ -191,14 +149,13 @@ export function createHostedBrowserAdapters(backend: Backend) {
       executionHost: BrowserNetworkExecutionHost,
       unavailable: (error: Error) => void
     ) => hostedRoute(backend, server, lease, executionHost, unavailable),
-    registerHostedServer(environmentId: string, viewHost?: string, hasPages?: () => boolean) {
-      servers.set(environmentId, { viewHost, hasPages })
-      tracker.ensureSubscribed()
+    registerHostedServer(environmentId: string, viewHost?: string) {
+      servers.set(environmentId, viewHost)
+      syncBootingFlush(backend)
       return () => {
         servers.delete(environmentId)
-        tracker.reportRestartOutcome(environmentId, 'lease_expired')
         hostedBrowserChange(backend, environmentId)
-        tracker.maybeUnsubscribe()
+        syncBootingFlush(backend)
       }
     },
     hostedBrowserChange: (
@@ -206,8 +163,7 @@ export function createHostedBrowserAdapters(backend: Backend) {
       page?: string,
       held?: boolean,
       refresh?: () => void
-    ) => hostedBrowserChange(backend, environmentId, page, held, refresh),
-    reportRestartOutcome: tracker.reportRestartOutcome
+    ) => hostedBrowserChange(backend, environmentId, page, held, refresh)
   }
 }
 
