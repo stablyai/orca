@@ -89,6 +89,8 @@ type NativeChatMarkdownProps = Omit<
   /** Underline file paths in the text that exist in the chat's workspace, when the chat can open them. */
   linkifyFilePaths?: boolean
   visualMessageId?: string
+  /** The chat whose folder holds the text's pages, when it isn't the one shown. */
+  visualSessionId?: string
   /** The text is still arriving: it renders block by block, so an append re-parses only its tail. */
   streaming?: boolean
   /** The transcript row's identity, so reader choices inside the text outlive the row's mount. */
@@ -346,6 +348,7 @@ export function NativeChatMarkdown({
   linkifyFilePaths = false,
   fadeFrom,
   visualMessageId,
+  visualSessionId,
   streaming = false,
   growing = false,
   rowKey,
@@ -359,7 +362,7 @@ export function NativeChatMarkdown({
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
   const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
-  const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
+  const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId, visualSessionId)
   const mentionNames = withBoundBotMentions(useContext(NativeChatMentionNamesContext), content)
   const everyone = useContext(NativeChatMentionEveryoneContext)
   // A Slack message's drawn form has its tokens drawn already.

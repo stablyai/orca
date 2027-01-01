@@ -42,8 +42,9 @@ const MAX_IMPORT_LINE_SCAN_CHARS = 4096
 export const MAX_PASSIVE_PROBES = 16
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
 const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
+// Spaces may disappear next to braces, stars and quotes, but two names still need a separator.
 const ES_NAMED_IMPORT_STATEMENT =
-  /^[^\S\r\n]*import\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s+as\s+[$\w]+)|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*import(?:\s+|(?=[{*]))(?:type(?:\s+|(?=[{*])))?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s*as\s+[$\w]+)|[$\w]+)(?:\s+|(?<=\}))from\s*['"]([^'"\n]{1,512})['"]/gm
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
@@ -55,7 +56,7 @@ export function isImportOrExportLine(lineText: string, family: LanguageFamilyId)
   if (family === 'ecmascript') {
     return (
       /^\s*import\b/.test(lineText) ||
-      /^\s*export\s+(?:type\s+)?(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
+      /^\s*export(?:\s+type)?\s*(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
     )
   }
   if (family === 'python') {
@@ -237,7 +238,7 @@ function matchEsImportClause(
   clause: string,
   symbolName: string
 ): Omit<LocalSymbolImport, 'specifier'> | null {
-  const namespaceMatch = /(?:^|,)\s*\*\s+as\s+([$\w]+)\s*$/.exec(clause)
+  const namespaceMatch = /(?:^|,)\s*\*\s*as\s+([$\w]+)\s*$/.exec(clause)
   if (namespaceMatch?.[1] === symbolName) {
     return { importedName: symbolName, isNamespace: true }
   }
@@ -328,7 +329,8 @@ export async function resolveImportTargetPath(
         if (signal?.aborted) {
           return null
         }
-        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
+        const pkgMatch =
+          pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig, currentRelativePath)
         if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {

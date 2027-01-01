@@ -96,6 +96,10 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
   const [selectedExternalKey, setSelectedExternalKey] = useState<string | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const selectedRowKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    selectedRowKeyRef.current = selectedRowKey
+  }, [selectedRowKey])
   const selectedExternalKeyRef = useRef<string | null>(null)
   useEffect(() => {
     selectedExternalKeyRef.current = selectedExternalKey
@@ -239,6 +243,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setSelectedExternalKey,
     isDetailOpen,
     setIsDetailOpen,
+    selectedRowKeyRef,
     selectedExternalKeyRef,
     selectAutomationId,
     selectExternalKey,

@@ -1,7 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { Slice, type Fragment, type Node, type ResolvedPos } from '@tiptap/pm/model'
-import { cellAround } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -11,6 +10,7 @@ import {
   stripMarkdownCode
 } from '../../markdown/render-mode/markdown-rich-mode'
 import { ORDERED_LIST_MARKER_PATTERN } from '../lists/rich-markdown-ordered-list-lines'
+import { takesOnlyPastedText } from './rich-markdown-paste-target'
 import {
   areJoinableLists,
   isNumberedList,
@@ -258,8 +258,8 @@ function parsePastedMarkdown(
   }
   const { schema, selection } = editor.view.state
   const { $from, $to } = selection
-  // A cell cannot hold blocks, and the paste goes in at $from, wherever the selection ends.
-  if (cellAround($from) || $from.marks().some((mark) => mark.type.spec.code)) {
+  // The paste goes in at $from, wherever the selection ends.
+  if (takesOnlyPastedText($from)) {
     return null
   }
   let content: Fragment

@@ -286,7 +286,9 @@ export async function prepareMobileHostedReviewCreateIntent(
   }
 
   // Like desktop, catch up a behind-only branch first so the new commit does not diverge it.
-  if (isBehindOnlyUpstream(currentStatus?.upstreamStatus)) {
+  if (currentStatus && isBehindOnlyUpstream(currentStatus.upstreamStatus)) {
+    const wasCapped = currentStatus.didHitLimit === true
+    const listed = new Set(currentStatus.entries.flatMap(({ path, oldPath }) => [path, oldPath]))
     input.onProgress?.('fast_forwarding')
     const updated = await fastForwardMobileHostedReviewBranch(client, worktreeId)
     if (!updated.ok) {
@@ -296,17 +298,29 @@ export async function prepareMobileHostedReviewCreateIntent(
     if (!updatedStatus.ok) {
       return { ok: false, error: updatedStatus.error, status: currentStatus }
     }
-    currentStatus = updatedStatus.status
-    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+    const after = updatedStatus.status
+    // The update can expose files the user never saw, such as ones a changed `.gitignore` had hidden.
+    if (
+      !after ||
+      !mobileHostedReviewBranchStillMatches(input.branch, after) ||
+      wasCapped ||
+      after.didHitLimit === true ||
+      after.readError !== undefined ||
+      after.entries.some(
+        ({ path, oldPath }) => !listed.has(path) || (oldPath !== undefined && !listed.has(oldPath))
+      )
+    ) {
       return {
         ok: false,
         error: translate(
           'sourceControl.hostedReviewCreateIntent.branchChanged',
           'Branch changed while preparing the pull request.'
         ),
-        status: currentStatus
+        committed: false,
+        status: after
       }
     }
+    currentStatus = after
   }
 
   const committed = await ensureLocalChangesCommitted(client, worktreeId, input, currentStatus)
