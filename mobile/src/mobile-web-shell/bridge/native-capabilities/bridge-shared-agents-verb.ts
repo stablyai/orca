@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import { SHARED_BOT_HELD_STATES } from '#shared/bots/shared-with-me/shared-bot-hosts'
 
 // The agents shared with the page's computer's account, as this phone reaches them. The shell serves
@@ -40,9 +39,7 @@ const sharedAgentViewSchema = z.object({
   ownerName: z.string(),
   link: z.enum(['live', 'connecting', 'offline', 'unpaired']),
   holds: z.boolean(),
-  held: z.array(heldSchema),
-  /** Absent from an older shell. */
-  ownerLeaving: BotOwnerLeft.optional().catch(undefined)
+  held: z.array(heldSchema)
 })
 
 export const sharedAgentsResultSchema = z.strictObject({ sent: z.boolean() })
@@ -51,10 +48,5 @@ export const sharedAgentsResultSchema = z.strictObject({ sent: z.boolean() })
 export const sharedAgentsWatchEventSchema = z.object({
   hosts: z.array(sharedAgentViewSchema),
   /** Absent from an older shell. */
-  requests: z.array(z.unknown()).optional(),
-  /** Why an agent is no longer shared, where known; absent from an older shell. */
-  ended: z
-    .array(z.object({ environmentId: z.string(), ownerLeft: BotOwnerLeft }))
-    .optional()
-    .catch(undefined)
+  requests: z.array(z.unknown()).optional()
 })

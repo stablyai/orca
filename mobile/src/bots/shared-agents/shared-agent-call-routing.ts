@@ -14,15 +14,7 @@ const RUNTIME_PREFIX = 'runtime:'
 
 type Agents = Pick<
   PhoneSharedAgents,
-  | 'ready'
-  | 'loaded'
-  | 'find'
-  | 'call'
-  | 'subscribe'
-  | 'views'
-  | 'requests'
-  | 'endedAgents'
-  | 'onChanged'
+  'ready' | 'loaded' | 'find' | 'call' | 'subscribe' | 'views' | 'requests' | 'onChanged'
 >
 
 function runtimeTarget(envelope: RpcEnvelopeFields | undefined): string | null {
@@ -109,11 +101,7 @@ export function routeSharedAgentCalls(
       if (method === SHARED_AGENTS_WATCH_METHOD) {
         return watchPhoneSharedAgents(
           agents,
-          () => ({
-            hosts: agents.views(pairedHostId),
-            requests: agents.requests(pairedHostId),
-            ended: agents.endedAgents(pairedHostId)
-          }),
+          () => ({ hosts: agents.views(pairedHostId), requests: agents.requests(pairedHostId) }),
           onData
         )
       }

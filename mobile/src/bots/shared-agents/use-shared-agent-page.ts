@@ -2,25 +2,18 @@
 // its host, and its row as that host lists it, read again each time the phone's link comes up.
 import { useEffect, useMemo, useState } from 'react'
 import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
-import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { readSharedAgentBot, sharedAgentClient } from './shared-agent-bot-read'
-import { useSharedAgentOwnerLeft, useSharedAgentViews } from './use-shared-agent-views'
+import { useSharedAgentViews } from './use-shared-agent-views'
 import { readHostStatusReply } from '../../query/host-status-query'
 import { readProbedHostCapabilities } from '../../transport/connection/host-status-probe-operations'
 
 export type SharedAgentPage =
   | { kind: 'loading' }
   /** No longer shared with this account: the last view of it, if the page had one. */
-  | {
-      kind: 'removed'
-      last: SharedBotHostView | null
-      bot: PhoneBot | undefined
-      /** Its owner left the team that had it, where that is known. */
-      ownerLeft: BotOwnerLeft | undefined
-    }
+  | { kind: 'removed'; last: SharedBotHostView | null; bot: PhoneBot | undefined }
   | {
       kind: 'agent'
       view: SharedBotHostView
@@ -33,7 +26,6 @@ export type SharedAgentPage =
 
 export function useSharedAgentPage(hostId: string, environmentId: string): SharedAgentPage {
   const views = useSharedAgentViews(hostId)
-  const ownerLeft = useSharedAgentOwnerLeft(hostId, environmentId)
   const view = views?.find((entry) => entry.environmentId === environmentId)
   const [last, setLast] = useState<SharedBotHostView | null>(null)
   useEffect(() => {
@@ -70,7 +62,7 @@ export function useSharedAgentPage(hostId: string, environmentId: string): Share
   }
   // Gone from the computer's shares: its owner stopped sharing it (or this account left).
   if (!view) {
-    return { kind: 'removed', last, bot, ownerLeft }
+    return { kind: 'removed', last, bot }
   }
   return { kind: 'agent', view, client, bot, capabilities, live }
 }

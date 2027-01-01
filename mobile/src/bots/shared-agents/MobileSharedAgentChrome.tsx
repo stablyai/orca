@@ -6,8 +6,6 @@ import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { SharedAgentPage } from './use-shared-agent-page'
 import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
-import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
-import { sharedAgentOwnerLeavingText } from './phone-shared-agent-failures'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -104,19 +102,6 @@ export function MobileSharedAgentOfflineLine({
   )
 }
 
-/** Said there while its host refuses calls because its owner left the team. */
-export function MobileSharedAgentOwnerLeavingLine({ ownerLeft }: { ownerLeft: BotOwnerLeft }) {
-  const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  return (
-    <View style={styles.offline}>
-      <Lock size={15} color={colors.textMuted} />
-      <Text style={styles.offlineText}>{sharedAgentOwnerLeavingText(t, ownerLeft)}</Text>
-    </View>
-  )
-}
-
 /** Before the phone has read its shared agents, and once this one is no longer shared with it. */
 export function MobileSharedAgentUnavailable({
   page,
@@ -132,9 +117,7 @@ export function MobileSharedAgentUnavailable({
   const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const last = page.kind === 'removed' ? page.last : null
-  const ownerLeft = page.kind === 'removed' ? page.ownerLeft : undefined
-  const botName = last?.botName ?? ownerLeft?.bot
-  const title = botName ?? name ?? ''
+  const title = last?.botName ?? name ?? ''
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <MobileSharedAgentNavBar
@@ -156,20 +139,18 @@ export function MobileSharedAgentUnavailable({
         <MobileStateView
           icon={Lock}
           title={
-            botName
+            last
               ? t('bots.shared.removedTitle', 'You no longer have access to {{name}}', {
-                  name: botName
+                  name: last.botName
                 })
               : t('bots.shared.removedTitleUnnamed', 'You no longer have access to this bot')
           }
           message={
-            ownerLeft
-              ? t('bots.shared.removedOwnerLeft', '{{owner}} is no longer on {{team}}.', ownerLeft)
-              : last
-                ? t('bots.shared.removedBody', '{{owner}} stopped sharing it with you.', {
-                    owner: last.ownerName
-                  })
-                : undefined
+            last
+              ? t('bots.shared.removedBody', '{{owner}} stopped sharing it with you.', {
+                  owner: last.ownerName
+                })
+              : undefined
           }
           action={{ label: t('bots.shared.backToBots', 'Back to bots'), onPress: onBack }}
         />

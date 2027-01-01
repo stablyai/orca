@@ -2,8 +2,6 @@
 // links: a watch the shell answers on each change, and its verb to send a refused message again. An
 // older shell grants no verb and serves no watch, so the page lists none.
 import { useCallback, useEffect, useState } from 'react'
-import type * as z from 'zod'
-import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import {
   BRIDGE_SHARED_AGENTS_VERB,
@@ -13,14 +11,11 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-shared-agents-verb'
 import { usePageBridgeClientIfPresent } from '../../transport/connection/client-context.web'
 
-type WatchEvent = z.infer<typeof sharedAgentsWatchEventSchema>
-
-/** The shell's last word on its shared agents; null until it gives one, or where it serves none. */
-function useSharedAgentsWatch(): WatchEvent | null {
+export function useSharedAgentViews(_pairedHostId: string): readonly SharedBotHostView[] | null {
   const client = usePageBridgeClientIfPresent()
   const served =
     client?.getShellSession()?.grants.native.includes(BRIDGE_SHARED_AGENTS_VERB) === true
-  const [views, setViews] = useState<WatchEvent | null>(null)
+  const [views, setViews] = useState<SharedBotHostView[] | null>(null)
   useEffect(() => {
     if (!client || !served) {
       return
@@ -28,24 +23,11 @@ function useSharedAgentsWatch(): WatchEvent | null {
     return client.subscribe(SHARED_AGENTS_WATCH_METHOD, {}, (data) => {
       const event = sharedAgentsWatchEventSchema.safeParse(data).data
       if (event) {
-        setViews(event)
+        setViews(event.hosts)
       }
     })
   }, [client, served])
   return served ? views : null
-}
-
-export function useSharedAgentViews(_pairedHostId: string): readonly SharedBotHostView[] | null {
-  return useSharedAgentsWatch()?.hosts ?? null
-}
-
-/** Why the agent is no longer shared, where the phone knows. */
-export function useSharedAgentOwnerLeft(
-  _pairedHostId: string,
-  environmentId: string
-): BotOwnerLeft | undefined {
-  return useSharedAgentsWatch()?.ended?.find((agent) => agent.environmentId === environmentId)
-    ?.ownerLeft
 }
 
 /** Whether `pairedHostId` offers team sharing; fails closed to false on web pages. */

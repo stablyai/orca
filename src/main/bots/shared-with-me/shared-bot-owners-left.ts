@@ -2,7 +2,6 @@
 // had it. A host can't be asked once its share has ended, so what it last said is kept here, for this
 // run only. Anything less than certain reads as no longer shared, without a reason.
 import {
-  isAnsweredWhilePaused,
   isTeamShareId,
   readBotTeamPausedRefusal,
   type BotOwnerLeft
@@ -12,6 +11,7 @@ import {
   type SharedBotHostView
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { isAnsweredWhilePaused } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import { sharedBotCard } from './shared-bot-mine-apply'
 import type { MineShare } from './shared-bot-pairing'

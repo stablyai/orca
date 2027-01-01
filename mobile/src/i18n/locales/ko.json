@@ -10467,7 +10467,6 @@
       "removedTitle": "더 이상 {{name}}에 액세스할 수 없습니다",
       "removedTitleUnnamed": "더 이상 이 봇에 액세스할 수 없습니다",
       "removedBody": "{{owner}}님이 공유를 중지했습니다.",
-      "removedOwnerLeft": "{{owner}}님은 더 이상 {{team}} 팀에 없습니다.",
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
@@ -10477,8 +10476,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
       "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
-      "ownerLeft": "{{owner}}님이 더 이상 {{team}} 팀에 없어 {{bot}} 공유가 종료되었습니다.",
-      "ownerLeftPaused": "{{owner}}님이 더 이상 {{team}} 팀에 없어 지금은 {{bot}}을(를) 사용할 수 없습니다.",
       "notSent": "전송되지 않았습니다. 다시 시도하세요."
     },
     "discord": {

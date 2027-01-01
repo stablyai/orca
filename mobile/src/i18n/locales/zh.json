@@ -10263,7 +10263,6 @@
       "removedTitle": "你不再拥有对 {{name}} 的访问权限",
       "removedTitleUnnamed": "你不再拥有对此 bot 的访问权限",
       "removedBody": "{{owner}} 已停止与你共享。",
-      "removedOwnerLeft": "{{owner}} 已不在 {{team}} 团队中。",
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
@@ -10273,8 +10272,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。",
-      "ownerLeft": "{{owner}} 已不在 {{team}} 团队中，因此 {{bot}} 已停止共享。",
-      "ownerLeftPaused": "{{owner}} 已不在 {{team}} 团队中，因此你目前无法使用 {{bot}}。",
       "notSent": "未发送，请重试。"
     },
     "discord": {

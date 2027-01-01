@@ -195,7 +195,6 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
       ...(one.told ? { message: 'Maya is no longer on Acme, so Ivy is no longer shared.' } : {})
     })
     expect(service.views().map((view) => view.ownerLeft)).toEqual(one.told ? [ownerLeft] : [])
-    expect(service.phones.phoneShares().ended?.length ?? 0).toBe(one.told ? 1 : 0)
     // Shared again by mail and ended once more: the old reason isn't told for it.
     mine = [{ ...share('b'), botId: share(one.id).botId }]
     await service.refresh()

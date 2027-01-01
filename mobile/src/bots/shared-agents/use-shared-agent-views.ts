@@ -3,9 +3,6 @@
 // (use-shared-agent-views.web.ts).
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
-import type { SharedBotPhoneEnded } from '#shared/bots/sharing/bot-share-phone'
-import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
-import { watchPhoneSharedAgents } from './phone-shared-agent-watch'
 import { phoneSharedAgents } from './phone-shared-agents'
 
 /** Null until the phone's shared agents are read, or where nothing serves them. */
@@ -18,24 +15,6 @@ export function useSharedAgentViews(pairedHostId: string): readonly SharedBotHos
     return () => stop()
   }, [pairedHostId])
   return views?.hostId === pairedHostId ? views.views : null
-}
-
-/** Why the agent is no longer shared, where its computer knows. */
-export function useSharedAgentOwnerLeft(
-  pairedHostId: string,
-  environmentId: string
-): BotOwnerLeft | undefined {
-  const [ended, setEnded] = useState<readonly SharedBotPhoneEnded[]>([])
-  useEffect(
-    () =>
-      watchPhoneSharedAgents(
-        phoneSharedAgents(),
-        () => phoneSharedAgents().endedAgents(pairedHostId),
-        setEnded
-      ),
-    [pairedHostId]
-  )
-  return ended.find((agent) => agent.environmentId === environmentId)?.ownerLeft
 }
 
 /** Whether `pairedHostId` offers team sharing; fails closed to false while unknown or offline. */

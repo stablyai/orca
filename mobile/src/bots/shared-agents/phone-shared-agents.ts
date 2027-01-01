@@ -3,6 +3,7 @@
 // off; a message to a host that is away is held in Orca Cloud with the phone's share credential.
 import nacl from 'tweetnacl'
 import {
+  SHARED_BOT_UNSHARED_MESSAGE,
   sharedBotHostView,
   type SharedBotHostView
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
@@ -17,11 +18,9 @@ import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../transport/connection/m
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import {
-  sharedAgentAnswer,
   sharedAgentCallFailed,
   sharedAgentOffline,
-  sharedAgentUnshared,
-  sharedAgentUnsharedText
+  sharedAgentUnshared
 } from './phone-shared-agent-failures'
 import { sharedBotHoldsSends } from '#shared/bots/shared-with-me/shared-bot-held-routing'
 import { PhoneSharedAgentFollows } from './phone-shared-agent-follows'
@@ -35,14 +34,7 @@ import {
   syncComputerShares
 } from './phone-shared-agent-provisioning'
 import { PhoneSharedAgentStore, type PhoneSharedAgent } from './phone-shared-agent-store'
-import {
-  isAnsweredWhilePaused,
-  isTeamShareId,
-  readBotTeamPausedRefusal,
-  type BotOwnerLeft
-} from '#shared/bots/sharing/bot-share-role'
 import type {
-  SharedBotPhoneEnded,
   SharedBotPhoneRequest,
   SharedBotPhoneShare
 } from '#shared/bots/sharing/bot-share-phone'
@@ -64,10 +56,6 @@ export class PhoneSharedAgents {
   // Listed by a computer but with no key here yet (its host wasn't reached): shown, not callable.
   private readonly awaitingKey = new Map<string, readonly SharedBotPhoneShare[]>()
   private readonly requestsOf = new Map<string, readonly SharedBotPhoneRequest[]>()
-  // The ended agents each computer last named with a reason.
-  private readonly ended = new Map<string, readonly SharedBotPhoneEnded[]>()
-  // The agents whose host refuses calls for now because their owner left the team.
-  private readonly leaving = new Map<string, BotOwnerLeft>()
   private readonly sharingOfferedByHost = new Map<string, boolean>()
   private readonly follows = new PhoneSharedAgentFollows<UnvalidatedRpcRequestPort>(
     (pairedHostId, client, applied) => this.followComputer({ pairedHostId, client }, applied)
@@ -127,7 +115,6 @@ export class PhoneSharedAgents {
     if (read.kind === 'refused' || list) {
       this.sharingOfferedByHost.set(pairedHostId, read.kind === 'ok')
       this.requestsOf.set(pairedHostId, list?.requests ?? [])
-      this.ended.set(pairedHostId, list?.ended ?? [])
       const listed = new Set((list?.shares ?? []).map((share) => share.shareId))
       for (const entry of this.store.list()) {
         if (entry.pairedHostId === pairedHostId && !listed.has(entry.shareId)) {
@@ -173,17 +160,6 @@ export class PhoneSharedAgents {
     return this.sharingOfferedByHost.get(pairedHostId) === true
   }
 
-  /** The computer's agents that are no longer shared, where it knows why. */
-  endedAgents(pairedHostId: string): readonly SharedBotPhoneEnded[] {
-    return this.ended.get(pairedHostId) ?? []
-  }
-
-  private endedReason(entry: PhoneSharedAgent): BotOwnerLeft | undefined {
-    return this.endedAgents(entry.pairedHostId).find(
-      ({ environmentId }) => environmentId === entry.environmentId
-    )?.ownerLeft
-  }
-
   /** The shares offered to the computer's account that wait for Accept or Decline. */
   requests(pairedHostId: string): readonly SharedBotPhoneRequest[] {
     return this.requestsOf.get(pairedHostId) ?? []
@@ -227,7 +203,7 @@ export class PhoneSharedAgents {
   ): Promise<RpcResponse> {
     const link = await this.reach(entry)
     if (link !== 'live' && !(await this.stillShared(entry))) {
-      return sharedAgentUnshared(method, this.endedReason(entry))
+      return sharedAgentUnshared(method)
     }
     // Answered on the phone: a new chat's placeholder, or a send held (or refused) for the host.
     const here =
@@ -247,28 +223,9 @@ export class PhoneSharedAgents {
       const response = await this.linkFor(entry).request(method, params)
       this.held.noteAnswer(entry, method, params, response)
       this.kept.noteAnswer(entry.shareId, method, params, response)
-      this.noteOwnerLeaving(entry, method, response)
-      return sharedAgentAnswer(response)
+      return response
     } catch {
       return away()
-    }
-  }
-
-  private noteOwnerLeaving(entry: PhoneSharedAgent, method: string, response: RpcResponse): void {
-    const paused = response.ok ? null : readBotTeamPausedRefusal(response.error.data)
-    if (response.ok ? isAnsweredWhilePaused(method) : !paused) {
-      return
-    }
-    const { environmentId, shareId } = entry
-    const known = this.leaving.has(environmentId)
-    if (paused?.ownerLeft && isTeamShareId(shareId)) {
-      const { owner, team, bot } = paused.ownerLeft
-      this.leaving.set(environmentId, { owner, team, bot })
-    } else {
-      this.leaving.delete(environmentId)
-    }
-    if (known !== this.leaving.has(environmentId)) {
-      this.changed()
     }
   }
 
@@ -286,10 +243,7 @@ export class PhoneSharedAgents {
         return
       }
       if (!shared) {
-        onData({
-          type: 'error',
-          message: sharedAgentUnsharedText(this.endedReason(entry))
-        })
+        onData({ type: 'error', message: SHARED_BOT_UNSHARED_MESSAGE })
         return
       }
       if (link !== 'live') {
@@ -321,15 +275,11 @@ export class PhoneSharedAgents {
   /** A send that belongs on the held queue: held, or why not; null when it goes to the host live. */
   /** The agent as its pages show it: whether it holds (the off switch applied there) and what. */
   private view(entry: PhoneSharedAgent): SharedBotHostView {
-    const ownerLeaving = this.leaving.get(entry.environmentId)
-    return {
-      ...sharedBotHostView(entry, {
-        link: this.linkFor(entry).current(),
-        holds: sharedBotHoldsSends(entry.hostKey),
-        held: this.held.views(entry)
-      }),
-      ...(ownerLeaving ? { ownerLeaving } : {})
-    }
+    return sharedBotHostView(entry, {
+      link: this.linkFor(entry).current(),
+      holds: sharedBotHoldsSends(entry.hostKey),
+      held: this.held.views(entry)
+    })
   }
 
   /** The link once any dial the phone can make with what it keeps has settled. */

@@ -94,7 +94,6 @@ export class SharedBotHosts {
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
       requests: () => this.state().requests ?? [],
-      ended: () => this.ownersLeft.views(),
       answer: (shareId, accept) => (accept ? this.accept(shareId) : this.decline(shareId))
     })
     this.pace = new SharedBotReadPace({

@@ -10461,7 +10461,6 @@
       "removedTitle": "{{name}} へのアクセス権がなくなりました",
       "removedTitleUnnamed": "このボットへのアクセス権がなくなりました",
       "removedBody": "{{owner}} さんが共有を停止しました。",
-      "removedOwnerLeft": "{{owner}} さんは {{team}} のメンバーではなくなりました。",
       "backToBots": "ボット一覧に戻る",
       "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
@@ -10471,8 +10470,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。",
-      "ownerLeft": "{{owner}} さんは {{team}} のメンバーではなくなったため、{{bot}} の共有は解除されました。",
-      "ownerLeftPaused": "{{owner}} さんは {{team}} のメンバーではなくなったため、現在 {{bot}} を使えません。",
       "notSent": "送信されませんでした。再試行してください。"
     },
     "discord": {
