@@ -4093,6 +4093,10 @@
       "reopenMr": "重新開啟合併請求"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "產生一個提交",
+      "rebaseDetailNoBase": "重新套用每個提交",
+      "subtitleNoBase": "併入 PR 的目標分支",
+      "subtitleMrNoBase": "併入合併請求的目標分支",
       "squashDetail": "在 {{base}} 上產生一個提交",
       "mergeDetail": "保留每個提交",
       "rebaseDetail": "將每個提交重新套用到 {{base}} 上",
@@ -5354,6 +5358,7 @@
       "inputLabel": "終端機輸入"
     },
     "terminalInput": {
+      "notSentAsking": "未傳送，代理程式有問題要問你",
       "notSentReconnecting": "未傳送，正在重新連線"
     }
   },
@@ -10416,7 +10421,8 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
     }
   },
   "hostMutation": {

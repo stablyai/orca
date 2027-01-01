@@ -188,9 +188,14 @@
         "runningListUnavailable": "Windows, dağıtımın çalışıp çalışmadığını bildirmedi.",
         "guestUnanswered": "Dağıtım çalışıyor ancak Orca'nın kontrolüne yanıt vermedi.",
         "orcadUnanswered": "Dağıtım içindeki Orca sunucusu yanıt vermedi.",
+        "restartChatsRunning_one": "Hiçbir şey sonlandırılmadı: bu ana makinede hâlâ çalışan {{count}} sohbet var. Önce sohbeti kapatın, ardından yeniden deneyin. Kapatılan sohbetler sohbet geçmişinde kalır. Bir botun sohbeti, sekmesi kapatıldığında çalışmaya devam eder; “Boştaki ajanları şu süre sonra durdur” ayarında belirtildiği gibi boşta kaldığında durur. Bu ayar “Asla” olarak seçiliyse önce ayarı değiştirin.",
+        "restartChatsRunning_other": "Hiçbir şey sonlandırılmadı: bu ana makinede hâlâ çalışan {{count}} sohbet var. Önce sohbetleri kapatın, ardından yeniden deneyin. Kapatılan sohbetler sohbet geçmişinde kalır. Bir botun sohbeti, sekmesi kapatıldığında çalışmaya devam eder; “Boştaki ajanları şu süre sonra durdur” ayarında belirtildiği gibi boşta kaldığında durur. Bu ayar “Asla” olarak seçiliyse önce ayarı değiştirin.",
+        "restartCountUnanswered": "Hiçbir şey sonlandırılmadı: Orca sunucusu bu ana makinede nelerin çalıştığını bildirmedi. Biraz sonra yeniden deneyin.",
         "restartGaveUp_one": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
         "restartGaveUp_other": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
         "distroStoppedMeanwhile": "{{distro}}, Orca işini bitirmeden durdu. Orca onu yalnızca siz istediğinizde yeniden başlatır.",
+        "removeChatsRunning_one": "Orca ana makineyi kaldırmadı ve hiçbir şeyi sonlandırmadı: ana makinede hâlâ çalışan {{count}} sohbet var. Sohbeti kapatın, ardından ana makineyi yeniden kaldırın. Ana makine bağlı değilse önce bağlayın. Kapatılan sohbetler sohbet geçmişinde kalır. Bir botun sohbeti, sekmesi kapatıldığında çalışmaya devam eder; “Boştaki ajanları şu süre sonra durdur” ayarında belirtildiği gibi boşta kaldığında durur. Bu ayar “Asla” olarak seçiliyse önce ayarı değiştirin.",
+        "removeChatsRunning_other": "Orca ana makineyi kaldırmadı ve hiçbir şeyi sonlandırmadı: ana makinede hâlâ çalışan {{count}} sohbet var. Sohbetleri kapatın, ardından ana makineyi yeniden kaldırın. Ana makine bağlı değilse önce bağlayın. Kapatılan sohbetler sohbet geçmişinde kalır. Bir botun sohbeti, sekmesi kapatıldığında çalışmaya devam eder; “Boştaki ajanları şu süre sonra durdur” ayarında belirtildiği gibi boşta kaldığında durur. Bu ayar “Asla” olarak seçiliyse önce ayarı değiştirin.",
         "removeCommandFailed": "Orca, {{distro}} içindeki sunucusunun durduğunu doğrulayamadı.",
         "removeCommandUnanswered": "{{distro}}, Orca sunucusunu durdururken zamanında yanıt vermedi.",
         "serviceUnconfirmed": "WSL hizmeti dağıtımın çalışıp çalışmadığını doğrulamadı.",
@@ -10446,6 +10451,7 @@
           "workspacesFailed": "Bu host'un {{count}} çalışma alanı kaldırılamadı. Tekrar deneyebilmeniz için host korundu.",
           "advanced": "Gelişmiş",
           "alsoForgetLocalHint": "Yalnızca Orca'dan temizler. Uzak dosyalar, worktree'ler ve branch'ler dokunulmadan bırakılır.",
+          "wslHostEndsRunningChats": "Çalışan sohbetler sunucuyla birlikte sona erer. Önce kapatılması gereken bir sohbet varsa Orca hiçbir şeyi sonlandırmaz ve size bildirir. Sohbet geçmişi dağıtımda kalır; sohbetlerini görmek için dağıtımı yeniden ekleyin.",
           "wslHostEndsTerminalsUnlessShared": "{{value0}} öğesini Orca'dan kaldırır. Bu bilgisayarda açık olan başka bir Orca onu kullanmıyorsa açık terminallerini de sonlandırır ve bu dağıtımdaki Orca sunucusunu durdurur. Dağıtımdaki dosyalar değiştirilmez.",
           "hostKeepsWorkspaces_other": "{{host}} sunucusunu ve kimlik bilgilerini bu bilgisayardan kaldırır. Sunucudaki {{count}} çalışma alanı Orca'da kalır — uzak dosyalara dokunulmaz.",
           "hostKeepsWorkspaces_one": "{{host}} sunucusunu ve kimlik bilgilerini bu bilgisayardan kaldırır. Sunucudaki {{count}} çalışma alanı Orca'da kalır — uzak dosyalara dokunulmaz.",
@@ -11938,8 +11944,7 @@
           "682293cadf": "Sol kenar çubuğunun üst kısmında Orca Mobile düğmesini gösterin.",
           "d4f2b65f30": "Kenar çubuğunda Orca Mobile kısayolunu gösterin.",
           "49089c92b3": "Orca Mobile Düğmesini Göster",
-          "signInOutro": " üzerinden yükleyin, ardından aşağıdan oturum açın veya eşleştirin.",
-          "accountAccessNote": "Hesabınızda oturum açmış telefonlar bu bilgisayarı açabilir."
+          "signInAsOutro": " üzerinden yükleyin, ardından {{email}} ile oturum açın veya aşağıdan eşleştirin."
         },
         "NotificationsPane": {
           "2772d2f257": "Tetikleyen worktree zaten görünürken bildirimleri atlayın.",
@@ -16506,7 +16511,7 @@
           "restartAsWslHost": {
             "button": "WSL cihazı olarak yeniden başlat",
             "title": "WSL cihazı olarak yeniden başlatılsın mı?",
-            "description": "{{host}} üzerindeki tüm terminalleri ve ajanları (SSH cihazının açtıkları dahil) sonlandırır, ardından Orca sunucusunu WSL cihazı olarak yeniden başlatır.",
+            "closeChatsFirst": "Bir SSH sunucusunun açtıkları dahil {{host}} üzerindeki tüm terminalleri kapatır, ardından Orca sunucusunu WSL cihazı olarak yeniden başlatır. Önce çalışan sohbetleri kapatın: çalışan bir sohbet de sonlandırılır veya sunucunun yeniden başlatılmasını engeller.",
             "cancel": "İptal",
             "action": "Terminalleri kapat ve yeniden başlat"
           },
@@ -19401,6 +19406,7 @@
           "androidHelp": {
             "guide": "Kurulum kılavuzu"
           },
+          "openAppAndSignIn": "Orca Mobile'ı açıp <strong>{{email}}</strong> ile oturum açın veya bu kodu tarayın.",
           "scanWithApp": "Orca Mobile'ı açın ve bu kodu tarayın."
         },
         "MobilePage": {
@@ -26148,7 +26154,10 @@
           "switchToChatView": "Sohbette devam et",
           "allowAutoClose": "Otomatik Kapatmaya İzin Ver",
           "scrollColorsLeft": "Renkleri sola kaydır",
-          "scrollColorsRight": "Renkleri sağa kaydır"
+          "scrollColorsRight": "Renkleri sağa kaydır",
+          "regenerateTitle": "Başlığı Yeniden Oluştur",
+          "regeneratingTitle": "Başlık Yeniden Oluşturuluyor…",
+          "regenerateTitleFailed": "Sekme başlığı yeniden oluşturulamadı"
         },
         "BrowserTab": {
           "closeOthers": "Diğerlerini Kapat",
@@ -29852,7 +29861,7 @@
       "regenerating": "Yeniden oluşturuluyor…",
       "regenerate": "Adı yeniden oluştur",
       "title": "Bu sohbete ad verilemedi",
-      "description": "Sohbeti adlandıran ajan bir hata nedeniyle durduğu için sohbetin adı ilk mesajı olarak kaldı.",
+      "description": "Sohbet adı aracısı bir hatayla durdu, bu nedenle sohbet mevcut adını koruyor.",
       "viewError": "Hatayı görüntüle",
       "settings": "Ayarlar",
       "dialogTitle": "Sohbete otomatik ad verilemedi",
@@ -31535,6 +31544,7 @@
     "eventsWontFire": "Yalnızca zamanlamaya göre çalışır: Olaylar için {{connectors}} bağlantısı gerekiyor",
     "webhooksOff": "Çalışmayacak: Orca Cloud henüz webhook’ları desteklemiyor",
     "webhooksOffScheduled": "Yalnızca zamanlamaya göre çalışır: Orca Cloud henüz webhook’ları desteklemiyor",
+    "omittedRules": "Bu olaylarda çalışmayacak: otomasyonun ana makinesinde Orca Cloud’un izin verdiğinden fazla olay kuralı var. Yer açmak için kullanılmayan kuralları duraklatın veya kaldırın.",
     "openConnectors": "Bağlayıcıları aç",
     "hostUnreachable": "{{host}} sunucusuna ulaşılamadı. Yeniden bağlandığında tekrar deneyin.",
     "once": "Bir kez",
@@ -36326,7 +36336,8 @@
       "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
     }
   },
   "plugins": {
@@ -37637,6 +37648,7 @@
     "limited": "Sınırlı",
     "unconfirmed": "Doğrulanmadı",
     "newChat": "Yeni sohbet",
+    "newChatIn": "{{project}} içinde yeni sohbet",
     "options": "İleti dizisi seçenekleri",
     "optionsActiveFilters_one": "İleti dizisi seçenekleri ({{count}} filtre etkin)",
     "optionsActiveFilters_other": "İleti dizisi seçenekleri ({{count}} filtre etkin)",

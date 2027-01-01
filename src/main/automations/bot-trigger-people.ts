@@ -7,6 +7,7 @@ import {
 } from '#shared/automation-event-triggers'
 import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
 import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { botLinearWorkspaces, botMembersFrom, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
@@ -32,10 +33,11 @@ const SLACK_APP_NAME_SUFFIX = /\s+\(app\)$/i
 function matchesPersonName(
   source: AutomationCloudEventTrigger['source'],
   listed: Person,
-  query: string
+  query: string,
+  fold: (text: string) => string
 ): boolean {
-  const wanted = query.toLowerCase()
-  const name = listed.name.toLowerCase()
+  const wanted = fold(query)
+  const name = fold(listed.name)
   if (name === wanted) {
     return true
   }
@@ -248,7 +250,11 @@ async function person(
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
   // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
-  const exact = found.filter((listed) => matchesPersonName(source, listed, query))
+  const matching = (fold: (text: string) => string) =>
+    found.filter((listed) => matchesPersonName(source, listed, query, fold))
+  const sameLetters = matching((text) => text.toLowerCase())
+  // Names that only fold alike can be two people, so folding counts only when nobody has the typed name.
+  const exact = sameLetters.length > 0 ? sameLetters : matching(foldSearchText)
   const [only] = exact
   if (only && exact.every((person) => person.id === only.id)) {
     return only
