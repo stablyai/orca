@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { KeyRound } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -53,13 +54,14 @@ function BrowserPasswordSavePopover({
   const [open, setOpen] = useState(true)
   const [username, setUsername] = useState(savePrompt.username)
 
-  const respond = (action: BrowserPasswordSavePromptAction): void => {
+  const respond = async (action: BrowserPasswordSavePromptAction): Promise<void> => {
     clearBrowserPasswordSavePrompt(browserPageId)
-    void window.api.browserPasswords.respondSavePrompt({
-      promptId: savePrompt.promptId,
-      action,
-      username
-    })
+    const done = await window.api.browserPasswords
+      .respondSavePrompt({ promptId: savePrompt.promptId, action, username })
+      .catch(() => false)
+    if (!done && action === 'save') {
+      toast.error(t('settings.browser.passwords.form.unavailable', 'Could not save this password.'))
+    }
   }
   const host = hostOf(savePrompt.origin)
   const isUpdate = savePrompt.mode === 'update'
@@ -93,7 +95,7 @@ function BrowserPasswordSavePopover({
             event.preventDefault()
             // The address bar around this popover is a form too, and would navigate.
             event.stopPropagation()
-            respond('save')
+            void respond('save')
           }}
         >
           <div className="space-y-1">
@@ -129,7 +131,7 @@ function BrowserPasswordSavePopover({
             {isUpdate ? (
               <span />
             ) : (
-              <Button type="button" variant="ghost" size="xs" onClick={() => respond('never')}>
+              <Button type="button" variant="ghost" size="xs" onClick={() => void respond('never')}>
                 {t('browser.passwords.savePrompt.never', 'Never for this site')}
               </Button>
             )}
@@ -138,7 +140,7 @@ function BrowserPasswordSavePopover({
                 type="button"
                 variant="secondary"
                 size="xs"
-                onClick={() => respond('dismiss')}
+                onClick={() => void respond('dismiss')}
               >
                 {t('browser.passwords.savePrompt.notNow', 'Not now')}
               </Button>

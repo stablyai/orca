@@ -24,6 +24,8 @@ export type WorkerModelWaitNotice = {
   /** A chat worker's retry words, from its journal. A terminal worker sends none: its screen
    *  can show anything. */
   lastSeen?: string
+  /** When the silence began. The computer may have slept since, which `waitedMs` leaves out. */
+  since?: number
   waitedMs?: number
   toolName?: string
   /** Claude's transcript shows no model request since its last tool returned, at this time. */
@@ -67,7 +69,8 @@ export function reportWorkerModelWait(
     return false
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
-  const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
+  const since =
+    notice.toolReturnedAt ?? notice.since ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
   if ((notice.kind === 'waiting' || followup) && notice.onStallRecorded) {
     const clear = recordWorkerModelWaitStall(
       dispatchId,

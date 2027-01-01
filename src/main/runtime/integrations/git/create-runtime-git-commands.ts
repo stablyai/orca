@@ -3,6 +3,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isWslMoveWorktreeBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
+import { listOtherProjectsInsideWorktree } from '../../../workspaces/removal/other-project-inside-worktree'
 import type { RuntimeCommandsDeps } from '../../construction/runtime-commands-contract'
 import { agentSessionPinnedLaunchDirectory } from '../../agent-session/records/agent-session-record-launch-directory'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
@@ -26,6 +27,8 @@ export function createRuntimeGitCommands(
   return new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => targets.resolveGitTarget(selector),
     getFolderDiffCatalog: () => host.requireStore(),
+    getOtherProjectsInside: ({ repoId, path }) =>
+      listOtherProjectsInsideWorktree(host.requireStore(), repoId, path),
     getRemoteFetches: () => deps.workspaces().remoteFetches,
     getRuntimeSettings: () => host.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => host.accounts.getCommitMessageAgentEnvironment(),
