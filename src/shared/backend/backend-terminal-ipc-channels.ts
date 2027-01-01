@@ -11,6 +11,7 @@ export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
   'pty:inspectProcess',
   'pty:confirmForegroundProcess',
   'pty:confirmMouseTrackingStale',
+  'pty:isPromptEditorOpen',
   'pty:isCodexOnSharedServer',
   'pty:disableCodexSharedServerAutoStart',
   'pty:stopCodexSharedServer',
@@ -56,6 +57,7 @@ export const DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS = [
   'pty:management:macTccAttribution',
   'pty:management:severedDaemon',
   'pty:management:unkeptTerminals',
+  'pty:management:confirmSilentRestart',
   'pty:management:restartSeveredDaemon',
   'pty:management:asyncIoHealth'
 ] as const

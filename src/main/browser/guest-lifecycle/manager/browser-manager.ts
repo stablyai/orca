@@ -275,6 +275,10 @@ export class BrowserManager {
     return this.parts.listedPages.getPopupPages()
   }
 
+  presentPopupPage(browserPageId: string): void {
+    this.parts.listedPages.presentPopupPage(browserPageId)
+  }
+
   closePopupPage(browserPageId: string): Promise<boolean> {
     return this.parts.listedPages.closePopupPage(browserPageId)
   }
@@ -337,6 +341,14 @@ export class BrowserManager {
 
   getInFlightNavigationUrl(guest: Electron.WebContents): string | null {
     return this.parts.navigations.getInFlightNavigationUrl(guest)
+  }
+
+  noteCommandedNavigation(guest: Electron.WebContents, url: string): void {
+    this.parts.navigations.noteCommanded(guest, url)
+  }
+
+  awaitedOrigin(guest: Electron.WebContents): string | null {
+    return this.parts.navigations.awaitedOrigin(guest)
   }
 
   readGuestDestination(guest: Electron.WebContents): string | null {

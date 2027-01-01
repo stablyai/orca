@@ -9,6 +9,7 @@ import { droidStopTranscriptPath } from '#shared/agent-hook-listener/providers/d
 import { withStopTranscriptReadsSkipped } from '#shared/agent-hook-listener/transcript-lines'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentStatusObservationSequencer } from '#shared/agent-status/contracts/agent-status-observation'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import { getClaudeObservedConfigDirs } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { PaneStatusGate } from '../panes/pane-status-gate'
 import {
@@ -43,10 +44,11 @@ export class LocalHookNormalizer {
     source: AgentHookSource,
     body: unknown,
     isReplay = false,
-    agentTypeOverride?: string
+    agentTypeOverride?: string,
+    harness?: AgentStatusHarness
   ): NormalizedLocalHook {
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
-      this.normalizeNow(source, body, isReplay, agentTypeOverride)
+      this.normalizeNow(source, body, isReplay, agentTypeOverride, harness)
     )
     const event = value.event && this.parts.rowFiling.file(value.event)
     if (!value.event) {
@@ -62,14 +64,18 @@ export class LocalHookNormalizer {
     source: AgentHookSource,
     body: unknown,
     isReplay: boolean,
-    agentTypeOverride?: string
+    agentTypeOverride?: string,
+    harness?: AgentStatusHarness
   ): NormalizedLocalHook {
     const { state } = this.parts.rows
     const { env } = this.parts.run
+    const customAgent = agentTypeOverride
+      ? { agentTypeOverride, ...(harness ? { harness } : {}) }
+      : {}
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
       const event = normalizeHookPayload(state, source, body, env, {
         isReplay,
-        ...(agentTypeOverride ? { agentTypeOverride } : {}),
+        ...customAgent,
         admitOpenCodeTui: (identity) => {
           const disposition = this.parts.paneGate.decide(identity.paneKey, {
             ...identity,
@@ -97,7 +103,7 @@ export class LocalHookNormalizer {
       return {
         event: normalizeHookPayload(state, source, body, env, {
           isReplay,
-          ...(agentTypeOverride ? { agentTypeOverride } : {})
+          ...customAgent
         })
       }
     }
@@ -105,7 +111,7 @@ export class LocalHookNormalizer {
     const previousActiveCron = state.claudeActiveSessionCronPaneKeys.has(paneKey)
     const event = normalizeHookPayload(state, source, body, env, {
       isReplay,
-      ...(agentTypeOverride ? { agentTypeOverride } : {})
+      ...customAgent
     })
     const transcriptPath = event?.providerSession?.transcriptPath
     if (transcriptPath) {

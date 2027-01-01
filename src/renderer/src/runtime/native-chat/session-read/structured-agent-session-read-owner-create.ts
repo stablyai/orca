@@ -290,10 +290,21 @@ export function createReadOwner(
         }
       }
     },
-    createWarmSnapshot: () =>
-      !disposed && shownAsTranscript
-        ? buildCompactWarmReadSnapshot({ ...getWorkingSnapshot(), preserveInitialPage })
-        : null,
+    createWarmSnapshot: () => {
+      if (disposed || !shownAsTranscript) {
+        return null
+      }
+      const snapshot = getWorkingSnapshot()
+      const preferredOwnLimit =
+        leftPage !== null && leftPage.epoch === snapshot.state.epoch
+          ? ownItemLimitFrom(snapshot.state.items, leftPage.sequence)
+          : undefined
+      return buildCompactWarmReadSnapshot(
+        { ...snapshot, preserveInitialPage },
+        undefined,
+        preferredOwnLimit
+      )
+    },
     retainHistory: () =>
       fwd.whenActive(
         () => () => {},

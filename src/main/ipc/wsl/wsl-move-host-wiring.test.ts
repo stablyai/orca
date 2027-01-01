@@ -37,9 +37,6 @@ vi.mock('../../runtime/environments/status/runtime-environment-status-probe', ()
     result: { runtimeId: 'started-server', capabilities: [] }
   })
 }))
-vi.mock('../../browser/hub/browser-hub-loader', () => ({
-  loadBrowserHub: async () => ({ activeBrowserRoutePartitionOrcaProfileId: () => null })
-}))
 vi.mock('../../managed-server/lifecycle/orcad-runtime-conversion-wiring', () => ({
   orcadMigrationDestinationFor: vi.fn()
 }))
@@ -51,7 +48,10 @@ vi.mock('../../managed-server/migration/linking/orcad-server-folder-workspaces',
 }))
 
 it('expects the server that answered, not the one the host ran before this connect', async () => {
-  const host = await connectWslMoveHost('/data', 'Ubuntu', 'user')
+  const host = await connectWslMoveHost('/data', 'Ubuntu', 'user', {
+    orcaProfileId: () => null,
+    resolveHostStorage: () => ({ kind: 'unavailable', reason: 'no-stable-partition' })
+  })
   if (!host || host === 'no-answer') {
     throw new Error('expected a host')
   }

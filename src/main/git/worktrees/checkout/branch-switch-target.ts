@@ -119,6 +119,10 @@ export async function resolveBranchSwitchTarget(
     throw new HostCopyError('branchRemoteNotConfigured')
   }
   const branch = remotePath.slice(remote.length + 1)
+  // Checking out `@` by name would stay on HEAD and still succeed.
+  if (!isBranchNameValid(branch)) {
+    throw new HostCopyError('branchNameInvalid')
+  }
   if (rows.some((row) => row[0] === `refs/heads/${branch}`)) {
     throw new BranchSwitchCollisionError(branch)
   }

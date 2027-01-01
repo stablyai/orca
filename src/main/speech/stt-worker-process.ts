@@ -18,9 +18,19 @@ export type SttWorkerRequest =
   | { type: 'discard'; streamId: string }
   | { type: 'attach-audio'; streamId: string }
 
+export type SttAudioReplay = {
+  stallSeconds: number
+  behind(decoded: number): void
+  replace(port: MessagePortMain): boolean
+}
+
 export type SttWorkerProcess = Omit<WorkerRequestTransport, 'unref'> & {
   /** False when the process can't take a port (orcad's forked child), so audio stays on IPC. */
-  attachAudioPort(streamId: string, port: MessagePortMain): boolean
+  attachAudioPort(
+    streamId: string,
+    port: MessagePortMain,
+    enableReplay?: (control: SttAudioReplay) => void
+  ): boolean
 }
 export type SpawnSttWorkerProcess = () => SttWorkerProcess
 

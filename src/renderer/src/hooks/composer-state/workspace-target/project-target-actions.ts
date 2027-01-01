@@ -44,6 +44,7 @@ export function useProjectTargetActions(
     workspaceHostScope
   } = groups.composerTargetStore
   const {
+    selectedProjectGroup,
     setProjectError,
     setSelectedProjectGroupId,
     setSelectedProjectHostSetupOverrideHostId,
@@ -54,6 +55,7 @@ export function useProjectTargetActions(
     groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
+  const { keptHostId } = groups.runtimeTargetSelection
   const {
     setBaseBranch,
     setBranchNameOverride,
@@ -166,13 +168,19 @@ export function useProjectTargetActions(
           )
           return
         }
+        // As for a repo: choosing it again keeps the linked item and the start point.
+        if (nextProjectGroup === selectedProjectGroup) {
+          setProjectError(null)
+          return
+        }
         applyProjectGroupSelection(nextProjectGroup, repos, projectGroups)
         return
       }
 
       setSelectedProjectGroupId(null)
       const currentHostId =
-        selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null
+        keptHostId ??
+        (selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null)
       // Why: hosts can share a repo id, and sparse and start-from picks belong to one host.
       const needsReset = (hostId: ExecutionHostId): boolean =>
         isProjectGroupTarget || !sameExecutionHostId(hostId, currentHostId)
@@ -230,6 +238,7 @@ export function useProjectTargetActions(
       actionableHostIds,
       handleRepoChange,
       isProjectGroupTarget,
+      keptHostId,
       projectGroups,
       projectChips,
       projectPicker,
@@ -237,6 +246,7 @@ export function useProjectTargetActions(
       projectOptions,
       projects,
       repos,
+      selectedProjectGroup,
       selectedWorkspaceTarget,
       userSelectedHostRef,
       workspaceHostScope,
