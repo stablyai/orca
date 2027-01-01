@@ -1,4 +1,5 @@
 // `orca bot connectors`: what a bot can use where, merged live from desktop connectors and Orca Cloud.
+import { readBotOwnNames } from '../../../../../bots/access/bot-own-names'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import {
@@ -13,6 +14,7 @@ import {
   type BotConnectorsView,
   type LocalChatConnectorState
 } from '../../../../../../shared/bots/connectors/bot-connectors-view'
+import { gitHubLinkedAccounts } from '#shared/connector-bot-github-contract'
 import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/external-conversation-link'
 import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
@@ -31,7 +33,8 @@ import {
 import { ownerPostTarget } from '../../../../../local-connectors/post-to-owner'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import type { BotMessagingHosts } from '../../../../agent-session/bots/bot-removal'
-import { defineMethod, InvalidArgumentError } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { withHostCloudClient } from './bots-slack'
 import { CONNECTOR_ACT_METHOD } from '../../connectors/connector-act'
 
 type Workspaces = Pick<BotConnectorsView, 'workspaces' | 'workspacesNote'>
@@ -224,6 +227,13 @@ async function readLocalChatConnectors(
   return { services, workspaces }
 }
 
+async function ownerGitHubLogins(context: RpcContext): Promise<string[]> {
+  const state = await withHostCloudClient(context, (client) => client.githubState()).catch(
+    () => null
+  )
+  return state?.ok ? gitHubLinkedAccounts(state.value).map(({ login }) => login) : []
+}
+
 export const BOT_CONNECTORS_METHOD = defineMethod({
   name: 'bots.connectors',
   permission: 'workspace',
@@ -244,8 +254,14 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
     // The cloud's own words when it can't answer: signed out, not connected yet, or an older cloud.
     const act = (verb: 'capabilities' | 'places') =>
       CONNECTOR_ACT_METHOD.handler({ sessionId: callerSessionId, verb, args: {} }, context)
-    const [gh, capabilities, places, localChat] = await Promise.all([
+    const [gh, own, capabilities, places, localChat] = await Promise.all([
       readGhSignIn(),
+      readBotOwnNames(runtime.parts.bots, bot, runtime.parts.host.servesWithoutWindow()).then(
+        async (ownNames) => ({
+          ...(ownNames ? { ownNames } : {}),
+          ...(ownNames?.github ? { ownerGitHubLogins: await ownerGitHubLogins(context) } : {})
+        })
+      ),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
       readLocalChatConnectors(bot, runtime, runtime.parts.bots.chatAppHostLifecycle)
@@ -279,6 +295,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         cloudHasTeams ? bot : { ...bot, teamsCompanies: undefined },
         {
           gh,
+          ...own,
           server: orcaSignInServer(runtime.parts.host),
           cloudFailure:
             capabilities instanceof Error

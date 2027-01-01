@@ -1,5 +1,6 @@
 // `orca bot connectors`: per service, the tool a bot uses, who it acts as, whether it is signed in on
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
+import { LINEAR_OWN_NAME_COMMANDS, type BotOwnNames } from '../access/bot-own-names'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../bot-types'
 import { isLocalChatTrigger } from '../../automation-event-triggers'
 import {
@@ -39,6 +40,8 @@ export type BotConnectorService = {
   tool: string
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
+  /** The name it shows as there, where that isn't the bot's own. */
+  shownAs?: string
   signedIn: boolean
   connectionUnknown?: true
   /** The one line to tell the owner when it isn't signed in. */
@@ -72,6 +75,8 @@ export function ghSignedOutGap(server: string | null): string {
     ? `gh is signed out on ${server}. Ask your owner to run \`gh auth login\` on ${server}.`
     : 'gh is signed out on this computer. Ask your owner to run `gh auth login` here.'
 }
+const GH_MISSING_OWN_NAME =
+  "gh isn't installed on this computer. Pushing with git works without it; pull requests and issues need it."
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
@@ -100,6 +105,9 @@ export type LocalChatConnectorState = {
 export type LocalSignIns = {
   gh?: 'signed-in' | 'signed-out' | 'missing'
   server?: string | null
+  ownNames?: BotOwnNames
+  /** The owner's GitHub logins, for a bot that isn't signed in as them there. */
+  ownerGitHubLogins?: readonly string[]
   cloudFailure?: string
   linear: boolean
   google?: readonly GoogleAccountView[]
@@ -214,14 +222,23 @@ export function botConnectorServices(
     {
       source: 'github',
       tool: 'gh',
-      actsAs: 'owner',
-      signedIn: local.gh === 'signed-in',
-      ...(local.gh === 'signed-in'
+      actsAs: local.ownNames?.github ? 'bot' : 'owner',
+      ...(local.ownNames?.github ? { shownAs: 'orca-bots' } : {}),
+      ...(local.ownNames?.github && local.ownerGitHubLogins?.length
+        ? {
+            detail: `Your owner is ${local.ownerGitHubLogins.map((login) => `@${login}`).join(' or ')} there.`
+          }
+        : {}),
+      signedIn:
+        local.gh === 'signed-in' || (local.ownNames?.github === true && local.gh !== 'missing'),
+      ...(local.gh === 'signed-in' || (local.ownNames?.github && local.gh !== 'missing')
         ? {}
         : {
             gap:
               local.gh === 'missing'
-                ? GH_MISSING
+                ? local.ownNames?.github
+                  ? GH_MISSING_OWN_NAME
+                  : GH_MISSING
                 : local.gh === 'signed-out'
                   ? ghSignedOutGap(local.server ?? null)
                   : GH_UNREAD
@@ -231,9 +248,17 @@ export function botConnectorServices(
     {
       source: 'linear',
       tool: 'orca linear',
-      actsAs: 'owner',
-      signedIn: local.linear,
-      ...(local.linear ? {} : { gap: LINEAR_NO_KEY }),
+      ...(local.ownNames?.linear
+        ? {
+            actsAs: 'bot' as const,
+            signedIn: true,
+            detail: `Under this name only \`${LINEAR_OWN_NAME_COMMANDS}\`.`
+          }
+        : {
+            actsAs: 'owner' as const,
+            signedIn: local.linear,
+            ...(local.linear ? {} : { gap: LINEAR_NO_KEY })
+          }),
       wakes: botLinearWorkspaces(bot).length > 0
     },
     {
@@ -273,7 +298,7 @@ export function botConnectorServices(
 
 function serviceLines(service: BotConnectorService, botName: string): string[] {
   const name = service.name ?? BOT_CONNECTOR_SOURCE_NAMES[service.source]
-  const as = service.actsAs === 'owner' ? 'as your owner' : `as ${botName}`
+  const as = service.actsAs === 'owner' ? 'as your owner' : `as ${service.shownAs ?? botName}`
   const state = service.connectionUnknown
     ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()
     : service.signedIn

@@ -60,6 +60,7 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
+import type { BotOwnNames } from '#shared/bots/access/bot-own-names'
 import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
@@ -111,6 +112,11 @@ export function botStructuredSessionWiring(
     cloudHasTeams?: () => boolean
     /** Whether it hands a bot's post in Teams to the bots it names. */
     teamsBotsHear?: () => boolean
+    /** Where a bot works under its own name: `known` as last read. */
+    ownNames?: {
+      read: (bot: Bot) => Promise<BotOwnNames | undefined>
+      known: (bot: Bot) => BotOwnNames | undefined
+    }
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
   }
@@ -141,7 +147,8 @@ export function botStructuredSessionWiring(
   const withChoices = (bot: Bot) => ({
     ...bot,
     choices: botWorkChoices(bot, deps.store().getSettings?.()),
-    teamsBotsHear: deps.teamsBotsHear?.()
+    teamsBotsHear: deps.teamsBotsHear?.(),
+    ownNames: deps.ownNames?.known(bot)
   })
   const rulesOwner = (botId: string) => {
     const bot = botById(botId)
@@ -265,10 +272,13 @@ export function botStructuredSessionWiring(
   const mentions = createBotSessionMentions({ botById, ...deps })
   const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
   return {
-    resolveSessionInstructions: (record, ...launch) => {
+    resolveSessionInstructions: async (record, ...launch) => {
       deps.writerLines?.forget(record.sessionId)
       turnContext.starting(record.sessionId)
       const bot = ownSkills.noteSession(record)
+      if (bot) {
+        await deps.ownNames?.read(bot).catch(() => undefined)
+      }
       return sessionInstructions(bot ? withChoices(bot) : null, record, ...launch)
     },
     resolveSessionEnv: (record, launch) =>

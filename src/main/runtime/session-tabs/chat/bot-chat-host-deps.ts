@@ -3,6 +3,7 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { takesAppSignIn } from '../../../bots/github/bot-github-sign-in'
+import { knownBotOwnNames, readBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf } from '../../../bots/github/bot-github-runtime'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
@@ -113,6 +114,10 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
+    ownNames: {
+      read: (bot) => readBotOwnNames(bots, bot, host.servesWithoutWindow()),
+      known: (bot) => knownBotOwnNames(bots, bot, host.servesWithoutWindow())
+    },
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }

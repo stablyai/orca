@@ -41,6 +41,7 @@ import {
 } from '../workspaces/bot-home'
 import { botBackgroundCompletionStartsTurn } from '../runs/bot-background-completion-wakeup'
 import { teamSharingOn } from '../team-share/team-sharing-switch'
+import { LINEAR_OWN_NAME_COMMANDS, type BotOwnNames } from '#shared/bots/access/bot-own-names'
 import { windowsSandboxCliEscalationRule } from '../../../shared/cli/windows-sandbox-cli-escalation'
 import { BOT_ORCA_CLI, botOrcaCliCommand, type BotSessionPlace } from './bot-orca-cli-command'
 
@@ -54,11 +55,21 @@ const BOT_MEMORY_SEARCH =
 const botCliAlias = (cli: string): string =>
   cli === 'orca' ? '' : `Run Orca CLI commands as \`${cli}\` (written \`orca\` below).`
 
-const WHO_YOU_ACT_AS_WOKEN =
-  "- Where you were woken (the GitHub issue or pull request, Linear issue or Slack thread Orca's note names) you speak as yourself, the bot; GitHub and Linear show the Orca app. Your final message posts there; anything before it goes through `orca bot reply`. Never comment, review or post there with `gh`, `orca linear`, `orca slack` or an MCP server: that answers twice, the second time under your owner's name."
+const ownsAName = (names: BotOwnNames | undefined): boolean =>
+  names?.github === true || names?.linear === true
 
-const WHO_YOU_ACT_AS_WORK =
-  "- Everything else is work, done as your owner with the service's own tool, also on the issue or pull request that woke you: GitHub with `gh` (`issue|pr view|checks|diff|edit|comment|review`: labels, assignees, PRs, comments elsewhere), Linear with `orca linear` (`issue|search|list-issues|comment add|status set|assignee set|label add|create`; `- [ ]`/`- [x]` checklists set a Linear session's plan)."
+const wokenLine = (names?: BotOwnNames): string =>
+  `- Where you were woken (the GitHub issue or pull request, Linear issue or Slack thread Orca's note names) you speak as yourself, the bot; GitHub and Linear show the Orca app. Your final message posts there; anything before it goes through \`orca bot reply\`. Never comment, review or post there with \`gh\`, \`orca linear\`, \`orca slack\` or an MCP server: that answers twice${ownsAName(names) ? '' : ", the second time under your owner's name"}.`
+
+/** Says as whom the bot works in each service once that differs; otherwise "as your owner" for all. */
+function workLine(names?: BotOwnNames): string {
+  const own = ownsAName(names)
+  const as = (name: string | false | undefined) => (own ? `as ${name || 'your owner'} ` : '')
+  const linear = names?.linear
+    ? `\`${LINEAR_OWN_NAME_COMMANDS}\`, nothing else`
+    : '`issue|search|list-issues|comment add|status set|assignee set|label add|create`'
+  return `- Everything else is work, done ${own ? '' : 'as your owner '}with the service's own tool, also on the issue or pull request that woke you: GitHub ${as(names?.github && 'orca-bots')}with \`gh\` (\`issue|pr view|checks|diff|edit|comment|review\`: labels, assignees, PRs, comments elsewhere), Linear ${as(names?.linear && 'yourself, the bot,')}with \`orca linear\` (${linear}; \`- [ ]\`/\`- [x]\` checklists set a Linear session's plan).`
+}
 
 const WHO_YOU_ACT_AS_SLACK = `- Slack: \`orca slack\`, ${CHAT_APP_IDENTITY} (\`find [--search '<words>' --workspace <name>]|read|post|react|edit\`; correct a post with \`slack edit <ref>\`, never a second post; ask your owner if a place or workspace is ambiguous).`
 
@@ -68,9 +79,9 @@ const WHO_YOU_ACT_AS_AFTER_SLACK = [
   '- Attribution & reviews: on `gh` or MCP writes for non-owners, end with "asked by <name> via <Bot>" (`orca linear` adds it; `orca slack` never does). Approve, request changes or merge only when your owner asks (an approval they ask for is work, done with `gh`); otherwise comment review.'
 ]
 
-const whoYouActAs = (hasWakeConnection: boolean): string[] => [
-  ...(hasWakeConnection ? [WHO_YOU_ACT_AS_WOKEN] : []),
-  WHO_YOU_ACT_AS_WORK,
+const whoYouActAs = (hasWakeConnection: boolean, names?: BotOwnNames): string[] => [
+  ...(hasWakeConnection ? [wokenLine(names)] : []),
+  workLine(names),
   ...(hasWakeConnection ? [WHO_YOU_ACT_AS_SLACK] : []),
   ...WHO_YOU_ACT_AS_AFTER_SLACK
 ]
@@ -190,6 +201,8 @@ export type BotRulesOwner = Pick<Bot, 'name'> &
     choices: BotWorkChoices
     /** Whether the cloud hands a bot's post in Teams to the bots it names. */
     teamsBotsHear?: boolean
+    /** Where it works under its own name right now. */
+    ownNames?: BotOwnNames
   }
 
 export function buildBotPreamble(
@@ -236,14 +249,14 @@ function cachedBotRulesSections(
   const localQuestionCards =
     bot !== null && Boolean(bot.telegramBots?.length || bot.larkApps?.length)
   const choices = bot?.choices ?? BOT_WORK_CHOICE_DEFAULTS
-  const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${localQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${choices.codeWork}:${choices.questions}:${cli}`
+  const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${localQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${choices.codeWork}:${choices.questions}:${bot?.ownNames?.github ? 1 : 0}:${bot?.ownNames?.linear ? 1 : 0}:${cli}`
   const cached = botRulesByKey.get(key)
   if (cached) {
     return cached
   }
   const texts = botWorkChoiceTexts(choices)
   const delegation = texts.codeWork.rule(agent)
-  const identity = `## Who you act as\n\n${whoYouActAs(hasWakeConnection).join('\n')}`
+  const identity = `## Who you act as\n\n${whoYouActAs(hasWakeConnection, bot?.ownNames).join('\n')}`
   const rules = `## Core rules\n\n${botCoreRules(agent, sharing, slackQuestionCards, localQuestionCards, hasWakeConnection, texts).join('\n')}`
   const guides = `## On-demand guides\n\n${botGuides(texts).join('\n')}`
   const alias = botCliAlias(cli)
@@ -276,8 +289,8 @@ export function botRulesBlock(
     {
       cliAlias: botCliAlias(cliCommand),
       hasWakeConnection,
-      wokenLine: WHO_YOU_ACT_AS_WOKEN,
-      workLine: WHO_YOU_ACT_AS_WORK,
+      wokenLine: wokenLine(bot?.ownNames),
+      workLine: workLine(bot?.ownNames),
       slackLine: WHO_YOU_ACT_AS_SLACK,
       afterSlackLines: WHO_YOU_ACT_AS_AFTER_SLACK,
       slackLeaveThreadRule: SLACK_LEAVE_THREAD_RULE,
