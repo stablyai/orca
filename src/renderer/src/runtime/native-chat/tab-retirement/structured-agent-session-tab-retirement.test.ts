@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPaletteChatNames } from '@/components/cmd-j/palette-chat-names'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   makeSnapshot,
@@ -136,6 +137,16 @@ function reset(): void {
 describe('beginStructuredAgentSessionTabClose', () => {
   beforeEach(reset)
   afterEach(reset)
+
+  it('finds a saved chat by its own title with dotless Turkish ı', async () => {
+    const { feed, emit } = stubStatusStream()
+    feed.activate()
+    await Promise.resolve()
+    emit(namingFrame({ ışık: [WORKTREE_ID, 1] }, 'only'))
+    const names = createPaletteChatNames().getNames()
+    const scope = new Set([`local\n${WORKTREE_ID}`])
+    expect(names.search('Chat ışık', ['local'], new Map(), scope, new Set(), 3).count).toBe(1)
+  })
 
   it('closes the host row a reopened local chat tab mirrors, and a pre-close frame cannot bring it back', async () => {
     const mirrored = applyLocalStructuredSessionTabSnapshots(

@@ -73,6 +73,7 @@ import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/works
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
+  chatOpenedByBot,
   openBotChat,
   openBotHome,
   openBotHomeTab,

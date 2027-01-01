@@ -9,6 +9,7 @@ import {
   type RefObject
 } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -350,10 +351,15 @@ function PullDownMenuRow({
       disabled={disabled || action.disabled || action.loading}
       {...pressReadAhead}
       onPress={onPress}
-      accessibilityRole="menuitem"
+      // ARIA allows aria-checked only on menuitemcheckbox; native keeps menuitem.
+      accessibilityRole={
+        Platform.OS === 'web' && action.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'
+      }
       accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}
       accessibilityHint={action.hint}
       accessibilityState={action.checked === undefined ? undefined : { checked: action.checked }}
+      // The page reads only the aria form.
+      aria-checked={action.checked}
     >
       {({ pressed }) => (
         <MotionView
