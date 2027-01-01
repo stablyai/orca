@@ -184,7 +184,7 @@ export function createEventLoopStallSummary(
   let paused = false
   let window = openWindow(startedAt)
   const recent: { dueMs: number; endMs: number; sleep: boolean | 'unknown' }[] = []
-  let pending: { startMs: number; canConfirm: boolean } | undefined
+  let pending: { startMs: number; suspendCount: number; canConfirm: boolean } | undefined
   const limit = options.maxCountedGapMs ?? Infinity
 
   const canReport = (): boolean => !options.canReport || options.canReport()
@@ -217,6 +217,7 @@ export function createEventLoopStallSummary(
       if (reading && !slept) {
         pending = {
           startMs: gap.startMs,
+          suspendCount: reading.suspendCount,
           canConfirm:
             options.canConfirmAwake !== false && Math.abs(gap.wallDriftMs ?? 0) < reportableMaxGapMs
         }
@@ -273,7 +274,11 @@ export function createEventLoopStallSummary(
           const graceEnd = gap.endMs + LATE_SUSPEND_GRACE_MS
           if (overlapsPowerPeriod(pending.startMs, graceEnd, reading.timestamps)) {
             gap.sleep = true
-          } else if (pending.canConfirm && now >= graceEnd) {
+          } else if (
+            pending.canConfirm &&
+            reading.suspendCount === pending.suspendCount &&
+            now >= graceEnd
+          ) {
             gap.sleep = false
           }
           pending = undefined
