@@ -66,27 +66,34 @@ const FAILED: StructuredAgentSessionStatusState = {
   pendingPromptIds: []
 }
 
-type Plan = { state: string } | undefined
+type Plan = 'pending' | 'ambiguous' | 'ended' | 'switching' | 'unreadable'
 
-/** What a chat's mail admission reads of `limited`, stopped at its usage limit with this plan. */
-const limitedHost = (limited: string, plan: () => Plan, settingOn = () => true) => ({
+/** What Orca knows of `limited`, a chat stopped at its usage limit, while `plan` says how it goes on. */
+const limitedHost = (limited: string, plan: () => Plan) => ({
   deps: {
     store: {
       listRecords: () => [],
       getRecord: () => undefined,
       listConversations: () => [],
       getConversation: () => ({ location: { workspaceId: folderWorkspaceKey('home') } })
-    },
-    usageLimitAutoContinue: { isEnabled: settingOn }
+    }
   },
-  reads: { currentWorkAtRest: async () => undefined },
   conversation: async (sessionId: string) => ({
     journal: {
-      queuedMessages: { pauses: async () => (sessionId === limited ? [{ reason: 'failed' }] : []) },
-      reads: { usageLimitCut: async () => ({}) }
+      queuedMessages: { failureHolds: async () => sessionId === limited },
+      reads: { usageLimitCut: async () => ({ turnItemId: 'item-1' }) }
     }
   }),
-  usageLimitContinue: { readState: plan }
+  usageLimitContinue: {
+    switchHoldsEnd: () => plan() === 'switching' && 'pending',
+    disposition: async () => {
+      const now = plan()
+      if (now === 'unreadable') {
+        throw new Error('database is locked')
+      }
+      return now === 'switching' ? 'ended' : now
+    }
+  }
 })
 
 class Harness {
@@ -456,8 +463,8 @@ describe('question whose taker asked another bot to answer it', () => {
 
   it('holds the question while Orca continues the other bot from its usage limit', async () => {
     const { questionId } = await askCharlieAndEndHome('handoff')
-    let state = 'scheduled'
-    const host = limitedHost(CHARLIE_SESSION, () => ({ state }))
+    let plan: Plan = 'pending'
+    const host = limitedHost(CHARLIE_SESSION, () => plan)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a limited chat's plan is read from only this.
     setStructuredAgentSessionHost(host as never)
     try {
@@ -466,7 +473,7 @@ describe('question whose taker asked another bot to answer it', () => {
       await harness.quiesce()
       expect(harness.askerMessages()).toEqual([])
 
-      state = 'cancelled'
+      plan = 'ended'
       harness.reconciler.decideAll()
       await harness.quiesce()
       expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('unanswered')
@@ -548,7 +555,7 @@ describe('question whose taker asked another bot to answer it', () => {
 })
 
 /** Home's turn ends on a usage limit; its item has another id than the turn, as saved chats do. */
-function limitedHome(plan: () => Plan, settingOn: () => boolean) {
+function limitedHome(plan: () => Plan) {
   const turn = { kind: 'turn' as const, turnId: 'turn-1', state: 'completed', outcome: 'failure' }
   const words = agentSessionFailureWords(
     agentSessionFailureFact('usageLimitReached', { usageLimit: {} }),
@@ -566,7 +573,7 @@ function limitedHome(plan: () => Plan, settingOn: () => boolean) {
       }
     ]
   })
-  const limited = limitedHost(HOME_SESSION, plan, settingOn)
+  const limited = limitedHost(HOME_SESSION, plan)
   const host = {
     ...limited,
     usageLimitContinue: { ...limited.usageLimitContinue, noticeAt: async () => undefined },
@@ -583,8 +590,8 @@ function limitedHome(plan: () => Plan, settingOn: () => boolean) {
   return { sessionId: HOME_SESSION, kind: 'turn', id: 'item-1', outcome: 'failure', read } as never
 }
 
-it.each(['cancelled', 'failed', 'setting off', 'paused', 'cancelled while read', 'over at once'])(
-  'tells the asker nothing while the bot is stopped at its limit, then once why it ended: %s',
+it.each(['pending', 'switching', 'unreadable', 'paused', 'ended while read', 'ended', 'ambiguous'])(
+  'tells the asker nothing while Orca may continue the bot, then once why it ended: %s',
   async (story) => {
     const harness = new Harness()
     try {
@@ -593,30 +600,20 @@ it.each(['cancelled', 'failed', 'setting off', 'paused', 'cancelled while read',
       const told = () => harness.askerMessages().map(({ body }) => body)
       harness.setRunning(HOME_SESSION, true)
       harness.db.inbox.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
-      // An account move in progress, or a limit without a reset time, reads as no plan.
-      let plan: Plan = story === 'setting off' ? undefined : { state: 'scheduled' }
-      let settingOn = true
+      const starts: Plan[] = ['switching', 'unreadable', 'ended', 'ambiguous']
+      let plan = starts.find((start) => start === story) ?? 'pending'
       const end = () => {
-        if (plan && story !== 'paused') {
-          plan = { state: story === 'failed' ? 'failed' : 'cancelled' }
-        }
-        settingOn = story !== 'setting off'
         harness.paused = story === 'paused'
+        plan = harness.paused ? plan : 'ended'
         harness.reconciler.decideAll()
       }
-      if (story === 'over at once') {
-        plan = { state: 'cancelled' }
-      }
-      const failure = limitedHome(
-        () => {
-          const now = plan
-          if (story === 'cancelled while read' && now?.state === 'scheduled') {
-            end()
-          }
-          return now
-        },
-        () => settingOn
-      )
+      const failure = limitedHome(() => {
+        const now = plan
+        if (story === 'ended while read' && now === 'pending') {
+          end()
+        }
+        return now
+      })
       const report = settleBotRequestFailure(harness.runtime(), failure)
       trackBotTurnFailure(HOME_SESSION, report)
       harness.failed.add(HOME_SESSION)
@@ -624,7 +621,7 @@ it.each(['cancelled', 'failed', 'setting off', 'paused', 'cancelled while read',
       await report
       await harness.quiesce()
 
-      if (!/read|once/.test(story)) {
+      if (!/ended|ambiguous/.test(story)) {
         expect([outcome(), told()]).toEqual([null, []])
         // Later mail queues behind the limit, and would wait for a person once the plan ends.
         harness.askQuestion('Queued meanwhile')
