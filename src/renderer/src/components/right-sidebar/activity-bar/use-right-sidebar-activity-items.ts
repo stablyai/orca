@@ -64,7 +64,7 @@ export const CREATION_SURFACE_FIELDS = [
   'pendingWorktreeCreations',
   'startPages'
 ] as const
-const OWNER_FIELDS = [...CREATION_SURFACE_FIELDS, 'activeWorktreeId'] as const
+export const OWNER_FIELDS = [...CREATION_SURFACE_FIELDS, 'activeWorktreeId'] as const
 
 /** The bot whose page the right sidebar shows; null while the sidebar is closed. */
 export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {

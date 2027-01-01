@@ -8,21 +8,27 @@ import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import {
   CREATION_SURFACE_FIELDS,
+  OWNER_FIELDS,
   type RightSidebarActivityItems
 } from './use-right-sidebar-activity-items'
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectRightSidebarAwaitsWorkspace } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
 let seenRouteRequestId = 0
 
+const PANEL_TAB_FIELDS = [...CREATION_SURFACE_FIELDS, 'rightSidebarEffectiveTab'] as const
+
 type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
   /** The prior workspace stays active until handoff, so the tab would show that one: a placeholder stands in. */
   awaitsWorkspace: boolean
+  /** The mounted panel: under the start page the last one stays, hidden, so going back finds its scroll and search. */
+  panelTab: ActiveRightSidebarTab | null
   selectActivityTab: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
 }
 
@@ -64,7 +70,7 @@ export function useRightSidebarTabSelection(
     rememberedFolderTab: choice ?? (isGroupHome ? undefined : folderFallback),
     leadWithFirstTab: showsHomeTab
   })
-  const awaitsWorkspace = useAppStoreFields(CREATION_SURFACE_FIELDS, (s) =>
+  const awaitsWorkspace = useAppStoreFields(OWNER_FIELDS, (s) =>
     selectRightSidebarAwaitsWorkspace(s, effectiveTab)
   )
 
@@ -97,6 +103,12 @@ export function useRightSidebarTabRouting(
     lastRightSidebarRouteRequestIdRef.current,
     activeFolderWorkspaceKey ? folderFallbacks.current[activeFolderWorkspaceKey] : undefined
   )
+  const panelTab = useAppStoreFields(PANEL_TAB_FIELDS, (s) => {
+    if (!awaitsWorkspace) {
+      return effectiveTab
+    }
+    return selectPendingCreationShown(s) ? null : s.rightSidebarEffectiveTab
+  })
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   const showRightSidebarFiles = appStoreActions.showRightSidebarFiles
   const setRightSidebarEffectiveTab = appStoreActions.setRightSidebarEffectiveTab
@@ -156,5 +168,5 @@ export function useRightSidebarTabRouting(
     setRightSidebarTab(tab, { focusVaultSearch: fromKeyboard })
   }
 
-  return { effectiveTab, awaitsWorkspace, selectActivityTab }
+  return { effectiveTab, awaitsWorkspace, panelTab, selectActivityTab }
 }
