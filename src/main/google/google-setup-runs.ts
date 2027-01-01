@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   googleSetupAwaitsKey,
+  googleSetupKeyMissed,
   type GoogleSetupCard,
   type GoogleSetupRunMode,
   type GoogleSetupRun,
@@ -87,6 +88,7 @@ export class GoogleSetupRuns {
   ) {}
 
   readonly isLoaded = this.file.isLoaded.bind(this.file)
+  readonly unsupportedPages = this.file.unsupportedPages
   readonly load = this.file.load.bind(this.file)
   readonly tryLoad = this.file.tryLoad.bind(this.file)
   readonly list = this.file.list.bind(this.file)
@@ -156,7 +158,7 @@ export class GoogleSetupRuns {
       this.listeners.add(listener)
     }
     if (replay && !this.file.isLoaded()) {
-      this.file.initialListeners.add(listener)
+      this.file.initialListeners.set(listener, replay)
     }
     return () => {
       this.file.initialListeners.delete(listener)
@@ -293,7 +295,7 @@ function applyChange(
       recordAnswer(run, actor, change.card, change.values, now)
       return
     case 'key-missed':
-      run.keyMissed = { at: now, ...(change.reason ? { reason: change.reason } : {}) }
+      run.keyMissed = googleSetupKeyMissed(now, change.reason)
       return
     case 'finished-outside':
       if (actor === 'bot') {

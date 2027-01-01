@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useAppStore } from '@/store'
-import { onboardingLanguageMetadata } from '../onboarding/onboarding-language-telemetry'
+import { onboardingLanguageMetadata } from './onboarding-language-telemetry'
 import {
   selectUiLanguage,
   restorePreviousUiLanguage,

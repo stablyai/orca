@@ -262,6 +262,7 @@ describe('teammate access from the share list', () => {
           parts: {
             bots: {
               onBotsWritten: () => () => {},
+              onChatSharesChanged: () => () => {},
               records: {
                 list: () => [shared],
                 shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }

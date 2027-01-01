@@ -9,9 +9,9 @@ import {
 import { botSlackApps } from '#shared/bot-types'
 import { slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
 import { createListenerSet } from '#shared/collections/listener-set'
-import { hostConnectorAccount, useHostConnectorAccount } from '../../signed-in-orca-account'
+import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
 import { onBotsChanged } from '../../bots-changed-window-event'
-import { followProviderReturn } from '../../browser-return-watch'
+import { followProviderReturn } from './browser-return-watch'
 import {
   connectionReadStamp,
   isConnectionAnswerKept,
@@ -19,7 +19,7 @@ import {
   type ConnectionAnswer,
   type ConnectionReadStamp,
   type ConnectionSetup
-} from '../../connection-read-reuse'
+} from './connection-read-reuse'
 import { botSlackCalls } from '../../bot-connector-host-calls'
 import { botsExpect } from '../../bot-catalog-snapshot'
 import { botRefKey, type BotRef } from '../../bot-hosts'

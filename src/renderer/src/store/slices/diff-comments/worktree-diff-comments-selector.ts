@@ -90,7 +90,7 @@ export function readCopyNotes(rows: readonly Worktree[]): DiffComment[] | undefi
   return rows.length > 0 ? (rows.at(-1)?.diffComments ?? EMPTY_DIFF_COMMENTS) : undefined
 }
 
-export function selectWorktreeDiffComments(
+function selectWorktreeDiffComments(
   state: DiffCommentSelectorState,
   worktreeId: string | null | undefined
 ): DiffComment[] | undefined {
