@@ -15,6 +15,8 @@ type ModelWaitHookEvent = Pick<
 export type TerminalModelWait = {
   /** The pane's last hook: the stopwatch's start. */
   since: number
+  /** What the limit counts from: that hook, or the computer's wake after it. */
+  countsFrom: number
   turnKey: string
   /** A lead tool looks open, but this Claude never sent PostToolBatch, which closes tools whose
    *  PostToolUse never came (older Claude, or one long run): only the screen can say it still runs. */
@@ -39,6 +41,8 @@ type PaneModelWait = {
   paneKey: string
   tools: Set<string>
   since: number
+  /** When the computer last woke: a spooled hook may be older, so `since` stays the last hook's time. */
+  wokeAt?: number
   turnKey: string
   /** The lead's Claude session: a nested `claude -p` in its Bash tool shares the pane key. */
   session?: string
@@ -50,6 +54,8 @@ type PaneModelWait = {
   /** Synthetic wait seeded at startup before pre-restart spooled events arrive. */
   hydrated?: true
 }
+
+const countsFrom = (wait: PaneModelWait): number => Math.max(wait.since, wait.wokeAt ?? 0)
 
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'SessionEnd'])
 const TOOL_ENDS = new Set(['PostToolUse', 'PostToolUseFailure'])
@@ -204,7 +210,7 @@ export class TerminalModelWaits {
     this.waits.set(toPaneKey, wait)
     this.timers.move(from, toPaneKey)
     // A wait whose timer already fired (its screen look still running) needs one at its new key.
-    this.lookIn(toPaneKey, wait.since + TERMINAL_MODEL_WAIT_MS - Date.now())
+    this.lookIn(toPaneKey, countsFrom(wait) + TERMINAL_MODEL_WAIT_MS - Date.now())
   }
 
   // A pane's row cleared mid-turn (a tmux republish) keeps its wait; its timer drops one at rest.
@@ -266,11 +272,10 @@ export class TerminalModelWaits {
       return
     }
     const rearm = (delayMs: number) => this.lookIn(paneKey, delayMs)
-    // A stretch already reported keeps its start, so that it isn't reported again.
-    if (slept && !wait.clearStall) {
-      wait.since = Date.now()
+    if (slept) {
+      wait.wokeAt = Date.now()
     }
-    const remaining = wait.since + TERMINAL_MODEL_WAIT_MS - Date.now()
+    const remaining = countsFrom(wait) + TERMINAL_MODEL_WAIT_MS - Date.now()
     if (remaining > 0) {
       rearm(remaining)
       return
@@ -290,6 +295,7 @@ export class TerminalModelWaits {
     const keep = check
       ? await check(paneKey, {
           since,
+          countsFrom: countsFrom(wait),
           turnKey: wait.turnKey,
           toolMaybeOpen: wait.tools.size > 0,
           stillWaiting: () => this.waits.get(wait.paneKey) === wait && wait.since === since,
