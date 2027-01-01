@@ -1,11 +1,11 @@
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import type { PinnedWorktreeDisplayPolicy } from '#shared/sidebar-list/row-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   isPinnedWorktreeRow,
   isWorkspaceItemRow,
