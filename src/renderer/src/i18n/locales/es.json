@@ -15822,7 +15822,7 @@
           "typeIconTheme": "Tema de iconos de archivo",
           "typeSyntax": "Resaltado de sintaxis",
           "typeInstructions": "Instrucciones para agentes",
-          "typePanel": "Panel lateral",
+          "typePanel": "Panel",
           "typeWorker": "Código en segundo plano",
           "adds": "Añade a Orca",
           "replaces": "Sustituye tu atajo de {{value0}}",

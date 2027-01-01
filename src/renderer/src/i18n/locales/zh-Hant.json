@@ -16942,7 +16942,7 @@
           "typeIconTheme": "檔案圖示主題",
           "typeSyntax": "語法醒目提示",
           "typeInstructions": "代理程式指示",
-          "typePanel": "側邊欄面板",
+          "typePanel": "面板",
           "typeWorker": "背景程式碼",
           "adds": "為 Orca 新增",
           "replaces": "取代你的「{{value0}}」快速鍵",
