@@ -80,12 +80,13 @@ async function connect(
 ): Promise<void> {
   const url = new URL(`https://${req.url}`)
   const upstream = await open({ host: hostname(url), port: Number(url.port || 443) })
-  if (socket.destroyed) {
+  if (socket.destroyed || upstream.destroyed) {
     upstream.destroy()
+    socket.destroy()
     return
   }
   socket.once('close', () => upstream.destroy())
-  upstream.once('error', () => socket.destroy())
+  upstream.on('error', () => socket.destroy())
   upstream.once('close', () => socket.destroySoon())
   socket.setTimeout(0)
   socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
