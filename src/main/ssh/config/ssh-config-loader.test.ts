@@ -213,6 +213,26 @@ Host 'quoted-key' team#1 # comment
     expect(loadUserSshConfigText().match(/^Host shared$/gm)).toHaveLength(2)
     expect(loadUserSshConfig().map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
   })
+
+  it('bounds exponential nested Include DAGs without dropping normal repeated includes', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const home = makeHome()
+      for (let i = 0; i < 14; i++) {
+        writeFile(home, `.ssh/l${i}.conf`, `Include l${i + 1}.conf l${i + 1}.conf\n`)
+      }
+      writeFile(home, '.ssh/l14.conf', 'Host leaf\n  HostName leaf.example.com\n')
+      writeFile(home, '.ssh/config', 'Include l0.conf\n')
+
+      const expanded = loadUserSshConfigText()
+      const matches = expanded.match(/^Host leaf$/gm) ?? []
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches.length).toBeLessThan(2_000)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
 })
 
 describe('ssh config proxy opt-out', () => {

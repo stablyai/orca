@@ -8,16 +8,23 @@ type PathApi = typeof posix | typeof win32
 
 type IncludeExpansionContext = {
   cache: Map<string, string>
+  expandedChars: number
+  expansions: number
   home: string
   pathApi: PathApi
   rootDir: string
   shortHostname: string
   uid?: string
   username: string
+  warnedLimit: boolean
 }
 
 const MAX_INCLUDE_GLOB_MATCHES = 256
 const MAX_INCLUDE_FILE_BYTES = 1024 * 1024
+// Matches OpenSSH readconf.c's nesting limit and caps non-cyclic DAG expansion.
+const MAX_INCLUDE_DEPTH = 16
+const MAX_INCLUDE_EXPANSIONS = 1024
+const MAX_EXPANDED_CHARS = 4 * 1024 * 1024
 const TARGET_DEPENDENT_INCLUDE_TOKENS = new Set(['h', 'n', 'p', 'r', 'j', 'k', 'C'])
 
 export function expandSshConfigIncludes(configPath: string): string {
@@ -28,15 +35,41 @@ export function expandSshConfigIncludes(configPath: string): string {
 
   const context: IncludeExpansionContext = {
     cache: new Map(),
+    expandedChars: 0,
+    expansions: 0,
     home,
     pathApi,
     rootDir: pathApi.dirname(configPath),
     shortHostname: localHostname.split('.')[0] || localHostname,
     uid: getCurrentUid(),
-    username: currentUser
+    username: currentUser,
+    warnedLimit: false
   }
 
   return expandSshConfigFile(configPath, context, []).join('\n')
+}
+
+function warnExpansionLimit(context: IncludeExpansionContext, reason: string): void {
+  if (context.warnedLimit) {
+    return
+  }
+  context.warnedLimit = true
+  console.warn(`[ssh] Stopping SSH config include expansion: ${reason}`)
+}
+
+function pushExpandedLine(
+  target: string[],
+  line: string,
+  context: IncludeExpansionContext
+): boolean {
+  const nextChars = context.expandedChars + line.length + 1
+  if (nextChars > MAX_EXPANDED_CHARS) {
+    warnExpansionLimit(context, `expanded config exceeds ${MAX_EXPANDED_CHARS} characters`)
+    return false
+  }
+  context.expandedChars = nextChars
+  target.push(line)
+  return true
 }
 
 function expandSshConfigFile(
@@ -46,6 +79,17 @@ function expandSshConfigFile(
   enclosingBlock = 'Host *',
   isCanonical = false
 ): string[] {
+  if (activeStack.length > MAX_INCLUDE_DEPTH) {
+    warnExpansionLimit(context, `include depth exceeds ${MAX_INCLUDE_DEPTH}`)
+    return []
+  }
+  if (activeStack.length > 0) {
+    if (context.expansions >= MAX_INCLUDE_EXPANSIONS) {
+      warnExpansionLimit(context, `include count exceeds ${MAX_INCLUDE_EXPANSIONS}`)
+      return []
+    }
+    context.expansions += 1
+  }
   const canonicalPath = isCanonical ? filePath : getCanonicalPath(filePath)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
     return []
@@ -66,23 +110,44 @@ function expandSshConfigFile(
       if (directive?.key === 'host' || directive?.key === 'match') {
         currentBlock = line
       }
-      expandedLines.push(line)
+      if (!pushExpandedLine(expandedLines, line, context)) {
+        break
+      }
       continue
     }
 
     // Why: OpenSSH reads every included file, and the lines after the Include, in the enclosing
     // Host/Match block (readconf.c restores activep), so no file's options may attach to the
     // last Host of the file before it.
+    let limitHit = false
     for (const includeArg of splitOpenSshArguments(directive.rawValue)) {
       const paths = resolveIncludePaths(includeArg, context)
       const isGlob = Array.isArray(paths)
       for (const path of isGlob ? paths : [paths]) {
+        if (context.expansions >= MAX_INCLUDE_EXPANSIONS) {
+          warnExpansionLimit(context, `include count exceeds ${MAX_INCLUDE_EXPANSIONS}`)
+          limitHit = true
+          break
+        }
         const includedLines = expandSshConfigFile(path, context, nextStack, currentBlock, isGlob)
         if (includedLines.length > 0) {
           appendExpandedLines(expandedLines, includedLines)
-          expandedLines.push(currentBlock)
+          if (!pushExpandedLine(expandedLines, currentBlock, context)) {
+            limitHit = true
+            break
+          }
+        }
+        if (context.expandedChars >= MAX_EXPANDED_CHARS) {
+          limitHit = true
+          break
         }
       }
+      if (limitHit) {
+        break
+      }
+    }
+    if (limitHit) {
+      break
     }
   }
 
