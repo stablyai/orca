@@ -3,11 +3,14 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   NO_GITHUB_GIT_PARAMETERS,
   neverPersonSshEnv
 } from '#shared/bots/connectors/bot-github-stand-in-env'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
+import { botGitHubOf } from './bot-github-runtime'
 import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 
 const APP = { login: 'orca-bots[bot]', userId: '349' }
@@ -158,6 +161,31 @@ it("asks with the person's own SSH settings file where an alias leads", async ()
     expect(await ask('github.com')).toContain('never uses the SSH key of this computer')
     expect(await ask('gitlab.com')).not.toContain('never uses the SSH key of this computer')
   } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+// Such a computer's bots work with what it gives them, and would lose it.
+it("leaves a team's bot alone where its computer's GitHub sign-in is handled outside", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-outside-'))
+  installFakeAppEnvironment({ getPath: () => home })
+  const parts = {
+    records: { shareRoles: { onTeam: () => true }, list: () => [] },
+    getConnectorCloud: () => ({
+      cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE])
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.
+  const bots = parts as unknown as Parameters<typeof botGitHubOf>[0]
+  const starts = (token?: string) =>
+    botGitHubOf(bots).launchEnv('chat', { id: 'scout' }, { ...process.env, GH_TOKEN: token }, false)
+  try {
+    expect(Object.keys(await starts())).toContain('GIT_CONFIG_PARAMETERS')
+    expect(await starts('orca-ph-1')).toEqual({})
+    vi.stubEnv('ORCA_GITHUB_SIGN_IN', 'external')
+    expect(await starts()).toEqual({})
+  } finally {
+    vi.unstubAllEnvs()
     await rm(home, { recursive: true, force: true })
   }
 })

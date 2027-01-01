@@ -87,6 +87,8 @@ export async function runBotGitCredential(
       )
     }
     answer(signIn.token)
+  } else if (signIn.as === 'account') {
+    answer(signIn.token)
   } else if (signIn.as === 'nobody') {
     refuse(signIn.message)
   } else if (signIn.as === 'computer' && process.env[PERSONS_SSH_ENV] !== undefined) {

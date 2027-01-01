@@ -21,6 +21,7 @@ import type { BotController } from '../core/bot-controller'
 import {
   BotGitHubSignIns,
   botWorksAsApp,
+  gitHubIsHandledOutside,
   gitHubWorksAs,
   hasNoGitHub,
   mayWorkAsApp,
@@ -170,7 +171,7 @@ class BotGitHub {
     ghSignIn?: BotGitHubSignInDeps['ghSignIn']
   ): Promise<Pick<ConnectorGitHubState, 'worksAs'>> {
     const deps = { ...this.deps, ghSignIn }
-    if (!this.isOn()) {
+    if (!this.isOn() || gitHubIsHandledOutside()) {
       return {}
     }
     const none = bots
@@ -212,6 +213,9 @@ class BotGitHub {
     env: Readonly<Record<string, string | undefined>>,
     onServer: boolean
   ): Promise<Record<string, string>> {
+    if (gitHubIsHandledOutside(env)) {
+      return {}
+    }
     if (bot && this.hasNoGitHub(bot, onServer, env)) {
       this.standIns.set(sessionId, true)
       return {

@@ -42,12 +42,22 @@ export type BotGitHubSignInDeps = {
   now?: () => number
 }
 
+/** This computer says so, or its token is exchanged outside of it. */
+export function gitHubIsHandledOutside(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  return (
+    process.env.ORCA_GITHUB_SIGN_IN === 'external' || env.GH_TOKEN?.startsWith('orca-ph-') === true
+  )
+}
+
 /** Whether the bot works as the app here: one of its person's own where nobody is signed in to gh, a
  *  team's always. */
 export function mayWorkAsApp(deps: Pick<BotGitHubSignInDeps, 'cloudFeatures'>): boolean {
   return (
     // Windows needs a real program for the stand-in: a .cmd file damages longer texts.
     process.platform !== 'win32' &&
+    !gitHubIsHandledOutside() &&
     deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
   )
 }
@@ -62,9 +72,7 @@ export function hasNoGitHub(
 ): boolean {
   return (
     (onServer || process.platform === 'win32') &&
-    // This computer's GitHub sign-in is handled outside of it, or its token is exchanged there.
-    process.env.ORCA_GITHUB_SIGN_IN !== 'external' &&
-    !env.GH_TOKEN?.startsWith('orca-ph-') &&
+    !gitHubIsHandledOutside(env) &&
     deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true &&
     deps.onTeam(botId)
   )

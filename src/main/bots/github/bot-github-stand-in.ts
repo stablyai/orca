@@ -84,7 +84,10 @@ const askGit = (variable: string, env: Env) =>
 
 /** Nobody has set a name, and Git can't make one up from the computer's user. */
 async function gitRefusesCommits(env: Env): Promise<boolean> {
-  return (await askGit('GIT_COMMITTER_IDENT', env))?.code === 128
+  const asked = await Promise.all(
+    ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'].map((name) => askGit(name, env))
+  )
+  return asked.some((name) => name?.code === 128)
 }
 
 /** What Git reads first: the app's name in the lowest rank and, with `neverPerson`, GitHub's addresses
