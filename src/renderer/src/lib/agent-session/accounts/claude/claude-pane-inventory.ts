@@ -134,7 +134,12 @@ export function* localClaudePanes(
         const launch = entry
           ? state.getAgentLaunchConfigForStatusEntry(entry)
           : (record?.launchConfig ?? state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig)
-        if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, entry?.agentType))) {
+        if (
+          customAgentKeepsOwnClaudeLogin(
+            launchConfigNamedByStatus(launch, entry?.agentType, entry?.harness),
+            entry?.harness
+          )
+        ) {
           continue
         }
         const saved = record?.agent === 'claude' ? record.providerSession : undefined

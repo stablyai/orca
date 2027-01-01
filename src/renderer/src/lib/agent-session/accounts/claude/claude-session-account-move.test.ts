@@ -276,7 +276,16 @@ it('recognizes a custom Claude agent by its status harness after its hook preset
       command: 'claude',
       args: ['--verbose'],
       hookPreset: 'none'
-    }
+    },
+    {
+      id: 'claude-gateway',
+      name: 'Claude gateway',
+      command: 'claude',
+      args: [],
+      env: { ANTHROPIC_AUTH_TOKEN: 'gateway-token' },
+      hookPreset: 'none'
+    },
+    { id: 'claude-wrapper', name: 'Wrapper', command: 'claude-glm', args: [], hookPreset: 'none' }
   ])
   try {
     const harnessKey = makePaneKey('t1', leaf('01'))
@@ -301,13 +310,18 @@ it('recognizes a custom Claude agent by its status harness after its hook preset
           }
         ]
       },
-      ptyIdsByTabId: { t1: ['pty-custom', 'pty-no-harness'] },
+      ptyIdsByTabId: { t1: ['pty-custom', 'pty-no-harness', 'pty-gateway', 'pty-wrapper'] },
       terminalLayoutsByTabId: {
         t1: {
           root: { type: 'leaf', leafId: leaf('01') },
           activeLeafId: leaf('01'),
           expandedLeafId: null,
-          ptyIdsByLeafId: { [leaf('01')]: 'pty-custom', [leaf('02')]: 'pty-no-harness' }
+          ptyIdsByLeafId: {
+            [leaf('01')]: 'pty-custom',
+            [leaf('02')]: 'pty-no-harness',
+            [leaf('03')]: 'pty-gateway',
+            [leaf('04')]: 'pty-wrapper'
+          }
         }
       }
     })
@@ -331,6 +345,23 @@ it('recognizes a custom Claude agent by its status harness after its hook preset
         { tabId: 't1', worktreeId: 'wt-1', connectionId: null },
         { providerSession: sess('s-no-harness', true) }
       )
+    for (const [leafNumber, agentType] of [
+      ['03', 'claude-gateway'],
+      ['04', 'claude-wrapper']
+    ] as const) {
+      useAppStore
+        .getState()
+        .setAgentStatus(
+          makePaneKey('t1', leaf(leafNumber)),
+          { state: 'done', prompt: '', agentType, harness: 'claude' },
+          undefined,
+          { updatedAt: 2 },
+          { tabId: 't1', worktreeId: 'wt-1', connectionId: null },
+          { providerSession: sess(agentType, true) }
+        )
+    }
+    // Terminals that outlived the app may have no saved launch left, so only their rows name the agent.
+    useAppStore.setState({ sleepingAgentSessionsByPaneKey: {} })
     expect(classifyPaneLocalIdleState(useAppStore.getState(), 'claude', harnessKey)).toBe('idle')
     expect(classifyPaneLocalIdleState(useAppStore.getState(), 'claude', noHarnessKey)).toBe(
       'uncertain'
