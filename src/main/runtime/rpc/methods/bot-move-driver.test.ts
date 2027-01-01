@@ -17,10 +17,10 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
-  setTimeout: async (_ms: number, _value: unknown, { signal }: { signal: AbortSignal }) => {
+  setTimeout: async (_ms: number, _value: unknown, options?: { signal?: AbortSignal }) => {
     await mocks.waits()
     await new Promise((resolve) => setImmediate(resolve))
-    signal.throwIfAborted()
+    options?.signal?.throwIfAborted()
   }
 }))
 vi.mock('../../environments/catalog/runtime-environment-registry-root', () => ({
@@ -128,6 +128,8 @@ const there = async (step: BotMoveStep): Promise<BotMoveStepReply> => {
       return { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
     case 'give-up':
       return { answer: 'cancelled' }
+    case 'programs':
+    case 'tools':
     case 'look':
     case 'lock':
     case 'compare':
@@ -164,6 +166,8 @@ const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepRep
       return { state: cloud }
     case 'hear':
       return { state: cloud }
+    case 'programs':
+    case 'tools':
     case 'arrive':
     case 'take':
     case 'give-up':
@@ -286,13 +290,22 @@ it('lets the bot go on after a minute, and begins again', async () => {
   }
 })
 
-it('says that nobody knows who has the bot when the cloud does not answer in time', async () => {
-  const silent = async (from: RpcContext, step: BotMoveStep) =>
-    step.action === 'call-off' ? new Promise<never>(() => {}) : here(from, step)
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+// Told that it stayed, the person would start it again while it may be on the other computer.
+it('says that nobody knows who has the bot, and asks until somebody does', async () => {
+  let silent = 3
+  const step = async (from: RpcContext, asks: BotMoveStep) => {
+    if (asks.action === 'call-off' && silent-- > 0) {
+      throw new Error('disk')
+    }
+    return here(from, asks)
+  }
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort())
   try {
-    const local = { step: silent, chat: async () => ({ reason: 'invalid' as const }) }
-    expect(await startBotMove(ctx, params, () => {}, local)).toEqual({ result: 'unknown' })
+    const said: BotMoveProgress[] = []
+    const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+    const moved = await startBotMove(ctx, params, (progress) => said.push(progress), local)
+    expect(said.at(-1)).toMatchObject({ phase: 'unknown' })
+    expect(moved).toEqual({ result: 'moved', leftOut: [] })
   } finally {
     timeout.mockRestore()
   }

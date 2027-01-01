@@ -15,6 +15,7 @@ export const BotMoveStart = lazyZodSchema(() =>
   })
 )
 export type BotMoveStart = z.infer<typeof BotMoveStart>
+/** Calls a move off, or puts away what one ended with. */
 export const BotMoveCancel = lazyZodSchema(() => z.strictObject({ botId: z.uuid() }))
 
 export const BotMoveProgress = lazyZodSchema(() =>
@@ -32,7 +33,9 @@ export const BotMoveProgress = lazyZodSchema(() =>
         'offline',
         'cloud',
         'moving',
-        'ending'
+        'ending',
+        // Nobody here knows who has it. Both computers and the cloud are asked until one does.
+        'unknown'
       ]),
       /** How often it began. More than once when something came in for the bot meanwhile. */
       tries: z.number().int().positive()
@@ -43,8 +46,6 @@ export const BotMoveProgress = lazyZodSchema(() =>
       leftOut: z.array(z.string()),
       left: BotMoveLeft.nullish()
     }),
-    /** The old computer could not be heard. Both end the move by themselves once they reach the cloud. */
-    z.strictObject({ result: z.literal('unknown') }),
     /** The bot is on the old computer as before, and only the person can remove why. `detail`: what was said no
      *  with, or what is in the way; for 'disk' and 'signed-out', 'source' or 'target'; for 'absent', the file
      *  that is missing in the bot's home. */
@@ -56,3 +57,6 @@ export const BotMoveProgress = lazyZodSchema(() =>
   ])
 )
 export type BotMoveProgress = z.infer<typeof BotMoveProgress>
+
+/** A move as every window of its desktop shows it, until it has moved or a person put away why it didn't. */
+export type BotMoveRun = BotMoveStart & { progress: BotMoveProgress }

@@ -14,7 +14,11 @@ import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
+import { botMoveTools } from '../../../bots/move/bot-move-tools'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botMoveFault } from '../../../bots/move/bot-move-fault'
+import { detectAgentCommandsOnHost } from '../../../preflight/agent-command-detection'
+import { watchBotMoves } from './bot-move-runs'
 import { changedInMovingBot } from './bot-move-copy'
 
 const refusedWith = (error: unknown): BotMoveStepReply => {
@@ -74,7 +78,10 @@ async function runBotStep(
   if (step.action === 'account') {
     return { account: ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null }
   }
-  const botId = step.action === 'look' ? step.botId : step.move.botId
+  if (step.action === 'programs') {
+    return { programs: [...(await detectAgentCommandsOnHost(step.programs))] }
+  }
+  const botId = 'botId' in step ? step.botId : step.move.botId
   const findBot = () => {
     const bot = records.list().find(({ id }) => id === botId)
     if (!bot || bot.deleting) {
@@ -83,6 +90,8 @@ async function runBotStep(
     return bot
   }
   switch (step.action) {
+    case 'tools':
+      return botMoveTools(botHomeFolder(findBot()), signal)
     case 'look':
       return look(ctx, findBot(), signal)
     case 'lock': {
@@ -160,6 +169,15 @@ export const BOT_MOVE_METHODS = [
           chat: runStep
         })
       )
+  }),
+  defineStreamingMethod({
+    name: 'botMove.watch',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: null,
+    handler: (_params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) => watchBotMoves((runs) => emit(runs), signal))
   }),
   defineMethod({
     name: 'botMove.cancel',

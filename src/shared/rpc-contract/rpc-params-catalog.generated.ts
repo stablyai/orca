@@ -1575,6 +1575,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'botMove.cancel': BotMoveCancel,
   'botMove.start': BotMoveStart,
   'botMove.step': BotMoveStep,
+  'botMove.watch': null,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,
