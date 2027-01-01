@@ -9,6 +9,7 @@ import {
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+import { pickClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS,
   getClientWorktreeCreateCandidate,
@@ -162,7 +163,10 @@ export function createCreateWorktree(
               manualOrder
             },
             target,
-            get().settings
+            {
+              ...pickClientWorktreeCreateSettings(get().settings),
+              perforce: get().settings?.perforce
+            }
           )
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()

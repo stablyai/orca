@@ -13,7 +13,7 @@ import {
 import { PERFORCE_COPY_REQUEST_TIMEOUT_MS } from '../../../../../../shared/perforce/workspace-copy/workspace-copy-operations'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { assertPerforceRuntime, remotePerforceSettings } from '@/runtime/runtime-perforce-client'
-import { pickClientWorktreeCreateSettings } from './client-worktree-create-settings'
+import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   buildRuntimeWorktreeCreateParams,
   type CreatedWorktreeResult,
@@ -21,8 +21,9 @@ import {
   type WorktreeCreateRequest
 } from './worktree-create-payload'
 
-/** The client's settings; a paired host applies the ones a create needs instead of its own. */
-export type HostCreateSettings = GlobalSettings | null | undefined
+/** Client settings a paired host applies to this create instead of its own, plus its Perforce settings. */
+export type HostCreateSettings = ClientWorktreeCreateSettings &
+  Partial<Pick<GlobalSettings, 'perforce'>>
 
 /** Choose one planner for paired-host create: capable host settings or universally accepted desktop-built command. */
 export async function createWorktreeOnRuntimeHost(
@@ -31,13 +32,13 @@ export async function createWorktreeOnRuntimeHost(
   attempt: WorktreeCreateAttempt,
   settings: HostCreateSettings
 ): Promise<CreatedWorktreeResult> {
+  const { perforce, ...clientCreateSettings } = settings
   let request = hostRequest
   if (request.options?.perforceCopy) {
     // Why: a host without Perforce copies would ignore the request and share the project folder.
     await assertPerforceRuntime({ kind: 'environment', environmentId }, { wake: true })
-    request = { ...request, perforceSettings: remotePerforceSettings(settings) }
+    request = { ...request, perforceSettings: remotePerforceSettings({ perforce }) }
   }
-  const clientCreateSettings = pickClientWorktreeCreateSettings(settings)
   // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
   let hostOwnsCreateSettings = await hostSupportsCapability(
     environmentId,
