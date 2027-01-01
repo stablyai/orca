@@ -10,6 +10,7 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
     hideSleepingBots: z.boolean().optional(),
     hideSharedBots: z.boolean().optional(),
     hidePoppedOutBots: z.boolean().optional(),
+    manualWorkerOrderBotKeys: z.array(z.string()).optional(),
     workerDisplay: z
       .object({
         projectBadge: z.boolean(),

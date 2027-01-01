@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { botWorkerSortBy } from '#shared/bots/sidebar/bot-sidebar-view'
 import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -18,6 +19,7 @@ import {
 import { useBotWorkspaceOrder } from '../../workspaces/use-bot-workspace-order'
 import { useBotWorkerWorkspaces } from '../../work/use-bot-worker-statuses'
 import { lineHoldsActive } from '../../hosts/bot-window-shortcut-targets'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 
 type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
 
@@ -99,7 +101,9 @@ export function useBotSidebarEntryWorkspaces(
   activeLine: Worktree | undefined
 } {
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
-  const ordered = useBotWorkspaceOrder(childWorktrees)
+  const entryKey = botSidebarEntryKey(bot)
+  const sortBy = useAppStoreKey('botSidebarView', (view) => botWorkerSortBy(view, entryKey))
+  const ordered = useBotWorkspaceOrder(childWorktrees, sortBy)
   // Keep the line containing the active workspace visible, including a nested active child.
   const selectActiveLine = useMemo(
     () => createActiveLineSelector(ordered, lineageChildrenByParentIdentity),

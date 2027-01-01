@@ -15,6 +15,7 @@ export const BOT_SIDEBAR_SORT_CHOICES = [
 ] as const satisfies readonly WorkspaceViewChoice<string>[]
 
 export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
+export type BotWorkerSortBy = 'smart' | 'manual'
 
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
@@ -28,6 +29,8 @@ export type BotSidebarView = {
   hidePoppedOutBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  /** Desktop bots whose workers follow saved workspace ranks, keyed by host and bot id. */
+  manualWorkerOrderBotKeys?: string[]
   /** What worker lines show; a display choice, not a filter. */
   workerDisplay: WorkerRowDisplay
 }
@@ -65,6 +68,15 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const saved: Partial<Record<keyof BotSidebarView, unknown>> =
     typeof value === 'object' && value !== null ? value : {}
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
+  const manualWorkerOrderBotKeys = Array.isArray(saved.manualWorkerOrderBotKeys)
+    ? [
+        ...new Set(
+          saved.manualWorkerOrderBotKeys.filter(
+            (key): key is string => typeof key === 'string' && key.length > 0
+          )
+        )
+      ]
+    : []
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
     hidePausedBots: saved.hidePausedBots === true,
@@ -72,8 +84,13 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSharedBots: saved.hideSharedBots === true,
     hidePoppedOutBots: saved.hidePoppedOutBots === true,
     hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    ...(manualWorkerOrderBotKeys.length ? { manualWorkerOrderBotKeys } : {}),
     workerDisplay: normalizeWorkerDisplay(saved.workerDisplay)
   }
+}
+
+export function botWorkerSortBy(view: BotSidebarView, entryKey: string): BotWorkerSortBy {
+  return view.manualWorkerOrderBotKeys?.includes(entryKey) ? 'manual' : 'smart'
 }
 
 /** How many filters are on, for the button's badge. */

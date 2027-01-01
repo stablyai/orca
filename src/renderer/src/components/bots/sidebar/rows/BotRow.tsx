@@ -30,7 +30,7 @@ import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
+import { BotRowMenuFooter, BotRowMenuItems, BotWorkerOrderMenu } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
@@ -242,7 +242,9 @@ export function BotRow({
           />
         }
         menuItems={
-          shared ? null : (
+          shared ? (
+            <BotWorkerOrderMenu bot={bot} />
+          ) : (
             <BotRowMenuItems
               bot={bot}
               home={home}

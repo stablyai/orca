@@ -1,4 +1,6 @@
 import { selectIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
+import { botWorkerSortBy } from '#shared/bots/sidebar/bot-sidebar-view'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { selectWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { VisibleWorktreeShortcutTarget } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
@@ -120,7 +122,7 @@ function resolveClaimedBotHome(
 
 /**
  * Unmounted sidebar rows for a bot window when its sidebar is collapsed, matching the open sidebar's
- * shortcut order across every claimed bot: each bot's home first, then its shown workers in Smart order
+ * shortcut order across every claimed bot: each bot's home first, then its workers in the chosen order
  * with their expanded child lines; a folded section, a folded bot or a down host lists only its home.
  */
 export function computeBotWindowUnmountedRows(
@@ -184,9 +186,10 @@ export function computeBotWindowUnmountedRows(
         installationId: selectBotStoreInstallationId(state, runtimeStatuses, claim.hostId)
       })
     )
+    const entryKey = botSidebarEntryKey({ hostId: claim.hostId, id: claim.botId })
     const ordered = rankWorktreesForSort({
       worktrees: [...childWorktrees],
-      sortBy: 'smart',
+      sortBy: botWorkerSortBy(state.botSidebarView, entryKey),
       latched: false,
       repoMap,
       now,

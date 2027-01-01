@@ -1,7 +1,9 @@
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
+import { botWorkerSortBy } from '#shared/bots/sidebar/bot-sidebar-view'
 import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React from 'react'
 import {
+  ArrowDownUp,
   Bell,
   BellMinus,
   BellOff,
@@ -19,7 +21,12 @@ import { toast } from 'sonner'
 import {
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuSeparator
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
@@ -102,6 +109,42 @@ export function BotSidebarRowMenuContent({
   )
 }
 
+/** A local display choice, available even for an agent shared with this viewer. */
+export function BotWorkerOrderMenu({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  const entryKey = botSidebarEntryKey(bot)
+  const view = useAppStoreKey('botSidebarView')
+  const sortBy = botWorkerSortBy(view, entryKey)
+  const setOrder = (value: string): void => {
+    if (value === sortBy) {
+      return
+    }
+    const keys = view.manualWorkerOrderBotKeys ?? []
+    appStoreActions.setBotSidebarView({
+      manualWorkerOrderBotKeys:
+        value === 'manual' ? [...keys, entryKey] : keys.filter((key) => key !== entryKey)
+    })
+  }
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger>
+        <ArrowDownUp className="size-3.5" />
+        {t('bots.row.workerOrder', 'Worker order')}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent>
+        <ContextMenuRadioGroup value={sortBy} onValueChange={setOrder}>
+          <ContextMenuRadioItem value="smart">
+            {t('bots.row.workerOrderSmart', 'Smart')}
+          </ContextMenuRadioItem>
+          <ContextMenuRadioItem value="manual">
+            {t('bots.row.workerOrderSaved', 'Saved workspace order')}
+          </ContextMenuRadioItem>
+        </ContextMenuRadioGroup>
+      </ContextMenuSubContent>
+    </ContextMenuSub>
+  )
+}
+
 export function BotRowMenuItems({
   bot,
   home,
@@ -123,6 +166,7 @@ export function BotRowMenuItems({
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>
+      <BotWorkerOrderMenu bot={bot} />
       {onShare ? (
         <ContextMenuItem disabled={offline} onSelect={onShare}>
           <UserPlus className="size-3.5" />
@@ -197,7 +241,9 @@ export function BotRowContextMenuBody({
         <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
       }
       menuItems={
-        shared ? null : (
+        shared ? (
+          <BotWorkerOrderMenu bot={bot} />
+        ) : (
           <BotRowMenuItems bot={bot} home={home} offline={offline} onShare={onShare} />
         )
       }
