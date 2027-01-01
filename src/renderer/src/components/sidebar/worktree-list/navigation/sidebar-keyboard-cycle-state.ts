@@ -5,16 +5,17 @@ import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { sidebarSectionVisibility } from '../../sidebar-section-visibility'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   isProjectWindow,
   isSecondaryAppWindow,
   isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   isSidebarCycleOriginCurrent,
   type SidebarCycleOrigin
@@ -31,11 +32,12 @@ export function selectSidebarCycleOrigin(
 
 /** The sidebar lists Bots, so Projects can be folded; known before the lazy Bots section mounts. */
 export function selectSidebarBotsShown(
-  state: Pick<AppState, 'sidebarBody' | 'settings' | 'orcaProfileAuthStatus'>
+  state: Pick<AppState, 'sidebarBody' | 'settings' | 'orcaProfileAuthStatus'> &
+    Partial<Pick<AppState, 'appRailIntroStage'>>
 ): boolean {
   return (
     !isSecondaryAppWindow() &&
-    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
+    !selectSidebarShowingAgents(state) &&
     sidebarSectionVisibility(state.settings, selectBotsEnabled(state)).bots
   )
 }
@@ -44,7 +46,7 @@ export function selectSidebarBotsShown(
 export function selectSidebarProjectsShown(
   state: Parameters<typeof selectSidebarBotsShown>[0] & Pick<AppState, 'collapsedGroups'>
 ): boolean {
-  if (!isSecondaryAppWindow() && state.sidebarBody !== 'agents') {
+  if (!isSecondaryAppWindow() && !selectSidebarShowingAgents(state)) {
     const { projects, bots } = sidebarSectionVisibility(state.settings, selectBotsEnabled(state))
     return projects && (!bots || !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
   }

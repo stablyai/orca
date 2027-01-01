@@ -1,6 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 
-export const GITHUB_WORK_ITEMS_QUERY_MAX_BYTES = 8 * 1024
+const GITHUB_WORK_ITEMS_QUERY_MAX_BYTES = 8 * 1024
 
 /**
  * The Search API's free-text 422 wording is the only signal separating a

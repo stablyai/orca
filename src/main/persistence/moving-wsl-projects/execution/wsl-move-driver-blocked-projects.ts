@@ -78,10 +78,14 @@ function rowKeysOf({ workspaceId, runContext, sourceContext }: OwnerFields): str
   return workspaceKey ? [...keys, workspaceKey] : keys
 }
 
-/** The projects in groups that export only together: an automation and its runs move whole. */
+/**
+ * The projects in groups that export only together: an automation and its runs move whole.
+ * `nested`: also those whose workspaces are nested, which the host links only within one move.
+ */
 export function wslMoveProjectsMovingTogether(
   refs: readonly WslMoveRowRef[],
-  { automations, runs }: WslMoveCrossProjectRows
+  { automations, runs, lineage }: WslMoveCrossProjectRows,
+  { nested = false }: { nested?: boolean } = {}
 ): WslMoveRowRef[][] {
   const groupOf = new Map(refs.map((ref) => [wslMoveRowKey(ref), [ref]]))
   const owners = new Map<string, Set<string>>()
@@ -99,7 +103,12 @@ export function wslMoveProjectsMovingTogether(
   for (const run of runs) {
     own(run.automationId, rowKeysOf(run))
   }
-  for (const keys of owners.values()) {
+  const links = nested
+    ? lineage.map(({ child, parent }) =>
+        [child, parent].flatMap((end) => rowKeyOfWorkspace(end) ?? [])
+      )
+    : []
+  for (const keys of [...owners.values(), ...links]) {
     const groups = new Set([...keys].flatMap((key) => groupOf.get(key) ?? []).map(groupFor))
     if (groups.size > 1) {
       const joined = [...groups].flat()

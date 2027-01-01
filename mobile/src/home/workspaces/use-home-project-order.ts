@@ -1,12 +1,12 @@
 import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
-import { folderWorkspaceRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
-import { walkProjectGroupTree } from '../../../../src/shared/sidebar-list/sections/project-group-tree'
+import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { walkProjectGroupTree } from '#shared/sidebar-list/sections/project-group-tree'
 import {
   buildProjectGroupingIndex,
   buildProjectSections
-} from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
-import { getLogicalRepoOrderRankById } from '../../../../src/shared/sidebar-list/sections/project-section-order'
+} from '#shared/sidebar-list/sections/project-section-grouping'
+import { getLogicalRepoOrderRankById } from '#shared/sidebar-list/sections/project-section-order'
 import {
   HOST_LIST_TARGET,
   NO_HOST_LIST_INPUT,
@@ -100,7 +100,7 @@ function homeProjectOrder(
 
 /** Each computer's sidebar project order, one computer after another; undefined until one is known. */
 export function useHomeProjectOrder(args: {
-  targets: readonly { hostId: string; client: RpcClient }[]
+  targets: readonly { hostId: string; client: RpcClient | null }[]
   catalogs: Parameters<typeof homeProjectOrder>[0]
   active: boolean
   /** Whether the list is drawn in manual project order. */

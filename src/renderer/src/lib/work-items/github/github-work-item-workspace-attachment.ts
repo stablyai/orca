@@ -1,15 +1,16 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
-import { getWorkspaceAttachmentUrlScope } from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import type { Repo } from '#shared/repository/repo-types'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { getWorkspaceAttachmentUrlScope } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   parseGitHubIssueOrPRLink,
   parseSavedGitHubItemLink
 } from '#shared/github/repositories/links'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import type { Worktree } from '#shared/worktree/types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 type GitHubWorkItemType = GitHubWorkItem['type']
 
@@ -18,7 +19,7 @@ export function buildGithubWorkItemWorkspaceAttachmentIndex(
 ): ReadonlyMap<string, readonly Worktree[]> {
   const index = new Map<string, Worktree[]>()
   for (const worktree of worktrees) {
-    if (worktree.isArchived) {
+    if (worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
       continue
     }
     for (const item of getWorkspaceAttachments(worktree)) {
@@ -51,7 +52,7 @@ export function findGithubWorkItemWorkspaceAttachment(
   const source = sourceUrl ? parseGitHubIssueOrPRLink(sourceUrl) : null
   return (
     worktrees.find((worktree) => {
-      if (worktree.isArchived) {
+      if (worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
         return false
       }
 

@@ -4,7 +4,7 @@ import { RELAY_PROTOCOL_LIMITS } from '@orca-cloud/relay-contract/protocol-limit
 import type WebSocket from 'ws'
 import type { RawData } from 'ws'
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
-import type { RelayClientAcceptTimedStage } from '../../observability/relay-observability.js'
+import type { RelayClientAcceptTimedStage } from '../../observability/relay-runtime-observer.js'
 import {
   type ProcessQueuedByteBudget,
   type SpliceCloseInfo,

@@ -1,21 +1,21 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
+import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   resolveComposerBranchPick,
   getComposerRepoWorktreeBranches
-} from '../../../../../shared/new-workspace/composer-branch-selection'
+} from '#shared/new-workspace/composer-branch-selection'
 
 export function useWorkItemSourceActions(
   groups: Pick<
     ComposerGroups,
-    | 'composerTargetStore'
     | 'runtimeTargetSelection'
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
   >
 ) {
-  const { worktreesByRepo } = groups.composerTargetStore
   const { repoId } = groups.runtimeTargetSelection
   const { name, setName } = groups.sourceContextState
   const {
@@ -37,12 +37,13 @@ export function useWorkItemSourceActions(
   const handleSmartBranchSelect = useCallback(
     (refName: string, localBranchName: string): void => {
       smartSourceSelectionRef.current = null
+      const worktrees = selectWorktreesByRepo(useAppStore.getState())[repoId] ?? []
       const selection = resolveComposerBranchPick({
         refName,
         localBranchName,
         currentName: name,
         lastAutoName: lastAutoNameRef.current,
-        worktreeBranches: getComposerRepoWorktreeBranches(worktreesByRepo[repoId] ?? [], repoId)
+        worktreeBranches: getComposerRepoWorktreeBranches(worktrees, repoId)
       })
       setBaseBranch(selection.baseBranch)
       setBaseBranchNamesWorkspace(true)
@@ -67,7 +68,6 @@ export function useWorkItemSourceActions(
     },
     [
       name,
-      worktreesByRepo,
       repoId,
       branchAutoNameRef,
       lastAutoNameRef,

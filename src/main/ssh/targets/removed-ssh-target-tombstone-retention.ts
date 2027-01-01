@@ -26,7 +26,7 @@ export function capRemovedSshTargetTombstones(
   return tombstones.filter((_, index) => !unreferencedToDrop.has(index))
 }
 
-export function collectAutomationReferencedSshTargetIds(
+function collectAutomationReferencedSshTargetIds(
   automations: readonly { executionTargetType: string; executionTargetId: string }[]
 ): Set<string> {
   const ids = new Set<string>()

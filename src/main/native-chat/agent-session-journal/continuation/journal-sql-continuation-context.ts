@@ -80,7 +80,7 @@ type JournalContinuationItemsPage = {
 }
 
 export type JournalContinuationRead =
-  | { kind: 'continuation-context'; boundary?: JournalContinuationBoundary }
+  | { kind: 'continuation-context'; boundary?: JournalContinuationBoundary; deadline?: number }
   | { kind: 'continuation-excerpts'; epoch: string; parts: readonly JournalContinuationExcerpt[] }
   | { kind: 'continuation-spill'; spill: JournalContinuationSpill }
 
@@ -98,7 +98,12 @@ export function readJournalDomainContinuation(
     case 'continuation-context':
       return {
         kind: operation.kind,
-        context: readJournalDomainContinuationContext(db, target, operation.boundary)
+        context: readJournalDomainContinuationContext(
+          db,
+          target,
+          operation.boundary,
+          operation.deadline
+        )
       }
     case 'continuation-excerpts':
       return {
@@ -114,13 +119,13 @@ export function readJournalDomainContinuation(
 }
 
 /**
- * An explicit export, one reader snapshot answered in one reply, so the reply limit bounds the
- * transcript items; a large tool output or patch counts only as its excerpt.
+ * One snapshot for the whole export. Large tool outputs and patches arrive as excerpts.
  */
 function readJournalDomainContinuationContext(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
-  boundary?: JournalContinuationBoundary
+  boundary?: JournalContinuationBoundary,
+  deadline?: number
 ): JournalContinuationContext {
   const items: AgentJournalRenderItem[] = []
   const continued: JournalContinuedPayload[] = []
@@ -176,7 +181,7 @@ function readJournalDomainContinuationContext(
     return {
       cursor,
       ...handoff,
-      submissions: readSelectedItemSubmissions(db, target, clear, boundary, handoff.items)
+      submissions: readSelectedItemSubmissions(db, target, boundary, handoff.items)
     }
   }
   const budget =
@@ -185,6 +190,9 @@ function readJournalDomainContinuationContext(
     boundary?.maxScanRows !== undefined ? { remainingRows: boundary.maxScanRows } : undefined
   let truncated = false
   for (let after: SqliteBindings = []; ;) {
+    if (deadline !== undefined && Date.now() >= deadline) {
+      throw new Error('Chat context export timed out')
+    }
     const page = readJournalDomainContinuationItemsPage(
       db,
       target,
@@ -212,9 +220,10 @@ function readJournalDomainContinuationContext(
       part.index = items.length - 1 - part.index
     }
   }
-  const submissions = boundary
-    ? readSelectedItemSubmissions(db, target, clear, boundary, items)
-    : readAllContinuationSubmissions(db, target, clear)
+  const submissions =
+    boundary || clear > 0
+      ? readSelectedItemSubmissions(db, target, boundary, items)
+      : readAllContinuationSubmissions(db, target)
   return { cursor, items, submissions, continued, truncated }
 }
 
@@ -230,6 +239,8 @@ function readJournalDomainContinuationItemsPage(
 ): JournalContinuationItemsPage {
   const prefix = [target.sessionId, target.epoch] as const
   const [cmp, dir] = budget ? ['<', 'DESC'] : ['>', 'ASC']
+  // A second lower bound makes SQLite rescan from the clear on every forward page.
+  const clearParams = after.length && !budget ? [] : [clear]
   const boundaryParams = boundary
     ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
     : []
@@ -242,11 +253,12 @@ function readJournalDomainContinuationItemsPage(
       ${budget ? ITEM_CLIPPED_SQL : '0'} AS clipped,
       ${EXPORT_STORED_BLOB} AS output_blob, item_owner_json, kind, message_role, sequence, sequence_index, ordinal
     FROM journal_items INDEXED BY journal_items_visible_position
-    WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
+    WHERE session_id=? AND epoch=? AND hidden=0
+      ${clearParams.length ? 'AND sequence>?' : ''}
       ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
       ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
     ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
-    .iterate(...prefix, clear, ...boundaryParams, ...after, pageLimit)
+    .iterate(...prefix, ...clearParams, ...boundaryParams, ...after, pageLimit)
   let last: SqliteRow | undefined
   let count = 0
   const result = hydrateContinuationRows(db, prefix, rows, budget, prior, {

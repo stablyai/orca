@@ -1,8 +1,10 @@
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { TabsSlice } from './tabs-slice-contract'
 import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
 import { recordRecentTabActivation } from './tab-selection-history'
 import { selectActiveTabForWorktree } from './active-tab-selection'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import {
   clearCreatedTabSelectionsForWorktree,
@@ -150,7 +152,7 @@ export function createTabsFocusActions(
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
       const outcome: {
-        activated: { worktreeId: string; tabId: string; tab: Tab } | null
+        activated: { worktreeId: string; tabId: string; tab: Tab; groupId: string } | null
         pendingActivate: { worktreeId: string; tabId: string; selection: string } | null
       } = { activated: null, pendingActivate: null }
       set((state) => {
@@ -182,7 +184,7 @@ export function createTabsFocusActions(
           return state
         }
         const { tab, worktreeId } = found
-        outcome.activated = { worktreeId, tabId: tab.id, tab }
+        outcome.activated = { worktreeId, tabId: tab.id, tab, groupId: tab.groupId }
         const promotesPreview = Boolean(tab.isPreview && !opts?.preservePreview)
         if (promotesPreview) {
           promoted.push(tab)
@@ -213,6 +215,16 @@ export function createTabsFocusActions(
         }
         return patch
       })
+
+      // Picking a tab under the start page goes there, the one already in front included.
+      if (
+        opts?.recordFocus !== false &&
+        !isAutomaticWorkspaceOpen() &&
+        outcome.activated &&
+        isGroupUnderStartPage(get(), outcome.activated.worktreeId)
+      ) {
+        get().leaveStartPage()
+      }
 
       if (outcome.activated) {
         const { tab } = outcome.activated

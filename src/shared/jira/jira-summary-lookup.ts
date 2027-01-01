@@ -1,6 +1,6 @@
 import { errorMessage } from '../errors/error-message'
 
-export type JiraSummaryLookupErrorCode = 'disconnected' | 'auth' | 'not-found' | 'read-failed'
+type JiraSummaryLookupErrorCode = 'disconnected' | 'auth' | 'not-found' | 'read-failed'
 
 const ERROR_PREFIX = 'jira_summary_lookup:'
 

@@ -1,7 +1,7 @@
 import type { AgentSessionLaunchAccountProof } from '../ownership/agent-session-owner-proof'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { isAgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { isAgentSessionLaunchedAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 
 type Move = NonNullable<AgentSessionRecord['pendingAccountMove']>

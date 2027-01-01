@@ -58,7 +58,7 @@ export function withoutTerminalSpawnIssueRequest(error: string): string {
 const FAILED_SPAWN_SHELL = /failed to spawn shell "([^"\r\n]+)"/i
 
 /** The shell a failed spawn names, which the footer reports instead of the client's default shell. */
-export function failedSpawnShell(error: string): string | null {
+function failedSpawnShell(error: string): string | null {
   return FAILED_SPAWN_SHELL.exec(error)?.[1] ?? null
 }
 

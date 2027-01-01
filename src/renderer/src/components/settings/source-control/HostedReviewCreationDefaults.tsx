@@ -1,4 +1,4 @@
-import type { SourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { PR_CREATION_DEFAULTS_SETTING_ID } from './commit-message-ai-search'

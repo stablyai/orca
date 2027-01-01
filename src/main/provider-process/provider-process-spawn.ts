@@ -14,8 +14,8 @@ import { DirectProviderChild } from './direct-provider-child'
 import { LegacyProviderChild } from './legacy-provider-child'
 import { providerOwnershipBootId } from './provider-ownership-journal'
 import { DeferredProviderOwner } from './deferred-provider-owner'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   HOST_COLD_START_BUDGET_MS,
   launchProviderOwner,
@@ -82,11 +82,12 @@ export function installProviderProcessHost(
 export function spawnProviderProcess(
   spec: ProviderSpawnSpec,
   spawnImpl: ProviderProcessSpawner = spawnProcess,
-  allowHost = true
+  allowHost = true,
+  relayScope?: boolean
 ): ProviderChild {
   assertProviderSpawnAllowed()
   const bootId = spec.supervised && !spec.scriptOwner ? providerOwnershipBootId() : null
-  const child = spawnChild(spec, spawnImpl, allowHost, bootId)
+  const child = spawnChild(spec, spawnImpl, allowHost, bootId, relayScope)
   bindClaudeRefreshWait(child, spec)
   return child
 }
@@ -95,7 +96,8 @@ function spawnChild(
   spec: ProviderSpawnSpec,
   spawnImpl: ProviderProcessSpawner,
   allowHost: boolean,
-  bootId: string | null
+  bootId: string | null,
+  relayScope: boolean | undefined
 ): ProviderChild {
   if (bootId !== null) {
     const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
@@ -141,7 +143,9 @@ function spawnChild(
         )
       return Object.assign(child, { ownerScopeReady: ready })
     }
-    const ownerSpec = scopedOwnerSpec(spec)
+    const ownerSpec = relayScope === false ? spec : scopedOwnerSpec(spec)
+    // Only a relay can retry a timed-out scope. Direct launches retain the full startup budget.
+    const scoped = relayScope === true && ownerSpec !== spec
     const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)
     // One-shot probes have tight caller budgets (e.g. 10s OpenCode model preflight); avoid
     // spending their budget cold-starting a deferred macOS daemon when direct supervision works.
@@ -153,11 +157,11 @@ function spawnChild(
     if (!route) {
       if (allowWorkerFallback && spawnWorkerReadyNow()) {
         const owner = new DeferredProviderOwner()
-        const child = new DirectProviderChild(owner, spec, bootId)
+        const child = new DirectProviderChild(owner, spec, bootId, scoped)
         void launchProviderOwnerOnWorker(owner, ownerSpec, spawnOwner, WORKER_START_BUDGET_MS)
         return child
       }
-      return new DirectProviderChild(spawnOwner(), spec, bootId)
+      return new DirectProviderChild(spawnOwner(), spec, bootId, scoped)
     }
     const hostColdStartReady =
       route.needsColdStart?.() && route.prepareHost

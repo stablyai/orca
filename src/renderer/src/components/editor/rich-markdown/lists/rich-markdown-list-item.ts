@@ -1,18 +1,64 @@
-import type { JSONContent } from '@tiptap/core'
+import {
+  renderNestedMarkdownContent,
+  type JSONContent,
+  type MarkdownRendererHelpers
+} from '@tiptap/core'
 import { ListItem } from '@tiptap/extension-list'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
-const NUMBER_READ_AS_TEXT = /^(?!1\. *\S)\d+\. /
+const NUMBER_READ_AS_TEXT = /^(?!1[.)] *\S)\d+[.)] /
+
+const isWrappedHtml = (child: JSONContent): boolean =>
+  child.type === 'rawMarkdownHtmlInline' && String(child.attrs?.value).includes('\n')
+
+const TAKES_LINE_BELOW = ['blockquote', 'bulletList', 'orderedList', 'taskList']
 
 /** Directly under text, `- ` or `---` makes a heading, and only a list starting `1. x` is read as a list. */
-export function separateFromText(markdown: string, previous?: JSONContent): string {
+export function separateFromText(
+  markdown: string,
+  child: JSONContent,
+  previous?: JSONContent
+): string {
+  // A list or quote takes in an HTML line directly under it, or one indented to its text.
+  if (child.type === 'rawMarkdownHtmlBlock' && TAKES_LINE_BELOW.includes(previous?.type ?? '')) {
+    return `\n${markdown.trimStart()}`
+  }
   const followsText = previous?.type === 'paragraph' && previous.content?.length
   const numberReadAsText =
     (followsText || previous?.type === 'blockquote') && NUMBER_READ_AS_TEXT.test(markdown)
   return numberReadAsText || (followsText && DASH_ONLY_FIRST_LINE.test(markdown))
     ? `\n${markdown}`
     : markdown
+}
+
+/** Nested lines align under the number or bullet, not under a checkbox. */
+export function renderListItem(
+  node: JSONContent,
+  helpers: MarkdownRendererHelpers,
+  { marker, isOrdered, checkbox = '' }: { marker: string; isOrdered: boolean; checkbox?: string }
+): string {
+  // Tiptap's ordered list parser trims every Unicode space; bullets keep them.
+  const encodeEdges = (markdown: string): string =>
+    isOrdered ? encodeEdgeSpaces(markdown) : markdown
+  return renderNestedMarkdownContent(
+    node,
+    {
+      ...helpers,
+      indent: (line) => ' '.repeat(marker.length) + line,
+      renderChildren: (children) => encodeEdges(helpers.renderChildren(children)),
+      renderChild: (child, index) =>
+        separateFromText(
+          encodeEdges(helpers.renderChild?.(child, index) ?? helpers.renderChildren([child])),
+          child,
+          node.content?.[index - 1]
+        )
+    },
+    `${marker}${checkbox}`,
+    undefined,
+    // Raw HTML holds its own indentation, so more of it would grow with every save.
+    { indentMainContent: !node.content?.[0]?.content?.some(isWrappedHtml) }
+  )
 }
 
 export const RichMarkdownListItem = ListItem.extend({
@@ -47,28 +93,9 @@ export const RichMarkdownListItem = ListItem.extend({
     return { ...parsed, content: [{ type: 'paragraph', content: [] }, ...(parsed.content ?? [])] }
   },
   renderMarkdown(node, helpers, context) {
-    const { renderChild } = helpers
-    if (!ListItem.config.renderMarkdown || !renderChild) {
-      return ListItem.config.renderMarkdown?.call(this, node, helpers, context) ?? ''
-    }
-    // Tiptap's ordered list parser trims every Unicode space; bullets keep them.
-    const encodeEdges = (markdown: string): string =>
-      context?.parentType === 'orderedList' ? encodeEdgeSpaces(markdown) : markdown
-    const renderChildren: typeof helpers.renderChildren = (nodes, separator) =>
-      encodeEdges(helpers.renderChildren(nodes, separator))
-    const renderItemChild: typeof renderChild = (child, index) =>
-      separateFromText(encodeEdges(renderChild(child, index)), node.content?.[index - 1])
-    return ListItem.config.renderMarkdown.call(
-      this,
-      node,
-      { ...helpers, renderChildren, renderChild: renderItemChild },
-      {
-        ...context,
-        // Tiptap writes `&nbsp;` in an empty nested item; renderItemChild already avoids the heading underline.
-        level: 1,
-        // Tiptap numbers a list that starts at 0 from 1.
-        index: context?.meta?.parentAttrs?.start === 0 ? context.index - 1 : context?.index
-      }
-    )
+    const isOrdered = context?.parentType === 'orderedList'
+    const start = context?.meta?.parentAttrs?.start
+    const marker = isOrdered ? `${(Number.isInteger(start) ? start : 1) + context.index}. ` : '- '
+    return renderListItem(node, helpers, { marker, isOrdered })
   }
 })

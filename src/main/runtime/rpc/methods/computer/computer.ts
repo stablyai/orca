@@ -23,11 +23,12 @@ import {
   Scroll,
   SetValue,
   TypeText
-} from '../../../../../shared/rpc-contract/computer/computer-schemas-params'
+} from '#shared/rpc-contract/computer/computer-schemas-params'
 import {
   ComputerCapabilitiesParams,
   ComputerPermissionsStatusParams
-} from '../../../../../shared/rpc-contract/computer/computer-params'
+} from '#shared/rpc-contract/computer/computer-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const COMPUTER_METHODS = [
   defineMethod({
@@ -69,7 +70,7 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ComputerPermissionsStatusParams,
-    handler: async () => {
+    handler: async (): Promise<RpcResultByMethod['computer.permissionsStatus']> => {
       const { computerUsePermissionStatusGate } =
         await import('../../../../computer/macos-permissions/macos-computer-use-permission-status-gate')
       return computerUsePermissionStatusGate.read()

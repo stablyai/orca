@@ -7,9 +7,9 @@ import {
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
   type LocalConnectorHostFailureReason
-} from '../../shared/connectors/local-connector-host-contract'
-import type { IntegrationCredentialService } from '../../shared/secure-storage/integration-credential-errors'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/connectors/local-connector-host-contract'
+import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import {
   CredentialDecryptionError,
   restrictCredentialFileToOwner,

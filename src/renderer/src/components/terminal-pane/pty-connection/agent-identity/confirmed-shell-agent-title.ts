@@ -3,7 +3,7 @@ import {
   readLiveRuntimePaneTitle,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { titleAfterConfirmedShell } from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
+import { titleAfterConfirmedShell } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 

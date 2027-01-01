@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { ProcessQueryError } from './process-query-protocol'
 
-export const PROCESS_QUERY_BINARY_NAME = 'orca-process-query'
+const PROCESS_QUERY_BINARY_NAME = 'orca-process-query'
 
-export type ProcessQueryPathEnv = {
+type ProcessQueryPathEnv = {
   platform?: NodeJS.Platform
   arch?: string
   execPath?: string
@@ -47,7 +49,7 @@ function repoRootFromModuleDir(moduleDir: string): string | null {
  * Ordered absolute candidate paths for `orca-process-query`.
  * Never probes `process.cwd()` so untrusted workspaces cannot plant a helper binary.
  */
-export function processQueryBinaryCandidates(options: ProcessQueryPathEnv = {}): string[] {
+function processQueryBinaryCandidates(options: ProcessQueryPathEnv = {}): string[] {
   const platform = options.platform ?? process.platform
   if (platform !== 'darwin') {
     return []
@@ -111,7 +113,23 @@ export function processQueryBinaryCandidates(options: ProcessQueryPathEnv = {}):
   return candidates
 }
 
-/** Async X_OK probe across candidates; returns the first executable path or null. */
+/** Server packages record the helper's checksum beside it; signed apps have none. */
+async function matchesRecordedChecksum(path: string): Promise<boolean> {
+  const recorded = await readFile(`${path}.sha256`, 'utf8').catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+  return (
+    recorded === null ||
+    createHash('sha256')
+      .update(await readFile(path))
+      .digest('hex') === recorded.trim()
+  )
+}
+
+/** First executable candidate, or null. Throws `unavailable` for an altered one, which must never run. */
 export async function resolveProcessQueryBinaryPath(
   options: ProcessQueryPathEnv = {}
 ): Promise<string | null> {
@@ -119,10 +137,13 @@ export async function resolveProcessQueryBinaryPath(
   for (const candidate of candidates) {
     try {
       await access(candidate, constants.X_OK)
-      return candidate
     } catch {
-      /* try next candidate */
+      continue
     }
+    if (!(await matchesRecordedChecksum(candidate).catch(() => false))) {
+      throw new ProcessQueryError('unavailable', 'orca-process-query does not match its checksum')
+    }
+    return candidate
   }
   return null
 }

@@ -2,26 +2,26 @@ import type { PresentationRecordDrafts } from './snapshots/presentation-record-d
 import type { BrowserInitializationPresentation } from './tab-projection/browser-initialization-presentation'
 import type { AppState } from '../../store/types'
 import type { RetiredTerminalTabSweepState } from '../../store/terminals/retirement/retired-terminal-tab-state-sweep'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab,
   RuntimeMobileSessionTerminalClientTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   BrowserCertificateFailure,
   BrowserPage,
   BrowserWorkspace
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import type { OpenFile } from '../../store/slices/editor/types/open-file'
-import type { RuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import type { RuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const WEB_SESSION_GROUP_PREFIX = 'web-session-tabs:'
 export const WEB_SESSION_TABS_VISIBILITY_RESUME_STAGGER_MS = 100
@@ -202,6 +202,7 @@ export const hostWorkingClientBoundaryByPaneKey = new Map<
   {
     hostStateStartedAt: number
     hostPrompt: string
+    clientPromptId?: string
     clientStateStartedAt: number
     stamped: boolean
   }

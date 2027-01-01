@@ -1,7 +1,7 @@
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 
 /** Warm the launch ledger only after startup settles and a launch-capable client connects; admission still opens it on demand. */
-export type AgentLaunchRecordWarmupGate = {
+type AgentLaunchRecordWarmupGate = {
   startupSettled(): void
   launchClientReady(): void
   cancel(): void

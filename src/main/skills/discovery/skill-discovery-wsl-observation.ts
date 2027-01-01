@@ -1,11 +1,11 @@
 import { posix as pathPosix } from 'node:path'
-import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
+import { summarizeSkillMarkdown } from '#shared/skills/discovery/skill-metadata'
 import type {
   DiscoveredSkill,
   SkillDiscoveryResult,
   SkillDiscoverySource,
   SkillSourceKind
-} from '../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/skills'
 import {
   sortDiscoveredSkills,
   sortSkillDiscoverySources,
@@ -23,7 +23,7 @@ import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
 import {
   bundledSkillNames,
   requestedBundledSkillName
-} from '../../../shared/skills/bundled/bundled-skill-names'
+} from '#shared/skills/bundled/bundled-skill-names'
 
 export type WslSkillDiscoveryObservation = {
   rows: { canonicalSkillFilePath: string; skill: DiscoveredSkill; syncedCopyKey?: string }[]
@@ -102,6 +102,7 @@ export function readWslSkillDiscoveryObservation(
     const skill: DiscoveredSkill = {
       id: stablePathId(canonicalSkillFilePath),
       name: summary.name ?? directoryName,
+      ...(summary.name && !summary.nameFromHeading ? {} : { unnamed: true as const }),
       ...(bundledName ? { bundledName } : {}),
       description: summary.description,
       // Copy shared root tags so later merges cannot mutate sibling skills/sources.
@@ -225,7 +226,7 @@ export function projectWslSkillDiscovery(
       mergeClaudeSyncedCopies(skillsByCanonicalPath, copyKeyByPath).map(
         ({ skillFolders, ...skill }) => ({
           ...skill,
-          ...skillFoldersCopy(skill.name, skillFolders),
+          ...skillFoldersCopy(skill, skillFolders),
           name: requestedBundledSkillName(skill.name, names)
         })
       )

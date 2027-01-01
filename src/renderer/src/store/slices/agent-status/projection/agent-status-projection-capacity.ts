@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
-import type { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import type { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   classifyEvictionCandidate,
   classifyPaneKeyLiveness
@@ -9,7 +9,7 @@ import { getTabIdFromPaneKey } from '../pane-authority/agent-status-pane-key-tab
 import type { Candidate } from './agent-status-projection-types'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 
-export type EvictionCandidateHeaps = {
+type EvictionCandidateHeaps = {
   dead: KeyedDeadlines
   fresh: KeyedDeadlines
   liveDone: KeyedDeadlines

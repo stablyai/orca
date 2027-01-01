@@ -6,7 +6,11 @@ import type {
   AgentSessionProviderHandle,
   AgentSessionProviderHandleLink
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionProviderHandleKey,
+  isAgentSessionProviderResumeCursor
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type {
@@ -38,7 +42,7 @@ import type { MuseMspSubagents } from './msp-subagents'
 
 const OPEN_TIMEOUT_MS = 30_000
 
-export async function openOrResumeMuseSession(input: {
+async function openOrResumeMuseSession(input: {
   connection: MspConnection
   launch: MuseMspResolvedLaunch
   sessionConfig: MspSessionConfig | undefined
@@ -119,16 +123,19 @@ export async function hydrateMuseSubagents(input: {
   mspSessionId: string
   subagents: MuseMspSubagents
   applyEvents: (events: ProviderTimelineEvent[]) => void
-}): Promise<void> {
+}): Promise<'loaded' | 'failed'> {
   const { connection, mspSessionId, subagents, applyEvents } = input
   if (connection.closed) {
-    return
+    return 'loaded'
   }
-  const res = await connection
-    .request<{ subagents?: Record<string, unknown>[] }>('subagent/list', {
+  let res: { subagents?: Record<string, unknown>[] } | null
+  try {
+    res = await connection.request<{ subagents?: Record<string, unknown>[] }>('subagent/list', {
       sessionId: mspSessionId
     })
-    .catch(() => null)
+  } catch {
+    return connection.closed ? 'loaded' : 'failed'
+  }
   const at = Date.now()
   for (const row of res?.subagents ?? []) {
     const subagentId = typeof row.subagentId === 'string' ? row.subagentId : undefined
@@ -148,13 +155,13 @@ export async function hydrateMuseSubagents(input: {
         ...(typeof row.name === 'string' ? { objective: row.name } : {}),
         ...(typeof row.controlStatus === 'string' ? { controlStatus: row.controlStatus } : {}),
         status:
-          row.controlStatus === 'closed'
-            ? 'completed'
-            : row.controlStatus === 'running' ||
-                row.controlStatus === 'starting' ||
-                row.controlStatus === 'accepted'
-              ? 'inProgress'
-              : 'completed'
+          row.controlStatus === 'closed' || row.controlStatus === 'cancelled'
+            ? 'cancelled'
+            : row.controlStatus === 'failed'
+              ? 'failed'
+              : row.controlStatus === 'completed'
+                ? 'completed'
+                : 'inProgress'
       },
       at
     )
@@ -162,6 +169,7 @@ export async function hydrateMuseSubagents(input: {
       applyEvents(events)
     }
   }
+  return 'loaded'
 }
 
 export async function fillMuseViewGap(input: {
@@ -169,7 +177,7 @@ export async function fillMuseViewGap(input: {
   mspSessionId: string
   after: string | undefined
   next: string | undefined
-  onNotification: (method: string, params: unknown) => void
+  onNotification: (method: string, params: unknown, cursor?: string) => void
 }): Promise<void> {
   const { connection, mspSessionId, after, next, onNotification } = input
   if (!after || connection.closed) {
@@ -189,7 +197,7 @@ export async function fillMuseViewGap(input: {
         break
       }
       if (typeof ev.method === 'string') {
-        onNotification(ev.method, ev.params)
+        onNotification(ev.method, ev.params, ev.viewCursor)
       }
     }
   } catch {
@@ -212,10 +220,11 @@ export async function initializeAndOpenMuseSession(input: {
     timeoutMs: OPEN_TIMEOUT_MS
   })
 
-  const catalogRaw = await connection
+  // Muse changes this list server-side, so an unreadable one must not stop the chat (#90405).
+  const catalog = await connection
     .request('model/list', {}, { timeoutMs: OPEN_TIMEOUT_MS, signal })
+    .then((raw) => (raw ? parseMuseModelCatalog(raw) : null))
     .catch(() => null)
-  const catalog = catalogRaw ? parseMuseModelCatalog(catalogRaw) : null
 
   const sessionConfig = buildMuseSessionConfig(launch, connection.grantedCapabilities)
   const startingMcp = sessionConfig?.mcpServers ? Object.keys(sessionConfig.mcpServers) : []
@@ -252,7 +261,7 @@ export function finalizeMuseMspExit(input: {
   sessionId: string
   fence: number
   generation: string
-  lane: JsonlRpcTimelineLane
+  lane: JsonlRpcTimelineLane | undefined
   prompts: MuseMspPrompts | undefined
   subagents: MuseMspSubagents | undefined
   activeCompactTurn: StructuredAgentSessionCommandRun | null
@@ -263,15 +272,15 @@ export function finalizeMuseMspExit(input: {
   if (prompts) {
     const withdrawn = prompts.withdrawAll('agentEnded', false)
     if (withdrawn.length > 0) {
-      lane.apply(withdrawn)
+      lane?.apply(withdrawn)
     }
   }
   if (input.activeCompactTurn) {
-    lane.forgetCommand(input.activeCompactTurn.turnId)
+    lane?.forgetCommand(input.activeCompactTurn.turnId)
     input.clearActiveCompactTurn()
   }
   subagents?.dispose(at)
-  lane.finalize({
+  lane?.finalize({
     type: 'session.ended',
     verdict:
       expected || requestedClose
@@ -292,6 +301,7 @@ export function finalizeMuseMspExit(input: {
 
 export function createMuseMspTimelineLane(input: {
   sessionId: string
+  namespace: string
   generation: string
   sink: NonNullable<ReturnType<typeof providerTimelineSink>>
   pauseReading: () => void
@@ -305,13 +315,13 @@ export function createMuseMspTimelineLane(input: {
   }) => void
   onLaneFailed: (reason: string) => void
 }) {
-  const { sessionId, generation, sink, heldSends, pendingTurnItems } = input
+  const { sessionId, namespace, generation, sink, heldSends, pendingTurnItems } = input
   return new JsonlRpcTimelineLane({
     sink,
     sessionId,
     agent: 'muse',
     generation,
-    namespace: sessionId,
+    namespace,
     pauseReading: input.pauseReading,
     resumeReading: input.resumeReading,
     onInputAccepted: (clientMessageId) => {
@@ -389,6 +399,13 @@ export function buildMuseStartWarningRows(input: {
   return rows
 }
 
+/** Muse resumes without a cursor, but a handle with an empty or oversized one is refused whole. */
+export function museResumeCursor(
+  viewCursor: string
+): Pick<AgentSessionProviderHandle, 'resumeCursor'> {
+  return isAgentSessionProviderResumeCursor(viewCursor) ? { resumeCursor: viewCursor } : {}
+}
+
 export function buildMuseSessionOpenResult(input: {
   sessionId: string
   viewCursor: string
@@ -420,7 +437,7 @@ export function buildMuseSessionOpenResult(input: {
       transport: input.transport,
       agent: 'muse',
       nativeId: input.sessionId,
-      resumeCursor: input.viewCursor
+      ...museResumeCursor(input.viewCursor)
     },
     origin: input.newConversation ? 'created' : 'resumed',
     mintedAtFence: input.fence,
@@ -464,16 +481,31 @@ export function persistMuseResumeCursor(input: {
     fence: number
     handle: AgentSessionProviderHandle
   }) => Promise<void>
+  logger: StructuredAgentSessionLogger
+  /** One log line per failing stretch: every turn saves again. */
+  saveState: { failing: boolean }
 }): AgentSessionProviderHandleLink {
   const handle = {
     transport: input.transport,
     agent: 'muse' as const,
     nativeId: input.mspSessionId,
-    resumeCursor: input.viewCursor
+    ...museResumeCursor(input.viewCursor)
   }
-  void input
-    .persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle })
-    .catch(() => undefined)
+  void input.persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle }).then(
+    () => {
+      input.saveState.failing = false
+    },
+    (error: unknown) => {
+      if (!input.saveState.failing) {
+        input.logger.warn('Muse resume cursor was not persisted', {
+          scope: 'muse-resume-cursor',
+          sessionId: input.sessionId,
+          error
+        })
+      }
+      input.saveState.failing = true
+    }
+  )
   return {
     linkId: input.linkId,
     handle,

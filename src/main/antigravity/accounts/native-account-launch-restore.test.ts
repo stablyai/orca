@@ -6,6 +6,68 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('saved login reads at selection entry', () => {
+  it.each(['manual', 'automatic', 'chat'])(
+    'protects the selected login before %s starts',
+    async (mode) => {
+      const h = harness()
+      h.backend.automaticSelection = async () => true
+      const a = (await h.service.addCurrentAccount()).activeAccountId!
+      const renewed = credential('b', 2)
+      h.setNative(renewed)
+      const b = (await h.service.addCurrentAccount()).activeAccountId!
+      if (mode === 'chat') {
+        await h.service.selectAccount(b)
+        h.setNative(credential('a'))
+      } else {
+        await h.service.selectAccount(a)
+      }
+      const service = new AntigravityAccountService(
+        h.store,
+        h.backend,
+        Date.now,
+        {
+          current: () => h.getVault().selectedAccountId,
+          signInHoldsLogin: () => false,
+          mayHaveDrifted: (id) => id === a
+        },
+        () => true
+      )
+      const guard = mode === 'automatic' ? { source: a, prepare: async () => () => {} } : undefined
+      const switching =
+        mode === 'chat'
+          ? service.prepareForLaunch({ mayPrompt: false })
+          : service.selectAccount(b, undefined, guard)
+      let valid = renewed
+      const read = service.readSavedLogin(b, async () => {
+        valid = credential('b', 3)
+        return valid
+      })
+      const other = service.readSavedLogin(a, async () => true)
+      await Promise.all([switching, read, other])
+      expect(h.getNative() === valid).toBe(true)
+      expect(read).toBeNull()
+      expect(other).not.toBeNull()
+      await expect(service.readSavedLogin(b, async () => true)).resolves.toBe(true)
+    }
+  )
+
+  it('recovers the holder when the launch wait cannot read the vault', async () => {
+    const h = harness()
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    h.backend.readWithoutPrompt = async () => ({ credential: await h.backend.read() })
+    const reading = h.service.readSavedLogin(a, async () => true)
+    const cause = new Error('transient vault read')
+    vi.mocked(h.store.read).mockRejectedValueOnce(cause)
+    await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toMatchObject({
+      name: 'AntigravityLaunchRestoreError',
+      cause,
+      holder: a
+    })
+    await reading
+  })
+})
+
 describe('prepareForLaunch unsaved native login handling', () => {
   it('auto-saves an identified unsaved native login and launches as it without overwriting credentials, while blocking unknown, signed-out, and ambiguous states', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

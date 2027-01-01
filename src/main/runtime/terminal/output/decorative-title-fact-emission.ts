@@ -1,8 +1,8 @@
 /** Coalesce spinner repeats to reduce IPC, but heartbeat every 500ms so working titles
  * still cancel Pi/OMP mid-turn hook-done notifications within HOOK_DONE_QUIET_MS (1500ms). */
-export const DECORATIVE_TITLE_FACT_HEARTBEAT_MS = 500
+const DECORATIVE_TITLE_FACT_HEARTBEAT_MS = 500
 
-export type DecorativeTitleFactEmissionInput = {
+type DecorativeTitleFactEmissionInput = {
   decorativeOnly: boolean
   /** Stale-working clears carry a distinct flag and cannot be coalesced away. */
   staleWorkingTitleClear: boolean

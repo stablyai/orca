@@ -36,6 +36,10 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
+)
+vi.mock(
   '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
@@ -169,7 +173,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
 
     // Stop the relay/pull loop as on shutdown, then bring it back up.
-    rig.computer.runtime.stopOrchestrationFederationRelay()
+    rig.computer.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     await vi.waitFor(() =>
       expect(activePairedServerAsks(rig.computer.runtime, 'env_s')).toBeUndefined()
     )

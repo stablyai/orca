@@ -4,7 +4,7 @@ import { MobileChatForkCreation } from '../../terminal/launch/mobile-terminal-ch
 import type { ChatTabsDeps } from './chat-tabs-contract'
 import { ModelCatalogWorkspaceFolder } from './model-catalog-workspace-folder'
 
-export type ChatLaunchControls = {
+type ChatLaunchControls = {
   modelCatalogWorkspaceFolder: ModelCatalogWorkspaceFolder
   conversationInOtherTerminal: ConversationInOtherTerminal
   mobileChatForks: MobileChatForkCreation

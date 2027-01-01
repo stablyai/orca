@@ -7,9 +7,9 @@ import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { resolvePaintedTheme } from '@/app-shell/appearance/terminal-app-theme'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { buildAgentPickedPayload } from './agent-picked-payload'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { STEPS, stepIndexAfterCompletedStep } from './use-onboarding-flow-types'
 import { useOnboardingAgentSurface } from './use-onboarding-agent-surface'
 import { useCloseWith, usePersistCurrentStep } from './use-onboarding-flow-persistence'
@@ -47,6 +47,7 @@ export function useOnboardingFlow(
   const pathFailureReason = useAppStoreKey('pathFailureReason')
   const openModal = appStoreActions.openModal
   const selectedWorkspaceId = useAppStore(selectOnboardingWorkspaceId)
+  const needsProject = selectedWorkspaceId === null && settings?.experimentalUnifiedSidebar !== true
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
   const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
@@ -247,13 +248,14 @@ export function useOnboardingFlow(
     })
   }, [refreshDetectedAgents])
 
-  const closeWith = useCloseWith({
+  const { closeWith, closedRef } = useCloseWith({
     onOnboardingChange,
     startTimeRef,
     setError
   })
 
   const persistCurrentStep = usePersistCurrentStep({
+    closedRef,
     currentStepId: currentStep.id,
     agentSurface,
     selectedAgent,
@@ -280,6 +282,7 @@ export function useOnboardingFlow(
     settings,
     persistCurrentStep,
     selectedWorkspaceId,
+    needsProject,
     closeWith,
     openModal,
     getNextStepIndex,
@@ -288,6 +291,8 @@ export function useOnboardingFlow(
     setStepIndex,
     selectedAgent,
     agentSurface,
+    yoloPermissions,
+    yoloPermissionsChosen,
     themeLookBaseline,
     setTheme,
     updateSettings: updateSettingsOrThrow,
@@ -316,7 +321,7 @@ export function useOnboardingFlow(
     themeLookBaseline,
     setThemeLookBaseline,
     busyLabel,
-    hasSelectedWorkspace: selectedWorkspaceId !== null,
+    needsProject,
     detectedSet,
     isDetectingAgents,
     next,

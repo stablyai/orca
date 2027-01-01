@@ -9,10 +9,15 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import {
+  getAutomationRunListedAt,
+  getAutomationRunOccurrenceAt,
+  type AutomationRun
+} from '../../../../../shared/automations/history/automation-run'
 import { automationRunEventSourceKey } from '../../../../../shared/automations/automation-run-row-words'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
+import { getAgentLabel } from '../authoring/automation-draft-model'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
 import { useFullAutomationRun } from './use-full-automation-run'
@@ -93,7 +98,13 @@ export function AutomationRunDetailsPage({
   const startedAt = getAutomationRunLaunchedAt(run)
   const startedLate =
     startedAt !== null && Math.abs(startedAt - run.scheduledFor) >= RUN_START_DRIFT_LABEL_MS
-  const agentLabel = automation ? automationAgentLabel(automation) : undefined
+  // Why: editing the automation's agent must not relabel runs that already recorded theirs.
+  const recordedProvider = run.usage?.provider
+  const agentLabel = automation
+    ? !automation.bot && recordedProvider
+      ? getAgentLabel(recordedProvider)
+      : automationAgentLabel(automation)
+    : undefined
   const savedError = automationRunErrorText(run, agentLabel)
   const errorText =
     run.status === 'dispatch_failed' &&
@@ -154,7 +165,7 @@ export function AutomationRunDetailsPage({
   }
 
   return (
-    <AutomationsPageFrame nav={nav}>
+    <AutomationsPageFrame nav={nav} scrollTopKey={listedRun.id}>
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -217,7 +228,16 @@ export function AutomationRunDetailsPage({
               </>
             ) : (
               <span>
-                {formatAutomationDateTimeWithRelative(run.scheduledFor, relativeNow, t, intlLocale)}
+                {formatAutomationDateTimeWithRelative(
+                  run.rerun && startedAt === null
+                    ? getAutomationRunListedAt(run)
+                    : run.status.startsWith('skipped')
+                      ? getAutomationRunOccurrenceAt(run)
+                      : run.scheduledFor,
+                  relativeNow,
+                  t,
+                  intlLocale
+                )}
                 {dot}
               </span>
             )}
@@ -355,7 +375,7 @@ export function AutomationRunDetailsPage({
         <section className="min-w-0 rounded-lg border border-border/60">
           <h3
             className={cn(
-              'border-b border-border/60 px-4 py-2.5 text-muted-foreground',
+              'border-b border-border/60 px-4 py-2.5',
               AUTOMATION_EDITOR_SECTION_LABEL_CLASS
             )}
           >

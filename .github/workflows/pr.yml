@@ -23,6 +23,7 @@ env:
     !/*/
     /.github/actions/
     /config/
+    !/config/reliability-gates.jsonc
     /mobile/pnpm-lock.yaml
     /native/
     /resources/build/icon.ico
@@ -47,9 +48,12 @@ jobs:
     outputs:
       should_run: ${{ steps.filter.outputs.should_run }}
       reused_run_id: ${{ steps.readiness.outputs.run_id }}
+      # Approval can start the first build on attempt 2. Partial reruns reuse the earlier routing.
+      routing_attempt: ${{ github.run_attempt }}
       # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
       windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
+      native_chat: ${{ steps.filter.outputs.native_chat }}
       mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
       mobile_web_builder: ${{ steps.filter.outputs.mobile_web_builder }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
@@ -142,6 +146,12 @@ jobs:
             -e '^src/renderer/src/(App\.tsx|app-shell/(chrome/|appearance/|AppWorkspaceShell\.tsx)|assets/main\.css|components/tab-bar/)' \
             -e '^(tests/windows-titlebar/|\.github/actions/check-windows-titlebar/|\.github/workflows/(pr|release-javascript)\.yml)' <<< "$CHANGED"; then
             echo 'windows_titlebar=true' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq \
+            -e '^src/(renderer/src/components/native-chat|shared/native-chat)/' \
+            -e '^src/renderer/src/lib/list-interaction/virtualized-scrolling/(live-scroll-adjustment|programmatic-scroll-marks)\.ts$' \
+            -e '^tests/component-fixtures/(native-chat-turn-scroll\.spec|playwright\.config)\.ts$' <<< "$CHANGED"; then
+            echo 'native_chat=true' >> "$GITHUB_OUTPUT"
           fi
           SCOPE_ARGS=()
           if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
@@ -284,6 +294,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - &root_mobile_install
         uses: ./.github/actions/install-node-dependencies
@@ -291,6 +302,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
@@ -396,6 +408,10 @@ jobs:
         if: needs.code_paths.outputs.static_analysis == 'true'
         run: node node_modules/oxlint/bin/oxlint --config config/oxlint-dead-classes.json src/renderer
 
+      - name: Enforce that imports are used or allowed
+        if: needs.code_paths.outputs.static_analysis == 'true'
+        run: node node_modules/oxlint/bin/oxlint --config config/oxlint-side-effect-imports.json src
+
       - name: Check Node runtime pin
         if: needs.code_paths.outputs.static_analysis == 'true'
         run: node config/scripts/node-runtime/pin-policy/check-node-runtime-pin.mjs
@@ -428,6 +444,14 @@ jobs:
 
       - uses: ./.github/actions/check-windows-titlebar
         if: needs.code_paths.outputs.windows_titlebar == 'true'
+
+      - name: Check that a running chat never moves the wrong way
+        if: needs.code_paths.outputs.native_chat == 'true'
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec playwright install --only-shell chromium
+          pnpm exec playwright test --config tests/component-fixtures/playwright.config.ts tests/component-fixtures/native-chat-turn-scroll.spec.ts
 
       - wait: process-host-imports
 
@@ -608,6 +632,9 @@ jobs:
         run: node config/scripts/ci/unit-selection/check-test-file-runners.mjs
 
       - name: Verify the generated RPC params catalog
+        # This runner loads the registry once. Skip the on-disk transpiler cache.
+        env:
+          BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0'
         run: node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check
 
       - name: Verify the generated ACP protocol schema
@@ -654,6 +681,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - *find_preflight_bun
       - *setup_preflight_bun
@@ -769,6 +797,17 @@ jobs:
         shell: bash
         run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
+      - &ci_apt_indexes
+        name: Skip desktop catalogs, command suggestions and login notices
+        if: runner.environment == 'github-hosted'
+        continue-on-error: true
+        run: |
+          # Refreshing these interactive indexes can take longer than fetching the package lists.
+          for file in /etc/apt/apt.conf.d/{50appstream,50command-not-found,99update-notifier}; do
+            if [ -f "$file" ]; then sudo mv -n "$file" "$RUNNER_TEMP/"; fi
+          done
+          echo 'Acquire::Languages "none";' | sudo tee /etc/apt/apt.conf.d/99-orca-languages >/dev/null
+
       - name: Install fish
         id: install-fish
         background: true
@@ -778,6 +817,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - wait: [full-source, install-fish]
 
@@ -832,9 +872,12 @@ jobs:
           git sparse-checkout add --stdin <<< "$MOBILE_WEB_SOURCES" ||
             git sparse-checkout add --stdin <<< "$MOBILE_WEB_SOURCES"
 
+      - *ci_apt_indexes
+
       # Why no native-runtime: the page builder is plain Node; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: none
           defer-workspace-build: 'true'
           cache-dependency-path: |
@@ -842,6 +885,7 @@ jobs:
             mobile/pnpm-lock.yaml
 
       # Playwright is ready before the workspace packages build.
+      # The retry action cannot stop a slow root apt and dies with EPERM, so `timeout` ends it first.
       - name: Install WebKit
         id: webkit-install
         background: true
@@ -849,7 +893,11 @@ jobs:
         with:
           timeout_minutes: 5
           max_attempts: 3
-          command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+          command: >-
+            timeout 4m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh ${{ runner.environment == 'github-hosted' && '--prefer-hosted-mirror' || '' }} &&
+            pnpm exec playwright install --with-deps webkit" ||
+            { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
+          on_retry_command: bash .github/scripts/prepare-ubuntu-apt.sh
 
       - name: Build internal packages
         id: workspace-packages
@@ -868,13 +916,16 @@ jobs:
 
       # This job normally finishes its export a minute before the desktop packaging jobs need it.
       - name: Share mobile web bundle with desktop packages
-        if: github.run_attempt == 1 && (needs.code_paths.outputs.package == 'true' || needs.code_paths.outputs.package_windows == 'true')
+        if: >-
+          needs.code_paths.outputs.routing_attempt == github.run_attempt &&
+          (needs.code_paths.outputs.package == 'true' ||
+          (needs.code_paths.outputs.package_windows == 'true' && needs.code_paths.outputs.mobile_web_builder != 'true'))
         id: share-mobile
         background: true
         uses: actions/upload-artifact@v7
         continue-on-error: true
         with: &package_mobile_artifact
-          name: pr-package-mobile-web
+          name: pr-package-mobile-web-${{ github.run_attempt }}
           path: out/mobile-web
           retention-days: 1
           if-no-files-found: error
@@ -1000,6 +1051,7 @@ jobs:
 
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -1056,6 +1108,8 @@ jobs:
         with:
           fixture: cli-launch-contract
 
+      - *ci_apt_indexes
+
       - name: Install Linux package tooling
         id: linux-package-tools
         background: true
@@ -1088,7 +1142,7 @@ jobs:
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
 
       - name: Install mobile dependencies and build the mobile web bundle
-        if: needs.code_paths.outputs.mobile_web_app != 'true' || github.run_attempt != 1
+        if: needs.code_paths.outputs.mobile_web_app != 'true' || needs.code_paths.outputs.routing_attempt != github.run_attempt
         shell: bash
         run: &package_mobile_bundle |
           (cd mobile && pnpm install --frozen-lockfile)
@@ -1097,7 +1151,10 @@ jobs:
 
       # Linux is the producer only when the dedicated mobile job isn't selected.
       - name: Share mobile web bundle with Windows
-        if: needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package_windows == 'true' && github.run_attempt == 1
+        if: >-
+          needs.code_paths.outputs.routing_attempt == github.run_attempt &&
+          needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package_windows == 'true' &&
+          needs.code_paths.outputs.mobile_web_builder != 'true'
         uses: actions/upload-artifact@v7
         continue-on-error: true
         with: *package_mobile_artifact
@@ -1114,11 +1171,11 @@ jobs:
 
       - name: Download the mobile web bundle
         id: shared-mobile
-        if: needs.code_paths.outputs.mobile_web_app == 'true' && github.run_attempt == 1
+        if: needs.code_paths.outputs.mobile_web_app == 'true' && needs.code_paths.outputs.routing_attempt == github.run_attempt
         uses: actions/download-artifact@v8
         continue-on-error: true
         with: &package_mobile_download
-          name: pr-package-mobile-web
+          name: pr-package-mobile-web-${{ github.run_attempt }}
           path: out/mobile-web
 
       - name: Build mobile web bundle locally if unavailable
@@ -1233,6 +1290,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
 
       - &windows_packages
@@ -1321,6 +1379,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -1335,11 +1394,14 @@ jobs:
 
       - wait: full-source
 
-      # Without a producer, on a rerun, or when the page's builder changed, start a local export early.
+      # Partial reruns may have no producer, so start a local export early.
       # A builder change can break on Windows alone, which the Linux-built page would hide.
       - name: Install mobile dependencies and build the mobile web bundle
         id: windows-mobile-bundle
-        if: needs.code_paths.outputs.mobile_web_builder == 'true' || (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
+        if: >-
+          needs.code_paths.outputs.mobile_web_builder == 'true' ||
+          (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') ||
+          needs.code_paths.outputs.routing_attempt != github.run_attempt
         background: true
         shell: bash
         run: *package_mobile_bundle
@@ -1388,7 +1450,10 @@ jobs:
 
       - name: Download the mobile web bundle
         id: shared-mobile
-        if: needs.code_paths.outputs.mobile_web_builder != 'true' && (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
+        if: >-
+          needs.code_paths.outputs.mobile_web_builder != 'true' &&
+          (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') &&
+          needs.code_paths.outputs.routing_attempt == github.run_attempt
         uses: actions/download-artifact@v8
         continue-on-error: true
         with: *package_mobile_download
@@ -1480,7 +1545,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
           package-manager-cache: false
 
       - name: Setup pnpm

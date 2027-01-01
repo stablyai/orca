@@ -36,7 +36,7 @@ export function agentModelCatalogDefaultFollowsAccount(agent: string): boolean {
   return independentAgentModelCatalog(agent)
 }
 
-export async function workspaceKeepsListedDefault(
+async function workspaceKeepsListedDefault(
   deps: AgentModelCatalogWorkspaceDeps,
   agent: string,
   workspacePath: string | null | undefined,
@@ -93,11 +93,11 @@ export async function recordConfiguredDefault(
   choice: AgentModelCatalogConfiguredChoice | null,
   current: () => boolean,
   source?: AgentModelCatalogListing | null
-): Promise<void> {
+): Promise<boolean> {
   const accountHome = record.accountHome
   if (!agentModelCatalogDefaultFollowsAccount(record.provider)) {
     if (!deps.workspaceMayOverrideDefaultModel) {
-      return
+      return false
     }
     const workspacePath = await sessionWorkspacePath(deps, record)
     if (
@@ -108,7 +108,7 @@ export async function recordConfiguredDefault(
         accountHomePath: isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : null
       }))
     ) {
-      return
+      return false
     }
   }
   if (
@@ -116,7 +116,9 @@ export async function recordConfiguredDefault(
     deps.getRecord(record.sessionId)?.lease.runtimeFence === record.lease.runtimeFence
   ) {
     deps.store.recordConfiguredDefault(fingerprint, choice, source)
+    return true
   }
+  return false
 }
 
 /** The workspace's own settings, checked once per refresh for every reader sharing it; null

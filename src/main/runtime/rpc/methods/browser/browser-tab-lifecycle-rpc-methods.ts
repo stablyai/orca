@@ -3,11 +3,11 @@ import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
-import { TabClose } from '../../../../../shared/rpc-contract/browser/browser-params'
+import { TabClose } from '#shared/rpc-contract/browser/browser-params'
 import {
   BrowserOpenUrlParams,
   BrowserTabCreateParams
-} from '../../../../../shared/rpc-contract/browser/browser-tab-create-params'
+} from '#shared/rpc-contract/browser/browser-tab-create-params'
 
 function directPhoneHomePage(context: RpcContext): string | undefined {
   const { caller, callerScope, pairedDeviceId } = context
@@ -18,7 +18,7 @@ function directPhoneHomePage(context: RpcContext): string | undefined {
     caller?.kind !== 'paired-device' ||
     caller.agent ||
     caller.deviceId !== pairedDeviceId ||
-    context.runtime.servesWithoutWindow()
+    context.runtime.parts.host.servesWithoutWindow()
   ) {
     return undefined
   }

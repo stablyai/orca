@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
-import { HostCopyError } from '../../shared/host-copy/host-copy-error'
-import { errorMessage } from '../../shared/errors/error-message'
+import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '#shared/agent-accounts/host-account-sign-in-types'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   settled,
   view,

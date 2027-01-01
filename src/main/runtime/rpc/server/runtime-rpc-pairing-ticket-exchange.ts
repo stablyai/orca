@@ -1,7 +1,7 @@
 import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
-} from '../../../../shared/remote-runtime/pairing/ticket-exchange-contract'
+} from '#shared/remote-runtime/pairing/ticket-exchange-contract'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
-import { PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { PopoverClose, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { ChevronDown, Check, UserRound, LoaderCircle, Clock3 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { LinearMember } from '../../../../../../shared/linear/workspace-types'
+import type { LinearMember } from '#shared/linear/workspace-types'
 
 export function LinearProjectFieldTrigger({
   disabled,
@@ -53,27 +53,38 @@ export function LinearProjectFieldOptions({
 export function LinearProjectFieldOption({
   selected,
   onSelect,
+  closeOnSelect = false,
   labelClassName = 'flex min-w-0 items-center gap-2',
   checkClassName = 'size-3 flex-none',
   children
 }: {
   selected: boolean
   onSelect: () => void
+  closeOnSelect?: boolean
   labelClassName?: string
   checkClassName?: string
   children: ReactNode
 }): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect()}
-      className={cn(
-        'flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted',
-        selected ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'
-      )}
-    >
+  const className = cn(
+    'flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted',
+    selected ? 'bg-muted font-medium text-foreground' : 'text-foreground/80'
+  )
+  const content = (
+    <>
       <span className={labelClassName}>{children}</span>
       {selected ? <Check className={checkClassName} /> : null}
+    </>
+  )
+  if (closeOnSelect) {
+    return (
+      <PopoverClose type="button" onClick={() => onSelect()} className={className}>
+        {content}
+      </PopoverClose>
+    )
+  }
+  return (
+    <button type="button" onClick={() => onSelect()} className={className}>
+      {content}
     </button>
   )
 }

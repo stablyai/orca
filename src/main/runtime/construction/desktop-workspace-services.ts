@@ -1,8 +1,8 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RuntimeConstructionDependencies } from './runtime-construction-dependencies'
-import { findWorkspaceEphemeralVmRuntime } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { findWorkspaceEphemeralVmRuntime } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../environments/catalog/runtime-environment-registry-root'
 import { acceptEphemeralVmWorkspaceWake } from '../../ephemeral-vm/workspace-resume-wake'
 import { registerRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
@@ -48,10 +48,11 @@ export function installDesktopWorkspaceVmWaker(
 ): void {
   // Opening a recipe VM's workspace from a client wakes the VM through the runtime's one owner.
   registerRecipeVmWaker({
-    state: (workspaceId, suspended) => runtime.workspaceVmState(workspaceId, suspended),
-    noteOpened: (workspaceId) => runtime.noteWorkspaceReopened(workspaceId),
+    state: (workspaceId, suspended) =>
+      runtime.parts.workspaces.workspaceVmState(workspaceId, suspended),
+    noteOpened: (workspaceId) => runtime.parts.workspaces.noteWorkspaceReopened(workspaceId),
     holdOpen: (workspaceId, suspended, timeoutMs, signal) =>
-      runtime.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
+      runtime.parts.workspaces.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
     openEnvironment: async (selector) => {
       const root = getRuntimeEnvironmentRegistryRoot()
       const [{ openRecipeVmEnvironment }, environment] = await Promise.all([

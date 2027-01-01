@@ -1,10 +1,11 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   emitNativeChatMessageSent,
   emitNativeChatPickerItemAccepted
 } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
+  backendChatDelivery,
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
   type NativeChatSendHandle
@@ -13,9 +14,10 @@ import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from '../submit/native-chat-composer-target'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import { recoverUnsentSlashDraft } from '../submit/recover-unsent-slash-draft'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
-import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
+import type { NativeChatPtySessionOptionsSurface } from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 import {
   answerNativeChatCommandInComposer,
   type NativeChatLocalCommandAnswer
@@ -23,6 +25,7 @@ import {
 
 export function useNativeChatPickerCommandDispatch(args: {
   agent: AgentType
+  draftScopeKey: string
   disabled: boolean
   isDispatchingSessionOption: boolean
   resolveTarget: () => NativeChatResolvedTarget | null
@@ -41,6 +44,7 @@ export function useNativeChatPickerCommandDispatch(args: {
 }): (command: Extract<NativeChatPickerItem, { kind: 'command' }>) => void {
   const {
     agent,
+    draftScopeKey,
     disabled,
     isDispatchingSessionOption,
     resolveTarget,
@@ -81,10 +85,16 @@ export function useNativeChatPickerCommandDispatch(args: {
         setActiveSuggestion(0)
         return
       }
+      let writeRefused = false
       const delivery =
         agent === 'codex'
           ? sendNativeChatTypedCommand(target.ptyId, text)
-          : sendNativeChatMessage(target.ptyId, text)
+          : sendNativeChatMessage(target.ptyId, text, {
+              ...backendChatDelivery(target.ptyId),
+              onWriteRejected: () => {
+                writeRefused = true
+              }
+            })
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.
@@ -94,6 +104,7 @@ export function useNativeChatPickerCommandDispatch(args: {
         runtime: nativeChatComposerTargetIsRemote(target.ptyId) ? 'remote' : 'local'
       })
       onSubmitted?.()
+      recoverUnsentSlashDraft(draftScopeKey, delivery, () => writeRefused)
       setDraft('')
       setCaret(0)
       setActiveSuggestion(0)
@@ -107,6 +118,7 @@ export function useNativeChatPickerCommandDispatch(args: {
       clearImageAttachments,
       clearSkillOrigin,
       disabled,
+      draftScopeKey,
       isDispatchingSessionOption,
       onCommandSent,
       onSlashCommand,

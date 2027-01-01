@@ -1,11 +1,8 @@
-import { isPathInsideOrEqual } from '../../../src/shared/file-access/cross-platform-path'
-import { sessionListPreview } from '../../../src/shared/ai-vault/session-display/ai-vault-session-list-preview'
-import {
-  aiVaultAgentLabel,
-  type AiVaultSession
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { sessionListPreview } from '#shared/ai-vault/session-display/ai-vault-session-list-preview'
+import { aiVaultAgentLabel, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 
-import { aiVaultSessionMessageCountKnown } from '../../../src/shared/ai-vault/session-display/cursor-acp-session-path'
+import { aiVaultSessionMessageCountKnown } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import type { Translate } from '../i18n/mobile-i18n'
 
 type MobileAgentHistoryCard = {
@@ -42,7 +39,7 @@ export function buildMobileAgentHistoryCard(
   return {
     agent: session.agent,
     agentLabel: aiVaultAgentLabel(session.agent),
-    title: session.title || t('agentHistory.sessionCard.untitledSession', 'Untitled session'),
+    title: session.title || t('agentHistory.sessionCard.untitledSession', 'Untitled thread'),
     forked: session.forked === true,
     lastMessage: latestTurn?.text?.trim() ?? '',
     messageCount: aiVaultSessionMessageCountKnown(session) ? session.messageCount : null,

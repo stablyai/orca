@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Alert, View, ActivityIndicator, KeyboardAvoidingView, ScrollView } from 'react-native'
+import { Alert, View, KeyboardAvoidingView, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleAlert } from 'lucide-react-native'
-import { useIsAccountComputer } from '../../../src/account/computers/use-account-computers'
+import {
+  useCanRemove,
+  useRemoveQuestion
+} from '../../../src/account/computers/use-account-computers'
 import { spacing } from '../../../src/theme/mobile-theme'
 import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
 import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
-import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
 import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
 import { displayHostEndpoint } from '../../../src/transport/hosts/host-endpoint'
 import { resolveHostEndpointEdit } from '../../../src/transport/hosts/host-endpoint-edit'
@@ -22,6 +24,7 @@ import {
 import { removeHostAndCloseClient } from '../../../src/host-catalog/host-removal-lifecycle'
 import { useHostDisplay } from '../../../src/host-descriptors/use-host-display'
 import { leaveHostRoute } from '../../../src/host-route-exit'
+import { useHoldScreen } from '../../../src/navigation/use-hold-screen'
 import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
 import { ListRow } from '../../../src/components/list/ListGroup'
 import { TextField } from '../../../src/components/composer-input/TextField'
@@ -38,12 +41,12 @@ import {
 } from '../../../src/settings/settings-screen-frame'
 import { HostUpdatesSection } from '../../../src/host-screen/identity/updates/HostUpdatesSection'
 import { TransientToast, useTransientToast } from '../../../src/components/feedback/TransientToast'
+import { WaitSpinner } from '../../../src/components/feedback/WaitSpinner'
 
 export default function EditHostScreen() {
   const styles = useThemedStyles(stylesSheet)
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -61,16 +64,14 @@ export default function EditHostScreen() {
   const [address, setAddress] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const hostTitle = useHostDisplay(host).title
-  const onAccount = useIsAccountComputer(host)
+  const removable = useCanRemove(host)
   // Ref blocks re-entry before async setSaving rerenders.
   const savingRef = useRef(false)
   const routeRevision = useRef(0)
-  const leave = () => {
-    routeRevision.current += 1
-    router.back()
-  }
 
   const load = useCallback(
     async (revision: number) => {
@@ -129,6 +130,17 @@ export default function EditHostScreen() {
   const nameTrimmed = name.trim()
   const nameChanged = host != null && nameTrimmed !== (host.personalName ?? '')
   const endpointChanged = endpointEdit?.kind === 'changed'
+  const unsaved = nameChanged || endpointChanged || endpointEdit?.kind === 'invalid'
+  const letGo = useHoldScreen(unsaved && !leaving, () => setConfirmDiscard(!savingRef.current))
+  const release = () => {
+    routeRevision.current += 1
+    setLeaving(true)
+    letGo()
+  }
+  const leave = () => {
+    release()
+    router.back()
+  }
   const canSave =
     host != null &&
     endpointEdit != null &&
@@ -211,31 +223,32 @@ export default function EditHostScreen() {
   }
 
   async function handleRemove() {
-    if (!host || onAccount) {
+    if (!host || !removable) {
       return
     }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
     } catch {
-      setConfirmRemove(true)
+      setConfirmRemove(host)
       Alert.alert(
         t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
         t('home.screen.tryAgain', 'Please try again.')
       )
       return
     }
-    routeRevision.current += 1
+    release()
     leaveHostRoute(router)
   }
 
   return (
     <View style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
       <SettingsNavBar
-        onBack={leave}
+        onBack={() => router.back()}
         title={t('host.edit.editComputer', 'Edit computer')}
         trailing={
           <NavBarButton
             icon={Check}
+            prominent
             onPress={() => void handleSave()}
             disabled={!canSave}
             accessibilityLabel={t('host.edit.save', 'Save')}
@@ -250,9 +263,7 @@ export default function EditHostScreen() {
           action={{ label: t('host.edit.goBack', 'Go back'), onPress: leave }}
         />
       ) : !host ? (
-        <View style={styles.loadingState}>
-          <ActivityIndicator color={colors.textSecondary} />
-        </View>
+        <WaitSpinner style={styles.loadingState} />
       ) : (
         <KeyboardAvoidingView
           style={styles.flex}
@@ -313,23 +324,23 @@ export default function EditHostScreen() {
               openUpdate={update === 'orca'}
             />
 
-            {onAccount ? null : (
+            {removable ? (
               <SettingsSection>
                 <ListRow
                   key="remove"
                   title={t('host.edit.removeComputer', 'Remove computer')}
                   destructive
                   disabled={saving}
-                  onPress={() => setConfirmRemove(true)}
+                  onPress={() => setConfirmRemove(host)}
                 />
               </SettingsSection>
-            )}
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
       )}
       <TransientToast message={toastMessage} bottomInset={insets.bottom} />
       <ConfirmModal
-        visible={confirmRemove && !onAccount}
+        visible={confirmRemove !== null}
         title={t('home.screen.removeComputerTitle', 'Remove computer')}
         message={t(
           'home.screen.removeComputerMessage',
@@ -341,7 +352,20 @@ export default function EditHostScreen() {
         confirmLabel={t('common.remove', 'Remove')}
         destructive
         onConfirm={() => void handleRemove()}
-        onCancel={() => setConfirmRemove(false)}
+        onCancel={() => setConfirmRemove(null)}
+      />
+      <ConfirmModal
+        visible={confirmDiscard}
+        title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+        message={t(
+          'host.edit.discardMessage',
+          'Your changes to this computer’s name or address aren’t saved.'
+        )}
+        confirmLabel={t('automations.mobile.discard', 'Discard')}
+        cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+        destructive
+        onConfirm={leave}
+        onCancel={() => setConfirmDiscard(false)}
       />
     </View>
   )

@@ -3,7 +3,7 @@ import { useId } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
 import { JiraIssueMarkdown } from './jira-issue-markdown'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
 import { jiraSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
@@ -11,9 +11,9 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
-import type { JiraComment, JiraIssue } from '../../../../../../shared/jira/jira-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
+import type { JiraComment, JiraIssue } from '#shared/jira/jira-types'
 
 export type JiraIssueWorkspaceAction = {
   label: string
@@ -31,7 +31,7 @@ export function JiraIssueWorkspaceContent({
   setLabelsDraft,
   handleSaveTitle,
   handleSaveLabels,
-  pendingField,
+  pendingFields,
   comments,
   commentsError,
   commentsLoading,
@@ -49,7 +49,7 @@ export function JiraIssueWorkspaceContent({
   setLabelsDraft: (value: string) => void
   handleSaveTitle: () => void
   handleSaveLabels: () => void
-  pendingField: string | null
+  pendingFields: ReadonlySet<string>
   comments: JiraComment[]
   commentsError: string | null
   commentsLoading: boolean
@@ -59,7 +59,7 @@ export function JiraIssueWorkspaceContent({
   actionItems: JiraIssueWorkspaceAction[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
+  const saveLabel = t('auto.components.LinearItemDrawer.b5675b0694', 'Save')
   const titleFieldId = useId()
   const labelsFieldId = useId()
   return (
@@ -83,13 +83,26 @@ export function JiraIssueWorkspaceContent({
                 }}
                 className="h-8 text-xs"
               />
-              <Button size="sm" variant="outline" onClick={handleSaveTitle} disabled={titleSaving}>
-                {titleSaving ? (
-                  <LoaderCircle className="size-4 animate-spin" />
-                ) : (
-                  <Save className="size-4" />
-                )}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleSaveTitle}
+                    disabled={titleSaving}
+                    aria-label={saveLabel}
+                  >
+                    {titleSaving ? (
+                      <LoaderCircle className="size-4 animate-spin" />
+                    ) : (
+                      <Save className="size-4" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {saveLabel}
+                </TooltipContent>
+              </Tooltip>
             </div>
             <label
               htmlFor={labelsFieldId}
@@ -102,21 +115,37 @@ export function JiraIssueWorkspaceContent({
                 id={labelsFieldId}
                 value={labelsDraft}
                 onChange={(event) => setLabelsDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    if (!pendingFields.has('labels')) {
+                      handleSaveLabels()
+                    }
+                  }
+                }}
                 placeholder={t('auto.components.JiraIssueWorkspace.0f3c07a901', 'backend, bug')}
                 className="h-8 text-xs"
               />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleSaveLabels}
-                disabled={pendingField === 'labels'}
-              >
-                {pendingField === 'labels' ? (
-                  <LoaderCircle className="size-4 animate-spin" />
-                ) : (
-                  <Save className="size-4" />
-                )}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleSaveLabels}
+                    disabled={pendingFields.has('labels')}
+                    aria-label={saveLabel}
+                  >
+                    {pendingFields.has('labels') ? (
+                      <LoaderCircle className="size-4 animate-spin" />
+                    ) : (
+                      <Save className="size-4" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {saveLabel}
+                </TooltipContent>
+              </Tooltip>
             </div>
           </div>
         </section>
@@ -200,7 +229,7 @@ export function JiraIssueWorkspaceContent({
                         t('auto.components.JiraIssueWorkspace.666cfdd835', 'Unknown')}
                     </span>
                     <span className="shrink-0 text-[12px] text-muted-foreground">
-                      {formatUiRelativeTimeFromDate(comment.createdAt, undefined, intlLocale)}
+                      <RelativeTimeLabel at={comment.createdAt} />
                     </span>
                   </div>
                   <div className="px-3 py-2">

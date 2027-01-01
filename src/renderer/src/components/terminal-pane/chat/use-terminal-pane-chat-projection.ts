@@ -8,7 +8,7 @@ import { canContinueAgentSessionInNewSession } from '../session-continuation/ter
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   canPaneOfferAgentId,
   resolvePaneAgentSessionId

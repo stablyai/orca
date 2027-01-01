@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { getQuestionTaker } from '../../orchestration/db/messages/mail-taker'
 import { dropReaderlessRunQuestions } from '../../orchestration/db/questions/readerless-run-questions'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 
@@ -85,7 +85,7 @@ describe("a Run whose coordinator's terminal ended", () => {
   })
 
   it('keeps its coordinator through a restart in place', async () => {
-    runtime.intentionalPtyStops.mark('pty-c', 'replaced', null)
+    runtime.parts.records.intentionalPtyStops.mark('pty-c', 'replaced', null)
     await runtime.parts.exits.onPtyExit('pty-c', 0)
     expect(getQuestionTaker(db, ask())).toBeNull()
   })
@@ -200,7 +200,7 @@ describe("a Run whose coordinator's terminal ended", () => {
     if (sleptTerminal) {
       // Slept in place: its record and pane stay, disconnected, and the sleep keeps its Runs.
       registerBoundPty(window, 'pty-s', 'wt', null, { tabId: 'tab_s', leafId: OTHER_LEAF })
-      window.intentionalPtyStops.mark('pty-s', 'reversible', null)
+      window.parts.records.intentionalPtyStops.mark('pty-s', 'reversible', null)
       await window.parts.exits.onPtyExit('pty-s', 0)
     }
     const open = ask()

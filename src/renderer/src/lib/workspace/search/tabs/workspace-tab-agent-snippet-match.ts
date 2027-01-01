@@ -7,13 +7,13 @@ import {
   normalizePaletteText,
   type MatchRange,
   type NormalizedText
-} from '../../../../../../shared/palette-match/normalized-text'
+} from '#shared/palette-match/normalized-text'
 import {
   createPaletteFallbackRank,
   type PaletteDocumentRank
-} from '../../../../../../shared/palette-match/palette-document'
-import type { PaletteQueryToken } from '../../../../../../shared/palette-match/palette-query'
-import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/palette-match/palette-document'
+import type { PaletteQueryToken } from '#shared/palette-match/palette-query'
+import { NON_ASCII } from '#shared/quick-open/quick-open-path-search'
 import type { AgentMetadata } from './workspace-tab-agent-metadata'
 
 /** Keep agent-text fallback last and outside token coverage; it preserves snippet search until structured evidence/performance contracts exist. */
@@ -23,7 +23,7 @@ const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
 const NON_FINAL_I = /i./
 
-export type WorkspaceTabAgentSnippetMatch = {
+type WorkspaceTabAgentSnippetMatch = {
   text: string
   ranges: readonly MatchRange[]
   rank: PaletteDocumentRank
@@ -33,14 +33,23 @@ export type WorkspaceTabAgentSnippetMatch = {
 function coverTokens(
   haystack: string,
   tokens: readonly PaletteQueryToken[],
-  folded: NormalizedText | null
+  folded: NormalizedText | null,
+  retry?: { lowered: string; failedIndex: number }
 ): MatchRange[] | number | null {
   const ranges: MatchRange[] = []
+  const plain = retry?.lowered ?? haystack
+  let alternative = retry ? haystack : undefined
   for (const token of tokens) {
     if (token.isPunctuationOnly) {
       return null
     }
-    const index = haystack.indexOf(token.text)
+    let index = retry?.failedIndex === ranges.length ? -1 : plain.indexOf(token.text)
+    if (index === -1 && token.text.includes('i')) {
+      if (folded && !alternative && haystack.includes('\u0131')) {
+        alternative = haystack.replace(/\u0131/g, 'i')
+      }
+      index = alternative?.indexOf(token.text) ?? -1
+    }
     if (index === -1) {
       return ranges.length
     }
@@ -54,18 +63,24 @@ function coverFoldedTokens(
   text: string,
   tokens: readonly PaletteQueryToken[]
 ): MatchRange[] | null {
-  const folded = normalizePaletteText(text)
+  // Prefer each token's plain occurrence even when lowercasing changed the source offsets.
+  const folded = normalizePaletteText(text, 'preserve')
   const result = coverTokens(folded.normalized, tokens, folded)
   return typeof result === 'number' ? null : result
 }
 
-function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
+function coverAllTokens(
+  text: string,
+  tokens: readonly PaletteQueryToken[],
+  original?: { text: string; lowered: string; failedIndex: number }
+): MatchRange[] | null {
   // Use cheap matching before full folding on long agent text rejected by structured matching.
   const lowered = foldFinalSigma(text.toLowerCase())
   if (lowered.length !== text.length) {
     return coverFoldedTokens(text, tokens)
   }
-  const plain = coverTokens(lowered, tokens, null)
+  // A retry may need folding for only one token. Search the original spelling first for each.
+  const plain = coverTokens(lowered, tokens, null, original)
   if (plain === null) {
     return null
   }
@@ -74,12 +89,23 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     if (!plain.some((range) => lowered.startsWith(LOWERCASE_DOTTED_I, range.end - 1))) {
       return plain
     }
-    return coverFoldedTokens(text, tokens) ?? plain
+    return coverFoldedTokens(original?.text ?? text, tokens) ?? plain
   }
-  // On a miss, ASCII tokens can only gain a match from a dropped İ dot; others also from NFD composing.
   const failedIndex = plain
+  const failed = tokens[failedIndex].text
+  if ((failed.includes('i') || NON_ASCII.test(failed)) && lowered.includes('\u0131')) {
+    // A single i must be dotless after a miss. Otherwise check an unchanged fragment first.
+    const literal =
+      failed.indexOf('i') === failed.lastIndexOf('i')
+        ? failed.replace('i', '\u0131')
+        : failed.split('i', 2).find(Boolean)
+    if (literal && !lowered.includes(literal) && !MAY_CHANGE_UNDER_NFC.test(lowered)) {
+      return null
+    }
+    return coverAllTokens(text.replace(/\u0131/g, 'i'), tokens, { text, lowered, failedIndex })
+  }
   const hasNonAsciiToken = tokens.some((token) => NON_ASCII.test(token.text))
-  if (!hasNonAsciiToken && !NON_FINAL_I.test(tokens[failedIndex].text)) {
+  if (!hasNonAsciiToken && !NON_FINAL_I.test(failed)) {
     return null
   }
   const composed =
@@ -100,7 +126,7 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     composed === text ? lowered : foldFinalSigma(composed.toLowerCase())
   )
   return tokens.every((token) => composedLower.includes(token.text))
-    ? coverFoldedTokens(text, tokens)
+    ? coverFoldedTokens(original?.text ?? text, tokens)
     : null
 }
 

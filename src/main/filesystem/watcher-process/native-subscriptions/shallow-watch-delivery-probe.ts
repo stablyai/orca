@@ -22,7 +22,7 @@ export function hasShallowWatchDelivered(): boolean {
   return delivered
 }
 
-export async function measureShallowWatchDelivery(timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
+async function measureShallowWatchDelivery(timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
   let directory: string | null = null
   try {
     directory = await mkdtemp(join(tmpdir(), 'orca-shallow-probe-'))

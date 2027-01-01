@@ -2,11 +2,14 @@
 // Delivery; a plain check returns it with the Run's mail, as the pointer it was woken by names no Run.
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
+import { fitMailBatch } from '../../../../orchestration/db/messages/mail-batch-size'
+import { MORE_MAIL } from '../receipt-next'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
-import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import {
   exposeMessages,
   withReplyFollowUps,
@@ -23,7 +26,7 @@ type Answer = {
 }
 
 /** The caller's unread direct mail that no Run owns, outside `runId`. */
-export function ownDirectMail(
+function ownDirectMail(
   db: OrchestrationDb,
   handle: string,
   runId: string,
@@ -39,7 +42,7 @@ export function ownDirectMail(
   )
 }
 
-/** Takes the caller's own direct mail and adds it to the Run check's answer, in sequence order. */
+/** Takes the caller's own direct mail that still fits the Run check's answer, in sequence order. */
 export async function withOwnDirectMail(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -51,12 +54,12 @@ export async function withOwnDirectMail(args: {
   reconciliation: CheckMailReconciliation
   revalidate: () => void
   record: ((receipt: unknown) => void) | undefined
-  result: unknown
-}): Promise<unknown> {
+  result: OrchestrationCheckResult
+}): Promise<OrchestrationCheckResult> {
   const { db } = args
   const readerSessionId = args.reader?.sessionId
   const audience = resolveCheckMailAudience(args.runtime, readerSessionId)
-  const selected =
+  const waiting =
     audience && readerSessionId
       ? readAudienceFilteredDirectMessages({
           runtime: args.runtime,
@@ -69,11 +72,17 @@ export async function withOwnDirectMail(args: {
         })
       : ownDirectMail(db, args.handle, args.runId, args.typeFilter)
   const run = args.result
-  if (selected.length === 0 || !isAnswer(run)) {
+  if (waiting.length === 0 || !isAnswer(run)) {
     return run
+  }
+  const selected = fitMailBatch(waiting, run.messages)
+  if (selected.length === 0) {
+    db.inbox.markUnheldAsUndelivered(waiting.map((message) => message.id))
+    return { ...run, next: MORE_MAIL }
   }
   return args.reconciliation.takeDirect({
     selected,
+    waiting,
     revalidate: args.revalidate,
     record: args.record,
     respond: (taken) => {
@@ -91,6 +100,7 @@ export async function withOwnDirectMail(args: {
         ...rest,
         // "Wait for reports" is wrong once this answer carries mail.
         ...(next && (run.count ?? 0) > 0 ? { next } : {}),
+        ...(selected.length < waiting.length ? { next: MORE_MAIL } : {}),
         messages,
         count: messages.length,
         ...(args.format ? { formatted: messages.map((m) => formatOne(db, m)).join('\n\n') } : {})

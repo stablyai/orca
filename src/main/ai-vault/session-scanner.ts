@@ -2,9 +2,9 @@ import type {
   AiVaultListResult,
   AiVaultScanIssue,
   AiVaultSession
-} from '../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { withClaudeJournalScan } from './scanners/orca-journal/session-scanner-orca-journal-sources'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { withSpan } from '../observability/tracer'
 import { sortSessionsByRecency } from './parsing/session-scanner-accumulator'
 import { dedupeScannedSessions } from './parsing/session-root-dedup'
@@ -40,7 +40,7 @@ import {
   createAiVaultScanCancelledError,
   throwIfAiVaultScanCancelled
 } from './scan-lifecycle/ai-vault-scan-cancellation'
-import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../shared/ai-vault/scanning/ai-vault-session-depth'
+import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '#shared/ai-vault/scanning/ai-vault-session-depth'
 import { withDevinSessionsDbScan } from './scanners/devin/session-scanner-devin-db'
 import { withOpenCodeSqliteScanScope } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
 
@@ -128,7 +128,7 @@ async function scanSessionStores(
               onSessionFound
             })
           }
-          // Rows reload from the cache database, so paging needs it open; without it, keep today's whole list.
+          // Rows reload from the cache database, so paging needs it open; without it, return the whole list at once.
           const unlimitedIndex =
             paged &&
             options.unlimited &&

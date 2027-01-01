@@ -2,7 +2,7 @@
 import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import {
   RpcClientContext,
   type RpcClientContextValue
@@ -11,6 +11,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { HostScreenOverlays } from '../host-screen-overlays'
 import type { HostScreenController } from '../use-host-screen-controller'
+import type { HostScreenState } from '../use-host-screen-state'
 import { useWorktreeDeleteFailure } from './use-worktree-delete-failure'
 
 vi.mock('react-native', () => ({
@@ -41,7 +42,21 @@ vi.mock('../../navigation/workspace-execution-host', () => ({}))
 vi.mock('../../worktree/execution-hosts/workspace-server', () => ({
   useWorkspaceServer: () => ({})
 }))
-vi.mock('../../components/controls/MobilePendingButton', () => ({}))
+vi.mock('../../components/controls/MobilePendingButton', () => ({ MobilePendingButton: 'Button' }))
+// Each press here counts at once; these hold back only a quick second tap.
+vi.mock('../../components/bottom-drawer/ReadFirst', () => ({
+  ReadFirst: (props: { children: ReactNode }) => props.children
+}))
+vi.mock('../../components/bottom-drawer/second-tap-guard', () => ({
+  useHoldTaps: () => () => {},
+  useReadBeforePress: () => () => true
+}))
+vi.mock('../../components/list/use-tap-after-flick', () => ({
+  useTapAfterFlick: (onPress: () => void) => ({ onPress })
+}))
+vi.mock('../../components/glass/glass-surface', () => ({ glassFillEdge: () => ({}) }))
+vi.mock('../../components/sheets/AlertCard', () => ({ AlertCard: () => null }))
+vi.mock('../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => {} }))
 vi.mock('../../components/icons/MobileRepoIcon', () => ({ MobileRepoIcon: () => null }))
 vi.mock('../../new-workspace/creation/modal/NewWorktreeModalController', () => ({
   NewWorktreeModalController: () => null
@@ -77,13 +92,17 @@ const connections = mountFixture<RpcClientContextValue>({
   getAllClients: () => openClients.map((open) => ({ hostId: 'host', client: open }))
 })
 const Screen = () => {
-  failures = useWorktreeDeleteFailure(view.client)
+  failures = useWorktreeDeleteFailure(
+    view.client,
+    mountFixture<HostScreenState>({ clientRef: { current: view.client }, setActionError: () => {} })
+  )
   const controller = mountFixture<HostScreenController>({
     actions: {
       ...failures,
       archiveTrustRequest: view.asks ? {} : null,
       deleteDespiteArchiveHookFailure: ({ item }) => deleted.push(item.path)
     },
+    catalog: {},
     hidden: false,
     sectionsResult: {},
     state: { actionTarget: view.menu ? row('menu') : null, confirmDelete: null }
@@ -103,15 +122,19 @@ const show = (change: Partial<typeof view>) =>
   })
 const fail = (name: string) =>
   act(() =>
-    failures.reportScriptFailure({ rowClient: client, desktopClient: client }, row(name), {
-      message: 'exited 1'
-    })
+    failures.reportScriptFailure(
+      { hostId: 'host', rowClient: client, desktopClient: client },
+      row(name),
+      { message: 'exited 1' },
+      true
+    )
   )
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
 const all = (type: string) => screen.root.findAll((node) => String(node.type) === type)
 const texts = (): unknown[] => all('Text').map(({ props }) => props.children)
+const offersDelete = () => all('Button').some(({ props }) => props.label === 'Delete')
 const pressOf = (label: string): (() => void) | undefined =>
-  all('Pressable').find(({ props }) => props.children.props.children === label)?.props.onPress
+  all('Button').find(({ props }) => props.label === label)?.props.onPress
 
 beforeEach(() => {
   // Later than any pause the test before left behind.
@@ -154,18 +177,18 @@ it.each([
   show({ menu: false })
   wait(PAUSE_MS)
   expect(texts()).toContain('Failed to delete "one"')
-  expect(texts().includes('Delete')).toBe(scenario.button === 'Delete')
+  expect(offersDelete()).toBe(scenario.button === 'Delete')
   act(() => pressOf(scenario.button)?.())
   expect(deleted).toEqual(scenario.sent)
 })
 
 it('takes Delete from an open message when another failure joins, and gives the next one none', () => {
   fail('one')
-  expect(texts()).toContain('Delete')
+  expect(offersDelete()).toBe(true)
   fail('two')
   for (const name of ['one', 'two']) {
     expect(texts()).toContain(`Failed to delete "${name}"`)
-    expect(texts()).not.toContain('Delete')
+    expect(offersDelete()).toBe(false)
     act(() => pressOf('OK')?.())
     wait(PAUSE_MS)
   }

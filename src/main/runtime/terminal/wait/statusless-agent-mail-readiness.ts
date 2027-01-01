@@ -145,7 +145,7 @@ export type StatuslessMailAdmissionDeps = QuietComposerDeps & {
   discoveryRetries: StatuslessAgentDiscoveryRetries
 }
 
-export function isStatuslessPty(
+function isStatuslessPty(
   pty: Pick<RuntimePtyWorktreeRecord, 'lastAgentStatusObservedLive' | 'lastAgentStatus'>
 ): boolean {
   return !pty.lastAgentStatusObservedLive || pty.lastAgentStatus === null
@@ -205,7 +205,7 @@ type StatuslessMailPreparationOptions = {
 
 /** Admit a statusless agy, Codex, Command Code or Kimi terminal with deliverable mail once its quiet composer settles,
  *  or arm a recheck / bounded foreground discovery when it is not ready or not yet identified. */
-export function prepareUnverifiedStatuslessMail(
+function prepareUnverifiedStatuslessMail(
   ptyId: string,
   deps: StatuslessMailAdmissionDeps,
   options: StatuslessMailPreparationOptions

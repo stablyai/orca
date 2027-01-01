@@ -12,6 +12,7 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
+import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-session/journal/agent-session-hook-outcome'
 import { PI_GOAL_EVENT_PRESENTATION } from '../notices/pi-goal-event'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../agent-session/journal/codex-browser-completion'
 
@@ -74,5 +75,6 @@ function noticeDrawsOneLine(notice: NativeChatTextBlock): boolean {
         notice.tidyUp !== undefined ||
         notice.presentation === PULL_REQUEST_EVENT_PRESENTATION ||
         notice.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION ||
-        notice.presentation === PI_GOAL_EVENT_PRESENTATION
+        notice.presentation === PI_GOAL_EVENT_PRESENTATION ||
+        notice.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION
 }

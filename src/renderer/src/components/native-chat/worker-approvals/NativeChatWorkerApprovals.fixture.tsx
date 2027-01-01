@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import { NativeChatWorkerDockFrame } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import {
@@ -9,11 +9,11 @@ import {
   NativeChatWorkerApprovalStack
 } from './NativeChatWorkerApprovals'
 import type { NativeChatWorkerApproval } from './native-chat-worker-approval-feed'
-import type { OrchestrationCrewRow } from '../../../../../shared/orchestration/orchestration-crew'
+import type { OrchestrationCrewRow } from '#shared/orchestration/orchestration-crew'
 import type {
   WorkerApprovalOutcome,
   WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 
 const command = `cd ~/orca/workspaces/orca/github-install && python3 - <<'EOF'
 import json, pathlib
@@ -197,9 +197,7 @@ function pane(
   height = 'h-[760px]'
 ): React.JSX.Element {
   return (
-    <div
-      className={`native-chat-appearance flex ${height} flex-col bg-chat-pane pb-3 [container-type:size]`}
-    >
+    <div className={`native-chat-appearance flex ${height} flex-col bg-chat-pane pb-3`}>
       <NativeChatMessageList
         session={transcript}
         isWorking={false}
@@ -269,21 +267,6 @@ export const openWithOwnPrompt = defineFixture({
 export const twoOpenWithOwnPromptShort = defineFixture({
   width: 760,
   render: () => pane([openBash, openDocs], true, 'h-[520px]')
-})
-
-// A prompt only the worker's terminal can answer keeps its receipt inside the card.
-export const openWithTerminalReceipt = defineFixture({
-  width: 760,
-  render: () =>
-    pane([
-      openDocs,
-      closed('terminal', {
-        by: 'terminal-only',
-        decision: null,
-        reason: null,
-        reasonDelivered: false
-      })
-    ])
 })
 
 export const receiptInPlace = defineFixture({ width: 760, render: () => pane([]) })

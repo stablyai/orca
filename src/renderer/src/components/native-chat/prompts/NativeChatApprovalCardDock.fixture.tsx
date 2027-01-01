@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import type { StructuredPromptItem } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 import { NativeChatDock, NativeChatDockTranscript } from '../pane/dock/NativeChatDock'
 import {
@@ -36,7 +36,7 @@ function Pane({ height }: { height: number }) {
   return (
     <div
       data-native-chat-root="true"
-      className="native-chat-appearance relative flex flex-col overflow-hidden bg-chat-pane [container-type:size]"
+      className="native-chat-appearance relative flex flex-col overflow-hidden bg-chat-pane"
       style={{ ...nativeChatAppearanceStyle({}), height }}
     >
       <NativeChatSubagentSheetLayer paneKey="fixture:approval-dock" sessionKey="fixture">

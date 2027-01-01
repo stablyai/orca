@@ -2,9 +2,9 @@ import {
   isCaseInsensitiveRuntimeRoot,
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { WATCHER_IGNORE_DIRS } from '../../../../../../shared/file-watch/watcher-ignore-dirs'
+} from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { WATCHER_IGNORE_DIRS } from '#shared/file-watch/watcher-ignore-dirs'
 
 // Why the Library names: a macOS watch rooted above ~/Library skips it and its app containers (macos-protected-watch-exclusions).
 const IGNORED_WATCH_DIRS = new Set([

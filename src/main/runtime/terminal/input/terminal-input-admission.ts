@@ -26,7 +26,7 @@ export function assertTerminalInputAdmitted(
   }
 }
 
-export function createTerminalInputReservation(
+function createTerminalInputReservation(
   views: InputDriver,
   source: TerminalInputSource | undefined,
   reserveWrite: ((ptyId: string) => void) | undefined

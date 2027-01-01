@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { pruneMigrationUnsupportedEntries } from './agent-status-migration-unsupported-entries'
 import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
 

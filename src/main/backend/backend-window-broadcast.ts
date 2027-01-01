@@ -1,3 +1,4 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   type BackendCoreIpcHostSendChannel
@@ -7,7 +8,8 @@ import { setAllWindowBroadcaster } from '../host/full-window-broadcast-port'
 export type BackendHostSend = (
   senderId: number | null,
   channel: BackendCoreIpcHostSendChannel,
-  args: unknown[]
+  args: unknown[],
+  dispatch?: BackendRpcDispatch
 ) => Promise<void> | void
 
 const ALLOWED_HOST_SEND_CHANNELS = new Set<string>(BACKEND_CORE_IPC_HOST_SEND_CHANNELS)
@@ -24,7 +26,8 @@ export function sendBackendHostPush(
   hostSend: BackendHostSend,
   senderId: number | null,
   channel: string,
-  args: unknown[]
+  args: unknown[],
+  dispatch?: BackendRpcDispatch
 ): Promise<void> | void {
   if (!isBackendHostSendChannel(channel)) {
     if (!warnedUnlistedHostPushChannels.has(channel)) {
@@ -33,7 +36,7 @@ export function sendBackendHostPush(
     }
     return
   }
-  return hostSend(senderId, channel, args)
+  return hostSend(senderId, channel, args, dispatch)
 }
 
 /** Wires `broadcastToAllWindows` in the desktop backend for every allow-listed push channel. */

@@ -1,10 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { SyntaxColorSchemeContext } from '@/lib/syntax-highlighting/syntax-color-scheme'
-import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 export const fileChanges = defineFixture({
   width: 720,
@@ -261,41 +259,3 @@ export const planReplyTyped = defineFixture({
     />
   )
 })
-
-const planWithCode = {
-  ...planApproval,
-  subject: {
-    kind: 'plan' as const,
-    text: '## Plan\n\nAdd `greeting.txt`:\n\n```\nhello from the plan\n```\n\nThen print it:\n\n```ts\nconst text = await readFile("greeting.txt", "utf8")\nconsole.log(text)\n```'
-  }
-}
-
-/** A chat matching a terminal of either scheme; shoot with `--theme both` for the mismatched pairs. */
-const planInTerminalChat = (scheme: 'light' | 'dark') =>
-  defineFixture({
-    width: 760,
-    render: () => (
-      <SyntaxColorSchemeContext.Provider value={scheme}>
-        <div
-          className="native-chat-appearance bg-chat-pane pb-3"
-          data-native-chat-scheme={scheme}
-          style={nativeChatAppearanceStyle({
-            theme: scheme,
-            nativeChatAppearance: { matchTerminalInterface: true },
-            terminalUseSeparateLightTheme: true,
-            terminalThemeLight: 'Builtin Tango Light'
-          })}
-        >
-          <NativeChatApprovalCard
-            approval={planWithCode}
-            onChoose={() => {}}
-            onCancel={() => {}}
-            declineWords={replyWords('', true)}
-          />
-        </div>
-      </SyntaxColorSchemeContext.Provider>
-    )
-  })
-
-export const planCodeInLightChat = planInTerminalChat('light')
-export const planCodeInDarkChat = planInTerminalChat('dark')

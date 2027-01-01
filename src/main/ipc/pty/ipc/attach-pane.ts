@@ -9,7 +9,7 @@ import {
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import { isClosedPaneRefusal } from '#shared/workspace-layout/closed-pane-spawn-refusal'
-import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
+import { attachViewAfterHiddenStart } from '../../../pty/delivery/attach-only-view'
 import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { errorMessage } from '#shared/errors/error-message'
@@ -37,7 +37,7 @@ export function mayAttachPty(
   if (!holders.resolveSlotForSender(event.sender)) {
     return false
   }
-  const ownership = deps.runtime?.windowOwnership
+  const ownership = deps.runtime?.parts.window.windowOwnership
   // Before the first bind, the main delivery slot says nothing about who owns a saved pane.
   if (
     ownership &&

@@ -33,13 +33,14 @@ import type { FrontDoorHold } from './front-door-hold'
 import type { HostConnections } from './host-connections'
 import type { HostDatabase } from './host-database'
 import type { HostErasure } from './host-erasure'
+import type { HostOwnership } from './host-ownership'
 import type { ObjectAlarm } from './object-alarm'
 
 type DirectorOwned = { outcome: 'director_owned' }
 type Refused = ReplayRefusal | DirectorOwned
 export type ExportAnswer =
   | Refused
-  | { outcome: 'busy' }
+  | { outcome: 'busy' | 'mismatch' }
   | { outcome: 'exported'; assignment: StoredAssignment | null; devices: DeviceRow[] }
 export type EraseAnswer = { outcome: 'erased' | 'busy' | 'mismatch' | ReplayRefusal['outcome'] }
 export type DrainAnswer = Refused | { outcome: 'idle' } | { outcome: 'drained'; controls: number }
@@ -52,6 +53,7 @@ type AdminNeeds = {
   connections: Pick<HostConnections, 'closeAllSplices'>
   placement: Pick<DirectorPlacement, 'handedUrl'>
   frontDoor: Pick<FrontDoorHold, 'hold' | 'release'>
+  ownership: Pick<HostOwnership, 'awaitsProof' | 'claimPushed' | 'forget'>
   erasure: Pick<HostErasure, 'marked' | 'wipe'>
   alarm: Pick<ObjectAlarm, 'reschedule'>
 }
@@ -67,7 +69,7 @@ export class HostAdmin {
     body: AssignBody,
     replay?: AdminReplayGuard | null
   ): Promise<AssignResult | Refused> {
-    const { sockets, database, connections, placement, frontDoor, alarm } = this.needs
+    const { sockets, database, connections, placement, frontDoor, ownership, alarm } = this.needs
     if (this.directorOwned('assign')) {
       return { outcome: 'director_owned' }
     }
@@ -80,6 +82,18 @@ export class HostAdmin {
     const native = (await placement.handedUrl()) !== undefined
     const kept = body.devices !== undefined && database.store.keepsHostData(body, native)
     const result = await database.store.applyAssignment(body, undefined, { native })
+    if (result.outcome === 'owner_conflict') {
+      if (body.cellId !== edgeConfig(this.env).cellId) {
+        // This account was placed elsewhere: whatever it waited for here is void.
+        await ownership.forget(body.userId)
+        return result
+      }
+      // Taken as far as the director is concerned: its row must name the epoch the desktop, once
+      // it proves the host key, says hello with.
+      await ownership.claimPushed(body)
+      metric(this.env, 'director', 1, 'legacy_assign:owner_claim')
+      return { outcome: 'applied', assignmentEpoch: body.assignmentEpoch }
+    }
     database.assignmentWritten()
     const placed = result.outcome === 'applied' || result.outcome === 'unchanged'
     if (kept && placed) {
@@ -102,14 +116,29 @@ export class HostAdmin {
 
   // The director's move away: refused while the desktop is connected (it alone can change
   // devices); otherwise the host is frozen (hello and phones get WRONG_CELL) and snapshotted.
-  async export(replay?: AdminReplayGuard | null): Promise<ExportAnswer> {
-    const { sockets, liveness, database, connections, frontDoor, alarm } = this.needs
+  // Only for the account that holds the host. `userId` is absent from a Worker or director deployed
+  // before it was sent: busy, which that director retries (a 400 would count as an edge outage).
+  async export(
+    replay: AdminReplayGuard | null | undefined,
+    userId: string | undefined
+  ): Promise<ExportAnswer> {
+    const { sockets, liveness, database, connections, frontDoor, ownership, alarm } = this.needs
     if (this.directorOwned('export')) {
       return { outcome: 'director_owned' }
     }
     const refused = await this.claimJti(replay)
     if (refused) {
       return refused
+    }
+    if (userId === undefined) {
+      return { outcome: 'busy' }
+    }
+    const assignment = database.store.assignment()
+    if (assignment && assignment.userId !== userId) {
+      // An unproven push's devices never left the director: nothing here to take back.
+      return (await ownership.awaitsProof(userId))
+        ? { outcome: 'exported', assignment: null, devices: [] }
+        : { outcome: 'mismatch' }
     }
     await liveness.closeSilent()
     if (sockets.live().length > 0) {
@@ -119,7 +148,7 @@ export class HostAdmin {
     await frontDoor.hold()
     await connections.closeAllSplices(RELAY_CLOSE_CODE.WRONG_CELL, 'host moving')
     await alarm.reschedule()
-    return { outcome: 'exported', assignment: database.store.assignment(), devices }
+    return { outcome: 'exported', assignment, devices }
   }
 
   // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes
@@ -128,7 +157,7 @@ export class HostAdmin {
   // An erasure wipes the recorded jti with everything else: a copy of the token then finds an
   // empty object, and erasing it again changes nothing.
   async erase(userId: string, replay?: AdminReplayGuard | null): Promise<EraseAnswer> {
-    const { sockets, liveness, database, erasure } = this.needs
+    const { sockets, liveness, database, erasure, ownership } = this.needs
     const refused = await this.claimJti(replay)
     if (refused) {
       return refused
@@ -136,6 +165,7 @@ export class HostAdmin {
     const assignment = database.store.assignment()
     // Another account now holds this machine's object; its move on wiped the earlier account's data.
     if (assignment && assignment.userId !== userId) {
+      await ownership.forget(userId)
       return { outcome: 'mismatch' }
     }
     await liveness.closeSilent()

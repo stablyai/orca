@@ -5,7 +5,7 @@ import { isBrowserSignInImportRunning } from '../assemble-chrome/feedback/browse
 import type {
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
 import { appStoreActions } from '@/store/actions'
 
 export type BrowserResourceNotice =
