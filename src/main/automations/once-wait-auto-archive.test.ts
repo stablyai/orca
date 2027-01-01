@@ -5,10 +5,19 @@ import { tmpdir } from 'node:os'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { AutomationService } from './automation-service'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
-import { AUTOMATION_RUN_CANCELLED_ERROR } from '#shared/automations/history/automation-run'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
+import {
+  AUTOMATION_RUN_CANCELLED_ERROR,
+  type AutomationRun
+} from '#shared/automations/history/automation-run'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
-import { pendingWaits } from '#shared/automation-once'
+import { pendingWaits, WAIT_EXPIRY_MS } from '#shared/automation-once'
 import { waitEndEffects } from '../bots/automations/bot-waits'
+import { isTheirs } from '../bots/team-share/teammate-automations'
+import { runDueAutomations } from './automation-due-runs'
+import type { AutomationTriggerRunContext } from './automation-trigger-runs'
 import { archiveEndedOnceWaits } from './once-wait-archive-host'
 import { AUTOMATION_METHODS } from '../runtime/rpc/methods/automations/automations'
 import {
@@ -414,5 +423,316 @@ describe('main-process one-time bot wait auto-archiving and bulk cleanup', () =>
     const live = store.listAutomations().find((entry) => entry.id === toggledWait.id)
     expect(live?.enabled).toBe(true)
     expect(live?.archivedAt).toBeUndefined()
+  })
+
+  it('launches an enabled unclaimed non-bot wait at its explicit deadline instead of auto-archiving it, and preserves it in bulk cleanup', async () => {
+    const now = Date.now()
+    const makeNonBotWait = (id: string, name: string, once: Automation['once']): Automation => ({
+      id,
+      name,
+      prompt: 'Run deadline check',
+      agentId: 'claude',
+      projectId: 'r1',
+      executionTargetType: 'local',
+      executionTargetId: 'local',
+      schedulerOwner: 'local_host_service',
+      workspaceMode: 'existing',
+      workspaceId: 'wt-1',
+      baseBranch: null,
+      timezone: 'UTC',
+      ...EVENT_ONLY_SCHEDULE,
+      enabled: true,
+      nextRunAt: EVENT_ONLY_SCHEDULE.dtstart,
+      missedRunPolicy: 'run_once_within_grace',
+      missedRunGraceMinutes: 720,
+      createdAt: now,
+      updatedAt: now,
+      once
+    })
+
+    const explicitNonBot = makeNonBotWait('nb-explicit', 'Non-bot deadline wait', {
+      by: now + 1_000
+    })
+    const undatedNonBot = makeNonBotWait('nb-undated', 'Non-bot undated wait', {})
+    const nonBotRecords = new Map<string, Automation>([
+      [explicitNonBot.id, explicitNonBot],
+      [undatedNonBot.id, undatedNonBot]
+    ])
+
+    // Bulk cleanup after both horizons preserves the explicit-deadline wait and archives the undated one.
+    const bulkResult = await archiveEndedOnceWaits({
+      automations: [...nonBotRecords.values()],
+      listRunsByAutomation: () => new Map(),
+      updateMany: async (batch) =>
+        batch.map((entry) => {
+          const current = nonBotRecords.get(entry.id)
+          if (!current) {
+            return { id: entry.id, error: new Error('not found') }
+          }
+          const updated: Automation = { ...current, ...entry.updates }
+          nonBotRecords.set(entry.id, updated)
+          return { id: entry.id, automation: updated }
+        }),
+      now: now + WAIT_EXPIRY_MS + HOUR
+    })
+    expect(bulkResult.archivedIds).toEqual([undatedNonBot.id])
+    expect(bulkResult.archivedCount).toBe(1)
+    expect(bulkResult.preservedCount).toBe(1)
+    expect(nonBotRecords.get(explicitNonBot.id)?.enabled).toBe(true)
+    expect(nonBotRecords.get(explicitNonBot.id)?.archivedAt).toBeUndefined()
+    expect(nonBotRecords.get(undatedNonBot.id)?.archivedReason).toBe('expired')
+
+    // Scheduler pass launches the explicit-deadline non-bot wait instead of archiving it before runOnceDue.
+    const liveWait = makeNonBotWait('nb-launch', 'Non-bot deadline launch', { by: now + 1_000 })
+    const runs: AutomationRun[] = []
+    const archivedCalls: string[] = []
+    const launchedIds: string[] = []
+    const ctx: AutomationTriggerRunContext = {
+      store: {
+        listAutomations: () => [liveWait],
+        listAutomationRuns: () => runs,
+        listAutomationRunsByAutomation: () => new Map([[liveWait.id, runs]]),
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: () => null,
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
+      },
+      runs: {
+        createRun: async (automation, scheduledFor, trigger = 'scheduled') => {
+          const run: AutomationRun = {
+            id: `run-${runs.length + 1}`,
+            automationId: automation.id,
+            title: automation.name,
+            scheduledFor,
+            trigger,
+            workspaceId: automation.workspaceId,
+            sessionKind: 'terminal',
+            chatSessionId: null,
+            terminalSessionId: null,
+            outputSnapshot: null,
+            usage: null,
+            error: null,
+            startedAt: scheduledFor,
+            dispatchedAt: scheduledFor,
+            createdAt: scheduledFor,
+            status: 'pending'
+          }
+          runs.push(run)
+          return run
+        },
+        repeatSkip: async () => null,
+        foldEvent: async () => null,
+        updateRun: async () => {
+          throw new Error('unexpected updateRun')
+        },
+        commitRun: async () => {
+          throw new Error('unexpected commitRun')
+        },
+        advanceNextRun: async () => liveWait
+      },
+      wakeGateDelayMs: 0,
+      inLane: (_id, operation) => operation(),
+      resolveTarget: () => ({ ok: false, error: 'none' }),
+      describeRefusal: async () => null,
+      dispatch: async () => {
+        throw new Error('unexpected dispatch')
+      },
+      launch: (automation) => {
+        launchedIds.push(automation.id)
+      },
+      once: null,
+      archiveOnceWait: async (automationId) => {
+        archivedCalls.push(automationId)
+        return true
+      }
+    }
+
+    await runDueAutomations({
+      ctx,
+      now: now + 2_000,
+      isActive: () => true,
+      captureTarget: (listed) => listed
+    })
+
+    expect(archivedCalls).toEqual([])
+    expect(launchedIds).toEqual([liveWait.id])
+  })
+
+  it('authorizes waits with distinct viaAccount or role separately so an owned wait cannot admit an unowned wait', async () => {
+    const now = Date.now()
+    const createBotWaitWithTarget = (name: string, bot: AutomationBotTarget) =>
+      store.createAutomation({
+        name,
+        prompt: 'Check status',
+        agentId: 'claude',
+        projectId: 'r1',
+        workspaceMode: 'existing',
+        workspaceId: 'folder:fw-1',
+        timezone: 'UTC',
+        ...EVENT_ONLY_SCHEDULE,
+        enabled: false,
+        bot,
+        once: { by: now + HOUR }
+      })
+
+    const callerPerson: BotRequestPerson = {
+      kind: 'person',
+      source: 'orca',
+      userId: 'acct-caller',
+      workspaceId: null,
+      role: 'member'
+    }
+
+    // Case 1: same Slack login (source, workspaceId, userId, relayed) but different viaAccount.
+    const ownedByViaAccount = createBotWaitWithTarget('Owned viaAccount', {
+      botId: 'bot-1',
+      runsIn: 'chat',
+      resultsTo: 'chat',
+      isFor: {
+        kind: 'person',
+        source: 'slack',
+        workspaceId: 'T1',
+        userId: 'U1',
+        role: 'member',
+        viaAccount: 'acct-caller'
+      }
+    })
+    const unownedByViaAccount = createBotWaitWithTarget('Unowned viaAccount', {
+      botId: 'bot-1',
+      runsIn: 'chat',
+      resultsTo: 'chat',
+      isFor: {
+        kind: 'person',
+        source: 'slack',
+        workspaceId: 'T1',
+        userId: 'U1',
+        role: 'member',
+        viaAccount: 'acct-other'
+      }
+    })
+
+    const viaChecked: (AutomationBotTarget | undefined)[] = []
+    const viaUpdateMany = vi.fn(async (batch: Parameters<typeof store.updateAutomations>[0]) =>
+      store.updateAutomations(batch)
+    )
+    await expect(
+      runArchiveEndedWaits({
+        params: { botId: 'bot-1', automationIds: [ownedByViaAccount.id, unownedByViaAccount.id] },
+        caller: 'member-chat',
+        userDataPath: () => testState.dir,
+        deps: {
+          listForScope: () => ({
+            automations: [ownedByViaAccount, unownedByViaAccount],
+            items: []
+          }),
+          listRunsByAutomation: (ids) => store.listAutomationRunsByAutomation(ids),
+          updateMany: viaUpdateMany,
+          isLookAroundCaller: () => false,
+          assertCallerMayArchive: async (bot) => {
+            viaChecked.push(bot)
+            if (!bot || !isTheirs(bot, callerPerson)) {
+              throw new Error(
+                'Only the owner, or somebody with full access, can archive ended waits.'
+              )
+            }
+          }
+        }
+      })
+    ).rejects.toThrow('Only the owner')
+    expect(viaChecked).toHaveLength(2)
+    expect(viaUpdateMany).not.toHaveBeenCalled()
+    expect(
+      store.listAutomations().find((entry) => entry.id === unownedByViaAccount.id)?.archivedAt
+    ).toBeUndefined()
+
+    // Case 2: same Slack login and viaAccount but different role ('member' vs 'owner').
+    const unownedByRole = createBotWaitWithTarget('Unowned owner role', {
+      botId: 'bot-1',
+      runsIn: 'chat',
+      resultsTo: 'chat',
+      isFor: {
+        kind: 'person',
+        source: 'slack',
+        workspaceId: 'T1',
+        userId: 'U1',
+        role: 'owner',
+        viaAccount: 'acct-caller'
+      }
+    })
+    const roleChecked: (AutomationBotTarget | undefined)[] = []
+    const roleUpdateMany = vi.fn(async (batch: Parameters<typeof store.updateAutomations>[0]) =>
+      store.updateAutomations(batch)
+    )
+    await expect(
+      runArchiveEndedWaits({
+        params: { botId: 'bot-1', automationIds: [ownedByViaAccount.id, unownedByRole.id] },
+        caller: 'member-chat',
+        userDataPath: () => testState.dir,
+        deps: {
+          listForScope: () => ({
+            automations: [ownedByViaAccount, unownedByRole],
+            items: []
+          }),
+          listRunsByAutomation: (ids) => store.listAutomationRunsByAutomation(ids),
+          updateMany: roleUpdateMany,
+          isLookAroundCaller: () => false,
+          assertCallerMayArchive: async (bot) => {
+            roleChecked.push(bot)
+            if (!bot || !isTheirs(bot, callerPerson)) {
+              throw new Error(
+                'Only the owner, or somebody with full access, can archive ended waits.'
+              )
+            }
+          }
+        }
+      })
+    ).rejects.toThrow('Only the owner')
+    expect(roleChecked).toHaveLength(2)
+    expect(roleUpdateMany).not.toHaveBeenCalled()
+    expect(
+      store.listAutomations().find((entry) => entry.id === unownedByRole.id)?.archivedAt
+    ).toBeUndefined()
+
+    // Case 3: matching on every ownership field deduplicates to one auth check and archives both.
+    const ownedDuplicate = createBotWaitWithTarget('Owned duplicate', {
+      botId: 'bot-1',
+      runsIn: 'chat',
+      resultsTo: 'chat',
+      isFor: {
+        kind: 'person',
+        source: 'slack',
+        workspaceId: 'T1',
+        userId: 'U1',
+        role: 'member',
+        viaAccount: 'acct-caller'
+      }
+    })
+    const dedupChecked: (AutomationBotTarget | undefined)[] = []
+    const dedupResult = await runArchiveEndedWaits({
+      params: { botId: 'bot-1', automationIds: [ownedByViaAccount.id, ownedDuplicate.id] },
+      caller: 'member-chat',
+      userDataPath: () => testState.dir,
+      deps: {
+        listForScope: () => ({ automations: store.listAutomations(), items: [] }),
+        listRunsByAutomation: (ids) => store.listAutomationRunsByAutomation(ids),
+        updateMany: async (batch) => store.updateAutomations(batch),
+        isLookAroundCaller: () => false,
+        assertCallerMayArchive: async (bot) => {
+          dedupChecked.push(bot)
+          if (!bot || !isTheirs(bot, callerPerson)) {
+            throw new Error(
+              'Only the owner, or somebody with full access, can archive ended waits.'
+            )
+          }
+        }
+      }
+    })
+    expect(dedupChecked).toHaveLength(1)
+    expect(dedupResult.archivedCount).toBe(2)
+    expect(new Set(dedupResult.archivedIds)).toEqual(
+      new Set([ownedByViaAccount.id, ownedDuplicate.id])
+    )
   })
 })

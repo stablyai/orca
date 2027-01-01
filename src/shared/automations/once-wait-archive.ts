@@ -22,7 +22,8 @@ export type OnceWaitLifecycleState =
   | OnceWaitArchiveReason
 
 export type ClassifyOnceWaitOptions = {
-  /** Keep an enabled bot wait past expiry pending until the host runs its deadline wake-up or resumes from pause. */
+  /** Keep an enabled wait with a deadline wake-up to run (any bot wait, or a non-bot wait with
+   *  an explicit `once.by`) pending until the host launches or settles it. */
   preservePausedBotExpiry?: boolean
 }
 
@@ -125,7 +126,7 @@ export function classifyOnceWait(
   if (dueAt !== null && dueAt <= now) {
     if (
       options?.preservePausedBotExpiry &&
-      automation.bot &&
+      (automation.bot || automation.once.by !== undefined) &&
       !hasTerminalNonPausedSkip(automation, runs)
     ) {
       return 'pending'

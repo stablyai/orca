@@ -221,6 +221,67 @@ describe('one-time bot wait archive classification', () => {
     ).toBe('expired')
   })
 
+  it('preserves unclaimed explicit-deadline non-bot waits under preservePausedBotExpiry while expiring undated or settled ones', () => {
+    const explicitDeadlineNonBot = makeAutomation({
+      id: 'w-nonbot-explicit',
+      bot: undefined,
+      enabled: true,
+      once: { by: NOW - 1_000 }
+    })
+    const undatedExpiredNonBot = makeAutomation({
+      id: 'w-nonbot-undated',
+      bot: undefined,
+      enabled: true,
+      createdAt: NOW - WAIT_EXPIRY_MS - 1_000,
+      once: {}
+    })
+
+    expect(
+      classifyOnceWait(explicitDeadlineNonBot, [], NOW, { preservePausedBotExpiry: true })
+    ).toBe('pending')
+    expect(classifyOnceWait(undatedExpiredNonBot, [], NOW, { preservePausedBotExpiry: true })).toBe(
+      'expired'
+    )
+
+    expect(
+      classifyOnceWait(
+        explicitDeadlineNonBot,
+        [
+          makeRun({
+            id: 'r-nb-missed',
+            automationId: 'w-nonbot-explicit',
+            status: 'skipped_missed'
+          })
+        ],
+        NOW,
+        { preservePausedBotExpiry: true }
+      )
+    ).toBe('expired')
+    expect(
+      classifyOnceWait(
+        explicitDeadlineNonBot,
+        [makeRun({ id: 'r-nb-done', automationId: 'w-nonbot-explicit', status: 'completed' })],
+        NOW,
+        { preservePausedBotExpiry: true }
+      )
+    ).toBe('finished')
+    expect(
+      classifyOnceWait(
+        explicitDeadlineNonBot,
+        [
+          makeRun({
+            id: 'r-nb-cancel',
+            automationId: 'w-nonbot-explicit',
+            status: 'dispatch_failed',
+            error: AUTOMATION_RUN_CANCELLED_ERROR
+          })
+        ],
+        NOW,
+        { preservePausedBotExpiry: true }
+      )
+    ).toBe('cancelled')
+  })
+
   it('partitions live waits, ended waits, archived waits, and recurring automations in buildBotActivity', () => {
     const bot = makeBot()
     const recurring = makeAutomation({

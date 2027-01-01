@@ -19,13 +19,21 @@ function botTargetAuthKey(bot: AutomationBotTarget | undefined): string {
   }
   const isFor = bot.isFor
   const who = !isFor
-    ? ''
+    ? null
     : isFor.kind === 'owner'
-      ? 'owner'
+      ? ['owner']
       : isFor.kind === 'unknown'
-        ? `unknown:${isFor.notOwner ? 'not-owner' : ''}`
-        : `${isFor.source}:${isFor.workspaceId ?? ''}:${isFor.userId}:${isFor.relayed ? 'r' : ''}`
-  return `${bot.botId}|${bot.home ?? ''}|${who}`
+        ? ['unknown', Boolean(isFor.notOwner)]
+        : [
+            'person',
+            isFor.source,
+            isFor.workspaceId ?? null,
+            isFor.userId,
+            isFor.viaAccount ?? null,
+            isFor.role ?? null,
+            Boolean(isFor.relayed)
+          ]
+  return JSON.stringify([bot.botId, bot.home ?? null, who])
 }
 
 export type ArchiveEndedWaitsRpcDeps = {
@@ -96,8 +104,8 @@ export async function runArchiveEndedWaits(input: {
     if (checkedTargets.has(key)) {
       continue
     }
-    checkedTargets.add(key)
     await deps.assertCallerMayArchive(candidate.bot)
+    checkedTargets.add(key)
   }
   // Reread live stored records after awaited authorization so concurrently re-enabled waits are skipped.
   const freshAll = withoutWslMoveHostHeldAutomations(deps.listForScope(), userDataPath)
