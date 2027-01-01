@@ -2401,6 +2401,7 @@
         "importedOne": "1 個の変数を追加しました",
         "importedMany": "{{count}} 個の変数を追加しました",
         "invalidNameShort": "A–Z、0–9、_ を使用してください",
+        "invalidNameMixedCase": "A–Z、a–z、0–9、_ を使用してください",
         "duplicateName": "{{key}} はすでに存在します",
         "removedToast": "{{key}} を削除しました",
         "title": "環境変数",

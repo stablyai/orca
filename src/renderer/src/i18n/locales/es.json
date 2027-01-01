@@ -2451,6 +2451,7 @@
         "importedOne": "Se agregó 1 variable",
         "importedMany": "Se agregaron {{count}} variables",
         "invalidNameShort": "Usa A–Z, 0–9 y _",
+        "invalidNameMixedCase": "Usa A–Z, a–z, 0–9 y _",
         "duplicateName": "{{key}} ya existe",
         "removedToast": "Se quitó {{key}}",
         "title": "Variables de entorno",

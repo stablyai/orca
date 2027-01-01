@@ -3712,6 +3712,7 @@
         "importedOne": "Added 1 variable",
         "importedMany": "Added {{count}} variables",
         "invalidNameShort": "Use A–Z, 0–9, and _",
+        "invalidNameMixedCase": "Use A–Z, a–z, 0–9, and _",
         "duplicateName": "{{key}} already exists",
         "removedToast": "Removed {{key}}",
         "saveError": "Could not save environment variables. Try again.",

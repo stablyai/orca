@@ -3923,6 +3923,7 @@
         "importedOne": "Добавлена 1 переменная",
         "importedMany": "Добавлено переменных: {{count}}",
         "invalidNameShort": "Используйте A–Z, 0–9 и _",
+        "invalidNameMixedCase": "Используйте A–Z, a–z, 0–9 и _",
         "duplicateName": "Переменная {{key}} уже существует",
         "removedToast": "Удалено: {{key}}",
         "title": "Переменные окружения",
