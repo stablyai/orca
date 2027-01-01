@@ -1364,7 +1364,10 @@
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
         "undoAction": "Deshacer",
         "nothingToUndo": "No queda nada que deshacer: esas líneas han cambiado desde entonces.",
-        "empty": "Aún no hay cambios."
+        "empty": "Aún no hay cambios.",
+        "approved": "Aprobado por {{name}}, solicitado por {{asker}}",
+        "theOwner": "el propietario",
+        "somebody": "alguien"
       },
       "muteNotifications": "Silenciar notificaciones",
       "muteNotificationsDescription": "Deja de enviar notificaciones del sistema. Los indicadores de no leídos siguen apareciendo.",
@@ -23662,7 +23665,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automatizaciones",
-        "itemsSender": "Elementos",
         "backgroundTasksSender": "Tareas en segundo plano",
         "sideChatSender": "Chat lateral",
         "unnamedSender": "un agente",
@@ -25052,6 +25054,7 @@
         "messageTrust": "No volver a preguntar por esta aplicación en este chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} h {{minutes}} min",
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"

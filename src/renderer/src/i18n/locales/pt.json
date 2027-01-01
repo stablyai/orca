@@ -4161,7 +4161,10 @@
         "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
         "undoAction": "Desfazer",
         "nothingToUndo": "Nada para desfazer: essas linhas mudaram desde então.",
-        "empty": "Nenhuma mudança ainda."
+        "empty": "Nenhuma mudança ainda.",
+        "approved": "{{name}} aprovou o que {{asker}} pediu",
+        "theOwner": "O proprietário",
+        "somebody": "alguém"
       },
       "notifyNeedsPermission": "Precisa de permissão",
       "notifyNeedsPermissionDescription": "Quando o bot ou um worker precisa da sua aprovação.",
@@ -25978,7 +25981,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automações",
-        "itemsSender": "Itens",
         "backgroundTasksSender": "Tarefas em segundo plano",
         "sideChatSender": "Chat paralelo",
         "unnamedSender": "um agente",
@@ -27447,6 +27449,7 @@
         "messageTrust": "Não perguntar novamente para este app neste chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}}h {{minutes}}m",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "seconds": "{{seconds}}s"

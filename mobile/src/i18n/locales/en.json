@@ -245,7 +245,10 @@
         "cli": "From the Orca CLI",
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
-        "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes"
+        "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
+        "approved": "Approved by {{name}}, asked for by {{asker}}",
+        "theOwner": "the owner",
+        "somebody": "somebody"
       },
       "githubStatus": {
         "notInstalled": "Orca not installed",
@@ -9997,7 +10000,9 @@
       "letBotReactHelp": "Each result starts a turn so {{name}} can act on it.",
       "time": "Time",
       "minute": "Minute",
-      "runs": "Runs"
+      "runs": "Runs",
+      "changedSinceTyped": "The saved text has changed since you typed this. Saving replaces it.",
+      "useStoredText": "Use the saved text"
     },
     "botEvents": {
       "label": "Events",

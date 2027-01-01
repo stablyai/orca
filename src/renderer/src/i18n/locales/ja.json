@@ -1548,6 +1548,9 @@
         "undoAction": "元に戻す",
         "nothingToUndo": "元に戻せるものはありません: それらの行はその後変更されています。",
         "empty": "まだ変更はありません。",
+        "approved": "承認: {{name}}、依頼: {{asker}}",
+        "theOwner": "所有者",
+        "somebody": "誰か",
         "tidied_one": "{{count}} 行を整理しました"
       },
       "muteNotifications": "通知をミュート",
@@ -5062,7 +5065,7 @@
         "b73717af92": "次へ",
         "0c8df28045": "次のページ",
         "ae859c816b": "ページ{{value0}}",
-        "cd171f3391": "...",
+        "cd171f3391": "…",
         "297a805b64": "前へ",
         "6cd6b3ae6a": "前のページへ",
         "e65757a338": "ページネーション",
@@ -20847,7 +20850,7 @@
           "namedWorkspaceGone": "{{name}} は利用できなくなりました",
           "workspaceGone": "ワークスペースは利用できなくなりました",
           "noWorkspaceLaunched": "ワークスペースは起動されていません",
-          "handledInTurn": "Bot の会話で回答済み"
+          "handledInTurn": "ボットの会話で回答済み"
         },
         "runWorkspaceDisplay": {
           "notLaunched": "未起動",
@@ -23293,7 +23296,6 @@
       },
       "agentMessage": {
         "automationsSender": "自動化",
-        "itemsSender": "アイテム",
         "backgroundTasksSender": "バックグラウンドタスク",
         "sideChatSender": "サイドチャット",
         "unnamedSender": "Agent",
@@ -24770,6 +24772,7 @@
         "showServer": "{{server}} のアプリを表示"
       },
       "duration": {
+        "hoursMinutes": "{{hours}}時間 {{minutes}}分",
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
         "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
         "seconds": "{{seconds}}秒"
@@ -28049,7 +28052,7 @@
     "recentValidationFailed": "最近のファイルを確認できませんでした: {{error}}",
     "installRipgrepOnRemote": ".gitignore の設定に従ってファイルを高速に一覧表示するには、リモートホストに <code>ripgrep</code> をインストールしてください：",
     "scanTooLarge": "クイックオープンのスキャン対象が大きすぎます（{{reason}}）。",
-    "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)...",
+    "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)…",
     "workspaceSymbolsPrompt": "# の後に2文字以上入力してワークスペース内のシンボルを検索します。",
     "workspaceSymbolsLoading": "シンボルを検索中…",
     "workspaceSymbolsEmpty": "一致するシンボルがありません。"
@@ -35813,7 +35816,7 @@
       "noMatch": "{{query}} に一致する結果はありません",
       "owner": "オーナー",
       "peopleWithAccess": "アクセス権のあるメンバー",
-      "accessWarningTeam": "共有相手は、{{host}}とあなたのアカウントに、あなたと同じようにアクセスできる場合があります。",
+      "accessWarningTeam": "共有相手は、{{host}} とあなたのアカウントに、あなたと同じようにアクセスできる場合があります。",
       "fullAccess": "フルアクセス",
       "remove": "削除",
       "removePerson": "{{name}} を削除",
@@ -35843,11 +35846,11 @@
       "namesAnd": "、",
       "namesAndOneOther": "{{first}}、{{second}}、他 1 人",
       "namesAndOthers": "{{first}}、{{second}}、他 {{count}} 人",
-      "accessWarning": "共有相手は {{name}} を通じて {{host}} とアカウントを同じ権限で使用できます。",
+      "accessWarning": "共有相手は {{name}} を通じて、あなたと同じ権限で {{host}} とあなたのアカウントを使用できます。",
       "back": "戻る",
       "give": {
-        "files": "コマンドを実行し、すべてのファイルを変更する",
-        "accounts": "GitHub や Google などのアカウントを使用する",
+        "files": "コマンドを実行し、あなたの任意のファイルを変更する",
+        "accounts": "GitHub や Google など、あなたのアカウントを使用する",
         "chats": "自分のものを含め、{{name}} のすべてのチャットを読む",
         "titleOne": "このコンピュータの {{name}} へのアクセス権を {{person}} に付与しますか？",
         "titleMany": "このコンピュータの {{name}} へのアクセス権を {{count}} 人に付与しますか？",
@@ -35857,12 +35860,12 @@
       "teammate": "チームメイト",
       "everyone": {
         "title": "チーム全員",
-        "tooMany": "{{team}}は人数が多すぎます。ボットを共有できるのは{{max}}人までです。",
-        "paused": "現在、Orcaが{{team}}のメンバーを確認できないため、一時停止中です。",
-        "unreadable": "現在、Orcaはチームを通じて{{agent}}を使える人を読み取れません。",
-        "leftOutOne": "{{team}}の1人がまだ{{agent}}を使えません。ボットを共有できるのは{{max}}人までです。",
-        "leftOutMany": "{{team}}の{{people}}人がまだ{{agent}}を使えません。ボットを共有できるのは{{max}}人までです。",
-        "what": "{{team}}のメンバーは{{agent}}を使えます。管理者は変更したり、{{host}}を使ったりすることもできます。"
+        "tooMany": "{{team}} は人数が多すぎます。ボットを共有できるのは {{max}} 人までです。",
+        "paused": "現在、Orca が {{team}} のメンバーを確認できないため、一時停止中です。",
+        "unreadable": "現在、Orca はチームを通じて {{agent}} を使える人を読み取れません。",
+        "leftOutOne": "{{team}} の 1 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
+        "leftOutMany": "{{team}} の {{people}} 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
+        "what": "{{team}} のメンバーは {{agent}} を使えます。管理者は変更したり、{{host}} を使ったりすることもできます。"
       },
       "member": "メンバー"
     },
