@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useMemo, useState } from 'react'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -8,6 +8,7 @@ import { LINEAR_AGENT_SKILL_NAMES } from '@/lib/skills/installation/agent-featur
 import { getLinearAgentSkillUpdateTarget } from '@/hooks/skills/installation/linear-agent-skill-update-target'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
+  getLinearAgentSkillSetupSuccessDescription,
   getLinearAgentSkillSetupToastDescription,
   getLinearAgentSkillSetupToastTitle
 } from './linear-agent-skill-setup-copy'
@@ -23,10 +24,11 @@ import {
   getLinearPromptSetupCheckIdentity,
   getLinearPromptSkillDiscoveryTarget,
   getLocalDismissStorageKey,
-  readLocalDismissed,
   type LinearAgentSkillPromptSettings
 } from './linear-agent-skill-runtime'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLinearSkillSetupCheck } from './use-linear-skill-setup-check'
+import { useRememberedDismissal } from './use-remembered-dismissal'
 
 const LinearAgentSkillSetupDialog = lazyWithRetry(() => import('./LinearAgentSkillSetupDialog'), {
   reloadKey: 'linear-agent-skill-setup-dialog'
@@ -40,8 +42,6 @@ type LinearAgentSkillSetupPromptProps = {
   currentPlatform?: NodeJS.Platform
 }
 
-type SetupCheckResult = 'idle' | 'checking' | 'ready'
-
 export function LinearAgentSkillSetupPrompt({
   linked,
   remote,
@@ -51,8 +51,6 @@ export function LinearAgentSkillSetupPrompt({
 }: LinearAgentSkillSetupPromptProps): React.JSX.Element | null {
   const t = useTranslate()
   const [setupDialogOpen, setSetupDialogOpen] = useState(false)
-  const [setupCheckResult, setSetupCheckResult] = useState<SetupCheckResult>('idle')
-  const [activeSetupCheckIdentity, setActiveSetupCheckIdentity] = useState<string | null>(null)
   const agentRuntime = useMemo(
     () => getLinearPromptAgentRuntime(settings, currentPlatform, remote, projectRuntime),
     [currentPlatform, projectRuntime, remote, settings]
@@ -72,15 +70,7 @@ export function LinearAgentSkillSetupPrompt({
     [agentRuntime, projectRuntime]
   )
   const localDismissStorageKey = getLocalDismissStorageKey(agentRuntime)
-  const [localDismissed, setLocalDismissed] = useState(() =>
-    readLocalDismissed(localDismissStorageKey)
-  )
-  const [previousDismissStorageKey, setPreviousDismissStorageKey] = useState(localDismissStorageKey)
-  // Read runtime-scoped dismissal before paint so switching targets cannot flash the previous prompt state.
-  if (localDismissStorageKey !== previousDismissStorageKey) {
-    setPreviousDismissStorageKey(localDismissStorageKey)
-    setLocalDismissed(readLocalDismissed(localDismissStorageKey))
-  }
+  const [localDismissed, rememberDismissed] = useRememberedDismissal(localDismissStorageKey)
   const skill = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
     enabled: linked,
     discoveryTarget: skillDiscoveryTarget,
@@ -92,33 +82,17 @@ export function LinearAgentSkillSetupPrompt({
   )
   const setupReady = linked && !skill.loading && skill.installed
   const missingSetup = linked && !localDismissed && !skill.loading && !setupReady
-  const explicitCheckMatchesContext = activeSetupCheckIdentity === setupCheckIdentity
-  const showCheckingModal =
-    setupDialogOpen && setupCheckResult === 'checking' && explicitCheckMatchesContext
-  const showSuccessModal =
-    setupDialogOpen && setupCheckResult === 'ready' && explicitCheckMatchesContext
+  const { result: setupCheckResult, start: startSetupCheck } = useLinearSkillSetupCheck({
+    identity: setupCheckIdentity,
+    missingSetup,
+    setupReady
+  })
+  const showCheckingModal = setupDialogOpen && setupCheckResult === 'checking'
+  const showSuccessModal = setupDialogOpen && setupCheckResult === 'ready'
   const showSetupModal = setupDialogOpen && (missingSetup || showCheckingModal || showSuccessModal)
 
-  useEffect(() => {
-    if (setupCheckResult === 'idle') {
-      return
-    }
-    if (!explicitCheckMatchesContext) {
-      setSetupCheckResult('idle')
-      setActiveSetupCheckIdentity(null)
-      return
-    }
-    if (setupCheckResult === 'checking' && setupReady) {
-      setSetupCheckResult('ready')
-      return
-    }
-    if (missingSetup) {
-      setSetupCheckResult('idle')
-    }
-  }, [explicitCheckMatchesContext, missingSetup, setupCheckResult, setupReady])
   const dismissPermanently = (): void => {
-    localStorage.setItem(localDismissStorageKey, '1')
-    setLocalDismissed(true)
+    rememberDismissed()
     setSetupDialogOpen(false)
     dismissLinearAgentSkillSetupReminderToast(localDismissStorageKey)
   }
@@ -128,27 +102,13 @@ export function LinearAgentSkillSetupPrompt({
     resetLinearAgentSkillSetupReminderToastForRuntime(localDismissStorageKey)
   }
 
-  const successDescription = remote
-    ? t(
-        'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionRemote',
-        'Host agents can now use linked Linear tickets. Remote agent environments may still need their own setup.'
-      )
-    : agentRuntime.runtime === 'wsl'
-      ? t(
-          'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionWsl',
-          'WSL agents can now use linked Linear tickets from this workspace.'
-        )
-      : t(
-          'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescription',
-          'Agents can now read and update linked Linear tickets from this workspace.'
-        )
   const snoozeForSession = (): void => {
     snoozeLinearAgentSkillSetupReminderToast(localDismissStorageKey)
     setSetupDialogOpen(false)
   }
 
+  const successDescription = getLinearAgentSkillSetupSuccessDescription(remote, agentRuntime, t)
   const toastTitle = getLinearAgentSkillSetupToastTitle(t)
-
   const toastDescription = getLinearAgentSkillSetupToastDescription(remote, agentRuntime, t)
   const openSetupDialog = useCallback(() => setSetupDialogOpen(true), [])
 
@@ -177,8 +137,7 @@ export function LinearAgentSkillSetupPrompt({
         loading={showCheckingModal || skill.loading}
         error={skill.error}
         onRecheck={async () => {
-          setActiveSetupCheckIdentity(setupCheckIdentity)
-          setSetupCheckResult('checking')
+          startSetupCheck()
           await skill.refresh()
         }}
         onOpenChange={(open) => {

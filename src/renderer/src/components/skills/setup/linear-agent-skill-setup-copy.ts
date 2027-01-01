@@ -38,3 +38,25 @@ function getLinearAgentSkillSetupToastBaseDescription(t: Translate = translate):
     'Install the Linear skill to enable your agents to read and edit Linear tasks through the Orca CLI.'
   )
 }
+
+export function getLinearAgentSkillSetupSuccessDescription(
+  remote: boolean,
+  runtime: LocalAgentRuntime,
+  t: Translate = translate
+): string {
+  if (remote) {
+    return t(
+      'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionRemote',
+      'Host agents can now use linked Linear tickets. Remote agent environments may still need their own setup.'
+    )
+  }
+  return runtime.runtime === 'wsl'
+    ? t(
+        'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescriptionWsl',
+        'WSL agents can now use linked Linear tickets from this workspace.'
+      )
+    : t(
+        'auto.components.sidebar.LinearAgentSkillSetupPrompt.successDescription',
+        'Agents can now read and update linked Linear tickets from this workspace.'
+      )
+}
