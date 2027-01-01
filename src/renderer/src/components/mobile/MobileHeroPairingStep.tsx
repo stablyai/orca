@@ -8,7 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/colla
 import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { NetworkInterfacePicker } from './NetworkInterfacePicker'
 import { MobilePairingConnectionOptions } from './pairing/MobilePairingConnectionOptions'
-import { MobileRelayBetaNotice } from './pairing/MobileRelayBetaNotice'
+import { RelayCellLine, relayCellLabel } from './pairing/RelayCellLine'
 import { MachineNameField } from '../machine-identity/MachineNameField'
 import { MobilePairingLocalPathSwitch } from './MobilePairingLocalPathSwitch'
 import { useMobilePairingRelayLocalPath } from './use-mobile-pairing-relay-local-path'
@@ -19,6 +19,7 @@ import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile
 import { i18n, translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useMobileRelayStatus } from './use-mobile-relay-status'
 import { usePhoneSignInEmail } from './use-phone-sign-in-email'
 
 /** Why: one full sentence per device kind so translators own word order and punctuation. */
@@ -139,11 +140,16 @@ export function MobileHeroPairingStep({
   const pairingWasReadyRef = useRef(pairingUrl != null && !pairLoading)
   const usingRelay = connectionMode === 'automatic'
   const advertisesLocalPath = useMobilePairingRelayLocalPath() || !usingRelay
-  const [networkDisclosureOpen, setNetworkDisclosureOpen] = useState(false)
-  // Show custom addresses directly; their pinned row cannot be collapsed by a disclosure trigger.
-  const networkDisclosurePinned = selectedAddressIsCustom
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   // A browser client has no interface list; the server it is paired to picks the address.
-  const showNetworkRow = !isPairedWebClientWindow()
+  const hasLocalNetwork = !isPairedWebClientWindow()
+  const relayCell = relayCellLabel(useMobileRelayStatus().cellUrl)
+  const showRelayCell = usingRelay && relayCell !== null
+  // LAN needs a reachable address and a custom one was picked on purpose, so neither hides in Advanced.
+  const networkInSight =
+    hasLocalNetwork && advertisesLocalPath && (!usingRelay || selectedAddressIsCustom)
+  // A browser client can edit neither the name nor the local connection.
+  const showAdvanced = hasLocalNetwork || showRelayCell
   const signInEmail = usePhoneSignInEmail()
   const emptyQrMessage =
     !pairLoading && pairQrDataUrl == null
@@ -199,161 +205,74 @@ export function MobileHeroPairingStep({
   )
 
   return (
-    <div
-      className={cn('mp-pairing-layout', relayMintFailure != null && 'has-failure')}
-      style={pairingLayoutStyle}
-    >
-      <div className="mp-step2-copy mp-pairing-copy">
-        <div className="mp-eyebrow-row">
-          <div className="mp-step-num">2</div>
-          <span className="mp-eyebrow">
+    <div className="mp-pairing" style={pairingLayoutStyle}>
+      <div className="mp-pairing-code">
+        <div className="mp-pairing-copy">
+          <p className="mp-step-label">
             {t('auto.components.mobile.MobileHero.3960f5c339', 'Step 2 of 2')}
+          </p>
+          <h2 className="mp-h2">{pairDeviceHeading(t)}</h2>
+          <p className="mp-lead-sm">
+            {signInEmail ? (
+              <Trans
+                i18n={i18n}
+                defaults={t(
+                  'auto.components.mobile.MobileHero.openAppAndSignIn',
+                  'Open Orca Mobile and sign in as <strong>{{email}}</strong>, or scan this code.'
+                )}
+                values={{ email: signInEmail }}
+                components={{ strong: <strong className="wrap-anywhere" /> }}
+              />
+            ) : (
+              t(
+                'auto.components.mobile.MobileHero.scanWithApp',
+                'Open Orca Mobile and scan this code.'
+              )
+            )}
+          </p>
+        </div>
+        <div className="mp-pairing-qr">
+          <div className="mp-qr mp-qr-large" aria-busy={pairLoading}>
+            {pairQrDataUrl ? (
+              <img
+                src={pairQrDataUrl}
+                alt={t('auto.components.mobile.MobileHero.27735e5f4e', 'Pairing QR')}
+                className={cn(pairLoading && 'mp-qr-refreshing')}
+              />
+            ) : null}
+            {pairLoading ? (
+              <span className="mp-qr-loading">
+                {t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')}
+              </span>
+            ) : null}
+            {emptyQrMessage != null ? (
+              <span className="mp-qr-empty text-center text-xs text-muted-foreground px-3">
+                {emptyQrMessage}
+              </span>
+            ) : null}
+          </div>
+          <span className="sr-only" role="status" aria-live="polite">
+            {pairQrDataUrl != null && !pairLoading
+              ? t('auto.components.mobile.MobileHero.pairingCodeReady', 'Pairing code ready')
+              : ''}
           </span>
         </div>
-        <h2 className="mp-h2">{pairDeviceHeading(t)}</h2>
-        <p className="mp-lead-sm">
-          {signInEmail ? (
-            <Trans
-              i18n={i18n}
-              defaults={t(
-                'auto.components.mobile.MobileHero.openAppAndSignIn',
-                'Open Orca Mobile and sign in as <strong>{{email}}</strong>, or scan this code.'
-              )}
-              values={{ email: signInEmail }}
-              components={{ strong: <strong className="wrap-anywhere" /> }}
-            />
-          ) : (
-            t(
-              'auto.components.mobile.MobileHero.scanWithApp',
-              'Open Orca Mobile and scan this code.'
-            )
-          )}
-        </p>
-        <MachineNameField id="mobile-hero-machine-name" className="mp-pairing-machine" />
-      </div>
-      <div className="mp-pairing-relay">
-        <MobilePairingConnectionOptions
-          value={connectionMode}
-          onChange={onConnectionModeChange}
-          compact
-          relayMintFailure={relayMintFailure}
-          relayMintRetrying={relayMintFailure != null && pairLoading}
-        />
-        <MobileRelayBetaNotice className="mt-1.5" />
-      </div>
-      {relayMintFailure != null ? (
-        <MobileRelayMintFailureNotice
-          className="mp-pairing-failure"
-          failure={relayMintFailure}
-          onUseLan={onUseLan}
-          onRetry={onRetryRelay}
-          onCopyDiagnostics={onCopyRelayDiagnostics}
-          compact
-          busy={pairLoading}
-        />
-      ) : null}
-      <div className="mp-qr-stack mp-pairing-qr">
-        <div className="mp-qr mp-qr-large" aria-busy={pairLoading}>
-          {pairQrDataUrl ? (
-            <img
-              src={pairQrDataUrl}
-              alt={t('auto.components.mobile.MobileHero.27735e5f4e', 'Pairing QR')}
-              className={cn(pairLoading && 'mp-qr-refreshing')}
-            />
+        <div className="mp-pairing-actions">
+          {pairingQrError ? (
+            <p
+              className="flex w-full min-w-0 items-start gap-1.5 text-xs text-destructive"
+              role="alert"
+            >
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0">
+                {t(
+                  'auto.components.mobile.MobileHero.pairingQrError',
+                  'This pairing code couldn’t be rendered as a QR code. Copy it into Orca Mobile instead.'
+                )}
+              </span>
+            </p>
           ) : null}
-          {pairLoading ? (
-            <span className="mp-qr-loading">
-              {t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')}
-            </span>
-          ) : null}
-          {emptyQrMessage != null ? (
-            <span className="mp-qr-empty text-center text-xs text-muted-foreground px-3">
-              {emptyQrMessage}
-            </span>
-          ) : null}
-        </div>
-        <span className="sr-only" role="status" aria-live="polite">
-          {pairQrDataUrl != null && !pairLoading
-            ? t('auto.components.mobile.MobileHero.pairingCodeReady', 'Pairing code ready')
-            : ''}
-        </span>
-        {relayMintFailure == null ? (
-          <button
-            type="button"
-            className="mp-link-under"
-            onClick={onRegeneratePairing}
-            disabled={pairLoading || !canGeneratePairing}
-          >
-            {pairLoading
-              ? t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')
-              : pairQrDataUrl
-                ? t('auto.components.mobile.MobileHero.e59a252eca', 'Regenerate code')
-                : t('auto.components.mobile.MobileHero.a6cffbbb0b', 'Generate code')}
-          </button>
-        ) : null}
-        {pairingQrError ? (
-          <p
-            className="flex w-full min-w-0 items-start gap-1.5 text-xs text-destructive"
-            role="alert"
-          >
-            <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            <span className="min-w-0">
-              {t(
-                'auto.components.mobile.MobileHero.pairingQrError',
-                'This pairing code couldn’t be rendered as a QR code. Copy it into Orca Mobile instead.'
-              )}
-            </span>
-          </p>
-        ) : null}
-      </div>
-      <div className="mp-pairing-controls">
-        {!showNetworkRow ? null : usingRelay && !networkDisclosurePinned ? (
-          // Relay stays primary; this disclosure configures its optional nearby LAN/Tailscale endpoint.
-          <Collapsible
-            open={networkDisclosureOpen}
-            onOpenChange={setNetworkDisclosureOpen}
-            className="mb-[18px]"
-          >
-            <CollapsibleTrigger asChild>
-              <button type="button" className="mp-disclosure-trigger">
-                {t('auto.components.mobile.MobileHero.directAddressDisclosure', 'Local connection')}
-                <ChevronDown
-                  className={cn(
-                    'size-3.5 transition-transform',
-                    networkDisclosureOpen && 'rotate-180'
-                  )}
-                />
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              {/* Move the gap to the disclosure; ! overrides unlayered mobile-page.css, which outranks Tailwind utilities. */}
-              <div className="mt-2 space-y-2 [&>.mp-network-row]:mb-0!">
-                <MobilePairingLocalPathSwitch />
-                {advertisesLocalPath ? (
-                  <>
-                    <p className="mp-disclosure-hint">
-                      {t(
-                        'auto.components.mobile.MobileHero.directAddressHint',
-                        'Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.'
-                      )}
-                    </p>
-                    {networkRow}
-                  </>
-                ) : null}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        ) : usingRelay ? (
-          <div className="mb-[18px] space-y-2 [&>.mp-network-row]:mb-0!">
-            <MobilePairingLocalPathSwitch />
-            {advertisesLocalPath ? networkRow : null}
-          </div>
-        ) : (
-          networkRow
-        )}
-
-        <div className="mp-inline-actions">
-          <span className="mp-action-divider">
+          <span className="text-xs text-muted-foreground">
             {t('auto.components.mobile.MobileHero.4c1df4eba7', "Can't scan?")}
           </span>
           <button
@@ -370,13 +289,81 @@ export function MobileHeroPairingStep({
             {copyStatus === 'copied' &&
               t('auto.components.mobile.MobilePage.3c1f7168bb', 'Pairing code copied')}
           </span>
+          {relayMintFailure == null ? (
+            <button
+              type="button"
+              className="mp-quiet-action"
+              onClick={onRegeneratePairing}
+              disabled={pairLoading || !canGeneratePairing}
+            >
+              <RefreshCw />
+              {pairLoading
+                ? t('auto.components.mobile.MobileHero.65b3f2e8bc', 'Generating…')
+                : pairQrDataUrl
+                  ? t('auto.components.mobile.MobileHero.e59a252eca', 'Regenerate code')
+                  : t('auto.components.mobile.MobileHero.a6cffbbb0b', 'Generate code')}
+            </button>
+          ) : null}
         </div>
+      </div>
+      {relayMintFailure != null ? (
+        <MobileRelayMintFailureNotice
+          className="border-0 bg-transparent p-0"
+          failure={relayMintFailure}
+          onUseLan={onUseLan}
+          onRetry={onRetryRelay}
+          onCopyDiagnostics={onCopyRelayDiagnostics}
+          compact
+          busy={pairLoading}
+        />
+      ) : null}
+      <div className="mp-pairing-connection">
+        <MobilePairingConnectionOptions
+          value={connectionMode}
+          onChange={onConnectionModeChange}
+          columns
+          relayMintFailure={relayMintFailure}
+          relayMintRetrying={relayMintFailure != null && pairLoading}
+        />
+        {networkInSight ? networkRow : null}
         <WindowsFirewallNotice
           pairingReady={pairQrDataUrl != null && pairingEndpoint != null}
           address={selectedAddress}
           usingRelay={usingRelay}
-          className="mt-3"
+          className="border-0 bg-transparent p-0"
         />
+        {showAdvanced ? (
+          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <CollapsibleTrigger asChild>
+              <button type="button" className="mp-quiet-action">
+                {t('auto.components.settings.TerminalPane.5e5f06c82c', 'Advanced')}
+                <ChevronDown className={cn('transition-transform', advancedOpen && 'rotate-180')} />
+              </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="mp-pairing-advanced">
+                <MachineNameField id="mobile-hero-machine-name" />
+                {hasLocalNetwork && usingRelay ? (
+                  <div className="flex flex-col gap-3">
+                    <MobilePairingLocalPathSwitch />
+                    {advertisesLocalPath && !networkInSight ? (
+                      <>
+                        <p className="mp-disclosure-hint">
+                          {t(
+                            'auto.components.mobile.MobileHero.directAddressHint',
+                            'Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.'
+                          )}
+                        </p>
+                        {networkRow}
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+                {showRelayCell ? <RelayCellLine cell={relayCell} /> : null}
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+        ) : null}
       </div>
     </div>
   )

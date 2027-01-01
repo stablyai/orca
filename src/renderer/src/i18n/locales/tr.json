@@ -15430,6 +15430,7 @@
           "pathGroup": "Telefonun bu bilgisayara ulaşma yolu",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Telefon mobil veri veya herhangi bir Wi-Fi üzerinde olabilir. Yalnızca Relay için oturum açma gerekir.",
+          "signedInDescription": "Telefon mobil veri veya herhangi bir Wi-Fi üzerinde olabilir.",
           "relayUnavailable": "Orca Relay bu sürümde kullanılamıyor. LAN kullanın.",
           "signIn": "Relay için oturum aç",
           "signInAgain": "Tekrar oturum aç",
@@ -19412,7 +19413,6 @@
           "pairThisMac": "Bu Mac'i eşleştirin.",
           "pairThisPc": "Bu PC'yi eşleştirin.",
           "pairThisComputer": "Bu bilgisayarı eşleştirin.",
-          "directAddressDisclosure": "Yerel bağlantı",
           "directAddressHint": "Wi-Fi veya Tailscale üzerinden daha hızlı bir yakın bağlantı seçin. Uzaktayken Relay çalışmaya devam eder.",
           "androidHelp": {
             "guide": "Kurulum kılavuzu"

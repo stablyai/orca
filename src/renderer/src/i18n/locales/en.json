@@ -15441,6 +15441,7 @@
           "pathGroup": "How the phone reaches this computer",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Phone can be on cellular or any Wi‑Fi. Sign-in required for Relay only.",
+          "signedInDescription": "Phone can be on cellular or any Wi‑Fi.",
           "relayUnavailable": "Orca Relay isn’t available in this build. Use LAN.",
           "signIn": "Sign in for Relay",
           "signInAgain": "Sign in again",
@@ -19426,7 +19427,6 @@
           "pairThisMac": "Pair this Mac.",
           "pairThisPc": "Pair this PC.",
           "pairThisComputer": "Pair this computer.",
-          "directAddressDisclosure": "Local connection",
           "directAddressHint": "Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.",
           "androidHelp": {
             "guide": "Install guide"

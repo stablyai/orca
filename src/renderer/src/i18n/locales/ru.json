@@ -15971,6 +15971,7 @@
           "pathGroup": "Как телефон подключается к этому компьютеру",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Телефон может использовать мобильную сеть или любой Wi‑Fi. Вход нужен только для Relay.",
+          "signedInDescription": "Телефон может использовать мобильную сеть или любой Wi‑Fi.",
           "relayUnavailable": "Orca Relay недоступен в этой сборке. Используйте локальную сеть.",
           "signIn": "Войти для Relay",
           "signInAgain": "Войти снова",
@@ -20086,7 +20087,6 @@
           "pairThisMac": "Подключите этот Mac.",
           "pairThisPc": "Подключите этот ПК.",
           "pairThisComputer": "Подключите этот компьютер.",
-          "directAddressDisclosure": "Локальное подключение",
           "directAddressHint": "Выберите более быстрое подключение поблизости через Wi-Fi или Tailscale. Relay продолжит работать, когда вы будете далеко.",
           "androidHelp": {
             "guide": "Инструкция по установке"
