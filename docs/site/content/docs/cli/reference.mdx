@@ -154,7 +154,7 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
 
-After a timeout, Orca waits for the script’s own processes to stop and its output streams to close. If Orca cannot verify both, it keeps the checkout even with a waiver. A timed-out WSL script always blocks removal. Orca cannot track a process that starts a separate session and redirects its output. Orca does not wait for detached jobs after a successful script.
+After a timeout, Orca waits for the script’s own processes to stop and its output streams to close. If Orca cannot verify both, it keeps the checkout even with a waiver. A timed-out WSL script always blocks removal. Orca cannot track a process that moves into its own process group or session and redirects its output. Orca does not wait for detached jobs after a successful script.
 
 For a Git worktree, once any archive hook and the Git checks pass, `worktree rm` stops its terminals and agent sessions even without `--force`, then checks that they exited. Without `--force`, it refuses if Orca cannot prove they exited, possibly after some have already stopped. Pass `--force` to continue without that exit proof. A folder workspace's sessions are stopped best-effort, with no exit check.
 
