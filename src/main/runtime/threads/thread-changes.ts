@@ -122,17 +122,23 @@ export class ThreadChanges {
 
   /** Nothing can open a deleted chat again, so no device may go on listing it. */
   dropDeletedChats(deleted: Pick<DeletedChats, 'hasSession'> | undefined): void {
-    const gone = this.undeleted().filter(({ chat }) => chat && deleted?.hasSession(chat))
-    this.deps.store.batch(() => gone.forEach((record) => this.retire(record)))
+    const { store } = this.deps
+    const gone = Object.values(store.records()).filter(
+      ({ chat, choice }) => chat && choice?.state !== 'deleted' && deleted?.hasSession(chat)
+    )
+    store.batch(() => gone.forEach((record) => this.retire(record)))
   }
 
   /** `chatOf` answers only for a thread that no terminal has open. */
   dropAdoptedTerminals(chatOf: (record: ThreadRecord) => AdoptingChat | undefined): void {
-    const adopted = this.undeleted().flatMap((record) => {
-      const chat = record.chat ? undefined : chatOf(record)
+    const { store } = this.deps
+    const adopted = Object.values(store.records()).flatMap((record) => {
+      // A desktop that reports a later turn gives a deleted thread its look back.
+      const isRetired = record.choice?.state === 'deleted' && !record.last
+      const chat = record.chat || isRetired ? undefined : chatOf(record)
       return chat ? [{ record, chat }] : []
     })
-    this.deps.store.batch(() => {
+    store.batch(() => {
       for (const { record, chat } of adopted) {
         this.handLook(record, chat)
         this.retire(record)
@@ -147,12 +153,6 @@ export class ThreadChanges {
     if (last && needsLook && !known?.last && known?.choice?.state !== 'deleted') {
       store.put({ ...known, ...thread, last })
     }
-  }
-
-  private undeleted(): ThreadRecord[] {
-    return Object.values(this.deps.store.records()).filter(
-      ({ choice }) => choice?.state !== 'deleted'
-    )
   }
 
   private retire({ choice: _choice, last: _last, ...thread }: ThreadRecord): void {

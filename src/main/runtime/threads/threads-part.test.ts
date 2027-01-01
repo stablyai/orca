@@ -78,6 +78,17 @@ describe('terminal threads whose conversation a chat holds', () => {
     expect(synced(threadsWith(undefined, []), [elsewhere])[0]?.last).toEqual(last)
   })
 
+  it('deletes such a thread again when a desktop reports a turn from after its delete', () => {
+    installChats([chat])
+    const retired: ThreadRecord = { ...thread, choice: { state: 'deleted', at: 1_000 } }
+    const answer = synced(threadsWith(retired, []), [{ ...thread, last }])
+    const terminal = answer.find((record) => !record.chat)
+    expect(terminal?.last).toBeUndefined()
+    // Only a delete that covers the turn counts for that desktop.
+    expect(terminal?.choice?.state).toBe('deleted')
+    expect(terminal?.choice?.at).toBeGreaterThan(last.turn)
+  })
+
   it('keeps a chat that has no turn of its own yet listed as its terminal last looked', () => {
     installChats([chat])
     const own = {
