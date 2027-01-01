@@ -1,7 +1,7 @@
 // Mirror of the trigger event in cloud/packages/connector-contract/src/{trigger,delivery}-messages.ts.
 import * as z from 'zod'
-import { lazyZodSchema } from './schema/lazy-zod-schema'
-import { WebhookTriggerEvent, hookIdOfActor, hookIdOfRule } from './connector-webhook-contract'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { WebhookTriggerEvent, hookIdOfActor, hookIdOfRule } from '../connector-webhook-contract'
 
 const SourceTriggerEvent = lazyZodSchema(() =>
   z.object({
