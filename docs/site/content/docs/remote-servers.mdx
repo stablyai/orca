@@ -270,6 +270,33 @@ For a manual upgrade, stop the server. For a tarball, unpack the verified releas
 
 After a paired `orcad` update, the server boots from its active copy under `.orca-remote/` in the data directory rather than the base install directory or package. When you later launch a base release that supports slot selection, replacing the base install with a strictly newer release boots that newer release and keeps remote updates working, while an older base install (logged at startup) or an equal base install is ignored—so manual downgrade is not done by overwriting the base directory alone. A package server keeps using the installed package for browser panes and dictation. If a new version fails its startup check, the server attempts to roll back to the previous version on its own; if restoring the previous version fails, the supervisor stops and leaves the server stopped until an operator recovers it. If a server crashes repeatedly (6 failures in 15 minutes) within a week of an update, it goes back to the version that update replaced and keeps your current data. If that version can't take over, or there was no recent update, the supervisor stops restarting it and it stays stopped until someone intervenes. After fixing the cause, use `orca-ide serve service install` only for an unmodified generated service with its original options. Outside a service, use `orca-ide serve --supervise --force`.
 
+### Connect to a headless server through SSH
+
+If you already have SSH access to the server, bind Orca to loopback and forward
+its port from your client. Start the server with a loopback pairing address:
+
+```bash
+/opt/orca-server/bin/orca-ide serve --no-pairing --bind 127.0.0.1 --port 6768 \
+  --pairing-address 127.0.0.1 --refuse-public
+```
+
+On the computer running the Orca client, keep this tunnel open:
+
+```bash
+ssh -N -L 127.0.0.1:6768:127.0.0.1:6768 user@server
+```
+
+On the server, as the user running Orca, create a pairing link:
+
+```bash
+/opt/orca-server/bin/orca-ide pair --address 127.0.0.1
+```
+
+Paste the link into **Settings → Remote Orca Servers → Add server**.
+Use the same port in both places so the client can reach the address in the
+link. See the [Weeny Cloud Ubuntu example](https://weeny.cloud/recipes/orca)
+for a way to run the same setup as a dedicated Linux user.
+
 ### `orca serve` as a service
 
 To keep the server running under a service manager, `orca serve` supervises itself and can install its own per-user service:
