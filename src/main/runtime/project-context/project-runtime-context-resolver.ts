@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { isProjectEnvIgnored } from '#shared/project/ignored-project-env'
+import { projectProxyEnv, type ProjectProxySettings } from '#shared/network/project-proxy'
+import { resolveProjectProxySettings } from '../../network/project-proxy/project-proxy-resolution'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -42,6 +44,8 @@ export type ResolveProjectRuntimeContextArgs = {
     connectors?: ProjectSecretConnectorsConfig
     stage: 'build' | 'runtime'
   }) => Promise<ProjectSecretReadinessResult>
+  /** Host-local project proxy lookup; overridable for tests. */
+  resolveProjectProxy?: (projectId: string) => Promise<ProjectProxySettings | null>
 }
 
 type ResolvedProjectRuntimeContext = {
@@ -242,6 +246,13 @@ export async function resolveProjectRuntimeContext(
     if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
       setEnv(key, value)
     }
+  }
+
+  // Project-context children (terminals, agents, hooks) route through the project proxy when one is
+  // configured; an invalid saved value throws so the launch surfaces the error instead of falling back.
+  const projectProxy = await (args.resolveProjectProxy ?? resolveProjectProxySettings)(project.id)
+  for (const [key, value] of Object.entries(projectProxyEnv(projectProxy))) {
+    setEnv(key, value)
   }
 
   const context: ResolvedProjectRuntimeContext = {

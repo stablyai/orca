@@ -103,6 +103,7 @@ export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
     ['projects:getMultiRepoStatus', 'projects:getCompanionFileDiff', 'projects:probeMemberPath'],
     ['projects:listSecretBindings', 'projects:checkSecretsReadiness'],
     ['projects:setSecretBinding', 'projects:deleteSecretBinding'],
+    ['projects:getProxySettings', 'projects:setProxySettings'],
     ['projects:commitCompanionMember', 'projects:pushCompanionMember'],
     ['projectHostSetups:list', 'projectHostSetups:create', 'projectHostSetups:setupExistingFolder'],
     ['projectHostSetups:update', 'projectHostSetups:delete'],

@@ -27,7 +27,13 @@ import {
   type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '#shared/backend/backend-runtime-contract'
-import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import {
+  setNetworkProxySettingsSource,
+  setProjectProxySettingsSource
+} from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { projectProxyToNetworkSettings } from '#shared/network/project-proxy'
+import { getHostProjectProxyStore } from '../network/project-proxy/host-project-proxy-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -302,6 +308,17 @@ export async function startDesktopBackendRuntimeHost(args: {
         registerCleanup(installCookieLimitReader(control, abortSignal))
         setNetworkProxySettingsSource(() => store.getSettings())
         registerCleanup(() => setNetworkProxySettingsSource(null))
+        setProjectProxySettingsSource(async (owner) => {
+          const repoId = owner.kind === 'repo' ? owner.id : getRepoIdFromWorktreeId(owner.id)
+          const projectId = store
+            .getProjectHostSetups()
+            .find((setup) => setup.repoId === repoId)?.projectId
+          if (!projectId) {
+            return null
+          }
+          return projectProxyToNetworkSettings(await getHostProjectProxyStore().get(projectId))
+        })
+        registerCleanup(() => setProjectProxySettingsSource(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
         httpClient = installBackendHttpClient(
           store,

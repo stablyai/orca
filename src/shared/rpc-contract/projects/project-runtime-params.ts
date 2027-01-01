@@ -267,6 +267,22 @@ export const ProjectSecretsReadinessCheck = lazyZodSchema(() =>
   })
 )
 
+export const ProjectProxySettingsGet = lazyZodSchema(() =>
+  z.object({
+    projectId: requiredString('Missing project ID')
+  })
+)
+
+export const ProjectProxySettingsSet = lazyZodSchema(() =>
+  z.object({
+    projectId: requiredString('Missing project ID'),
+    settings: z.object({
+      httpProxyUrl: OptionalPlainString,
+      httpProxyBypassRules: OptionalPlainString
+    })
+  })
+)
+
 export const ProjectList = lazyZodSchema(() =>
   z.object({ deferInlineIcons: z.literal(true).optional() })
 )

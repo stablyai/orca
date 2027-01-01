@@ -5,8 +5,12 @@ import { ownerOnly } from '../bots/access/caller-gates'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
+import { getHostProjectProxyStore } from '../../../../network/project-proxy/host-project-proxy-store'
+import { refreshProjectBrowserProxies } from '../../../../network/project-proxy/refresh-project-browser-proxies'
 import {
   ProjectList,
+  ProjectProxySettingsGet,
+  ProjectProxySettingsSet,
   ProjectReadInlineIcons,
   ProjectHostSetupClone,
   ProjectHostSetupCreate,
@@ -198,6 +202,30 @@ export const PROJECT_RUNTIME_METHODS = [
           params.name
         )
       }
+    }
+  }),
+  defineMethod({
+    name: 'project.getProxySettings',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ProjectProxySettingsGet,
+    handler: async (params, context) => {
+      ownerOnly(context, 'Only the host owner can inspect the project proxy.')
+      return { settings: await getHostProjectProxyStore().get(params.projectId) }
+    }
+  }),
+  defineMethod({
+    name: 'project.setProxySettings',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ProjectProxySettingsSet,
+    handler: async (params, context) => {
+      ownerOnly(context, 'Only the host owner can modify the project proxy.')
+      const settings = await getHostProjectProxyStore().set(params.projectId, params.settings)
+      await refreshProjectBrowserProxies()
+      return { settings }
     }
   }),
   defineMethod({

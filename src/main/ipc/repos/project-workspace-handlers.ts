@@ -12,6 +12,8 @@ import {
   type ProjectSecretsReadinessSummary,
   type SetProjectSecretBindingInput
 } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import { getHostProjectProxyStore } from '../../network/project-proxy/host-project-proxy-store'
+import { refreshProjectBrowserProxies } from '../../network/project-proxy/refresh-project-browser-proxies'
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
@@ -74,6 +76,25 @@ export function registerProjectWorkspaceHandlers(
     'projects:deleteSecretBinding',
     (_event, args: { projectId: string; name: string }): Promise<boolean> => {
       return secretStore.deleteBinding(args.projectId, args.name)
+    }
+  )
+
+  ipc.handle('projects:getProxySettings', (_event, args: { projectId: string }) =>
+    getHostProjectProxyStore().get(args.projectId)
+  )
+
+  ipc.handle(
+    'projects:setProxySettings',
+    async (
+      _event,
+      args: {
+        projectId: string
+        settings: { httpProxyUrl?: string | null; httpProxyBypassRules?: string | null }
+      }
+    ) => {
+      const saved = await getHostProjectProxyStore().set(args.projectId, args.settings)
+      await refreshProjectBrowserProxies()
+      return saved
     }
   )
 

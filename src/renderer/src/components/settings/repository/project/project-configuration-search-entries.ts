@@ -61,6 +61,25 @@ export function getProjectSecretsSearchEntry(t: Translate): SettingsSearchEntry 
   }
 }
 
+export function getProjectProxySearchEntry(t: Translate): SettingsSearchEntry {
+  return {
+    title: t('settings.project.proxy.title', 'Project proxy'),
+    description: t(
+      'settings.project.proxy.descriptionShort',
+      'Outbound proxy for this project on this host.'
+    ),
+    keywords: searchKeywords(
+      [
+        ['settings.project.proxy.title', 'proxy', { aliases: ['socks', 'http', 'network'] }],
+        ['settings.project.search.proxy', 'outbound proxy'],
+        ['settings.project.search.bypass', 'bypass'],
+        ['auto.components.settings.AdvancedNetworkSettingsSection.c46cdbbd4e', 'network']
+      ],
+      t
+    )
+  }
+}
+
 export function getProjectSecretProvidersSearchEntry(t: Translate): SettingsSearchEntry {
   return {
     title: t('settings.project.connectors.providersTitle', 'Secret providers'),

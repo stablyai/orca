@@ -40,6 +40,7 @@ import {
   type SecretProviderDialogKind
 } from './ProjectSecretConnectorsSection'
 import { ProjectSecretsSection } from './ProjectSecretsSection'
+import { ProjectProxySection } from './ProjectProxySection'
 import type { ProjectSettingsSubpage } from './ProjectSettingsHub'
 
 type ProjectSettingsSubpageViewProps = {
@@ -158,6 +159,11 @@ export function ProjectSettingsSubpageView(
             updateProject={updateProject}
             openProvider={openProviderDialog}
             onOpenProviderChange={setOpenProviderDialog}
+            forceVisible
+          />
+          <ProjectProxySection
+            key={`proxy:${project?.id ?? 'none'}`}
+            project={project}
             forceVisible
           />
         </>

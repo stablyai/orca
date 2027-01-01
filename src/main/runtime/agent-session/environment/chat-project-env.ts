@@ -23,6 +23,7 @@ import { splitWorktreeId } from '#shared/worktree/id'
 import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
+import { resolveProjectProxySettings } from '../../../network/project-proxy/project-proxy-resolution'
 
 async function databaseExists(path: string): Promise<boolean> {
   try {
@@ -69,10 +70,15 @@ export async function resolveChatProjectEnv(
     return {}
   }
   const project = store.getProjects().find((row) => row.id === setup.projectId)
+  if (!project) {
+    return {}
+  }
+  // A project may configure only a proxy; its URL lives in the host-local store, not ProjectConfig.
+  const projectProxy = await resolveProjectProxySettings(project.id)
   if (
-    !project ||
-    (!project.config?.secretDeclarations?.length &&
-      !Object.keys(project.config?.envVars ?? {}).length)
+    !projectProxy &&
+    !project.config?.secretDeclarations?.length &&
+    !Object.keys(project.config?.envVars ?? {}).length
   ) {
     return {}
   }
@@ -102,7 +108,8 @@ export async function resolveChatProjectEnv(
     projectId: setup.projectId,
     principal: { kind: 'chat' },
     stage: 'runtime',
-    timeoutMs: 3500
+    timeoutMs: 3500,
+    resolveProjectProxy: async () => projectProxy
   })
   // Ownership may have changed while waiting for a provider.
   if (!(await mayReceiveProjectEnv(sessionId, createdAt, authority))) {
