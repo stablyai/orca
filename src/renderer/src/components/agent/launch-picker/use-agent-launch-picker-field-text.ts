@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
 import {
@@ -123,26 +124,34 @@ function fieldText(
   return { label, detail, spokenName, surfaceAside, terminalPill: Boolean(terminalPill) }
 }
 
-/** The agent's name, also after a custom agent is renamed while the field shows it. */
-function useAgentName(agent: string | null): string | null {
+/** The agent's name, also after its host renames a custom agent while the field shows it. */
+function useAgentName(agent: string | null, executionHostId: string | undefined): string | null {
   const t = useTranslate()
+  const customId = agent && !isTuiAgent(agent) ? agent : null
+  // Hosts can use the same id for different agents, so only the picker's own host renames one.
   const registered = useSyncExternalStore(subscribeHostStructuredAgents, () =>
-    agent ? readRegisteredAgentDisplayName(agent) : undefined
+    customId && executionHostId
+      ? readRegisteredAgentDisplayName(customId, executionHostId)
+      : undefined
   )
-  const custom = useAppStoreKey(
+  // Every host but a paired one uses this computer's agent settings.
+  const localId = parseExecutionHostId(executionHostId)?.kind === 'runtime' ? null : customId
+  const configured = useAppStoreKey(
     'settings',
     (settings) =>
       (
-        settings?.customAcpAgents?.find((entry) => entry.id === agent) ??
-        settings?.customCliAgents?.find((entry) => entry.id === agent)
+        settings?.customAcpAgents?.find((entry) => entry.id === localId) ??
+        settings?.customCliAgents?.find((entry) => entry.id === localId)
       )?.name
   )
-  return agent ? recomputeOn([registered, custom, t], () => getAgentLabel(agent)) : null
+  const initial = agent ? recomputeOn([t], () => getAgentLabel(agent)) : null
+  return registered ?? configured ?? initial
 }
 
 /** What the closed agent field says: its label, muted detail, spoken name and where the agent opens. */
 export function useAgentLaunchPickerFieldText(
   pick: ShownPick & {
+    executionHostId: string | undefined
     draft: AgentPickerDraft | undefined
     /** No model, effort or speed to show. */
     setupDisabled: boolean | undefined
@@ -173,5 +182,5 @@ export function useAgentLaunchPickerFieldText(
     const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
     return launchSummary(entry, parsed, pickedModel, defaultModelLabel, chosenOnly, chip)
   }, [entry, summaryKey, pickedModel, defaultModelLabel, chosenOnly, chip])
-  return fieldText(pick, useAgentName(pick.agent), summary, t)
+  return fieldText(pick, useAgentName(pick.agent, pick.executionHostId), summary, t)
 }
