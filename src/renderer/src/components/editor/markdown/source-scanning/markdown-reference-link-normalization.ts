@@ -231,7 +231,40 @@ function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefini
   return `[${text}](${escapedUrl} "${escapedTitle}")`
 }
 
+// A `](` closes a link only after an unescaped `[` in the same paragraph; otherwise it is text.
+function hasLinkOpener(markdown: string, closeIndex: number): boolean {
+  let depth = 0
+  for (let index = closeIndex - 1; index >= 0; index -= 1) {
+    const char = markdown[index]
+    if (char === '\n' && isAfterBlankLine(markdown, index)) {
+      return false
+    }
+    if ((char !== '[' && char !== ']') || isEscaped(markdown, index)) {
+      continue
+    }
+    if (char === ']') {
+      depth += 1
+    } else if (depth === 0) {
+      return true
+    } else {
+      depth -= 1
+    }
+  }
+  return false
+}
+
+function isAfterBlankLine(markdown: string, newlineIndex: number): boolean {
+  let index = newlineIndex - 1
+  while (index >= 0 && (markdown[index] === ' ' || markdown[index] === '\t')) {
+    index -= 1
+  }
+  return index < 0 || markdown[index] === '\n'
+}
+
 function findLinkTargetEnd(markdown: string, index: number): number | null {
+  if (markdown[index] === ']' && !hasLinkOpener(markdown, index)) {
+    return null
+  }
   LINK_TARGET_PATTERN.lastIndex = index
   return LINK_TARGET_PATTERN.test(markdown) ? LINK_TARGET_PATTERN.lastIndex : null
 }
