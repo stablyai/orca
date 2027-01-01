@@ -209,10 +209,10 @@ export function PrCheckFailureRow({
           {actionable && fixShown ? (
             <MobilePendingButton
               label={fixLabel}
-              icon={<Sparkles size={17} color={colors.bgBase} strokeWidth={2.2} />}
+              icon={<Sparkles size={17} color={colors.onAccent} strokeWidth={2.2} />}
               style={styles.fix}
               labelStyle={styles.fixLabel}
-              spinnerColor={colors.bgBase}
+              spinnerColor={colors.onAccent}
               pending={fixBusy}
               disabled={!fixAvailable}
               onPress={onFix}
@@ -296,10 +296,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.control,
-    backgroundColor: colors.surfaceBright
+    borderRadius: radii.button,
+    backgroundColor: colors.accentBlue
   },
-  fixLabel: { ...type.button, color: colors.bgBase },
+  fixLabel: { ...type.button, color: colors.onAccent },
   error: {
     borderLeftWidth: 2,
     borderLeftColor: colors.statusRed,

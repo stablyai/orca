@@ -165,7 +165,7 @@ function codexMcpServerRow(
 export const CODEX_MCP_TOML_KEY = /^[\w-]+$/
 
 /** Codex reports rmcp's error chain with Rust type paths; keep its innermost cause. */
-export function readableCodexMcpError(raw: string | null | undefined): string | null {
+function readableCodexMcpError(raw: string | null | undefined): string | null {
   const text = (raw ?? '')
     .replace(/\s*\[[^\]]*\]/g, '')
     .replace(/\s+/g, ' ')

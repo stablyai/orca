@@ -163,6 +163,7 @@ export type TerminalRecords = {
     context?: TerminalIdentityReadContext
   ): string | null
   nextTitleObservationSequence(): number
+  lastCommandFinishSequence(ptyId: string): number
   createTerminalIdentityRawInputs(): TerminalIdentityRawInputs
   createTerminalIdentityReadContext(inputs?: TerminalIdentityRawInputs): TerminalIdentityReadContext
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */

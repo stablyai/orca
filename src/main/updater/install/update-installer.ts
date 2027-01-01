@@ -16,6 +16,7 @@ import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher
 import * as installerSessionRelease from '../lifecycle/updater-installer-session-release'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import {
+  isLocalWindowInstall,
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
   recordUpdaterOutcome,
   type UpdateInstallTrigger
@@ -32,7 +33,7 @@ import type { UpdateFeed } from '../releases/update-feed'
 import { failServeUpdateHandoff, requestServeUpdateHandoff } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { InstallHandoff } from './install-handoff'
-import type { InstallPreparation } from './install-preparation'
+import type { InstallBlockers, InstallPreparation } from './install-preparation'
 import { preflightMacInstall } from './mac-install-preflight'
 import type { QuitTimeInstall } from './quit-time-install'
 import type { RequiredTeamRestart } from './required-team-restart'
@@ -78,13 +79,13 @@ export class UpdateInstaller {
 
     const pendingVersion = status.pendingInstallVersion()
     this.activeTrigger = installOutcomeTrigger(trigger)
-    const canProceed = (): boolean => {
+    const canProceed = (blockers?: InstallBlockers): boolean => {
       if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
         preparation.cancelAutomaticInstall(pendingVersion)
         status.notifyWindow('updater:quitAndInstallAborted')
         return false
       }
-      return preparation.canProceed(pendingVersion, trigger)
+      return preparation.canProceed(pendingVersion, trigger, blockers)
     }
     if (preparation.deferUnsupervisedServe('install', pendingVersion)) {
       this.recordOutcome('deferred', 'serve_unsupervised')
@@ -125,6 +126,17 @@ export class UpdateInstaller {
     let preparingProfile = false
 
     try {
+      const backend = preparation.createBackendCheck?.()
+      if (backend) {
+        preparingProfile = true
+        backend.assertConnected()
+        const blockers = await backend.read()
+        backend.assertConnected()
+        if (!handoff.isInProgress || !canProceed(blockers)) {
+          return
+        }
+        preparingProfile = false
+      }
       status.send(
         { state: 'downloaded', version: pendingVersion, installing: true },
         { force: true }
@@ -146,12 +158,20 @@ export class UpdateInstaller {
         })
         span.addEvent('pre_quit_cleanup_start')
         preparingProfile = true
+        backend?.assertConnected()
         await preparation.runBeforeQuitCleanup()
+        backend?.assertConnected()
         preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
-        if (trigger !== 'manual' && !(await preparation.prepareRenderer(pendingVersion))) {
+        if (
+          !isLocalWindowInstall(trigger) &&
+          !(await preparation.prepareRenderer(pendingVersion))
+        ) {
           this.recordOutcome('failed', 'prepare_failed')
           return
+        }
+        if (trigger === 'after-staging') {
+          await preparation.renewRenderer()
         }
         if (!canProceed()) {
           return
@@ -181,14 +201,19 @@ export class UpdateInstaller {
         )
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
+        let blockers: InstallBlockers | undefined
+        if (backend && handoff.isInProgress) {
+          preparingProfile = true
+          backend.assertConnected()
+          blockers = await backend.read()
+          backend.assertConnected()
+          preparingProfile = false
+        }
         recordUpdaterLifecycle('quit_and_install_invoking_native', {
           version: pendingVersion || null
         })
         // Recovery may have cleared the handoff; never invoke installation afterward.
-        if (!handoff.isInProgress) {
-          return
-        }
-        if (!canProceed()) {
+        if (!handoff.isInProgress || !canProceed(blockers)) {
           return
         }
         if (
@@ -219,7 +244,7 @@ export class UpdateInstaller {
         installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = settings.installMode === 'supervised-headless-serve'
-        const silent = trigger !== 'manual' || supervisorOwnsRelaunch
+        const silent = !isLocalWindowInstall(trigger) || supervisorOwnsRelaunch
         runWithLaunchPath(() => feed.autoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch))
         span.addEvent('native_quit_and_install_invoked')
 

@@ -31,6 +31,7 @@ import {
   isSidebarQueryReadFailed,
   useGitLabMrSidebarRead,
   useHostedReviewProviderRead,
+  useUnansweredReadError,
   usePrDetailsUpdatedAtSync,
   usePrSidebarDemand
 } from './use-gitlab-mr-sidebar-read'
@@ -164,12 +165,10 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
 
   const reviewFailed = isSidebarQueryReadFailed(reviewQuery)
   const reviewError = reviewQuery.error
-  const activeGitLabChecksQuery = detailsDemanded ? gitlabDetailsQuery : gitlabChecksQuery
-  const checksFailed =
-    (isGitLabReview
-      ? isSidebarQueryReadFailed(activeGitLabChecksQuery)
-      : isSidebarQueryReadFailed(checksQuery)) && !checks
-  const checksError = isGitLabReview ? activeGitLabChecksQuery.error : checksQuery.error
+  const checksReadError = useUnansweredReadError(
+    isGitLabReview ? (detailsDemanded ? gitlabDetailsQuery : gitlabChecksQuery) : checksQuery,
+    reviewScope && resource && `${reviewScope}\u0000${resource}`
+  )
   // A PR just created is read by its address until the host names its repository, which moves the key.
   const githubDetails = useLastShownData(
     detailsQuery.data,
@@ -188,8 +187,7 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
         reviewFailed,
         reviewError,
         checks,
-        checksFailed,
-        checksError,
+        checksReadError,
         details,
         detailsFailed,
         detailsDemanded,
@@ -205,8 +203,7 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
       reviewFailed,
       reviewError,
       checks,
-      checksFailed,
-      checksError,
+      checksReadError,
       details,
       detailsFailed,
       detailsDemanded,

@@ -3,6 +3,7 @@ import {
   type ClientCapabilities,
   type InitializeRequest
 } from '../generated/acp-protocol.generated'
+import { ORCA_ACP_CLIENT_INFO } from '../launch/acp-client-info'
 import type { AcpPeerHandlers, AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpPeerOptions } from '../transport/acp-peer-limits'
 import type { AcpPermissionHandler } from './acp-permission-requests'
@@ -54,6 +55,7 @@ export function acpInitializeRequest(
       terminal: false,
       ...options.clientCapabilities
     },
-    ...(options.clientInfo === undefined ? {} : { clientInfo: options.clientInfo })
+    // ACP leaves this optional, but some agents (Doubao) refuse a client that doesn't name itself.
+    clientInfo: options.clientInfo ?? ORCA_ACP_CLIENT_INFO
   }
 }

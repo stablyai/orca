@@ -1,5 +1,4 @@
 import { readWorkerTerminalHostScope } from '../../../shared/orchestration/workers/worker-terminal-host-scope'
-import '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentSenderPane } from './agent-sender-live-panes'
 
 export function agentSenderExecutionKey(

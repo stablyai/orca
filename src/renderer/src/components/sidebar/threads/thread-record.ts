@@ -17,6 +17,7 @@ import {
   snoozeAfterMessage,
   snoozeOf
 } from './snooze/snooze-history'
+import { isUntouchedOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import { threadTurn } from '#shared/threads/thread-record'
@@ -45,6 +46,8 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
+  /** The `completionAt` of a Done that a week without activity made, and no person. */
+  restedAt?: number
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
@@ -65,6 +68,8 @@ export type SavedThread = {
   snoozedPromptIds?: readonly string[]
   snoozedWorkers?: readonly WorkerRequests[]
   snoozedFault?: number | string
+  /** Set on another computer: what already stood there, only its host knows, so news ends it from there. */
+  snoozeFromHost?: boolean
   /** When a snooze ended by itself; kept until the user sees the thread. */
   wokeAt?: number
   key: string
@@ -74,6 +79,8 @@ export type SavedThread = {
   title: string
   /** The title is only the sidebar's label for a chat without a name. */
   untitled?: boolean
+  /** Orca opened this chat by itself and nobody has used it; the closed list leaves it out. */
+  unused?: boolean
   at: number
   chat: string | null
   cwd?: string
@@ -154,6 +161,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
   const workspace = worktree.id
   const boundPane = thread.tabPaneKey ? thread.paneKey : undefined
   const key = settledThreadKey({ host, workspace, agent, chat, provider, pane, tabOnly, boundPane })
+  const isBlank = thread.untitledChat && !tab.isPinned && !tab.color
   return {
     key,
     host,
@@ -168,6 +176,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     // A shell title can include the current command. The open tab supplies its label.
     title: thread.plainTerminal ? '' : thread.paneTitle,
     untitled: thread.untitledChat || undefined,
+    unused: (isBlank && !!chat && isUntouchedOrcaOpenedChat(chat)) || undefined,
     ...threadActivity(thread, entry),
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
@@ -269,7 +278,7 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
+export const WEEK = 7 * 24 * 60 * 60 * 1000
 
 function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
   return row.done || row.archived || protectedFromCompletion || row.at <= 0
@@ -286,11 +295,16 @@ export function closedDeadline(row: SavedThread) {
   return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
 }
 
+/** Done by a week without activity. */
+export function settled(row: SavedThread, completionAt: number): SavedThread {
+  return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, ...snoozeOf(), done: true, completionAt: now }
+  return settled(row, completionDeadline(row))
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -314,8 +328,10 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     pendingClose: newerTurn ? newerTurn.pendingClose : (row.pendingClose ?? other.pendingClose),
     key: row.key,
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
+    unused: row.unused && other.unused,
     ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
+    restedAt: choice.restedAt,
     done: choice.done,
     archived: choice.archived,
     reopenedAt: choice.reopenedAt
@@ -400,6 +416,7 @@ export function transferTabChoice(
       ...snoozeAfterMessage(baseline, record),
       done: saved.done,
       completionAt: at,
+      restedAt: saved.restedAt,
       reopenedAt: saved.reopenedAt,
       archived: undefined
     }
@@ -416,6 +433,7 @@ const MERGED_FIELDS = [
   'boundPane',
   'title',
   'untitled',
+  'unused',
   'pane',
   'provider',
   'cwd',
@@ -423,6 +441,7 @@ const MERGED_FIELDS = [
   'agent',
   'done',
   'completionAt',
+  'restedAt',
   'turn',
   'sentAt',
   'promptId',
@@ -436,6 +455,7 @@ const MERGED_FIELDS = [
   'snoozedPromptIds',
   'snoozedWorkers',
   'snoozedFault',
+  'snoozeFromHost',
   'wokeAt',
   'protectedFromCompletion'
 ] as const satisfies readonly (keyof SavedThread)[]
@@ -476,10 +496,13 @@ export function mergeThread(
     cwd,
     title,
     untitled,
+    // Once used, a chat stays used, even while its host has no status for it.
+    unused: prior ? prior.unused && row.unused : row.unused,
     at,
     archived: undefined,
     done,
     completionAt,
+    restedAt: prior?.restedAt,
     turn,
     ...messageFields(row, prior),
     reopenedAt

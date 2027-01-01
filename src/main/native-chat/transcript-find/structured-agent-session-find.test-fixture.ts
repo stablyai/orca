@@ -66,6 +66,13 @@ export function findJournal() {
       }
       return result
     },
+    findContext: async (sequence) => {
+      const result = await point({ kind: 'find-context', sequence })
+      if (result.kind !== 'find-context') {
+        throw new Error(result.kind)
+      }
+      return result
+    },
     findTexts: async (itemIds, foldedQuery, foldSearchVariants) => {
       const result = await point({ kind: 'find-texts', itemIds, foldedQuery, foldSearchVariants })
       if (result.kind !== 'find-texts') {

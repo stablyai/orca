@@ -24,6 +24,7 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../../components/bottom-drawer/sheet-top-fade'
 import { smartWorkspaceSourceDrawerStylesSheet } from './smart-workspace-source-drawer-styles'
 import { TextField } from '../../../components/composer-input/TextField'
 import { SmartSourceModeIcon } from './SmartSourceModeIcon'
@@ -31,7 +32,6 @@ import { SmartWorkspaceSourceRow } from './SmartWorkspaceSourceRow'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { runAfterInteractions } from '../../../platform/after-interactions'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { RisenSheetRows } from '../../../components/bottom-drawer/second-tap-guard'
 import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../../components/list/SearchScroll'
@@ -267,13 +267,13 @@ export function SmartWorkspaceSourceDrawer({
             }
             trailing={
               page
-                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
-                : { label: t('common.done', 'Done'), onPress: finish }
+                ? { label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), symbol: 'check', onPress: finish }
             }
           />
         </View>
 
-        <RisenSheetRows style={styles.results}>
+        <View style={styles.results}>
           {crossRepoPrompt ? (
             <View style={styles.crossRepo}>
               <Text style={styles.crossRepoText}>
@@ -335,6 +335,7 @@ export function SmartWorkspaceSourceDrawer({
             <Text style={styles.errorNotice}>{error}</Text>
           ) : null}
 
+          <SheetTopFade list={list} />
           <FlatList
             ref={list}
             data={rows}
@@ -372,7 +373,7 @@ export function SmartWorkspaceSourceDrawer({
             list={list}
             rowsPending={rowsPending}
           />
-        </RisenSheetRows>
+        </View>
 
         <View style={styles.dock}>
           {effectiveMode === 'gitlab' ? (

@@ -14,7 +14,7 @@ import {
   type WorkspaceCleanupRunRow
 } from '#shared/workspace-cleanup/workspace-cleanup-run'
 
-export type WorkspaceCleanupKeptOutcome = Pick<
+type WorkspaceCleanupKeptOutcome = Pick<
   WorkspaceCleanupRunRow,
   'outcome' | 'reason' | 'keepCause' | 'waiting'
 >

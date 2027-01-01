@@ -24,9 +24,12 @@ export type MobileBotUpdateGroup = {
 /** A gap with more sources than this folds them all into one "N updates" row. */
 const SOURCE_ROWS = 3
 
-/** Who sent an update: an automation's runs share one source, as do one agent's messages. */
+/** Who sent an update: one automation's runs, one agent's messages and one app's share a source. */
 function mobileBotUpdateSource(row: NativeChatMessage): string {
   const notice = row.role === 'system' ? nativeChatNoticeBlock(row.blocks) : undefined
+  if (notice?.automationResult?.outcome === 'sentHere') {
+    return `app:${notice.automationResult.automationId}`
+  }
   const automation = notice?.automationResult?.automationId ?? row.automationRun?.automation.id
   if (automation) {
     return `automation:${automation}`

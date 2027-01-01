@@ -27,14 +27,14 @@ type WorktreeMetaStructureIndex = {
   readonly normalizedWorktreeIdsByRepoId: Map<string, string[]>
 }
 
-export type WorktreeIdentityAliasesIndex = {
+type WorktreeIdentityAliasesIndex = {
   readonly byHostId: Map<string, string[]>
   readonly byHostRepoPrefix: Map<string, string[]>
   readonly byWorktreeId: Map<string, string[]>
   readonly worktreeIdsByRepoId: Map<string, string[]>
 }
 
-export type SingleTargetWorktreeAlias = {
+type SingleTargetWorktreeAlias = {
   readonly worktreeId: string
   readonly executionHostId: string
   readonly identityKey: string

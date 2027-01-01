@@ -5,7 +5,7 @@ import { supportsSupervisedProviderChildLocation } from '../../provider-process/
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { probeLocalPid, type AcpLocalPidProbe } from '../timeline/acp-local-pid-probe'
 
-export type AcpStructuredLocationSpec = {
+type AcpStructuredLocationSpec = {
   managedRuntime?: Pick<ManagedRuntime, 'pin'>
   hostBackend?: object
 }

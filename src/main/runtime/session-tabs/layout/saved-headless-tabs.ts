@@ -2,7 +2,11 @@ import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionAgentTab,
+  RuntimeMobileSessionTerminalTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { agentSessionRowId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -116,6 +120,39 @@ export class SavedHeadlessTabs {
         [worktreeId]: savedGroups
       },
       ...(layout ? { tabGroupLayouts: { ...session.tabGroupLayouts, [worktreeId]: layout } } : {})
+    })
+  }
+
+  setActiveChat(worktreeId: string, tab: RuntimeMobileSessionAgentTab): void {
+    this.updateSession(worktreeId, (session) => {
+      const saved = session.unifiedTabs?.[worktreeId]?.find(
+        (entry) =>
+          entry.contentType === 'agent-session' &&
+          entry.entityId === tab.sessionId &&
+          agentSessionRowId(entry.entityId, entry.id) === tab.id
+      )
+      const groups = session.tabGroups?.[worktreeId]
+      if (!saved || !groups) {
+        return null
+      }
+      const owner = groups.find((group) => group.tabOrder.includes(saved.id))
+      if (
+        !owner ||
+        (owner.activeTabId === saved.id &&
+          session.activeGroupIdByWorktree?.[worktreeId] === owner.id)
+      ) {
+        return null
+      }
+      return {
+        ...session,
+        activeGroupIdByWorktree: { ...session.activeGroupIdByWorktree, [worktreeId]: owner.id },
+        tabGroups: {
+          ...session.tabGroups,
+          [worktreeId]: groups.map((group) =>
+            group === owner ? { ...group, activeTabId: saved.id } : group
+          )
+        }
+      }
     })
   }
 

@@ -9,7 +9,6 @@ import type {
 import { errorMessage } from '#shared/errors/error-message'
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
-import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
 import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
@@ -28,10 +27,6 @@ import { zcodeHookService } from '../../zcode/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
 
 type RemoteManagedHookInstallOptions = {
-  /** Redirected runtime CODEX_HOME, including managed WSL homes. */
-  codexHomeDir?: string
-  /** Skip the trust write when a redirected runtime config is seeded by the launch path. */
-  deferTrustUntilConfigToml?: boolean
   grokHomeDir?: string
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
@@ -63,14 +58,6 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
       })
   ],
   ['openclaude', (sftp, remoteHome) => openClaudeHookService.installRemote(sftp, remoteHome)],
-  [
-    'codex',
-    (sftp, remoteHome, options) =>
-      codexHookService.installRemote(sftp, remoteHome, {
-        codexHomeDir: options?.codexHomeDir,
-        deferTrustUntilConfigToml: options?.deferTrustUntilConfigToml
-      })
-  ],
   ['gemini', (sftp, remoteHome) => geminiHookService.installRemote(sftp, remoteHome)],
   ['qoder', (sftp, remoteHome) => qoderHookService.installRemote(sftp, remoteHome)],
   ['qoder-cn', (sftp, remoteHome) => qoderCnHookService.installRemote(sftp, remoteHome)],

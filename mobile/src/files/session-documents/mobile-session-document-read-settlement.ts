@@ -75,6 +75,23 @@ export function dropClosedDocuments<Doc extends FileDocState | MarkdownDocState>
   return next ?? prev
 }
 
+/** The note as the computer has it, its unsaved words dropped. */
+export function withoutMarkdownEdits(
+  prev: Map<string, MarkdownDocState>,
+  tabId: string
+): Map<string, MarkdownDocState> {
+  const doc = prev.get(tabId)
+  return doc?.status === 'ready' && doc.isDirty
+    ? new Map(prev).set(tabId, {
+        ...doc,
+        localContent: doc.content,
+        localRevision: (doc.localRevision ?? 0) + 1,
+        isDirty: false,
+        saveError: undefined
+      })
+    : prev
+}
+
 /** Edits and saves made during a reread win; unchanged content and metadata keep the view. */
 export function settleMarkdownRead(
   current: MarkdownDocState,
@@ -113,7 +130,8 @@ export function settleMarkdownRead(
           'truncated',
           'byteLength',
           'saving',
-          'saveError'
+          'saveError',
+          'conflict'
         ] as const
       ).every((field) => current[field] === refreshed[field])
     ) {
@@ -132,15 +150,31 @@ export function settleMarkdownRead(
 export function settleFileRead(
   current: FileDocState,
   loading: FileDocState,
-  nextDoc: FileDocState
+  nextDoc: FileDocState,
+  refreshSeq?: number
 ): FileDocState | undefined {
-  if (current.status === 'ready') {
-    if (nextDoc.status !== 'ready' || readyFileDocsMatch(current, nextDoc)) {
+  if (current.status !== 'ready' && current !== loading) {
+    return undefined
+  }
+  if (
+    refreshSeq !== undefined &&
+    nextDoc.status === 'ready' &&
+    nextDoc.kind === 'media' &&
+    /^(audio|video|image)\//.test(nextDoc.media.mimeType)
+  ) {
+    if (
+      current.status === 'ready' &&
+      current.kind === 'media' &&
+      (current.refreshSeq ?? 0) >= refreshSeq
+    ) {
       return undefined
     }
-    return nextDoc
+    return { ...nextDoc, refreshSeq }
   }
-  if (current !== loading) {
+  if (
+    current.status === 'ready' &&
+    (nextDoc.status !== 'ready' || readyFileDocsMatch(current, nextDoc))
+  ) {
     return undefined
   }
   return nextDoc

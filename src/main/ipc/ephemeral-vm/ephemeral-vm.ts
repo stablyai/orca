@@ -65,10 +65,12 @@ export function registerEphemeralVmHandlers(
         return repo.doctor(args.recipeId)
       }
       const pluginRecipes = await getApprovedPluginVmRecipes(await resolvePluginService())
+      const { recipes, diagnostics } = await listRecipes(store, args.repoId, pluginRecipes)
       return doctorEphemeralVmRecipe({
         repoPath: repo.repo.path,
         recipeId: args.recipeId,
-        recipes: (await listRecipes(store, args.repoId, pluginRecipes)).recipes,
+        recipes,
+        diagnostics,
         localExecutionSupported: true
       })
     }

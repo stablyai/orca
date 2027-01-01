@@ -4,7 +4,7 @@ import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
-import type { UpdateInstallTrigger } from '../lifecycle/updater-state'
+import { isLocalWindowInstall, type UpdateInstallTrigger } from '../lifecycle/updater-state'
 import { chatMoveInstallHeld } from '../lifecycle/chat-move-install-hold'
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import {
@@ -13,6 +13,7 @@ import {
 } from '../linux-package/linux-update-package-type'
 import {
   deferMacQuitUntilInstallerReady,
+  dropWaitingMacQuit,
   isWaitingForMacInstallerReadiness,
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
@@ -47,15 +48,18 @@ export class InstallRequests {
   ): QuitAndInstallAdmission {
     const { feed, available, check, status, teamRules, handoff, preparation, quitTimeInstall } =
       this.updater
-    if (feed.isSelectingBuild || (trigger === 'manual' && chatMoveInstallHeld())) {
+    if (feed.isSelectingBuild || (isLocalWindowInstall(trigger) && chatMoveInstallHeld())) {
       return { accepted: false, reason: 'busy' }
     }
     // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
     if (handoff.isAdmitted) {
+      if (isLocalWindowInstall(trigger)) {
+        dropWaitingMacQuit()
+      }
       return { accepted: true, deferred: true }
     }
     // A background check can turn a downloaded offer back into `available` or clear it entirely.
-    if (trigger === 'manual' && !this.isManualOfferReady()) {
+    if (isLocalWindowInstall(trigger) && !this.isManualOfferReady()) {
       return { accepted: false, reason: 'version-mismatch' }
     }
 

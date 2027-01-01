@@ -163,9 +163,20 @@ export function formatTabList(
       const unloaded = t.loaded === false ? '  (not loaded)' : ''
       const status =
         t.httpStatus !== undefined && t.httpStatus >= 400 ? `  [HTTP ${t.httpStatus}]` : ''
-      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}${status}`
+      const owner = tabOwnerLabels(t)
+        .map((label) => `  (${label})`)
+        .join('')
+      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}${status}${owner}`
     })
     .join('\n')
+}
+
+function tabOwnerLabels(tab: BrowserTabListResult['tabs'][number]): string[] {
+  return [
+    ...(tab.openedBy === 'you' ? ['opened by you'] : []),
+    ...(tab.openedBy === 'agent' ? ['opened by another agent'] : []),
+    ...(tab.userCurrent ? ["the user's current tab"] : [])
+  ]
 }
 
 export function formatBrowserProfileList(result: BrowserProfileListResult): string {
@@ -196,7 +207,8 @@ export function formatTabShow(result: BrowserTabShowResult | BrowserTabCurrentRe
     `active: ${tab.active}`,
     `worktree: ${tab.worktreeId ?? 'unknown'}`,
     `profile: ${tab.profileLabel ?? tab.profileId ?? 'unknown'}`,
-    ...(tab.openerBrowserPageId ? [`popup opened by: ${tab.openerBrowserPageId}`] : [])
+    ...(tab.openerBrowserPageId ? [`popup opened by: ${tab.openerBrowserPageId}`] : []),
+    ...tabOwnerLabels(tab)
   ].join('\n')
 }
 

@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, session, utilityProcess, type UtilityProcess } from 'electron'
@@ -33,6 +34,7 @@ import {
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
+import { createBackendSpeechProcesses } from './backend-speech-processes'
 import { createBackendHeavyWorkers } from '../host/electron-utility-worker-hosts'
 import { sendBackendBootstrap } from './backend-bootstrap'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
@@ -116,6 +118,7 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
 
 export function spawnBackendChild(args: {
   windowRestoresTerminals: boolean
+  coreReadyAt?: number
   role: BackendSupervisorRole
   store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
@@ -132,6 +135,7 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
+  let disposeSpeech: (() => void) | undefined
   const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
@@ -142,9 +146,10 @@ export function spawnBackendChild(args: {
       args.role === 'runtime'
         ? { handle: (params) => heavyWorkers?.handle(params) ?? null }
         : undefined,
-      () => control
+      () => control,
+      args.role === 'runtime' ? (params) => speech.handle(params) : undefined
     ),
-    undefined,
+    () => disposeSpeech?.(),
     undefined,
     {
       limits:
@@ -175,6 +180,11 @@ export function spawnBackendChild(args: {
       }
     })
   }
+  const speech = createBackendSpeechProcesses(
+    child,
+    () => !!runtimeSession && args.isCurrent(child)
+  )
+  disposeSpeech = speech.dispose
   const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,
@@ -241,6 +251,7 @@ export function spawnBackendChild(args: {
       return
     }
     exitHandled = true
+    speech.dispose()
     heavyWorkers?.dispose()
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
@@ -331,18 +342,20 @@ export function spawnBackendChild(args: {
     port2,
     () => args.isCurrent(child),
     args.role,
-    args.options?.readWindowRestore,
+    args.options,
     bootstrapFailed,
-    args.windowRestoresTerminals
+    args.windowRestoresTerminals,
+    args.coreReadyAt
   )
-  const stop = (deadlineMs: number): Promise<void> =>
+  const stop = (deadlineMs: number, reason: AgentSessionResumeTrigger): Promise<void> =>
     stopBackendUtilityChild({
       child,
       control,
       closeOwnerWatch,
       exited,
       isCurrentChild: args.isCurrent,
-      deadlineMs
+      deadlineMs,
+      reason
     })
   return { child, control, ready, exited, stop }
 }

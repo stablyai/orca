@@ -54,7 +54,7 @@ export type ProfileStateWriterResponse =
   | { id: number; ok: true; revision: number }
   | { id: number; ok: false; error: ProfileStateWriterErrorData }
 
-export function isProfileStateRevision(value: unknown): value is number {
+function isProfileStateRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 

@@ -109,8 +109,14 @@ async function showPrompt(ctx, body) {
       }
     }
   })
-  // The card eases open, and takes no tap until it has.
+  // The card eases open, and takes no tap until it has, which a slow machine reaches late.
   await ctx.page.waitForTimeout(450)
+  await ctx.page.waitForFunction(() => {
+    const control = document.querySelector(
+      '[data-testid="group-approval-dock"] :is(button, [role="button"], [role="radio"])'
+    )
+    return control === null || getComputedStyle(control).pointerEvents !== 'none'
+  })
 }
 
 /** As a phone's text zoom does: every text in the room grows, the boxes do not. */
@@ -217,6 +223,9 @@ async function pressOnce(ctx, name, method) {
   const sent = []
   const note = (params) => sent.push(params)
   ctx.calls.on(method, note)
+  // An answer counts once it has lain in sight for 400 ms, which a slow machine reaches late.
+  await button(ctx.page, name).click({ trial: true })
+  await ctx.page.waitForTimeout(800)
   await button(ctx.page, name).dblclick()
   await ctx.settle(100)
   ctx.calls.off(method, note)
@@ -276,6 +285,9 @@ async function checkKeyboard(ctx, { keyboardInset, ...size }) {
   await showPrompt(ctx, APPROVALS[1].body)
   await page.getByRole('button', { name: /^Expand: / }).click()
   await card(page).waitFor()
+  // Sooner, a press where the folded line was counts as the second half of the tap that opened it.
+  await twoFrames(page)
+  await page.waitForTimeout(400)
   await assertLimit(page, `${label}, plan`, 0.6)
   await assertWhole(
     page.getByTestId('native-chat-composer'),

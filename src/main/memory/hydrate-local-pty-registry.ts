@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -314,4 +315,16 @@ async function collectSessionInfos(
       results.every((result) => result.complete),
     sessions
   }
+}
+
+export function hydrateDesktopPtyRegistry(
+  store: Store,
+  runtime: OrcaRuntimeService
+): Promise<void> {
+  return hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
+    runtime.parts.window.windowOwnership.bindPty(
+      ptyId,
+      runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    )
+  )
 }

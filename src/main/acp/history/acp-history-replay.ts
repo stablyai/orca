@@ -48,7 +48,7 @@ type AcpHistoryUser = {
   eventId?: string
 }
 
-export type AcpHistoryTurn = {
+type AcpHistoryTurn = {
   /** The agent's id for the turn; null when its replay names none. */
   turn: string | null
   /** The execution's root message, in the order its chunks came. */

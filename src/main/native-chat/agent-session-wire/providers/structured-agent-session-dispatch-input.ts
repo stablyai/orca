@@ -31,6 +31,8 @@ export type StructuredAgentSessionDispatchInput = {
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   /** Mark preparation before choices mutate the provider. */
   onInputPreparation?: () => void
+  /** Mark a model command as it is written; preparation alone may end without a write. */
+  onModelCommandAdmitted?: () => void
   /** Checkpoint between choice application and execution-evidence capture. */
   onExecutionSnapshot?: () => void
 }

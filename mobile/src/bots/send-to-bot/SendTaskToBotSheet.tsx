@@ -4,10 +4,11 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore
 } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { ScrollView, type ScrollViewInstance, Text, View } from 'react-native'
 import { botTaskAttachment } from '#shared/bots/bot-task-handoff'
 import { BOT_TAKE_OVER_GOAL_MAX } from '#shared/bots/work/bot-take-over'
 import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
@@ -15,6 +16,7 @@ import { workspaceAttachmentReferenceLabel } from '#shared/workspace-attachments
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -84,6 +86,7 @@ export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetP
     setHasNote(hasNote)
     return () => setHasNote(false)
   }, [hasNote, setHasNote])
+  const list = useRef<ScrollViewInstance>(null)
   const [failure, fail] = useState<string | null>(null)
   const [selection] = useState(() => createSelection(heading, () => fail(null)))
   useLayoutEffect(selection.follow, [selection])
@@ -94,9 +97,15 @@ export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetP
         titleAboveActions
         title={t('bots.sendTask.title', 'Send to bot in a new chat')}
         belowTitle={<PickedTask target={target} />}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: onClose,
+          disabled: busy
+        }}
       />
-      <ScrollView style={styles.bots} keyboardShouldPersistTaps="handled">
+      <SheetTopFade list={list} />
+      <ScrollView ref={list} style={styles.bots} keyboardShouldPersistTaps="handled">
         {hostKeys.map((key) => (
           <HostSlot key={key} hostKey={key} {...slotProps} />
         ))}

@@ -4,7 +4,7 @@
  */
 
 // Right after a stop WSL can still list the distro; a running read started inside this window never counts.
-// Covers the orcad liveness EXIT_SETTLE_MS (its test enforces that); not imported, to keep this module's graph small.
+// Must cover the orcad liveness EXIT_SETTLE_MS; not imported, to keep this module's graph small.
 export const WSL_STOP_SETTLE_MS = 500
 // `wsl --terminate` takes seconds and WSL lists the distro until it is done (QA saw a reboot 2 s
 // after `wsl -t`): a list naming it counts as running only from this long after the stop.
