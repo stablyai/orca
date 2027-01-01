@@ -327,7 +327,7 @@ export function AutomationListFilterMenu({
                 <span className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!">
                   <AgentIcon agent={agent.id} size={14} />
                 </span>
-                {agent.label}
+                <span className="max-w-56 truncate">{agent.label}</span>
               </DropdownMenuCheckboxItem>
             ))}
             {filteredAgents.length === 0 ? (
