@@ -158,12 +158,17 @@ export async function carryOnKeptAcpAgent<Opened>(
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
     const whole = activePrompt?.whole ?? kept.promptReplayedWhole
     const renumber = journaled && !whole ? kept.replayKey : undefined
+    // A single replay can contain the next prompt's output before the answer promise runs.
+    // Release a restored report at its answer frame without advancing the turn early.
+    const releaseReport = restoredPrompt.length
+      ? () => child.lane?.translator.context.hidden.release()
+      : undefined
     const answered = (
       received?: (response: PromptResponse) => void,
       rejected?: (error: unknown) => void
     ) =>
       child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
-      activePrompt?.answered(received, rejected) ??
+      activePrompt?.answered(received ?? releaseReport, rejected ?? releaseReport) ??
       kept.earlierPrompt()
     child.turns.adoptEarlier(
       { clientMessageId, prompt: restoredPrompt },
