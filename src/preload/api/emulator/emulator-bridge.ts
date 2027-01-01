@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 import type { PreloadApi } from '../../api-types'
 
 export const emulatorApi = {

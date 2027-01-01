@@ -7,7 +7,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionOptionsWrite } from './mobile-native-chat-options-operations'
 
 // Forward session-scoped picks to the owning host so bot chats keep their model without altering global defaults.
-export function writeMobileNativeChatSessionOptions(
+function writeMobileNativeChatSessionOptions(
   client: RpcClient,
   mutation: NativeChatSessionOptionSettingsMutation,
   onFailed: (message: string) => void

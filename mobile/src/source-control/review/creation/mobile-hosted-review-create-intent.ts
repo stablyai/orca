@@ -36,7 +36,7 @@ type MobileHostedReviewCreateIntentFailure = {
   commitMessage?: string
 }
 
-export type MobileHostedReviewCreateIntentOutcome =
+type MobileHostedReviewCreateIntentOutcome =
   | {
       ok: true
       prefill: MobilePrPrefill

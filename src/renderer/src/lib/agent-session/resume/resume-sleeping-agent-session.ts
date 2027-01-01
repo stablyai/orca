@@ -3,11 +3,11 @@ import { useAppStore } from '@/store/index'
 import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
-} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import {
   isStrandedWorkspaceSleepRecord,
   recordPaneIsOwnedByPreservedPane,

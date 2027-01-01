@@ -6,12 +6,12 @@ import {
   STILL_LIVE_DETAIL_PREFIX,
   UNSTOPPED_PTY_REMOVAL_PREFIX,
   WORKTREE_TEARDOWN_FORCE_HINT
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import {
   NO_OBSERVING_PROVIDER_REASON,
   type PtyLivenessVerdict as UnstoppedPtyVerdict
-} from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
 
 type PtyVerdicts = Pick<PtyHostPart, 'getPtyLivenessVerdict'>

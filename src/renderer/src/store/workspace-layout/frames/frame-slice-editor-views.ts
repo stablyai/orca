@@ -1,12 +1,12 @@
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-layout-view'
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
@@ -16,7 +16,7 @@ import {
   defaultPullRequestTabLabel,
   isEditorTabContentType
 } from '../../slices/editor/tabs/editor-tab-content-type'
-import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
+import type { EditorTabView } from '#shared/editor/views/editor-tab-view-types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 export const frameEditorFileKey = (worktreeId: string, fileId: string): string =>

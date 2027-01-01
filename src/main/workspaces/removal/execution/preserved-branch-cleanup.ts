@@ -1,11 +1,11 @@
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   canOfferPreservedBranchCleanup,
   preservedBranchCleanupScopeKey
-} from '../../../../shared/git/branches/preserved-branch-cleanup'
-import { notPendingMessage } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+} from '#shared/git/branches/preserved-branch-cleanup'
+import { notPendingMessage } from '#shared/git/branches/preserved-branch-force-delete-refusal'
 
 export type PreservedBranchCleanupTarget = {
   worktreeId: string

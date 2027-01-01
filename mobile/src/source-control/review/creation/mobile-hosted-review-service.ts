@@ -151,7 +151,7 @@ export function shouldPushBeforeMobileHostedReviewCreate(
   return prefill.blockedReason === 'needs_push'
 }
 
-export type MobileHostedReviewCreateInput = {
+type MobileHostedReviewCreateInput = {
   provider: string
   base: string
   head?: string
@@ -162,7 +162,7 @@ export type MobileHostedReviewCreateInput = {
   pushBeforeCreate?: boolean
 }
 
-export function buildMobileHostedReviewCreateParams(
+function buildMobileHostedReviewCreateParams(
   worktreeId: string,
   input: MobileHostedReviewCreateInput
 ): RpcSendParams<'hostedReview.create'> {

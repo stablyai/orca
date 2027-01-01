@@ -146,9 +146,9 @@ const PublishedSchema = z.looseObject({
   version: z.looseObject({ packageDigest: z.string() })
 })
 
-export type PhoneSharePublished = z.infer<typeof PublishedSchema>
+type PhoneSharePublished = z.infer<typeof PublishedSchema>
 
-export const botSharePublish = bindDeferredRpcOperation(
+const botSharePublish = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.share.publish',
     method: 'bots.share.publish',
@@ -171,7 +171,7 @@ const OwnedShareSchema = z.looseObject({
   pinnedDigest: z.string().optional()
 })
 
-export const botShareStatus = bindDeferredRpcOperation(
+const botShareStatus = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.share.status',
     method: 'bots.share.status',
@@ -181,7 +181,7 @@ export const botShareStatus = bindDeferredRpcOperation(
   })
 )
 
-export const botShareStop = bindDeferredRpcOperation(
+const botShareStop = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.share.stop',
     method: 'bots.share.stop',

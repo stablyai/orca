@@ -7,7 +7,7 @@ export const LIVE_KEYBOARD_TRANSITION_CSS_VAR = '--orca-live-kb-transition-durat
 
 const coord = z.number().finite().min(0).max(BRIDGE_MAX_SAFE_AREA_INSET)
 /** The focused composer's height, and the part of the transcript a keyboard drag may start in. */
-export const BridgeChatDismissZoneSchema = z
+const BridgeChatDismissZoneSchema = z
   .object({ composerHeight: coord, startBottom: coord, startLeft: coord, startRight: coord })
   .refine((v) => v.composerHeight > 0 && v.startBottom > 0 && v.startRight > v.startLeft)
 export type BridgeChatDismissZone = z.infer<typeof BridgeChatDismissZoneSchema>
@@ -98,7 +98,7 @@ const finalizeDrag = (): void => {
   Reflect.set(globalThis, '__orcaInteractiveKeyboardDrag', false)
   dragSettledListeners.forEach((notify) => notify())
 }
-export function finishInteractiveKeyboardDrag(target: number | null, unchanged = false): void {
+function finishInteractiveKeyboardDrag(target: number | null, unchanged = false): void {
   if (target !== null && target < 0) {
     pendingSettle = null
     stopSettleDeadline()

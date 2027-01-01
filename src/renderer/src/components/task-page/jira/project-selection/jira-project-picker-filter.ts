@@ -1,12 +1,12 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import type { JiraProject } from '../../../../../../shared/jira/jira-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { JiraProject } from '#shared/jira/jira-types'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
-export const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
 function isJiraProjectPickerQueryTooLarge(
   query: string,

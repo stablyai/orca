@@ -23,7 +23,7 @@ type WorkspaceRefsOf = (session: WorkspaceSessionState, key: string) => Set<stri
 export const MAX_SLICED_WORKSPACES = 64
 
 /** Enough hot partition slots for multi-host fleets (local + SSH + runtime + teammate homes) without unbounded growth. */
-export const MAX_CACHED_SESSION_SLOTS = 16
+const MAX_CACHED_SESSION_SLOTS = 16
 
 type SessionRefsSlot = {
   session: WorkspaceSessionState

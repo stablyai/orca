@@ -13,7 +13,7 @@ import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
 import { stripInlineTypeModifier } from './named-reexport-specifiers'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 

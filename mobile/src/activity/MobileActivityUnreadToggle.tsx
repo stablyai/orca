@@ -1,5 +1,4 @@
 import { X } from 'lucide-react-native'
-import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
@@ -20,7 +19,6 @@ export function MobileActivityUnreadToggle(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const reduceMotion = useReduceMotion()
-  const [pressed, setPressed] = useState(false)
   return (
     <View style={styles.anchor} pointerEvents="box-none">
       <Pressable
@@ -28,29 +26,29 @@ export function MobileActivityUnreadToggle(props: {
         accessibilityState={{ checked: props.on }}
         accessibilityLabel={t('activity.filter.unread', 'Unread')}
         hitSlop={6}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
         onPress={() => props.onChange(!props.on)}
       >
-        <Animated.View
-          style={[
-            styles.pill,
-            props.on && styles.pillOn,
-            pressFeedbackStyle('surface', pressed, {
-              fill: colors.translucentFill,
-              reduceMotion: reduceMotion !== false
-            })
-          ]}
-        >
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            style={[styles.label, props.on && styles.labelOn]}
+        {({ pressed }) => (
+          <Animated.View
+            style={[
+              styles.pill,
+              props.on && styles.pillOn,
+              pressFeedbackStyle('surface', pressed, {
+                fill: colors.translucentFill,
+                reduceMotion: reduceMotion !== false
+              })
+            ]}
           >
-            {t('activity.filter.unread', 'Unread')}
-          </Text>
-          {props.on ? <X size={16} color={colors.onAccent} strokeWidth={2.6} /> : null}
-        </Animated.View>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[styles.label, props.on && styles.labelOn]}
+            >
+              {t('activity.filter.unread', 'Unread')}
+            </Text>
+            {props.on ? <X size={16} color={colors.onAccent} strokeWidth={2.6} /> : null}
+          </Animated.View>
+        )}
       </Pressable>
     </View>
   )

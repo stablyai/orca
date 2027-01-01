@@ -1,15 +1,15 @@
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { isWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   GLOBAL_WORKSPACE_SESSION_FIELDS,
   hostPartitionSliceTemplate,
   WORKSPACE_SESSION_FIELD_OWNERSHIP
-} from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   buildWorktreeIdByFileId,
   buildWorktreeIdByTabId,
@@ -17,8 +17,8 @@ import {
   mergeWorkspaceSessionArrayField,
   mergeWorkspaceSessionRecordField,
   type WorkspaceSessionRecord
-} from '../../../../../shared/workspace-session/workspace-session-host-records'
-import { sessionEntryWorkspaceId } from '../../../../../shared/workspace-session/workspace-session-entry-workspace'
+} from '#shared/workspace-session/workspace-session-host-records'
+import { sessionEntryWorkspaceId } from '#shared/workspace-session/workspace-session-entry-workspace'
 
 /** Partition unified renderer sessions by execution host for writes and merge on hydration. FIELD_OWNERSHIP exhaustively classifies fields at compile time, matching workspace-session’s relevant-field gate. */
 

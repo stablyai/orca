@@ -1,11 +1,11 @@
-import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import * as demandEval from '#shared/agent-accounts/next-account-in-order'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   type NativeChatUsageLimitCut
-} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { legacyBlockerWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,

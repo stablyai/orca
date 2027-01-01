@@ -159,6 +159,7 @@ function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
     <Pressable
       style={({ pressed }) => [styles.createWarningDismiss, pressed && pressedStyle]}
       onPress={props.onPress}
+      accessibilityRole="button"
       accessibilityLabel={props.label}
       hitSlop={8}
     >

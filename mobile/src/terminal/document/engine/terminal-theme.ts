@@ -11,10 +11,7 @@ export type TerminalDocumentThemeMessage =
   | null
   | undefined
 
-export function normalizeTerminalTheme(
-  scope: TerminalDocumentScope,
-  input: TerminalDocumentThemeMessage
-) {
+function normalizeTerminalTheme(scope: TerminalDocumentScope, input: TerminalDocumentThemeMessage) {
   const source =
     input && typeof input === 'object' && input.theme && typeof input.theme === 'object'
       ? input.theme

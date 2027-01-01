@@ -1,13 +1,13 @@
 import { fileMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { joinGitFilePath, joinPath } from '@/lib/path'
-import { areLocalWindowsWslPathAliases } from '../../../../../shared/file-access/wsl-path-aliases'
+import { areLocalWindowsWslPathAliases } from '#shared/file-access/wsl-path-aliases'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS,
   MAX_EDITOR_AUTO_SAVE_DELAY_MS,
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
-} from '../../../../../shared/editor/saving/editor-auto-save-delay'
+} from '#shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'

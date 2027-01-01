@@ -1,6 +1,6 @@
 import { parse as parseToml } from 'smol-toml'
 import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Codex's built-in non-OpenAI providers; config cannot opt them into OpenAI auth.
 const BUILT_IN_PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([

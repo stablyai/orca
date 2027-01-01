@@ -1,7 +1,7 @@
 import {
   isResumableTuiAgent,
   type SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { ColdRestoreAgentResumeStartup, PendingStartupCommand } from './fresh-spawn-types'

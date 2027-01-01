@@ -17,7 +17,7 @@ import { errorMessage } from '../../../../src/shared/errors/error-message'
 export type NeedsYouSend = () => Promise<string | null>
 
 /** Identifies a specific worker approval so a second prompt at the same timestamp shows immediately. */
-export type HeldWorkerApproval = {
+type HeldWorkerApproval = {
   approvalId: string
   coordinatorSessionId: string
   dispatchId: string
@@ -207,7 +207,7 @@ export function holdNeedsYouAnswer(
 const readHeldCoordinators = (): readonly string[] => heldCoordinators
 
 /** True while an ask is hidden by a held/sent answer; a worker with another open approval shows immediately. */
-export function isNeedsYouAskHidden(
+function isNeedsYouAskHidden(
   askKey: string,
   worker: NeedsYouWorkerTarget | null,
   snapshot: HeldSnapshot = heldSnapshot

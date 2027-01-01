@@ -12,10 +12,7 @@ import {
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
-import type {
-  GitLabAssignableUser,
-  GitLabWorkItemDetails
-} from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabAssignableUser, GitLabWorkItemDetails } from '#shared/gitlab/gitlab-types'
 import {
   type GitLabCommentAnchor,
   gitLabCommentAnchor,

@@ -8,8 +8,8 @@ import {
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { timestampIso } from '../../parsing/session-scanner-accumulator'
 import { scanIssueTextFromError } from '../../parsing/session-scan-issues'
-import type { AiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import type { AiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { extractString } from '#shared/text/trimmed-string'
 import { readJsonObjectIfExists } from '../../discovery/session-json-file'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import {

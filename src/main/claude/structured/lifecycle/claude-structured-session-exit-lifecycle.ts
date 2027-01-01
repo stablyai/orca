@@ -1,9 +1,9 @@
 import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   providerExitObserved,
   providerStartupFailureFact,

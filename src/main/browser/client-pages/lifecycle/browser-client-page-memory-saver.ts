@@ -1,4 +1,4 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { canFreeBrowserGuest } from '../../guest-lifecycle/browser-guest-freeing'
 import { canAttemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import {

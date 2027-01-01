@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import { findClaudeSwitchSessions } from '../agent-session/accounts/claude/claude-session-account-move'
 import { warnRunningSessionsUnchecked } from './account-switch-unchecked-toast'
 import { callOffRestartTypedIn } from './restart-typing-hold'

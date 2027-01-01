@@ -15,7 +15,7 @@ import {
 import { createKeyedUpdateListeners } from './keyed-update-listeners'
 
 /** One SSH-managed server's update, as the phone follows it through the computer that runs it. */
-export type ManagedServerUpdate = {
+type ManagedServerUpdate = {
   status: ManagedServerUpdateStatus | null
   run:
     | { phase: 'idle' }
@@ -229,7 +229,7 @@ export function useManagedServerUpdate(key: string): ManagedServerUpdate {
   return useSyncExternalStore(subscribeToKey, snapshot, snapshot)
 }
 
-export function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
+function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
   return (
     update.run.phase !== 'idle' ||
     (Boolean(update.status?.availableUpdate) && update.status?.held !== true)

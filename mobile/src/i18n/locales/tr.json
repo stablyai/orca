@@ -68,6 +68,9 @@
       "enterCodeStep": "Bu kodu gir",
       "waitingForPage": "Sayfada bitirmen bekleniyor",
       "signedInAs": "{{email}} olarak oturum açıldı"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI oturumu"
     }
   },
   "agentHistory": {
@@ -295,9 +298,6 @@
       "openOn": "Başka bir bilgisayarda görüntüleniyor",
       "offlineNamed": "{{device}} çevrimdışı",
       "offline": "Bu sayfayı gösteren bilgisayar çevrimdışı"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "Sayfaya yaz",
@@ -649,6 +649,10 @@
       "compaction": "Bağlam sıkıştırıldı",
       "contextCleared": "Bağlam temizlendi",
       "plan": "Plan",
+      "modelRequiresCliVersion": "{{model}} için {{cli}} {{minVersion}} veya sonraki bir sürüm gerekir.",
+      "modelRequiresNewerCli": "{{model}} için daha yeni bir {{cli}} sürümü gerekir.",
+      "cliUpdatedSendAgain": "{{cli}} güncellendi. Tekrar gönderin.",
+      "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
       "stoppedManually": "Elle durduruldu",
       "permissionDenied": "{{agent}} izin vermedi. Ayrıntıları görüntüleyin.",
       "safetyReviewApproved": "{{agent}} bu işleme onay verdi. Ayrıntıları görüntüleyin.",
@@ -3474,7 +3478,9 @@
         "runningInstancesCheckFailed": "Çalışan diğer Orca örnekleri kontrol edilemedi. Orca açık kalmaya devam ediyor. Tekrar deneyin. Kontrol başarısız olmaya devam ederse diğer Orca örneklerini ve arka plandaki orca serve sunucularını kapatın, ardından güncellemenin çıkışta yüklenmesi için Orca’dan çıkın. Sonrasında Orca’yı yeniden açın.",
         "serveRestartPrepareFailed": "Denetlenen sunucu yeniden başlatması hazırlanamadı. Orca çalışmaya devam ediyor.",
         "serveNotSupervised": "Bu orca serve işlemi güncelleme destekli bir denetleyici tarafından başlatılmadı. Çalışır durumda bırakın ve Orca’yı servis yöneticisi üzerinden güncelleyin.",
-        "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanamadı: {{reason}}"
+        "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanamadı: {{reason}}",
+        "updateServerUnreachable": "Güncelleme sunucusuna ulaşılamadı. Birkaç dakika sonra tekrar deneyin.",
+        "releaseNotReady": "Bu cihaz için daha yeni bir sürüm henüz kullanıma sunulmadı. Daha sonra tekrar kontrol edin."
       }
     },
     "updateNotice": {
@@ -4509,7 +4515,7 @@
       "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
       "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
-      "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex'in System Default klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
+      "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
       "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
       "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
       "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
@@ -5027,6 +5033,7 @@
       "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
     },
     "workerAutoClose": {
+      "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
@@ -7056,6 +7063,7 @@
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
       "mailSenderNotConfirmed": "Yeni bir e-posta bu kuralla eşleşti ancak Orca, Gmail'in denetimlerinden göndereni doğrulayamadığı için atlandı.",
+      "chatMoveInProgress": "Bu sohbet taşınıyor. Mesaj gönderilmedi.",
       "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
@@ -10248,7 +10256,9 @@
       "workspace": "Çalışma alanı",
       "project": "Proje",
       "agent": "Ajan",
-      "computer": "Bilgisayar"
+      "computer": "Bilgisayar",
+      "none": "Yok",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Gruplama ölçütü",
@@ -10272,7 +10282,13 @@
       "idle": "Boşta",
       "results": "Sonuçlar",
       "needYouCount_one": "{{count}} sizi bekliyor",
-      "needYouCount_other": "{{count}} sizi bekliyor"
+      "needYouCount_other": "{{count}} sizi bekliyor",
+      "recent": "Son etkinlik",
+      "noPullRequest": "Pull request yok",
+      "limited": "Sınırlı",
+      "stopped": "Durduruldu",
+      "finished": "Bitenler",
+      "snoozed": "Ertelenenler"
     },
     "swipe": {
       "read": "Okundu",
@@ -10291,7 +10307,48 @@
       "computer": "Bilgisayar",
       "allComputers": "Tüm bilgisayarlar",
       "show": "Göster",
-      "workers": "Alt ajanlar"
+      "workers": "Alt ajanlar",
+      "projects": "Projeler",
+      "all": "Tümü",
+      "backToFilter": "Filtreye dön"
+    },
+    "threads": {
+      "woke": "Uyandı",
+      "wokeFrom": "Ertelemeden uyandı",
+      "snoozedUntil": "{{when}} saatine kadar ertelendi",
+      "caughtUpBody": "Ertelenen ileti dizileri buraya kendiliğinden döner.",
+      "done": "Tamamlandı",
+      "sessionMissing": "Bu konuşma artık ajan geçmişinde yok.",
+      "reopenFailed": "İleti dizisi yeniden açılamadı.",
+      "reopening": "Yeniden açılıyor…",
+      "snoozeQuarterHour": "15 dakika",
+      "snoozeTomorrow": "Yarın",
+      "snoozeNextWeek": "Gelecek hafta",
+      "snooze": "Ertele",
+      "markNotDone": "Tamamlanmadı olarak işaretle",
+      "markDone": "Tamamlandı olarak işaretle",
+      "changed": "İleti dizisi değişti. Tekrar deneyin.",
+      "deleteTitle": "“{{title}}” ileti dizisi silinsin mi?",
+      "delete": "İleti dizisini sil",
+      "markedDone": "Tamamlandı olarak işaretlendi",
+      "snoozeHour": "1 saat",
+      "snoozeThreeHours": "3 saat",
+      "snoozeEarly": "Size ihtiyaç duyarsa veya başarısız olursa erken döner.",
+      "notDone": "Tamamlanmadı",
+      "wake": "Uyandır",
+      "wakeNow": "Şimdi uyandır",
+      "running": "Çalışıyor",
+      "stillRunning": "Hâlâ çalışıyor. Durduğunda yeniden deneyin.",
+      "closeFailed": "İleti dizisinin sekmesi kapatılamadı.",
+      "failed": "İleti dizisi güncellenemedi.",
+      "undo": "Geri al",
+      "back": "Listenize geri döndü",
+      "deleteClosed": "İleti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+      "deleteOpen": "Sekmesi kapatılır, çalışan ajanlar durdurulur ve ileti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+      "pickTime": "Saat seçin",
+      "snoozeTime": "Saat",
+      "pickLater": "Daha ileri bir zaman seçin",
+      "snoozeUntil": "{{when}} zamanına kadar ertele"
     }
   },
   "mcpServers": {
@@ -10533,7 +10590,7 @@
     "codexLoginExited": "Codex oturum açma işlemi {{code}} koduyla çıktı.",
     "codexLoginExitedWithoutCode": "Codex oturum açma işlemi bilinmeyen bir kodla çıktı.",
     "codexLoginWithoutEmail": "Codex oturum açma işlemi tamamlandı, ancak Orca hesabın e-posta adresini çözümleyemedi.",
-    "codexCustomProviderPinned": "Orca, ~/.codex/config.toml özel sağlayıcı {{provider}} değerini sabitlediği sürece bir Codex OAuth hesabı ekleyemez. Bu sağlayıcı için sistem varsayılan hesabını kullanmaya devam edin veya OAuth hesabı eklemeden önce model_provider değerini kaldırın (ya da \"openai\" olarak ayarlayın). Orca yapılandırmanızı değiştirmedi.",
+    "codexCustomProviderPinned": "Orca, ~/.codex/config.toml özel sağlayıcı {{provider}} değerini sabitlediği sürece bir Codex OAuth hesabı ekleyemez. Bu sağlayıcı için Codex CLI oturumunu kullanmaya devam edin veya OAuth hesabı eklemeden önce model_provider değerini kaldırın (ya da \"openai\" olarak ayarlayın). Orca yapılandırmanızı değiştirmedi.",
     "codexSignInTimedOut": "Codex oturum açma işlemi çok uzun sürdü. Lütfen tekrar deneyin.",
     "codexSignInClosedEarly": "Codex oturum açma işlemi tamamlanmadı",
     "claudeCliNotFound": "Claude Code CLI bulunamadı. Claude Code'u yükleyin ve `claude` komutunun PATH üzerinde bulunduğundan emin olun (yeni yüklediyseniz Orca'yı yeniden başlatın), ardından yeniden deneyin.",
@@ -10605,7 +10662,8 @@
     "emptyBody": "Bir ajan başlatın, ileti dizisi burada görünür.",
     "segments": {
       "workspaces": "Çalışma alanları"
-    }
+    },
+    "filteredTitle": "Bu filtrelerle eşleşen ileti dizisi yok"
   },
   "homeWorkspaces": {
     "groupByComputer": "Bilgisayar",
@@ -10798,5 +10856,9 @@
       "update": "Güncelleme gerekiyor",
       "waking": "Uyandırılıyor"
     }
+  },
+  "whatsNew": {
+    "title": "Yenilikler",
+    "page": "Sayfa {{number}}/{{count}}"
   }
 }

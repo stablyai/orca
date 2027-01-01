@@ -15,7 +15,7 @@ import {
 // Require only unguarded consumer reads: discriminated outcomes need ok, while guarded envelopes may omit it.
 
 // Owner type round-trips in project params; reject unknown arms instead of inventing a host-rejected token.
-export const PROJECT_OWNER_TYPE = hostUnionArms<GitHubProjectOwnerType>({
+const PROJECT_OWNER_TYPE = hostUnionArms<GitHubProjectOwnerType>({
   organization: true,
   user: true
 })

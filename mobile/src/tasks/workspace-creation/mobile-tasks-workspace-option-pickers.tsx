@@ -171,6 +171,7 @@ export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationS
           ]}
           disabled={!form.sparsePresetsLoaded || form.sparsePresetsLoading}
           onPress={startNewWorkspaceSparsePreset}
+          accessibilityRole="button"
         >
           <Text style={styles.inlineSaveText}>
             {t('tasks.workspaceOptionPickers.newPreset', 'New preset')}

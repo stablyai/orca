@@ -1,5 +1,5 @@
-import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const driverByBrowserPageId = new Map<string, RuntimeTerminalDriverState>()
 

@@ -3,18 +3,18 @@ import type {
   ArtifactCloudOperation,
   ArtifactCloudOptions,
   ArtifactWriteRequest
-} from '../../shared/artifacts/artifacts'
-import { ARTIFACT_CLI_MAX_RPC_BYTES } from '../../shared/artifacts/artifacts'
+} from '#shared/artifacts/artifacts'
+import { ARTIFACT_CLI_MAX_RPC_BYTES } from '#shared/artifacts/artifacts'
 import {
   parseRemoteArtifactInput,
   REMOTE_ARTIFACT_INPUT_ENV
-} from '../../shared/artifacts/artifact-cli-bridge'
-import { readArtifactFileWithinLimit } from '../../shared/artifacts/artifact-file-read'
+} from '#shared/artifacts/artifact-cli-bridge'
+import { readArtifactFileWithinLimit } from '#shared/artifacts/artifact-file-read'
 import {
   ARTIFACT_SHARING_DISABLED_CODE,
   ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE,
   artifactSharingDisabledError
-} from '../../shared/artifacts/artifact-sharing-gate'
+} from '#shared/artifacts/artifact-sharing-gate'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   REMOTE_SELECTION_FLAGS,

@@ -1,12 +1,12 @@
 import { AlertTriangle, FolderSearch, Loader2 } from 'lucide-react'
-import { isSyntheticOtherWorkspaceSpaceItem } from '../../../../../../shared/workspace-disk-space/workspace-space-compaction'
+import { isSyntheticOtherWorkspaceSpaceItem } from '#shared/workspace-disk-space/workspace-space-compaction'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
-} from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { formatCompactCount } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { getLargestWorkspaceSpaceItemSize } from '../manager/workspace-space-presentation'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -23,13 +23,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { Button } from '../../../ui/button'
 
-export function WorkspaceSpaceSizeBar({
-  value,
-  max
-}: {
-  value: number
-  max: number
-}): React.JSX.Element {
+function WorkspaceSpaceSizeBar({ value, max }: { value: number; max: number }): React.JSX.Element {
   const pct = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-muted">

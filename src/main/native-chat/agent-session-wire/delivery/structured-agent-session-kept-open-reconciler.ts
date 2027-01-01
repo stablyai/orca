@@ -9,7 +9,7 @@ import {
 import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'

@@ -1,5 +1,5 @@
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
-import { isGitHubOwnerSlug as isValidOwnerSlug } from '../../../shared/github/repositories/owner-slug'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import { isGitHubOwnerSlug as isValidOwnerSlug } from '#shared/github/repositories/owner-slug'
 
 // Shared owner rules differ from repo names; validate both before interpolating authenticated REST paths.
 const REPO_SLUG_RE = /^[A-Za-z0-9._-]+$/

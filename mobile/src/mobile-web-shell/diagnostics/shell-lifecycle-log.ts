@@ -14,7 +14,7 @@ const BUILD_ID_PREFIX_LENGTH = 8
 export const SHELL_STALL_LOG_MS = 15_000
 
 // Diagnostic-only facts must not affect reducer decisions.
-export type ShellLogTrace = {
+type ShellLogTrace = {
   readonly cacheReadFlow: number | null
   readonly openedFrom: 'download' | 'cache' | null
   // Repeated ready asks suggest init has not been accepted, but do not prove why.

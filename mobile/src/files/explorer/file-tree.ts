@@ -9,7 +9,7 @@ export type MobileDirEntry = {
   isSymlink?: boolean
 }
 
-export type MobileFileKind = 'text' | 'binary'
+type MobileFileKind = 'text' | 'binary'
 
 export type TreeNode = {
   id: string
@@ -40,7 +40,7 @@ export type DirectoryState = {
 
 export type DirectoryCache = Record<string, DirectoryState | undefined>
 
-export type InlineStatusNode = {
+type InlineStatusNode = {
   id: string
   relativePath: string
   depth: number
@@ -59,7 +59,7 @@ export type FolderPagingNode = {
 }
 
 /** A titled break in the search results, e.g. hits inside files under the name matches. */
-export type SectionNode = { id: string; relativePath: string; depth: 0; kind: 'section' }
+type SectionNode = { id: string; relativePath: string; depth: 0; kind: 'section' }
 
 /** One line inside a file that the content search matched; opens the file at that line. */
 export type ContentHitNode = {

@@ -15,7 +15,7 @@ import { isBlankBrowserUrl } from '../../browser/pane-view/browser-url'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
-export type MobileTerminalTabAgentIdentity = Partial<
+type MobileTerminalTabAgentIdentity = Partial<
   Pick<
     RuntimeMobileSessionTerminalTab,
     'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle'

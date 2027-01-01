@@ -10,7 +10,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** A project's heading: its name large enough to find, and a chevron at the end that folds it. */
-export function SimpleSectionHeading(props: {
+function SimpleSectionHeading(props: {
   title: string
   collapsed: boolean
   first?: boolean

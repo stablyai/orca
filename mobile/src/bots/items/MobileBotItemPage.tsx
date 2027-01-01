@@ -263,7 +263,8 @@ export function MobileBotItemPage({
               onScrollEndDrag={jump.tail.endUserDrag}
               onMomentumScrollBegin={jump.tail.beginMomentum}
               onMomentumScrollEnd={jump.tail.endMomentum}
-              scrollEventThrottle={32}
+              // Every frame: earlier activity moves the view from the last offset reported.
+              scrollEventThrottle={1}
             >
               <View style={[styles.head, !item.description && styles.titleOnly]}>
                 <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
@@ -353,6 +354,7 @@ export function MobileBotItemPage({
                   earlierFailed={view.earlierFailed}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
+                  onEarlierShown={jump.onEarlierShown}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

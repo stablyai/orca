@@ -1,13 +1,10 @@
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type {
-  Tab,
-  WorkspaceVisibleTabType
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getPaletteWorktreeIdentity,
   isPaletteCurrentWorktree,
@@ -23,7 +20,7 @@ import {
   getUnifiedTabPaletteExecutionHostId,
   isUnifiedTabOwnedByWorktree
 } from '../../workspace/ownership/unified-tab-host-ownership'
-import { maxValidPaletteActivityTimestamp } from '../../../../../shared/palette-match/palette-ranking'
+import { maxValidPaletteActivityTimestamp } from '#shared/palette-match/palette-ranking'
 
 export type BuildSearchableBrowserPagesOptions = {
   worktrees: readonly Worktree[]

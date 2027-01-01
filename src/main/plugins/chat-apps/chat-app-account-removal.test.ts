@@ -438,6 +438,35 @@ describe('Removing the accounts of a chat app', () => {
     expect(listed()).toEqual([])
   })
 
+  it('does not bring back an account that is removed during a try with a new login', async () => {
+    const { bots, call, disconnect, file, host } = await startApp()
+    await host().ensureStarted()
+    const lost = 'samples.my-app/my-app/chat.example.com/lost'
+    bots[0] = {
+      ...bots[0]!,
+      pluginAccounts: [{ id: lost, pluginKey: 'samples.my-app', appName: 'My App' }]
+    }
+    const [reached, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    world.plugin.me = { id: 'lost', name: 'lost' }
+    world.plugin.onConnect = () => {
+      reached.resolve()
+      return held.promise
+    }
+    const login = { token: 'new' }
+    const again = call('connect', {
+      pluginKey: 'samples.my-app',
+      app: 'my-app',
+      login,
+      accountId: lost
+    })
+    await reached.promise
+    await disconnect(lost)
+    held.resolve()
+    expect(await again).toMatchObject({ value: { status: 'refused', reason: 'gone' } })
+    expect(bots[0].pluginAccounts).toEqual([])
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+  })
+
   it('tells two accounts of one name apart', async () => {
     const { bots, connect } = await startApp()
     await connect('first', 'Scout')

@@ -7,10 +7,10 @@
 import type { z } from 'zod'
 import type { RuntimeKey } from '../../../construction/runtime-key'
 import { OrchestrationError } from '../../orchestration-error'
-import type { BotRosterClient } from '../../../../../shared/bot-roster'
-import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+import type { BotRosterClient } from '#shared/bot-roster'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { systemPowerGeneration } from '../../../../power/system-power-lifecycle'
-import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { PeerMailClientAsksPull } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
 export type ClientAskListener = {
   deviceId: string

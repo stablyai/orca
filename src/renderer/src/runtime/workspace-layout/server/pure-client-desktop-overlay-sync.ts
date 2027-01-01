@@ -6,7 +6,7 @@ import type {
   PureClientDesktopBrowserTabMeta,
   PureClientDesktopOverlayPatch,
   PureClientTabSelection
-} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
 import { shallow } from '@/store/shallow'
 import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'

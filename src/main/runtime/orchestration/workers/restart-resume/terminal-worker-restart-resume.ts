@@ -3,7 +3,7 @@
 // Dispatch follows it; without it, the resume is offered to a person beside the cut chats. Only a failed
 // or dismissed resume reaches the coordinator, as today's lost-worker alert.
 
-import { isEquivalentPaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claimLostWorkerRestart,
   claimWorkerRestartResume,

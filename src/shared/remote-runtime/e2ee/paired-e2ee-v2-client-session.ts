@@ -13,7 +13,7 @@ import type {
 } from './paired-e2ee-primitives'
 import { equalBytes } from './e2ee-byte-arrays'
 
-export type PairedE2EEV2ClientSessionArgs = {
+type PairedE2EEV2ClientSessionArgs = {
   primitives: PairedE2EEPrimitives
   desktopPublicKeyB64: string
   transport: MobileE2EETransport
@@ -26,7 +26,7 @@ export type PairedE2EEV2ClientSessionArgs = {
 const TEXT_ENCODER = new TextEncoder()
 const TEXT_DECODER = new TextDecoder()
 
-export type PairedE2EEV2ReadyResult = 'accepted' | 'host_key_mismatch' | 'unexpected'
+type PairedE2EEV2ReadyResult = 'accepted' | 'host_key_mismatch' | 'unexpected'
 
 export class PairedE2EEV2ClientSession {
   readonly hello: MobileE2EEV2Hello

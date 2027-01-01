@@ -9,8 +9,8 @@ import {
   joinWorktreePath,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
-import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type PackageSubpathRule = {
   prefix: string

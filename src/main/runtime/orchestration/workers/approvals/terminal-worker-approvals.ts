@@ -5,13 +5,13 @@ import type {
   ClaudePermissionHold,
   ClaudePermissionHolds
 } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
-import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type {
   WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RuntimeTerminalWriteOptions } from '../../../terminal/input/runtime-terminal-writer'
 import { redactWorkerTerminalLines } from '../../terminal-authority/views/worker-terminal-redaction'
 import {

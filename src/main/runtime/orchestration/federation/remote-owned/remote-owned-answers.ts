@@ -1,13 +1,13 @@
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { z } from 'zod'
 import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { toSafeDisplayBlock } from '../../../../../shared/text/display-text-safety'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayBlock } from '#shared/text/display-text-safety'
 import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/remote-runtime-client-error'
 import { isIdleStopRefusal, isRemoteServerUnreachable } from './remote-server-unreachable'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'

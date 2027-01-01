@@ -24,7 +24,7 @@ import {
 } from './orcad-activation-census'
 import { runFencedStop } from './orcad-fenced-stop'
 import { readRemoteOrcadManagedStopTarget } from '../lifecycle/orcad-managed-remote-stop'
-import { ORCAD_UPDATE_CHATS_UNCOUNTED_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { ORCAD_UPDATE_CHATS_UNCOUNTED_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import {
   ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
@@ -61,7 +61,7 @@ import { clearOrcadFailedStarts, noteOrcadFailedStart } from './orcad-failed-sta
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
 import { heldDataRootOwnerFromOrcadLog } from '#shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import { orcadCandidateLaunchFailureCode } from '../../orcad/diagnostics/orcad-host-unavailable'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Outcome = Extract<OrcadDeployResult, { outcome: 'installed-not-activated' }>
 

@@ -2,9 +2,9 @@ import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-rec
 import type { TerminalIdentitySource } from '../../terminal/identity/terminal-identity-source'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import {
@@ -19,7 +19,7 @@ import {
   panesBoundToGoneLocalTerminals,
   panesBoundToLiveLocalTerminals
 } from '../../terminal/recovery/foreign-pane-bindings'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getExplicitWorktreeIdSelector } from '../catalog/runtime-worktree-selection'
 import { followExportedPaneKeys } from '../../terminal/identity/exported-pane-key-follow'
 

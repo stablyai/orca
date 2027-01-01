@@ -1,7 +1,7 @@
 import type {
   BrowserPagePromptRequest,
   BrowserStreamedPagePromptKind
-} from '../../../../shared/browser/prompts/browser-page-prompt'
+} from '#shared/browser/prompts/browser-page-prompt'
 
 type StreamedPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 

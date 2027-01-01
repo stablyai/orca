@@ -8,9 +8,9 @@ import {
   parseBotAddress,
   soulSpecialty,
   type BotRosterEntry
-} from '../../shared/bot-roster'
-import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/bot-roster'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
   botNotFound,

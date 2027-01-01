@@ -78,6 +78,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
   mailSenderNotConfirmed:
     "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+  chatMoveInProgress: 'This chat is being moved. No message was sent.',
   sessionBusy: 'Session busy',
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',

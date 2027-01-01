@@ -56,23 +56,52 @@ export function deleteNativeChatComposerDraftsWhere(
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   draftScopeOfReplyTarget,
+  isNativeChatEditDraft,
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
   pendingCreationId,
+  promptDraftSessionIdOfDraftScope,
   nativeChatDraftScopeTabId
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 
-export function deleteNativeChatComposerDraft(scopeKey: string): void {
+export function isUnsentChatMessageDraft(
+  scope: string,
+  draft: StoredNativeChatComposerDraft | undefined
+): boolean {
+  return (
+    draft !== undefined &&
+    !isNativeChatEditDraft(scope) &&
+    promptDraftSessionIdOfDraftScope(scope) === null &&
+    draftScopeOfReplyTarget(scope) === null &&
+    (draft.text.trim().length > 0 || draft.images.length > 0)
+  )
+}
+
+export function deleteNativeChatComposerDraft(
+  scopeKey: string,
+  options?: { preserveUnsentChatDrafts?: boolean }
+): void {
+  const preserve = options?.preserveUnsentChatDrafts === true
   scopeKey = currentDraftScope(scopeKey)
+  if (preserve && isUnsentChatMessageDraft(scopeKey, records.get(scopeKey))) {
+    return
+  }
   if (!records.has(scopeKey)) {
     retirePendingCreationDraft(scopeKey, hasLocalChange(scopeKey))
   }
-  deleteNativeChatComposerDraftsWhere((key) => key === scopeKey)
+  deleteNativeChatComposerDraftsWhere(
+    (key, draft) =>
+      key === scopeKey && !(preserve && isUnsentChatMessageDraft(key, records.get(key) ?? draft))
+  )
 }
 
 /** Delete closed-tab pane drafts; conversation-scoped drafts outlive their tabs. */
-export function deleteNativeChatComposerDraftsForTab(tabId: string): void {
+export function deleteNativeChatComposerDraftsForTab(
+  tabId: string,
+  options?: { preserveUnsentChatDrafts?: boolean }
+): void {
+  const preserve = options?.preserveUnsentChatDrafts === true
   // A user-close abandons even an unread draft still stored at the previous pane address.
-  if (!load.hydrated || load.gaveUp) {
+  if (!preserve && (!load.hydrated || load.gaveUp)) {
     for (const [from, to] of pendingPaneDraftMoves()) {
       if (nativeChatDraftScopeTabId(to) === tabId && !records.has(from)) {
         persistNativeChatComposerDraft(from, 'immediate')
@@ -80,7 +109,8 @@ export function deleteNativeChatComposerDraftsForTab(tabId: string): void {
     }
   }
   deleteNativeChatComposerDraftsWhere(
-    (scopeKey) =>
+    (scopeKey, draft) =>
+      !(preserve && isUnsentChatMessageDraft(scopeKey, records.get(scopeKey) ?? draft)) &&
       !scopeKey.startsWith(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX) &&
       !pendingCreationId(scopeKey) &&
       nativeChatDraftScopeTabId(scopeKey) === tabId
@@ -88,9 +118,16 @@ export function deleteNativeChatComposerDraftsForTab(tabId: string): void {
 }
 
 /** Drops every draft written in a workspace the user removed, open and closed chats alike. */
-export function deleteNativeChatComposerDraftsOwnedBy(owner: NativeChatComposerDraftOwner): void {
-  const removed = discardLaunchAdditions(owner)
+export function deleteNativeChatComposerDraftsOwnedBy(
+  owner: NativeChatComposerDraftOwner,
+  options?: { preserveUnsentChatDrafts?: boolean }
+): void {
+  const preserve = options?.preserveUnsentChatDrafts === true
+  const removed = preserve ? new Map<string, number>() : discardLaunchAdditions(owner)
   deleteNativeChatComposerDraftsWhere((scope, draft) => {
+    if (preserve && isUnsentChatMessageDraft(scope, records.get(scope) ?? draft)) {
+      return false
+    }
     const target = pendingCreationId(scope) ? draft?.launchMoveTarget : undefined
     if (draft && !draft.owner && !target && draft.savedAt <= (removed.get(scope) ?? -Infinity)) {
       return true

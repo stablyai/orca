@@ -82,7 +82,7 @@ export function botGroupFaces<T>(
 }
 
 /** Size of one face in a group's tab icon, in px: a bot tab's avatar size. */
-export const BOT_GROUP_TAB_FACE = 12
+const BOT_GROUP_TAB_FACE = 12
 const TAB_FACE_STEP = 8
 
 /** A group's tab icon, back to front: its first two members side by side, the first in front. */

@@ -1,9 +1,9 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { terminalLayoutLeafIds } from '../../hosted-terminals/recovery/surfaces/web-session-terminal-orphan-recovery-surface-index'
 import { isMirroredTerminalSurfaceId } from './terminal-surfaces'
 

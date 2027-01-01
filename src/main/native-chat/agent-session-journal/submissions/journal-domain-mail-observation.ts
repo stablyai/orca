@@ -1,12 +1,12 @@
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   mailRejectionRetry,
   dispatchWasWithdrawn
-} from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type {
   JournalMailAttempt,
@@ -20,11 +20,11 @@ import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
 import { readJournalDomainQueueHead } from '../queued-messages/journal-domain-queue-reads'
 import { readCommandReceipt } from '../writing/command-receipt-table'
 import { readMailWithdrawal } from '../writing/mail-withdrawal-receipts'
-import { isAdmissibleAgentJournalMessageBody } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { isAdmissibleAgentJournalMessageBody } from '#shared/agent-session/journal/agent-session-journal-schemas'
 import {
   orchestrationMailNotice,
   readAgentMessageSource
-} from '../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 
 /** A dispatch still pending: held (its handover never recorded) or handed over with no provider
  *  answer. Only the second is `handingOver`; neither proves the agent received it. */

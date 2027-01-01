@@ -2,9 +2,9 @@
 
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { agentTurnEndedUncleanly } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { collectHostPtyEvidence } from '../agent-session/hibernation/agent-hibernation-host-evidence'
 import { lastInputBlocksHibernation } from '../agent-session/hibernation/agent-hibernation-input-guard'
 import {

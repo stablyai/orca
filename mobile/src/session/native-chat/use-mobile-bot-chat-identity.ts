@@ -7,7 +7,7 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import { resumeFolderWorkspaceListRead } from '../../agent-history/mobile-agent-history-operations'
 import type { MobileNativeChatBotIdentity } from './mobile-native-chat-bot-identity'
 
-export function mobileBotOwnsLinkedSession(
+function mobileBotOwnsLinkedSession(
   bot: { id: string; folderWorkspaceId: string },
   sessionId: string,
   metadata: unknown

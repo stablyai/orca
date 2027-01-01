@@ -3,12 +3,12 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   WorkspaceCleanupKeepCause,
   WorkspaceCleanupRuleReason
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupRunTrigger } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import {
   formatWorkspaceCleanupKeepCause,
   formatWorkspaceCleanupRuleReason
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-verdict-labels'
+} from '#shared/workspace-cleanup/workspace-cleanup-verdict-labels'
 
 // Localized counterparts of the CLI's verdict labels; a value from a newer host falls back to the CLI's words.
 

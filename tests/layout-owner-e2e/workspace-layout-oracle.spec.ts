@@ -5,29 +5,32 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
-import { test, expect } from './helpers/orca-app'
+import { test, expect } from './electron-app/orca-app'
 import {
   moveTerminalPaneByLeafId,
   readTerminalPaneDomLeafOrder,
   splitActiveTerminalPane,
   waitForActiveTerminalManager
-} from './helpers/terminal'
-import { bootstrapFirstLaunch, seededRepoPathOrSkip } from './helpers/terminal-restart-persistence'
-import { createTerminalTabFromMenu, SORTABLE_TAB } from './helpers/terminal-tab-menu'
+} from './terminals/terminal'
+import {
+  bootstrapFirstLaunch,
+  seededRepoPathOrSkip
+} from './terminals/terminal-restart-persistence'
+import { createTerminalTabFromMenu, SORTABLE_TAB } from './terminals/terminal-tab-menu'
 import { ensureTerminalVisible, waitForSessionReady } from '../e2e/desktop/renderer-probes/store'
 import {
   addFolderWorkspace,
   closeActivePaneFromKeyboard,
   dragPaneOutToTabStrip,
   waitForBoundPanes
-} from './helpers/terminal-layout-journeys'
+} from './terminals/terminal-layout-journeys'
 import {
   addHostCreatedSplitWorktree,
   openHostSplitWorktree,
   sleepAgentPane,
   wakeByClick
-} from './helpers/host-split-and-sleep-journeys'
-import { runOracleScenario, type OracleRun } from './helpers/workspace-layout-oracle-session'
+} from './terminals/host-split-and-sleep-journeys'
+import { runOracleScenario, type OracleRun } from './layout-checks/workspace-layout-oracle-session'
 import { RuntimeClient } from '../../src/cli/runtime/client'
 import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'

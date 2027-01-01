@@ -183,13 +183,15 @@ export async function isOutsideLocalGitRepository(
   return false
 }
 
-/** Throws when wsl.exe itself failed: Git never ran, so nothing is known about the repository. */
+/** Throws when wsl.exe failed or was cut off: Git gave no answer, so nothing is known about the repository. */
 async function askCleanupGit(
   target: CheckpointGitTarget,
   args: readonly string[]
 ): Promise<CheckpointGitResult> {
   const result = await runCheckpointGit(target, args, { allowNonZeroExit: true })
-  if (isWslHostFailureExitCode(result.exitCode)) {
+  // `wsl --terminate` ends a command with 1, which Git never answers here; a deleted folder's `cd` does.
+  const cutOff = result.exitCode === 1 && !/\bcd:/.test(result.stderr)
+  if (cutOff || isWslHostFailureExitCode(result.exitCode)) {
     throw new Error('wsl.exe could not run Git for the checkpoint clean-up')
   }
   return result

@@ -7,9 +7,7 @@ import {
   type WindowsPathRejection
 } from './windows-path-access'
 
-export type TypedWslHostPath =
-  | { ok: true; path: string }
-  | { ok: false; rejection: WindowsPathRejection }
+type TypedWslHostPath = { ok: true; path: string } | { ok: false; rejection: WindowsPathRejection }
 
 /**
  * A path typed or pasted for a WSL host, as that host spells it. Only Windows spellings, which the

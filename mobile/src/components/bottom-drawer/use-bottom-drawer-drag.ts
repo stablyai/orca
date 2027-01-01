@@ -29,7 +29,7 @@ import {
 } from './bottom-drawer-drag-motion'
 
 /** The drawer's motion state: `progress` is its position (1 open), `fade` its opacity. */
-export type DrawerMotion = {
+type DrawerMotion = {
   progress: SharedValue<number>
   fade: SharedValue<number>
   reducedMotion: boolean

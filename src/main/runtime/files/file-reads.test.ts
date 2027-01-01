@@ -9,13 +9,13 @@ import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-root
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../shared/file-access/local-file-access'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/execution-host/execution-host'
+import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { RuntimeFileAccess } from './file-access'
 import { RuntimeFileMutations } from './file-mutations'
 import { RuntimeFileReads } from './file-reads'
-import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '../../../shared/document-preview/doc-preview-file-access'
+import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '#shared/document-preview/doc-preview-file-access'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
 import { RuntimeFileWatches } from './watch/file-watches'
 

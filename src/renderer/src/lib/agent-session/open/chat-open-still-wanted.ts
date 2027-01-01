@@ -1,7 +1,7 @@
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { StructuredSessionOpenSource } from '../../../../../shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenSource } from '#shared/agent-session/view/open-structured-agent-session'
 import { observeActiveChatOpen } from './chat-open-intent'
 
 /** What the window shows: its workspace and that workspace's focused tab. */

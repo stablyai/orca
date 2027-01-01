@@ -1,9 +1,9 @@
 import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-webstore'
 import type { SavedBrowserTabsSource } from './tabs-and-windows/browser-extension-discarded-tabs'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const BROWSER_EXTENSIONS_DIR_NAME = 'browser-extensions'
 const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'

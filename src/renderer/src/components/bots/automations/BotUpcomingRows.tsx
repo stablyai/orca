@@ -17,12 +17,12 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useTranslate } from '@/i18n/use-translate'
-import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
-import type { UpNextState } from '../../../../../shared/bots/look-around/bot-look-around'
-import { botTidyUp, formatTidyUpTime } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import type { Bot } from '#shared/bot-types'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import type { UpNextState } from '#shared/bots/look-around/bot-look-around'
+import { botTidyUp, formatTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import {
   deleteAutomationForTarget,
   runAutomationNowForTarget,

@@ -8,15 +8,15 @@ import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-serv
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { windowsRuntimeDefaultWslDistro } from '../../../../shared/execution-host/windows-runtime-default-wsl-distro'
-import { sameWslDistroName } from '../../../../shared/file-access/windows-path-access'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/execution-host/execution-host'
+import { windowsRuntimeDefaultWslDistro } from '#shared/execution-host/windows-runtime-default-wsl-distro'
+import { sameWslDistroName } from '#shared/file-access/windows-path-access'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
 import { readyWslHostForAdd } from './wsl-host-ready-for-add'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type KnownEnvironments = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
 

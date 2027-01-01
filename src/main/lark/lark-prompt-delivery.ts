@@ -1,6 +1,6 @@
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import { randomUUID } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'

@@ -5,10 +5,10 @@ import {
   type TerminalLaunchResultPolicySession
 } from '../startup/terminal-launch-result-policy'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
-import type { TerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import type { TerminalAttachmentLaunchResult } from '#shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import { withdrawStartRetry } from '../../render-health/recovery/manual-recovery-offer'
 import { isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
-import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { SpawnDeferralReason } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import {
   createTerminalStartupTiming,
   type TerminalStartupTiming

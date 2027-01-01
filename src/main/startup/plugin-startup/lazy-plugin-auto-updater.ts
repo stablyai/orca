@@ -8,7 +8,7 @@ import {
   isPluginAutoUpdateOn,
   type PluginAutoUpdateState,
   type PluginUpdateReviewNotice
-} from '../../../shared/plugins/catalog/plugin-update-policy'
+} from '#shared/plugins/catalog/plugin-update-policy'
 import { applyPluginConsent } from '../../plugins/activation/plugin-enablement'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 

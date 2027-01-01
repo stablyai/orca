@@ -2,12 +2,12 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
   readyHostSessionInventoryResponse

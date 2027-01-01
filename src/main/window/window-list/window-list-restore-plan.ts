@@ -1,5 +1,5 @@
 import { screen } from 'electron'
-import { cloneWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import { cloneWindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import { isFullAppWindowKind, type FullAppWindowKind } from '../app-window-registry'
 import { restorableWindowBounds } from '../presentation/remembered-window-bounds'
 import type { WindowRect } from '../presentation/window-bounds-validation'

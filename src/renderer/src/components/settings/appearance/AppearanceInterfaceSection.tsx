@@ -1,6 +1,6 @@
 import type React from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow } from '../form-controls/SettingsFormControls'

@@ -187,6 +187,21 @@ export async function continueAfterRestart(page, burstSessionIds) {
   }, burstSessionIds)
 }
 
+/** What makes a refusal count of 0 meaningless: a build without the text it is counted by. */
+export function ownershipRefusalGaps(buildDir) {
+  const mainDir = path.join(buildDir, 'out', 'main')
+  const reported = fs
+    .readdirSync(mainDir, { recursive: true })
+    .some(
+      (name) =>
+        name.endsWith('.js') &&
+        OWNERSHIP_REFUSAL.test(fs.readFileSync(path.join(mainDir, name), 'utf8'))
+    )
+  return reported
+    ? []
+    : ['ownership refusals: the build does not have the message they are counted by']
+}
+
 /** Ownership refusals anywhere the copy logs them: its stderr and the trace logs under user data. */
 export function countOwnershipRefusals(stderrText, userDataDir) {
   let count = (stderrText.match(new RegExp(OWNERSHIP_REFUSAL.source, 'gi')) ?? []).length

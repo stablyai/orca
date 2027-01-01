@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { CheckRunDetailsTabPatch } from '@/store/slices/editor/checks/check-run-details-tab'
 import type {
@@ -6,14 +6,14 @@ import type {
   ConflictReviewEntry,
   ConflictReviewState,
   OpenCheckRunDetailsState
-} from '../../../../../../shared/editor/views/editor-tab-view-types'
+} from '#shared/editor/views/editor-tab-view-types'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
   GitCommitCompareSummary
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   BranchCompareLike,
   ClosedEditorTabSnapshot,
@@ -31,7 +31,7 @@ import type {
 } from '../buffers/editor-buffer-kept'
 import type { EditorBufferDetachments, EditorBufferViewIndex } from '../buffers/editor-buffer-views'
 import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { EditorOpenLinkIntent, EditorOpenResult } from './editor-open-link-intent'
 import type {
   EditorFilePlacement,
@@ -173,6 +173,8 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
+      /** The file is gone from this path, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
       /** Drops this window's record only: another window still shows the file. */
       recordOnly?: boolean
     }

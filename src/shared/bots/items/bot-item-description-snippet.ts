@@ -9,7 +9,7 @@ export type BotItemDescriptionFields = {
   descriptionSnippet?: string | null
 }
 
-export const BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT = 240
+const BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT = 240
 
 export function botItemDescriptionSnippet(text: string): string {
   const parts: string[] = []

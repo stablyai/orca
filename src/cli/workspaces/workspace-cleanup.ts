@@ -2,7 +2,7 @@ import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-befo
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'

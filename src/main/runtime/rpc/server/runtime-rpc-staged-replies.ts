@@ -10,8 +10,8 @@ import {
   RuntimeRpcCallInPartsParamsSchema,
   RuntimeRpcReadStagedReplyParamsSchema,
   type RuntimeRpcStagedReplyHandle
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../core'
 import { errorResponse, successResponse } from '../responses/rpc-response'
 

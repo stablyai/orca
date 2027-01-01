@@ -1,12 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '../../shared/backend/backend-native-chat-ipc-channels'
-import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../shared/backend/backend-notebook-ipc-channels'
+import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
+import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
 import {
   BACKEND_CONTROL_IPC_INVOKE_CHANNELS,
   BACKEND_CORE_IPC_NOTIFY_CHANNELS,
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'

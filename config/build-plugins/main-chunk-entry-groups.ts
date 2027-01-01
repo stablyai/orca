@@ -128,6 +128,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`, priority: 62.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`, priority: 61.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`, priority: 61.2 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 60.6 },

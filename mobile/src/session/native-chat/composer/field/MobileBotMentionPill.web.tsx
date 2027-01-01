@@ -81,7 +81,7 @@ export const MobilePromptPill = memo(function MobilePromptPill({
 })
 
 /** An attached photo's `[Image #N]` in the field, named as its thumbnail is numbered. */
-export const MobileImageReferencePill = memo(function MobileImageReferencePill({
+const MobileImageReferencePill = memo(function MobileImageReferencePill({
   number,
   selected,
   colors,

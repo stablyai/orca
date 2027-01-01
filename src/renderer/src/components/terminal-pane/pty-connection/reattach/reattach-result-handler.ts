@@ -4,7 +4,7 @@ import {
   captureTerminalLaunchContext,
   type TerminalLaunchContext
 } from '../startup/terminal-launch-result-policy'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import type { PtyBufferSnapshot, PtyConnectResult } from '../../pty-transport/pty-transport-types'
 import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   assignWindowClaim,
   type WindowClaimMutationResult
-} from '../../../shared/window-ownership/window-claim-mutations'
+} from '#shared/window-ownership/window-claim-mutations'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
@@ -12,18 +12,18 @@ import {
   type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceMembershipRoots } from '#shared/window-ownership/project-membership-roots'
 import {
   parentWindowKeyOfClaim,
   type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimOptions,
   ClaimRefusalCode,
   ClaimResult,
   ClaimTarget
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { commitOwnershipTransferSync, type CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'

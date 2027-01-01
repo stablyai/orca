@@ -4,8 +4,8 @@ import {
   getGitHubPRRefreshStateExpiryAt,
   type PRRefreshState
 } from '@/store/github/refresh/pr-refresh-state'
-import type { CrashReportBreadcrumbData } from '../../../../../../shared/crash-reporting/crash-reporting'
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { compactBreadcrumbData } from '@/diagnostics/crash-reporting/crash-breadcrumb-data'
 
 type ChecksPanelPRRefreshBreadcrumbEvent = 'start' | 'done' | 'stale_cleared'
@@ -42,7 +42,7 @@ export function recordChecksPanelPRRefreshBreadcrumb(
   )
 }
 
-export function buildChecksPanelPRRefreshBreadcrumbData(
+function buildChecksPanelPRRefreshBreadcrumbData(
   args: ChecksPanelPRRefreshBreadcrumbArgs
 ): CrashReportBreadcrumbData {
   const now = args.now ?? Date.now()

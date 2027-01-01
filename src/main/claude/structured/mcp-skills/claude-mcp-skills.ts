@@ -1,6 +1,6 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
-import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer/native-chat-reported-skill'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
+import { MCP_SKILL_NOTICES } from '#shared/native-chat/input/composer/native-chat-reported-skill'
 import { stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'

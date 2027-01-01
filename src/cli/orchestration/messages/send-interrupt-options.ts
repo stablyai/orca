@@ -1,11 +1,11 @@
 import { formatAgentFieldsText } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
-import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestration/orchestration-params'
-import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
+import type { SendInterruptStatus } from '#shared/rpc-contract/orchestration/orchestration-params'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'

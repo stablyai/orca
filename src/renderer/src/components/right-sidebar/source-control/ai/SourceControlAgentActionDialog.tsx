@@ -1,4 +1,4 @@
-import type { CurrentActionSelection } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+import type { CurrentActionSelection } from '#shared/source-control/ai/recipes/source-control-action-selection'
 import React, { useRef } from 'react'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/focus-return'
@@ -12,11 +12,11 @@ import {
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
-import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { SourceControlAgentActionDialogForm } from './SourceControlAgentActionDialogForm'
 import { useSourceControlAgentActionDialog } from './useSourceControlAgentActionDialog'
 import { useTranslate } from '@/i18n/use-translate'

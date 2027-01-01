@@ -24,7 +24,7 @@ const EDGE_STRIP_PX = 20
 const CANCEL_WAIT_MS = 200
 
 /** A committed swipe, for the pop it causes to carry on from where the finger let go. */
-export type StackRelease = { readonly drag: StackDrag; readonly screens: StackDragScreens }
+type StackRelease = { readonly drag: StackDrag; readonly screens: StackDragScreens }
 
 type PendingRelease = StackRelease & { readonly key: string; readonly underKey: string }
 

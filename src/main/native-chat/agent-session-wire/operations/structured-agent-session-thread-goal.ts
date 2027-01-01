@@ -85,7 +85,7 @@ export async function performThreadGoalChange(
         ...ctx,
         persistedOptions: Object.fromEntries(
           Object.entries(ctx.persistedOptions ?? {}).filter(
-            ([key]) => key === 'model' || key === 'effort'
+            ([key]) => key === 'model' || key === 'effort' || key === 'interactionMode'
           )
         )
       })

@@ -105,3 +105,19 @@ describe('internal addresses with paths or query params', () => {
     expect(isEligibleLocalCertificateHost('my_app.localhost')).toBe(false)
   })
 })
+
+describe('a Windows path pasted with the quotes of "Copy as path"', () => {
+  it.each([
+    ['"C:\\Users\\ana\\report.html"', 'file:///C:/Users/ana/report.html'],
+    ['"C:\\Users\\ana\\My Site\\index.html"', 'file:///C:/Users/ana/My%20Site/index.html'],
+    ['"\\\\nas\\docs\\index.html"', 'file://nas/docs/index.html'],
+    ['"hello world"', 'https://www.google.com/search?q=%22hello%20world%22'],
+    ['"/etc/hosts"', 'https://www.google.com/search?q=%22%2Fetc%2Fhosts%22']
+  ])('opens typed %s as %s', (typed, expected) => {
+    expect(normalizeBrowserNavigationUrl(typed, 'google')).toBe(expected)
+  })
+
+  it('does not become a file address for navigation that was not typed', () => {
+    expect(normalizeBrowserNavigationUrl('"C:\\Users\\ana\\report.html"')).not.toMatch(/^file:/)
+  })
+})

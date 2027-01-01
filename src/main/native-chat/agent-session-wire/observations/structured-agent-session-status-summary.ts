@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto'
-import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
   structuredAgentSessionRuntimePermission,
   structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   normalizeOptionalField,
   AGENT_MODEL_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 import type {
@@ -20,14 +20,14 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionProviderSessionMetadata } from '../publication/history/structured-agent-session-history-result'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
-import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
   StructuredAgentSessionStatusFeedDeps,
   StatusPublication
 } from './structured-agent-session-status-feed-deps'
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 
 export function structuredAgentSessionStatusSummary({
   sessionId,

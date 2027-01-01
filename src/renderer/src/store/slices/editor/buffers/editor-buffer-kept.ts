@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { EditorBufferRecord } from './editor-buffer-record'
 
 /** Keep dirty records/models after last-view no-prompt removal. No writer means no autosave; reopened identities join them. */

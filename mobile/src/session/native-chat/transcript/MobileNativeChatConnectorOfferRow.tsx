@@ -36,7 +36,7 @@ export function isConnectorCardOffer(offer: ConnectorOffer): offer is ConnectorC
 }
 
 /** As the desktop's card: Slack and Linear cards are always unscoped; GitHub org names are read on the computer. */
-export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
+function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
   // The phone can't see the computer's Google sign-in, so the owner's toggle is all it reads.
   if (offer.source === 'google') {
     return bot?.google === true

@@ -10,11 +10,11 @@ import {
   type AgentSessionHistoryPage,
   type AgentSessionHistoryRequest,
   type AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
   resolveHistoryLimit,

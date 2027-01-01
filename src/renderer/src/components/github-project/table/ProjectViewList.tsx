@@ -9,7 +9,7 @@ import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
 import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
-import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
+import { groupRows, sortRows } from '#shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
 import {
   ACTION_COLUMN_WIDTH,
@@ -28,8 +28,8 @@ import type {
   GitHubProjectRow,
   GitHubProjectSortDirection,
   GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/github/projects/project-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 

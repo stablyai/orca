@@ -2,7 +2,7 @@ import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   applyDetectedWorktreeUpdateBatch,
   findKnownWorktreeById,
@@ -11,11 +11,8 @@ import {
 import { persistWorktreeMeta } from './worktree-meta-persist'
 import { withPendingSidebarRowWrites } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 

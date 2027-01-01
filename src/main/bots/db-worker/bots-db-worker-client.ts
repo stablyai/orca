@@ -9,8 +9,8 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../worker-threads/worker-thread-transport'
-import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/items/bot-items'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '#shared/bots/items/bot-items'
+import { errorMessage } from '#shared/errors/error-message'
 import { BotItemError } from '../items/bot-item-error'
 import {
   BOT_ITEMS_OPS,

@@ -9,14 +9,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
+import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-workspace-dialog-repo'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
 import {
   buildComposerHosts,
   resolveComposerHostScope
 } from '@/lib/workspace/creation/new-workspace-composer-hosts'
-import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import { executionHostRouteId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
+import { indexExecutionHostsById } from '#shared/execution-host/managed-orcad-execution-host'
+import { executionHostRouteId } from '#shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import { resolveComposerActiveRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { lookupCmdJGitHubUrlWorkItem } from '@/lib/workspace/search/palette/cmd-j-github-url-lookup'
@@ -26,16 +26,16 @@ import {
   type CmdJTaskSourceUrl,
   getCmdJTaskUrlCreatePreview
 } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 
 import {
   type TaskSourceContext,
   buildTaskSourceContextFromRepo
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 
-export type CmdJLinearIssuePreview = {
+type CmdJLinearIssuePreview = {
   query: string
   issue: LinearIssue | null
   loading: boolean
@@ -43,7 +43,7 @@ export type CmdJLinearIssuePreview = {
   sourceContext: TaskSourceContext | null
 }
 
-export type CmdJGitHubWorkItemPreview = {
+type CmdJGitHubWorkItemPreview = {
   query: string
   item: GitHubWorkItem | null
   loading: boolean

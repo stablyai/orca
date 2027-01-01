@@ -13,11 +13,11 @@ import {
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStore } from '@/store'
 import type { StructuredAgentSessionStatusChange } from '@/runtime/native-chat/status/structured-agent-session-status-dispatch'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   getStructuredAgentSessionTabs,
   type StructuredTab

@@ -1,4 +1,4 @@
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,14 +15,11 @@ import {
   type TerminalCommandFinishedEventDetail
 } from '@/lib/terminal/output/terminal-command-finished-event'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
-import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { MultiRepoWorkspaceStatusSnapshot } from '#shared/project/source-control/multi-repo-source-control-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import { createGitStatusRefreshScheduler } from '@/components/right-sidebar/source-control/sync/git-status-refresh-scheduler'
 import { SLOW_GIT_POLL_BACKOFF } from '@/components/right-sidebar/source-control/sync/use-worktree-git-status-observation'

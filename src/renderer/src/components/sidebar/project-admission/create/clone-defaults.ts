@@ -1,6 +1,6 @@
 import { readCloneParentFolder } from './clone-parent-memory'
 
-export function getDefaultCloneParent(workspaceDir: string): string {
+function getDefaultCloneParent(workspaceDir: string): string {
   if (!workspaceDir) {
     return ''
   }

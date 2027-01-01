@@ -26,7 +26,7 @@ import {
 const NO_LABELS = new Map()
 
 /** What a create reads of a repository: its id, name and host. */
-export type FolderCreateRepo = Pick<Repo, 'id' | 'displayName' | 'connectionId' | 'executionHostId'>
+type FolderCreateRepo = Pick<Repo, 'id' | 'displayName' | 'connectionId' | 'executionHostId'>
 
 type SetupChoice = {
   /** The unconfirmed create it resends; once that is gone the dialog closes and sends nothing. */

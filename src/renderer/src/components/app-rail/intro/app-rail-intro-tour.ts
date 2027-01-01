@@ -1,4 +1,4 @@
-import { getContextualTour } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
+import { getContextualTour } from '#shared/feature-education/contextual-tours/contextual-tours'
 import type { AppState } from '@/store/types'
 
 export const APP_RAIL_TOUR_ID = 'app-rail'

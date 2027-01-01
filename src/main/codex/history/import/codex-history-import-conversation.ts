@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   codexRolloutDeletionEpoch,
   isCodexRolloutHeldForDeletion

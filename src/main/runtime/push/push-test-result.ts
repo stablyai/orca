@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   MobilePushRegistration,
   MobilePushTestResult
-} from '../../../shared/notifications/mobile-push-contract'
+} from '#shared/notifications/mobile-push-contract'
 import type { PushGatewayResult } from './push-gateway-response'
 import type { PushGatewayClient, PushSendResult } from './push-gateway-client'
 

@@ -16,7 +16,7 @@ export type StructuredQuestionItem = AgentJournalRenderItem & {
   body: Extract<AgentJournalRenderItem['body'], { kind: 'question' }>
 }
 
-export type StructuredPromptResponseTarget = {
+type StructuredPromptResponseTarget = {
   itemId: string
   expectedRevision: number
   optionId: string

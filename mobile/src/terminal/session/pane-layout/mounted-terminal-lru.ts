@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 const MOUNTED_TERMINAL_LIMIT = 3
 
 /** Visible terminals, then the most recently visible others, up to the limit; the rest unmount. */
-export function nextMountedTerminalHandles(
+function nextMountedTerminalHandles(
   previous: readonly string[],
   visible: readonly string[],
   live: readonly string[]

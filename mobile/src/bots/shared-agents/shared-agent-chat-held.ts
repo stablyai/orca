@@ -11,7 +11,7 @@ import type { MobileNativeChatInputLockReason } from '../../session/native-chat/
 import type { MobileNativeChatPendingItem } from '../../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 
 /** A held message's word under it: still waiting, or refused and able to be sent again. */
-export type SharedAgentHeldWord = { state: 'waiting' | 'not_sent'; clientMessageId: string }
+type SharedAgentHeldWord = { state: 'waiting' | 'not_sent'; clientMessageId: string }
 
 /** The agent's chats, and a new chat for each placeholder its held messages name, newest first. */
 export function sharedAgentChats(

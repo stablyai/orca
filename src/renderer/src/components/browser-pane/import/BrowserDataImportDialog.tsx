@@ -21,7 +21,7 @@ import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browse
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportSelection
-} from '../../../../../shared/browser/import/browser-data-import-types'
+} from '#shared/browser/import/browser-data-import-types'
 import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
 import { BrowserDataImportCategoryList } from './BrowserDataImportCategoryList'
 import { BrowserDataImportResultsCard } from './BrowserDataImportResultsCard'

@@ -10,13 +10,13 @@ import {
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot, BotMember } from '../../../../../shared/bot-types'
+import type { Bot, BotMember } from '#shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPersonFound,
   type BotPeopleFound
-} from '../../../../../shared/bots/access/bot-people-found'
+} from '#shared/bots/access/bot-people-found'
 import {
   memberTickChanges,
   memberTickRoom,
@@ -25,7 +25,7 @@ import {
   type BotMemberChanges,
   type BotMemberTicks
 } from '#shared/bots/access/bot-member-ticks'
-import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
+import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar } from '../connectors/bot-connector-people'
 import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
@@ -38,7 +38,7 @@ type Search =
   | { status: 'failed'; error: string }
 
 /** One connector's people for `query`, debounced; the Share dialog's Add field searches with it too. */
-export function useMemberSearch(
+function useMemberSearch(
   service: BotWhoCanAskService,
   query: string
 ): { search: Search; seen: ReadonlyMap<string, BotPersonFound>; retry: () => void } {

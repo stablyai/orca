@@ -254,6 +254,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Escalate native-chat worker turn errors to the dispatching Run; absent means on. Renderer-only so workers cannot silence failures via CLI. */
   /** Close a finished worker's terminal or chat after a grace period; absent means on. The coordinator's runtime decides. */
   orchestrationWorkerAutoReleaseEnabled?: boolean
+  /** On a server with no window: install Orca updates by itself while nothing runs there. */
+  serverAutomaticUpdates?: boolean
   /** Coordinator agents may allow workers' permission prompts on this machine; absent means off. Not in any agent-writable settings RPC. */
   orchestrationCoordinatorApprovalsEnabled?: boolean
   /** Only toggles the sidebar shortcut; Artifacts stay reachable from Settings. */
@@ -345,6 +347,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeAgentTeamsDefaultDisabledMigrated?: boolean
   /** Why: closing a terminal with child processes kills foreground work; keep this skip separate from other confirmations. */
   skipCloseTerminalWithRunningProcessConfirm: boolean
+  /** Why: deleting a thread closes its tabs and stops running tasks; keep this skip separate from other confirmations. */
+  skipDeleteThreadConfirm: boolean
   /** Why: deleting an automation also deletes its run history; keep this skip separate from worktree deletion. */
   skipDeleteAutomationConfirm: boolean
   /** Why: deleting an artifact breaks a public link others may already hold; keep this skip separate from local deletions. */

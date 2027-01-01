@@ -1,6 +1,6 @@
 // Finds each Feishu/Lark turn's card by the requests the turn answers, one event of a conversation at a time.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'

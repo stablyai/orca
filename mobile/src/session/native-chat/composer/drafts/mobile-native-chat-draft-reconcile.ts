@@ -26,14 +26,14 @@ export type UnconfirmedSend = {
   deadline: ReturnType<typeof setTimeout> | null
 }
 
-export type PendingImagePreviewEcho = NativeChatPendingSend & { images?: string[] }
+type PendingImagePreviewEcho = NativeChatPendingSend & { images?: string[] }
 
-export type SentImagePreview = {
+type SentImagePreview = {
   messageId: string
   images: string[]
 }
 
-export type LandedImagePreviewEcho = SentImagePreview & { pendingId: string }
+type LandedImagePreviewEcho = SentImagePreview & { pendingId: string }
 
 const SENT_IMAGE_PREVIEW_LIMIT = 32
 const SENT_IMAGE_PREVIEW_SESSION_LIMIT = 8

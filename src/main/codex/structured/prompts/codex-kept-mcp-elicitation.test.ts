@@ -36,16 +36,16 @@ import { noteProviderRelayRunPlacement } from '../../../provider-relay/provider-
 import { createStructuredAgentSessionOwnerProbe } from '../../../runtime/agent-session/ownership/structured-agent-session-owner-probe'
 import * as runtimeAttribution from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
 import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-sql-store'
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
-} from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
-} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { CODEX_MCP_ELICITATION_METHOD } from './codex-prompt-registry'
 import { codexPromptIdentity } from './codex-structured-prompt-items'
 

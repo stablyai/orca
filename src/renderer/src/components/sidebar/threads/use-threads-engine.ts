@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
-import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActivityThreadInputs } from '../../activity/threads/use-agent-pane-threads'
 import { createSidebarThreadSelector } from './thread-inventory'
@@ -66,10 +66,11 @@ export function useThreadsEngine({
     () => keepOpenThreads && rows.some((thread) => thread.tab.launchAgent && isLaunchRow(thread)),
     [keepOpenThreads, rows]
   )
-  const terminals = useAppStoreKeyWhen(
+  const terminals = useAppStoreFieldsWhen(
     !hidden || listOpen || bindLaunch,
-    'agentStatusByPaneKey',
-    () => plainTerminalThreads(storeData, isBotWorkspace, terminalTitle),
+    ['agentStatusByPaneKey', 'unreadTerminalTabs'],
+    ({ unreadTerminalTabs }) =>
+      plainTerminalThreads(storeData, isBotWorkspace, terminalTitle, unreadTerminalTabs),
     null
   )
   const live = useMemo(() => {

@@ -18,7 +18,7 @@ import { awaitingCurrentRequestsAuthority } from '../../../../../src/shared/agen
 
 type PromptIdentity = { itemId: string; expectedRevision: number }
 
-export async function requestMobileStructuredAgentSessionCancel(args: {
+async function requestMobileStructuredAgentSessionCancel(args: {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean

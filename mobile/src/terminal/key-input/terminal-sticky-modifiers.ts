@@ -1,6 +1,6 @@
 import type { TerminalShortcutModifier } from './terminal-accessory-keys'
 
-export type StickyModifierLatch = 'off' | 'once' | 'locked'
+type StickyModifierLatch = 'off' | 'once' | 'locked'
 
 export type StickyModifiers = Readonly<Record<TerminalShortcutModifier, StickyModifierLatch>>
 

@@ -3,13 +3,13 @@
 import type {
   AgentChildWorkStopAcknowledgement,
   AgentSessionBackgroundTaskStops
-} from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+} from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import type {
   AgentJournalApprovalItem,
   AgentJournalDispatchState,
   AgentJournalQuestionItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ProviderDiagnostic } from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ProviderDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionPromptCacheClock } from '../recovery/structured-agent-session-idle-compaction'
 
 export type AgentSessionCloseEvidence = {

@@ -10,7 +10,7 @@ import { releaseDeferredCwdFence, runRequestedPaneWake } from './deferred-spawn-
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
 import { isMainResumedSleepPaneCurrent, mainResumedSleepPane } from './main-resumed-sleep-pane'
 import { useAppStore } from '@/store/index'
-import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { SpawnDeferralReason } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import {
   clearPaneSpawnDeferral,
   getPaneSpawnDeferral,

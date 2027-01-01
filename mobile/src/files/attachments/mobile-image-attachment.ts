@@ -16,7 +16,7 @@ type PickedMobileImages =
   | AsyncIterable<PickedMobileImage>
   | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
 
-export type AttachMobileImageDeps = {
+type AttachMobileImageDeps = {
   readonly agent?: string | null
   readonly client: MobileClipboardImageRpcSender
   readonly terminal: string

@@ -7,8 +7,8 @@ import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/termi
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { clearTransientTerminalState } from '../hydration/terminal-transient-state'
 import {
   clearCommittedPtyShutdownSettlements,

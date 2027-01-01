@@ -47,6 +47,7 @@ type TelegramMediaUploadCommon = {
   parseMode?: TelegramParseMode
   messageThreadId?: number
   replyToMessageId?: number
+  explicitReply?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }

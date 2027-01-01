@@ -19,8 +19,8 @@ import {
   getVisibleDeletableWorkspaceIdentities,
   getWorkspaceSpaceWorktreeIdentity
 } from './workspace-space-delete-selection'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getWorkspaceSpaceBranchLabel,

@@ -2,8 +2,8 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Worktree } from '#shared/worktree/types'
 import {
   AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUN_TABLE_GRID_CLASS,

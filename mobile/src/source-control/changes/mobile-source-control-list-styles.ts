@@ -5,7 +5,7 @@ import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-
 
 const FILE_ROW_SLOT = 24
 /** Where a file row's name starts inside the row: the slot, then 12 pt. */
-export const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
+const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
 
 export const listStylesSheet = themedStyleSheet((colors) => ({
   listContent: {

@@ -1,6 +1,6 @@
 // Push phone attention from the execution host so headless sessions need no desktop relay. Desktop retains presentation and marks local delivery to avoid duplicate pushes.
 // Read labels synchronously at the raising commit so alerts cannot outlive prompts; edge ids dedupe delivery and address retirement.
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   chatNotificationRequests,
   type ThreadNotification
@@ -13,27 +13,24 @@ import {
   structuredAttentionOrigin,
   type StructuredAttentionState,
   type AgentSessionAttentionEdge
-} from '../../../../shared/agent-session/view/agent-session-attention'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isCoordinatorOnlyChatNews } from '../../../../shared/orchestration/workers/dispatched-worker-attention'
+} from '#shared/agent-session/view/agent-session-attention'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { isCoordinatorOnlyChatNews } from '#shared/orchestration/workers/dispatched-worker-attention'
 import {
   botSpawnedChatNews,
   isBotSpawnedNewsMuted,
   type BotWorkspacePlace
-} from '../../../../shared/bots/work/bot-spawned-agent-mute'
+} from '#shared/bots/work/bot-spawned-agent-mute'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
-} from '../../../../shared/notifications/notification-settings-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { botGroupRoomPaneKey } from '../../../../shared/bots/chats/bot-notification-pane-keys'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/groups/bot-group'
+} from '#shared/notifications/notification-settings-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isNotificationSourceEnabled } from '#shared/notifications/notification-source-gate'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { botGroupRoomPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
+import { isBotGroupMemberSession, type BotGroup } from '#shared/bots/groups/bot-group'
 import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
@@ -41,11 +38,11 @@ import {
 import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import type { Bot } from '../../../../shared/bot-types'
-import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
-import { isQuietBotResult } from '../../../../shared/bot-quiet-result'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { agentSessionPendingQuestionFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+import type { Bot } from '#shared/bot-types'
+import { isBotAttentionSilenced } from '#shared/bot-notifications'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { agentSessionPendingQuestionFields } from '#shared/notifications/agent-turn-notification-fields'
 import { createStructuredQuestionAttention } from './structured-agent-session-question-attention'
 
 export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }

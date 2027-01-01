@@ -34,7 +34,7 @@ type StreamPaginationTarget = {
   nextPageByRepo: Record<string, number>
 }
 
-export type LoadMoreStreamsResult = {
+type LoadMoreStreamsResult = {
   anyAdded: boolean
   failedReposByStream: Map<string, Set<string>>
   retryableError: string

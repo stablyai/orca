@@ -103,6 +103,9 @@ export async function acquireInstallLock(
     waitTimeoutMs?: number
     /** Atomic owner writes let holders prove continued ownership. */
     owner?: InstallLockOwnerFile
+    /** Take a lock that already holds our token, until INSTALL_LOCK_STALE_MS: past it, a create
+     * frozen before its owner write could have put our token on a successor's lock. */
+    acceptOwn?: boolean
     /** Proven-exited owner token permits early takeover. */
     exitedOwner?: InstallLockExitedOwnerProof
     /** Keep waiting until the held lock turns stale rather than timing out just before takeover. */
@@ -197,7 +200,12 @@ export async function acquireInstallLock(
       signal: options?.signal
     })
     try {
-      const createCommand = tryCreateInstallLockCommand(host, lockDir, options?.owner)
+      const createCommand = tryCreateInstallLockCommand(
+        host,
+        lockDir,
+        options?.owner,
+        options?.acceptOwn && Date.now() - start < INSTALL_LOCK_STALE_MS
+      )
       const result = await execHostCommand(conn, host, createCommand, {
         signal: options?.signal
       })

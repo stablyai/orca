@@ -1,13 +1,13 @@
 import type { FindFoldMode } from '#shared/locale-lowercase-index'
 import { createContext } from 'react'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { isSettledBackgroundTaskState } from '../../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import { isTerminalSubagentState } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { isTerminalSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type {
   NativeChatFindInput,
   NativeChatFindResult
-} from '../../../../../../shared/native-chat/find/native-chat-session-find'
+} from '#shared/native-chat/find/native-chat-session-find'
 
 /** A structured chat's whole stored history, searched on its host; absent where Find stays on screen. */
 export type NativeChatHostFind = {

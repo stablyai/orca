@@ -4,8 +4,8 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import {
   assertCompanionMembersCleanForRemoval,

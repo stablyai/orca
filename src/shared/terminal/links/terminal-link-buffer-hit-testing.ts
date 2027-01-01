@@ -19,7 +19,7 @@ import type { TerminalLinkBuffer, TerminalLinkBufferRange } from './terminal-lin
 /** 1-based buffer cell, matching xterm link ranges. */
 export type TerminalLinkBufferPosition = { x: number; y: number }
 
-export type TerminalFileLinkAtBufferPosition = ParsedTerminalFileLink & {
+type TerminalFileLinkAtBufferPosition = ParsedTerminalFileLink & {
   logicalLine: WrappedLogicalLine
 }
 

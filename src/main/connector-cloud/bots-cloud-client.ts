@@ -16,17 +16,17 @@ import {
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import {
   BOT_LINEAR_OFF,
   ConnectorLinearMembersResponse,
   ConnectorLinearState
-} from '../../shared/connector-bot-linear-contract'
+} from '#shared/connector-bot-linear-contract'
 import {
   BOT_GITHUB_OFF,
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
-} from '../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
 import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
 import { teamsAnswer, teamsCloudClient } from './connector-teams-cloud-client'
@@ -34,11 +34,11 @@ import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
   type BotAccessDecision
-} from '../../shared/connector-bot-access-contract'
+} from '#shared/connector-bot-access-contract'
 import {
   CONNECTOR_PATHS,
   type ConnectorConnectSource
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   ConnectorConnectRedeemRequestSchema,
   ConnectorConnectRedeemSchema,

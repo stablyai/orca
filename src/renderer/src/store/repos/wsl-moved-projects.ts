@@ -7,22 +7,13 @@
  * not one the catalog lists: a listed worktree or folder of that id is the host's.
  */
 import type { AppState } from '../types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  wslMovedProjectKey,
-  type WslMovedProject
-} from '../../../../shared/wsl-move/wsl-moved-project'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { wslMovedProjectKey, type WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 
-import {
-  type ExecutionHostId,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  getRepoIdFromWorktreeId,
-  splitWorktreeIdForFilesystem
-} from '../../../../shared/worktree/id'
+import { type ExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { findFirstIndexedWorktree } from '../../lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   selectFolderWorkspaces,

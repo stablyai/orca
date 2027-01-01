@@ -61,7 +61,7 @@ function growLeftSpacedPathRange(
 }
 
 /** Rooted: one reading per following word, up to ten; relative: its first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
-export function growSpacedPathRanges(
+function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
   rawEndIndex: number

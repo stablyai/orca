@@ -9,7 +9,7 @@ import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerRailTab, type AgentPickerRailVariant } from './AgentPickerRailTab'
 import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
 

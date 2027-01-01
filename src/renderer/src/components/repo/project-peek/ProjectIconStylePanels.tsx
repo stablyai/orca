@@ -30,7 +30,7 @@ const RepositoryIconEmojiPicker = lazyWithRetry(
 // Package and Box draw the same cube at this size; keep Box only for projects already using it.
 const VISUALLY_DUPLICATE_ICONS = new Set(['Box'])
 
-export function IconTile({
+function IconTile({
   label,
   selected = false,
   active = false,

@@ -11,7 +11,7 @@ import {
 // Sending no profile lets the host apply desktop's rule (repo, then workspace, then host default).
 const WORKSPACE_DEFAULT = ''
 
-export type MobileNewBrowserProfileChoice = ReturnType<typeof useMobileNewBrowserProfile>
+type MobileNewBrowserProfileChoice = ReturnType<typeof useMobileNewBrowserProfile>
 
 /** The host's profiles while a sheet that names them is open, and the profile a new browser tab opens in. */
 export function useMobileNewBrowserProfile(client: RpcClient | null, sheetOpen: boolean) {
@@ -38,7 +38,7 @@ export function useMobileNewBrowserProfile(client: RpcClient | null, sheetOpen: 
   }
 }
 
-export function useMobileBrowserProfileLabel(
+function useMobileBrowserProfileLabel(
   profiles: readonly MobileBrowserProfile[]
 ): (profileId: string) => string {
   const t = useMobileTranslation()

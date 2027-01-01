@@ -1,5 +1,5 @@
 import { attachEmulatorOnRuntime } from '@/lib/simulator/runtime/emulator-runtime-attach'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runningAvdName } from '../devices/emulator-device-state'
 import type {
   EmulatorPaneAttachResult,

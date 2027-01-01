@@ -43,6 +43,15 @@ describe('buildConfiguredProxyEnv', () => {
       expect(buildConfiguredProxyEnv({ httpProxyUrl: saved }).https_proxy).toBe(expected)
     }
   })
+
+  it('writes a subdomain rule the way curl, git and Python read it', () => {
+    expect(
+      buildConfiguredProxyEnv({
+        httpProxyUrl: 'http://proxy.corp:3128',
+        httpProxyBypassRules: 'localhost, *.corp.example, *.app.example:8443, *'
+      }).NO_PROXY
+    ).toBe('localhost,.corp.example,.app.example:8443,*')
+  })
 })
 
 describe('getProxyBypassRulesFromEnvironment', () => {

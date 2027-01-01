@@ -1,7 +1,7 @@
 import type { RuntimeKey } from '../../construction/runtime-key'
 import { RuntimeBrowserPageLists } from './runtime-browser-page-lists'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { redactExtensionClientPageMetadata } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactExtensionClientPageMetadata } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   tabListOfPty,
   toWireWorkspaceId,
@@ -10,7 +10,7 @@ import {
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeBrowserClientPage,

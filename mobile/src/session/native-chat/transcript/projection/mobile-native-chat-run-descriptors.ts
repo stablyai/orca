@@ -20,7 +20,7 @@ export type MobileNativeChatRunHistory = {
   runs: readonly Run[]
 }
 
-export function mobileNativeChatRunDescriptors(
+function mobileNativeChatRunDescriptors(
   { rows, workRuns, turnKeys, receipts }: MobileNativeChatRunPresentation,
   sourceOf: (row: NativeChatMessage) => MobileNativeChatRowSources,
   from = 0

@@ -1,22 +1,22 @@
 import { notifyCrewOfMessage } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
-import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
+import type { WorkerSettings } from '#shared/orchestration/workers/worker-settings'
 import type {
   MessageType,
   MessagePriority,
   MessageDeliveryContract,
   MessageRow
 } from '../orchestration-records'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { generateId } from '../generated-id'
 import { exposeMessageTimestamps } from '../utc-timestamp'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
-import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { callerMailProvenance, type OrcaAuthoredMail } from './message-orca-provenance'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import {
   clearWorkerMailCutoff,
   recordWorkerMailCutoff,

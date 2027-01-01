@@ -3,7 +3,7 @@ import { cn } from '@/lib/class-names'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 
 /** Dark: lifted off the near-black pane, from host-owned tokens so plugin themes cannot hide consent. */
-export const APPROVAL_CARD_DARK_SURFACE =
+const APPROVAL_CARD_DARK_SURFACE =
   'dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]'
 
 /** The worker dock around its joined cards, which sits outside their SecuritySurface: the same
@@ -18,7 +18,7 @@ const APPROVAL_SLOT_BOTTOM_GAP =
 /** The approval card's wrapper classes for where it sits: the chat's own slot, a stacked card,
  *  joined inside the worker dock, which draws the frame and scrolls, or a subagent sheet's prompt
  *  slot, whose own gutter already matches its rows. */
-export function approvalCardFrameClasses({
+function approvalCardFrameClasses({
   stacked,
   joined,
   quiet,

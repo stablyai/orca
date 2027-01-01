@@ -45,7 +45,7 @@ function followOutside(url: string): void {
 
 const noParams = (): Record<string, string> => ({})
 
-export type AppPageScreenProps = {
+type AppPageScreenProps = {
   pathname: string
   params?: Record<string, string>
   generation: AppPageGeneration

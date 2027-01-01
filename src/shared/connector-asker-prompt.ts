@@ -233,10 +233,10 @@ export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsk
 export type ConnectorMessageTiming = { askedAt: number; waitedMs: number }
 
 /** A later message from the same person, queued behind the first while the machine was away. */
-export type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
+type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
 
 // Shorter waits than this read as live, and say nothing of when.
-export const CONNECTOR_LATE_MS = 60_000
+const CONNECTOR_LATE_MS = 60_000
 
 function waitedText(ms: number): string {
   const minutes = Math.round(ms / 60_000)

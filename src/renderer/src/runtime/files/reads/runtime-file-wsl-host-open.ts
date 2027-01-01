@@ -1,7 +1,7 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { translate } from '@/i18n/i18n'
 import { isMissingRuntimePathError } from '../metadata/runtime-file-metadata-client'

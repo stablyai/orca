@@ -59,9 +59,21 @@ export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
       workerData: z.unknown().optional()
     }),
     z.object({
+      op: z.literal('terminating'),
+      id: z.number().int().positive(),
+      unanswered: z.boolean()
+    }),
+    z.object({
       op: z.literal('ended'),
       id: z.number().int().positive(),
-      reason: z.enum(['exit', 'lost', 'oom', 'start-failed'])
+      reason: z.enum([
+        'exit',
+        'lost',
+        'oom',
+        'start-failed',
+        'ERR_WORKER_INIT_FAILED',
+        'ERR_WORKER_OUT_OF_MEMORY'
+      ])
     })
   ])
 )
@@ -249,6 +261,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       args: z.array(z.unknown()).max(4)
     }),
     z.object({
+      op: z.literal('profileRelaunch'),
+      senderId: z.number().int().nonnegative(),
+      reason: z.enum(['profile-switch', 'profile-transfer']),
+      notice: z.enum(['profile-switched', 'project-moved']).optional()
+    }),
+    z.object({
       op: z.literal('openExternal'),
       url: z.string(),
       consoleOrigin: z.string().optional()
@@ -257,6 +275,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({
       op: z.literal('jiraGrant'),
       grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
+    }),
+    z.object({
+      op: z.literal('resolveProxy'),
+      url: z
+        .string()
+        .max(8192)
+        .url()
+        .regex(/^https?:\/\//i)
     }),
     z.object({
       op: z.literal('proxySettings'),
@@ -268,6 +294,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
+    z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
@@ -276,6 +304,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
+    }),
     z.object({
       op: z.literal('wslDistroMayHaveStopped'),
       distro: z.string().min(1).max(256),

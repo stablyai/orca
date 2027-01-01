@@ -8,8 +8,8 @@ import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-cat
 import { useAppStore } from '@/store/index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
-import { isRemoteServerOlderThanClientVersion } from '../../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import { isAgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { isRemoteServerOlderThanClientVersion } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
@@ -17,19 +17,19 @@ import {
 import { retryAgentPickerCatalog } from '../../../../agent/agent-launch-picker-acquisition'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
 import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
-import { agentPickerOpeningAgent } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { agentPickerOpeningAgent } from '#shared/agent-launch/picker/agent-launch-picker-listing'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   codexChatPickDefaults,
   codexLiveSwitchDefaults,
   type AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerEffectiveChoices } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate

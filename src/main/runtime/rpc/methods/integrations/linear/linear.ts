@@ -20,7 +20,7 @@ import {
   SelectWorkspace,
   TeamId,
   WorkspaceSelection
-} from '../../../../../../shared/rpc-contract/linear/linear-params'
+} from '#shared/rpc-contract/linear/linear-params'
 
 // No Settings path: a card there changes the app's default host, which may not be this server.
 const LINEAR_ACCESS_CHANGE_REFUSAL =

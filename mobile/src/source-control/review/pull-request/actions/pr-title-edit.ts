@@ -4,12 +4,12 @@ export function canEditPRTitle(state: PRState | null | undefined): boolean {
   return state === 'open' || state === 'draft'
 }
 
-export function isSubmittablePRTitle(draft: string, current: string): boolean {
+function isSubmittablePRTitle(draft: string, current: string): boolean {
   const next = draft.trim()
   return next.length > 0 && next !== current.trim()
 }
 
-export type UpdatePRTitleParams = { prNumber: number; title: string }
+type UpdatePRTitleParams = { prNumber: number; title: string }
 
 export function buildUpdatePRTitleParams(
   prNumber: number,
@@ -22,7 +22,7 @@ export function buildUpdatePRTitleParams(
   return { prNumber, title: draft.trim() }
 }
 
-export type UpdatePRBodyParams = { prNumber: number; body: string }
+type UpdatePRBodyParams = { prNumber: number; body: string }
 
 // An empty description is a valid edit; only an unchanged one is skipped.
 export function buildUpdatePRBodyParams(

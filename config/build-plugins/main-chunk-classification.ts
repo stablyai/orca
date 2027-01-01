@@ -161,7 +161,10 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+    // The Zod workers (journal, bots, SQLite reader) need few of these and would load the whole chunk for them.
+    return sets.zodIsolatedWorkerIds.has(id) || sets.zodLightWorkerIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`
+      : `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
   }
   if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`

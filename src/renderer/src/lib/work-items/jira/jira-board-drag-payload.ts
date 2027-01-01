@@ -1,4 +1,4 @@
-import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 
 export const JIRA_BOARD_DRAG_ISSUE_MIME = 'application/x-orca-jira-issue-ref'
 export const JIRA_BOARD_DRAG_COLUMN_MIME = 'application/x-orca-jira-board-column'

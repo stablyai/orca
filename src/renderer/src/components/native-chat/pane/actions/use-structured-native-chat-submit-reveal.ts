@@ -1,8 +1,8 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 // Reveal local actions at press and Resume after confirmed unpause; host delivery, queued drafts and Stop preserve reader position.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createMembershipStore } from '../../../../../../shared/collections/membership-store'
+import { createMembershipStore } from '#shared/collections/membership-store'
 import {
   useNativeChatRevealLatest,
   type NativeChatMessageListHandle

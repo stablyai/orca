@@ -39,7 +39,7 @@ function fileEntryKey(item: FileEntry): string {
   return `${isWorkingTreeEntry(item) ? item.area : 'committed'}:${item.path}:${item.oldPath ?? ''}`
 }
 
-export type FileListState = FileRowState &
+type FileListState = FileRowState &
   Pick<
     MobileSourceControlState,
     | 'sections'

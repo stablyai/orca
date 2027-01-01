@@ -9,18 +9,18 @@ import {
   endedTurnAttribution,
   type EndedChatTurn
 } from './external-conversation-ended-turn'
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   findLinkForSession,
   sameConversation,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   getStructuredAgentSessionHost,
@@ -31,7 +31,7 @@ import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-ch
 import { refusalOf } from './external-conversation-chain'
 import { refused, type Delivery } from './external-conversation-types'
 /** The pane key a chat's status row is published under: its conversation's. */
-export { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
+export { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export type ConversationSwitchRecord = Pick<
   AgentSessionRecord,

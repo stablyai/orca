@@ -1,0 +1,139 @@
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import type { OrchestrationDbConnection } from '../orchestration-db'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
+
+/** Another request or a person's turn can displace the handoff a worker was started on.
+ *  Only the accepted report of its current attempt can recover that link for this chat. */
+export function readWorkerHandoffs(
+  db: OrchestrationDbConnection,
+  { botId, handles, reports }: { botId: string; handles: string[]; reports: string[] }
+): { ids: string[]; otherReports: string[] } | null {
+  if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
+    return null
+  }
+  const chat = JSON.stringify(handles)
+  const sessions = JSON.stringify(
+    handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
+  )
+  const reported = db.db
+    .prepare(
+      `WITH chat AS (SELECT value FROM json_each(?))
+       SELECT DISTINCT h.id, h.sequence FROM json_each(?) taken
+       CROSS JOIN messages m ON m.id = taken.value
+       CROSS JOIN attempt_observation_facts f ON f.id = 'worker_report:' || m.id
+       CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id AND p.dispatch_id = f.dispatch_id
+       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id AND d.task_id = f.task_id
+       CROSS JOIN tasks t ON t.id = d.task_id
+       CROSS JOIN runs r ON r.id = d.run_id
+       CROSS JOIN messages h ON h.id = d.handoff_message_id
+       CROSS JOIN bot_requests b ON b.message_id = h.id
+       WHERE m.type = 'worker_done' AND m.read = 1 AND m.run_id = r.id AND m.to_handle = 'run:' || r.id
+         AND f.facet = 'worker_report' AND json_valid(f.payload)
+         AND json_extract(f.payload, '$.status') = 'accepted'
+         AND json_extract(f.payload, '$.outcome') = 'succeeded'
+         AND d.status = 'completed' AND t.status = 'completed'
+         AND NOT EXISTS (SELECT 1 FROM dispatch_contexts newer
+                          WHERE newer.task_id = d.task_id AND newer.rowid > d.rowid)
+         AND d.creator_orca_session_id IN chat
+         AND r.coordinator_orca_session_id_generation = r.consumer_generation
+         AND r.coordinator_orca_session_id IN chat
+         AND b.to_bot_id = ? AND b.purpose = 'handoff' AND h.read = 1
+         AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = h.id)
+         AND (h.to_handle IN (SELECT value FROM json_each(?)) OR (h.to_handle = 'run:' || h.run_id AND EXISTS (
+           SELECT 1 FROM runs origin WHERE origin.id = h.run_id
+             AND origin.coordinator_orca_session_id_generation = origin.consumer_generation
+             AND origin.coordinator_orca_session_id IN chat)))`
+    )
+    .all(sessions, JSON.stringify(reports), botId, chat)
+  if (reported.length === 0) {
+    return null
+  }
+
+  // Look for sibling workers, including inherited Runs, and any replies still on the way.
+  // Leave deliverable status requests visible: a new request stops follow-up mail deferring this one.
+  const pending = db.db
+    .prepare(
+      `WITH boxes AS (
+         SELECT value FROM json_each(?1)
+         UNION ALL
+         SELECT 'run:' || r.id FROM json_each(?3) a
+         CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
+         WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
+       )
+       SELECT CASE WHEN m.type <> 'status' OR (m.reply_to IS NULL AND m.thread_id IS NULL AND (
+                     NOT EXISTS (SELECT 1 FROM bot_requests b WHERE b.message_id = m.id)
+                     OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id)))
+                   THEN m.id END AS id, m.type, p.dispatch_id, d.handoff_message_id, child.sequence AS child,
+              CASE WHEN json_valid(c.record) THEN json_extract(c.record, '$.answersRequest') END AS parent_id
+       FROM boxes box
+       CROSS JOIN messages m INDEXED BY idx_messages_unread_current_inbox_type ON m.to_handle = box.value
+       LEFT JOIN message_dispatch_provenance p ON p.message_id = m.id
+       LEFT JOIN dispatch_contexts d ON d.id = p.dispatch_id
+       LEFT JOIN bot_requests c ON c.message_id = COALESCE(m.reply_to, m.thread_id) AND c.from_bot_id = ?2
+         AND c.purpose IN ('question', 'handoff')
+       LEFT JOIN messages child ON child.id = c.message_id
+       WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
+         AND m.type IN ('worker_done', 'escalation', 'status', 'merge_ready', 'handoff', 'decision_gate', 'question')
+       UNION ALL
+       SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL
+       FROM json_each(?3) a
+       CROSS JOIN dispatch_contexts d INDEXED BY idx_dispatch_active_creator_orca_session
+         ON d.creator_orca_session_id = +a.value
+       WHERE d.status IN ('pending', 'dispatched')
+       UNION ALL
+       SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL
+       FROM json_each(?3) a
+       CROSS JOIN runs r ON r.coordinator_orca_session_id = +a.value
+       CROSS JOIN dispatch_contexts d ON d.run_id = r.id
+       WHERE d.status IN ('pending', 'dispatched')
+         AND d.creator_orca_session_id IS NOT r.coordinator_orca_session_id
+       UNION ALL
+       SELECT NULL, 'child', NULL, NULL, child.sequence, json_extract(c.record, '$.answersRequest')
+       FROM json_each(?1) a
+       CROSS JOIN open_bot_requests o ON o.from_handle = a.value
+       CROSS JOIN bot_requests c ON c.message_id = o.message_id AND c.from_bot_id = ?2
+       CROSS JOIN messages child ON child.id = c.message_id
+       WHERE c.purpose <> 'handoff' OR json_extract(c.record, '$.group') IS NULL
+       LIMIT ?`
+    )
+    .all(chat, botId, sessions, ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
+  if (pending.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
+    return null
+  }
+  const waiting = new Set<string>()
+  const otherReports: string[] = []
+  let latestChild = 0
+  for (const row of pending) {
+    if (typeof row.child === 'number') {
+      if (typeof row.parent_id !== 'string') {
+        return null
+      }
+      latestChild = Math.max(latestChild, row.child)
+      waiting.add(row.parent_id)
+    }
+    if (
+      row.type !== 'status' &&
+      (row.dispatch_id || row.type === 'worker_done' || row.type === 'escalation')
+    ) {
+      if (typeof row.handoff_message_id !== 'string') {
+        return null
+      }
+      waiting.add(row.handoff_message_id)
+    } else if (row.type !== 'status' || (row.dispatch_id && !row.handoff_message_id)) {
+      continue
+    }
+    if (typeof row.id === 'string') {
+      otherReports.push(row.id)
+    }
+  }
+  // Any child sent since this handoff could have inherited an unrelated acting request.
+  const ids = reported.flatMap(({ id, sequence }) =>
+    typeof id === 'string' &&
+    typeof sequence === 'number' &&
+    sequence > latestChild &&
+    !waiting.has(id)
+      ? [id]
+      : []
+  )
+  return { ids, otherReports }
+}

@@ -13,7 +13,7 @@ import type { MotionSpec, MotionState } from './page-motion'
 // Fixed-duration page motion on the compositor (WAAPI on transform/opacity), so a render, a
 // Markdown parse or an RPC decode on the page's one thread cannot stall it.
 
-export type PageMotionFrame = { transform?: string; opacity?: number | string }
+type PageMotionFrame = { transform?: string; opacity?: number | string }
 export type PageMotionTiming = { duration: number; easing: string }
 
 /** Where an interrupted motion stopped, for the next one to start from. */

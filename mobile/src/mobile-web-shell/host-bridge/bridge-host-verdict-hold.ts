@@ -17,7 +17,7 @@ export function isDesktopBound(message: BridgeClientMessage): message is Desktop
   return message.type === 'request' || message.type === 'subscribe'
 }
 
-export type BridgeVerdictHold = {
+type BridgeVerdictHold = {
   // A connection whose verdict has not opened is still handshaking to the page.
   snapshot: (client: RpcClient, state?: ConnectionState) => BridgeConnectionSnapshot
   // False when the frame waits for the verdict (or is refused over the cap), or cancels one that waits.

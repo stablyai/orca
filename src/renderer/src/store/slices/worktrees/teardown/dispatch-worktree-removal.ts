@@ -1,15 +1,12 @@
-import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { showNestedWorktreePreservedBranchesToast } from '@/store/slices/worktrees/teardown/nested-worktree-preserved-branches-toast'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { callRuntimeRpcResponse } from '../../../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import type { RemoveWorktreeOptions } from './worktree-removal-options'
 import {
@@ -26,9 +23,9 @@ import {
   readStructuredSessionTeardownRefusal,
   StructuredSessionTeardownRefusedError,
   type WorktreeRemovalRefusedReply
-} from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
+} from '#shared/worktree/removal/structured-session-teardown-refusal'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
-import { worktreeRemovalReplyTimeoutMs } from '../../../../../../shared/worktree/removal/archive-hook-removal-gate'
+import { worktreeRemovalReplyTimeoutMs } from '#shared/worktree/removal/archive-hook-removal-gate'
 import type { AppStoreGet } from '../../../types'
 
 /** Carry hostId across every removal transport: repoId::path alone repeats across hosts and cannot identify the confirmed copy (STA-4343). */

@@ -1,16 +1,16 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { HostRepoCatalogSnapshotRepo } from '#shared/execution-host/host-repo-catalog-snapshot'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../shared/repository/appearance/repo-badge-color'
+import type { Worktree } from '#shared/worktree/types'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { repoRowOwnerStamp } from './workspace-terminal-ssh-placeholders'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 export function getPathDisplayName(path: string, fallback: string): string {
   const normalized = path.trim().replace(/[\\/]+$/g, '')

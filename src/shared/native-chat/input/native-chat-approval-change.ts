@@ -1,4 +1,4 @@
-export type NativeChatApprovalChangeLine = {
+type NativeChatApprovalChangeLine = {
   kind: 'add' | 'del'
   text: string
   startsRegion: boolean

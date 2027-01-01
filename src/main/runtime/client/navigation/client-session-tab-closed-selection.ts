@@ -1,6 +1,6 @@
-import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import type { RuntimeMobileSessionClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { worktreeIdentityKey, worktreeIdsEqual } from '#shared/worktree/id'
 import {
   emptyClientSessionTabSelection,
   type ClientSessionTabSelection,

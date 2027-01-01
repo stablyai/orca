@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-nati
 import { FileDiff, MoreHorizontal, RotateCw } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { PrSidebarData } from './mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from './mobile-pr-sidebar-state'
@@ -120,7 +121,7 @@ export function MobilePrTabBody({
             : t('session.prActionsEngine.refreshFailed', 'Failed to refresh pull request.')}
         </Text>
         <Pressable
-          style={sidebarStyles.retryButton}
+          style={({ pressed }) => [sidebarStyles.retryButton, pressed && pressedStyle]}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={

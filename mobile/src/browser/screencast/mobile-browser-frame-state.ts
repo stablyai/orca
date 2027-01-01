@@ -8,19 +8,19 @@ import {
 import type { MobileBrowserViewMode } from './browser-screencast-request-parameters'
 
 export type FrameLayer = 0 | 1
-export type PinchGesture = {
+type PinchGesture = {
   distance: number
   scale: number
   anchorX: number
   anchorY: number
 }
-export type BrowserFrameCacheEntry = {
+type BrowserFrameCacheEntry = {
   uri: string
   metadata: BrowserScreencastFrameMetadata
 }
 export const MIN_ZOOM = 1
 export const MAX_ZOOM = 3.5
-export const ZOOM_ACTIVE_EPSILON = 0.01
+const ZOOM_ACTIVE_EPSILON = 0.01
 // Enter pinch from 1x only when finger separation outpaces midpoint travel; defer single-finger-only separation so staggered parallel drags along the finger axis do not false-lock into pinch.
 const PINCH_START_DISTANCE_PX = 16
 const PINCH_BOTH_FINGERS_MOVED_PX = 6
@@ -37,7 +37,7 @@ export type BrowserMultiTouchState = {
   mode: 'undecided' | 'pinch' | 'scroll'
 }
 
-export type BrowserMultiTouchStep =
+type BrowserMultiTouchStep =
   | { kind: 'idle' }
   | { kind: 'zoom'; nextZoom: BrowserZoomState }
   | { kind: 'scroll'; point: BrowserPoint; dx: number; dy: number }
@@ -113,7 +113,7 @@ function pointDistance(a: BrowserPoint, b: BrowserPoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 
-export function createPinchGesture(
+function createPinchGesture(
   a: BrowserPoint,
   b: BrowserPoint,
   geometry: BrowserFrameGeometry | null,
@@ -138,7 +138,7 @@ export function createPinchGesture(
   }
 }
 
-export function updatePinchZoom(
+function updatePinchZoom(
   a: BrowserPoint,
   b: BrowserPoint,
   geometry: BrowserFrameGeometry | null,

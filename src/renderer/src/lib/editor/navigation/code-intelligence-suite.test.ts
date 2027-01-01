@@ -16,7 +16,7 @@ describe('tsconfig-paths-resolver & path security', () => {
   })
 
   it('parses JSONC paths with longest-prefix precedence, preserves $id routes, and blocks traversal/absolute/null escapes', () => {
-    const jsonc = `{
+    const jsonc = `\uFEFF{
       // Single-line comment
       "compilerOptions": {
         "baseUrl": ".",

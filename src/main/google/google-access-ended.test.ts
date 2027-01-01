@@ -3,7 +3,7 @@ import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GOOGLE_SERVICE_INFO } from '../../shared/google/google-scopes'
+import { GOOGLE_SERVICE_INFO } from '#shared/google/google-scopes'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (actual) => ({

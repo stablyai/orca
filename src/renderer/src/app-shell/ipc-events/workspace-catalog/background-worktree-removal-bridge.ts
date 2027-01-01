@@ -1,5 +1,5 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { useAppStore } from '@/store/index'
 import {

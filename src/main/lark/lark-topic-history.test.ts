@@ -5,12 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_SESSION_ATTACHMENTS_DIR_NAME,
   isCommittedAgentSessionAttachmentPath
-} from '../../shared/agent-session/agent-session-attachments'
-import {
-  connectorAskerPrompt,
-  connectorMessageShownText
-} from '../../shared/connector-asker-prompt'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/agent-session/agent-session-attachments'
+import { connectorAskerPrompt, connectorMessageShownText } from '#shared/connector-asker-prompt'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { larkChatActions } from './lark-actions'

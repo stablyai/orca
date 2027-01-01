@@ -1,18 +1,18 @@
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { RESTART_CONTINUATION_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { retryableStart } from './structured-agent-session-restart-retry-wave'
 // Preserve dispatch outcomes; transport success alone cannot prove continuation.
 
 import {
   readAgentSessionFailureFact,
   type UnreadAgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
   AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type {
   StructuredAgentSessionContinuationDeps,

@@ -7,8 +7,8 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { switchTargetHold } from '../../../../runtime/agent-session/installation/switch-target-hold'
 import { afterEach, assert, expect, it, onTestFinished, vi } from 'vitest'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -24,8 +24,8 @@ import { childRecord } from '../../recovery/testing/structured-agent-session-res
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
 import { StructuredAgentAccountHomes } from '../../../../runtime/session-tabs/chat/structured-session-account-home'
 import { partialRuntimeStore } from '../../../../runtime/construction/test-context/runtime-store-partial-fixture'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 
 let rig: QueuedMessageTestRig | undefined

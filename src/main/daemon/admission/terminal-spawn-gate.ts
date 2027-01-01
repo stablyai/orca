@@ -7,8 +7,8 @@ import {
   resolveSpawnCharge,
   settleSpawnAdmission,
   type SpawnAdmissionState
-} from '../../../shared/terminal/pty/admission/host-spawn-admission'
-import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+} from '#shared/terminal/pty/admission/host-spawn-admission'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import {
   DEFAULT_SPAWN_ADMISSION_LIMITS,
   TERMINAL_SPAWN_REFUSED_MESSAGE,
@@ -18,8 +18,8 @@ import {
   type SpawnAdmissionLimits,
   type SpawnCharge,
   type SpawnRequestFacts
-} from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { withOtherDaemonsAutomaticWork } from '../../../shared/terminal/pty/admission/host-automatic-work-budget'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { withOtherDaemonsAutomaticWork } from '#shared/terminal/pty/admission/host-automatic-work-budget'
 import { DEFAULT_MAX_HOST_TERMINALS, HostTerminalLedger } from './host-terminal-ledger'
 import { TerminalSpawnDeferredError } from './terminal-spawn-deferred-error'
 import type { LegacyRestoreDetails, LegacyRestoreRecords } from './legacy-restore-records'

@@ -48,7 +48,7 @@ export function withHostSetupDisproved(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return record.failing?.hostSetup ? withoutWslMoveFailedTries(record, now) : record
+  return record.failing?.hostSetup ? withoutWslMoveFailedTries(record, now, 'answer') : record
 }
 
 /** Its own timer, Orca's launch check and a window restoring the project leave the wait running. */

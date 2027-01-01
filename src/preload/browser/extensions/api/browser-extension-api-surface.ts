@@ -11,7 +11,7 @@ import type {
   BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
   BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
   BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
-} from '../../../../shared/browser/extensions/browser-extension-channels'
+} from '#shared/browser/extensions/browser-extension-channels'
 
 export const PRELOAD_BROWSER_EXTENSION_INVOKE_CHANNEL = 'browserExtension:invoke'
 export const PRELOAD_BROWSER_EXTENSION_EVENT_CHANNEL = 'browserExtension:event'

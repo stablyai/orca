@@ -14,7 +14,7 @@ import { translate } from '../../i18n/mobile-i18n'
 
 /** Where tracker account setup (Linear, Jira) stores the account: the desktop's tracker host, or a
  *  desktop older than per-host tracker accounts that stores it itself. Unconfirmed when unreadable. */
-export type TrackerAccountDestination =
+type TrackerAccountDestination =
   | { kind: 'host'; host: ExecutionHostId }
   | { kind: 'legacy' }
   | { kind: 'unconfirmed'; unsupportedRoute?: true }
@@ -68,12 +68,12 @@ export type TrackerAccountBinding = {
   hostCapabilities: readonly string[]
 }
 
-export type TrackerAccountWriteContext = {
+type TrackerAccountWriteContext = {
   pairedHostId?: string | null
   hostCapabilities?: readonly string[]
 }
 
-export type TrackerAccountDestinationFailure = 'changed' | 'unconfirmed'
+type TrackerAccountDestinationFailure = 'changed' | 'unconfirmed'
 
 export function bindTrackerAccount(
   client: RpcClient,

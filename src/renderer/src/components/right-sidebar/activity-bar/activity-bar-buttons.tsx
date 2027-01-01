@@ -1,10 +1,7 @@
 import React, { Suspense, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
-import type {
-  ActivityBarPosition,
-  ActiveRightSidebarTab
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { ActivityBarPosition, ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
+import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-requests/pull-request-types'
 type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'

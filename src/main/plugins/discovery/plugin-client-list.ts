@@ -1,10 +1,10 @@
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import {
   normalizePluginConsents,
   normalizePluginIdList
-} from '../../../shared/plugins/approval/plugin-consent-state'
-import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/plugins/approval/plugin-consent-state'
+import { pluginHostVersion } from '#shared/plugins/installation/plugin-host-version'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { PluginKillListStore } from '../catalog/plugin-kill-list-store'
 import { getCatalogManagingTeams } from '../catalog/plugin-marketplace-team-policy'
@@ -19,7 +19,7 @@ import {
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { buildPluginList } from './plugin-list-projection'
 import type { PluginListProjectionContext } from './plugin-list-projection-context'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type { PluginService } from '../plugin-service'
 
 /** Installed plugins as clients see them. With the plugin system off the service discovers

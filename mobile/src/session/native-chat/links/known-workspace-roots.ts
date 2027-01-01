@@ -2,7 +2,7 @@ import { normalizeRuntimePathForComparison } from '../../../../../src/shared/fil
 
 export const EMPTY_WORKSPACE_ROOTS: ReadonlySet<string> = new Set()
 
-export type KnownWorkspaceRoot = {
+type KnownWorkspaceRoot = {
   path?: unknown
   hostId?: string | null
 }

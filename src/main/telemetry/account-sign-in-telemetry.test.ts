@@ -4,10 +4,10 @@ import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
-import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
 import type { Store } from '../persistence/loading-store/store'
 import { prepareClaudeSignInBrowser } from '../claude-accounts/sign-in/claude-sign-in-browser'
 import { signInReason } from './sign-in-failure'
@@ -47,7 +47,7 @@ vi.mock('posthog-node', () => ({
     shutdown = () => Promise.resolve()
   }
 }))
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({
     getVersion: () => '1.5.0',
     isPackaged: () => false,

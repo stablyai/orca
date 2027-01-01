@@ -1,16 +1,16 @@
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
-import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { normalizeMcpAgentId } from '../../../../shared/mcp-servers/mcp-servers'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { normalizeMcpAgentId } from '#shared/mcp-servers/mcp-servers'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { terminalMcpPanes } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'

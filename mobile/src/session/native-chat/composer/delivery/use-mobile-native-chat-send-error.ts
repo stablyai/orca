@@ -3,7 +3,7 @@ import type { StructuredAgentSessionCommandRefusalCause } from '../../../../../.
 import { triggerError } from '../../../../platform/haptics/haptics'
 
 // Keep command-refusal causes only while the chat still shows the work that caused them.
-export type MobileNativeChatSendErrorDetails = {
+type MobileNativeChatSendErrorDetails = {
   refusedWhile?: StructuredAgentSessionCommandRefusalCause
 }
 

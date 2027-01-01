@@ -3,7 +3,7 @@ import type { GitStagingArea as MobileGitStagingArea } from '../../../../../src/
 
 export type MobileReviewRouteArea = MobileGitStagingArea | 'branch'
 
-export type MobileReviewRouteTarget = {
+type MobileReviewRouteTarget = {
   hostId: string
   worktreeId: string
   worktreeName: string

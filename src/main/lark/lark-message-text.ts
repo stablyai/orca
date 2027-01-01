@@ -1,7 +1,7 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
 import { createHash, randomUUID } from 'node:crypto'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
-import { escapeRegex } from '../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { resolveLarkCardMentions } from './lark-action-refs'
 import { extractLarkCardText, isOriginalLarkCard2, larkTextWithAddress } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'

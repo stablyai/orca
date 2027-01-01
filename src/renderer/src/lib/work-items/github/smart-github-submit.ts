@@ -1,15 +1,15 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '../../workspace/creation/new-workspace'
 import { findGitHubIssueOrPRLinkInText } from '#shared/github/repositories/links'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 
 export type SmartGitHubSubmitIntent =
   | {

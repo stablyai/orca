@@ -355,7 +355,8 @@ export function MobileBotPanel(props: {
   }
   const pageNode =
     page === 'settings' ? (
-      <SheetPageScroll style={styles.scroll}>
+      // Settings insets its own pages, which slide edge to edge.
+      <SheetPageScroll style={styles.scroll} inset={layout.groupInset}>
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
@@ -403,7 +404,11 @@ export function MobileBotPanel(props: {
       />
     ) : null
 
-  const detail = pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>
+  const detail = pageNode && (
+    <View style={[page === 'settings' ? styles.scroll : styles.inset, styles.screen]}>
+      {pageNode}
+    </View>
+  )
   // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
   return (
     <>

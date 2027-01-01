@@ -1,12 +1,12 @@
 import type { PluginDevHookResult } from '#shared/plugins/events/plugin-dev-replies'
-import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import {
   isPluginHookName,
   PLUGIN_HOOK_NAMES
-} from '../../../shared/plugins/contributions/plugin-hook-contribution'
-import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
-import { PLUGIN_WORKER_READY_TIMEOUT_MS } from '../../../shared/plugins/workers/plugin-host-protocol'
-import { runPluginHookChain } from '../../../shared/plugins/workers/plugin-hook-chain'
+} from '#shared/plugins/contributions/plugin-hook-contribution'
+import { PLUGIN_HOOK_SPECS } from '#shared/plugins/events/plugin-hook-payloads'
+import { PLUGIN_WORKER_READY_TIMEOUT_MS } from '#shared/plugins/workers/plugin-host-protocol'
+import { runPluginHookChain } from '#shared/plugins/workers/plugin-hook-chain'
 import { isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { assertPluginSystemEnabled, resolveDevPlugin } from '../development/plugin-dev-event-emit'
 import type {

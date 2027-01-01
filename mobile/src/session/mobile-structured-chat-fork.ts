@@ -94,7 +94,7 @@ function finishLaunchedSurface(
 
 /** Right after the source chat's tab, read before anything awaits so a later tab switch can't move it.
  *  The host finds the tab's group; a missing anchor falls back to its usual place. */
-export function mobileChatForkTabPlacement(
+function mobileChatForkTabPlacement(
   scope: Pick<MobileSessionGroups, 'connection' | 'tabState'>,
   sourceSessionId: string
 ): StructuredAgentSessionCreateParams['tabPlacement'] {

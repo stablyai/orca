@@ -1,7 +1,7 @@
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { TerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 
 export type TerminalTeardownOwner =

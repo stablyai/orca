@@ -3,15 +3,15 @@ import {
   resolveRemoteCliBrowserScopeSelector
 } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   isFloatingWorkspaceId,
   isFloatingWorkspaceSelector
-} from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-selector-candidates'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { rendersBrowserPagesIn } from './browser-tab-listing'
 
 /** Page commands from peers reach the pages this window publishes, even in workspaces another runtime owns. */

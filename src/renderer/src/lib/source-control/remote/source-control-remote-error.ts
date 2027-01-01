@@ -291,7 +291,10 @@ export function resolveRemoteOperationErrorMessage(
 
   // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
   const gitDetail = extractPublishFailureDetail(message)
-  const gitExplainsPull = gitDetail && operation === 'sync' && !options?.isSyncPushStage
+  const gitExplainsPull =
+    operation === 'sync' &&
+    !options?.isSyncPushStage &&
+    (gitDetail || message.startsWith("Your configuration specifies to merge with the ref '"))
   if (isPushLikeOperation(operation) && !gitExplainsPull) {
     return remoteAccessFailedMessage(operation, gitDetail)
   }

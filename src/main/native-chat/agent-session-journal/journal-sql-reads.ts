@@ -1,7 +1,7 @@
 import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalInputAnswer,
   JournalInputRead,
@@ -178,6 +178,8 @@ export function journalSqlReads(
     namedTurn: async (turnId) => (await read({ kind: 'named-turn', turnId })).turn,
     messageOptions: async (clientMessageId) =>
       (await read({ kind: 'message-options', clientMessageId })).options,
+    continuationTranscript: async (input) =>
+      (await read({ kind: 'continuation-transcript', input })).transcript,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
     continuationExcerpts: async (epoch, parts, signal) =>

@@ -17,7 +17,7 @@ import {
   createMobileE2EEOutboundMemoryBudget,
   laneOutboundMemoryBudget
 } from './e2ee/mobile-e2ee-outbound-memory-budget'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type {
   AuthenticatedMobileSocket,
   MobileSocketPayload,

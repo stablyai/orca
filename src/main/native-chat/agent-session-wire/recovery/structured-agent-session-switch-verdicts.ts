@@ -24,7 +24,7 @@ import {
   AutomaticSwitchContinuationTracker,
   continuedReleaseResult
 } from '../../../telemetry/automatic-account-switch-telemetry'
-import type { AutomaticAccountSwitchContinuedResult as ContResult } from '../../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { AutomaticAccountSwitchContinuedResult as ContResult } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 
 export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold }

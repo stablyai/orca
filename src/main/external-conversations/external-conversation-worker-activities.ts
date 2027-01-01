@@ -1,10 +1,10 @@
 // Stateless activity read for conversations' orchestration workers and live background tasks.
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
   sessionWorkerIsRunning,
   sessionWorkerIsWorking,
   type OrchestrationSessionWorker
-} from '../../shared/orchestration-session-workers'
+} from '#shared/orchestration-session-workers'
 import type { ConversationBots } from './external-conversation-bots'
 
 /** What the chat's workers are doing, by the execution host's verdict; `idle` when every open one

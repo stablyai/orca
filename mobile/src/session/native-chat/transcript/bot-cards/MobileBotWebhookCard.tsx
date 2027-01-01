@@ -254,7 +254,7 @@ export function MobileBotWebhookCard({
   )
 }
 
-export type MobileWebhookCopy = 'idle' | 'busy' | 'copied' | 'failed'
+type MobileWebhookCopy = 'idle' | 'busy' | 'copied' | 'failed'
 
 /** A webhook to point a service at: a card until the service first calls, then a line. */
 export function MobileWebhookReadyCard({

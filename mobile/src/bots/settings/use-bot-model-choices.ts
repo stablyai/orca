@@ -28,7 +28,7 @@ import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-r
 
 type EffortOption = CatalogOption & { kind: { type: 'select' } }
 
-export type BotModelChoices = {
+type BotModelChoices = {
   models: AgentPickerModel[]
   /** The model a new chat starts on: the bot's, else the computer's chat default. Undefined when the
    *  listing names no default and nothing was picked. */

@@ -1,8 +1,8 @@
 // Closed-enum, non-throwing telemetry for finished saved-account sign-in attempts.
-import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE as CLAUDE_EARLY } from '../../shared/agent-accounts/claude/claude-sign-in-link'
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE as CLAUDE_EARLY } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE as CLAUDE_CODE_REFUSED } from '../claude-accounts/sign-in/claude-pasted-code-login'
-import * as codex from '../../shared/agent-accounts/codex/codex-auth-errors'
-import type { AccountSignInResultProps as Props } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import * as codex from '#shared/agent-accounts/codex/codex-auth-errors'
+import type { AccountSignInResultProps as Props } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
 import { signInReason, type SignInReason } from './sign-in-failure'
 import { track } from './client'

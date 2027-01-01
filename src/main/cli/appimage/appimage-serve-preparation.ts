@@ -3,10 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import {
-  openAppImageDescriptor,
-  type AppImageDescriptor
-} from '../../updater/linux-package/appimage-descriptor'
+import { openAppImageDescriptor, type AppImageDescriptor } from './appimage-descriptor'
 import {
   ensureAppImageExtractedRoot,
   isAppImageExtractionComplete,

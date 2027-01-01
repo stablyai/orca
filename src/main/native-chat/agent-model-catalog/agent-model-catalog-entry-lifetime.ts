@@ -8,7 +8,7 @@ import {
   verifiedDiscoveryEntry,
   type AgentModelListingReading
 } from './agent-model-catalog-discovery-verification'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
 import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,

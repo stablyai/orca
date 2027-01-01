@@ -1,4 +1,4 @@
-import type { WindowDropHighlightItem } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { WindowDropHighlightItem } from '#shared/window-ownership/window-ownership-contracts'
 import {
   ownerWindowKeyOfProject,
   ownerWindowKeyOfWorkspace,

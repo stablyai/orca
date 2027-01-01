@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { CliInstaller } from '../cli/cli-installer'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { errorMessage } from '../../shared/errors/error-message'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   forgetWslCliRegistration,
   recordWslCliRegistrationInstalled,
@@ -34,7 +34,7 @@ import {
   type BlockedWslDistro
 } from '../wsl/filesystem/wsl-unc-access-gate'
 import { isWslDistroNotFoundFailure } from '../wsl/discovery/wsl-distro-unsupported'
-import { openAppImageRuntimeIdentity } from '../updater/linux-package/appimage-runtime-identity'
+import { openAppImageRuntimeIdentity } from '../cli/appimage/appimage-runtime-identity'
 
 const APPIMAGE_REPAIR_RETRY_MS = 30_000
 const localCliRegistrationQueues = new Map<string, Promise<void>>()

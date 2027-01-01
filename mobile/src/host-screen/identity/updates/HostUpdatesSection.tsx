@@ -35,7 +35,9 @@ import {
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { useHostServerUpdates } from './HostServerUpdateRows'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
+import { hostOrcaUpdateRowValue } from './host-orca-update-row-value'
 import {
+  checkHostOrcaUpdate,
   discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
   prepareHostOrcaUpdateSheet,
@@ -112,11 +114,12 @@ export function HostUpdatesSection(props: {
       if (cliUpdates && online && client) {
         void checkHostAgentCliUpdates(hostId, client)
       }
-      // Reads the computer's own updater only: a check there would also start one on its screen.
       if (orcaUpdates && online && client) {
-        void readHostOrcaUpdate(client, hostId)
+        void readHostOrcaUpdate(client, hostId).then((answered) =>
+          answered ? checkHostOrcaUpdate(connections, hostId) : undefined
+        )
       }
-    }, [cliUpdates, orcaUpdates, online, client, hostId])
+    }, [cliUpdates, orcaUpdates, online, client, hostId, connections])
   )
   const updatedTo = orca.entry?.phase === 'updated' ? orca.entry.currentVersion : null
   const { showToast } = props
@@ -320,8 +323,7 @@ export function HostUpdatesSection(props: {
             }
             {...(orcaDue && automatic
               ? {
-                  value: t('host.updates.update', 'Update'),
-                  valueColor: colors.accentBlue,
+                  ...hostOrcaUpdateRowValue(orca, t, colors),
                   onPress: openSheet
                 }
               : {})}

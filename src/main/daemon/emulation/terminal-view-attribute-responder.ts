@@ -8,13 +8,13 @@ import {
   type TerminalColorState,
   type TerminalViewAttributes,
   type TerminalViewRgb
-} from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   SPECIAL_COLOR_IDENTS,
   type TerminalOscSpecialColorSlot
-} from '../../../shared/terminal/protocol/queries/terminal-osc-appearance-query'
-import { installMode2031QueryResponder } from '../../../shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
-import { installProgramStatusQueryResponder } from '../../../shared/program-status/query-responder'
+} from '#shared/terminal/protocol/queries/terminal-osc-appearance-query'
+import { installMode2031QueryResponder } from '#shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
+import { installProgramStatusQueryResponder } from '#shared/program-status/query-responder'
 
 type ViewAttributeParser = Pick<
   Terminal['parser'],

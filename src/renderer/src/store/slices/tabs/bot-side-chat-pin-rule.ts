@@ -2,16 +2,13 @@
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { botPinRule, type BotPinRule } from '@/lib/bot-host-capability'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import {
-  isHostedBotChatTab,
-  isPinRefusedSideChatTab
-} from '../../../../../shared/bots/chats/bot-home-tab'
+import { isHostedBotChatTab, isPinRefusedSideChatTab } from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { serverLayoutApplyFor } from '@/runtime/workspace-layout/server/server-layout-apply'
-import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreGet } from '../../types'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-status-subscriptions'
 import type { TabPinOptions, TabsSlice } from './tabs-slice-contract'

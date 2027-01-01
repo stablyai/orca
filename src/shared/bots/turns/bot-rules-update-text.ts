@@ -5,7 +5,7 @@ export function botNameLine(name: string): string {
   return `Your name is ${name}. If SOUL.md names you differently, use ${name}.`
 }
 
-export const BOT_RULES_UPDATE_COPY =
+const BOT_RULES_UPDATE_COPY =
   '[Orca rules update: your name and the Orca instructions below replace all earlier Orca instructions (its Tools and Rules sections, or everything before SOUL.md); SOUL.md, MEMORY.md and the request are unchanged.]'
 
 /** What an update sends: the launch prompt's name line, then the block. */

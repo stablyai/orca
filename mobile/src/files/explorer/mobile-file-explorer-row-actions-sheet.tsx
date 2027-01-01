@@ -38,7 +38,7 @@ type CreateKind = 'file' | 'folder'
 export const preloadNameSheet = () => import('./mobile-file-explorer-name-sheet')
 const NameSheet = lazy(() => preloadNameSheet().then(({ NameSheet }) => ({ default: NameSheet })))
 
-export type SheetView =
+type SheetView =
   | { kind: 'menu'; node: TreeNode }
   | { kind: 'new' }
   | { kind: 'create'; parent: string; type: CreateKind }

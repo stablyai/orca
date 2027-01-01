@@ -69,7 +69,7 @@ export type PhoneAsk = {
 }
 
 /** What the activity read says of a worker: its dot and the tool its permission prompt asks for. */
-export type PhoneWorkerAsk = {
+type PhoneWorkerAsk = {
   dot: string
   tool?: { name: string; input: string | null }
   /** The activity row's time: when its state began, or for a worker a chat recorded, when it started;
@@ -79,7 +79,7 @@ export type PhoneWorkerAsk = {
 
 /** Approvals first, then the rest: chats and their workers in the tree's order (needs-you first, then
  *  newest), then access requests, then the connectors' one ask. */
-export function phoneNeedsYouAsks(
+function phoneNeedsYouAsks(
   chats: readonly BotChatTreeChat[],
   workerAsk: (dispatchId: string) => PhoneWorkerAsk | null,
   itemOf: (dispatchId: string) => Pick<BotItem, 'title' | 'number'> | null,

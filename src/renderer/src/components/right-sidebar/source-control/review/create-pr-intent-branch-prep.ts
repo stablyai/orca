@@ -1,6 +1,6 @@
-import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
-import { isBehindOnlyUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import {

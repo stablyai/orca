@@ -1,3 +1,7 @@
+import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
+import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
+import { onTeamSharingSwitched, teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import type {
   RetainedRemoteRuntimeSubscription,
@@ -23,21 +27,34 @@ import { setSharedControlSshTunnelPreparation } from './connections/runtime-envi
 import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
 import { answersTeammateViewHere } from './teammate-view/teammate-view-channel'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
-import { keptSharedHostEnvironmentIds } from '#shared/remote-runtime/pairing/shared-host-keys'
 import {
-  clientHostRouteIdentities,
-  hasLoadedPairedRuntimeBrowserClientHosts
-} from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+  keptSharedHostEnvironmentIds,
+  setSharedHosts
+} from '#shared/remote-runtime/pairing/shared-host-keys'
+import { clientHostRouteIdentities } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   createRemovedRuntimeEnvironmentReconciler,
   type RemovedRuntimeEnvironmentReconciler
 } from './catalog/runtime-environment-removed-transports'
-import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  listRuntimeEnvironmentTransportIds,
+  retireRemoteRuntimeTransports
+} from './connections/runtime-environment-transport-retirement'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
-import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge/desktop-browser-bridge-reconcile'
+
+type DesktopRetirement = {
+  retireMobileDesktopRelayEnvironment(id: string): void
+  retireBrowserClientHost(id: string): Promise<void>
+}
+let desktop: DesktopRetirement | undefined
+export function setSavedServerDesktopRetirement(value: DesktopRetirement): void {
+  desktop = value
+}
 
 /** Streams windows hold open, by subscription id. */
 export const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
@@ -124,23 +141,10 @@ export async function invalidateRuntimeEnvironmentTransport(environmentId: strin
   advanceRuntimeEnvironmentTransportGeneration(environmentId)
   closeRemoteRuntimeRequestConnection(environmentId)
   closeSubscriptionsForEnvironment(environmentId)
-  retireMobileDesktopRelayEnvironment(environmentId)
+  desktop?.retireMobileDesktopRelayEnvironment(environmentId)
   resetDesktopBrowserBridgeEnvironment(environmentId)
   await reactivateRuntimeEnvironmentStatus(environmentId)
-  if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
-    return
-  }
-  const { retirePairedRuntimeBrowserClientHostEnvironment } =
-    await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
-  return retirePairedRuntimeBrowserClientHostEnvironment(
-    environmentId,
-    new Error('Runtime environment transport was invalidated')
-  ).then(
-    () => undefined,
-    (error) => {
-      console.warn('[runtime-environments] browser client host retirement failed:', error)
-    }
-  )
+  return desktop?.retireBrowserClientHost(environmentId)
 }
 
 /** CLI update/rollback re-pairing needs a new status owner to publish the saved revision to renderers. */
@@ -157,6 +161,7 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
+let stopSharingWatch: (() => void) | undefined
 let stopPreferenceWatch: (() => void) | undefined
 let retireRemovedHosts: (() => Promise<void>) | null = null
 let removedServers: RemovedRuntimeEnvironmentReconciler | undefined
@@ -171,6 +176,47 @@ export function savedRuntimeEnvironmentsStarted(): boolean {
 /** A share ended or was removed: its host's saved session goes now, not at a later restart. */
 export function retireStateOfEndedSharedHosts(): Promise<void> {
   return retireRemovedHosts?.() ?? Promise.resolve()
+}
+
+export function startBackendSavedRuntimeEnvironments(
+  store: Store,
+  publishCatalogChanged: () => void,
+  hostInitialization: Promise<void>,
+  cloud: Pick<ConnectorCloud, 'knownAccount' | 'onAccountSwitched'> | null
+): Promise<void> {
+  const kept = new SharedBotHostStore(
+    getUserDataPath(),
+    () => cloud?.knownAccount() ?? null,
+    'preserve'
+  )
+  const loaded = kept.load()
+  setSharedHosts(
+    keptSharedHostRegistry(
+      kept,
+      (among) => kept.readable(among),
+      () => loaded,
+      teamSharingOn
+    )
+  )
+  const closeSharedHosts = (): void => {
+    // A teammate view holds its own socket, separate from the shared agent's.
+    const shared = new Set(kept.list().map((entry) => entry.environmentId))
+    for (const id of listHeldEnvironmentIds()) {
+      if (shared.has(id) || (isTeammateViewOwner(id) && !pairedTeammateViewHost(id))) {
+        retireRemoteRuntimeTransports(id)
+        closeSubscriptionsForEnvironment(id)
+      }
+    }
+    publishCatalogChanged()
+  }
+  cloud?.onAccountSwitched(closeSharedHosts)
+  stopSharingWatch?.()
+  stopSharingWatch = onTeamSharingSwitched((on) => {
+    if (!on) {
+      closeSharedHosts()
+    }
+  })
+  return startSavedRuntimeEnvironments(store, publishCatalogChanged, hostInitialization)
 }
 
 /** Saved servers' status and removal, owned by main whether or not a window opens (headless serve). */

@@ -8,21 +8,21 @@ import {
   ownerWindowKeyOfAgentSession,
   ownerWindowKeyOfWorkspace
 } from '@/lib/workspace/ownership/window-ownership-client'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
-import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentSessionStatusSnapshot } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionStatusSnapshot } from '#shared/agent-session/view/agent-session-status-snapshot-fold'
 import {
   chatPaneKey,
   structuredAgentSessionTabId
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { Bot } from '../../../../../shared/bot-types'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession, type BotGroup } from '#shared/bots/groups/bot-group'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
-} from '../../../../../shared/window-ownership/window-claims'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   structuredTabsShowingConversation,
   type StructuredTab
@@ -30,12 +30,12 @@ import {
 
 export const NO_BOT_BACKGROUND_SESSIONS: readonly StructuredTab[] = []
 
-export type BotStandInOwnership = {
+type BotStandInOwnership = {
   readonly snapshot: WindowOwnershipSnapshot
   readonly windowKey: string
 }
 
-export function currentBotStandInOwnership(): BotStandInOwnership {
+function currentBotStandInOwnership(): BotStandInOwnership {
   return {
     snapshot: getWindowOwnershipSnapshot(),
     windowKey: currentWindowKey()

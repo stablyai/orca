@@ -10,7 +10,7 @@ import {
   type DetachedRustPtyHostOptions,
   type RustPtyHostEndpoint
 } from './rust-pty-host-endpoint'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 let ensureSpawnHelperPromise: Promise<void> | null = null
 

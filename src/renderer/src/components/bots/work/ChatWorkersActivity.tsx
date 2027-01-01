@@ -7,7 +7,7 @@ import {
   sessionWorkerIsRunning,
   sessionWorkerNeverStarted,
   type OrchestrationSessionWorker
-} from '../../../../../shared/orchestration-session-workers'
+} from '#shared/orchestration-session-workers'
 import { ActivitySection, workersHeading } from './ActivitySection'
 import { WorkerActivityRow } from './WorkerActivityRow'
 

@@ -18,7 +18,7 @@ import {
 import { terminalTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 
 /** Shows a terminal resumed from history in its session, selecting it rather than the session's previous tab. */
-export function openResumedHistoryTerminal(args: {
+function openResumedHistoryTerminal(args: {
   router: Pick<RouteHandoff, 'back' | 'replace'>
   /** The session screen below in this document, when there is one. */
   sessionBelow: SessionScreenHandlers | undefined

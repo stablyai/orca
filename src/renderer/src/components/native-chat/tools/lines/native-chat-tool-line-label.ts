@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { NativeChatToolRowVerb } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import type { NativeChatToolRowVerb } from '#shared/native-chat/tools/native-chat-tool-line-label'
 
 /** Keep literal translation call sites for extraction; parity tests match the shared mobile record. */
 export function nativeChatToolRowVerb(

@@ -5,12 +5,12 @@ import {
   settledRequest,
   committedTransaction
 } from '@/app-shell/storage/indexeddb-connection'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
+} from '#shared/execution-host/execution-host'
+import type { RelayedWslCopies } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import {
   choiceRevision,
   messageFields,

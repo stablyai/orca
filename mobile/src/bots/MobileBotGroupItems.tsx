@@ -422,7 +422,7 @@ export function MobileBotGroupItems({
           dragContentToDismiss={false}
         >
           <View style={styles.root}>
-            <OptionPager pager={pager} main={main} page={pageNode} fill />
+            <OptionPager pager={pager} main={main} page={pageNode} fill inset />
             <TransientToast
               message={message ?? dictation?.toast ?? null}
               action={message ? action : (dictation?.toastAction ?? null)}

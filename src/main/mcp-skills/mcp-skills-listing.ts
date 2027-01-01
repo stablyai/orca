@@ -13,7 +13,7 @@ import {
   type McpSkillsConnection,
   type McpSkillsServer
 } from './mcp-skills-client'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type McpSkillsListing =

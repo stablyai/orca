@@ -1,7 +1,7 @@
 export type EditorEndOfLine = 'auto' | 'lf' | 'crlf'
 export type EditorLineEnding = '\n' | '\r\n'
 
-export const DEFAULT_EDITOR_END_OF_LINE: EditorEndOfLine = 'auto'
+const DEFAULT_EDITOR_END_OF_LINE: EditorEndOfLine = 'auto'
 
 export function normalizeEditorEndOfLine(value: unknown): EditorEndOfLine {
   return value === 'lf' || value === 'crlf' ? value : DEFAULT_EDITOR_END_OF_LINE

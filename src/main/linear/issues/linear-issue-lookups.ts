@@ -1,9 +1,9 @@
 import {
   LINEAR_AUTHENTICATION_ERROR,
   isIntegrationCredentialDecryptionError
-} from '../../../shared/secure-storage/integration-credential-errors'
-import type { LinearIssue } from '../../../shared/linear/issue-types'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+} from '#shared/secure-storage/integration-credential-errors'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 import {
   isSmartWorkspaceLinearIssueIntentMatch,
   parseBoundedSmartWorkspaceLinearIssueUrlIntent
@@ -32,6 +32,7 @@ import {
   sortAndLimitIssues
 } from './linear-issue-query-support'
 import {
+  isLinearLookupMiss,
   mapRawAttachmentWriteRecord,
   mapRawCommentWriteRecord,
   mapRawIssueWriteRecord,
@@ -69,6 +70,7 @@ async function readIssueWithSignal(
     return null
   }
 
+  let failure: unknown
   for (const entry of entries) {
     await acquire(signal)
     try {
@@ -88,15 +90,22 @@ async function readIssueWithSignal(
       signal.throwIfAborted()
       if (isAuthError(error)) {
         await clearToken(entry.workspace.id)
+        const authFailure = new Error(LINEAR_AUTHENTICATION_ERROR)
         if (shouldThrowAuthError(workspaceId)) {
-          throw new Error(LINEAR_AUTHENTICATION_ERROR)
+          throw authFailure
         }
-      } else {
+        failure ??= authFailure
+      } else if (!isLinearLookupMiss(error)) {
         console.warn('[linear] getIssue failed:', error)
+        failure ??= error
       }
     } finally {
       release()
     }
+  }
+  // Null means Linear has no such issue, so a failed read must not end that way.
+  if (failure) {
+    throw failure
   }
   return null
 }

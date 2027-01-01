@@ -106,6 +106,7 @@ export function OrcaHookTrustDrawer({
                   ]}
                   disabled={busy}
                   onPress={onAlwaysTrust}
+                  accessibilityRole="button"
                 >
                   <Check size={16} color={colors.textPrimary} />
                   <Text style={[styles.trustActionText, styles.trustPrimaryActionText]}>
@@ -124,6 +125,7 @@ export function OrcaHookTrustDrawer({
                   ]}
                   disabled={busy}
                   onPress={onRunOnce}
+                  accessibilityRole="button"
                 >
                   <Check size={16} color={colors.textPrimary} />
                   <Text
@@ -147,6 +149,7 @@ export function OrcaHookTrustDrawer({
               ]}
               disabled={busy}
               onPress={onDontRun}
+              accessibilityRole="button"
             >
               <Text style={styles.trustActionText}>
                 {t('components.setupHookTrustDrawer.dontRun', "Don't run")}

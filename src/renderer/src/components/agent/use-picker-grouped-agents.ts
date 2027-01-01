@@ -12,7 +12,7 @@ const unanswered = ({ catalog, catalogRead }: AgentPickerEntry): boolean =>
   !catalog.unavailable &&
   !catalog.listingInProgress
 
-export type GroupedAgents = {
+type GroupedAgents = {
   grouped: ReadonlySet<TuiAgent>
   pendingGroups: ReadonlySet<TuiAgent>
 }

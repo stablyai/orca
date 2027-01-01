@@ -4,7 +4,7 @@
  */
 import type { OrcadHostTarget } from '../../managed-server/install/orcad-host-transport'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
-import { execOrcadRemote } from '../../managed-server/install/orcad-remote-runtime-control'
+import { readOrcadRemote } from '../../managed-server/install/orcad-remote-runtime-control'
 import { ORCAD_PID_FILENAME } from '../../managed-server/install/orcad-remote-host-support'
 import { managedOrcadInstallDir } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
@@ -14,11 +14,11 @@ import {
   orcadActiveProbeSections
 } from '../../managed-server/activation/orcad-active-readiness'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   ORCAD_WSL_DISTRO_GUID_ENV,
   ORCAD_WSL_HOST_ENV
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+} from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 
@@ -87,7 +87,10 @@ export async function readWslOrcadPid(
   signal?: AbortSignal
 ): Promise<number | null> {
   return parsePid(
-    await execCommand(context.connection, pidCommand(context, fullVersion), { signal })
+    await execCommand(context.connection, pidCommand(context, fullVersion), {
+      signal,
+      readOnly: true
+    })
   )
 }
 
@@ -106,7 +109,7 @@ export async function probeWslActiveOrcad(
   fullVersion: string,
   signal?: AbortSignal
 ): Promise<{ readiness: ServeReadiness; pid: number | null; launch: WslOrcadLaunchFacts }> {
-  const output = await execOrcadRemote(
+  const output = await readOrcadRemote(
     { conn: context.connection, host: context.host, signal },
     wslOrcadActiveProbeCommand(context, fullVersion)
   )

@@ -1,7 +1,7 @@
 // Starting a worker in a test rig the way worker-start places one: its Dispatch first, then its
 // chat, for the person that Run names.
 import { randomUUID } from 'node:crypto'
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import {
   createExistingWorktreeWorkerTerminal,
   createStructuredWorkerSessionForWorktree

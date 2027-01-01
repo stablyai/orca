@@ -1,9 +1,9 @@
-import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 import type {
   WindowOwnershipSnapshot,
   WindowWorkspaceRef
-} from '../../../shared/window-ownership/window-claims'
-import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
+} from '#shared/window-ownership/window-claims'
+import type { PreloadWindowKind } from '#shared/window-ownership/window-identity-arguments'
 import type {
   CrossWindowNotesSendTarget,
   OtherWindowTabOverview,
@@ -28,12 +28,12 @@ import type {
   WindowDropTab,
   WindowDropHighlightRequest,
   WindowDropHighlight
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 import type {
   FloatingRowEvent,
   FloatingRowMessage
-} from '../../../shared/window-ownership/floating-drag-row-contract'
+} from '#shared/window-ownership/floating-drag-row-contract'
 
 export type WindowOwnershipApi = {
   readonly windowKey: string

@@ -5,8 +5,8 @@ import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ah
 import { CommandItem } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { cn } from '@/lib/class-names'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { AutomationProjectHostMenu } from './AutomationProjectHostMenu'
 
 export function AutomationProjectOptionRow({

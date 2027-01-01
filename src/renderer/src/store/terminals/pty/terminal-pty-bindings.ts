@@ -7,7 +7,7 @@ import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId,
   toRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isTerminalTabPresent } from '../retirement/terminal-tab-retirement'
 import {
   consumePendingActivationSpawn,

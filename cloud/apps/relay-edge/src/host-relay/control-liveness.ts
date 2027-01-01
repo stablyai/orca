@@ -24,7 +24,7 @@ type LivenessNeeds = {
 }
 type SilentControl = Control & { seen: number }
 // A control this just closed, for ControlDepartures.record. No `goneAt`: gone now.
-export type ClosedControl = { code: number; goneAt?: number }
+type ClosedControl = { code: number; goneAt?: number }
 
 export class ControlLiveness {
   constructor(

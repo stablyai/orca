@@ -1,7 +1,7 @@
 // Agent rows of the inbox: every ask and finished turn, read or not, until cleared. Cleared turns never reach
 // here (their events are cut off before threads are built); running and idle work is never listed.
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'

@@ -1,11 +1,8 @@
-import {
-  hasReachedAppVersion,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
 import path from 'node:path'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
-import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
+import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
 
 // Unknown hook events make older CLIs reject all settings, including user hooks.
 // Floors come from packed enums in __fixtures__/claude-hook-event-enums.json.

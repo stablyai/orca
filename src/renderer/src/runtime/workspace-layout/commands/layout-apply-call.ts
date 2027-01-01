@@ -9,11 +9,11 @@ import {
 import {
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
   RUNTIME_ENVIRONMENT_WAKING_ERROR_CODE
-} from '../../../../../shared/remote-runtime/recipe-vm-wake'
+} from '#shared/remote-runtime/recipe-vm-wake'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from './layout-apply-send'
 
 /** Both refusals are raised before the host gets the intent, so it was never applied: safe to resend. */

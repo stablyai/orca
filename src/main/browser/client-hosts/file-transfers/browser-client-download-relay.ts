@@ -12,9 +12,9 @@ import {
 } from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
 import { normalizeBrowserDownloadFilename } from '#shared/browser/downloads/browser-download-filename'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
 import {
   BrowserClientDownloadCommitUnconfirmed,

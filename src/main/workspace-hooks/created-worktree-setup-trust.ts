@@ -1,19 +1,19 @@
 import { createHash } from 'node:crypto'
-import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { getSetupTrustContent } from '../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
+import { getSetupTrustContent } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
   approvedOrcaHookContentHashes,
   canUseRepoWideTrust
-} from '../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
   CreateWorktreeResult,
   SetupDecision,
   SetupTrustMismatch
-} from '../../shared/worktree/create-types'
-import type { ApprovedSetupHashes } from '../../shared/worktree/creation/approved-setup-hashes'
-import type { WorktreeDefaultTabsLaunch } from '../../shared/worktree/creation/launch-types'
+} from '#shared/worktree/create-types'
+import type { ApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
+import type { WorktreeDefaultTabsLaunch } from '#shared/worktree/creation/launch-types'
 import { shouldRunSetupForCreate, type UnattendedSetupTrustContext } from './effective-hook-config'
 
 /** Same digest as the renderer's hashOrcaHookScript, so host and prompt hashes compare. */

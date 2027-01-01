@@ -2,7 +2,7 @@ import {
   coldRestorePayloadFromInfo,
   coldRestoreWithShellPosition
 } from '../../history/restoration/cold-restore-payload-cache'
-import { isAgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { isAgentSessionClaimedSpawnResult } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   daemonReattachSnapshotFields,
   daemonSpawnResultIdentity

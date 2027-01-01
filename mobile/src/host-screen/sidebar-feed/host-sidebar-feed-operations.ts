@@ -10,7 +10,7 @@ import { hostReplyErrorTextOrFallback } from '../../transport/rpc/rpc-refusal-me
 
 // Only ORCA_SIDEBAR_INPUTS=main pages read this feed; method_not_found or an older allowlist’s forbidden means the page is newer than the host.
 
-export const sidebarInputsRead = bindDeferredRpcOperation(
+const sidebarInputsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'sidebarInputs.read-or-skip',
     method: 'sidebarInputs.read',

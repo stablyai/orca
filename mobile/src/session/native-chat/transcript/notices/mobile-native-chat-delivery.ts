@@ -11,7 +11,7 @@ export type MobileNativeChatDeliveryNotice = {
   onSendAgain?: () => Promise<boolean>
 }
 
-export type MobileNativeChatDelivery = {
+type MobileNativeChatDelivery = {
   /** Drawn after the chat's rows as sent messages. */
   pending: readonly MobileNativeChatPendingItem[]
   /** By row id: `agentJournalSubmissionKey` of the message's client id, as its host's row is keyed. */

@@ -31,7 +31,7 @@ import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 /** `path` is empty while it uploads. */
-export type BotDraftImage = PendingNativeChatImage
+type BotDraftImage = PendingNativeChatImage
 
 // Picks still running per draft: the picker reads each photo before it shows, so Send waits for them.
 const picking = new Map<string, number>()

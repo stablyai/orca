@@ -259,7 +259,7 @@ export function MobileSessionCommandDock({
   )
 }
 
-export type LiveInputFieldController = Pick<
+type LiveInputFieldController = Pick<
   MobileSessionGroups,
   'liveInputDraft' | 'liveInput' | 'terminalSend' | 'dockKeys'
 >

@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
+import type { GetProjectViewTableResult } from '#shared/github/projects/project-result-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import {
   projectViewCacheKey,

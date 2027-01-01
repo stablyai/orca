@@ -72,7 +72,7 @@ export function onceClaimed(
   return retryableFailures >= MAX_START_ATTEMPTS
 }
 
-export type OnceStartRetryState =
+type OnceStartRetryState =
   | { kind: 'none' }
   | { kind: 'claimed' }
   | { kind: 'exhausted' }

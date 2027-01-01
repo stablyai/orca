@@ -23,7 +23,7 @@ import {
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
 
-export type ProjectGroupNameDialogState =
+type ProjectGroupNameDialogState =
   | { type: 'create-from-repo'; repo: Repo }
   // hostId is the group row's owner host, so the mutation is not routed to whichever host has focus.
   | {
@@ -33,7 +33,7 @@ export type ProjectGroupNameDialogState =
       hostId?: ExecutionHostId
     }
 
-export type ProjectGroupDeleteDialogState = {
+type ProjectGroupDeleteDialogState = {
   groupId: string
   groupName: string
   removeContainedProjects: boolean

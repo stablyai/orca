@@ -11,16 +11,18 @@ import { readHostBots } from '../core/host-bots-read'
 import type { TaskBotComputer } from './task-bot-hosts'
 /** One picker's Send. Null for a second tap while its send is out. */
 export function createTaskSend() {
+  const send = sendTaskToBot.bind(null, structuredSessionOperationId())
   let sending = false
-  return (...args: Parameters<typeof sendTaskToBot>) => {
+  return (...args: Parameters<typeof send>) => {
     if (sending) {
       return Promise.resolve(null)
     }
     sending = true
-    return sendTaskToBot(...args).finally(() => void (sending = false))
+    return send(...args).finally(() => void (sending = false))
   }
 }
 async function sendTaskToBot(
+  newChatId: string,
   { client, hostKey }: TaskBotComputer,
   picked: Pick<PhoneBot, 'id' | 'name'>,
   task: BotTask,
@@ -48,7 +50,7 @@ async function sendTaskToBot(
   }
   let sessionId: string
   try {
-    const reply = await botSessionStart.request(client, { botId: bot.id }, options)
+    const reply = await botSessionStart.request(client, { botId: bot.id, newChatId }, options)
     sessionId = botSessionStart.interpret(reply).sessionId
   } catch (error) {
     const refusal = readAgentSessionErrorRefusal(error)

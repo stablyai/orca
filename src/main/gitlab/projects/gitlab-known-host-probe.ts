@@ -36,6 +36,7 @@ const knownHostsFailureBackoff = new Map<
   { retryAt: number; delayMs: number; hosts: readonly string[] }
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
+export const defaultHostProbes: CoalescedProbes<string | null> = new Map()
 export const storedLoginProbes: CoalescedProbes<boolean> = new Map()
 // Read from the same auth status output as the host inventory.
 const hostWebLocationsByExecutionContext = new BoundedMap<
@@ -76,6 +77,7 @@ export function _resetKnownHostsCache(): void {
   knownHostsCacheByExecutionContext.clear()
   configuredHostsByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
+  defaultHostProbes.clear()
   storedLoginProbes.clear()
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()

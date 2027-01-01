@@ -22,6 +22,7 @@ import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import Database from '../sqlite/sync-database'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { telegramConversationExternalId } from './telegram-addressing'
+import { telegramChatActions } from './telegram-actions'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
 import { TelegramStateStore } from './telegram-state-store'
@@ -216,5 +217,139 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       'sendPhoto',
       'sendDocument'
     ])
+  })
+
+  describe('orca telegram attach', () => {
+    const OWNER = '5001'
+    const SAM = '6001'
+    const GROUP = -1009001
+    const png = () => join(dir, 'chart.png')
+    const note = () => join(dir, 'garden-note.txt')
+    const sends = () => server.recordedCalls.filter(({ method }) => method.startsWith('send'))
+
+    beforeEach(async () => {
+      writeFileSync(png(), PNG_BYTES)
+      writeFileSync(note(), 'Seedlings potted: 24')
+      const seen = { userId: SAM, name: 'Sam', username: 'sam', seenInDm: true }
+      await stateStore.recordPerson(TG_BOT_ID, seen)
+      await stateStore.recordPerson(TG_BOT_ID, { ...seen, userId: '9009', username: 'stranger' })
+      await stateStore.recordGroupChat(TG_BOT_ID, GROUP)
+    })
+
+    const attach = async (
+      ref: string,
+      args: { filePath: string; text?: string },
+      wakingChat?: string,
+      stopWith?: 'cancel' | 'disconnect'
+    ) => {
+      const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: server.baseUrl })
+      const cancel = new AbortController()
+      let connected = true
+      if (stopWith) {
+        // Telegram answers the first upload, then the run stops before Orca reads on.
+        const sendPhoto = client.sendPhoto.bind(client)
+        client.sendPhoto = (params) =>
+          sendPhoto(params).finally(() => {
+            connected = stopWith !== 'disconnect'
+            if (stopWith === 'cancel') {
+              cancel.abort()
+            }
+          })
+      }
+      const telegramHost = {
+        getClient: () => (connected ? client : null),
+        getCredential: () => ({ botId: BOT.id, ownerUserId: OWNER, ownerName: 'Maya' }),
+        toStatus: () => null,
+        stateStore,
+        recentContext: null
+      }
+      const context = {
+        bot: {
+          ...BOT,
+          telegramBots: [{ telegramBotId: TG_BOT_ID, botUsername: 'kestrel_test_bot' }],
+          members: [{ id: SAM, name: 'Sam', source: 'telegram', workspaceId: TG_BOT_ID }]
+        },
+        runtime: { parts: { bots: { telegramHost } } },
+        signal: cancel.signal,
+        wakingTarget: wakingChat ? { key: { source: 'telegram', externalId: wakingChat } } : null
+      }
+      try {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attach reads only these fields.
+        return await telegramChatActions.act({ verb: 'attach', ref, args }, context as never)
+      } catch (error: unknown) {
+        return mapRuntimeError('attach', { runtimeId: 'rt-1' }, error).error
+      }
+    }
+
+    it('sends only where a post may go, under the message it names', async () => {
+      const file = { filePath: note(), text: 'Note' }
+      expect(await attach('@stranger', file)).toMatchObject({ refusal: 'refused' })
+      expect(await attach(`telegram:${TG_BOT_ID}:9009`, file)).toMatchObject({ refusal: 'refused' })
+      // The bot has been removed from the group.
+      server.setGroup(FAKE_TOKEN, GROUP, 'Launch', [Number(OWNER)])
+      expect(await attach(`telegram:${TG_BOT_ID}:${GROUP}`, file)).toMatchObject({
+        refusal: 'no_permission'
+      })
+      const ownerDm = telegramConversationExternalId({
+        telegramBotId: TG_BOT_ID,
+        chatId: Number(OWNER),
+        kind: 'dm'
+      })
+      expect(await attach('owner', file, ownerDm)).toMatchObject({ refusal: 'use_reply' })
+      // A file that can't go keeps its comment back too.
+      expect(await attach('@sam', { ...file, filePath: join(dir, 'gone.txt') })).toMatchObject({
+        refusal: 'invalid_args',
+        message: "Can't send gone.txt: file not found. Nothing sent."
+      })
+      expect(sends()).toEqual([])
+
+      expect(await attach(`telegram:${TG_BOT_ID}:${SAM}:42`, file)).toMatchObject({
+        ok: true,
+        result: { target: { ref: `telegram:840101:6001:1001` } }
+      })
+      expect(sends()).toMatchObject([
+        { method: 'sendMessage', body: { chat_id: 6001, text: 'Note' } },
+        {
+          method: 'sendDocument',
+          body: { chat_id: '6001', reply_parameters: '{"message_id":42}' }
+        }
+      ])
+    })
+
+    it.each([true, false])(
+      'never sends a file twice without an answer (drop: %s)',
+      async (drop) => {
+        server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
+          status: 500,
+          errorCode: 500,
+          description: 'Internal Server Error',
+          drop
+        })
+        expect(await attach('@sam', { filePath: png(), text: 'This week' })).toMatchObject({
+          code: 'connector_post_unknown',
+          message:
+            "Telegram didn't finish answering while sending chart.png, so it may have been sent. Check the chat before trying again. Already posted: the text."
+        })
+        expect(sends().map(({ method }) => method)).toEqual(['sendMessage', 'sendPhoto'])
+      }
+    )
+
+    it.each([
+      ['cancel', 'a refused photo', undefined, 'Request cancelled.'],
+      ['disconnect', 'a moved group', -1009002, "This bot's Telegram connection changed."]
+    ] as const)('starts no second send after a %s, for %s', async (stopWith, _case, to, said) => {
+      server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
+        status: 400,
+        errorCode: 400,
+        description: 'Bad Request',
+        migrateToChatId: to
+      })
+      const args = { filePath: png(), text: 'This week' }
+      expect(await attach('@sam', args, undefined, stopWith)).toMatchObject({
+        ok: false,
+        message: `${said} The text was posted; chart.png was not.`
+      })
+      expect(sends().map(({ method }) => method)).toEqual(['sendMessage', 'sendPhoto'])
+    })
   })
 })

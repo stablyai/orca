@@ -12,18 +12,15 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { openAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-log-open'
 import { canOpenAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-path-actions'
-import {
-  isAiVaultAgent,
-  type AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
   type OrchestrationWorkerTranscriptResult
-} from '../../../shared/orchestration/workers/orchestration-worker-transcript'
+} from '#shared/orchestration/workers/orchestration-worker-transcript'
 import { revealAgentPane } from './workspace/activation/reveal-agent-pane'
 import { activateAndRevealWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import {
@@ -32,9 +29,9 @@ import {
 } from './workspace/ownership/window-ownership-client'
 import { getKnownExecutionHostIdForWorktree } from './workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 
 /** Opens a worker's workspace on its own pane; `hostId` names a paired computer's workspace. */
 export function revealWorkerPane(

@@ -1,6 +1,6 @@
 // Keep presets independent of storage imports so the WebView bundle cannot pull in AsyncStorage.
 // The stored text scale is points over 13 pt; Settings, pinch and storage all snap it to a whole point.
-export const TERMINAL_BASE_FONT_PX = 13
+const TERMINAL_BASE_FONT_PX = 13
 export const TERMINAL_MIN_FONT_PX = 8
 export const TERMINAL_MAX_FONT_PX = 26
 

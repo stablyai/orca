@@ -1,4 +1,4 @@
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 
 export class BoundProviderChildExitedError extends Error {
   constructor(readonly failure?: SubmissionRejectionFact) {

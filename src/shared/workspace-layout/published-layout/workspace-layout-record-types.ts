@@ -26,7 +26,7 @@ export type PublishedTabRow = Omit<PublishedTab, 'terminal'> & {
   terminal?: Omit<PublishedTerminal, 'root' | 'panes' | 'chatLeafId'>
 }
 
-export type PublishedTreePane = Omit<
+type PublishedTreePane = Omit<
   PublishedPane,
   | 'ptyId'
   | 'terminalHandle'

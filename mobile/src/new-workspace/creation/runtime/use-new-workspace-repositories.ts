@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
@@ -10,8 +9,6 @@ import {
 import { normalizeDefaultWorktreeHostId } from '../../../../../src/shared/execution-host/default-worktree-host'
 import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { cachedHostRepos } from '../../../host-screen/catalog/host-list-queries'
-import { listHostRepos } from '../../../worktree/repositories/server-repos'
 import { useServerRepos } from '../../../worktree/repositories/use-server-repos'
 import { useLastVisitedWorktreeRepoId } from '../../../worktree/navigation/use-last-visited-worktree-repo'
 import {
@@ -28,6 +25,7 @@ import { routeExecutionHostOf } from '../../../worktree/row-presentation/host-li
 import { isRepoHiddenFromProjects } from '../../../../../src/shared/project/catalog/hidden-projects'
 import { resolveDraftProject } from '../../launcher/launcher-draft-project'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
+import { useDesktopRepos } from './use-desktop-repos'
 
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
 const RELAY_SELECTION_WAIT_MS = 1200
@@ -134,11 +132,6 @@ export function useNewWorkspaceRepositories(args: {
     defaultWorktreeHostId
   } = args
   const normalizedDefaultHostId = normalizeDefaultWorktreeHostId(defaultWorktreeHostId)
-  const queryClient = useQueryClient()
-  // The host list's repos, so the form opens with them while repo.list answers.
-  const [initialRepos] = useState(() => cachedHostRepos<MobileWorkspaceRepo>(queryClient, hostId))
-  const [desktopRepos, setDesktopRepos] = useState<MobileWorkspaceRepo[]>(initialRepos ?? [])
-  const [desktopFetchSettled, setDesktopFetchSettled] = useState(false)
   const [relayWaitTimedOut, setRelayWaitTimedOut] = useState(false)
   const [serverGeneration, setServerGeneration] = useState(0)
   const serverRepos = useServerRepos<MobileWorkspaceRepo>(serverClients, visible, serverGeneration)
@@ -157,11 +150,9 @@ export function useNewWorkspaceRepositories(args: {
     },
     [lockAutoSelection]
   )
-  const [loading, setLoading] = useState(initialRepos == null)
-  // Null until a read fails; an empty string is a refusal with no reason to show.
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [loadAttempt, setLoadAttempt] = useState(0)
   const lastVisitedRepo = useLastVisitedWorktreeRepoId(hostId, visible)
+  const desktop = useDesktopRepos({ client, hostId, visible })
+  const desktopRepos = desktop.repos
   // Why: trust checks count same-id rows on every host, as desktop does; only the picker filters.
   // Listed now by its own host: that row stands for it from here on, even if it later goes.
   if (
@@ -230,7 +221,7 @@ export function useNewWorkspaceRepositories(args: {
       selectedRepo,
       initialRepoId,
       initialRepoHost,
-      desktopFetchSettled,
+      desktopFetchSettled: desktop.settled,
       serverHostIds: [...serverClients.keys()],
       loadedServerHostIds,
       relayWaitTimedOut
@@ -325,45 +316,11 @@ export function useNewWorkspaceRepositories(args: {
     visible
   ])
 
-  useEffect(() => {
-    if (!visible || !client) {
-      return
-    }
-    let stale = false
-    setLoading(true)
-    setLoadError(null)
-    void listHostRepos<MobileWorkspaceRepo>(client)
-      .then((listed) => {
-        if (stale) {
-          return
-        }
-        if (!listed) {
-          setLoadError('')
-          return
-        }
-        setDesktopRepos(listed)
-      })
-      .catch((err: unknown) => {
-        if (!stale) {
-          setLoadError(err instanceof Error ? err.message : '')
-        }
-      })
-      .finally(() => {
-        if (!stale) {
-          setDesktopFetchSettled(true)
-          setLoading(false)
-        }
-      })
-    return () => {
-      stale = true
-    }
-  }, [visible, client, hostId, loadAttempt])
-
   function relist(executionHost?: ExecutionHostId): void {
     if (executionHost) {
       setServerGeneration((generation) => generation + 1)
     } else {
-      setLoadAttempt((attempt) => attempt + 1)
+      desktop.reload()
     }
   }
 
@@ -381,10 +338,10 @@ export function useNewWorkspaceRepositories(args: {
     setSelectedRepo,
     lockAutoSelection,
     lockWith,
-    loading: loading && repos.length === 0,
+    loading: desktop.loading && repos.length === 0,
     // Cached rows stay usable, so a failed refresh only matters when there is nothing to pick.
-    loadError: repos.length === 0 ? loadError : null,
-    retryLoad: () => setLoadAttempt((attempt) => attempt + 1),
+    loadError: repos.length === 0 ? desktop.loadError : null,
+    retryLoad: desktop.reload,
     admitRepo: (repo, executionHost) => {
       const stamped = executionHost ? { ...repo, executionHostId: executionHost } : repo
       setAdmitted(stamped)

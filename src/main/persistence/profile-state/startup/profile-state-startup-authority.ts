@@ -2,8 +2,8 @@ import { randomInt } from 'node:crypto'
 import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
-} from '../../../../shared/telemetry/telemetry-settings-types'
-import { isDesktopCoreOwnerBackend } from '../../../../shared/backend/desktop-core-owner-switch'
+} from '#shared/telemetry/telemetry-settings-types'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
 import '../database/profile-state-database'

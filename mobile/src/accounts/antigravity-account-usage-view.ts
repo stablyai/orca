@@ -17,7 +17,7 @@ export type AntigravityAccountRowUsage =
   | { kind: 'live'; limits: ProviderRateLimits }
   | { kind: 'cached'; limits: ProviderRateLimits }
 
-export type AntigravityAccountRowView = {
+type AntigravityAccountRowView = {
   id: string
   email: string | null
   displayName?: string

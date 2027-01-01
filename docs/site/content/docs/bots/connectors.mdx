@@ -61,7 +61,7 @@ When Orca can tell that someone other than you asked for the work, it adds a lin
 
 ## How a request reaches your computer
 
-For cloud connectors, your computer connects out to Orca Cloud and picks up new requests; nothing has to reach in. If the computer is asleep or offline, a person's request waits up to a day and then runs when it's back. A bot answers in the thread, pull request or issue where it was asked.
+For cloud connectors, your computer connects out to Orca Cloud and picks up new requests; nothing has to reach in. If the computer is asleep or offline, a person's GitHub or Linear request waits up to a day, a Slack or Discord request only a short time. A bot answers in the thread, pull request or issue where it was asked.
 
 ## Telegram
 
@@ -93,7 +93,7 @@ Each bot gets its own Slack app, so people see it as `@bot-name` and can mention
 
 The first time you add a bot to a Slack workspace, Orca asks for a Slack **App Configuration Token**. This is a token Slack gives you so a tool can create apps for you; Orca uses it to make one Slack app per bot, with its own name and picture.
 
-1. In Orca, select **Get your configuration token**. In Slack app settings, find **Your App Configuration Tokens** and choose **Generate Token**.
+1. In Orca, select **Get config token**. In Slack app settings, find **Your App Configuration Tokens** and choose **Generate Token**.
 2. Select the workspace for your bot.
 3. Copy the **Refresh Token** (it starts with `xoxe-`) and paste it into Orca.
 

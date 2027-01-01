@@ -31,17 +31,17 @@ export function inlineMathNode(token: Token): PhrasingContent {
   }
 }
 
-export function mathBlockNode(token: Token): RootContent {
+export function mathBlockNode(token: Token, position: RootContent['position']): RootContent {
   return mathClosed(token)
-    ? { type: 'math', value: token.content.trim(), source: mathSource(token) }
+    ? { type: 'math', position, value: token.content.trim(), source: mathSource(token) }
     : // An unclosed block is still streaming in; it stays as its source, as on desktop.
-      { type: 'paragraph', children: [{ type: 'text', value: mathSource(token) }] }
+      { type: 'paragraph', position, children: [{ type: 'text', value: mathSource(token) }] }
 }
 
 /** Only an authored closing fence makes a math fence a formula. */
 export function mathFenceNode(code: Code & { closed: boolean }): RootContent {
   return code.lang === 'math' && code.closed
-    ? { type: 'math', value: code.value, source: code.value }
+    ? { type: 'math', position: code.position, value: code.value, source: code.value }
     : code
 }
 
@@ -73,6 +73,7 @@ export function displayFormulas(parent: Parent, paragraph: Parent): void {
       1,
       ...formulas.map((formula): RootContent => ({
         type: 'math',
+        position: paragraph.position,
         value: formula.value,
         source: formula.source
       }))

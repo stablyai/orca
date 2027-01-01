@@ -1,4 +1,4 @@
-import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type {
   CodexAppServerConnection,
   CodexThreadSpawnSources

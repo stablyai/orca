@@ -4,7 +4,7 @@ import type { DrawnBotEntry } from './host-bot-entries'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 /** How many bots or groups the phone's Bots list shows before "Show more", so workspaces start on screen one. */
-export const HOST_BOTS_SHOWN = 3
+const HOST_BOTS_SHOWN = 3
 
 export type HostBotsCap = {
   /** The rows drawn while capped, ending in the "Show more" row. */

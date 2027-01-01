@@ -30,7 +30,7 @@ import {
   linearIssueRead
 } from './mobile-task-item-detail-operations'
 
-export type ItemDetailLoadingInput = Pick<
+type ItemDetailLoadingInput = Pick<
   ListAndDetailEffectsModel,
   | 'actionItem'
   | 'invalidateTaskStreams'

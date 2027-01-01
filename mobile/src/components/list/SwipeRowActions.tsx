@@ -15,56 +15,23 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
-import { SETTLE_SPRING } from '../motion/sheet-motion-values'
+import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
 import {
-  COMMIT_VELOCITY,
-  FLICK_SPRING,
-  projectedRelease,
-  RUBBER_BAND
-} from '../motion/gesture-release-motion'
+  ACTION_WIDTH,
+  COMMIT_EXIT_MS,
+  COMMIT_RESTORE_MS,
+  DRAG_CLICK_WINDOW_MS,
+  forgetLastSwiped,
+  ROW_FLICK,
+  ROW_SETTLE,
+  rubberBand,
+  takeLastSwiped
+} from './swiped-row'
 
-// The width an action uncovers; a release heading past half of it settles open.
-const ACTION_WIDTH = 84
-// A row is smaller than a sheet or the side panel, so it settles a little sooner; it never
-// swings past where it rests, which would bare a sliver of the side with no action.
-const ROW_SETTLE = { ...SETTLE_SPRING, duration: 300, overshootClamping: true }
-const ROW_FLICK = { ...FLICK_SPRING, duration: 300 }
-const DRAG_CLICK_WINDOW_MS = 400
-// How far left a committing row is dragged before letting go runs its action, and its slide off after.
+// How far left a committing row is dragged before letting go runs its action.
 const COMMIT_DISTANCE = 110
-const COMMIT_EXIT_MS = 160
-const COMMIT_RESTORE_MS = 400
 
-type SwipeRow = { shut: () => void }
-
-// One open row at a time: touching a row shuts the one last swiped.
-let lastSwipedRow: SwipeRow | null = null
-
-function takeLastSwiped(row: SwipeRow): void {
-  if (lastSwipedRow !== row) {
-    lastSwipedRow?.shut()
-    lastSwipedRow = row
-  }
-}
-
-/** Shuts the row left open, e.g. as its list starts scrolling. */
-export function closeSwipedRow(): void {
-  lastSwipedRow?.shut()
-  lastSwipedRow = null
-}
-
-function forgetLastSwiped(row: SwipeRow): void {
-  if (lastSwipedRow === row) {
-    lastSwipedRow = null
-  }
-}
-
-// iOS's rubber band: the further past the actions, the less of the drag the row follows.
-function rubberBand(overshoot: number, rowWidth: number): number {
-  'worklet'
-  const band = RUBBER_BAND.edge
-  return (overshoot * rowWidth * band) / (rowWidth + band * overshoot)
-}
+export { closeSwipedRow } from './swiped-row'
 
 export type SwipeRowAction = {
   label: string

@@ -3,8 +3,8 @@ import { antigravityChatBillingSource } from '@/components/provider-accounts/ant
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCursorUsageBucketLabel } from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
   formatResetCreditsAvailableLabel,
   type ResetCreditUnsupportedRuntime
@@ -13,16 +13,16 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
   hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
-import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
+} from '#shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
-} from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { isMuseUsageNotReported } from '../../../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/status-copy/usage-error-copy'
+import { isMuseUsageNotReported } from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
@@ -36,15 +36,15 @@ import {
   ProviderIcon
 } from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
-import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
+import { getEarlierReadingLabel } from '#shared/agent-usage/status-copy/earlier-reading-copy'
 import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
 import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import { formatUsageReading } from './usage-percentage-label'
 import { UsageLimitLines } from './UsageLimitLines'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 

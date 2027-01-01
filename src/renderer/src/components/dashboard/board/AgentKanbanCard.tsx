@@ -16,8 +16,8 @@ import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import {
   dashboardCardDisplayState,
   type DashboardCard
-} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+} from '#shared/agent-status/presentation/dashboard-snapshot'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { DashboardHostBadge } from './DashboardHostBadge'

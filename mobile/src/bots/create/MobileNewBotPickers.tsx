@@ -315,7 +315,7 @@ export function isOlderHostPurposeRefusal(error: unknown, purpose: string): bool
 }
 
 /** The agent a card asked for, which the computer only offers to install first: not picked at first. */
-export function askedNotRunnable(
+function askedNotRunnable(
   seed: NewBotSeed | undefined,
   agent: BotAgent,
   answer: NewBotAgentChoices | null

@@ -1,17 +1,17 @@
 import type { AppState, AppStoreSet } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 import {
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupUnverifiedRemovalConsent,
   shouldForceWorkspaceCleanupRemoval
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
   getWorkspaceCleanupHostIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
-import { keptCheckoutCertainty } from '../../../../../shared/worktree/create-types'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
+import { keptCheckoutCertainty } from '#shared/worktree/create-types'
 import {
   preflightWorkspaceCleanupCandidates,
   resolveWorkspaceCleanupRemovalTargets,

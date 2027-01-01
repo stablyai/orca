@@ -15,8 +15,8 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   findIndexedWorktreeOwnerForHost,
   findIndexedDetectedWorktrees,
@@ -27,8 +27,8 @@ import { resolveQualifiedIndexedRepoOwnerForHost } from './repo-owner-index'
 import {
   hostAuthorityFromOperationRoute,
   type HostAuthority
-} from '../../../../../shared/execution-host/host-authority'
-import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/execution-host/host-authority'
+import type { ExecutionHostOwnerMatch } from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   resolveWorktreeOperationRouteResultForHost,
   resolveWorktreeOperationRouteResult,
@@ -41,10 +41,10 @@ import {
   getExplicitRuntimeEnvironmentIdForFolderWorkspace,
   getNestedSshTargetIdForFolderWorkspace
 } from './folder-workspace-runtime-owner'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { warnAmbiguousOwnerOnce } from './ambiguous-owner-warning'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** A worktree id, a `folder:` workspace key, or the floating workspace; `hostId` when the row names one. */
 export type WorkspaceOwnerRef = { workspaceId: string; hostId?: ExecutionHostId }

@@ -1,6 +1,6 @@
 import { loginSaves } from '../telemetry/claude-login-save'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { ProviderRelayAckBatch } from './provider-relay-ack-batch'
 import { ProviderRelayCompletion } from './provider-relay-completion'

@@ -1,5 +1,5 @@
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { translate } from '@/i18n/i18n'
 
 export type AutomationRunWorkspaceRecord = Pick<
@@ -16,23 +16,18 @@ export type AutomationRunWorkspaceRecord = Pick<
 > &
   Partial<Pick<AutomationRun, 'outputSnapshot'>>
 
-export type AutomationRunViewAvailability =
-  | 'chat'
-  | 'terminal'
-  | 'workspace'
-  | 'snapshot'
-  | 'metadata'
+type AutomationRunViewAvailability = 'chat' | 'terminal' | 'workspace' | 'snapshot' | 'metadata'
 
-export type AutomationRunViewState = {
+type AutomationRunViewState = {
   availability: AutomationRunViewAvailability
   actionLabel: string
   statusLabel: string
   canOpen: boolean
 }
 
-export const AUTOMATION_RERUN_PENDING_MIN_VISIBLE_MS = 800
+const AUTOMATION_RERUN_PENDING_MIN_VISIBLE_MS = 800
 
-export function getAutomationRerunPendingRemainingMs({
+function getAutomationRerunPendingRemainingMs({
   pendingStartedAt,
   now = Date.now()
 }: {

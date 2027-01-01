@@ -11,12 +11,12 @@ import {
   type BotRowLine,
   type BotRowLineInput as SharedBotRowLineInput,
   type BotRowLineReader
-} from '../../../../../../shared/bots/sidebar/bot-row-line'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
-import { botGroupRowLine } from '../../../../../../shared/bots/sidebar/bot-sidebar-entries'
+} from '#shared/bots/sidebar/bot-row-line'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRowLine } from '#shared/bots/sidebar/bot-sidebar-entries'
 import { botRowMessagePreview } from '#shared/bots/chats/bot-chat-preview-text'
 
-export type { BotRowLine, BotRowPlace } from '../../../../../../shared/bots/sidebar/bot-row-line'
+export type { BotRowLine, BotRowPlace } from '#shared/bots/sidebar/bot-row-line'
 export type BotRowLineInput = SharedBotRowLineInput<DashboardAgentRow>
 
 // Built per call on the render's t: React Compiler memoizes the pick on its inputs, so a status read

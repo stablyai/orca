@@ -14,7 +14,7 @@ import {
 import { gitlabReviewerSearchOpenKey } from '../mobile-gitlab-mr-queries'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 
-export type ReviewerPeople = {
+type ReviewerPeople = {
   // Undefined until a read for this repository lands; [] is an accepted empty list.
   users: GitHubAssignableUser[] | undefined
   error: { message: string | null } | null

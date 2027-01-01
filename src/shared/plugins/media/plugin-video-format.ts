@@ -4,7 +4,7 @@
  * break the rules is refused before any decoder runs.
  */
 
-export type PluginVideoContainer = 'mp4' | 'webm'
+type PluginVideoContainer = 'mp4' | 'webm'
 export type PluginVideoCodec = 'h264' | 'hevc' | 'vp8' | 'vp9' | 'av1'
 
 export const PLUGIN_VIDEO_MIME: Record<PluginVideoContainer, string> = {

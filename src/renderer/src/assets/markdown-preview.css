@@ -644,7 +644,6 @@
 }
 
 /* GFM supplies checkbox inputs; suppress duplicate browser markers. */
-.markdown-body ul.contains-task-list,
 .markdown-body li.task-list-item {
   list-style: none;
 }

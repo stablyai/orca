@@ -3,7 +3,7 @@ import path from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   readClaudeOAuthCredentials,
   type ClaudeMcpOAuthEntry

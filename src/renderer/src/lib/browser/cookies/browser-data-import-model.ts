@@ -6,7 +6,7 @@ import type {
   BrowserDataImportSelection,
   BrowserImportCategory,
   BrowserImportProfile
-} from '../../../../../shared/browser/import/browser-data-import-types'
+} from '#shared/browser/import/browser-data-import-types'
 
 export type BrowserImportDestinationRoute =
   | { kind: 'local' }

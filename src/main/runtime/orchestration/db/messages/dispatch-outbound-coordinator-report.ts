@@ -1,4 +1,4 @@
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { isDispatchAssignee } from '../dispatch-context/dispatch-lookup'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from '../orchestration-records'

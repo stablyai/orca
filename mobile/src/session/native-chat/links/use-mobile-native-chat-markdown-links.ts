@@ -43,7 +43,7 @@ import { githubPrRepoSlugSchema } from '../../../source-control/review/github-op
 import { nativeChatRepoListRead } from '../../agent-launch/mobile-runtime-repo-operations'
 import { EMPTY_WORKSPACE_ROOTS, sameWorkspaceRootSet } from './known-workspace-roots'
 
-export type MobileNativeChatFileLinkExistence = NativeChatFileLinkExistence & {
+type MobileNativeChatFileLinkExistence = NativeChatFileLinkExistence & {
   /** Updates cached workspace root keys in place without discarding files.pathsExist answers. */
   setKnownWorkspaceRoots: (roots: ReadonlySet<string>) => void
 }

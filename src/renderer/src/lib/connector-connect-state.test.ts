@@ -2,11 +2,8 @@
 import { createElement } from 'react'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type {
-  OauthLoopbackOpenArgs,
-  OauthLoopbackWaitResult
-} from '../../../shared/oauth-loopback-ipc'
-import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import type { OauthLoopbackOpenArgs, OauthLoopbackWaitResult } from '#shared/oauth-loopback-ipc'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import {
@@ -24,7 +21,7 @@ import {
   closeGitHubInstall,
   minimizeGitHubInstall
 } from './bot-github-install-record'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
 import { GitHubAccountSettings } from '../components/bots/github/GitHubAccountSettings'
 import { makeBot } from '../components/automations/automations-page-fixtures'

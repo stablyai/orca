@@ -118,7 +118,7 @@ function botItemsChatScope(
 }
 
 /** `message` says why a read failed: the host's refusal or the transport's error, when either gave one. */
-export type BotItemRead<T> =
+type BotItemRead<T> =
   | { kind: 'read'; value: T }
   | { kind: 'failed'; notFound: boolean; message?: string }
 

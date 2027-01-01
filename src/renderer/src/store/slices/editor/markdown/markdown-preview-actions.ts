@@ -10,7 +10,7 @@ import {
 } from '../tabs/editor-open-target-group'
 import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {

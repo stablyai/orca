@@ -25,7 +25,7 @@ const WINDOWS_DRIVE_PATTERN = /^([A-Za-z]:)([\\/])(.*)$/
 const WINDOWS_DRIVE_RELATIVE_PATTERN = /^[A-Za-z]:(?![\\/])/
 const HOST_SPECIAL_PREFIX_PATTERN = /^(?:~(?:\/|$)|[A-Za-z]:)/
 
-export type MobileMarkdownHostPathTarget = {
+type MobileMarkdownHostPathTarget = {
   path: string
   line: number | null
   column: number | null
@@ -35,7 +35,7 @@ export type MobileMarkdownHostPathTarget = {
   rootRelative?: boolean
 }
 
-export type MobileMarkdownHostPathRequest = {
+type MobileMarkdownHostPathRequest = {
   requestPath: string
   cwd?: string
   line: number | null
@@ -48,7 +48,7 @@ type MobileMarkdownHostFileLinkFailure = {
   message: string
 }
 
-export type MobileMarkdownHostFileLinkResult =
+type MobileMarkdownHostFileLinkResult =
   | { ok: true; href: MobileFilePreviewHref }
   | MobileMarkdownHostFileLinkFailure
 
@@ -97,7 +97,7 @@ export function parentDirectoryOfAbsolutePath(absolutePath: string): string | nu
 }
 
 /** Express a document-relative link target relative to the workspace root so the host resolves `../` from the document's folder. */
-export function relativePathFromWorktreeRoot(
+function relativePathFromWorktreeRoot(
   documentRelativePath: string,
   targetRelativePath: string
 ): string | null {

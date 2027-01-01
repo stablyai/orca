@@ -1,11 +1,11 @@
 // This computer's link to one shared agent's host: the host's paired control connection, reached over
 // its share's Relay link with the share's device key (shared-host-keys.ts). Its state follows that
 // connection's, as a paired server's status does.
-import { getPreferredPairedRuntimeConnection } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { sharedHostEnvironment } from '../../../shared/remote-runtime/pairing/shared-host-keys'
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { SharedHostLink } from '../../../shared/remote-runtime/relay/client/shared-host-relay-link'
+import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { sharedHostEnvironment } from '#shared/remote-runtime/pairing/shared-host-keys'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { SharedHostLink } from '#shared/remote-runtime/relay/client/shared-host-relay-link'
 import {
   closeRemoteRuntimeRequestConnection,
   ensureRemoteRuntimeSharedControlConnection,

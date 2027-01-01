@@ -7,11 +7,11 @@ import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
   stripAnsiControlSequences
-} from '../../shared/source-control/ai/generation/commit-message-agent-output'
-import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/source-control/ai/generation/commit-message-agent-output'
+import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { formatFileSize } from '../../shared/text/format-bytes'
-import { errorMessage } from '../../shared/errors/error-message'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { errorMessage } from '#shared/errors/error-message'
 import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import {
   ManagedRuntimeStartError,

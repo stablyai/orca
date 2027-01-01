@@ -3,16 +3,16 @@ import { toast } from 'sonner'
 import { openBotChat } from '@/lib/bot-catalog'
 import { useWorkspaceAgent } from '@/lib/bots/workspaces/bot-workspace'
 import { botErrorMessage } from '../core/bot-presentation'
-import { readAgentSessionErrorRefusal } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAgentHomeDetection } from '@/lib/agent-session/launch/inventory/useAgentHomeDetection'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import { isBotHomeTab, isHostedBotChatTab } from '../../../../../shared/bots/chats/bot-home-tab'
+import { isBotHomeTab, isHostedBotChatTab } from '#shared/bots/chats/bot-home-tab'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { revealSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
@@ -20,7 +20,7 @@ import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   hasHostSessionMirrorHydrated,

@@ -160,6 +160,34 @@ afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
 })
 
+it('lists again after a silent end: a cut-off run starts nothing later, a silent tool costs one list', async () => {
+  const distro = 'CutOff'
+  const ask = async () =>
+    (await Promise.all([execGate.blockedWslDistroForExec(distro), adv(1_000)]))[0]
+  setWsl({ listed: [distro], answer: () => killed })
+  expect(await ask()).toBeNull()
+  for (const [listed, answer] of [
+    [[distro], null],
+    [[], { distro, state: 'stopped' }]
+  ] as const) {
+    const { count } = wsl.lists
+    await Promise.all([runNone(distro, 'usage'), adv(1_000)])
+    setWsl({ listed: [...listed] })
+    expect([await ask(), await ask(), wsl.lists.count]).toEqual([answer, answer, count + 1])
+  }
+})
+
+it('trusts a list from right after a silent end only for the stop window', async () => {
+  const distro = 'StillListed'
+  const ask = async () =>
+    (await Promise.all([execGate.blockedWslDistroForExec(distro), adv(1_000)]))[0]
+  setWsl({ listed: [distro], answer: stopAfter(2_000, killed) })
+  await Promise.all([runNone(distro, 'usage'), adv(100)])
+  expect(await ask()).toBeNull()
+  await adv(5_000)
+  expect(await ask()).toEqual({ distro, state: 'stopped' })
+})
+
 it('starts nothing after a stop during the PATH probe, though WSL still lists the distro', async () => {
   wsl.listed = ['Probe']
   wsl.answer = () => {

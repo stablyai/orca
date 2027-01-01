@@ -2,7 +2,7 @@
 // Connect card in its chat, instead of telling its owner where to click.
 import { noWindowAnswersGoogleCards } from '../../../../../google/google-card-reach'
 import { randomUUID } from 'node:crypto'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   connectorOfferBody,
   connectorOfferReply,
@@ -10,8 +10,8 @@ import {
   googleOfferReply,
   signInOfferReply,
   type ConnectorOffer
-} from '../../../../../../shared/bots/connectors/bot-connector-offer'
-import { BotConnectorOffer } from '../../../../../../shared/rpc-contract/bots-look-around-params'
+} from '#shared/bots/connectors/bot-connector-offer'
+import { BotConnectorOffer } from '#shared/rpc-contract/bots-look-around-params'
 import { hostGoogleBotState } from '../../../../../bots/connectors/bot-google-access'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
@@ -26,10 +26,10 @@ import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
 import {
   connectorOfferThreadNote,
   type ConnectorOfferCardKind
-} from '../../../../../../shared/bots/connectors/bot-connector-offer-thread-note'
+} from '#shared/bots/connectors/bot-connector-offer-thread-note'
 import { findLinksForSession } from '../../../../../external-conversations/external-conversation-links'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
-import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../../../../../../shared/bots/connectors/connector-offer-directions'
+import { CONNECTOR_OFFER_NO_DIRECTIONS } from '#shared/bots/connectors/connector-offer-directions'
 
 /** The bot whose own chat on this host asks; never one a paired device or a Look around names. */
 function offeringBot(

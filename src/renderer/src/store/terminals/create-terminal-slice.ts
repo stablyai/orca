@@ -25,7 +25,7 @@ import { createWorkspaceTerminalHydrationActions } from './hydration/workspace-t
 import { createWorkspaceTerminalReconnectActions } from './hydration/workspace-terminal-reconnect'
 import { createPairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
 import { recordTerminalTabRename } from '@/lib/agent-session/history/session-names/terminal-session-name-recording'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
 
 export const createTerminalSlice: StateCreator<AppState, [], [], TerminalSlice> = (

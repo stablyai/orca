@@ -3,7 +3,7 @@ import { Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
 import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
-export type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
+type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
 
 const CLOSED: SoftKeyboardState = { height: 0, visible: false }
 

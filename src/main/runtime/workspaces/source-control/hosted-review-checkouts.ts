@@ -21,6 +21,7 @@ export async function getHostedReviewCreationOptions(
   options: HostedReviewExecutionOptions = {}
 ): Promise<HostedReviewExecutionOptions> {
   if (getRepoSshConnectionId(repo)) {
+    // This computer may hold an unrelated orca.yaml at the same path (#10451).
     return options
   }
   const { getInteractiveSharedLinkPaths } =

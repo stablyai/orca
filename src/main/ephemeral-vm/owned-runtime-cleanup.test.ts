@@ -6,8 +6,8 @@ import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus,
   upsertEphemeralVmRuntime
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
-import { removeTempDirs } from '../../shared/testing/remove-temp-dirs.test-support'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import type { Store } from '../persistence/loading-store/store'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
 import { cleanupEphemeralVmRuntime } from './runtime-service'

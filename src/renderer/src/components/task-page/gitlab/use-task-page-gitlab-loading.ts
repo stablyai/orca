@@ -6,8 +6,8 @@ import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { GITLAB_WEB_RPC_METHODS } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import type { GitLabCapabilityChecks } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import type { Repo } from '#shared/repository/repo-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { gitLabTaskListQuery, readGitLabTaskList } from './read-gitlab-task-list'
 import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-loading'
@@ -16,7 +16,7 @@ import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-load
 export const GITLAB_TASK_FETCH_CONCURRENCY = 6
 
 // Rows and errors belong to the query that loaded them, so a changed filter never shows the previous filter's rows.
-export function gitLabListQueryKey(
+function gitLabListQueryKey(
   view: string,
   filter: string,
   involvement: string | null,

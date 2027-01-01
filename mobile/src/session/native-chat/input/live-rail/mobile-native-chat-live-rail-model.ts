@@ -42,7 +42,7 @@ export type LiveRailWork = {
   plan: NativeChatTaskList | null
 }
 
-export type LiveRailPillKind =
+type LiveRailPillKind =
   | 'failed'
   | 'needs-you'
   | 'plan'
@@ -52,7 +52,7 @@ export type LiveRailPillKind =
   | 'finished'
 
 /** What a pill says beside its glyph: the one thing's name, its kind and count, a bare count, or nothing. */
-export type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
+type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
 
 export type LiveRailPill = {
   kind: LiveRailPillKind

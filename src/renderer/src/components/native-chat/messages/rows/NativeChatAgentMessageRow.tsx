@@ -1,6 +1,6 @@
 import { use, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'

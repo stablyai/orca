@@ -32,7 +32,7 @@ export type OpenMobileNativeSessionOptions = {
 
 /** Starts the chat to open; a tab picked before it settles wins over it. `refusal`: why the host
  *  would not, null when it failed otherwise. */
-export type MobileNativeSessionStart = (
+type MobileNativeSessionStart = (
   hostUpdate: string
 ) => Promise<StructuredSessionOpenSource | { refusal: string | null }>
 

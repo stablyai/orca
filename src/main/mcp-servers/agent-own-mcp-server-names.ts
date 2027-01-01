@@ -3,11 +3,11 @@
 // entries, and others replace or shadow one with the other.
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
-} from '../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   readAgentMcpServerNames,
   type AgentMcpConfigName

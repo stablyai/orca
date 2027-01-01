@@ -367,6 +367,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           selectedRepo={selectedRepo}
           repos={hostRepos}
           pasteRepos={pasteRepos}
+          linearWorkspaceId={runtime.linearWorkspaceId}
           jiraSiteId={runtime.jiraConnection.selection}
           jiraSites={runtime.jiraConnection.sites}
           sshReady={!executionTarget.sshGate.requiresConnection}

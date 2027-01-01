@@ -147,7 +147,7 @@ export function useMobileDictationAudioChunks(capture: DictationCapture, run: Mo
   }, [capture, run])
 }
 
-export function subscribeMobileDictationAudioChunks(
+function subscribeMobileDictationAudioChunks(
   capture: Pick<DictationCapture, 'onChunk'>,
   source: {
     getClient: () => RpcClient | null
@@ -213,7 +213,7 @@ export function subscribeMobileDictationAudioChunks(
 }
 
 // Each chunk RPC holds one of the page bridge's desktop request slots until it settles, through a reconnect too; audio captured while all are busy rides in the next request.
-export const MOBILE_DICTATION_MAX_CHUNK_SENDS_IN_FLIGHT = 4
+const MOBILE_DICTATION_MAX_CHUNK_SENDS_IN_FLIGHT = 4
 
 export function enqueueMobileDictationAudioChunk(
   client: RpcClient,

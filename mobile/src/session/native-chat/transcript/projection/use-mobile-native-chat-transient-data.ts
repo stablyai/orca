@@ -11,7 +11,7 @@ import { orderNativeChatDisplayMessages } from '../../../../../../src/shared/nat
 type Input = Parameters<typeof buildMobileNativeChatTransientData>[0]
 type Preview = { urls: readonly string[]; row: NativeChatMessage }
 type Pending = { input: MobileNativeChatPendingItem; row: NativeChatMessage }
-export type MobileNativeChatTransientProjection = {
+type MobileNativeChatTransientProjection = {
   input: Input
   previews: ReadonlyMap<NativeChatMessage, Preview>
   pending: ReadonlyMap<string, Pending>
@@ -32,7 +32,7 @@ function sameUrls(
   )
 }
 
-export function projectMobileNativeChatTransientData(
+function projectMobileNativeChatTransientData(
   input: Input,
   before?: MobileNativeChatTransientProjection
 ): MobileNativeChatTransientProjection {

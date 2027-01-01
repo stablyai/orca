@@ -1,4 +1,4 @@
-import type { SearchMatch } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchMatch } from '#shared/file-search/code-search-types'
 import { isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 /** Lines whose text up to the match end fits a 220px sidebar keep their start. */
@@ -11,7 +11,7 @@ const ENDS_OUTSIDE_WORD = /[^\p{L}\p{M}\p{N}_$]$/u
 const STARTS_UNSPACED =
   /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/u
 
-export type SearchMatchPreviewParts = { before: string; match: string; after: string }
+type SearchMatchPreviewParts = { before: string; match: string; after: string }
 
 /** Keeps the match in view: the whole line start when it fits, else a few words of context after an ellipsis. */
 export function getSearchMatchPreviewParts(match: SearchMatch): SearchMatchPreviewParts {

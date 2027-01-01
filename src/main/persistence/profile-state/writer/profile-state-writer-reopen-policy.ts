@@ -1,4 +1,4 @@
-import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import { isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
 
 const REOPEN_LOG_INTERVAL_MS = 10 * 60_000

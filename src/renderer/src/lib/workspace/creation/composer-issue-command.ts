@@ -3,7 +3,7 @@ import {
   canUseIssueCommandForLinkedItemProvider,
   renderIssueCommandTemplate
 } from '@/lib/workspace/creation/new-workspace'
-import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../../../../../shared/worktree/types'
+import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '#shared/worktree/types'
 
 type ComposerIssueCommandInput = {
   enabled: boolean

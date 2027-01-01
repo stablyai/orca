@@ -11,7 +11,7 @@ import {
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   moveFailedMessage,
   resolveWorkspaceIdentityLabel

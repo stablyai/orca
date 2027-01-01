@@ -37,9 +37,10 @@ const UpdatesSchema = z
   .looseObject({
     updates: z.array(z.unknown()),
     current: z.array(z.unknown()).optional().catch(undefined),
+    installed: z.record(z.string(), z.string()).optional().catch(undefined),
     channelLags: z.array(z.unknown()).optional().catch(undefined)
   })
-  .transform(({ updates, current, channelLags }): AgentCliUpdateCheckResult => {
+  .transform(({ updates, current, installed, channelLags }): AgentCliUpdateCheckResult => {
     const lags = channelLags?.flatMap(readChannelLag)
     return {
       updates: updates.flatMap(readUpdate),
@@ -50,6 +51,7 @@ const UpdatesSchema = z
             )
           }
         : {}),
+      ...(installed ? { installed } : {}),
       ...(lags?.length ? { channelLags: lags } : {})
     }
   })

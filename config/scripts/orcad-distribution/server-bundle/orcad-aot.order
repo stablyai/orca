@@ -7403,9 +7403,9 @@ M 2313 src/shared/workspace-setup/setup-script-shebang.ts
 F 2313 0 b0 - 1:1
 M 2314 src/main/workspace-hooks/setup-runner-script-text.ts
 F 2314 0 b0 - 1:1
-M 2315 src/main/updater/linux-package/appimage-descriptor.ts
+M 2315 src/main/cli/appimage/appimage-descriptor.ts
 F 2315 0 b0 - 1:1
-M 2316 src/main/updater/linux-package/appimage-runtime-identity.ts
+M 2316 src/main/cli/appimage/appimage-runtime-identity.ts
 F 2316 0 b0 - 1:1
 M 2317 src/main/cli/packaged-assets/bundled-cli-launcher-path.ts
 F 2317 0 b0 - 1:1

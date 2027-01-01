@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type { SayAutomationRun } from '../../../../../src/shared/automations/automation-run-row-words'
-import { typography } from '../../../theme/mobile-theme'
+import { pressedStyle, typography } from '../../../theme/mobile-theme'
 import { stylesSheet as markdownStylesSheet } from '../../../components/markdown/mobile-markdown-styles'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
 import { useMobileNativeChatDisclosure } from './viewport/mobile-native-chat-disclosure-store'
@@ -63,7 +63,7 @@ export function MobileAutomationRunInstructions({
           accessibilityRole="button"
           accessibilityState={{ expanded: whole }}
           onPress={() => setWhole(!whole)}
-          style={styles.showAll}
+          style={({ pressed }) => [styles.showAll, pressed && pressedStyle]}
         >
           <Text style={[styles.link, scaledType(typography.metaSize, fontScale, 4)]}>
             {whole ? say('showLess') : say('showAll')}

@@ -20,7 +20,7 @@ export type TerminalRecord = {
   agentIdentity?: string
 }
 
-export type MobileTerminalSessionTab = Partial<
+type MobileTerminalSessionTab = Partial<
   Pick<
     RuntimeMobileSessionTerminalTab,
     'customTitle' | 'quickCommandLabel' | 'launchAgent' | 'aiVaultTitle' | 'generatedTitle'
@@ -84,7 +84,7 @@ type MobileSessionTabFields =
       isActive?: boolean
     }
 
-export function mobileTerminalThemesEqual(
+function mobileTerminalThemesEqual(
   left: RuntimeMobileTerminalTheme | null | undefined,
   right: RuntimeMobileTerminalTheme | null | undefined
 ): boolean {

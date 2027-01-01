@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatToolDuration } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
+import { formatToolDuration } from '#shared/native-chat/tools/native-chat-tool-identity'
 import { IpynbCellOutputs } from './IpynbCellOutputs'
 import { IpynbRunPrompt } from '../cells/IpynbCellToolbar'
 import { withPendingDisplays } from '@/lib/editor/notebook/ipynb-display-updates'
