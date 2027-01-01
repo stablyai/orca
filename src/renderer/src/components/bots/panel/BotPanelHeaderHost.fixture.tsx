@@ -13,7 +13,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups, readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { BotGroupPanelHeader } from '../groups/BotGroupPanelHeader'
+import { BotGroupPanelHeader, BotGroupFilterChips } from '../groups/BotGroupPanelHeader'
 import { BotPanelHeader, type BotQuietFacts } from './BotPanelHeader'
 import { ListFilter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -269,9 +269,9 @@ function groupRows(width: number): React.JSX.Element {
               countedSessions={NO_COUNTED_SESSIONS}
               next={{ bot: on(row.group.hostId), at: now + 2 * 3_600_000 }}
               now={now}
-              onReturnToGroup={row.everywhere ? () => {} : undefined}
               filter={row.everywhere ? filterButton : null}
             />
+            {row.everywhere ? <BotGroupFilterChips onReturnToGroup={() => {}} /> : null}
           </PanelFrame>
         </div>
       ))}

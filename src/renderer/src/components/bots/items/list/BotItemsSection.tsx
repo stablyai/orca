@@ -104,19 +104,7 @@ export function BotItemsSection({
     }
     if (searching) {
       return searchResult.matches.size === 0 ? (
-        <div
-          role="status"
-          className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground"
-        >
-          <span className="max-w-full break-words">
-            {t('bots.items.search.noMatches', 'No items match “{{query}}”.', {
-              query: search!.query.trim()
-            })}
-          </span>
-          <Button variant="outline" size="xs" onClick={search!.onClear}>
-            {t('bots.search.clear', 'Clear search')}
-          </Button>
-        </div>
+        <BotItemsSearchEmpty query={search!.query} onClear={search!.onClear} />
       ) : null
     }
     if (items.length === 0 && teammate) {
@@ -208,6 +196,31 @@ function FilteredEmpty({ onClear }: { onClear: () => void }): React.JSX.Element 
       {t('bots.items.empty.needsYou', 'Nothing needs you.')}
       <Button variant="outline" size="xs" onClick={onClear}>
         {t('bots.items.filter.clearAll', 'Clear filters')}
+      </Button>
+    </div>
+  )
+}
+
+export function BotItemsSearchEmpty({
+  query,
+  onClear
+}: {
+  query: string
+  onClear: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      role="status"
+      className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground"
+    >
+      <span className="max-w-full break-words">
+        {t('bots.items.search.noMatches', 'No items match “{{query}}”.', {
+          query: query.trim()
+        })}
+      </span>
+      <Button variant="outline" size="xs" onClick={onClear}>
+        {t('bots.search.clear', 'Clear search')}
       </Button>
     </div>
   )

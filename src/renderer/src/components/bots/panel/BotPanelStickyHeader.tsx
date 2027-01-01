@@ -15,7 +15,7 @@ export const BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE = '[&_*]:scroll-mt-[116px]
 
 export function isUnderBotPanelHeader(row: HTMLElement): boolean {
   const header = row
-    .closest('[data-bot-home-panel]')
+    .closest('[data-bot-items-scroller]')
     ?.querySelector(':scope > [data-bot-panel-sticky-header]')
   return Boolean(header && row.getBoundingClientRect().top < header.getBoundingClientRect().bottom)
 }
