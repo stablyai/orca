@@ -143,6 +143,23 @@ describe('switchRightSidebarWorkspaceState', () => {
     })
   })
 
+  it('keeps the pre-bot memory when the destination is another bot page', () => {
+    const patch = switchRightSidebarWorkspaceState(
+      state({
+        rightSidebarOpenBeforeBots: false,
+        rightSidebarStateByWorktree: { 'wt-b': { open: true, tab: 'vault', width: 300 } }
+      }),
+      'wt-b',
+      { nextIsBotPage: true }
+    )
+    expect(patch).toEqual({
+      rightSidebarOpen: true,
+      rightSidebarTab: 'vault',
+      rightSidebarExplorerView: 'files',
+      rightSidebarWidth: 300
+    })
+  })
+
   it('keeps the pre-bot tab when the destination saved only its open state', () => {
     const patch = switchRightSidebarWorkspaceState(
       state({

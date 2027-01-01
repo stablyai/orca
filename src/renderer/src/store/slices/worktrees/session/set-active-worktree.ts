@@ -5,6 +5,9 @@ import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
 import { switchRightSidebarWorkspaceState } from '../../right-sidebar/right-sidebar-workspace-memory'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
 import { moveFocusToRendererBeforeFocusedWebviewHidden } from '@/lib/browser/guest/webview-registry'
 import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {
@@ -224,7 +227,12 @@ export function createSetActiveWorktree(
           ? s.activeTabTypeByWorktree
           : { ...s.activeTabTypeByWorktree, [worktreeId]: activeTabType }
       // Opt-in: remember each workspace's right sidebar panel across switches; empty unless enabled.
-      const rightSidebarSwitch = switchRightSidebarWorkspaceState(s, worktreeId)
+      // Why: leaving a bot page keeps its pre-bot panel memory unless the destination is a plain workspace.
+      const nextIsBotPage = Boolean(
+        selectBotsEnabled(s) &&
+          resolveWorkspaceAgent(readBots(), worktreeId, executionHostId ?? undefined)
+      )
+      const rightSidebarSwitch = switchRightSidebarWorkspaceState(s, worktreeId, { nextIsBotPage })
       const hasStateChange =
         s.activeWorktreeId !== worktreeId ||
         s.activeWorkspaceKey !== nextActiveWorkspaceKey ||
