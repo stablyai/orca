@@ -211,7 +211,7 @@ function openFreshClaudeLaunch(isWsl = false) {
 
 const MCP_QUESTION =
   'New MCP server found in this project: demo\r\n  ❯ Continue without using this MCP server\r\n  enter to confirm · esc to reject\r\n'
-const CLEAR_TO_COMPOSER = `\x1b[2J\x1b[H${'Claude Code\r\n'.repeat(12)}\x1b[?2031h❯\u00a0`
+const CLEAR_TO_COMPOSER = `\x1b[2J\x1b[H\x1b]0;✳ Claude Code\x07${'Claude Code\r\n'.repeat(12)}\x1b[?2031h❯\u00a0`
 
 // Catches a launch prompt typed into a Claude 2.1.358 startup menu (`esc to reject`) before the user answers.
 it('holds a fresh Claude launch prompt during a recognised startup question until answered', async () => {
@@ -230,13 +230,31 @@ it('holds a fresh Claude launch prompt during a recognised startup question unti
   }
 })
 
-// Guards fast delivery on rest title, and fallback delivery when neither sign shows (including WSL).
-it('delivers at once on rest title, and via fallback when neither sign shows or on WSL', async () => {
+// Catches a plain shell auto-title releasing a fresh Claude launch prompt during silent boot before the composer draws.
+it('holds a fresh Claude launch prompt through silent boot under a plain claude title until the composer appears', async () => {
   vi.useFakeTimers()
-  for (const [isWsl, chunk, maxMs] of [
-    [false, '\x1b[?2004h\x1b]0;✳ Claude Code\x07$ ', 1_000],
-    [false, '\x1b[?2004h$ ', 2_000],
-    [true, '$ ', 1_000]
+  const pane = openFreshClaudeLaunch()
+  try {
+    pane.feed('$ claude\r\n\x1b]0;claude\x07')
+    await vi.advanceTimersByTimeAsync(50)
+    const delivered = pane.launch()
+    await vi.advanceTimersByTimeAsync(7_500)
+    expect(pane.writes).toEqual([])
+    pane.feed(CLEAR_TO_COMPOSER)
+    expect(await settle(delivered)).toBe(true)
+    expect(pane.writes.filter((w) => w.data.includes('fix the bug'))).toHaveLength(1)
+  } finally {
+    await pane.close()
+  }
+})
+
+// Guards main-equivalent delivery for a title-only Claude and fallback delivery when neither sign shows or on WSL.
+it('delivers a title-only Claude after the quiet window, and via fallback when neither sign shows or on WSL', async () => {
+  vi.useFakeTimers()
+  for (const [isWsl, chunk, minMs, maxMs] of [
+    [false, '\x1b[?2004h\x1b]0;✳ Claude Code\x07$ ', 1_500, 2_000],
+    [false, '\x1b[?2004h$ ', 1_500, 2_000],
+    [true, '$ ', 0, 1_000]
   ] as const) {
     const pane = openFreshClaudeLaunch(isWsl)
     const platformSpy = isWsl ? vi.spyOn(process, 'platform', 'get').mockReturnValue('win32') : null
@@ -252,6 +270,7 @@ it('delivers at once on rest title, and via fallback when neither sign shows or 
       expect(await settle(delivered)).toBe(true)
       const promptWrites = pane.writes.filter((w) => w.data.includes('fix the bug'))
       expect(promptWrites).toHaveLength(1)
+      expect(promptWrites[0]!.at - startedAt).toBeGreaterThanOrEqual(minMs)
       expect(promptWrites[0]!.at - startedAt).toBeLessThan(maxMs)
     } finally {
       platformSpy?.mockRestore()

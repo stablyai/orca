@@ -78,12 +78,12 @@ export function watchLaunchComposer(
   ptyId: string,
   agent: TuiAgent | null
 ): void {
-  // A new launch on a reused PTY id replaces its predecessor's watch.
-  watches.get(ptyId)?.cancel()
-  watches.delete(ptyId)
   if (!agent || !SUBMIT_WAITS_FOR_LAUNCH_COMPOSER.has(agent)) {
     return
   }
+  // A new launch on a reused PTY id replaces its predecessor's watch.
+  watches.get(ptyId)?.cancel()
+  watches.delete(ptyId)
   const stop = new AbortController()
   const ready = waitForFreshComposerOnPty(
     host,
@@ -102,8 +102,13 @@ export function watchLaunchComposer(
   const watch: LaunchComposerWatch = {
     cancel: () => stop.abort(),
     admit: async (isKey) => {
-      if (!host.showsReadySign(ptyId) && (await host.readHold(ptyId)) !== 'dialog') {
-        await ready
+      if (
+        !host.showsReadySign(ptyId) &&
+        (await host.readHold(ptyId)) !== 'dialog' &&
+        !(await ready) &&
+        (await host.readForeground(ptyId, agent)) === 'shell'
+      ) {
+        return false
       }
       if (isKey) {
         return true

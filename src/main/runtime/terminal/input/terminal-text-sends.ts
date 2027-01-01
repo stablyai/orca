@@ -166,10 +166,11 @@ export class TerminalTextSends {
     const { ptyGenerations } = this.deps.records
     const generation = ptyGenerations.of(ptyId)
     const isKey = (action.text?.length ?? 0) <= 1
-    await this.deps.startupPrompts().launchComposerReady(ptyId, isKey)
     return (
+      (await this.deps.startupPrompts().launchComposerReady(ptyId, isKey)) !== false &&
       // A held send must not land in a replacement process or outlive its cancelled request.
-      ptyGenerations.of(ptyId) === generation && options.signal?.aborted !== true
+      ptyGenerations.of(ptyId) === generation &&
+      options.signal?.aborted !== true
     )
   }
 
