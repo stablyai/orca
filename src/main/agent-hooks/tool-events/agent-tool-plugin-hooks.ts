@@ -1,4 +1,5 @@
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http'
+import type { z } from 'zod'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
 import {
@@ -23,6 +24,47 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function claudePreToolUse(fields: Record<string, unknown>): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })
+}
+
+type AgentToolBeforePayload = z.output<(typeof PLUGIN_HOOK_SPECS)['agent.tool.before']['payload']>
+
+/** The fields of Claude Code's PreToolUse answer a plugin decided, or null to carry on. */
+export type ClaudePreToolUsePluginDecision =
+  | { updatedInput: Record<string, unknown> }
+  | { permissionDecision: 'deny'; permissionDecisionReason: string }
+
+/**
+ * Runs the deciding `agent.tool.before` for one Claude Code tool call. Both the terminal hook
+ * script's post and a chat tab's in-process SDK hook answer through this, so a deny carries the
+ * same plugin-named reason. Fails open, bounded so the caller can answer before Claude gives up.
+ */
+export async function claudePreToolUsePluginDecision(
+  payload: AgentToolBeforePayload
+): Promise<ClaudePreToolUsePluginDecision | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const budget = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), DECISION_BUDGET_MS)
+  })
+  try {
+    const decided = await Promise.race([
+      runPluginHook('agent.tool.before', PLUGIN_HOOK_SPECS['agent.tool.before'].payload, payload),
+      budget
+    ])
+    const input = record(decided?.input)
+    // Claude Code takes only an object; any other change is left out.
+    return input && JSON.stringify(input) !== JSON.stringify(payload.input)
+      ? { updatedInput: input }
+      : null
+  } catch (error) {
+    return error instanceof PluginHookDeniedError
+      ? {
+          permissionDecision: 'deny',
+          permissionDecisionReason: `${error.pluginKey}: ${error.reason}`
+        }
+      : null
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -54,34 +96,8 @@ export async function answerAgentToolPluginHooks(
     notifyPluginHook('agent.tool.before', call.payload)
     return null
   }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const budget = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), DECISION_BUDGET_MS)
-  })
-  try {
-    const decided = await Promise.race([
-      runPluginHook(
-        'agent.tool.before',
-        PLUGIN_HOOK_SPECS['agent.tool.before'].payload,
-        call.payload
-      ),
-      budget
-    ])
-    const input = record(decided?.input)
-    // Claude Code takes only an object; any other change is left out.
-    return input && JSON.stringify(input) !== JSON.stringify(call.payload.input)
-      ? claudePreToolUse({ updatedInput: input })
-      : null
-  } catch (error) {
-    return error instanceof PluginHookDeniedError
-      ? claudePreToolUse({
-          permissionDecision: 'deny',
-          permissionDecisionReason: `${error.pluginKey}: ${error.reason}`
-        })
-      : null
-  } finally {
-    clearTimeout(timer)
-  }
+  const decision = await claudePreToolUsePluginDecision(call.payload)
+  return decision ? claudePreToolUse(decision) : null
 }
 
 const TOOL_HOOKS_DISABLED_HEADERS = { 'x-orca-tool-hooks': '0' } as const
