@@ -48,6 +48,8 @@ type JournalDomainQueueSelection = {
   mailOnly?: boolean
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean | 'urgent'
+  /** Everything but mail stays out of the running turn for now. */
+  steersWait?: true
   /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
    *  a person's queued non-command follow-ups, Tasks and turn-sharing automation runs in order;
    *  `'hold'` keeps later mail behind them. */
@@ -270,7 +272,7 @@ export function nextJournalDomainQueueCard(
           (selection.mailJoinsTurn !== 'urgent' || mail.messages.some(({ urgent }) => urgent)) &&
           !pastBoundaryQueuedCard) ||
         joinsByBoundary
-      if (steer && (card.body.command || !joins)) {
+      if (steer && (card.body.command || !joins || (selection.steersWait && !mail))) {
         pastQueueBarrier = true
         // Mail may answer what the running turn waits for, so a Task holds none back.
         if (boundaryEligible && !task && selection.queueBoundary !== undefined) {

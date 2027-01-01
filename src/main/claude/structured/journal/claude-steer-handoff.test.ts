@@ -20,17 +20,8 @@ function sentUuid(message: Record<string, unknown> | undefined): string {
 }
 
 function openHarness(options?: { holdInterrupt?: boolean }) {
-  const {
-    adapter,
-    sent,
-    emit,
-    startSession,
-    writes,
-    itemsById,
-    lateSettlements,
-    heldChanges,
-    moved
-  } = openClaudeSessionHarness(options)
+  const { adapter, sent, emit, startSession, writes, itemsById, lateSettlements, heldChanges } =
+    openClaudeSessionHarness(options)
 
   const openFirstTurn = async (claudeCodeVersion: string | null = '2.1.339'): Promise<string> => {
     await adapter.dispatch({
@@ -129,8 +120,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     failureKinds,
     itemsById,
     lateSettlements,
-    heldChanges,
-    moved
+    heldChanges
   }
 }
 
@@ -292,113 +282,6 @@ it('credits a mid-turn send with the cycle it opens when the CLI never reports c
     { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
     { clientMessageId: 'follow-up', answeredInTurn: { via: 'start' } }
   ])
-})
-
-describe('a steer sent while Claude has not yet reported the command it began', () => {
-  const settle = () => new Promise((resolve) => setImmediate(resolve))
-  const began = async () => {
-    const h = openHarness()
-    await h.startSession()
-    await h.openFirstTurn()
-    for (const id of ['toolu_1', 'toolu_2']) {
-      h.emit(12_000, {
-        type: 'assistant',
-        uuid: `asst-${id}`,
-        message: {
-          id: 'msg_1',
-          role: 'assistant',
-          content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'cat log' } }]
-        }
-      })
-    }
-    return h
-  }
-  const report = (h: ReturnType<typeof openHarness>, id: string) =>
-    h.emit(15_000, {
-      type: 'system',
-      subtype: 'task_started',
-      task_id: `task-${id}`,
-      tool_use_id: id,
-      task_type: 'local_bash',
-      uuid: `ts-${id}`
-    })
-  const sentTexts = (h: ReturnType<typeof openHarness>) =>
-    h.sent.slice(1).map(({ message }) => JSON.stringify(message).match(/mail|first|second/)?.[0])
-
-  it('goes in once the commands are moved, in order, holding no worker mail', async () => {
-    const h = await began()
-    const steers = [sendText(h, 'c-1', 'first'), sendText(h, 'c-2', 'second')]
-    const mail = h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'c-3',
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'mail' }],
-        from: {
-          kind: 'agent',
-          senders: [],
-          orchestration: { message: 'mail-notice', mailbox: 'm', dispatchId: null, messages: [] }
-        }
-      },
-      fence: 1
-    })
-    await mail
-    await settle()
-    expect(sentTexts(h)).toEqual(['mail'])
-
-    report(h, 'toolu_1')
-    report(h, 'toolu_2')
-    await Promise.all(steers)
-    expect(sentTexts(h)).toEqual(['mail', 'first', 'second'])
-    expect(new Set(h.moved)).toEqual(new Set(['toolu_1', 'toolu_2']))
-  })
-
-  it.each([
-    [
-      'the commands end',
-      {
-        type: 'user',
-        uuid: 'results',
-        message: {
-          role: 'user',
-          content: ['toolu_1', 'toolu_2'].map((tool_use_id) => ({
-            type: 'tool_result',
-            tool_use_id,
-            content: 'ok'
-          }))
-        }
-      }
-    ],
-    ['the turn ends', { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' }]
-  ])('goes in when %s first', async (_, frame) => {
-    const h = await began()
-    const steer = sendText(h, 'c-1', 'first')
-    await settle()
-    expect(sentTexts(h)).toEqual([])
-    h.emit(13_000, frame)
-    await steer
-    expect(sentTexts(h)).toEqual(['first'])
-  })
-
-  it('is never written once Stop aborts it', async () => {
-    const h = await began()
-    const stop = new AbortController()
-    const steer = h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'c-1',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'first' }] },
-      fence: 1,
-      signal: stop.signal
-    })
-    await settle()
-    stop.abort()
-    await expect(steer).rejects.toThrow()
-    report(h, 'toolu_1')
-    await settle()
-    expect(sentTexts(h)).toEqual([])
-    expect(h.moved).toEqual([])
-  })
 })
 
 it('never credits a turn Claude opened itself to a send that waited through it', async () => {

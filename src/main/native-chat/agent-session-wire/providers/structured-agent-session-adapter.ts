@@ -273,6 +273,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
+  /** Set while a message for the running turn would harm a step that is only starting; settles
+   *  when the queue may look again. Other agents' mail does not wait. */
+  steersWait?(sessionId: string): Promise<void> | undefined
   /** Model-step queue boundary while background work keeps a prompt open, or while the provider
    *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
    *  later mail behind boundary-eligible follow-ups until it settles. */

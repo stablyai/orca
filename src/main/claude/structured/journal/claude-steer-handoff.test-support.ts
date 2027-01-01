@@ -17,7 +17,10 @@ const SESSION = '00000000-0000-4000-8000-00000000c1a1'
 
 const root = { session_id: SESSION, parent_tool_use_id: null }
 
-export function openClaudeSessionHarness(options?: { holdInterrupt?: boolean }) {
+export function openClaudeSessionHarness(options?: {
+  holdInterrupt?: boolean
+  onSettled?: (settlement: { sessionId: string } & ClaudeLateDispatchOutcome) => void
+}) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
@@ -52,6 +55,7 @@ export function openClaudeSessionHarness(options?: { holdInterrupt?: boolean }) 
     },
     onDispatchSettledLate: (settlement) => {
       lateSettlements.push(settlement)
+      options?.onSettled?.(settlement)
     },
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: '/usr/local/bin/claude',
@@ -137,8 +141,20 @@ export function openClaudeSessionHarness(options?: { holdInterrupt?: boolean }) 
     })
   }
 
+  const askToRun = (toolUseID: string) =>
+    handlers.canUseTool?.(
+      'Bash',
+      { command: 'cat log' },
+      {
+        signal: new AbortController().signal,
+        toolUseID,
+        requestId: `ask-${toolUseID}`
+      }
+    )
+
   return {
     adapter,
+    askToRun,
     sent,
     emit,
     startSession,

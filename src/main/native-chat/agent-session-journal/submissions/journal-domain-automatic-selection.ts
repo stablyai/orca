@@ -49,10 +49,14 @@ export function selectJournalAutomaticSubmission(
     selection.mailJoinsTurn,
     selection.picks,
     selection.takesSendNow === true,
-    selection.queueBoundary,
-    // Codex's boundary is inside a goal turn, which is still at work: a Task waits for its end.
-    (card, chat) =>
-      (selection.steering.kind === 'other' || card.body.from?.orchestration?.message !== 'task') &&
-      queuedCardSteerSettings(selection, card, chat).joinsTurn
+    {
+      queueBoundary: selection.queueBoundary,
+      steersWait: selection.steersWait,
+      // Codex's boundary is inside a goal turn, which is still at work: a Task waits for its end.
+      cardJoinsTurn: (card, chat) =>
+        (selection.steering.kind === 'other' ||
+          card.body.from?.orchestration?.message !== 'task') &&
+        queuedCardSteerSettings(selection, card, chat).joinsTurn
+    }
   )
 }

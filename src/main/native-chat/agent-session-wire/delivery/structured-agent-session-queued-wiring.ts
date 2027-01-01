@@ -84,6 +84,8 @@ export function wireStructuredAgentSessionQueuedMessages(
       const queueBoundary = approvalModeDiffers
         ? undefined
         : ctx.deps.adapter.queueBoundaryState?.(sessionId)
+      const steersWait = ctx.deps.adapter.steersWait?.(sessionId)
+      void steersWait?.then(() => drain.schedule(sessionId))
       const saved =
         record && isBotGroupMemberSession(sessionId)
           ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
@@ -99,6 +101,7 @@ export function wireStructuredAgentSessionQueuedMessages(
               ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
+        ...(steersWait ? { steersWait: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider, saved } } : {})

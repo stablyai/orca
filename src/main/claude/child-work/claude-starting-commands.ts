@@ -4,43 +4,50 @@ import {
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
+import { claudeSessionStateEndsTurn } from '../structured/turns/claude-session-state-turn-over'
 
-/** The lead's commands Claude has called but not yet reported as running, which takes seconds. */
+// Only for a report that never comes; Claude reports a command about 3 s after calling it.
+const UNREPORTED_COMMAND_LIMIT_MS = 5_000
+
+/** The lead's commands Claude has called but not reported, so they cannot be moved to the background yet. */
 export class ClaudeStartingCommands {
-  private readonly ids = new Set<unknown>()
-  private next = Promise.withResolvers<void>()
+  private readonly limits = new Map<unknown, NodeJS.Timeout>()
+  private gate = Promise.withResolvers<void>()
 
-  get any(): boolean {
-    return this.ids.size > 0
-  }
-
-  /** Settles when one is reported or ends, or the turn does. */
-  get changed(): Promise<void> {
-    return this.next.promise
+  /** Settles once every one is reported, over or past its limit; undefined when there is none. */
+  get settled(): Promise<void> | undefined {
+    return this.limits.size > 0 ? this.gate.promise : undefined
   }
 
   observe(message: Record<string, unknown>): void {
     const envelope = readClaudeMessageEnvelope(message)
     if (envelope?.role === 'assistant' && !envelope.parentToolUseId) {
       const commands = claudeToolUses(envelope).filter(isClaudeCommandTool)
-      commands.forEach(({ id }) => this.ids.add(id))
-    } else if (message.type === 'result') {
+      commands.forEach(({ id }) => this.begin(id))
+    } else if (message.type === 'result' || claudeSessionStateEndsTurn(message)) {
       this.clear()
-    } else if (this.any) {
-      const results = envelope ? claudeToolResults(envelope) : []
-      const started = message.subtype === 'task_started' ? [message.tool_use_id] : []
-      this.drop([...started, ...results.map(({ toolUseId }) => toolUseId)])
+    } else if (message.subtype === 'task_started') {
+      this.drop(message.tool_use_id)
+    } else if (envelope && this.limits.size > 0) {
+      claudeToolResults(envelope).forEach(({ toolUseId }) => this.drop(toolUseId))
     }
   }
 
-  clear(): void {
-    this.drop([...this.ids])
+  /** Again when its approval is answered: only then does it start. */
+  begin(id: string): void {
+    clearTimeout(this.limits.get(id))
+    this.limits.set(id, setTimeout(() => this.drop(id), UNREPORTED_COMMAND_LIMIT_MS).unref())
   }
 
-  private drop(ids: unknown[]): void {
-    if (ids.filter((id) => this.ids.delete(id)).length > 0) {
-      this.next.resolve()
-      this.next = Promise.withResolvers<void>()
+  clear(): void {
+    ;[...this.limits.keys()].forEach((id) => this.drop(id))
+  }
+
+  private drop(id: unknown): void {
+    clearTimeout(this.limits.get(id))
+    if (this.limits.delete(id) && this.limits.size === 0) {
+      this.gate.resolve()
+      this.gate = Promise.withResolvers<void>()
     }
   }
 }
