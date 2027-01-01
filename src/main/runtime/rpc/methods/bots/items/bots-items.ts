@@ -12,8 +12,10 @@ import {
 } from '#shared/bots/items/bot-items'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { Bot } from '#shared/bot-types'
+import { botOfTypedName } from '#shared/bot-roster'
 import {
   BotItemsList,
+  BotItemsMetadata,
   BotItemsOwnerReassign,
   BotItemsReassign,
   BotItemsShow
@@ -39,7 +41,7 @@ import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { attendedChatOf, itemsAccess, itemsReader, itemsWriter } from './items-caller'
 import { assertItemsOfBot, ownerActor } from './owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
@@ -105,6 +107,32 @@ const LIST = defineMethod({
       counts: botItemCountsForClient(page.counts, context),
       ...(more ? { nextCursor: `${last.lastActivityAt}:${last.number}` } : {})
     }
+  }
+})
+
+const METADATA = defineMethod({
+  name: 'bots.items.metadata',
+  permission: 'workspace',
+  share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
+  params: BotItemsMetadata,
+  handler: async ({ bot: selector, callerSessionId, numbers, fields }, context) => {
+    const { records, botItems } = context.runtime.parts.bots
+    records.assertEnabled()
+    const bot = selector
+      ? botOfTypedName(records.list(), selector)
+      : itemsReader({ callerSessionId }, context)
+    if (!bot) {
+      throw new InvalidArgumentError('bot_not_found')
+    }
+    const items = await botItems.store(false).metadata({
+      botId: bot.id,
+      numbers,
+      fields,
+      ...botItemListScope(itemsAccess(context))
+    })
+    const found = new Set(items.map((item) => item.number))
+    return { botId: bot.id, items, missing: numbers.filter((number) => !found.has(number)) }
   }
 })
 
@@ -324,6 +352,7 @@ export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_OWNER_METHODS,
   OWNER_REASSIGN,
   LIST,
+  METADATA,
   SHOW,
   CHAT_OPEN_TARGET
 ]

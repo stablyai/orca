@@ -4,7 +4,7 @@
 /** What a bot's work needs of `bots.`, and that leaves the bot as it is. Any other `bots.` or
  *  `webhooks.` method is on the list, so a new one is until it is named here. */
 const BOT_WORK =
-  /^bots\.(asks|chats\.(close|open)|connectors|items\.(add|cancel|comment|done|link|list|reassign|set|show)|wishes\.ask|work\.(forget|list))$/
+  /^bots\.(asks|chats\.(close|open)|connectors|items\.(add|cancel|comment|done|link|list|metadata|reassign|set|show)|wishes\.ask|work\.(forget|list))$/
 
 const ACCOUNTS_AND_SETTINGS = [
   // Reading which accounts there are is no change; Gmail, Calendar and Drive are work.

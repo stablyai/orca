@@ -166,6 +166,22 @@ describe('parseArgs', () => {
     expect(attach('slack', '--file', 'report.pdf')).toBe('report.pdf')
   })
 
+  it.each([
+    ['bot', ['--bot=', '--bot', 'Fixture B']],
+    ['ids', ['--ids=1', '--ids', '4']],
+    ['fields', ['--fields=title', '--fields', 'version']]
+  ])('rejects a repeated metadata --%s before it can replace the first value', (flag, args) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = parseArgs(['bot', 'item', 'metadata', '--json', ...args], paths, COMMAND_SPECS)
+
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
+      expect.objectContaining({
+        code: 'invalid_argument',
+        message: `Pass --${flag} only once for bot item metadata.`
+      })
+    )
+  })
+
   it('keeps an explicit Linear label clear distinct from an incomplete replacement', async () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const save = (...args: string[]) => {

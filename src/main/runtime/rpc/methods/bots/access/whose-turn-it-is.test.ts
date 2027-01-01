@@ -122,6 +122,17 @@ const typed = (accountId?: string) =>
   accountId
     ? { typedBy: { by: 'device', deviceId: `d-${accountId}`, accountId, own: false, share: true } }
     : { typedBy: { by: 'host' } }
+
+it('allows a selected item metadata read in a Member’s turn', async () => {
+  journals[RANGER_THREAD] = [message('m1', typed('lea'))]
+  const params = { bot: 'docs', numbers: [1], fields: ['version'] }
+  expect(
+    await memberTurnRefuses(runtime, 'bots.items.metadata', params, RANGER_THREAD, {
+      caller: LOCAL_CLI_RPC_CALLER
+    })
+  ).toBe(false)
+})
+
 const slack = (userId: string, viaAccount?: string, more: object = {}) => ({
   origin: 'connector',
   asker: {

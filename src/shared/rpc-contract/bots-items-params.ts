@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
+  BOT_ITEM_METADATA_FIELDS,
   BOT_ITEM_STATUSES
 } from '../bots/items/bot-items'
 import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/items/bot-item-activity-marks'
@@ -150,6 +151,22 @@ export const BotItemsShow = lazyZodSchema(() =>
     item: Item,
     after: OptionalString,
     limit: OptionalPositiveInt
+  })
+)
+
+export const BotItemsMetadata = lazyZodSchema(() =>
+  z.strictObject({
+    callerSessionId: OptionalString,
+    bot: z.string().trim().min(1).optional(),
+    numbers: z
+      .array(z.number().int().positive())
+      .min(1, '--ids needs at least one item number.')
+      .max(BOT_ITEM_LIMITS.listPageMax)
+      .refine((numbers) => new Set(numbers).size === numbers.length, '--ids contains duplicates.'),
+    fields: z
+      .array(z.enum(BOT_ITEM_METADATA_FIELDS))
+      .min(1, '--fields needs at least one metadata field.')
+      .refine((fields) => new Set(fields).size === fields.length, '--fields contains duplicates.')
   })
 )
 

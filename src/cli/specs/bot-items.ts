@@ -174,6 +174,20 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'item', 'metadata'],
+    hidden: true,
+    summary: 'Read selected metadata for item numbers in one bot',
+    usage:
+      'orca bot item metadata --ids <n[,n]> --fields <field[,field]> [--bot <name-or-id>] --json',
+    allowedFlags: [...GLOBAL_FLAGS, 'ids', 'fields', 'bot'],
+    singleUseFlags: ['bot', 'ids', 'fields'],
+    notes: [
+      'Without --bot, use the calling chat’s or run’s bot. The host applies the default item list visibility.',
+      'Always returns the bot ID and each matching item number. Unknown or inaccessible numbers appear in missing.',
+      'Duplicate IDs and fields are refused. Reads use one database snapshot per call.'
+    ]
+  },
+  {
     path: ['bot', 'item', 'show'],
     hidden: true,
     summary: 'Show one item and its activity',
