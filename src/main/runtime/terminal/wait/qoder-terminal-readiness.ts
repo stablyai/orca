@@ -48,7 +48,9 @@ export function isQoderComposerReady(
   return (
     // Why the placeholder too: screen-reader mode draws the composer without rules.
     (screen.includes('type your message or @path/to/file') ||
+      screen.includes('输入消息或 @path/to/file') ||
       cursorRestsInEmptyFramedComposer(readCursor(COMPOSER_CURSOR_ROWS))) &&
-    !screen.includes("don't trust and exit")
+    !screen.includes("don't trust and exit") &&
+    !screen.includes('不信任并退出')
   )
 }
