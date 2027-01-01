@@ -104,11 +104,15 @@ export function acpSelectByCategory(
   options: readonly SessionConfigOption[],
   category: string
 ): SelectOption | null {
-  const option = options.find((entry) =>
-    category === 'model'
-      ? entry.type === 'select' && (entry.category === category || entry.id === 'model')
-      : entry.category === category
-  )
+  if (category === 'model') {
+    // Config IDs belong to the agent, so use the conventional ID only as a fallback.
+    return (
+      options.find((o): o is SelectOption => o.type === 'select' && o.category === 'model') ??
+      options.find((o): o is SelectOption => o.type === 'select' && o.id === 'model') ??
+      null
+    )
+  }
+  const option = options.find((entry) => entry.category === category)
   return option?.type === 'select' ? option : null
 }
 

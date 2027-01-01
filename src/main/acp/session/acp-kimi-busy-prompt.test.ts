@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { buildCustomAcpLaunchSpec } from '../launch/custom-acp-launch-spec'
-import { writeAcpSessionOption } from '../options/acp-session-option-write'
+import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { AcpAgentError } from '../transport/acp-errors'
@@ -468,11 +468,22 @@ it.each([
   }
 )
 
-it('retries session/set_config_option when an ACP agent transiently replies with session_busy', async () => {
+it('retries the declared model selector after session_busy even when another option has ID model', async () => {
   const options = new AcpStructuredOptions()
   const configOptions = [
     {
       id: 'model',
+      name: 'Context size',
+      category: 'model_config' as const,
+      type: 'select' as const,
+      currentValue: 'small',
+      options: [
+        { value: 'small', name: 'Small' },
+        { value: 'large', name: 'Large' }
+      ]
+    },
+    {
+      id: 'engine',
       name: 'Model',
       category: 'model' as const,
       type: 'select' as const,
@@ -506,12 +517,13 @@ it('retries session/set_config_option when an ACP agent transiently replies with
     },
     setModel: async () => ({})
   }
-  await writeAcpSessionOption(
-    connection,
-    options,
-    { method: 'config', configId: 'model', value: 'smart' },
-    { agent: 'custom-busy', key: 'model', value: 'smart', timeoutMs: 5_000 }
+  const models = options.read().models
+  await applyAcpSessionOption(
+    { spec: { agent: 'custom-busy' }, connection, options },
+    { key: 'model', value: models[1]!.id },
+    { agent: 'custom-busy', timeoutMs: 5_000 }
   )
   expect(attempts).toBe(2)
+  expect(options.configOptions.map((row) => row.currentValue)).toEqual(['small', 'smart'])
   expect(options.currentModel()).toBe('smart')
 })

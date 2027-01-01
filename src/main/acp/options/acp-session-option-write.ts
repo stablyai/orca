@@ -43,17 +43,19 @@ function assertValidWrittenConfig(
   if (!configOptions || !options.dialect.invalidOptionValue) {
     return
   }
-  const check = (k: string, match: (o: SessionConfigOption) => boolean) => {
-    const opt = configOptions.find((o) => o.type === 'select' && match(o))
+  const check = (k: string, opt: SessionConfigOption | null | undefined) => {
     if (opt?.type === 'select') {
       rejectInvalidOption(options.dialect, k, opt.currentValue)
     }
   }
   try {
-    check(key, (o) => o.id === configId)
+    check(
+      key,
+      configOptions.find((o) => o.type === 'select' && o.id === configId)
+    )
     // An effort switch on agy re-applies the combined model variant, so check model too.
     if (key === 'effort') {
-      check('model', (o) => o.category === 'model' || o.id === 'model')
+      check('model', acpSelectByCategory(configOptions, 'model'))
     }
   } catch (error) {
     if (key === 'effort') {
