@@ -12,7 +12,15 @@ export type BackendChannelLimits = {
   neverWait?: readonly string[]
 }
 
+/** Local to the caller. Share across related calls to wait for dispatch without waiting for replies. */
+export type BackendRpcDispatch = {
+  sent?: true
+  waiting?: { count: number; promise: Promise<void>; resolve: () => void }
+}
+
 export type BackendPortRpcCallOptions = {
+  dispatch?: BackendRpcDispatch
+  transfer?: MessagePort
   idleExempt?: boolean
   /** Keep one replaceable window table behind the bounded control queue. */
   windowVisibility?: boolean

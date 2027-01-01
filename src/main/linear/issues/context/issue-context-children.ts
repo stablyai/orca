@@ -43,7 +43,7 @@ export async function readChildren(
           prefetched = false
           return initial ?? null
         }
-        return await withLinearRead(entry, async () => {
+        return await withLinearRead(async () => {
           const client = getPublicFileUrlClient(entry)
           const raw = await client.client.rawRequest<RawChildrenResponse, Record<string, unknown>>(
             CHILDREN_QUERY(remainingDepth),

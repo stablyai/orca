@@ -50,7 +50,7 @@ const singleTargetAliasesByRecord = new WeakMap<
   readonly SingleTargetWorktreeAlias[]
 >()
 
-function trackIndexedWorktreeMetaRecord(worktreeMeta: Record<string, WorktreeMeta>): void {
+export function trackIndexedWorktreeMetaRecord(worktreeMeta: Record<string, WorktreeMeta>): void {
   trackedRecords.add(worktreeMeta)
 }
 
@@ -72,7 +72,7 @@ export function trackIndexedWorktreeMetaState(state: {
   trackIndexedWorktreeIdentityAliasesRecord(state.worktreeIdentityAliases)
 }
 
-function trackIndexedWorktreeIdentityAliasesRecord(
+export function trackIndexedWorktreeIdentityAliasesRecord(
   aliases: Record<string, string[]> | undefined
 ): void {
   if (aliases) {

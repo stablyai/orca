@@ -54,10 +54,19 @@ export function useAutomationEditorDraft(
   const chosen = useRef(new Set(Object.keys(saved ?? {})))
 
   useEffect(() => {
-    return watchAutomationEditorDraft(draftKey, (edits) => {
-      Object.keys(edits).forEach((field) => chosen.current.add(field))
-      setDraft((form) => laySavedEdits(form, original.current, edits))
-    })
+    return watchAutomationEditorDraft(
+      draftKey,
+      (edits) => {
+        Object.keys(edits).forEach((field) => chosen.current.add(field))
+        setDraft((form) => laySavedEdits(form, original.current, edits))
+      },
+      (edits, before) => {
+        // A choice equal to what the form opened on is no edit, so it is this editor's alone.
+        const own = [...chosen.current].filter((field) => !(field in before))
+        chosen.current = new Set([...own, ...Object.keys(edits)])
+        setDraft({ ...original.current, ...edits })
+      }
+    )
   }, [draftKey])
 
   useEffect(() => {

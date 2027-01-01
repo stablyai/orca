@@ -221,6 +221,8 @@ it('delivers burst notebook output in order without dropping frames and stops ke
     const first = framesBySender.get(201)?.find((e) => e.frame.type === 'stream')
     expect(first).toBeDefined()
     kernelPid = Number(first?.frame.type === 'stream' ? first.frame.content.text : 0)
+    // A late `done` from this run would pass for the burst's.
+    expect(framesBySender.get(201)?.at(-1)?.frame.type).toBe('done')
   })
   expect(isPidAlive(kernelPid)).toBe(true)
 

@@ -18,7 +18,7 @@ type TrackedRuntimeWindow = {
   notifications: ReturnType<typeof createRuntimeRendererNotificationSender>
 }
 
-type RuntimeTrackedWindowSet = {
+export type RuntimeTrackedWindowSet = {
   bindMainWindow: (
     mainWindow: BrowserWindow,
     callbacks: { isActive: () => boolean; onAllClosed: () => void }

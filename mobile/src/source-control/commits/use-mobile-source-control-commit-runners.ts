@@ -10,6 +10,7 @@ import type {
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type RunGitWorkflow = (
@@ -33,7 +34,7 @@ type Params = {
   /** Waits for files just staged; false when Git refused one. */
   stagingSettled: () => Promise<boolean>
   setBusyAction: (next: string | null) => void
-  setActionError: (next: string | null) => void
+  setActionError: (next: string | null, lostAction?: string) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
   recordCommitFailure: RecordMobileCommitFailure
 }
@@ -131,8 +132,9 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           return false
         }
         triggerError()
+        const lost = lostWriteText(err)
         const errorMessage =
-          lostWriteText(err) ??
+          lost ??
           (err instanceof Error
             ? err.message
             : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed'))
@@ -146,7 +148,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
             force: true
           })
         }
-        setActionError(errorMessage)
+        setActionError(errorMessage, lost === null ? undefined : actionId)
         return false
       } finally {
         if (busyActionRef.current === actionId) {
@@ -174,11 +176,9 @@ export function useMobileSourceControlCommitRunners(params: Params) {
 
   const runCommitSequence = useCallback(
     async (actionId: string, afterCommit: GitStep[]) => {
-      return await runCommitFollowUps(actionId, async () => {
-        for (const step of afterCommit) {
-          await sendGitRequest(step.method, step.params)
-        }
-      })
+      return await runCommitFollowUps(actionId, () =>
+        runMobileGitSteps(sendGitRequest, afterCommit)
+      )
     },
     [runCommitFollowUps, sendGitRequest]
   )

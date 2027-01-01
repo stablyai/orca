@@ -63,7 +63,7 @@ function getOrBuildPlatformOwnerLookup(
   return built
 }
 
-function matchSessionWorktreeOwners(
+export function matchSessionWorktreeOwners(
   session: WorkspaceSessionState,
   candidateIds: ReadonlySet<string>,
   platform: NodeJS.Platform,

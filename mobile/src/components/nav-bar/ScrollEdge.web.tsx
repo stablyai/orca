@@ -1,13 +1,14 @@
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { View, type ViewStyle } from 'react-native'
+import { useNavRail } from '../../layout/nav-rail'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { GLASS_ON } from '../glass/glass-surface'
 import {
   CHAT_UNDER,
   CHAT_UNDER_EVENT,
+  fitListUnder,
+  isChat,
   listFor,
-  refitListUnder,
-  runListUnder,
   screenOf,
   type Header
 } from './list-under-bar.web'
@@ -24,6 +25,11 @@ const SHEET = {
     boxShadow: '0 0.5px 0 rgba(0, 0, 0, 0.08)'
   }
 } as const
+/** Beside the side strip it is the page's own colour, so the sheet ends at the strip without a seam. */
+const besideRail = (ground: string) => ({
+  backgroundColor: `${ground}f0`,
+  boxShadow: 'none'
+})
 const ABOVE = '--above-bar'
 
 type Edge = {
@@ -33,8 +39,6 @@ type Edge = {
   header: Header | null
   stop: () => void
 }
-
-const isChat = (list: HTMLElement): boolean => 'chatEndAnchored' in list.dataset
 
 /** A chat takes itself out from under the bar when something comes in between. */
 const staysUnder = (list: HTMLElement): boolean => !isChat(list) || CHAT_UNDER in list.dataset
@@ -55,8 +59,9 @@ function fill({ header }: Edge): void {
  * a clean line, more blurred the further up they go. Drawn inside the bar; it finds the list beside it from the first touch and
  * follows it without a render per scroll.
  */
-export function ScrollEdge(): ReactNode {
+export function ScrollEdge({ ground }: { ground: string }): ReactNode {
   const scheme = useMobileColorScheme()
+  const inRail = useNavRail()
   const layer = useRef<HTMLElement | null>(null)
   const edge = useRef<Edge | null>(null)
   const draw = useCallback(() => {
@@ -85,19 +90,38 @@ export function ScrollEdge(): ReactNode {
       if (!layer.current || !bar || !screen) {
         return
       }
+      const fit = (now: Edge, list: HTMLElement) => {
+        fill(now)
+        now.header = fitListUnder(list, bar)
+        draw()
+      }
+      // The bar changes height as a filter row comes in, the list as a notice opens between them.
+      // A list's content box is the same under the bar as below it, so fitting it can't loop.
+      const resized = new ResizeObserver(() => {
+        const now = edge.current
+        // A hidden screen measures zero, and is fitted when it shows again.
+        if (now?.list && now.list.clientHeight > 0) {
+          fit(now, now.list)
+        }
+      })
       const take = (event: Event) => {
         const now = edge.current
         const list = listFor(event.target, bar)
         if (!now || !list) {
           return
         }
-        // Again while it stands clear of the bar: a notice between them can go.
-        if (list !== now.list || !now.header) {
-          fill(now)
-          now.list = list
-          now.header = runListUnder(list, bar)
+        if (list === now.list && now.header) {
+          draw()
+          return
         }
-        draw()
+        if (list !== now.list) {
+          if (now.list) {
+            resized.unobserve(now.list)
+          }
+          resized.observe(list)
+          now.list = list
+        }
+        fit(now, list)
       }
       const options = { capture: true, passive: true } as const
       const events = ['pointerdown', 'wheel', 'scroll', CHAT_UNDER_EVENT] as const
@@ -105,13 +129,6 @@ export function ScrollEdge(): ReactNode {
         // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- `stop` below removes it, and this ref calls that when the node goes.
         screen.addEventListener(name, take, options)
       }
-      const resized = new ResizeObserver(() => {
-        const now = edge.current
-        if (now?.list && now.header) {
-          now.header = refitListUnder(now.list, bar)
-          draw()
-        }
-      })
       resized.observe(bar)
       edge.current = {
         bar,
@@ -137,7 +154,12 @@ export function ScrollEdge(): ReactNode {
   // A list swapped for another starts at its top and sends no scroll.
   useLayoutEffect(draw)
   return GLASS_ON ? (
-    <View ref={ref} pointerEvents="none" aria-hidden style={[LAYER, SHEET[scheme]]}>
+    <View
+      ref={ref}
+      pointerEvents="none"
+      aria-hidden
+      style={[LAYER, inRail ? besideRail(ground) : SHEET[scheme]]}
+    >
       <View style={DEEPER} />
     </View>
   ) : null

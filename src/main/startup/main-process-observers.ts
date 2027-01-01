@@ -129,9 +129,12 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(
     store,
     (start) => runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS),
-    getDesktopCoreOwnerStatus().disabledAfterFailure
-      ? { desktopCoreOwner: 'main_after_backend_failure' }
-      : undefined
+    {
+      ...(getDesktopCoreOwnerStatus().disabledAfterFailure
+        ? { desktopCoreOwner: 'main_after_backend_failure' as const }
+        : {}),
+      ...(state.isServeMode ? { isServeMode: true } : {})
+    }
   )
   installTelemetryReporters(store, { profileStateStartup: state.profileStateStartup })
   initializeMainObservabilityAndHangReporting()

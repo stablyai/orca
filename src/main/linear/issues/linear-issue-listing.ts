@@ -13,7 +13,6 @@ import { isEmptyLinearIssueAttributeFilter } from '#shared/linear/issue-attribut
 import { errorMessage } from '#shared/errors/error-message'
 import { chromiumNetError } from '../../network/chromium-net-error'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import {
   getClients,
   isAuthError,
@@ -129,7 +128,6 @@ async function readListIssuesPageForState(
     state.canPage = false
     state.error = linearWorkspaceError(state.entry, error)
     if (isAuthError(error)) {
-      await clearToken(state.entry.workspace.id)
       if (shouldThrowAuthError(workspaceId)) {
         throw new Error(LINEAR_AUTHENTICATION_ERROR)
       }
@@ -254,12 +252,14 @@ export async function listIssues(
       'Linear attribute filters require a concrete workspace; "all" workspaces is not supported.'
     )
   }
-  const entries = await getClients(workspaceId, options?.signal)
+  const skippedErrors: LinearWorkspaceError[] | undefined =
+    workspaceId === 'all' && options?.reportUnreadableWorkspaces ? [] : undefined
+  const entries = await getClients(workspaceId, options?.signal, skippedErrors)
   if (entries.length === 0) {
-    return { items: [] }
+    return skippedErrors?.length ? { items: [], errors: skippedErrors } : { items: [] }
   }
 
-  return readListIssuePages(
+  const result = await readListIssuePages(
     entries,
     filter,
     effectiveLimit,
@@ -267,4 +267,8 @@ export async function listIssues(
     { deadline, signal: options?.signal },
     options
   )
+  if (!skippedErrors?.length) {
+    return result
+  }
+  return { ...result, errors: [...skippedErrors, ...(result.errors ?? [])] }
 }

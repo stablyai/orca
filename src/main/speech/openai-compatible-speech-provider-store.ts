@@ -1,4 +1,7 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { z } from 'zod'
+import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
@@ -32,9 +35,21 @@ const providerSchema = lazyZodSchema(
     }) satisfies z.ZodType<OpenAiCompatibleSpeechProvider>
 )
 
-export async function readOpenAiCompatibleSpeechProvider(): Promise<OpenAiCompatibleSpeechProvider | null> {
-  // The store caches what it read; another process (desktop vs orca serve) may have removed the file since.
-  const raw = (await store.has()) ? await store.read() : null
+export async function readOpenAiCompatibleSpeechProvider(
+  liveAvailable?: boolean
+): Promise<OpenAiCompatibleSpeechProvider | null> {
+  const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
+  if (!(await store.has())) {
+    return null
+  }
+  const raw = await store.read(available).catch((error: unknown) => {
+    if (error instanceof Error && error.message.startsWith('secrets_unavailable:')) {
+      throw new Error('OpenAI-compatible speech provider API key could not be decrypted', {
+        cause: error
+      })
+    }
+    throw error
+  })
   if (raw === null) {
     return null
   }
@@ -57,7 +72,8 @@ export async function summarizeOpenAiCompatibleSpeechProvider(): Promise<OpenAiC
 
 /** A blank key keeps the saved one only while the base URL reaches the same endpoint. */
 export async function resolveOpenAiCompatibleSpeechProviderInput(
-  input: OpenAiCompatibleSpeechProvider
+  input: OpenAiCompatibleSpeechProvider,
+  liveAvailable?: boolean
 ): Promise<OpenAiCompatibleSpeechProvider> {
   const baseUrl = input.baseUrl.trim()
   const model = input.model.trim()
@@ -65,23 +81,33 @@ export async function resolveOpenAiCompatibleSpeechProviderInput(
   if (!model) {
     throw new Error('Enter the model name the provider expects')
   }
-  return { baseUrl, model, apiKey: input.apiKey.trim() || (await savedKeyFor(baseUrl)) }
+  return {
+    baseUrl,
+    model,
+    apiKey: input.apiKey.trim() || (await savedKeyFor(baseUrl, liveAvailable))
+  }
 }
 
-async function savedKeyFor(baseUrl: string): Promise<string> {
+async function savedKeyFor(baseUrl: string, liveAvailable?: boolean): Promise<string> {
   try {
-    const saved = await readOpenAiCompatibleSpeechProvider()
+    const saved = await readOpenAiCompatibleSpeechProvider(liveAvailable)
     return saved !== null && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
       ? saved.apiKey
       : ''
-  } catch {
-    // An unreadable saved provider has no key worth keeping.
+  } catch (error) {
+    if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
+      throw error
+    }
     return ''
   }
 }
 
 export async function saveOpenAiCompatibleSpeechProvider(
-  provider: OpenAiCompatibleSpeechProvider
+  provider: OpenAiCompatibleSpeechProvider,
+  liveAvailable?: boolean
 ): Promise<void> {
-  await store.save(JSON.stringify(provider))
+  await store.save(
+    JSON.stringify(provider),
+    liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
+  )
 }

@@ -22,6 +22,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { Worktree } from '#shared/worktree/types'
 import type { ChatStart } from './StartPageDefaultPlaceQuestion'
 
@@ -166,9 +167,11 @@ export function StartPagePlacementMenu({
     const name = placeName(row, isGit, t)
     const branch = row && isGit && row.branch ? branchDisplayName(row.branch) : undefined
     // Says why a search found it.
+    const foldedQuery = foldSearchText(query.normalize())
     const isFoundByBranch =
-      branch?.toLowerCase().includes(query.toLowerCase()) &&
-      !name.toLowerCase().includes(query.toLowerCase())
+      branch !== undefined &&
+      foldSearchText(branch.normalize()).includes(foldedQuery) &&
+      !foldSearchText(name.normalize()).includes(foldedQuery)
     return (
       <CommandPlaceItem
         key={row?.id ?? NEW_WORKSPACE}

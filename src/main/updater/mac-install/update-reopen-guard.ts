@@ -41,7 +41,7 @@ const EXCLUDED_FLAGS = new Set([
   PROFILE_STATE_DESKTOP_RECOVERY_FLAG
 ])
 
-export type MacUpdateReopenDecision =
+type MacUpdateReopenDecision =
   | 'continue'
   | 'exit-for-update'
   /** The installer reopened the updated app without the data folder it was restarted from. */
