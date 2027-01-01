@@ -120,7 +120,7 @@ export function createEncryptedApiKeyFileStore({
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
     }
-    const available = liveAvailable ?? (await canUnsealElectronSyncSecret().catch(() => false))
+    const available = liveAvailable ?? (await canUnsealElectronSyncSecret())
     if (!available) {
       if (forUpdate) {
         throw new Error('secrets_unavailable: encryption is unavailable')
