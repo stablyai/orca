@@ -36029,7 +36029,11 @@
       "viewing": "{{name}} さんのワークスペースを表示中",
       "back": "戻る",
       "backTip": "戻る（Esc）",
-      "title": "メンバー"
+      "title": "メンバー",
+      "workspaceFailed": "{{name}} さんのワークスペースを読み込めませんでした。戻ってもう一度開いてください。",
+      "workspaceLoading": "{{name}} さんのワークスペースを読み込み中…",
+      "workspaceNoHome": "{{name}} さんにはまだホームチャットがありません。本人が {{bot}} を開くと開始されます。",
+      "workspaceNoTabs": "{{name}} さんが開いているタブはありません。"
     },
     "offline": "オフライン",
     "telegram": {

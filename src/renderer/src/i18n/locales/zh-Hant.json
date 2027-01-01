@@ -35900,7 +35900,11 @@
       "viewing": "正在檢視 {{name}} 的工作區",
       "back": "返回",
       "backTip": "返回（Esc）",
-      "title": "人員"
+      "title": "人員",
+      "workspaceFailed": "無法載入 {{name}} 的工作區。請返回並重新開啟。",
+      "workspaceLoading": "正在載入 {{name}} 的工作區…",
+      "workspaceNoHome": "{{name}} 還沒有主聊天。對方開啟 {{bot}} 後，主聊天就會開始。",
+      "workspaceNoTabs": "{{name}} 沒有已開啟的分頁。"
     },
     "telegram": {
       "setup": {

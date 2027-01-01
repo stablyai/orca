@@ -36649,7 +36649,11 @@
       "viewing": "Affichage de l’espace de travail de {{name}}",
       "back": "Retour",
       "backTip": "Retour (Échap)",
-      "title": "Personnes"
+      "title": "Personnes",
+      "workspaceFailed": "Impossible de charger l’espace de travail de {{name}}. Revenez en arrière et ouvrez-le à nouveau.",
+      "workspaceLoading": "Chargement de l’espace de travail de {{name}}…",
+      "workspaceNoHome": "{{name}} n’a pas encore de Home Chat. Il démarre quand cette personne ouvre {{bot}}.",
+      "workspaceNoTabs": "{{name}} n’a aucun onglet ouvert."
     },
     "offline": "Hors ligne",
     "telegram": {

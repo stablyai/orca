@@ -35893,7 +35893,11 @@
       "viewing": "正在查看 {{name}} 的工作区",
       "back": "返回",
       "backTip": "返回（Esc）",
-      "title": "人员"
+      "title": "人员",
+      "workspaceFailed": "无法加载 {{name}} 的工作区。请返回并重新打开。",
+      "workspaceLoading": "正在加载 {{name}} 的工作区…",
+      "workspaceNoHome": "{{name}} 还没有主聊天。对方打开 {{bot}} 后，主聊天就会开始。",
+      "workspaceNoTabs": "{{name}} 没有打开的标签页"
     },
     "offline": "离线",
     "telegram": {

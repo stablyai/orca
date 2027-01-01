@@ -36556,7 +36556,11 @@
       "viewing": "Visualizando o espaço de trabalho de {{name}}",
       "back": "Voltar",
       "backTip": "Voltar (Esc)",
-      "title": "Pessoas"
+      "title": "Pessoas",
+      "workspaceFailed": "Não foi possível carregar o espaço de trabalho de {{name}}. Volte e abra-o novamente.",
+      "workspaceLoading": "Carregando o espaço de trabalho de {{name}}…",
+      "workspaceNoHome": "{{name}} ainda não tem um Home Chat. Ele começa quando essa pessoa abre {{bot}}.",
+      "workspaceNoTabs": "{{name}} não tem abas abertas."
     },
     "offline": "Offline",
     "telegram": {

@@ -35847,7 +35847,11 @@
       "viewing": "Ansicht des Arbeitsbereichs von {{name}}",
       "back": "Zurück",
       "backTip": "Zurück (Esc)",
-      "title": "Personen"
+      "title": "Personen",
+      "workspaceFailed": "Der Arbeitsbereich von {{name}} konnte nicht geladen werden. Geh zurück und öffne ihn erneut.",
+      "workspaceLoading": "Arbeitsbereich von {{name}} wird geladen…",
+      "workspaceNoHome": "{{name}} hat noch keinen Home Chat. Er beginnt, wenn diese Person {{bot}} öffnet.",
+      "workspaceNoTabs": "{{name}} hat keine offenen Tabs."
     },
     "offline": "Offline",
     "telegram": {

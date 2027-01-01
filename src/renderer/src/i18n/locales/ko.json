@@ -35988,7 +35988,11 @@
       "viewing": "{{name}}의 워크스페이스 보는 중",
       "back": "뒤로",
       "backTip": "뒤로 (Esc)",
-      "title": "사람"
+      "title": "사람",
+      "workspaceFailed": "{{name}}님의 워크스페이스를 불러오지 못했습니다. 뒤로 돌아가서 다시 여세요.",
+      "workspaceLoading": "{{name}}님의 워크스페이스를 불러오는 중…",
+      "workspaceNoHome": "{{name}}님은 아직 홈 채팅이 없습니다. 이 사용자가 {{bot}}을(를) 열면 시작됩니다.",
+      "workspaceNoTabs": "{{name}}님에게 열린 탭이 없습니다."
     },
     "offline": "오프라인",
     "telegram": {
