@@ -19,7 +19,6 @@ import { useNativeChatDraft } from '../../../native-chat/drafts/use-native-chat-
 import {
   addRestoredNativeChatDraftImages,
   holdNativeChatStagedInput,
-  moveNativeChatStagedFiles,
   noteRestoredNativeChatHeldImages,
   type NativeChatStagedInput
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
@@ -44,26 +43,11 @@ function heldStagedInput(answers: BotItemHeldAnswers): NativeChatStagedInput {
   }
 }
 
-/** The files of held answers stay with the box that took them, which is another bot's once the item has moved. */
-function takeHeldFilesAlong(boxScope: string, scopeKey: string): void {
-  for (const [box, byAsk] of heldStagedInputsByBox) {
-    if (box !== boxScope && byAsk.has(scopeKey)) {
-      moveNativeChatStagedFiles(box, boxScope)
-      heldStagedInputsByBox.delete(box)
-      heldStagedInputsByBox.set(
-        boxScope,
-        new Map([...(heldStagedInputsByBox.get(boxScope) ?? []), ...byAsk])
-      )
-    }
-  }
-}
-
 function syncHeldStagedInput(
   boxScope: string,
   scopeKey: string,
   answers: BotItemHeldAnswers
 ): void {
-  takeHeldFilesAlong(boxScope, scopeKey)
   const input = heldStagedInput(answers)
   let byAsk = heldStagedInputsByBox.get(boxScope)
   if (!input.text && !input.attachments?.length) {
