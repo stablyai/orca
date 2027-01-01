@@ -7,10 +7,19 @@ import {
   readJournalDomainSubmissionAttempt,
   readJournalDomainSubmissionBody
 } from '../submissions/journal-domain-submission-records'
-import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
+import {
+  insertJournalDomainQueueRow,
+  journalDomainQueueRow,
+  replaceJournalDomainQueueRow
+} from '../journal-domain-queue-rows'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
+import { writeJournalDomainQueueReopenMark } from '../queued-messages/journal-domain-queue-reopen-mark'
+import {
+  queuedByPersonInOrca,
+  type QueuedMessageRow
+} from '../queued-messages/queued-message-table'
 import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-hold'
 
 /** A live rejection can race a Stop or write. Only the journal can prove the send is still queued. */
@@ -28,6 +37,83 @@ function keepRejectedSend(
     return queued && (failedStart || dispatch.rejection.neverReachedAgent === true)
   }
   return failedStart
+}
+
+/** A retry spends one press. Settle its own row before the ordinary queue can claim it again. */
+function returnRejectedCard(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  dispatch: Extract<ResolveDispatchInput, { state: 'rejected' }>,
+  position: number,
+  failedStart = false
+): QueuedMessageRow | null {
+  const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
+  if (
+    !attempt ||
+    attempt.admission.batchMessageIds ||
+    !keepRejectedSend(attempt, dispatch, failedStart)
+  ) {
+    return null
+  }
+  const returned = {
+    state: 'returned' as const,
+    holdReason: null,
+    returnedReason: dispatch.reason,
+    returnedRejection: dispatch.rejection
+  }
+  const family = attempt.admission.familyId
+  const prior = journalDomainQueueRow(db, target, family ?? dispatch.clientMessageId)
+  if (family !== null) {
+    if (
+      prior?.card.state !== 'dispatched' ||
+      prior.card.consumedAs !== dispatch.clientMessageId ||
+      !isQueuedAgentJournalSubmission(attempt.submission) ||
+      !queuedByPersonInOrca(prior.card) ||
+      prior.card.body.command ||
+      (attempt.admission.origin === 'host' && prior.card.deliveryMode === 'steer')
+    ) {
+      return null
+    }
+    const card = { ...prior.card, ...returned }
+    replaceJournalDomainQueueRow(db, target, prior, card)
+    return card
+  }
+  const body = readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
+  if (
+    prior ||
+    body?.kind !== 'message' ||
+    body.command ||
+    !unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body)
+  ) {
+    return null
+  }
+  const handle = attempt.admission.providerHandle
+  const handleAgent = handle ? (handle.kind === 'opaque' ? handle.agent : handle.kind) : undefined
+  const card = {
+    messageId: dispatch.clientMessageId,
+    body,
+    position,
+    fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
+    ...returned,
+    consumedAs: null,
+    queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
+    deliveryMode: 'queue' as const,
+    unattended: !attempt.admittedPersonal,
+    ...(!(
+      attempt.submission.targetSelection?.options &&
+      Object.keys(attempt.submission.targetSelection.options).length > 0
+    ) && attempt.admission.options
+      ? {
+          options: attempt.admission.options,
+          ...(handleAgent ? { optionsAgent: handleAgent } : {})
+        }
+      : {}),
+    ...(attempt.submission.targetSelection
+      ? { targetSelection: attempt.submission.targetSelection }
+      : {})
+  }
+  insertJournalDomainQueueRow(db, target, card)
+  return card
 }
 
 export function applyJournalDomainLifecycleDispatches(
@@ -71,53 +157,20 @@ export function applyJournalDomainLifecycleDispatches(
     ) - dispatches.length
   for (let dispatch of dispatches) {
     if (dispatch.state === 'rejected' && dispatch.rejection?.kind !== 'cancelled') {
-      const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
-      const body =
-        attempt && keepRejectedSend(attempt, dispatch, input.keepFailedStart)
-          ? readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
-          : null
-      if (
-        attempt &&
-        attempt.admission.familyId === null &&
-        body?.kind === 'message' &&
-        unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
-        !body.command &&
-        !journalDomainQueueRow(db, target, dispatch.clientMessageId)
-      ) {
-        const handle = attempt.admission.providerHandle
-        const handleAgent = handle
-          ? handle.kind === 'opaque'
-            ? handle.agent
-            : handle.kind
-          : undefined
-        const card = {
-          messageId: dispatch.clientMessageId,
-          body,
-          position: position++,
-          fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
-          state: 'returned' as const,
-          holdReason: null,
-          returnedReason: dispatch.reason,
-          returnedRejection: dispatch.rejection,
-          consumedAs: null,
-          queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
-          deliveryMode: 'queue' as const,
-          unattended: !attempt.admittedPersonal,
-          ...(!(
-            attempt.submission.targetSelection?.options &&
-            Object.keys(attempt.submission.targetSelection.options).length > 0
-          ) && attempt.admission.options
-            ? {
-                options: attempt.admission.options,
-                ...(handleAgent ? { optionsAgent: handleAgent } : {})
-              }
-            : {}),
-          ...(attempt.submission.targetSelection
-            ? { targetSelection: attempt.submission.targetSelection }
-            : {})
-        }
-        insertJournalDomainQueueRow(db, target, card)
+      const card = returnRejectedCard(db, target, dispatch, position, input.keepFailedStart)
+      if (card) {
         const sequence = result.cursor.sequence + 1
+        // The same personal hold as a lost conversation: only Resume or a person's send lifts it.
+        if (
+          queuedByPersonInOrca(card) &&
+          db
+            .prepare(`SELECT 1 FROM journal_queue_cards INDEXED BY journal_queue_order
+              WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'
+              AND position>? LIMIT 1`)
+            .get(target.sessionId, target.epoch, card.position)
+        ) {
+          writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'lost-conversation')
+        }
         appendJournalSqlEvent(
           db,
           target,
@@ -130,7 +183,10 @@ export function applyJournalDomainLifecycleDispatches(
         result.cards.push(card)
         result.inputChanged = true
         result.coordinates.push({ kind: 'queue', epoch: target.epoch, seq: sequence })
-        dispatch = { ...dispatch, keptAsQueuedMessageId: dispatch.clientMessageId }
+        if (card.consumedAs === null) {
+          position++
+          dispatch = { ...dispatch, keptAsQueuedMessageId: card.messageId }
+        }
       }
     }
     const commit = applyJournalDomainDispatch(
