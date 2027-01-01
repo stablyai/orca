@@ -9,7 +9,11 @@ import { structuredSessionOperationId } from '../../session/native-chat/agent-se
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
-import { releaseLauncherStartId, reserveLauncherStartId } from './launcher-start-id'
+import {
+  releaseLauncherStartId,
+  reserveLauncherStartId,
+  stopAwaitingLauncherStart
+} from './launcher-start-id'
 import { startLauncherThread, type StartedThread } from './start-launcher-thread'
 import type { LauncherPhotos } from './launcher-bot-photos'
 import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
@@ -83,7 +87,7 @@ export function useLauncherThreadStart(args: {
       const currentRetry = retry.current
       const agent = isTuiAgent(args.agent) ? args.agent : null
       const startId =
-        !bot && place && agent && prompt.trim()
+        !bot && place && client && agent && prompt.trim()
           ? await reserveLauncherStartId(
               args.draftKey,
               JSON.stringify([place.worktreeId, agent, args.sessionOptions]),
@@ -118,7 +122,7 @@ export function useLauncherThreadStart(args: {
               sessionOptions: args.sessionOptions,
               hostSettings: args.hostSettings,
               operationId: startId?.id
-            })
+            }).finally(() => startId && stopAwaitingLauncherStart(startId.id))
           : null
       unanswered.current = null
       if (!result) {

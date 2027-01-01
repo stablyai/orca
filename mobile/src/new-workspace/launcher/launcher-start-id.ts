@@ -24,6 +24,9 @@ function readSavedStart(saved: string | undefined): SavedStart | null {
   }
 }
 
+/** Ids whose answer is still on its way: the same text sent meanwhile is another task. */
+const waiting = new Set<string>()
+
 /** The computer refuses an id this old. */
 const isExpired = (id: string) =>
   Date.now() - (parseAgentSessionOperationTimestamp(id) ?? 0) >
@@ -39,10 +42,17 @@ export async function reserveLauncherStartId(
   text: string
 ): Promise<LauncherStartId> {
   const saved = readSavedStart(readDurableDraftFields(key).start)
-  if (saved?.target === target && saved.text === text && !isExpired(saved.id)) {
+  if (
+    saved?.target === target &&
+    saved.text === text &&
+    !waiting.has(saved.id) &&
+    !isExpired(saved.id)
+  ) {
+    waiting.add(saved.id)
     return { id: saved.id, again: true }
   }
   const id = structuredSessionOperationId()
+  waiting.add(id)
   updateDurableDraftField(key, 'start', JSON.stringify({ id, target, text } satisfies SavedStart))
   await flushDurableDraftFields(key)
   return { id, again: false }
@@ -53,3 +63,14 @@ export const releaseLauncherStartId = (key: string, id: string) =>
   updateDurableDraftField(key, 'start', (current) =>
     readSavedStart(current)?.id === id ? '' : current
   )
+
+/** The start ended, with an answer or without one. */
+export const stopAwaitingLauncherStart = (id: string) => void waiting.delete(id)
+
+/** Cleared text typed again is a new task, unless a send may still put the cleared text back. */
+export function forgetClearedLauncherStart(key: string): void {
+  const { prompt, sending, start } = readDurableDraftFields(key)
+  if (start && !sending && !prompt?.trim()) {
+    updateDurableDraftField(key, 'start', '')
+  }
+}
