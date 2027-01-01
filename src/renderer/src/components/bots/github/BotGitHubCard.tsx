@@ -182,7 +182,7 @@ export function BotGitHubCard({
     view.status === 'ready' &&
     !!view.github.accounts &&
     !isPairedWebClientWindow()
-  const own = useGitHubOwnAccount(bot, view, worksAs)
+  const own = useGitHubOwnAccount(bot, view)
   return (
     <BotConnectorRow
       connector={{ id: 'github', Icon: GitHubIcon }}

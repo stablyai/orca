@@ -16,6 +16,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botGitHubConnectCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotGitHub } from '@/lib/bot-github-state'
 import type { Bot } from '#shared/bot-types'
+import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import {
   BotGitHubConnectRun,
   type BotGitHubConnectView
@@ -48,18 +49,19 @@ function useConnectRun(
 ): { view: BotGitHubConnectView; run: BotGitHubConnectRun | null } {
   const [view, setView] = useState<BotGitHubConnectView>({ kind: 'starting' })
   const [run, setRun] = useState<BotGitHubConnectRun | null>(null)
-  const connected = React.useEffectEvent(() => {
-    void refreshBotGitHub(hostId)
-    onConnected()
-  })
+  const connected = React.useEffectEvent(onConnected)
   useEffect(() => {
-    const next = new BotGitHubConnectRun(botGitHubConnectCalls(hostId, id), (shown) => {
-      if (shown.kind === 'connected') {
-        connected()
-      } else {
-        setView(shown)
-      }
-    })
+    const next = new BotGitHubConnectRun(
+      botGitHubConnectCalls(hostId, id),
+      (shown) => {
+        if (shown.kind === 'connected') {
+          connected()
+        } else {
+          setView(shown)
+        }
+      },
+      () => void refreshBotGitHub(hostId)
+    )
     setRun(next)
     void next.start()
     return () => next.stop()
@@ -134,7 +136,7 @@ function ConnectSteps({
         )}
       </DialogHeader>
       {view.kind === 'code' ? (
-        <ConnectCode userCode={view.userCode} page={view.page} />
+        <ConnectCode userCode={view.userCode} />
       ) : view.kind === 'starting' ? (
         <p role="status" className="flex h-24 items-center justify-center">
           <LoadingSpinner />
@@ -146,7 +148,10 @@ function ConnectSteps({
       <DialogFooter>
         {cancel}
         {view.kind === 'code' ? (
-          <Button size="sm" onClick={() => openAppHttpLink(view.page, { destination: 'system' })}>
+          <Button
+            size="sm"
+            onClick={() => openAppHttpLink(GITHUB_CODE_PAGE, { destination: 'system' })}
+          >
             <ExternalLink />
             {t('bots.github.connectAccount.open', 'Open GitHub')}
           </Button>
@@ -160,7 +165,7 @@ function ConnectSteps({
   )
 }
 
-function ConnectCode({ userCode, page }: { userCode: string; page: string }): React.JSX.Element {
+function ConnectCode({ userCode }: { userCode: string }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="flex flex-col items-center gap-2 rounded-lg border border-border py-4">
@@ -174,8 +179,11 @@ function ConnectCode({ userCode, page }: { userCode: string; page: string }): Re
         />
       </span>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="select-text">{page.replace(/^https:\/\//, '')}</span>
-        <CopyTextButton text={page} label={t('bots.github.connectAccount.copyLink', 'Copy link')} />
+        <span className="select-text">{GITHUB_CODE_PAGE.replace(/^https:\/\//, '')}</span>
+        <CopyTextButton
+          text={GITHUB_CODE_PAGE}
+          label={t('bots.github.connectAccount.copyLink', 'Copy link')}
+        />
       </span>
       <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <LoadingSpinner className="size-3" />

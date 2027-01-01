@@ -204,6 +204,7 @@ export function MobileBotGitHubPage(props: {
     bot,
     state,
     online: props.online,
+    banner: props.banner,
     refresh: github.refresh,
     onUnreachable: () => void report({ ok: false, error: HOST_OFFLINE })
   })

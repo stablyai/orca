@@ -8,10 +8,7 @@ import { botGitHubConnectCalls } from '@/lib/bot-connector-host-calls'
 import { type BotGitHubView, refreshBotGitHub } from '@/lib/bot-github-state'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import type { Bot } from '#shared/bot-types'
-import {
-  hasConnectedGitHubAccount,
-  mayConnectGitHubAccount
-} from '#shared/connector-bot-github-contract'
+import { gitHubOwnAccount } from '#shared/connector-bot-github-contract'
 import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
 import type { BotConnectorActions, BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import { botErrorMessage } from '../core/bot-presentation'
@@ -33,8 +30,7 @@ export function gitHubRowWarning(
 
 export function useGitHubOwnAccount(
   bot: Bot,
-  view: BotGitHubView,
-  worksAs: ConnectorWorksAs | undefined
+  view: BotGitHubView
 ): {
   isConnected: boolean
   menu: BotConnectorActions['extra']
@@ -45,11 +41,12 @@ export function useGitHubOwnAccount(
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const [connecting, setConnecting] = useState(false)
-  const mayConnect =
-    !bot.shareViewer &&
-    mayConnectGitHubAccount(view.status === 'ready' ? view.github : null, bot.id)
+  const { isConnected, login, mayConnect } = gitHubOwnAccount(
+    view.status === 'ready' ? view.github : null,
+    bot.id,
+    Boolean(bot.shareViewer)
+  )
   const connect = mayConnect ? () => setConnecting(true) : undefined
-  const isConnected = hasConnectedGitHubAccount(worksAs)
 
   const disconnect = async (login: string): Promise<void> => {
     const confirmed = await confirm({
@@ -67,14 +64,13 @@ export function useGitHubOwnAccount(
       return
     }
     await botGitHubConnectCalls(bot.hostId, bot.id)
-      .disconnect()
+      .disconnect(login)
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
     await refreshBotGitHub(bot.hostId)
   }
 
-  const login = isConnected && worksAs && worksAs.kind !== 'bot' ? worksAs.name : null
   const menu =
-    login !== null && !bot.shareViewer
+    login !== null
       ? [
           {
             key: 'disconnect-account',

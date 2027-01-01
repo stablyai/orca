@@ -1,8 +1,9 @@
 // As the desktop's GitHubConnectAccountDialog: a code for GitHub's page, then whether the bot uses who
 // signed in there.
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
+import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import {
   BotGitHubConnectRun,
   type BotGitHubConnectCalls,
@@ -11,7 +12,6 @@ import {
 import { DeviceCodeSteps } from '../../accounts/sign-in/MobileHostAccountSignInSheet'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -22,12 +22,10 @@ import {
   gitHubCancelConnect,
   gitHubConnectAccount,
   gitHubConnectState,
-  gitHubDisconnectAccount,
   gitHubUseAccount
 } from './bot-connector-account-operations'
-import { connectorLinkTarget, GITHUB_LINK_HOSTS } from './connector-link'
 
-const NOW_OR_NEVER = { failWhenDisconnected: true }
+export const NOW_OR_NEVER = { failWhenDisconnected: true }
 
 function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
   return {
@@ -50,19 +48,27 @@ function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
 export function MobileGitHubConnectAccount({
   client,
   bot,
+  banner,
   onClose,
-  onConnected
+  onConnected,
+  refresh
 }: {
   client: RpcClient
   bot: { id: string; name: string }
+  /** Says that the computer is out of reach. */
+  banner: ReactNode
   onClose: () => void
   onConnected: () => void
+  /** Reads the bot's page again: the computer may have saved the account. */
+  refresh: () => Promise<void>
 }) {
   const t = useMobileTranslation()
   const [view, setView] = useState<BotGitHubConnectView>({ kind: 'starting' })
   const [run, setRun] = useState<BotGitHubConnectRun | null>(null)
+  // Never a dependency: a new one must not start another code.
+  const reread = useEffectEvent(() => void refresh())
   useEffect(() => {
-    const next = new BotGitHubConnectRun(connectCalls(client, bot.id), setView)
+    const next = new BotGitHubConnectRun(connectCalls(client, bot.id), setView, () => reread())
     setRun(next)
     void next.start()
     return () => next.stop()
@@ -74,8 +80,6 @@ export function MobileGitHubConnectAccount({
     }
   }, [isConnected, onConnected])
   const again = () => void run?.start()
-  // Only GitHub's own page is ever opened, whatever the host says.
-  const page = view.kind === 'code' ? connectorLinkTarget(view.page, GITHUB_LINK_HOSTS) : null
   return (
     <>
       <SheetHeader
@@ -88,6 +92,7 @@ export function MobileGitHubConnectAccount({
         }
         leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onClose }}
       />
+      {banner}
       {view.kind === 'signed-in' ? (
         <>
           <SettingsNote>
@@ -111,7 +116,7 @@ export function MobileGitHubConnectAccount({
             />
           </SettingsSection>
         </>
-      ) : view.kind === 'code' && page ? (
+      ) : view.kind === 'code' ? (
         <>
           <SettingsNote>
             {t(
@@ -120,7 +125,7 @@ export function MobileGitHubConnectAccount({
               { bot: bot.name }
             )}
           </SettingsNote>
-          <DeviceCodeSteps key={view.userCode} url={page} userCode={view.userCode} />
+          <DeviceCodeSteps key={view.userCode} url={GITHUB_CODE_PAGE} userCode={view.userCode} />
         </>
       ) : view.kind === 'starting' || view.kind === 'connected' ? (
         <MobileStateView
@@ -132,9 +137,9 @@ export function MobileGitHubConnectAccount({
         <MobileStateView
           icon={CircleAlert}
           title={
-            view.kind === 'ended' && view.reason === 'expired'
+            view.reason === 'expired'
               ? t('bots.github.connectAccount.expired', 'The code expired.')
-              : view.kind === 'ended' && view.reason === 'denied'
+              : view.reason === 'denied'
                 ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
                 : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
           }
@@ -145,45 +150,5 @@ export function MobileGitHubConnectAccount({
         />
       )}
     </>
-  )
-}
-
-export function MobileGitHubDisconnectConfirm({
-  client,
-  bot,
-  login,
-  onClose,
-  onDone
-}: {
-  client: RpcClient
-  bot: { id: string; name: string }
-  login: string
-  onClose: () => void
-  /** Settles either way; false when the host couldn't be reached. */
-  onDone: (disconnected: boolean) => void
-}) {
-  const t = useMobileTranslation()
-  return (
-    <ConfirmContent
-      title={t('bots.github.connectAccount.disconnectTitle', 'Disconnect @{{login}}?', { login })}
-      message={t(
-        'bots.github.connectAccount.disconnectNote',
-        '{{bot}} no longer works on GitHub as @{{login}}.',
-        { bot: bot.name, login }
-      )}
-      confirmLabel={t('bots.github.connectAccount.disconnect', 'Disconnect')}
-      destructive
-      onCancel={onClose}
-      onConfirm={() => {
-        onClose()
-        void gitHubDisconnectAccount
-          .request(client, { botId: bot.id }, NOW_OR_NEVER)
-          .then((reply) => gitHubDisconnectAccount.interpret(reply))
-          .then(
-            () => onDone(true),
-            () => onDone(false)
-          )
-      }}
-    />
   )
 }

@@ -174,12 +174,22 @@ export function hasConnectedGitHubAccount(worksAs: ConnectorWorksAs | undefined)
   return worksAs?.kind === 'stopped' || (worksAs?.kind === 'account' && worksAs.connected === true)
 }
 
-/** Whether an account can be connected to the bot on its host. */
-export function mayConnectGitHubAccount(
+/** The account given to the bot, and what the person looking can do with it: a teammate nothing. */
+export function gitHubOwnAccount(
   state: ConnectorGitHubState | null,
-  botId: string
-): boolean {
-  return state?.worksAs?.some((entry) => entry.botId === botId && entry.mayConnect) === true
+  botId: string,
+  teammate: boolean
+): { isConnected: boolean; isStopped: boolean; login: string | null; mayConnect: boolean } {
+  const entry = state?.worksAs?.find((one) => one.botId === botId)
+  const as = entry?.as
+  const isConnected = hasConnectedGitHubAccount(as)
+  return {
+    isConnected,
+    isStopped: as?.kind === 'stopped',
+    /** The one to disconnect. */
+    login: isConnected && !teammate && as && as.kind !== 'bot' ? as.name : null,
+    mayConnect: !teammate && entry?.mayConnect === true
+  }
 }
 
 /** The account the bot works as on GitHub, as it is written there; undefined where its host doesn't say. */

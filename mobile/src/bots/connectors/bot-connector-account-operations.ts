@@ -2,6 +2,10 @@
 // phone's bot allowlist.
 // The trip's own answers are BotSlackResult, as the host's other connector calls are.
 import * as z from 'zod'
+import {
+  BotGitHubConnectStart,
+  BotGitHubConnectState
+} from '#shared/bots/connectors/bot-github-connect'
 import { GoogleSetupStepStateSchema } from '#shared/google/google-setup-run'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -87,27 +91,8 @@ export const gitHubSetDefaultBot = operation(
 export const gitHubUnlink = operation('bots.github.unlink', result(z.unknown().optional()))
 
 /** Connecting an account to one bot: a code for GitHub's page, then who signed in there. */
-export const gitHubConnectAccount = operation(
-  'bots.github.connectAccount',
-  z.looseObject({
-    connectId: z.string(),
-    userCode: z.string(),
-    page: z.string(),
-    intervalMs: z.number(),
-    expiresAt: z.number()
-  })
-)
-export const gitHubConnectState = operation(
-  'bots.github.connectState',
-  z.discriminatedUnion('kind', [
-    z.looseObject({ kind: z.literal('waiting') }),
-    z.looseObject({ kind: z.literal('signed-in'), login: z.string() }),
-    z.looseObject({
-      kind: z.literal('ended'),
-      reason: z.enum(['expired', 'denied', 'failed']).catch('failed')
-    })
-  ])
-)
+export const gitHubConnectAccount = operation('bots.github.connectAccount', BotGitHubConnectStart)
+export const gitHubConnectState = operation('bots.github.connectState', BotGitHubConnectState)
 export const gitHubUseAccount = operation(
   'bots.github.useAccount',
   z.looseObject({ connected: z.boolean() })

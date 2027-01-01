@@ -4,6 +4,8 @@ import type { BotGitHubConnectStart, BotGitHubConnectState } from './bot-github-
 
 // The host asks GitHub at GitHub's own pace; this only hears its answer.
 const ASK_HOST_EVERY_MS = 1_500
+// How long GitHub's codes last.
+const CODE_LASTS_MS = 15 * 60_000
 
 export type BotGitHubConnectCalls = {
   start: () => Promise<BotGitHubConnectStart>
@@ -14,20 +16,24 @@ export type BotGitHubConnectCalls = {
 
 export type BotGitHubConnectView =
   | { kind: 'starting' }
-  | { kind: 'code'; userCode: string; page: string }
+  | { kind: 'code'; userCode: string }
   | { kind: 'signed-in'; login: string; using: boolean }
   | { kind: 'connected' }
   | { kind: 'ended'; reason: 'expired' | 'denied' | 'failed' }
 
 export class BotGitHubConnectRun {
+  /** Null once the person said yes: that is asked once, and closing no longer takes it back. */
   private connectId: string | null = null
+  private expiresAt = 0
   /** Each start ends the one before, whose late answers then count for nothing. */
   private round = 0
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly calls: BotGitHubConnectCalls,
-    private readonly show: (view: BotGitHubConnectView) => void
+    private readonly show: (view: BotGitHubConnectView) => void,
+    /** The host may have saved the account, also where its answer was lost or nobody looks any more. */
+    private readonly mayHaveChanged: () => void
   ) {}
 
   /** A new code: at first, for somebody else, or after one that ended. */
@@ -36,13 +42,14 @@ export class BotGitHubConnectRun {
     const round = this.round
     this.show({ kind: 'starting' })
     try {
-      const { connectId, userCode, page } = await this.calls.start()
+      const { connectId, userCode, expiresInMs = CODE_LASTS_MS } = await this.calls.start()
       if (round !== this.round) {
         void this.calls.cancel(connectId).catch(() => undefined)
         return
       }
       this.connectId = connectId
-      this.show({ kind: 'code', userCode, page })
+      this.expiresAt = Date.now() + expiresInMs
+      this.show({ kind: 'code', userCode })
       this.askSoon(connectId, round)
     } catch {
       this.end(round, 'failed')
@@ -54,16 +61,17 @@ export class BotGitHubConnectRun {
     if (!connectId) {
       return
     }
+    this.connectId = null
     this.show({ kind: 'signed-in', login, using: true })
+    // Without an answer only the bot's page can say, so it is shown again rather than a failure.
     const connected = await this.calls.use(connectId).then(
       (answer) => answer.connected,
-      () => false
+      () => true
     )
-    if (round !== this.round) {
-      return
+    this.mayHaveChanged()
+    if (round === this.round) {
+      this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason: 'failed' })
     }
-    this.connectId = null
-    this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason: 'failed' })
   }
 
   /** Closed or started again: a code nobody confirmed connects nothing. */
@@ -82,8 +90,12 @@ export class BotGitHubConnectRun {
   }
 
   private async ask(connectId: string, round: number): Promise<void> {
-    // A host out of reach for a moment doesn't end the code.
-    const state = await this.calls.state(connectId).catch(() => ({ kind: 'waiting' }) as const)
+    // A host out of reach for a moment doesn't end the code; its time does.
+    const state = await this.calls
+      .state(connectId)
+      .catch((): BotGitHubConnectState =>
+        Date.now() < this.expiresAt ? { kind: 'waiting' } : { kind: 'ended', reason: 'expired' }
+      )
     if (round !== this.round) {
       return
     }

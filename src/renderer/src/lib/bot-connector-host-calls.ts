@@ -191,7 +191,8 @@ export function botGitHubConnectCalls(hostId: ExecutionHostId, botId: string) {
     use: (connectId: string) => callRuntimeRpc(target, 'bots.github.useAccount', { connectId }),
     cancel: (connectId: string) =>
       callRuntimeRpc(target, 'bots.github.cancelConnect', { connectId }),
-    disconnect: () => callRuntimeRpc(target, 'bots.github.disconnectAccount', { botId })
+    disconnect: (login: string) =>
+      callRuntimeRpc(target, 'bots.github.disconnectAccount', { botId, login })
   }
 }
 
