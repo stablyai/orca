@@ -157,7 +157,7 @@ export function NativeChatMessageList({
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
   const { liveTurnKey } = turnRows
   const shown = useNativeChatShownRows(turnRows)
-  const { messages: rows, turnKeys, structureMessages } = shown
+  const { turnKeys } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
   const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
@@ -173,23 +173,17 @@ export function NativeChatMessageList({
     workingStartedAt,
     settledTurns
   })
-  const {
-    expandedTurnIds,
-    expandTurn,
-    onToggleExpandedTurn,
-    turnToggleRevision,
-    holdingWork,
-    turnChange
-  } = useNativeChatTurnFoldMotion({
-    scrollRef,
-    transcriptKey,
-    isVisible,
-    isWorking: turnWorking,
-    liveTurnKey,
-    turnKeys,
-    turnStatuses,
-    reading: historyRetention.reading
-  })
+  const { turnDisclosure, expandTurn, turnToggleRevision, holdingWork, turnChange } =
+    useNativeChatTurnFoldMotion({
+      scrollRef,
+      transcriptKey,
+      isVisible,
+      isWorking: turnWorking,
+      liveTurnKey,
+      turnKeys,
+      turnStatuses,
+      reading: historyRetention.reading
+    })
   const displayWorking = working || holdingWork
   // The host's status can clear just before the turn's end arrives; the Stop its rows record holds.
   const stopping = stopRequested || (working && hostWork?.stopTaken === true)
@@ -206,22 +200,22 @@ export function NativeChatMessageList({
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const transcript = useNativeChatTranscriptSlots({
     ...turnRows,
+    ...shown,
     hasOlder: hasMore,
-    agentName: session.agent,
+    session,
     transcriptKey,
-    readCurrent: session.readCurrent,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,
     timedRows,
     typography,
-    messages: rows,
-    structureMessages,
-    turnKeys,
+    isVisible,
+    botHome,
+    loadedMessageIds,
     receipts,
     turnStatuses: tail.turnBars,
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
-    expandedTurnKeys: expandedTurnIds,
+    ...turnDisclosure,
     isWorking: displayWorking,
     turnEnded: holdingWork && !working,
     queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
@@ -250,7 +244,7 @@ export function NativeChatMessageList({
   const newRows = useNativeChatNewRowsMarker(
     slots,
     waitingSlots,
-    expandedTurnIds,
+    transcript.expandedTurnKeys,
     isVisible && session.readCurrent === true,
     transcriptKey
   )
@@ -396,11 +390,11 @@ export function NativeChatMessageList({
     expandSignal,
     revealedDiff: navigationRequest.revealedDiff,
     taskListPredecessors,
-    expandedTurnIds,
+    expandedTurnIds: transcript.expandedTurnKeys,
     latestTurnKey,
     deliveryNotices,
     runtimeContext,
-    onToggleExpandedTurn,
+    onToggleExpandedTurn: transcript.onToggleExpandedTurn,
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff

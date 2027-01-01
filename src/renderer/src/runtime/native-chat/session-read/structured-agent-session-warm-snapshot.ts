@@ -78,7 +78,8 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
     actionablePromptIds: state.actionablePromptIds,
     working: state.working,
     backgroundTasks: state.backgroundTasks,
-    unloadedTurnRevisions: state.unloadedTurnRevisions
+    unloadedTurnRevisions: state.unloadedTurnRevisions,
+    transcriptGeneration: state.transcriptGeneration
   }
 }
 
