@@ -21,8 +21,17 @@ export function restorePastedCodeLines(root: Element, context?: ResolvedPos): vo
       code?.querySelector(CODE_LINE) &&
       !code.querySelector(joinsText ? `${NOT_PLAIN_TEXT}, div` : NOT_PLAIN_TEXT)
     ) {
-      code.textContent = readCodeLines(code)
-      moveOutOfCode(pre, code)
+      const text = readCodeLines(code)
+      if (code === pre) {
+        // The first one names the language.
+        const first =
+          pre.querySelector('code')?.cloneNode() ?? pre.ownerDocument.createElement('code')
+        first.textContent = text
+        pre.replaceChildren(first)
+      } else {
+        code.textContent = text
+        moveOutOfCode(pre, code)
+      }
     }
   }
 }
@@ -55,7 +64,7 @@ function moveOutOfCode(pre: Element, code: Element): void {
 }
 
 function hasContent(element: Element): boolean {
-  return Boolean(element.textContent?.trim()) || element.querySelector('img') !== null
+  return Boolean(element.textContent?.trim()) || element.querySelector('img, hr') !== null
 }
 
 function takesCodeBlock($pos: ResolvedPos): boolean {
@@ -102,7 +111,12 @@ function restoreLooseLines(root: Element, takesBlock: boolean): void {
     return
   }
   for (const line of lines.slice(1)) {
-    if (line.localName !== 'div' && !line.previousSibling?.textContent?.endsWith('\n')) {
+    const before = line.previousSibling
+    const isBroken =
+      before?.nodeName === 'BR' ||
+      before?.lastChild?.nodeName === 'BR' ||
+      before?.textContent?.endsWith('\n')
+    if (line.localName !== 'div' && !isBroken) {
       line.before(root.ownerDocument.createElement('br'))
     }
   }
