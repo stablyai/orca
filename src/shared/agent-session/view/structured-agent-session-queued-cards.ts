@@ -97,6 +97,21 @@ export function queuedMessageCardContent(
   }
 }
 
+/** A client's own sends still on their way to the host's queue. */
+export function sendingQueuedMessageCards(
+  entries: readonly { clientMessageId: string; body: AgentSessionQueuedMessage['body'] }[],
+  chatAgent?: string
+): QueuedMessageCard[] {
+  return entries.map((entry, index) => ({
+    messageId: entry.clientMessageId,
+    // After every card the host holds, in send order.
+    position: Number.MAX_SAFE_INTEGER - entries.length + index,
+    ...queuedMessageCardContent(entry.body, chatAgent),
+    state: 'waiting',
+    hold: 'sending'
+  }))
+}
+
 /** Agents whose adapter can end just the running turn (`interruptTurn`). */
 const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 

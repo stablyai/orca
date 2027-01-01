@@ -5,7 +5,6 @@ import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-sess
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { handedOffQueuedMessageIds } from '../../../../../shared/agent-session/view/structured-agent-session-draft-hand-off'
 import {
-  queuedMessageCardContent,
   queuedMessageSteersIn,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -42,20 +41,6 @@ export function unconfirmedSendAwaitsHost(
     ...(queuedMessages ?? []).map((message) => message.messageId)
   ])
   return unconfirmed.some((entry) => !recorded.has(entry.clientMessageId))
-}
-
-export function sendingQueuedMessageCards(
-  entries: readonly StructuredAgentSessionPendingSend[],
-  chatAgent?: string
-): QueuedMessageCard[] {
-  return entries.map((entry, index) => ({
-    messageId: entry.clientMessageId,
-    // After every card the host holds, in send order.
-    position: Number.MAX_SAFE_INTEGER - entries.length + index,
-    ...queuedMessageCardContent(entry.body, chatAgent),
-    state: 'waiting',
-    hold: 'sending'
-  }))
 }
 
 /** Host-owned cards and active queue requests stay out of transcript echoes; recorded sends remain until their row arrives. */

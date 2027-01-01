@@ -21,6 +21,7 @@ import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
   queuedMessageReturnedNotice,
+  sendingQueuedMessageCards,
   type QueuedMessageCard
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 // The shared projection decides each card's hold; this layer words it for the phone.
@@ -83,7 +84,6 @@ function queuedMessageCardCaption(
             "Couldn't send — tap Send to retry once the agent finishes"
           )
         : t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
-    // The phone draws no card for a send still on its way.
     case 'sending':
       return null
     case 'turn':
@@ -148,6 +148,20 @@ export function mobileQueuedMessageCards(
       facts.hostUpdate,
       facts.agentWorking === true
     )
+  }))
+}
+
+/** This phone's sends on their way to the queue, drawn after every card the host holds. */
+export function mobileSendingQueuedMessageCards(
+  sends: Parameters<typeof sendingQueuedMessageCards>[0],
+  chatAgent: string | undefined,
+  t: Translate
+): MobileQueuedMessageCard[] {
+  return sendingQueuedMessageCards(sends, chatAgent).map((card) => ({
+    ...card,
+    ...queuedMessageCardWords(card, t),
+    needsAttention: false,
+    caption: null
   }))
 }
 

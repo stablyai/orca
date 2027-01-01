@@ -206,7 +206,8 @@ function QueuedMessageCardContents({
   const returned = card.state === 'returned'
   const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
-  const busy = busyControl !== undefined
+  // The host has no card to act on until it answers a send.
+  const busy = busyControl !== undefined || card.hold === 'sending'
   const sendNow = queuedMessageCardSendNowAction(
     card,
     agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),

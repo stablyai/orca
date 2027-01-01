@@ -22,6 +22,7 @@ import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   createStatedFailureFacts,
   mobileQueuedMessageCards,
+  mobileSendingQueuedMessageCards,
   type MobileQueuedMessageCard
 } from './mobile-structured-queued-message-cards'
 import {
@@ -46,7 +47,8 @@ const CLEAR_DELETE_CONCURRENCY = 8
 export type MobileQueuedMessageEdit = (messageId: string, onCopied?: () => void) => Promise<boolean>
 
 export type MobileStructuredQueuedMessageControls = {
-  /** Every message the host holds, other agents' waiting mail included, in queue order. */
+  /** Every message the host holds, other agents' waiting mail included, in queue order, then this
+   *  phone's own on their way there. */
   cards: MobileQueuedMessageCard[]
   send: (messageId: string) => Promise<boolean>
   sendAll?: QueueBatchControl
@@ -94,6 +96,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   batchPromptOpen?: boolean
   batchStopping?: boolean
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
+  /** This phone's sends on their way to the queue. */
+  queueing?: Parameters<typeof mobileSendingQueuedMessageCards>[0]
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]
   agentWorking?: boolean
@@ -153,6 +157,15 @@ export function useMobileStructuredQueuedMessageControls(args: {
     submissions,
     t
   ])
+  const heldCards = useQueuedCommandStop(args, allCards)
+  const { chatAgent, queueing } = args
+  const cards = useMemo(
+    () =>
+      queueing?.length
+        ? [...heldCards, ...mobileSendingQueuedMessageCards(queueing, chatAgent, t)]
+        : heldCards,
+    [chatAgent, heldCards, queueing, t]
+  )
   const resolved = useCallback(
     (accepted: boolean): boolean => {
       if (accepted) {
@@ -299,7 +312,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   )
 
   return {
-    cards: useQueuedCommandStop(args, allCards),
+    cards,
     send,
     sendAll,
     delete: deleteDraft,
