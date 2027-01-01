@@ -4,6 +4,7 @@ import type {
   RepoHookSettings
 } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '#shared/repository/repo-types'
+import { applyHookSettingsChange } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
   areHookSettingsDraftsEqual,
@@ -65,6 +66,9 @@ export function useRepositoryHookSettingsDraft({
   )
   const hookSettingsDraftRef = useRef(hookSettingsDraft)
   const unsavedChangeRef = useRef<HookSettingsChange>({})
+  // Shown over the stored settings until the last save is answered.
+  const unansweredChangeRef = useRef<HookSettingsChange>({})
+  const [savesAnswered, setSavesAnswered] = useState(0)
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
@@ -106,8 +110,10 @@ export function useRepositoryHookSettingsDraft({
         }
         // An answered save, already reported, must not hold a later window close.
         lastPersistRef.current = undefined
+        unansweredChangeRef.current = {}
         if (saved !== false) {
           forgetSaved(unsaved, change)
+          setSavesAnswered((count) => count + 1)
           const { setupScript, archiveScript } = unsavedChangeRef.current
           if (owner === localCommandsRepoIdentityRef.current) {
             onSavedRef.current?.({
@@ -135,6 +141,7 @@ export function useRepositoryHookSettingsDraft({
     (persist: UpdateHookSettings) => {
       const change = { ...unsavedChangeRef.current }
       localCommandsDraftDirtyRef.current = false
+      Object.assign(unansweredChangeRef.current, change)
       reportSave(persist(hookSettingsDraftRef.current, change), change)
     },
     [reportSave]
@@ -224,7 +231,7 @@ export function useRepositoryHookSettingsDraft({
     if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
       localCommandsPersistForRepoRef.current = onUpdateHookSettings
       if (!localCommandsDraftDirtyRef.current) {
-        syncHookSettingsDraft(next)
+        syncHookSettingsDraft(applyHookSettingsChange(next, unansweredChangeRef.current))
       }
       return
     }
@@ -232,6 +239,7 @@ export function useRepositoryHookSettingsDraft({
     localCommandsRepoIdentityRef.current = repoHostIdentity
     localCommandsPersistForRepoRef.current = onUpdateHookSettings
     unsavedChangeRef.current = {}
+    unansweredChangeRef.current = {}
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
   }, [
@@ -239,6 +247,7 @@ export function useRepositoryHookSettingsDraft({
     onUpdateHookSettings,
     repo.hookSettings,
     repoHostIdentity,
+    savesAnswered,
     syncHookSettingsDraft
   ])
 
