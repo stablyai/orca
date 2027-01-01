@@ -344,11 +344,16 @@ it.each(['before', 'during'])('ends the wait for a switch in a chat paused %s it
   const { host } = ctx.rig
   let paused = when === 'before'
   host.deps.chatPaused = () => paused
+  const adapter = host.deps.usageLimitAutoContinue!.automaticSwitchAdapters!.get('claude')!
+  const move = adapter.switch
+  vi.spyOn(adapter, 'switch').mockImplementation((args) => {
+    paused = true
+    return move(args)
+  })
   try {
     const turn = await ctx.failWithUsageLimit()
     const settled = vi.fn()
     void host.usageLimitContinue.awaitLimitSwitch(SESSION, turn).then(settled)
-    paused = true
     await eventually(async () => {
       await host.usageLimitContinue.tick()
       expect(settled).toHaveBeenCalledTimes(1)
