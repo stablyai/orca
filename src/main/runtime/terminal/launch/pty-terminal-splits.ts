@@ -62,6 +62,7 @@ type PtyTerminalSplitStarts = TerminalStarts & {
   pairedRendererTerminals: PairedRendererTerminals
 }
 
+type SpawnResult = Awaited<ReturnType<typeof spawnInAdmittedPane>>
 type SplitSource = NonNullable<ReturnType<TerminalSplitSources['resolve']>>
 
 /** Whether the pane still holds the terminal the split started from; a saved source must still be saved. */
@@ -179,23 +180,7 @@ export class PtyTerminalSplits {
     this.starts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
     const createdPty = this.starts.spawned.record(result.id)
     if (createdPty) {
-      recordPtySurface(this.starts.identity, createdPty)
-      createdPty.runtimeSessionOwned = pty.runtimeSessionOwned
-      createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
-      if (!result.isReattach) {
-        recordFreshLaunch(createdPty)
-        this.starts.launchRecords.recordCustomCli(
-          createdPty,
-          customCliAgentIdFromEnv(opts.env),
-          launchStart
-        )
-        awaitTerminalLaunchPaint(createdPty, opts.command)
-      }
-      this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
-      this.starts.pairedRendererTerminals.setOwned(
-        createdPty.ptyId,
-        this.starts.pairedRendererTerminals.ptyIds.has(pty.ptyId)
-      )
+      this.recordSplitPty(createdPty, pty, { result, opts, launchStart })
     }
 
     // A teammate's own terminal splits in their workspace alone, which no window shows.
@@ -281,5 +266,35 @@ export class PtyTerminalSplits {
       paneRuntimeId: -1,
       leafId
     }
+  }
+
+  /** Gives the new terminal's record what its start and the terminal it was split from say about it. */
+  private recordSplitPty(
+    createdPty: RuntimePtyWorktreeRecord,
+    source: RuntimePtyWorktreeRecord,
+    start: {
+      result: SpawnResult
+      opts: TerminalSplitOptions
+      launchStart: ReturnType<TerminalStarts['launchRecords']['startNow']>
+    }
+  ): void {
+    const { result, opts, launchStart } = start
+    recordPtySurface(this.starts.identity, createdPty)
+    createdPty.runtimeSessionOwned = source.runtimeSessionOwned
+    createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
+    if (!result.isReattach) {
+      recordFreshLaunch(createdPty)
+      this.starts.launchRecords.recordCustomCli(
+        createdPty,
+        customCliAgentIdFromEnv(opts.env),
+        launchStart
+      )
+      awaitTerminalLaunchPaint(createdPty, opts.command)
+    }
+    this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
+    this.starts.pairedRendererTerminals.setOwned(
+      createdPty.ptyId,
+      this.starts.pairedRendererTerminals.ptyIds.has(source.ptyId)
+    )
   }
 }
