@@ -207,6 +207,9 @@ export const AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY =
 export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
   'agent-session.picked-agent-commands.v1' as const
 
+// Older runtimes accept chat.move.v1 without chatMove.step action: 'copy'.
+export const CHAT_MOVE_COPY_RUNTIME_CAPABILITY = 'chat.move.copy.v1' as const
+
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
@@ -282,6 +285,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    CHAT_MOVE_COPY_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased()
       ? [
           AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,

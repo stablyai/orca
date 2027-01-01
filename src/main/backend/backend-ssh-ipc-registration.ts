@@ -1,3 +1,4 @@
+import { registerBackendWslHosts } from './backend-wsl-ipc-registration'
 import { BackendServerPreview } from './backend-server-preview'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { backendWindowKeys } from './backend-window-host'
@@ -18,13 +19,6 @@ import { setDesktopAppProcessCheck } from '../browser/network/tunnels/remote-bro
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { retryConnectionsNow } from '../ipc/runtime-environments/connectivity/runtime-environment-retry'
-import { registerSshBrowseHandler } from '../ipc/ssh/ssh-browse'
-import {
-  installSshBridgeBeforeReady,
-  registerSshTerminalHandlers
-} from '../ipc/ssh/ssh-connect-flow'
-import { submitCredential } from '../ipc/ssh/ssh-passphrase'
-import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { stopOrcadAutomationScheduler } from '../orcad/host-runtime/orcad-automations'
 import { installDesktopServerLayouts } from '../startup/runtime-startup/desktop-server-layouts'
@@ -37,8 +31,11 @@ import { registerSavedServerCalls } from '../ipc/runtime-environments/connectivi
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '#shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
 import { onSystemResume } from '../power/system-power-lifecycle'
-import { startSshApplication } from '../ssh/application/ssh-application'
-import { connectionManager } from '../ssh/application/ssh-application-context'
+import {
+  connectionManager,
+  registerSshShutdownHandler,
+  runRegisteredSshShutdown
+} from '../ssh/application/ssh-application-context'
 import { setSshDesktopHost } from '../ssh/application/ssh-desktop-host'
 import type { RegisterBackendIpcRowsOptions } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
@@ -130,10 +127,24 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       quitTeardownStartGate.start()
       stopOrcadAutomationScheduler()
       stopResume?.()
-      awaitAfterProfileSave(beginSshShutdown().then(() => {}))
+      awaitAfterProfileSave(runRegisteredSshShutdown().then(() => {}))
     },
     { once: true }
   )
+  const [
+    { registerSshBrowseHandler },
+    { installSshBridgeBeforeReady, registerSshTerminalHandlers },
+    { submitCredential },
+    { beginSshShutdown },
+    { startSshApplication }
+  ] = await Promise.all([
+    import('../ipc/ssh/ssh-browse'),
+    import('../ipc/ssh/ssh-connect-flow'),
+    import('../ipc/ssh/ssh-passphrase'),
+    import('../ipc/ssh/ssh-shutdown-drain'),
+    import('../ssh/application/ssh-application')
+  ])
+  registerSshShutdownHandler(beginSshShutdown)
   registrar.handle(
     'ssh:submitCredential',
     (_event, args: { requestId: string; value: string | null }) => submitCredential(args)
@@ -169,10 +180,16 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     store,
     {
       ipc: registrar,
-      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null
+      isHostWindowDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Calls carry a sender window only for full app windows.
+      isFullTrustDocument: (event) => resolveBackendSenderWindow(event.sender) !== null,
+      // Companion windows are known only to Electron main, which has to check them before forwarding (#98034).
+      isAppWindowDocument: () => true
     },
     () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
+  const hostInitialization = started.then(() => abortSignal.throwIfAborted())
+  registerBackendWslHosts(options, hostInitialization)
   await Promise.all([
     started,
     startSavedRuntimeEnvironments(
@@ -180,7 +197,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted())
+      hostInitialization
     )
   ])
 }
@@ -202,7 +219,11 @@ export function withServerStreams(
   store: Store,
   callHost: BackendSshOptions['callHost'],
   coreIpcHost: Pick<BackendCoreIpcHost, 'notify'>,
-  feedSpeech: (sender: Electron.WebContents, args: unknown[]) => void
+  feedSpeech: (
+    sender: Electron.WebContents,
+    channel: 'speech:audioBehind' | 'speech:feedAudio',
+    args: unknown[]
+  ) => void
 ): Required<BackendDocumentDirect> {
   const deps = serverSubscriptionDependencies(store, (id) =>
     runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(id)
@@ -241,7 +262,11 @@ export function withServerStreams(
       } else if (frame.t === 'speech') {
         const sender = pages.deviceSender(binding)
         if (sender && Array.isArray(frame.p)) {
-          feedSpeech(sender, frame.p)
+          feedSpeech(
+            sender,
+            frame.c === 'speech:audioBehind' ? frame.c : 'speech:feedAudio',
+            frame.p
+          )
         }
       } else if (
         frame.c === 'terminalPreview:serverFrame' ||

@@ -96,14 +96,9 @@ export function cleanupTerminalPaneMount(args: {
   for (const [paneId, transport] of paneTransportsRef.current) {
     const ptyId = transport.getPtyId()
     const deferredSplitHandoff = deferredSplitHandoffs.get(paneId)
-    if (deferredSplitHandoff) {
-      if (tabStillExists && !ptyId) {
-        // Retain only transient launch identity across whole-tab remounts; dispose old transport/xterm.
-        releaseDeferredSplitPaneHandoff(deferredSplitHandoff)
-      } else {
-        clearDeferredSplitPaneHandoff(deferredSplitHandoff)
-      }
-      deferredSplitHandoffs.delete(paneId)
+    const keepsHandoff = tabStillExists && !ptyId
+    if (deferredSplitHandoff && !keepsHandoff) {
+      clearDeferredSplitPaneHandoff(deferredSplitHandoff)
     }
     if (
       shouldDetachPaneTransportOnUnmount({
@@ -117,6 +112,11 @@ export function cleanupTerminalPaneMount(args: {
     } else {
       transport.destroy?.()
     }
+    if (deferredSplitHandoff && keepsHandoff) {
+      // Retain only transient launch identity across whole-tab remounts, with the input `destroy` hands over.
+      releaseDeferredSplitPaneHandoff(deferredSplitHandoff)
+    }
+    deferredSplitHandoffs.delete(paneId)
   }
   if (!tabStillExists) {
     // Cleanup also covers transports removed by a racing close.

@@ -1,5 +1,8 @@
 import type { PairedE2EEFraming } from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '#shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
+import {
+  DIRECT_E2EE_HANDSHAKE_DEADLINE_MS,
+  PAIRED_E2EE_HANDSHAKE_DEADLINE_MS
+} from '#shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import type { PairedE2EEFramingPolicy } from '#shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
@@ -14,6 +17,10 @@ import {
   describeSocketEvent,
   redactSocketEndpoint
 } from '../../diagnostics/connection/socket-event-debug'
+import {
+  getLastBackgroundResumeAt,
+  isAppOutsideForeground
+} from '../connection/socket-deadline-clock'
 import { RpcSocketDeadlineTimers } from './rpc-socket-deadline-timers'
 import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
@@ -53,6 +60,7 @@ export class RpcClientSocketSession {
   readonly constructedAt = Date.now()
   /** Set only when the dial failed: a reason sent after opening is the server's text. */
   dialFailure: string | null = null
+  private handshakeRttMs = 0
   private opened = false
   private framing: DirectSocketFraming | null = null
   // Why: chosen when the socket opens, so a latch recorded while it was dialing applies.
@@ -111,6 +119,11 @@ export class RpcClientSocketSession {
       this.options.onForcedClose(this)
     }
     return false
+  }
+
+  getResumeProbeTimeoutMs(minimumMs: number): number {
+    // Allow for radio wake and jitter, but cap two silent attempts at 15 seconds.
+    return Math.max(minimumMs, Math.min(7_500, 3 * this.handshakeRttMs))
   }
 
   getTranscriptHashB64(): string | null {
@@ -213,6 +226,8 @@ export class RpcClientSocketSession {
       return
     }
     this.authenticatedDeviceKeyId = keyAuth?.deviceKeyId ?? null
+    // Authentication is one round trip before any RPC or stream backlog can queue ahead of it.
+    let authStart: { at: number; lastResume: number | null } | null = null
     this.framing = createDirectSocketFraming({
       framing: this.framingKind,
       mayUseLegacy: policy.mayUseLegacy,
@@ -223,9 +238,27 @@ export class RpcClientSocketSession {
       emitLog: this.options.emitLog,
       events: {
         onReadyAccepted: () => {
-          this.readyAccepted = true
+          // A repeated legacy ready must not keep extending the wait.
+          if (!this.readyAccepted) {
+            this.readyAccepted = true
+            this.deadlines.clearHandshake()
+            this.deadlines.arm(
+              'handshake',
+              DIRECT_E2EE_HANDSHAKE_DEADLINE_MS - PAIRED_E2EE_HANDSHAKE_DEADLINE_MS
+            )
+            if (!isAppOutsideForeground()) {
+              authStart = { at: performance.now(), lastResume: getLastBackgroundResumeAt() }
+            }
+          }
         },
         onAuthenticated: () => {
+          if (
+            authStart !== null &&
+            !isAppOutsideForeground() &&
+            getLastBackgroundResumeAt() === authStart.lastResume
+          ) {
+            this.handshakeRttMs = performance.now() - authStart.at
+          }
           this.deadlines.clearHandshake()
           this.authenticated = true
           // Why: latch only once the host proved its key; an unauthenticated ready is forgeable.
