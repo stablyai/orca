@@ -132,9 +132,7 @@ export const NativeChatSideChat = Node.create<{ placeholder: () => string }, Sid
         props: {
           // The visible hint is decoration only; screen readers get the same prompt from the box.
           attributes: (state): Record<string, string> =>
-            storage.enabled && this.editor.isEditable && pillAlone(state)
-              ? { 'aria-placeholder': placeholder() }
-              : {},
+            storage.enabled && pillAlone(state) ? { 'aria-placeholder': placeholder() } : {},
           decorations: (state) => {
             if (!storage.enabled || !pillAlone(state)) {
               return null
