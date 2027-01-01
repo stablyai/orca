@@ -185,7 +185,7 @@ export function MobileBotImportSheet(props: {
     <View style={styles.page}>
       <SheetHeader
         title={t('bots.import.title', 'Import from another app')}
-        onBack={{ label: t('common.back', 'Back'), onPress: back }}
+        onBack={{ label: t('common.back', 'Back'), onPress: back, disabled: props.creating }}
         {...(again
           ? {
               trailingButtons: (
@@ -316,6 +316,7 @@ export function MobileBotImportSheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
+      dismissible={!props.creating}
       onClose={props.onClose}
       onAfterClose={() => {
         pager.forget()
