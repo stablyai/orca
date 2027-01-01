@@ -120,10 +120,6 @@ export class BrowserPasswordLoginTracker {
       return
     }
     const attempt = this.attempt
-    if (attempt && !attempt.candidate && registrableDomainOf(attempt.origin) === site) {
-      this.cancelTimer()
-      this.attempt = null
-    }
     const previous = this.usernames.peek(origin)
     if (username && previous?.username === username) {
       return
