@@ -10,6 +10,19 @@ import {
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 
+/** The moment when this computer's clock shows what a clock at UTC shows at `time`, also on the day it is
+ *  put forward or back. */
+function sameHourHere(time: number): number {
+  const at = new Date(time)
+  return new Date(
+    at.getUTCFullYear(),
+    at.getUTCMonth(),
+    at.getUTCDate(),
+    at.getUTCHours(),
+    at.getUTCMinutes()
+  ).getTime()
+}
+
 /**
  * An automation read in a saved zone (a server's, or one its owner named) whose next run an older
  * Orca saved on the host clock, or one that follows this computer's clock, saved before the
@@ -50,7 +63,7 @@ export function reseedOffZoneNextRuns(
           ? nextAutomationOccurrenceAfter(
               rrule,
               dtstart,
-              nextRunAt + (new Date(nextRunAt).getTimezoneOffset() - savedOffset) * MINUTE_MS - 1
+              sameHourHere(nextRunAt - savedOffset * MINUTE_MS) - 1
             )
           : upcoming
       // With several runs a day the saved one can't be told apart: it keeps its time.

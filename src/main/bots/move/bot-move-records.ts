@@ -105,7 +105,11 @@ export async function readMovingRecords(
   return Records.parse({
     settings: bot,
     work,
-    files: await movingFiles(stores, botId, work.automations.some(automationWebhookTrigger)),
+    files: await movingFiles(
+      stores,
+      botId,
+      new Set(work.automations.filter(automationWebhookTrigger).map(({ id }) => id))
+    ),
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
     chats,
     host: await hostHere(),
