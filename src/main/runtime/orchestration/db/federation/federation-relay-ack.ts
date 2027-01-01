@@ -15,34 +15,27 @@ export class FederationRelayAckStore extends OrchestrationStore {
     direction: Direction,
     limit = 50
   ): DirectedRelayItem<Direction>[] {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects this table's rows of this direction only.
+    // Old rows counted characters. Compact only the outgoing copy, keeping the stored
+    // sequence and payload intact for retries until the receiver acknowledges them.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection preserves the relay row and the filtered direction.
     const items = this.db
       .prepare(
-        `SELECT * FROM federation_relay_items
-       WHERE dispatch_id = ? AND direction = ? AND acked_at IS NULL
-       ORDER BY sequence LIMIT ?`
+        `SELECT dispatch_id, direction, sequence, message_id, kind, byte_count, answer_sender_report,
+          acked_at, created_at,
+          CASE WHEN kind = 'worker_state' AND length(CAST(payload AS BLOB)) > ${WORKER_STATE_MAX_BYTES}
+            AND json_valid(payload) THEN ${COMPACT_WORKER_STATE_SQL} ELSE payload END AS payload
+         FROM federation_relay_items
+         WHERE dispatch_id = ? AND direction = ? AND acked_at IS NULL
+         ORDER BY sequence LIMIT ?`
       )
       .all(
         dispatchId,
         direction,
         Math.min(Math.max(limit, 1), 50)
       ) as DirectedRelayItem<Direction>[]
-    // Older servers counted characters. Check the actual bytes and only change the outgoing
-    // copy, so retries preserve the original sequence and the stored row until acknowledgment.
     for (const item of items) {
-      if (
-        item.kind === 'worker_state' &&
-        Buffer.byteLength(item.payload) > WORKER_STATE_MAX_BYTES
-      ) {
-        const row = this.db
-          .prepare(
-            `SELECT ${COMPACT_WORKER_STATE_SQL} AS compact FROM (SELECT ? AS payload) WHERE json_valid(payload)`
-          )
-          .get(item.payload)
-        if (row && typeof row === 'object' && 'compact' in row && typeof row.compact === 'string') {
-          item.payload = row.compact
-          item.byte_count = Buffer.byteLength(item.payload)
-        }
+      if (item.kind === 'worker_state') {
+        item.byte_count = Buffer.byteLength(item.payload)
       }
     }
     return items

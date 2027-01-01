@@ -29,7 +29,6 @@ import { workerReportSignInMessage } from '../../workers/launch/worker-agent-com
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
-  noteRemoteRunLinkError,
   remoteRunLinkPinMatches,
   type RemoteRunLinkRow,
   type RemoteServerPin
@@ -73,7 +72,15 @@ export function importRemoteOwnedItem(
     if (item.sequence <= link.last_imported_sequence) {
       return undefined
     }
-    advanceImportPosition(db, link, item.sequence)
+    advanceImportPosition(
+      db,
+      link,
+      item.sequence,
+      parsed.kind === 'worker_state' &&
+        parsed.value.textTruncated === true &&
+        link.state === 'open' &&
+        remoteRunLinkPinMatches(link, server)
+    )
     // A reset or re-pair since then: the item is read and acknowledged, and records nothing.
     if (link.state === 'open' && !remoteRunLinkPinMatches(link, server)) {
       closeRemoteRunLink(
@@ -103,15 +110,6 @@ export function importRemoteOwnedItem(
         !getRemoteDispatch(db, parsed.value.dispatchId)
       )
       return importWorkerMail(db, link, parsed.value, options.deletedChat)
-    }
-    if (parsed.value.textTruncated) {
-      noteRemoteRunLinkError(
-        db,
-        link.conversation_id,
-        new Error(
-          `Worker state ${item.sequence} exceeded the relay limit. Text was shortened on the server.`
-        )
-      )
     }
     crewChanged = !parsed.value.progress
     return importWorkerState(db, link, parsed.value)
@@ -175,11 +173,16 @@ function unreadable(item: PulledRemoteOwnedItem, why: string): OrchestrationErro
 function advanceImportPosition(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  sequence: number
+  sequence: number,
+  textTruncated: boolean
 ): void {
+  const warning = textTruncated
+    ? `Worker state ${sequence} exceeded the relay limit. Text was shortened on the server.`
+    : null
   db.db
-    .prepare(`UPDATE remote_run_links SET last_imported_sequence = ? WHERE conversation_id = ?`)
-    .run(sequence, link.conversation_id)
+    .prepare(`UPDATE remote_run_links SET last_imported_sequence = ?, last_error = coalesce(?, last_error)
+      WHERE conversation_id = ?`)
+    .run(sequence, warning, link.conversation_id)
 }
 
 function importWorkerMail(
