@@ -37,7 +37,7 @@ type RuntimeUploadSource = {
 }
 
 /** Cancel and progress for one file; `onProgress` gets this file's bytes the runtime acknowledged. */
-export type RuntimeUploadTransfer = {
+type RuntimeUploadTransfer = {
   signal: AbortSignal
   onProgress: (sentBytes: number) => void
 }

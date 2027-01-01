@@ -34,7 +34,7 @@ export type UploadRow = {
 }
 
 /** Method names match the import's transfer, so the caller passes this handle straight through. */
-export type UploadProgressToast = {
+type UploadProgressToast = {
   signal: AbortSignal
   onStart: (sources: { sourcePath: string; name: string; byteLength: number }[]) => void
   sourceSignal: (index: number) => AbortSignal
