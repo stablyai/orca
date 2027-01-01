@@ -33849,6 +33849,7 @@
     "settingsView": {
       "project": "Proje",
       "standaloneBot": "Yok (bağımsız)",
+      "projectUnavailable": "Proje kullanılamıyor",
       "secretGrantDetail": "Bot sahibinin onayladığı çalıştırmalarda bu botun bu proje gizli bilgisini kullanmasına izin verin.",
       "backToItems": "Ana sayfaya dön",
       "itemsStale": {

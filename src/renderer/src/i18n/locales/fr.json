@@ -35390,6 +35390,7 @@
     "settingsView": {
       "project": "Projet",
       "standaloneBot": "Aucun (autonome)",
+      "projectUnavailable": "Projet indisponible",
       "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot.",
       "computerOnHostFoot": "Ses connecteurs, outils et fichiers se trouvent sur {{host}}. Les paramètres de tous les bots de {{host}} se trouvent dans Paramètres › Bots.",
       "computerFoot": "Ses connecteurs, outils et fichiers se trouvent sur cet ordinateur.",
