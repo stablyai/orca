@@ -1,8 +1,8 @@
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Gauge } from 'lucide-react-native'
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import type { NativeChatMessage, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -10,8 +10,6 @@ import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
-import { MobileNativeChatCard } from '../kit/MobileNativeChatCard'
 import {
   MobileNativeChatDetailsSheet,
   MobileNativeChatSheetGroups,
@@ -21,17 +19,22 @@ import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
 } from '../kit/MobileNativeChatNotificationRow'
-import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
 import { mobileNativeChatToneInk } from '../kit/MobileNativeChatStatusCard'
 import {
   nativeChatUsageLimitClock,
   nativeChatUsageLimitMeta,
-  nativeChatUsageLimitReached
+  nativeChatUsageLimitReached,
+  nativeChatUsageLimitText
 } from './native-chat-usage-limit-copy'
 import {
   useUsageLimitTimePassed,
   type MobileNativeChatUsageLimit
 } from '../../status/use-mobile-native-chat-usage-limit'
+import {
+  MobileNativeChatStateCard,
+  MobileNativeChatStateDockContext
+} from '../../status/MobileNativeChatStateCard'
+import { MobileBotPausedContext } from '../../use-mobile-paused-bot'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { failToast } from '../../../../components/feedback/fail-toast'
 import { triggerError } from '../../../../platform/haptics/haptics'
@@ -66,9 +69,80 @@ function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: num
   }
 }
 
+/** What a usage stop can offer now; `waits` while going on is up to the person and no other state has
+ *  the card above the message box, which would leave the limit said nowhere. */
+function useLimitOffer(notice: NativeChatTextBlock | null) {
+  const { usageLimit, openAccounts, openAntigravityAccounts, startFailed } = useContext(
+    MobileNativeChatNoticeContext
+  )
+  const cardTaken = useContext(MobileBotPausedContext) !== null || startFailed === true
+  const failure = readWholeAgentSessionFailureFact(notice?.failure)
+  const limit = failure?.kind === 'usageLimitReached' ? failure.usageLimit : undefined
+  const actions =
+    failure?.kind === 'usageLimitReached' &&
+    notice?.usageLimitTurnItemId !== undefined &&
+    usageLimit?.turnItemId === notice.usageLimitTurnItemId
+      ? usageLimit
+      : null
+  const times = useLimitTimes(actions, limit?.resetsAt)
+  // The limit shows at once; its actions wait for the host's answer for this cut, then draw together.
+  const answered = actions?.canSwitchAccount !== undefined ? actions : null
+  const switchAccount = answered?.antigravityAccounts
+    ? (openAntigravityAccounts ?? null)
+    : answered?.canSwitchAccount
+      ? (openAccounts ?? null)
+      : null
+  // The card waits until the reset it names; Continue may apply sooner, at the cut's own reset.
+  const waiting = !times.shownPassed
+  const continueNow = answered !== null && times.resetPassed ? answered.continueNow : null
+  // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
+  const auto =
+    answered?.autoContinue && (waiting || answered.autoContinue === 'scheduled') ? answered : null
+  const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
+  const continuesItself = autoOn && continueNow === null
+  const waits =
+    !cardTaken &&
+    !continuesItself &&
+    (auto !== null || switchAccount !== null || continueNow !== null)
+  return {
+    ...times,
+    failure,
+    limit,
+    actions,
+    switchAccount,
+    waiting,
+    continueNow,
+    auto,
+    autoOn,
+    continuesItself,
+    waits
+  }
+}
+
+/** The stop that waits on the person, which the card above the message box says instead of its row. */
+export function useMobileNativeChatOfferedLimitRow(
+  messages: readonly NativeChatMessage[]
+): NativeChatMessage | null {
+  const turnItemId = useContext(MobileNativeChatNoticeContext).usageLimit?.turnItemId
+  const row = useMemo(
+    () =>
+      turnItemId === undefined
+        ? undefined
+        : messages.findLast((message) => limitBlock(message)?.usageLimitTurnItemId === turnItemId),
+    [messages, turnItemId]
+  )
+  const { waits } = useLimitOffer(row ? limitBlock(row) : null)
+  return row && waits ? row : null
+}
+
+function limitBlock(message: NativeChatMessage): NativeChatTextBlock | null {
+  const [block] = message.blocks
+  return block?.type === 'text' ? block : null
+}
+
 /**
- * A usage stop is a pause, not an error: one line while it will go on by itself, and a card only when
- * going on is up to you. The host's automatic continue is a switch behind either.
+ * A usage stop is a pause, not an error: one line while it will go on by itself, and the card above
+ * the message box while going on is up to you. The host's automatic continue is a switch behind either.
  */
 export function MobileNativeChatUsageLimitCard({
   notice,
@@ -85,28 +159,32 @@ export function MobileNativeChatUsageLimitCard({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
-  const { usageLimit, openAccounts, openAntigravityAccounts, toast } = useContext(
-    MobileNativeChatNoticeContext
-  )
+  const { toast, agentName } = useContext(MobileNativeChatNoticeContext)
+  const docked = useContext(MobileNativeChatStateDockContext) !== null
   const sheet = useMobileNativeChatDetailsSheet()
   // Kept once shown: Switch account opens as it slides away, by when the limit may offer nothing.
   const [shownSheet, setShownSheet] = useState(false)
   // Views without a toast (a shared agent's chat) say a refused change on the card instead.
   const [failed, setFailed] = useState(false)
-  const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const limit = failure?.kind === 'usageLimitReached' ? failure.usageLimit : undefined
-  const resetsAt = limit?.resetsAt
-  const actions =
-    failure?.kind === 'usageLimitReached' &&
-    notice.usageLimitTurnItemId !== undefined &&
-    usageLimit?.turnItemId === notice.usageLimitTurnItemId
-      ? usageLimit
-      : null
-  const { resetPassed, shownAt, shownPassed, switchAt, movedFree } = useLimitTimes(
+  const {
+    failure,
+    limit,
     actions,
-    resetsAt
-  )
-  if (failure?.kind !== 'usageLimitReached') {
+    shownAt,
+    shownPassed,
+    switchAt,
+    movedFree,
+    switchAccount,
+    waiting,
+    continueNow,
+    auto,
+    autoOn,
+    continuesItself,
+    waits
+  } = useLimitOffer(notice)
+  const said = waits && !docked
+  // Its details stay open when turning the switch off is what moves it above the message box.
+  if (failure?.kind !== 'usageLimitReached' || (said && !shownSheet)) {
     return null
   }
   const title = nativeChatUsageLimitReached(limit, t)
@@ -117,20 +195,6 @@ export function MobileNativeChatUsageLimitCard({
         t,
         locale
       )
-  // The limit shows at once; its actions wait for the host's answer for this cut, then draw together.
-  const answered = actions?.canSwitchAccount !== undefined ? actions : null
-  const switchAccount = answered?.antigravityAccounts
-    ? (openAntigravityAccounts ?? null)
-    : answered?.canSwitchAccount
-      ? (openAccounts ?? null)
-      : null
-  // The card waits until the reset it names; Continue may apply sooner, at the cut's own reset.
-  const waiting = !shownPassed
-  const continueNow = answered !== null && resetPassed ? answered.continueNow : null
-  // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
-  const auto =
-    answered?.autoContinue && (waiting || answered.autoContinue === 'scheduled') ? answered : null
-  const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const setAuto = auto?.setAutoContinue ?? null
   const failedText = t(
     'chat.usageLimit.autoContinueFailed',
@@ -153,40 +217,27 @@ export function MobileNativeChatUsageLimitCard({
   const ink = mobileNativeChatToneInk(colors, shownPassed ? 'neutral' : 'amber')
   const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
   const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
-  const continuesItself = autoOn && continueNow === null
-  const mark = (size: number) => <Gauge size={size} color={ink} strokeWidth={2} />
   const settable = auto !== null && setAuto !== null && auto.autoContinuePending === null
-  const waits =
-    !continuesItself && (auto !== null || switchAccount !== null || continueNow !== null)
   const hasSheet = hasDetails || auto !== null || (continuesItself && switchAccount !== null)
   const showSheet = () => {
     setShownSheet(true)
     sheet.show()
   }
   const refused = failed && !toast ? failedText : null
-  const line = (
-    <MobileNativeChatNotificationRow
-      leading={mark(NOTIFICATION_MARK)}
-      title={title}
-      preview={
-        refused ??
-        (continuesItself && waiting && clock
-          ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: clock })
-          : meta)
-      }
-      onPress={hasSheet ? showSheet : undefined}
-      onLongPress={hasSheet ? onLongPress : undefined}
-      fontScale={fontScale}
-    />
-  )
   return (
-    <View role="group" aria-label={title} accessibilityLiveRegion="polite">
-      <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
-        <MobileNativeChatCard
-          icon={mark(CHAT_CARD_ICON)}
-          title={title}
-          text={refused ?? meta}
-          later={{ label: title, icon: mark(NOTIFICATION_MARK) }}
+    <View role="group" aria-label={title} accessibilityLiveRegion={docked ? 'none' : 'polite'}>
+      {docked ? (
+        <MobileNativeChatStateCard
+          icon={Gauge}
+          text={
+            refused ??
+            [
+              nativeChatUsageLimitText(limit, agentName, t),
+              meta && t('chat.stateCard.sentence', '{{text}}. ', { text: meta }).trim()
+            ]
+              .filter(Boolean)
+              .join(' ')
+          }
           onOpen={hasSheet ? showSheet : undefined}
           actions={[
             continueNow
@@ -196,7 +247,6 @@ export function MobileNativeChatUsageLimitCard({
                   label: clock
                     ? t('chat.usageLimit.continueAt', 'Continue at {{time}}', { time: clock })
                     : t('chat.usageLimit.continueOnReset', 'Continue when it resets'),
-                  pending: auto.autoContinuePending !== null,
                   disabled: !settable,
                   onPress: () => flip(true)
                 },
@@ -205,11 +255,22 @@ export function MobileNativeChatUsageLimitCard({
               onPress: switchAccount
             }
           ]}
-          // Nothing to press: it goes on by itself, or there is no way round it here.
-          settled={waits ? null : line}
+        />
+      ) : said ? null : (
+        <MobileNativeChatNotificationRow
+          leading={<Gauge size={NOTIFICATION_MARK} color={ink} strokeWidth={2} />}
+          title={title}
+          preview={
+            refused ??
+            (continuesItself && waiting && clock
+              ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: clock })
+              : meta)
+          }
+          onPress={hasSheet ? showSheet : undefined}
+          onLongPress={hasSheet ? onLongPress : undefined}
           fontScale={fontScale}
         />
-      </MobileNativeChatLongPressContent>
+      )}
       {hasSheet || shownSheet ? (
         <MobileNativeChatDetailsSheet
           sheet={sheet}

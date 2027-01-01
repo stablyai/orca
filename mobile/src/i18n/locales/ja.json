@@ -1963,6 +1963,7 @@
       "downloadShort": "{{size}} MB をダウンロード"
     },
     "stateCard": {
+      "paused": "再開するまで {{bot}} はメッセージを受け付けません。",
       "unpaired": "{{host}} はこのスマートフォンを受け付けなくなりました。",
       "savedAt": "{{time}} 時点のチャットです",
       "sentence": "{{text}}。"
@@ -4733,7 +4734,8 @@
       "quickCommands": "クイックコマンド",
       "items": "アイテム",
       "tabsAndFiles": "タブとファイル",
-      "notPaired": "未ペアリング"
+      "notPaired": "未ペアリング",
+      "limitReached": "上限に到達"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent 履歴",

@@ -24,7 +24,6 @@ import {
   MobileSessionConnectionBanner,
   type MobileSessionConnectionBannerController
 } from './MobileSessionConnectionBanner'
-import { MobileSessionPausedBotBanner } from './MobileSessionPausedBotBanner'
 import { MobileBotPausedContext, useMobilePausedBot } from './native-chat/use-mobile-paused-bot'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
@@ -151,7 +150,6 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             />
           </View>
         ) : null}
-        <MobileSessionPausedBotBanner controller={controller} routeBot={pausedBot} />
         <MobileSessionColumnContext.Provider value={columnRef}>
           <MobileDictationLiveContext.Provider value={dictationLive}>
             <SessionPageStage
@@ -168,7 +166,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
                 />
               )}
               <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-                <MobileBotPausedContext.Provider value={pausedBot !== null}>
+                <MobileBotPausedContext.Provider value={pausedBot}>
                   <MobileSessionActiveContent
                     controller={controller}
                     onTerminalHeightChange={setTerminalHeight}

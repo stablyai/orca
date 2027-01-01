@@ -372,7 +372,7 @@ export function MobileNativeChatView({
   const stateCard = (
     <MobileNativeChatComposerNotices
       {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
-      {...{ startFailure: agentInstall ? null : startFailure, error: banner }}
+      {...{ messages, startFailure: agentInstall ? null : startFailure, error: banner }}
       onDismissError={onDismissSendError ?? onClearSendError}
       onSendAgain={again.sendAgain}
     />
@@ -415,7 +415,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
-          sendDisabled={botPaused || (!structuredActivityUi && hasPrompt)}
+          sendDisabled={botPaused !== null || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}

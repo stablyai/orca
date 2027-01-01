@@ -10,6 +10,7 @@ import { useRefreshHint } from '../query/refresh-hint'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
 import { sessionChatStatusWord } from './session-connection-verdict'
+import { useMobileNativeChatLimitReached } from './native-chat/status/use-mobile-native-chat-usage-limit'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import {
   MobileSessionHeaderMoreMenu,
@@ -226,10 +227,18 @@ export function MobileSessionHeader({
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
-  const chatState =
-    inChat && connectionIssue
+  const limitReached = useMobileNativeChatLimitReached(
+    controller.nativeChat.nativeChatController.nativeChatUsageLimit
+  )
+  const chatState = !inChat
+    ? null
+    : connectionIssue
       ? sessionChatStatusWord(presentation.connectionVerdict, presentation.presentedConnState, t)
-      : null
+      : routeBot?.bot.paused
+        ? (botStatus?.line ?? null)
+        : limitReached
+          ? t('session.header.limitReached', 'Limit reached')
+          : null
   const tabStatus =
     chatState !== null
       ? routeBot || worktreeName
