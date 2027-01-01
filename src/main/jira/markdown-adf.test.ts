@@ -10,6 +10,23 @@ it('round-trips supported block structure and mixed inline marks', async () => {
   )
 })
 
+it('keeps Jira Cloud subscript runs distinct from adjacent digits and superscripts', () => {
+  const sub = { type: 'subsup', attrs: { type: 'sub' } }
+  const content = [
+    { type: 'text', text: '101' },
+    { type: 'text', text: '2', marks: [sub] },
+    { type: 'text', text: ' = 5' },
+    { type: 'text', text: '1', marks: [sub] },
+    { type: 'text', text: '0', marks: [sub] },
+    { type: 'text', text: ', x' },
+    { type: 'text', text: 'i', marks: [sub] },
+    { type: 'text', text: '1', marks: [sub, { type: 'strong' }] },
+    { type: 'text', text: '2', marks: [{ type: 'subsup', attrs: { type: 'sup' } }] }
+  ]
+  const doc = { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] }
+  expect(adfToMarkdownText(doc)).toBe('101₂ = 5₁₀, x\\_(i**1**)^2')
+})
+
 it('converts CRLF and CR to a break in prose and a space in inline code', async () => {
   const doc = await markdownToAdf('first\r\nsecond\r`one\r\ntwo\rthree`')
   expect(doc.content).toEqual([

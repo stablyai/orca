@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { TypedCallRest, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
@@ -243,7 +244,7 @@ export const PLUGIN_RUNTIME_HANDLERS: Record<string, CommandHandler> = {
   'plugin dev load': (ctx) =>
     devLoad(ctx, resolveHostPluginPath(ctx, requirePluginPathArg(ctx, 'dir'))),
   'plugin dev reload': async (ctx) => {
-    const dir = stringFlag(ctx, 'dir')
+    const dir = getPresentNonBlankStringFlag(ctx.flags, 'dir')
     if (dir) {
       await devLoad(ctx, resolveHostPluginPath(ctx, dir))
       return

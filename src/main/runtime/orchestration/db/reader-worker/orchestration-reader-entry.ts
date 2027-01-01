@@ -20,6 +20,7 @@ import {
   readDispatchWorkerListing,
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
+import { readUnsettledDispatchChains } from '../dispatch-context/unsettled-dispatch-chains-read'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
 import {
   batchDispatchReports,
@@ -28,7 +29,7 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
-import { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
+import { readRemoteWorkPending, readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
   readAutomationRunsDailyOutcomes,
@@ -120,7 +121,10 @@ function runRead(
     case 'dispatchesCreatedByAny':
       return listDispatchesCreatedByAny(connection, request.args.creators, request.args.recentLimit)
     case 'dispatchWorkerListing':
-      return readDispatchWorkerListing(connection, request.args)
+      // Stream large task results into the projection one worker at a time.
+      return readDispatchWorkerListing(connection, request.args, (statement, ...args) =>
+        statement.iterate(...args)
+      )
     case 'dispatchWorkerRows':
       return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
         structuredHandlesToFetch: request.args.structuredHandles,
@@ -128,8 +132,18 @@ function runRead(
       })
     case 'workerLineageRows':
       return readWorkerLineageRows(connection, request.args.dispatchIds)
+    case 'unsettledDispatchChains':
+      return readUnsettledDispatchChains(connection, request.args.limit)
     case 'serverOwnedWorkerRows':
       return readServerOwnedWorkerRows(connection, request.args.dispatchIds)
+    case 'unreadReportDispatches':
+      return connection.db
+        .prepare(
+          `SELECT DISTINCT dispatch_id FROM unread_worker_report_dispatches
+             WHERE dispatch_id IN (SELECT value FROM json_each(?))`
+        )
+        .all(JSON.stringify(request.args.dispatchIds))
+        .map((row) => String(row.dispatch_id))
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
@@ -151,6 +165,8 @@ function runRead(
       return readInboxReply(connection, request.args)
     case 'workerHandoffs':
       return readWorkerHandoffs(connection, request.args)
+    case 'remoteWorkPending':
+      return readRemoteWorkPending(connection, request.args)
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
     case 'orchestrationDailyOutcomes':

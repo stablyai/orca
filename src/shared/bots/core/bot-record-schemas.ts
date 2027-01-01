@@ -31,7 +31,6 @@ import { salvagingArray } from '../../validation/zod-salvage'
 
 export {
   BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
   BotAgentSchema,
   isValidBotAgent,
   type BotAgent,
@@ -221,6 +220,17 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    /** Its confirmed delete is under way: it takes nothing new. `preparing`: nothing was deleted yet.
+     *  `chats`: the confirmed ones, the only ones that go. `paused`: what it goes back to if it stays.
+     *  Older hosts drop it. */
+    deleting: z
+      .object({
+        phase: z.enum(['preparing', 'finishing']),
+        chats: z.array(z.string()),
+        paused: z.boolean()
+      })
+      .optional()
+      .catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
@@ -244,6 +254,8 @@ export const BotSchema = lazyZodSchema(() =>
     slackApps: z.array(BotSlackLinkSchema).optional(),
     /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
     slackPending: z.string().min(1).optional().catch(undefined),
+    /** Workspaces it was removed from: an app not installed there is ignored. Host-only; older hosts drop it. */
+    slackRemoved: z.array(z.string().min(1)).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).optional(),

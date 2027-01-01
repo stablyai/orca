@@ -1,6 +1,6 @@
 import type { DistroWorktreeMoveBlocker } from '#shared/wsl-move/distro-worktree-move-types'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { useOfflineWorkspaceHostWayOut } from '@/components/wsl-move/use-offline-workspace-host-way-out'
+import { useOfflineWorkspaceHostWayOut } from '@/components/wsl-move/distro-offline/use-offline-workspace-host-way-out'
 import { useTranslate } from '@/i18n/use-translate'
 import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 

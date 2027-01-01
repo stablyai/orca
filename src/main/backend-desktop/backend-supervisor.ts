@@ -1,6 +1,7 @@
 import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
+import { createHostedBrowserAdapters } from './backend-hosted-browser'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
@@ -150,6 +151,10 @@ export class BackendSupervisor {
 
   /** An outage was waited out or cannot end, so nothing more can be saved. */
   hasGivenUp = (): boolean => !this.desiredRunning || this.heldCalls.gaveUp
+  get hostedBrowser() {
+    return createHostedBrowserAdapters(this)
+  }
+
   getConnectionState = (): BackendConnectionState => this.connectionTracker.current
   onConnectionStateChanged = (listener: (state: BackendConnectionState) => void): (() => void) =>
     this.connectionTracker.onChange(listener)
@@ -213,8 +218,8 @@ export class BackendSupervisor {
     options?: BackendControlCallOptions
   ): Promise<unknown> =>
     options?.holdUntilBack
-      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt) =>
-          this.sendRuntimeControl(method, params, signal, attempt)
+      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt, again) =>
+          this.sendRuntimeControl(method, again ? withoutWslWake(params) : params, signal, attempt)
         )
       : this.sendRuntimeControl(method, params, signal, options)
 
@@ -343,8 +348,9 @@ export class BackendSupervisor {
     return this.ready
   }
 
-  private scheduleRestart(recentFailures: number): void {
-    const delay = (this.options?.restartBaseDelayMs ?? 250) * 2 ** recentFailures
+  private scheduleRestart(recentFailures: number, immediate = false): void {
+    clearTimeout(this.restartTimer)
+    const delay = immediate ? 0 : (this.options?.restartBaseDelayMs ?? 250) * 2 ** recentFailures
     this.restartTimer = setTimeout(
       () => {
         this.restartTimer = undefined
@@ -464,7 +470,7 @@ export class BackendSupervisor {
       (this.role === 'runtime' && this.connectionTracker.current.unavailable)
     const retry = this.role === 'runtime' || (!unavailable && this.documents.size > 0)
     if (retry) {
-      this.scheduleRestart(count)
+      this.scheduleRestart(count, this.role === 'runtime' && wasReady && count === 1)
     }
     const phase = unavailable ? 'unavailable' : retry ? 'reconnecting' : 'stopped'
     this.connectionTracker.update({ connected: false, unavailable, phase, incarnation: null }, true)

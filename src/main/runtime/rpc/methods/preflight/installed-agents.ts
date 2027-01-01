@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import type { z } from 'zod'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
@@ -11,16 +12,22 @@ import { getSshHostServerStatus } from '../../../../ssh/host-server/ssh-host-ser
 import { SshHostNotServedError } from '../../../../providers/ssh-host-not-served-error'
 import {
   assertAgentDetectionHostRunning,
+  detectAgentsAndCustomCliOnHost,
   detectAgentsOnHost,
   type AgentDetectionHost
 } from '../../../../preflight/workspace-agent-detection'
 import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { agentCommandOverrideDetectionOptions } from '../../../../preflight/installed-agent-detection'
+import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
+import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
+import {
+  installedStructuredChatAgents,
+  structuredAgentChatProgramInstalled
+} from '../../../agent-session/launch/structured-agent-availability'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
@@ -164,12 +171,19 @@ export async function readInstalledAgentsOnHost(
   await assertAgentDetectionHostRunning(host)
   const settings = runtime.parts.host.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
-  const terminalAgents = await detectAgentsOnHost(
-    host,
-    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
-  )
+  const { agents: terminalAgents, customCliAgents } = onlyTuiAgent
+    ? {
+        agents: await detectAgentsOnHost(host, { ...overrides, onlyTuiAgent }),
+        customCliAgents: []
+      }
+    : await detectAgentsAndCustomCliOnHost(
+        host,
+        overrides,
+        normalizeCustomCliAgents(settings.customCliAgents)
+      )
   const agents = [...terminalAgents]
   const known = new Set(terminalAgents)
+  let customAcpAgents: { id: string; name: string }[] = []
   if (
     host.kind === 'local' &&
     !getPreflightWslTarget(host.context) &&
@@ -184,9 +198,23 @@ export async function readInstalledAgentsOnHost(
         agents.push(agent)
       }
     }
+    if (!onlyTuiAgent) {
+      const saved = normalizeCustomAcpAgents(settings.customAcpAgents)
+      // With a folder to start in, a full path counts only when its file is there.
+      const installed = await Promise.all(
+        saved.map(({ id }) =>
+          structuredAgentChatProgramInstalled(id, runtime.parts.host, homedir())
+        )
+      )
+      customAcpAgents = saved
+        .filter((_, index) => installed[index])
+        .map(({ id, name }) => ({ id, name }))
+    }
   }
   return {
     agents,
+    ...(customCliAgents.length > 0 ? { customCliAgents } : {}),
+    ...(customAcpAgents.length > 0 ? { customAcpAgents } : {}),
     settings: {
       disabledTuiAgents: settings.disabledTuiAgents,
       defaultTuiAgent: settings.defaultTuiAgent

@@ -30,7 +30,7 @@ function sessionDistro(session: SessionInfo): string | null {
     : null
 }
 
-export function daemonWslSessionVerdict(
+function daemonWslSessionVerdict(
   sessions: readonly SessionInfo[] | null,
   distro: string
 ): DaemonWslSessionVerdict {

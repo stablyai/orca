@@ -1,16 +1,22 @@
 import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import {
   isHostIdleStoppedText,
   isPaneOwnerRecoveryError,
   isWslLoginCheckTimeout
 } from '../errors/terminal-error-display'
+import { useRetrySilentServicePanes } from '../errors/use-retry-silent-service-panes'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
-import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import {
+  focusPaneIfFocusUnclaimed,
+  focusPanePreservingOverlays
+} from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { refreshTerminalImeInputContext } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import {
@@ -18,13 +24,15 @@ import {
   wslHostConnectKeys
 } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
-import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-bridge-offline-strip-shown'
+import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/distro-offline/wsl-bridge-offline-strip-shown'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
-const TerminalSearch = lazy(() => import('@/components/terminal-pane/search/TerminalSearch'))
+const TerminalSearch = lazyWithLocalRetry(
+  () => import('@/components/terminal-pane/search/TerminalSearch')
+)
 const AgentSessionContinuationDialog = lazy(() =>
   import('@/components/agent-session-continuation/AgentSessionContinuationDialog').then(
     (module) => ({ default: module.AgentSessionContinuationDialog })
@@ -109,6 +117,10 @@ export function TerminalPaneLazyOverlays({
   } = dialogs
   const { sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage } = errors
   const { dismissTerminalError, onPtyErrorClearedRef } = ptyCallbacks
+  useRetrySilentServicePanes({
+    paneTransportsRef,
+    terminalErrorsByPaneId: errors.terminalErrorsByPaneId
+  })
   const { saveQuickCommand } = quickCommands
   const { openDiskSpaceAnalyzer } = startupActions
   const { handleRequestClosePane } = closeActions
@@ -189,6 +201,15 @@ export function TerminalPaneLazyOverlays({
           return connected
         }
       : undefined
+  const returnFocusToPane = (): void => focusPaneIfFocusUnclaimed(activePane ?? null)
+  const returnFocusFromQuickCommandEditor = (): void => {
+    returnFocusToPane()
+    const textarea = activePane?.terminal.textarea
+    // The dialog's removed field gives focusin no relatedTarget, yet macOS keeps its input context (#23864).
+    if (textarea && document.activeElement === textarea) {
+      refreshTerminalImeInputContext(textarea, {})
+    }
+  }
 
   return (
     <>
@@ -251,8 +272,13 @@ export function TerminalPaneLazyOverlays({
         </Suspense>
       )}
       {(searchOpen || hasOpenedSearch) && (
-        <Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="terminal.search"
+          openKey={searchOpen}
+          onFail={() => setSearchOpen(false)}
+        >
           <TerminalSearch
+            fallback={null}
             container={activePane?.container ?? null}
             isOpen={searchOpen}
             onClose={() => {
@@ -270,7 +296,7 @@ export function TerminalPaneLazyOverlays({
             searchStateRef={searchStateRef}
             inputRef={searchInputRef}
           />
-        </Suspense>
+        </LazyOverlayBoundary>
       )}
       {terminalManager && terminalLinkActionRequest && (
         <Suspense fallback={null}>
@@ -289,6 +315,7 @@ export function TerminalPaneLazyOverlays({
             hostId={quickCommandEditorHostId}
             onOpenChange={setQuickCommandEditorOpen}
             onSave={saveQuickCommand}
+            onCloseAutoFocus={returnFocusFromQuickCommandEditor}
           />
         </Suspense>
       )}
@@ -298,6 +325,7 @@ export function TerminalPaneLazyOverlays({
             open
             fork={agentSessionFork}
             onOpenChange={(open) => !open && setAgentSessionFork(null)}
+            onCancelAutoFocus={returnFocusToPane}
           />
         </Suspense>
       )}
