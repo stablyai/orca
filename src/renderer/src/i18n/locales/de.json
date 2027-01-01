@@ -36464,7 +36464,8 @@
         "title": "{{name}} in Teams aktualisieren",
         "how": "Teams zeigt noch den alten Namen. Dein Teams-Admin aktualisiert ihn mit dieser Datei.",
         "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
-        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
+        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr.",
+        "files": "Um {{name}} in einer Direktnachricht Dateien zu schicken, aktualisiert ihn zuerst ein Admin in Teams, danach klickt jede Person im eigenen Chat mit ihm auf „Jetzt aktualisieren“."
       },
       "unreadable": {
         "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
