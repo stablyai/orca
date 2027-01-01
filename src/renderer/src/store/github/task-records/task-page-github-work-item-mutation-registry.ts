@@ -28,8 +28,8 @@ const confirmedSnapshots = new Map<string, GitHubAssignableUser[]>()
 const itemSourceScopeByItemKey = new Map<string, string | null>()
 const stickyHideByItemKey = new Map<string, StickyHideEntry>()
 const pendingCreatedIssueByKey = new Map<string, PendingCreatedIssueEntry>()
-/** A created row may not outlive the search-index lag by more than this; past it the list shows the truth. */
-export const TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS = 10 * 60_000
+/** Long enough for the search index to catch up, short enough that an issue closed or deleted elsewhere does not linger. */
+export const TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS = 90_000
 const softHiddenItemKeys = new Set<string>()
 let mutationQueryKey: string | null = null
 export const subscribeTaskPageGitHubMutationRegistry = listeners.subscribe
@@ -231,12 +231,14 @@ export function getAllStickyHideEntries(): ReadonlyMap<string, StickyHideEntry> 
 export function setSoftHiddenItemKeys(keys: Iterable<string>): void {
   softHiddenItemKeys.clear()
   for (const key of keys) {
-    softHiddenItemKeys.add(key)
+    updateSoftHiddenItemKey(key, true)
   }
 }
 export function updateSoftHiddenItemKey(itemKey: string, hide: boolean): void {
   if (hide) {
     softHiddenItemKeys.add(itemKey)
+    // An edit took the created issue out of the filter; a refresh must not bring it back.
+    pendingCreatedIssueByKey.delete(itemKey)
   } else {
     softHiddenItemKeys.delete(itemKey)
   }
@@ -273,11 +275,6 @@ export function getTaskPageGitHubPendingCreatedIssue(
   itemId: string
 ): PendingCreatedIssueEntry | undefined {
   return pendingCreatedIssueByKey.get(taskPageGitHubItemKey(repoId, itemId))
-}
-export function deleteTaskPageGitHubPendingCreatedIssue(repoId: string, itemId: string): void {
-  if (pendingCreatedIssueByKey.delete(taskPageGitHubItemKey(repoId, itemId))) {
-    notifyTaskPageGitHubMutationRegistry()
-  }
 }
 /** Fresh entries for the current query; expired ones are dropped here so reads self-clean. */
 export function listFreshTaskPageGitHubPendingCreatedIssues(

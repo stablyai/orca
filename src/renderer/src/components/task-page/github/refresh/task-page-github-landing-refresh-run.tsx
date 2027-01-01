@@ -138,8 +138,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
     networkItems: page0Raw,
     previousItems: githubPages.pagesRef.current.flatMap((page) => page ?? []),
     queryKey: githubWorkItemMutationQueryKey,
-    pageIndex: 0,
-    pageSize: githubPages.githubPageSize
+    pageIndex: 0
   })
   if (targetPage > 0 && cachedTargetPage) {
     landingPages[targetPage] = overlayPendingOnTaskPagePages([cachedTargetPage.items])[0] ?? []
@@ -359,8 +358,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
           networkItems: items,
           previousItems: next.flatMap((page) => page ?? []),
           queryKey: githubWorkItemMutationQueryKey,
-          pageIndex: 0,
-          pageSize: githubPages.githubPageSize
+          pageIndex: 0
         })
         githubPages.pagesRef.current = next
         githubPages.setPages(next)
@@ -377,8 +375,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
                     networkItems: items,
                     previousItems: current.flatMap((other) => other ?? []),
                     queryKey: githubWorkItemMutationQueryKey,
-                    pageIndex: 0,
-                    pageSize: githubPages.githubPageSize
+                    pageIndex: 0
                   })
                 : (overlayPendingOnTaskPagePages([page])[0] ?? [])
               : null
@@ -394,8 +391,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
             networkItems: items,
             previousItems: previous.flatMap((page) => page ?? []),
             queryKey: githubWorkItemMutationQueryKey,
-            pageIndex: 0,
-            pageSize: githubPages.githubPageSize
+            pageIndex: 0
           })
         ])
         githubPages.currentPageRef.current = 0

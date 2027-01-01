@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
-  deleteTaskPageGitHubPendingCreatedIssue,
   getTaskPageGitHubPendingCreatedIssue,
-  setPendingTaskPageGitHubOp,
+  setSoftHiddenItemKeys,
   setTaskPageGitHubMutationQueryKey,
   setTaskPageGitHubPendingCreatedIssue,
-  TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS
+  TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS,
+  updateSoftHiddenItemKey
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   materializeTaskPageItemList,
@@ -53,14 +53,6 @@ afterEach(() => {
 })
 
 describe('pending-created registry', () => {
-  it('stores and deletes entries by repo and item key', () => {
-    const created = workItem(11, '2026-01-01T00:00:00Z')
-    registerCreated(created)
-    expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:11')?.item).toBe(created)
-    deleteTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:11')
-    expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:11')).toBeUndefined()
-  })
-
   it('drops entries when the mutation query key changes', () => {
     registerCreated(workItem(12, '2026-01-01T00:00:00Z'))
     setTaskPageGitHubMutationQueryKey('other-query')
@@ -109,17 +101,32 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:23')).toBeUndefined()
   })
 
-  it('trims the last slot when the injection overflows the page size', () => {
-    const created = workItem(24, '2026-01-03T00:00:00Z')
-    registerCreated(created)
+  it('keeps every search row on a full page, since no later page holds a dropped one', () => {
+    registerCreated(workItem(24, '2026-01-03T00:00:00Z'))
+    registerCreated(workItem(25, '2026-01-04T00:00:00Z'))
     const rows = materializeTaskPageItemList({
       networkItems: [workItem(20, '2026-01-01T00:00:00Z'), workItem(19, '2025-12-31T00:00:00Z')],
       previousItems: [],
       queryKey: QUERY,
-      pageIndex: 0,
-      pageSize: 2
+      pageIndex: 0
     })
-    expect(rows.map((row) => row.id)).toEqual(['issue:24', 'issue:20'])
+    expect(rows.map((row) => row.id)).toEqual(['issue:25', 'issue:24', 'issue:20', 'issue:19'])
+  })
+
+  it('does not bring back a created issue that an edit took out of the filter', () => {
+    const created = workItem(27, '2026-01-03T00:00:00Z')
+    registerCreated(created)
+    const itemKey = taskPageGitHubItemKey('repo-1', 'issue:27')
+    setSoftHiddenItemKeys([itemKey])
+    // A hard refresh drops the hide before it rebuilds the page.
+    updateSoftHiddenItemKey(itemKey, false)
+    const rows = materializeTaskPageItemList({
+      networkItems: [workItem(20, '2026-01-01T00:00:00Z')],
+      previousItems: [created],
+      queryKey: QUERY,
+      pageIndex: 0
+    })
+    expect(rows.map((row) => row.id)).toEqual(['issue:20'])
   })
 
   it('keeps cross-repo recency order with the created row on top when every row carries createdAt', () => {
@@ -141,51 +148,6 @@ describe('materializeTaskPageItemList with a created issue', () => {
       pageIndex: 0
     })
     expect(rows.map((row) => row.id)).toEqual(['issue:3', 'issue:5', 'issue:90'])
-  })
-
-  it('trims unprotected network rows before a row a pending operation still owns', () => {
-    setTaskPageGitHubMutationQueryKey(QUERY)
-    const created = workItem(31, '2026-01-03T00:00:00Z')
-    setTaskPageGitHubPendingCreatedIssue({
-      itemKey: taskPageGitHubItemKey(created.repoId, created.id),
-      repoId: created.repoId,
-      itemId: created.id,
-      queryKey: QUERY,
-      item: created,
-      createdAt: Date.now()
-    })
-    const opTail = workItem(7, '2026-01-01T00:00:00Z')
-    setPendingTaskPageGitHubOp({
-      generation: 1,
-      key: { sourceScope: null, repoId: 'repo-1', itemId: opTail.id, opKey: 'state' },
-      previous: { state: 'open' },
-      next: { state: 'closed' },
-      skipMeQualifiers: false,
-      startedAt: Date.now()
-    })
-    const rows = materializeTaskPageItemList({
-      networkItems: [workItem(30, '2026-01-02T00:00:00Z'), opTail],
-      previousItems: [],
-      queryKey: QUERY,
-      pageIndex: 0,
-      pageSize: 2
-    })
-    // Why: the injected row may evict a plain search row, never one an in-flight action owns.
-    expect(rows.map((row) => row.id)).toEqual(['issue:31', 'issue:7'])
-  })
-
-  it('trims to the page budget when the created row arrives via retention, not injection', () => {
-    const created = workItem(33, '2026-01-05T00:00:00Z')
-    registerCreated(created)
-    // Why: the row already sits on the page (retention path); the budget still applies.
-    const rows = materializeTaskPageItemList({
-      networkItems: [workItem(32, '2026-01-04T00:00:00Z')],
-      previousItems: [created],
-      queryKey: QUERY,
-      pageIndex: 0,
-      pageSize: 1
-    })
-    expect(rows.map((row) => row.id)).toEqual(['issue:33'])
   })
 
   it('releases retention when a later page materialization sees the issue in search rows', () => {
@@ -210,21 +172,6 @@ describe('materializeTaskPageItemList with a created issue', () => {
     registerCreated(created)
     overlayPendingOnTaskPagePages([[created, workItem(20, '2026-01-01T00:00:00Z')]])
     expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:44')).toBeDefined()
-  })
-
-  it('evicts repeatedly when several created rows overflow one page', () => {
-    const first = workItem(42, '2026-01-05T00:00:00Z')
-    const second = workItem(43, '2026-01-06T00:00:00Z')
-    registerCreated(first)
-    registerCreated(second)
-    const rows = materializeTaskPageItemList({
-      networkItems: [workItem(20, '2026-01-01T00:00:00Z'), workItem(19, '2025-12-31T00:00:00Z')],
-      previousItems: [],
-      queryKey: QUERY,
-      pageIndex: 0,
-      pageSize: 2
-    })
-    expect(rows.map((row) => row.id)).toEqual(['issue:43', 'issue:42'])
   })
 
   it('prunes the stale created copy from cached pages after adoption elsewhere', () => {

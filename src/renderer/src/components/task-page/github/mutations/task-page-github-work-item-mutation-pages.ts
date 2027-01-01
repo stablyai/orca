@@ -98,23 +98,17 @@ export function materializeTaskPageItemList(args: {
   queryKey: string
   /** Page slot this list will render as; created rows only ever join page zero. */
   pageIndex?: number
-  /** Row budget of the page; an injected created row trims the oldest slot instead of growing it. */
-  pageSize?: number
 }): GitHubWorkItem[] {
   const overlaid = applyPendingTaskPageGitHubMutationsToItems(args.networkItems)
   const byKey = new Map(overlaid.map((item) => [taskPageGitHubItemKey(item.repoId, item.id), item]))
   // Adoption is visible in raw search rows on any page: release retention wherever they land.
-  const releasedKeys = releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
+  releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
   // Why page zero only: the created row stands in for page one of the current query until search catches up.
   const createdEntries =
-    args.pageIndex === 0
-      ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey).filter(
-          (entry) => !releasedKeys.has(entry.itemKey)
-        )
-      : []
-  const pendingCreatedKeys = new Set(createdEntries.map((entry) => entry.itemKey))
-  const protectedKeys = new Set(pendingCreatedKeys)
-  for (const item of args.previousItems) {
+    args.pageIndex === 0 ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey) : []
+  const createdKeys = new Set(createdEntries.map((entry) => entry.itemKey))
+  // Created rows come last so a copy already on the page, with its later edits, wins.
+  for (const item of [...args.previousItems, ...createdEntries.map((entry) => entry.item)]) {
     const k = taskPageGitHubItemKey(item.repoId, item.id)
     if (byKey.has(k)) {
       continue
@@ -124,46 +118,14 @@ export function materializeTaskPageItemList(args: {
     const sticky = getStickyHideEntry(k)
     const hasConfirmedStickyHide =
       hasConfirmedAuthorityForItem(item.repoId, item.id) && sticky?.queryKey === args.queryKey
-    if (!hasPending && !hasConfirmedStickyHide && !pendingCreatedKeys.has(k)) {
+    if (!hasPending && !hasConfirmedStickyHide && !createdKeys.has(k)) {
       continue
     }
-    protectedKeys.add(k)
     const scope = resolveItemSourceScope(item.repoId, item.id)
     byKey.set(k, getRegistryMergedTaskPageGitHubWorkItem(item, scope))
   }
-  let createdOnPage = false
-  for (const entry of createdEntries) {
-    if (byKey.has(entry.itemKey) || !pendingCreatedKeys.has(entry.itemKey)) {
-      continue
-    }
-    // Why merge like the retention path: a drawer-side optimistic op on the new row must ride the same overlay.
-    byKey.set(
-      entry.itemKey,
-      getRegistryMergedTaskPageGitHubWorkItem(
-        entry.item,
-        resolveItemSourceScope(entry.repoId, entry.itemId)
-      )
-    )
-    createdOnPage = true
-  }
-  // Why also on retention: the row may already sit on the page from the previous materialize; the budget applies either way.
-  createdOnPage ||= createdEntries.some(
-    (entry) => pendingCreatedKeys.has(entry.itemKey) && byKey.has(entry.itemKey)
-  )
   // Why: match the cross-repo aggregate and mobile order so retained rows keep their slot.
-  const sorted = sortWorkItemsByRecency([...byKey.values()], (item) => item)
-  // Evict repeatedly from the tail (several issues can be created before indexing), skipping
-  // protected rows: a created or retained row, or one an in-flight operation still owns.
-  if (createdOnPage && args.pageSize !== undefined) {
-    for (let index = sorted.length - 1; index >= 0 && sorted.length > args.pageSize; index -= 1) {
-      const item = sorted[index]
-      const k = taskPageGitHubItemKey(item.repoId, item.id)
-      if (!protectedKeys.has(k) && !hasPendingTaskPageGitHubOpsForItem(item.repoId, item.id)) {
-        sorted.splice(index, 1)
-      }
-    }
-  }
-  return sorted
+  return sortWorkItemsByRecency([...byKey.values()], (item) => item)
 }
 
 export function reconcileTaskPagePagesAfterQuietRefresh(args: {
@@ -174,7 +136,6 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
   membershipChanged: boolean
   visiblePage?: number
   visibleItems?: readonly GitHubWorkItem[]
-  pageSize?: number
 }): (GitHubWorkItem[] | null)[] {
   const next = [...args.pages]
   const lastPage = args.visiblePage ?? args.authorityPage
@@ -185,8 +146,7 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
     networkItems: args.authorityItems,
     previousItems: args.pages[args.authorityPage] ?? [],
     queryKey: args.queryKey,
-    pageIndex: args.authorityPage,
-    pageSize: args.pageSize
+    pageIndex: args.authorityPage
   })
   if (args.visiblePage !== undefined && args.visibleItems !== undefined) {
     if (args.membershipChanged) {
@@ -198,8 +158,7 @@ export function reconcileTaskPagePagesAfterQuietRefresh(args: {
       networkItems: args.visibleItems,
       previousItems: args.pages[args.visiblePage] ?? [],
       queryKey: args.queryKey,
-      pageIndex: args.visiblePage,
-      pageSize: args.pageSize
+      pageIndex: args.visiblePage
     })
   }
   if (args.membershipChanged) {
