@@ -22,11 +22,8 @@ import {
   forgetWebSessionTerminalPlacement,
   hasWebSessionTerminalUserMovedSince,
   recordWebSessionTerminalPlacement,
-  webTerminalMirroredTabId,
   webTerminalPlacementParentTabId
 } from '../placement/web-session-terminal-placement'
-import { useAppStore } from '../../../store/index'
-import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -92,11 +89,6 @@ export async function createWebRuntimeSessionTerminalResult(
       hostTabId: webTerminalPlacementParentTabId(hostTabId),
       sinceSeq: createMoveSeq
     })
-  const isInFrameDrawnTargetGroup = (hostTabId: string, targetGroupId: string): boolean =>
-    isServerFrameDrawnWorkspace(environmentId, args.worktreeId) &&
-    (useAppStore.getState().unifiedTabsByWorktree?.[args.worktreeId] ?? []).some(
-      (tab) => tab.id === webTerminalMirroredTabId(hostTabId) && tab.groupId === targetGroupId
-    )
   let hostCreated = false
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
@@ -223,8 +215,7 @@ export async function createWebRuntimeSessionTerminalResult(
         args.targetGroupId &&
         createdTabId &&
         !legacyAlreadyPlacedInGroup &&
-        !hasUserMoved(createdTabId) &&
-        !isInFrameDrawnTargetGroup(createdTabId, args.targetGroupId)
+        !hasUserMoved(createdTabId)
       ) {
         await callEnvironment({
           method: 'session.tabs.move',
