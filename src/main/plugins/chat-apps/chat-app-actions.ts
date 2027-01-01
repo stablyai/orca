@@ -225,7 +225,7 @@ export class ChatAppActions {
     if (place === null) {
       return fail('invalid_args', BAD_REF)
     }
-    const { named, unsure } = place
+    const { named, unsure, isMeant } = place
       ? { named: this.atRef(scope.lives, place) }
       : await this.byName(scope, written, whom, signal)
     const { open, closed } = await this.reach.open(named, whom, signal)
@@ -236,7 +236,8 @@ export class ChatAppActions {
         `"${shownName(written)}" matches more than one place. Choose one ref:\n${list.join('\n')}\n`
       )
     }
-    const [dest] = open
+    // The one that is open may only look like a closed one that was meant.
+    const [dest] = isMeant ? open.filter(isMeant) : open
     const told = (each?: ChatAppClosed) => each && fail(each.refusal, each.message)
     const unclear = told(closed.find(({ refusal }) => refusal === 'failed')) ?? unsure
     if (!dest || unclear) {
@@ -278,13 +279,17 @@ export class ChatAppActions {
   }
 
   /** `unsure`: another place may have that name. What Orca heard of groups is one more source, and no
-   *  reason not to ask. */
+   *  reason not to ask. `isMeant`: false for a place that only looks like another one. */
   private async byName(
     { lives, away }: Scope,
     written: string,
     whom: BotRequestAsker,
     signal: AbortSignal
-  ): Promise<{ named: ChatAppDest[]; unsure?: Failure }> {
+  ): Promise<{
+    named: ChatAppDest[]
+    unsure?: Failure
+    isMeant?: (dest: ChatAppDest) => boolean
+  }> {
     const people = lives.flatMap((live) => this.reach.people(live))
     if (written.toLowerCase() === 'owner') {
       return { named: people.filter(({ isOwner }) => isOwner) }
@@ -300,14 +305,14 @@ export class ChatAppActions {
       .filter((account) => !asked.some(({ live }) => live.account.id === account.id))
       .flatMap(({ id: account }) => this.deps.state.groupsOf(account))
       .map(({ id, name }) => ({ names: [name, id] }))
+    const known = [...places, ...notAsked]
     const isWritten = namedAs(written, (name) => name.toLowerCase())
-    const isExact = [...places, ...notAsked].some(isWritten)
-    // Lists show names without hidden characters, and a bot writes what it was shown.
-    const isNamed = isExact ? isWritten : namedAs(written, asShown)
-    const matches = places.filter(isNamed)
-    // Names that only look alike may belong to a closed place, so the one that is open is no answer.
-    const isUnclear = !isExact && matches.length + notAsked.filter(isNamed).length > 1
-    const named = isUnclear ? [] : matches
+    // Lists show names without hidden characters, and a bot writes what it was shown. Only a name that
+    // is never shown so, like "[Ops]", says by itself which place is meant.
+    const isOriginal = asShown(written) !== written.toLowerCase() && known.some(isWritten)
+    const isNamed = isOriginal ? isWritten : namedAs(written, asShown)
+    const isOnlyOne = known.filter(isNamed).length === 1
+    const named = places.filter(isNamed)
     const gone = away.filter((account) => mayReachGroups(account, whom))
     // Signed out, but a group it had is still a second place of that name.
     const signedOut = gone.find(({ id: account }) =>
@@ -316,9 +321,10 @@ export class ChatAppActions {
     const silent =
       gone.find(({ id }) => this.deps.comesBack(id)) ??
       asked.find(({ isSilent }) => isSilent)?.live.account
-    const isCut = matches.length > MOST_GROUPS || asked.some((each) => each.isCut)
+    const isCut = named.length > MOST_GROUPS || asked.some((each) => each.isCut)
     return {
       named: named.slice(0, MOST_GROUPS),
+      isMeant: (dest) => isOnlyOne || isWritten(dest),
       ...(silent
         ? {
             unsure: fail(

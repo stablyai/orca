@@ -225,17 +225,25 @@ it('does not post by name while it cannot tell whether another place has that na
 })
 
 // Else a post meant for a closed group goes to an open one whose name only looks the same.
-it('posts by the name as it was shown only when one place, open or closed, is shown so', async () => {
-  group('ops-closed', '[Ops]')
-  group('ops-open', 'Ops')
-  inside = { 'ops-open': ['noor'], team: ['noor'] }
+it('posts to a place that only looks like the written name when no other one does', async () => {
+  group('ops-brackets', '[Ops]')
+  group('ops-plain', 'Ops')
+  inside = { 'ops-plain': ['noor'], team: ['noor'] }
   expect(await act('post', '[Ops]')).toBe('no_permission')
-  expect(await act('post', 'O\u200bps')).toBe('refused')
+  expect(await act('post', 'O\u200bps')).toBe('no_permission')
   expect(chats()).toEqual([])
   expect(await act('post', 'Ops')).toMatchObject({ target: {} })
+  inside = { 'ops-brackets': ['noor'], team: ['noor'] }
+  expect(await act('post', 'Ops')).toBe('no_permission')
+  inside['ops-plain'] = ['noor']
+  expect(await act('post', 'Ops')).toBe('ambiguous')
+  expect(await act('post', '[Ops]')).toMatchObject({ target: {} })
   group('team', '[Te\u200bam]')
   expect(await act('post', 'Team')).toMatchObject({ target: {} })
-  expect(chats()).toEqual(['ops-open', 'team'])
+  group('team-2', '[Team]')
+  inside['team-2'] = ['noor']
+  expect(await act('post', 'Team')).toBe('ambiguous')
+  expect(chats()).toEqual(['ops-plain', 'ops-brackets', 'team'])
 })
 
 /** A second account of the bot; each answers for itself. */
@@ -289,6 +297,11 @@ it('does not wait for a signed out account, but knows the groups it had', async 
   state.isGroup(other, { id: 'old', kind: 'group', name: 'New' })
   expect(await act('post', 'New')).toBe('ambiguous')
   expect(await act('post', `plugin:${ID}:new:group`)).toMatchObject({ target: {} })
+  expect(chats()).toEqual(['new', 'new'])
+  group('solo', 'Solo')
+  inside.solo = ['noor']
+  state.isGroup(other, { id: 'old-solo', kind: 'group', name: '[Solo]' })
+  expect(await act('post', 'Solo')).toBe('ambiguous')
   expect(chats()).toEqual(['new', 'new'])
 })
 
