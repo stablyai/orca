@@ -79,10 +79,10 @@ it('says a chat arrived only for the copy that was installed', () => {
       targetInstallationId: 'other',
       targetSessionId: 'there'
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question writes no rows
+    const none = {} as Parameters<typeof applyChatMove>[2]
     const asked = (copy?: number) =>
-      applyChatMove(db, { action: 'decision', identity: { ...identity, copy } }, {
-        records: { upsert: [], remove: [] }
-      } as never)
+      applyChatMove(db, { action: 'decision', identity: { ...identity, copy } }, none)
     expect(asked(2)).toBe('absent')
     commitChatArrival(db, 'there', { ...identity, copy: 2 })
     expect(asked(2)).toBe('arrived')

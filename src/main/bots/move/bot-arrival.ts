@@ -83,6 +83,27 @@ async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
   await rmdir(there)
 }
 
+/** On disk, or as it was. The queue lets nobody read what is in between. */
+async function save(store: BotStore, next: BotArrivalState, bot?: Bot): Promise<void> {
+  const { bots } = store.parts
+  const { moveId } = next.move
+  const before = bots.getBotOfferRow('botArrival', moveId)
+  try {
+    bots.saveBotOfferRow('botArrival', moveId, next)
+    if (bot) {
+      store.saveBot(bot)
+    }
+    await persistBotStore(store)
+  } catch (error) {
+    bots.saveBotOfferRow('botArrival', moveId, before)
+    if (bot) {
+      store.removeBot(bot)
+    }
+    await persistBotStore(store).catch(() => undefined)
+    throw error
+  }
+}
+
 export function botArrivals(
   deps: () => BotControllerDependencies,
   /** The bots queue: one move, or one change of a bot, at a time. */
@@ -104,27 +125,6 @@ export function botArrivals(
       throw new Error('bot_move_conflict')
     }
     return { move, row }
-  }
-
-  /** On disk, or as it was. The queue lets nobody read what is in between. */
-  const save = async (store: BotStore, next: BotArrivalState, bot?: Bot) => {
-    const { bots } = store.parts
-    const { moveId } = next.move
-    const before = bots.getBotOfferRow('botArrival', moveId)
-    try {
-      bots.saveBotOfferRow('botArrival', moveId, next)
-      if (bot) {
-        store.saveBot(bot)
-      }
-      await persistBotStore(store)
-    } catch (error) {
-      bots.saveBotOfferRow('botArrival', moveId, before)
-      if (bot) {
-        store.removeBot(bot)
-      }
-      await persistBotStore(store).catch(() => undefined)
-      throw error
-    }
   }
 
   /** Renames the home into the bots folder. Once it is gone from its first place, it is the saved one. */
