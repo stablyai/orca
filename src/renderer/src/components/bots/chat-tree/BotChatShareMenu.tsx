@@ -1,5 +1,5 @@
 // "Share chat" in a chat's own menu, from its row and its tab: everyone who has the bot, or single people.
-import { Check, Users } from 'lucide-react'
+import { Check, UserMinus, Users } from 'lucide-react'
 import { PersonAvatar } from '@/components/PersonAvatar'
 import {
   ContextMenuItem,
@@ -22,6 +22,8 @@ import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-
 import {
   useBotChatShare,
   useBotChatSharePeople,
+  useSaveChatShare,
+  useTakesChatShares,
   type BotChatSharePerson
 } from './use-bot-chat-share'
 import { useBotChatOfTab, type ChatTabOfSession } from './use-bot-chat-of-tab'
@@ -134,7 +136,32 @@ type ChatShareMenuProps = { bot: Bot; chat: BotChatTreeChat; kind: MenuKind }
 
 /** Nothing where this person can't share this chat. */
 export function BotChatShareMenu(props: ChatShareMenuProps): React.JSX.Element | null {
-  return isBotChatSharingReleased() ? <ReleasedShareMenu {...props} /> : null
+  if (!isBotChatSharingReleased()) {
+    return null
+  }
+  // Only the bot's owner can end somebody else's sharing, and adds nobody to it.
+  const { bot, chat } = props
+  return !bot.shareViewer && chat.person && chat.sharedWith ? (
+    <StopSharingItem {...props} />
+  ) : (
+    <ReleasedShareMenu {...props} />
+  )
+}
+
+function StopSharingItem({ bot, chat, kind }: ChatShareMenuProps): React.JSX.Element | null {
+  const t = useTranslate()
+  const save = useSaveChatShare(bot, chat)
+  const takes = useTakesChatShares(bot)
+  if (!takes) {
+    return null
+  }
+  const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
+  return (
+    <Item onSelect={() => save({ everyone: false, accountIds: [] })}>
+      <UserMinus className="size-3.5" />
+      {t('bots.share.stopSharing', 'Stop sharing')}
+    </Item>
+  )
 }
 
 function ReleasedShareMenu({ bot, chat, kind }: ChatShareMenuProps): React.JSX.Element | null {

@@ -10,12 +10,11 @@ import {
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
 import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
+import { createFallbackShellPreparation, UNIX_SHELL_FALLBACKS } from './local-pty-fallback-shell'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
 let didEnsureSpawnHelperExecutable = false
-
-const UNIX_SHELL_FALLBACKS = ['/bin/zsh', '/bin/bash', '/bin/sh'] as const
 
 function toUnpackedAsarPath(candidate: string): string {
   return candidate
@@ -219,9 +218,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
     rows,
     cwd,
     env,
-    ptySpawn,
-    getShellReadyConfig,
-    onBeforeFallbackSpawn
+    ptySpawn
   } = params
   let primaryError: string | null = null
 
@@ -260,31 +257,14 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
 
   if (process.platform !== 'win32') {
     const fallbackShells = UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)
-    // Restore the previous attempt env before each fallback so wrapper ZDOTDIR/features cannot leak to another shell.
-    let preLaunchEnv = params.preLaunchEnv ?? {}
+    const prepareFallback = createFallbackShellPreparation(params)
     for (const fallback of fallbackShells) {
       if (getShellValidationError(fallback)) {
         continue
       }
       try {
-        const fallbackReady = getShellReadyConfig?.(fallback)
-        env.SHELL = fallback
-        onBeforeFallbackSpawn?.(env, fallback)
-        for (const [key, value] of Object.entries(preLaunchEnv)) {
-          if (value === undefined) {
-            delete env[key]
-          } else {
-            env[key] = value
-          }
-        }
-        const fallbackEnv = fallbackReady?.env ?? {}
-        preLaunchEnv = Object.fromEntries(Object.keys(fallbackEnv).map((key) => [key, env[key]]))
-        Object.assign(env, fallbackEnv)
-        const wrapped = wrapShellSpawnForMacosTccAttribution(
-          fallback,
-          fallbackReady?.args ?? ['-l'],
-          env
-        )
+        const args = prepareFallback(fallback)
+        const wrapped = wrapShellSpawnForMacosTccAttribution(fallback, args, env)
         const proc = ptySpawn(wrapped.file, wrapped.args, {
           name: termName,
           cols,
