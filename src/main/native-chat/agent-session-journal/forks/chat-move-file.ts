@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { constants, copyFile, mkdir, open, readdir, rm } from 'node:fs/promises'
+import { constants, copyFile, mkdir, open, readdir, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
@@ -183,9 +183,11 @@ export async function takeChatFile(
   await holdTransfer(path, async () => {
     await database.checkReceivedChat({ ...chat, path })
     await mkdir(dirname(to), { recursive: true, mode: 0o700 })
-    await copyFile(path, to, constants.COPYFILE_FICLONE)
-    const copy = await open(to, 'r+')
+    const part = `${to}.part`
+    await copyFile(path, part, constants.COPYFILE_FICLONE)
+    const copy = await open(part, 'r+')
     await copy.sync().finally(() => copy.close())
+    await rename(part, to)
   })
 }
 

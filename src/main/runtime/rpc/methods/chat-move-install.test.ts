@@ -163,6 +163,7 @@ it("keeps a bot's chat through a clean-up and a failed install", async () => {
     const chat = {
       sessionId: randomUUID(),
       botMove: randomUUID(),
+      copy: 1,
       installationId: randomUUID(),
       targetInstallationId: randomUUID(),
       targetSessionId: randomUUID(),

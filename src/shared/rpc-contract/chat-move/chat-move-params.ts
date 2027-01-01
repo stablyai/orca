@@ -42,7 +42,9 @@ export const ChatMoveIdentity = lazyZodSchema(() =>
   ChatMovePackParams.extend({
     installationId: z.uuid(),
     targetInstallationId: z.uuid(),
-    targetSessionId: z.uuid()
+    targetSessionId: z.uuid(),
+    /** Which copy of a bot's chat this is. The old computer counts them over the whole move. */
+    copy: z.number().int().positive().optional()
   })
 )
 export type ChatMoveIdentity = z.infer<typeof ChatMoveIdentity>

@@ -28,8 +28,9 @@ const move = {
 }
 const otherMove = { ...move, moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
 type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
-const chatOf = (sessionId: string, file = sessionId): ArrivedChat => ({
+const chatOf = (sessionId: string, file = sessionId, copy = 1): ArrivedChat => ({
   sessionId,
+  copy,
   botMove: move.moveId,
   installationId: move.installationId,
   targetInstallationId: move.targetInstallationId,
@@ -327,12 +328,12 @@ describe('a bot that moves here', () => {
     await Promise.all(
       [chatOf('one', 'old'), chatOf('two')].map((c) => first.arrivals.keepChat(moveId, c, take))
     )
-    await first.arrivals.keepChat(moveId, chatOf('one', 'new'), take)
-    // A late second try of the older copy, whose sent file is gone by now.
-    const late = first.arrivals.keepChat(moveId, chatOf('one', 'old'), async () => {
-      throw new Error('chat_move_removed')
-    })
-    await expect(late).rejects.toThrow('chat_move_removed')
+    await first.arrivals.keepChat(moveId, chatOf('one', 'new', 2), take)
+    // A late second try of the older copy, whose sent file is still here; and another chat's file.
+    for (const wrong of [chatOf('one', 'old'), chatOf('one', 'two', 3)]) {
+      const late = first.arrivals.keepChat(moveId, wrong, take)
+      await expect(late).rejects.toThrow('bot_move_changed')
+    }
     const installed: string[] = []
     const install =
       (fails: string) =>
@@ -351,9 +352,16 @@ describe('a bot that moves here', () => {
 
     const second = start()
     second.deps.installArrivedChat = install('none')
+    // Its file is lost: only the same copy of this chat is taken again.
+    rmSync(join(root, 'arriving-bots', waiting()[0], 'chats', 'two'))
+    for (const wrong of [chatOf('two', 'two', 2), chatOf('one', 'new', 2), chatOf('three')]) {
+      const late = second.arrivals.keepChat(moveId, wrong, take)
+      await expect(late).rejects.toThrow('bot_move_changed')
+    }
+    await second.arrivals.keepChat(moveId, chatOf('two', 'again'), take)
     const asked = [second.arrivals.settled(moveId), second.arrivals.settled(moveId)]
     expect(await Promise.all(asked)).toEqual([true, true])
-    expect(installed).toEqual(['rows of new, bots 0', 'rows of two, bots 1'])
+    expect(installed).toEqual(['rows of new, bots 0', 'rows of again, bots 1'])
     expect([second.live().length, waiting()]).toEqual([1, []])
     expect(second.store.parts.bots.getBotArrivals()).toEqual([])
   })
@@ -399,6 +407,7 @@ describe('a bot that moves here', () => {
     expect(await first.arrivals.open(move)).toBe('absent')
     expect(await first.arrivals.settled(move.moveId)).toBe(false)
     expect(await first.arrivals.cancel(move)).toBe('absent')
+    expect(first.live()).toEqual([])
     fail = false
     expect(await first.arrivals.settled(move.moveId)).toBe(true)
     await first.stop()

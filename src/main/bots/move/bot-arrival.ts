@@ -107,15 +107,21 @@ export function botArrivals(
   }
 
   /** On disk, or as it was. The queue lets nobody read what is in between. */
-  const save = async (store: BotStore, next: BotArrivalState) => {
+  const save = async (store: BotStore, next: BotArrivalState, bot?: Bot) => {
     const { bots } = store.parts
     const { moveId } = next.move
     const before = bots.getBotOfferRow('botArrival', moveId)
-    bots.saveBotOfferRow('botArrival', moveId, next)
     try {
+      bots.saveBotOfferRow('botArrival', moveId, next)
+      if (bot) {
+        store.saveBot(bot)
+      }
       await persistBotStore(store)
     } catch (error) {
       bots.saveBotOfferRow('botArrival', moveId, before)
+      if (bot) {
+        store.removeBot(bot)
+      }
       await persistBotStore(store).catch(() => undefined)
       throw error
     }
@@ -217,11 +223,11 @@ export function botArrivals(
         await deps().filesystem.removeTree(path)
       }
       await queue(async (store) => {
-        if (made) {
-          store.saveBot({ ...made, name: nameHere(store, made.name) })
+        const bot = made && { ...made, name: nameHere(store, made.name) }
+        await save(store, { move, state, ...(left.length ? { path, chats: left } : {}) }, bot)
+        if (bot) {
           deps().notifyBotsWritten(true)
         }
-        await save(store, { move, state, ...(left.length ? { path, chats: left } : {}) })
       })
     } catch (error) {
       console.warn('[bots] could not finish a move here; the next start tries again', error)
@@ -284,20 +290,29 @@ export function botArrivals(
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
     cancel: (move: BotMoveIdentity) => decide(move, 'cancelled'),
     decision: (move: BotMoveIdentity) => queue(async (store) => answerOf(read(store, move).row)),
-    /** Takes a chat, or its newer copy, whose file `take` puts where it is told. */
+    /** Takes a chat or its newer copy, whose file `take` puts where it is told; once the bot is here,
+     *  only the same copy of a chat still missing, whose file may be lost or damaged. */
     keepChat: (moveId: string, chat: ArrivedChat, take: (to: string) => Promise<void>) =>
       inLane(moveId, async () => {
         const row = await rowOf(moveId)
-        if (row?.state !== 'arriving' || !row.path) {
+        const { path, state, chats = [] } = row ?? {}
+        const kept = chats.find(({ sessionId }) => sessionId === chat.sessionId)
+        const others = chats.filter((other) => other !== kept)
+        const [is, was] = [chat.copy ?? 0, kept?.copy ?? 0]
+        if (
+          !path ||
+          !(state === 'arriving' ? is >= was : state === 'arrived' && kept && is === was) ||
+          (kept && kept.targetSessionId !== chat.targetSessionId) ||
+          others.some(({ file }) => file.id === chat.file.id)
+        ) {
           throw new Error('bot_move_changed')
         }
-        const chats = row.chats ?? []
-        if (!chats.some(({ file }) => file.id === chat.file.id)) {
-          await take(chatIn(row.path, chat))
+        const at = chatIn(path, chat)
+        if (!isDeepStrictEqual(kept?.file, chat.file) || (await isFree(at))) {
+          await take(at)
         }
-        // The save switches to the newer copy; the older file goes with the folder.
-        const others = chats.filter(({ sessionId }) => sessionId !== chat.sessionId)
-        await queue((store) => save(store, { ...row, chats: [...others, chat] }))
+        // The save switches to the new file; the older one goes with the folder.
+        await queue((store) => save(store, { ...row!, chats: [...others, chat] }))
       }),
     /** Tries what is missing again, and says whether the bot is live here. */
     settled: (moveId: string) =>

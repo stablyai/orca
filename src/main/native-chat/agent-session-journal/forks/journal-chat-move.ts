@@ -34,7 +34,7 @@ export function chatMoveProof(db: Database.Database, sessionId: string) {
     .digest('hex')
 }
 
-type Source = Pick<ChatMoveIdentity, 'sessionId' | 'installationId'>
+type Source = Pick<ChatMoveIdentity, 'sessionId' | 'installationId' | 'copy'>
 function decide(
   db: Database.Database,
   id: string,
@@ -43,8 +43,10 @@ function decide(
 ): ChatMoveAnswer {
   const key = `chat.move:${id}`
   const row = db.prepare('SELECT value FROM agent_session_store_meta WHERE key=?').get(key)
+  const { installationId, sessionId, copy } = source
+  // A receipt for another copy than the one locked is a conflict, never an arrival.
   const encode = (result: string) =>
-    JSON.stringify([source.installationId, source.sessionId, result])
+    JSON.stringify([installationId, sessionId, result, ...(copy ? [copy] : [])])
   if (row) {
     if (answer === 'arrived') {
       throw new Error('chat_move_decided')

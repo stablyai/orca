@@ -91,7 +91,7 @@ export async function installChat(
   localCopy?: true
 ) {
   const { file, label, agent, worktree, options, name, cut, botMove } = params
-  const { targetSessionId, installationId, sessionId } = params
+  const { targetSessionId, installationId, sessionId, copy } = params
   requireStructuredAgentAudience(ctx, agent)
   const caller = structuredCallerFor(ctx)
   const runtime = ctx.runtime
@@ -108,7 +108,7 @@ export async function installChat(
     atRest: true,
     userConversationName: name
   })
-  const movedFrom = { installationId, sessionId, label, cut }
+  const movedFrom = { installationId, sessionId, label, cut, copy }
   prepared.attachParams.move = { file, localCopy, movedFrom }
   return commitStructuredAgentSessionCreate({
     runtime,
@@ -130,8 +130,8 @@ type BotChat = z.infer<typeof ChatMoveCreateParams>
 
 /** Keeps a bot's chat for when the bot is here. One that could not be installed then is refused now. */
 export async function keepBotChat(ctx: RpcContext, host: Host, chat: BotChat): Promise<void> {
-  const { botMove, file, sessionId, installationId } = chat
-  if (!botMove) {
+  const { botMove, copy, file, sessionId, installationId } = chat
+  if (!botMove || !copy) {
     throw new Error('chat_move_changed')
   }
   const { journalDatabase } = host.deps

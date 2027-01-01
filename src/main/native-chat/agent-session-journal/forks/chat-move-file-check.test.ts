@@ -3,7 +3,9 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import Database from '../../../sqlite/sync-database'
 import { checkReceivedChat } from './chat-move-file-check'
+import { applyChatMove, commitChatArrival } from './journal-chat-move'
 
 const folders: string[] = []
 afterEach(() => Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true }))))
@@ -63,5 +65,31 @@ it('refuses a chat its import would refuse', async () => {
   ]) {
     const { chat } = await receive(change)
     expect(() => checkReceivedChat(chat), JSON.stringify(change)).toThrow()
+  }
+})
+
+// The old computer deletes nothing and stays locked unless the very copy it locked is installed.
+it('says a chat arrived only for the copy that was installed', () => {
+  const db = new Database(':memory:')
+  try {
+    db.exec('CREATE TABLE agent_session_store_meta (key TEXT PRIMARY KEY, value TEXT)')
+    const identity = {
+      sessionId: 'chat',
+      installationId: 'machine',
+      targetInstallationId: 'other',
+      targetSessionId: 'there'
+    }
+    const asked = (copy?: number) =>
+      applyChatMove(db, { action: 'decision', identity: { ...identity, copy } }, {
+        records: { upsert: [], remove: [] }
+      } as never)
+    expect(asked(2)).toBe('absent')
+    commitChatArrival(db, 'there', { ...identity, copy: 2 })
+    expect(asked(2)).toBe('arrived')
+    for (const other of [1, 3, undefined]) {
+      expect(() => asked(other)).toThrow('chat_move_conflict')
+    }
+  } finally {
+    db.close()
   }
 })
