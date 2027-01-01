@@ -4,6 +4,7 @@ import type { WorktreeRemovalPtyStop } from '../../workspaces/removal/worktree-r
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-retirement'
 import { stopReplacedTerminals } from '../recovery/layout-command-pane-starts'
+import { listOfPty } from '../records/runtime-terminal-state-records'
 import { paneStartKey } from '../recovery/restored-pane-start'
 import { AgentTerminalSleep } from './agent-terminal-sleep'
 import type { ExactTerminalStop } from './exact-terminal-stop'
@@ -81,6 +82,16 @@ export class TerminalStopsPart implements TerminalStops {
     ...args: Parameters<SharedWorktreeSleeps['sleep']>
   ): ReturnType<SharedWorktreeSleeps['sleep']> {
     return this.controls.sharedWorktreeSleeps.sleep(...args)
+  }
+
+  async sleepEveryListForWorktree(worktreeId: string): Promise<void> {
+    const { ptysById } = this.deps.records
+    const live = this.getLivePtyIdsForWorktree(worktreeId, 'every', undefined, {
+      resolvedConnectionId: null
+    })
+    for (const list of new Set([...live].map((id) => listOfPty(ptysById.get(id) ?? {})))) {
+      await this.sleepTerminalsForWorktree(`id:${worktreeId}`, { list })
+    }
   }
 
   sleepTerminalBesideOthers(...args: Parameters<AgentTerminalSleep['sleep']>): Promise<boolean> {

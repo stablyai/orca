@@ -51,9 +51,10 @@ async function terminalIn(cwd: string): Promise<() => Promise<void>> {
   return stop
 }
 
-function runtimeWith(sleep: () => Promise<void>) {
+function runtimeWith(sleep: () => Promise<void>, sleepTeammates = async () => {}) {
   const calls: string[] = []
   const parts = {
+    stops: { sleepEveryListForWorktree: sleepTeammates },
     window: { headlessServer: false },
     commands: {
       acquireFileWatcherRemoval: async () => ({
@@ -97,6 +98,13 @@ const recycled = () => existsSync(join(userData, 'recycled', 'SOUL.md')) && !exi
 describe.runIf(process.platform === 'win32')('moving a bot folder on Windows', () => {
   it.each(['.', 'skills'])('stops a terminal open in %s, then moves it', async (folder) => {
     const { runtime, calls } = runtimeWith(await terminalIn(join(home, folder)))
+    await moveBotFolderToTrash(runtime, bot)
+    expect(recycled()).toBe(true)
+    expect(calls).toEqual(['sleeps', 'forgets'])
+  })
+
+  it("stops a teammate's terminal too, then moves it", async () => {
+    const { runtime, calls } = runtimeWith(async () => {}, await terminalIn(home))
     await moveBotFolderToTrash(runtime, bot)
     expect(recycled()).toBe(true)
     expect(calls).toEqual(['sleeps', 'forgets'])

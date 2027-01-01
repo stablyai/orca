@@ -32,6 +32,8 @@ export type TerminalStops = {
   stopLayoutCommandTerminals(command: WindowLayoutCommand, ptyIds: readonly string[]): boolean
   stopTerminalsForWorktree: WorktreeTerminalStops['stop']
   sleepTerminalsForWorktree: SharedWorktreeSleeps['sleep']
+  /** Sleeps what still runs in a folder on this computer in any list, teammates' too; only for work on the folder itself. */
+  sleepEveryListForWorktree(worktreeId: string): Promise<void>
   getLivePtyIdsForWorktree: WorktreeTerminalInventory['livePtyIds']
 }
 

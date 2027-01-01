@@ -133,6 +133,8 @@ async function moveOpenWindowsFolder(
         await runtime.parts.workspaces.sleepWorkspaces({
           targets: [{ worktreeId: workspace, terminalHost: self, chatHosts: [self] }]
         })
+        // That sleeps the owner's terminals only; a teammate's in this folder holds it too.
+        await runtime.parts.stops.sleepEveryListForWorktree(workspace)
         await move()
       })
       moved = true

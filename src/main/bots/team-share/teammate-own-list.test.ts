@@ -456,6 +456,24 @@ describe('teammate terminals', () => {
   const live = (r: Rig, ptyId: string) =>
     r.runtime.parts.records.ptysById.get(ptyId)?.connected === true
 
+  /** The daemon also lists what runs and proves a stop, as a sleep asks. */
+  const sleepsOnTheHost = (r: Rig) => {
+    const { ptysById } = r.runtime.parts.records
+    r.runtime.parts.ptyHost.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      listProcesses: async () =>
+        [...ptysById.values()]
+          .filter((pty) => pty.connected)
+          .map(({ ptyId, worktreeId }) => ({ id: ptyId, worktreeId, cwd: '', title: '' })),
+      stopAndWait: async (ptyId: string) => {
+        await r.runtime.parts.exits.onPtyExit(ptyId, 0)
+        return true
+      }
+    })
+  }
+
   it('stops or closes all of a Home’s terminals in the caller’s own list alone', async () => {
     const r = await rig()
     const { owners, mates } = await bothTerminals(r)
@@ -492,6 +510,26 @@ describe('teammate terminals', () => {
     await r.call('owner-desk', 'terminal.closeAll', { worktree })
     expect(live(r, owners.ptyId)).toBe(false)
     expect(live(r, matesLast.ptyId)).toBe(true)
+  })
+
+  it('sleeps every person’s terminals in a Home that is to be moved, and none in another folder', async () => {
+    const r = await rig({ home: 'other' })
+    startTerminalsOnTheHost(r)
+    const opened = {
+      owners: await openTerminal(r, 'owner-desk', r.home),
+      mates: await openTerminal(r, 'mate-desk', r.home),
+      others: await openTerminal(r, 'other-desk', r.home),
+      elsewhere: await openTerminal(r, 'owner-desk', r.workspace)
+    }
+    await chatTabCommandsSettled()
+    sleepsOnTheHost(r)
+    await r.runtime.parts.stops.sleepEveryListForWorktree(r.home)
+    expect(Object.entries(opened).map(([name, { ptyId }]) => [name, live(r, ptyId)])).toEqual([
+      ['owners', false],
+      ['mates', false],
+      ['others', false],
+      ['elsewhere', true]
+    ])
   })
 })
 
