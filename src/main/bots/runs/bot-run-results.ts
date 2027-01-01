@@ -166,9 +166,11 @@ export async function deliverBotRunResult(
   }
   const failNotDelivered = async (
     error: string,
-    options?: { skipNote?: boolean }
+    options?: { skipNote?: boolean; alreadyNoted?: boolean }
   ): Promise<BotRunCompletion> => {
-    result.signal?.throwIfAborted()
+    if (!options?.alreadyNoted) {
+      result.signal?.throwIfAborted()
+    }
     notifyBotCouldNotFinish(
       deps,
       bot,
@@ -278,7 +280,7 @@ export async function deliverBotRunResult(
       .catch((noteError: unknown) =>
         console.warn('[bots] could not note an unposted result in its run', noteError)
       )
-    return failNotDelivered(error)
+    return failNotDelivered(error, { alreadyNoted: true })
   }
   const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
   const posted = await deps.postAsBot(

@@ -207,14 +207,19 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat') {
   const posted: string[] = []
   const alerts: string[] = []
   const notes: unknown[] = []
+  const runNotes: string[] = []
+  const delivery: { signedOut: boolean; localPost?: Promise<null> } = { signedOut: false }
   const deps: BotRunDeliveryDependencies = {
     sendToChat: async () => {},
     noteToChat: async (_bot, _home, note) => {
       notes.push(note)
     },
-    noteToRun: async () => {},
+    noteToRun: async (_session, _id, note) => {
+      runNotes.push(note)
+    },
+    postToLocalPlace: async () => (await delivery.localPost) ?? null,
     homeOf: () => 'owner',
-    cloudSignedOut: () => false,
+    cloudSignedOut: () => delivery.signedOut,
     turnForOf: async () => 'owner',
     replyInThread: () => null,
     postAsBot: async (_bot, body) => {
@@ -279,6 +284,8 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat') {
     posted,
     alerts,
     notes,
+    runNotes,
+    delivery,
     firstPost,
     watchWithoutDeadline: async () => {
       const turns = watchBotTurnEnds(host)
@@ -287,20 +294,6 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat') {
       } finally {
         turns.dispose()
       }
-    },
-    unprovenFollowUp: () => {
-      const followUp = claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'follow-up')
-      journal.writeItem(followUp, {
-        kind: 'turn',
-        turnId: 'follow-up',
-        state: 'unverifiable',
-        originTurnItemId: agentJournalItemKey(identity)
-      })
-      journal.writeItem(
-        { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: 'partial' },
-        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Still checking…' }] },
-        { turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(followUp) } }
-      )
     },
     turn,
     startRun: async () => {
@@ -408,43 +401,63 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     }
   )
 
-  it.each([
-    'proof',
-    'deadline',
-    'deadline after the clock moved back',
-    'deadline for a follow-up'
-  ] as const)('keeps an unproven bot turn open until %s', async (end) => {
-    const fixture = await quittingBotRuns()
+  it('retries after sign-out is detected during quit without recording a delivery failure', async () => {
+    const fixture = await quittingBotRuns('new')
     try {
       const saved = await fixture.startRun()
-      fixture.first.stop()
-      if (end === 'deadline for a follow-up') {
-        fixture.firstPost.resolve(true)
-        fixture.answer()
-        fixture.unprovenFollowUp()
-      } else {
-        fixture.turn('unverifiable')
-      }
-      fixture.second.start()
-      const remaining = saved().dispatchedAt! + 6 * 60 * 60 * 1000 - Date.now()
-      await vi.advanceTimersByTimeAsync(remaining - (end === 'proof' ? 60_000 : 1))
-      expect(fixture.posted).toEqual([])
-      expect(saved().status).toBe('dispatched')
-      expect(fixture.alerts).toEqual([])
-
-      if (end === 'proof') {
-        fixture.turn('interrupted')
-      } else if (end === 'deadline after the clock moved back') {
-        vi.setSystemTime(Date.now() - 5_000)
-      }
+      const localPost = Promise.withResolvers<null>()
+      fixture.delivery.localPost = localPost.promise
+      fixture.answer()
       await vi.advanceTimersByTimeAsync(1_000)
-      expect(saved().errorCode).toBe('agentInterruptedOpenChat')
-      expect(fixture.alerts).toHaveLength(1)
-      expect(fixture.posted).toEqual([])
+      fixture.delivery.signedOut = true
+      fixture.first.stop()
+      localPost.resolve(null)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(saved().status).toBe('dispatched')
+      expect(fixture.runNotes).toEqual([])
+      expect(fixture.notes).toEqual([])
+      expect(fixture.alerts).toEqual([])
+      fixture.delivery.signedOut = false
+      fixture.firstPost.resolve(true)
+      fixture.second.start()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(saved().status).toBe('completed')
+      expect(fixture.posted).toEqual(['All clear.'])
     } finally {
       fixture.cleanup()
     }
   })
+
+  it.each(['proof', 'deadline', 'deadline after the clock moved back'] as const)(
+    'keeps an unproven bot turn open until %s',
+    async (end) => {
+      const fixture = await quittingBotRuns()
+      try {
+        const saved = await fixture.startRun()
+        fixture.first.stop()
+        fixture.turn('unverifiable')
+        fixture.second.start()
+        const remaining = saved().dispatchedAt! + 6 * 60 * 60 * 1000 - Date.now()
+        await vi.advanceTimersByTimeAsync(remaining - (end === 'proof' ? 60_000 : 1))
+        expect(fixture.posted).toEqual([])
+        expect(saved().status).toBe('dispatched')
+        expect(fixture.alerts).toEqual([])
+
+        if (end === 'proof') {
+          fixture.turn('interrupted')
+        } else if (end === 'deadline after the clock moved back') {
+          vi.setSystemTime(Date.now() - 5_000)
+        }
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(saved().errorCode).toBe('agentInterruptedOpenChat')
+        expect(fixture.alerts).toHaveLength(1)
+        expect(fixture.posted).toEqual([])
+      } finally {
+        fixture.cleanup()
+      }
+    }
+  )
 
   it('returns unread immediately to a watcher without a deadline', async () => {
     const fixture = await quittingBotRuns()
@@ -465,6 +478,29 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     try {
       const saved = await fixture.startRun()
       await vi.advanceTimersByTimeAsync(7 * 60 * 60 * 1000)
+      fixture.turn('unverifiable')
+      await vi.advanceTimersByTimeAsync(59_999)
+      expect(saved().status).toBe('dispatched')
+      expect(fixture.alerts).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(saved().errorCode).toBe('agentInterruptedOpenChat')
+      expect(fixture.alerts).toHaveLength(1)
+    } finally {
+      fixture.cleanup()
+    }
+  })
+
+  it('gives an unproven bot turn a fresh minute after running proof arrives at expiry', async () => {
+    const fixture = await quittingBotRuns()
+    try {
+      const saved = await fixture.startRun()
+      await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000 - 60_000)
+      fixture.turn('unverifiable')
+      await vi.advanceTimersByTimeAsync(60_299)
+      fixture.turn('running')
+      await vi.advanceTimersByTimeAsync(1_000)
+
       fixture.turn('unverifiable')
       await vi.advanceTimersByTimeAsync(59_999)
       expect(saved().status).toBe('dispatched')

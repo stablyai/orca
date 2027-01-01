@@ -192,9 +192,6 @@ export function resolveRunBackgroundWork(
     sent,
     closedItsChat
   )
-  if (chain.some(({ turn }) => turn.state === 'unverifiable')) {
-    return 'unverifiable' as const
-  }
   /** How a turn that did not succeed ends the run; null when it did, or has no such verdict. */
   const failureOf = (entry: RunTurn) => {
     const outcome = readAgentJournalTurnOutcome(entry.turn)
