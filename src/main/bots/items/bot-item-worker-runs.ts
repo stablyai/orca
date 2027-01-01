@@ -73,6 +73,11 @@ export function writeItemWorkerRuns(db: SyncDatabase, runs: readonly BotItemWork
       agent, host, host_environment_id, started_at, settled_at, earlier_runs_ms, report_subject, reason)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
   for (const run of runs) {
+    const prior = kept[run.ref]
+    // A chain's follow-up may be retired first; its earlier run must not replace that end.
+    if (prior && prior.dispatchId !== run.dispatchId && prior.startedAt > run.startedAt) {
+      continue
+    }
     write.run(
       run.ref,
       run.dispatchId,
@@ -84,7 +89,7 @@ export function writeItemWorkerRuns(db: SyncDatabase, runs: readonly BotItemWork
       run.startedAt,
       run.settledAt,
       // An earlier run's own record may be retired by now.
-      Math.max(run.earlierRunsMs, msBeforeRun(kept[run.ref], run.dispatchId)),
+      Math.max(run.earlierRunsMs, msBeforeRun(prior, run.dispatchId)),
       run.reportSubject,
       run.reason
     )

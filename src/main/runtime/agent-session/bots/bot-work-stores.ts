@@ -1,6 +1,7 @@
 import type { BotSessionHooks } from '../../../bots/turns/bot-turn-ended'
 import type { BotController } from '../../../bots/core/bot-controller'
 import { BotsDbWorkerClient } from '../../../bots/db-worker/bots-db-worker-client'
+import { botItemDispatchHolds } from '../../../bots/items/bot-item-dispatch-holds'
 import { runtimeBotItems } from '../../../bots/items/runtime-bot-items'
 import { journaledItemsNotice } from '../../../bots/soul-memory/bot-memory-journal-runtime'
 import type { BotWorkRecord } from '../../../bots/work/bot-work-record'
@@ -45,32 +46,7 @@ export class BotWorkStores {
   }
 
   /** The Dispatches an item still needs, so cleanup keeps their workers. */
-  readonly dispatchHolds = {
-    writeRevision: () => this.botItems.itemWrites.value,
-    readHeldDispatches: async (dispatchIds: readonly string[]) => {
-      try {
-        const store = await this.botItems.existingStore(false)
-        if (!store) {
-          return new Set<string>()
-        }
-        const holds = await store.activeCleanupHolds({
-          dispatches: dispatchIds,
-          prs: [],
-          automations: []
-        })
-        if (!holds.verified) {
-          return 'unverified' as const
-        }
-        if (holds.dispatches.length === 0) {
-          // Retired next: a failed keep reads as unverified, so the records stay for another pass.
-          await this.botItems.keepRetiringWorkers(store, dispatchIds)
-        }
-        return new Set(holds.dispatches)
-      } catch {
-        return 'unverified' as const
-      }
-    }
-  }
+  readonly dispatchHolds = botItemDispatchHolds(() => this.botItems)
 }
 
 /** What the work record reads: orchestration, worktrees and the conversation store. */

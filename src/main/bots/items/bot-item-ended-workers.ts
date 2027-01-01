@@ -25,22 +25,24 @@ function earlierRunsMs(db: OrchestrationDb, latest: string, ref: string): number
   }, 0)
 }
 
-/** The ends to keep for these links, each read at `dispatchId`, a Dispatch on the linked one's chain. A
- *  worker still open, or one that can't be read, is left out. */
+/** The ends to keep for these links, each read at `dispatchId`, a Dispatch on the linked one's chain.
+ *  `unread` are the links whose end is not known: a failed read, an unverified worker, or a chain still
+ *  running. A worker with no record left is in neither. */
 export async function readEndedWorkerRuns(
   join: Pick<BotItemLinkJoin, 'readLinkedWorkers' | 'linkView'>,
   db: OrchestrationDb,
   workers: readonly { ref: string; dispatchId: string }[]
-): Promise<BotItemWorkerRun[]> {
+): Promise<{ runs: BotItemWorkerRun[]; unread: string[] }> {
   const ended = workers.filter(({ dispatchId }) => !isOpenDispatch(db, dispatchId))
+  const unread = workers.filter((worker) => !ended.includes(worker)).map(({ ref }) => ref)
   if (ended.length === 0) {
-    return []
+    return { runs: [], unread }
   }
   const reads = await join.readLinkedWorkers(
     ended.map(({ dispatchId }) => dispatchId),
     { pullRequests: false }
   )
-  return ended.flatMap(({ ref, dispatchId }) => {
+  const runs = ended.flatMap(({ ref, dispatchId }) => {
     const view = join.linkView(
       { itemUid: '', kind: 'dispatch', ref: dispatchId, addedEvent: 0 },
       reads.get(dispatchId)
@@ -48,6 +50,9 @@ export async function readEndedWorkerRuns(
     const state =
       view.kind === 'dispatch' ? ENDED_STATES.find((entry) => entry === view.state) : undefined
     if (view.kind !== 'dispatch' || !state || view.startedAt === null) {
+      if (view.kind === 'dispatch' && view.state !== 'missing') {
+        unread.push(ref)
+      }
       return []
     }
     const latest = view.latest ?? dispatchId
@@ -68,4 +73,5 @@ export async function readEndedWorkerRuns(
       }
     ]
   })
+  return { runs, unread }
 }

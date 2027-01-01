@@ -44,7 +44,7 @@ export type BotItemActivityEntry =
     }
   | { kind: 'worker'; key: string; at: number; link: DispatchLink }
 
-/** What a worker's row says. Unreadable or no longer on record reads as unknown, never as running. */
+/** What a worker's row says. Unreadable reads as unknown, never as running. */
 export type BotItemWorkerStatus = 'working' | 'completed' | 'failed' | 'stopped' | 'unknown'
 
 export const botItemWorkerStatus = ({ state }: Pick<DispatchLink, 'state'>): BotItemWorkerStatus =>
@@ -217,7 +217,8 @@ export function botItemActivity(
 ): BotItemActivityEntry[] {
   const entries = eventEntries(item, events)
   for (const link of botItemLinksOnePerChain(item.links)) {
-    if (link.kind !== 'dispatch') {
+    // With no record left there is nothing to say of it; unknown is for a worker that can't be read.
+    if (link.kind !== 'dispatch' || link.state === 'missing') {
       continue
     }
     // With no start on record it stands where it was linked, or first when that isn't loaded.
