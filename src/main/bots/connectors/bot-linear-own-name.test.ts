@@ -263,6 +263,9 @@ it('holds a worker in a plain terminal to the same, by its newest task alone', a
   await signIn()
   onTeam = true
   const terminal = { terminalHandle: 'term_guide' }
+  const pane = { paneKey: 'tab-1:11111111-1111-4111-8111-111111111111' }
+  const { records, orchestration } = mail.runtime.parts
+  const running = vi.spyOn(records, 'getTerminalProcessIncarnation').mockReturnValue('pty:1')
   const inTerminal = (named?: () => object, host?: object) =>
     usedBy(undefined, undefined, named, { ...terminal, ...host })
   const close = (id: string) => mail.db.dispatchCompletion.completeDispatch(id)
@@ -270,9 +273,9 @@ it('holds a worker in a plain terminal to the same, by its newest task alone', a
     startWorker(id)
     mail.db.db
       .prepare(
-        'UPDATE dispatch_contexts SET assignee_orca_session_id = NULL, assignee_handle = ? WHERE id = ?'
+        "UPDATE dispatch_contexts SET assignee_orca_session_id = NULL, process_incarnation = 'pty:1', assignee_handle = ?, assignee_pane_key = ? WHERE id = ?"
       )
-      .run(terminal.terminalHandle, id)
+      .run(terminal.terminalHandle, pane.paneKey, id)
   }
   expect(await inTerminal()).toBe("the computer's Linear")
   handTask('ctx_older')
@@ -281,6 +284,21 @@ it('holds a worker in a plain terminal to the same, by its newest task alone', a
   // A terminal over SSH or in WSL isn't this computer's, whatever it is called.
   const ssh = { kind: 'ssh', targetId: 's', connectionIncarnation: 'c', attachmentId: 'a' }
   expect(await inTerminal(undefined, { host: ssh })).toBe("the computer's Linear")
+  // Nor is a process started in the same pane since.
+  vi.spyOn(records, 'getTerminalHandleForPaneKey').mockReturnValue('term_reminted')
+  expect(await inTerminal(undefined, pane)).toMatchObject({ workspaceId: 'org-1' })
+  asked.mockClear()
+  running.mockReturnValue('pty:2')
+  expect(await inTerminal(undefined, pane)).toBe("the computer's Linear")
+  running.mockReturnValue('pty:1')
+  // Nothing of it is looked up before the cloud has said that the name is on.
+  const lookup = vi.spyOn(orchestration, 'getExistingOrchestrationDbForReceipts')
+  for (const said of [null, new Set<string>()]) {
+    features = said
+    expect(await inTerminal()).toBe("the computer's Linear")
+  }
+  expect(lookup).not.toHaveBeenCalled()
+  features = new Set(['bots.ownName'])
   handTask('ctx_newer')
   const endedMeanwhile = () => {
     close('ctx_newer')
