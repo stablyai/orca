@@ -11484,6 +11484,7 @@
           "pathGroup": "Como o celular alcança este computador",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "O celular pode estar na rede celular ou em qualquer Wi-Fi. Login necessário somente para o Relay.",
+          "signedInDescription": "O celular pode estar na rede celular ou em qualquer Wi-Fi.",
           "relayUnavailable": "O Orca Relay não está disponível nesta versão. Use a LAN.",
           "signIn": "Entrar para o Relay",
           "signInAgain": "Entrar novamente",
@@ -12606,9 +12607,6 @@
           "envNamesMore": "{{names}} +{{count}} mais",
           "envExposedAllowlist": "Os scripts são executados neste computador e recebem estas credenciais de passEnv: {{names}}.",
           "envExposedAll": "Os scripts são executados neste computador com todo o seu ambiente, incluindo {{names}}. Defina passEnv na receita para passar apenas o necessário."
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "O Orca Relay está em beta."
         },
         "shortcutDefinitionCatalog": {
           "missionControlConflict": "Bloqueado pelo Mission Control. Remapeie aqui ou altere nos Ajustes do Sistema.",
@@ -21314,7 +21312,7 @@
           "65b3f2e8bc": "Gerando…",
           "27735e5f4e": "QR de Pareamento",
           "010dddcf27": "Copiar código de pareamento",
-          "4c1df4eba7": "Não consegue escanear?",
+          "pasteOnPhone": "No Orca Mobile, toque em “Colar código”.",
           "85067b9e06": "Atualizar interfaces de rede",
           "dfd2aa9d5d": "Rede",
           "3960f5c339": "Etapa 2 de 2",
@@ -21344,13 +21342,12 @@
           "noRelayCode": "Nenhum código de pareamento disponível",
           "noPairingCode": "Nenhum código de pareamento disponível",
           "qrSignInRequired": "Entre para criar um código de pareamento do Relay",
-          "qrRenderFailed": "O QR não pôde ser renderizado — copie o código abaixo",
+          "qrRenderFailed": "O QR não pôde ser renderizado. Copie o código de pareamento.",
           "qrGeneratePrompt": "Gere um código de pareamento para continuar",
           "pairingCodeReady": "Código de pareamento pronto",
           "pairThisMac": "Pareie este Mac.",
           "pairThisPc": "Pareie este PC.",
           "pairThisComputer": "Pareie este computador.",
-          "directAddressDisclosure": "Conexão local",
           "directAddressHint": "Escolha uma conexão próxima mais rápida por Wi-Fi ou Tailscale. O Relay ainda funciona quando você está longe.",
           "androidHelp": {
             "guide": "Guia de instalação"

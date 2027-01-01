@@ -14334,6 +14334,7 @@
           "pathGroup": "Cómo se conecta el teléfono a este equipo",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi. El inicio de sesión solo es necesario para Relay.",
+          "signedInDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi.",
           "relayUnavailable": "Orca Relay no está disponible en esta compilación. Usa LAN.",
           "signInAgain": "Iniciar sesión nuevamente",
           "localTitle": "LAN",
@@ -14373,9 +14374,6 @@
           "howToUseDescription": "Haz clic para copiar un prompt para un worktree vinculado con la habilidad de Linear instalada.",
           "manageConnectionHint": "Revisa los espacios de trabajo de Linear conectados y las claves de API en",
           "manageConnectionLink": "Integraciones"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay está en fase beta."
         },
         "EditorFontFamilySetting": {
           "description": "Se aplica a editores, diferencias y código Markdown. Déjalo vacío para usar la fuente del terminal.",
@@ -18328,8 +18326,8 @@
           "b622eba64d": "Atrás",
           "65b3f2e8bc": "Generando…",
           "27735e5f4e": "QR de emparejamiento",
-          "010dddcf27": "Copiar código de emparejamiento",
-          "4c1df4eba7": "¿No puedes escanear?",
+          "010dddcf27": "Copiar código",
+          "pasteOnPhone": "En Orca Mobile, toca «Pegar código».",
           "85067b9e06": "Actualizar interfaces de red",
           "dfd2aa9d5d": "Red",
           "3960f5c339": "Paso 2 de 2",
@@ -18356,13 +18354,12 @@
           "d0b52871ce": "Tus teléfonos están emparejados.",
           "051978a785": "Tu teléfono está emparejado.",
           "pairingQrError": "Este código de emparejamiento no se pudo representar como código QR. Cópialo en Orca Mobile.",
-          "directAddressDisclosure": "Conexión local",
           "directAddressHint": "Elige una conexión cercana más rápida por Wi-Fi o Tailscale. Relay sigue funcionando cuando estás fuera.",
           "pairingCodeReady": "Código de emparejamiento listo",
           "noRelayCode": "No hay código de emparejamiento disponible",
           "noPairingCode": "No hay código de emparejamiento disponible",
           "qrSignInRequired": "Inicia sesión para crear un código de emparejamiento de Relay",
-          "qrRenderFailed": "No se pudo generar el código QR; copia el código de abajo",
+          "qrRenderFailed": "No se pudo generar el código QR. Copia el código de emparejamiento.",
           "qrGeneratePrompt": "Genera un código de emparejamiento para continuar",
           "pairThisMac": "Empareja este Mac.",
           "pairThisPc": "Empareja este PC.",
