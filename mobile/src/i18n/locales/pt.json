@@ -1337,7 +1337,6 @@
         "notConnected": "Não estava conectado",
         "declined": "Recusado",
         "waitingOn": "Aguardando aprovação em {{computer}}",
-        "couldNotReach": "Não foi possível alcançar {{name}}",
         "waiting": "Aguardando uma resposta"
       },
       "offer": {

@@ -1318,7 +1318,6 @@
         "notConnected": "Nicht verbunden",
         "declined": "Abgelehnt",
         "waitingOn": "Wartet auf Genehmigung auf {{computer}}",
-        "couldNotReach": "{{name}} war nicht erreichbar",
         "waiting": "Wartet auf Antwort"
       },
       "offer": {

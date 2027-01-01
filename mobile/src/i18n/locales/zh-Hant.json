@@ -1256,7 +1256,6 @@
         "notConnected": "未連線",
         "declined": "已拒絕",
         "waitingOn": "正在等待 {{computer}} 上的核准",
-        "couldNotReach": "無法聯絡 {{name}}",
         "waiting": "等待回覆"
       },
       "offer": {

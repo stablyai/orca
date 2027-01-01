@@ -5028,7 +5028,6 @@
         "notConnected": "Wasn’t connected",
         "declined": "Declined",
         "waitingOn": "Waiting for approval on {{computer}}",
-        "couldNotReach": "Couldn’t reach {{name}}",
         "waiting": "Waiting for an answer"
       },
       "offer": {

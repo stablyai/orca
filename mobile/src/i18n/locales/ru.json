@@ -1363,7 +1363,6 @@
         "notConnected": "Не был подключён",
         "declined": "Отклонено",
         "waitingOn": "Ожидает одобрения ({{computer}})",
-        "couldNotReach": "Не удалось связаться с {{name}}",
         "waiting": "Ожидание ответа"
       },
       "offer": {

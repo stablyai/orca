@@ -1323,7 +1323,6 @@
         "notConnected": "N’était pas connecté",
         "declined": "Refusé",
         "waitingOn": "En attente d’approbation sur {{computer}}",
-        "couldNotReach": "Impossible de joindre {{name}}",
         "waiting": "En attente de réponse"
       },
       "offer": {

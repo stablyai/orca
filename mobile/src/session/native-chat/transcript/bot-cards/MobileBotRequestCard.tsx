@@ -153,8 +153,6 @@ type RequestFace = {
   subject?: string | null
   /** Didn't go, and why. */
   failure?: string | null
-  /** The recipient, for the failure's title. */
-  recipient: string
   timestamp: number | null
   sheetTitle: string
   sheetSubtitle?: string
@@ -172,7 +170,6 @@ function MobileBotRequestFace({
   state,
   subject,
   failure,
-  recipient,
   timestamp,
   sheetTitle,
   sheetSubtitle,
@@ -180,7 +177,6 @@ function MobileBotRequestFace({
   fontScale,
   testID
 }: RequestFace): React.JSX.Element {
-  const t = useMobileTranslation()
   const failed = failure !== undefined && failure !== null
   const sheet = useMobileNativeChatDetailsSheet()
   const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
@@ -197,13 +193,7 @@ function MobileBotRequestFace({
             {leading}
           </MobileNativeChatEventIcon>
         }
-        title={
-          failed
-            ? t('chat.botCards.request.couldNotReach', 'Couldn’t reach {{name}}', {
-                name: recipient
-              })
-            : title
-        }
+        title={title}
         preview={failed ? failure : preview}
         trailing={failed ? null : state}
         onPress={opens ? sheet.show : undefined}
@@ -246,7 +236,6 @@ export function MobileSentSessionRequest({
       title={`${heading} ${recipient}`}
       preview={subject || null}
       subject={subject}
-      recipient={recipient}
       timestamp={timestamp}
       sheetTitle={`${heading} ${recipient}`}
       fontScale={fontScale}
@@ -321,7 +310,6 @@ function ClientAskRequestRow({
       state={answer ? null : stands}
       subject={subject}
       failure={failure}
-      recipient={card.toBotName}
       timestamp={timestamp}
       sheetTitle={`${view.heading} ${card.toBotName}`}
       sheetSubtitle={
@@ -429,7 +417,6 @@ function HostBotRequestRow({
       state={view.answer ? null : stands}
       subject={subject}
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
-      recipient={name}
       timestamp={timestamp}
       sheetTitle={`${view.heading} ${name}`}
       fontScale={fontScale}
