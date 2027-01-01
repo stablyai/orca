@@ -1,3 +1,8 @@
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
+import {
+  resolveTerminalOrchestrationCliCommand,
+  runtimeOrchestrationCliCommand
+} from '../../orchestration/workers/launch/orchestration-cli-command'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { toAgentSessionOptions } from '../../session-construction/agent-session/agent-session-launch-options'
@@ -51,6 +56,7 @@ type ResumableAgentSessionSource = {
   launchPreferences?: AgentLaunchPreferences
   /** Resume in the workspace folder, not the one the transcript recorded (a worker moved here). */
   resumeInWorktree?: boolean
+  workerDispatchId?: string
 }
 
 export type MobileTerminalCommand = {
@@ -69,6 +75,7 @@ export type MobileTerminalCommand = {
 export type MobileTerminalResumeCommand = MobileTerminalCommand & {
   command: string
   resumeProviderSession: AgentProviderSessionMetadata
+  startupPromptCarried?: true
 }
 
 function normalizeOriginConnectionId(connectionId: string | null | undefined): string | null {
@@ -146,7 +153,19 @@ export class RuntimeMobileTerminalCommands {
       }),
       ...(record.resumeInWorktree ? { resumeInSessionCwd: true } : {})
     })
-    const startupPlan = buildAgentResumeStartupPlan(resumeInputs)
+    const workerBrief =
+      record.agent === 'codebuddy' && record.workerDispatchId
+        ? buildWindowsDispatchBriefPointer(
+            record.workerDispatchId,
+            resolveTerminalOrchestrationCliCommand({
+              connectionId: workspace.connectionId,
+              worktreeId: workspace.id,
+              isWsl: process.platform === 'win32' && resumeInputs.agentHostPlatform === 'linux',
+              runtimeCliCommand: runtimeOrchestrationCliCommand()
+            })
+          )
+        : undefined
+    const startupPlan = buildAgentResumeStartupPlan({ ...resumeInputs, workerBrief })
     if (!startupPlan) {
       return null
     }
@@ -157,6 +176,7 @@ export class RuntimeMobileTerminalCommands {
       launchAgent: record.agent,
       startupCommandDelivery: startupPlan.startupCommandDelivery,
       launchRuntime,
+      ...(workerBrief ? { startupPromptCarried: true as const } : {}),
       resumeProviderSession: providerSession
     }
   }

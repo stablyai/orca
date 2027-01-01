@@ -22,7 +22,10 @@ import {
   eventually,
   type RigSendOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendRunningTurn,
+  appendUsageLimitedTurn
+} from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   completeContinue,
   LIMITED,
@@ -70,6 +73,37 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
   await completeContinue({ current, journal, fence }, id, NOW + 20_000)
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
 })
+
+it.each(['codex', 'claude'] as const)(
+  'keeps a %s message written behind the turn in order when the limit reaches the host first',
+  async (agent) => {
+    const current = await createQueuedMessageTestRig(agent === 'claude' ? { agent } : {})
+    onTestFinished(() => current.dispose())
+    const working = await current.workingSend()
+    await current.settleAccepted(working, 'limited')
+    const { journal } = await current.host.conversation(SESSION)
+    const turn = {
+      fence: current.store.getRecord(SESSION)!.lease.runtimeFence,
+      name: 'limited',
+      userItemId: agentJournalSubmissionKey(working)
+    }
+    await appendRunningTurn(journal, turn)
+    const waiting = { writtenBehindTurn: true as const }
+    const first = current.send('first', 'queue-if-active', waiting)
+    expect(await first.result).toMatchObject({ ok: true, value: { queued: {} } })
+    await appendUsageLimitedTurn(journal, { ...turn, resetsAt: RESET })
+
+    const second = current.send('second', 'queue-if-active', waiting)
+    expect(await second.result).toMatchObject({ ok: true, value: { queued: {} } })
+    expect((await current.drafts()).map(({ messageId }) => messageId)).toEqual([
+      first.id,
+      second.id
+    ])
+
+    const typedAfter = current.send('typed after the limit', 'queue-if-active')
+    expect(await typedAfter.result).toMatchObject({ ok: true, value: { submission: {} } })
+  }
+)
 
 it('refuses every queued send before the reset, then one Send frees the rest', async () => {
   const chat = await relaunchedChat()

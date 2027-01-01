@@ -1,6 +1,7 @@
 // A bot link's answers from one paired computer: its own bots, and each server it relays.
 import { groupedBy } from '../../../../src/shared/collections/grouped-by'
 import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   BotLinkHostAnswer,
   BotLinkMatch
@@ -39,8 +40,8 @@ export type BotLinkComputerAnswer<A extends BotLinkAnswer = BotLinkAnswer> = {
   separateRuntime?: true
   installationEpoch?: string
   peer?: string
-  /** A down relayed server's bots as its desktop knows them; absent from an older desktop. */
-  knownBots?: number
+  /** An unreachable server as this read listed it, for the word that says why. */
+  downServer?: MobileRelayHost
   answer: A
 }
 
@@ -171,9 +172,7 @@ export async function readBotComputerAnswers(
         serverLabel: server.label,
         ...(peer ? { peer } : {}),
         ...(server.installationId ? { installationId: server.installationId } : {}),
-        ...(answer.kind === 'unreachable' && server.bots !== undefined
-          ? { knownBots: server.bots }
-          : {}),
+        ...(answer.kind === 'unreachable' ? { downServer: server } : {}),
         answer
       }
     })

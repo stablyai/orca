@@ -155,7 +155,7 @@
 2 src/renderer/src/components/github/use-github-textarea-images.ts
 2 src/renderer/src/components/gitlab-item-dialog/use-gitlab-details-editing.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-pipeline-actions.ts
-3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
+1 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-review-actions.ts
 1 src/renderer/src/components/gitlab/gitlab-rate-limit-display.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx
@@ -356,7 +356,6 @@
 1 src/renderer/src/components/settings/updates/ReleaseBuildPicker.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
 1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmRecipesSection.tsx
-4 src/renderer/src/components/settings/virtual-machines/runtimes/EphemeralVmRuntimesSection.tsx
 1 src/renderer/src/components/settings/voice/VoiceMicrophoneSetting.tsx
 2 src/renderer/src/components/settings/voice/VoicePane.tsx
 1 src/renderer/src/components/settings/wsl/hosts/WslHostsSection.tsx

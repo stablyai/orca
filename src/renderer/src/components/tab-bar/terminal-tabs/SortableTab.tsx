@@ -21,6 +21,7 @@ import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
 import { SortableTabCloseButton } from './SortableTabCloseButton'
 import { TabHostChip } from '../../host-run-location/TabHostChips'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
 import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
@@ -393,8 +394,13 @@ export default function SortableTab({
       </ContextMenuTrigger>
 
       {hasOpenedMenu ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab.terminal-context-menu"
+          openKey={menuOpen}
+          onFail={() => setMenuOpen(false)}
+        >
           <LazySortableTabContextMenu
+            fallback={null}
             open={menuOpen}
             sessionSwitchOpening={openingId}
             onSessionSwitchComplete={onComplete}
@@ -431,7 +437,7 @@ export default function SortableTab({
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
       {naming ? (
         <React.Suspense fallback={null}>

@@ -60,6 +60,7 @@ export type ReopenedWorker = {
   handle: string
   chat: boolean
   userOpened: boolean
+  startupPromptCarried?: true
   /** A reopened chat's custody identity; a resumed terminal's comes from its new pane. */
   authority?: { paneKey: string; processIncarnation: string; hostScope: string }
   /** A reopened chat's saved model and effort, which its next turn runs on. */
@@ -70,7 +71,7 @@ export type ReopenedWorker = {
 export async function reopenWorkerTerminal(
   mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>,
   worktreeId: string,
-  session: WorkerResumeSession,
+  session: WorkerResumeSession & { workerDispatchId?: string },
   dispatchId: string,
   launchPreferences?: AgentLaunchPreferences,
   /** The start's resolved account env, so the resumed agent signs in as a fresh launch would. */
@@ -89,7 +90,12 @@ export async function reopenWorkerTerminal(
     ...(options.resumeInWorktree ? { resumeInWorktree: true } : {})
   })
   if (resumed.ok) {
-    return { handle: resumed.handle, chat: false, userOpened: false }
+    return {
+      handle: resumed.handle,
+      chat: false,
+      userOpened: false,
+      startupPromptCarried: resumed.startupPromptCarried
+    }
   }
   switch (resumed.reason) {
     case 'window_owns_wake':

@@ -205,7 +205,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     }
     const reason = homeComputerProblem(entry, discoveryFailed.has(pairedHostId))
     // A down server its desktop knows holds no bots says nothing (`holdsNoBots`).
-    const holdsNoBots = answer.kind === 'unreachable' && !own && entry.knownBots === 0
+    const holdsNoBots = answer.kind === 'unreachable' && !own && entry.downServer?.bots === 0
     if (reason && !holdsNoBots) {
       unavailable.push({
         key: entry.key,
