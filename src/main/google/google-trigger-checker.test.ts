@@ -340,3 +340,125 @@ describe('Gmail from= rules start only on a sender Gmail confirmed', () => {
     expect(beside.map(([, event, skip]) => [event.triggerId, skip])).toEqual([['extra', undefined]])
   })
 })
+
+describe('calendar timers for canceled and rescheduled meetings', () => {
+  it('cancels a pending timer when a meeting is canceled or rescheduled before it fires', async () => {
+    const startMs = Date.parse('2026-06-01T10:00:30Z')
+    let now = Date.parse('2026-06-01T10:00:00Z')
+    let items: {
+      id: string
+      summary: string
+      status?: string
+      start: { dateTime: string }
+    }[] = [
+      { id: 'mtg-1', summary: 'Standup', start: { dateTime: new Date(startMs).toISOString() } }
+    ]
+    let syncToken = 'tok-1'
+    const scheduled: { run: () => void | Promise<void>; cleared: boolean }[] = []
+    const runs: string[] = []
+    const api: GoogleApi = {
+      email: 'a@x.com',
+      send: () => Promise.reject(new Error('unexpected send')),
+      bytes: () => Promise.reject(new Error('unexpected bytes')),
+      find: () => Promise.reject(new Error('unexpected find')),
+      get: async (_service, rawUrl, read) => {
+        const url = new URL(rawUrl)
+        if (url.searchParams.get('fields') === 'items(id),nextPageToken,nextSyncToken') {
+          return read({
+            items: syncToken === 'tok-1' ? [{ id: 'mtg-1' }] : [{ id: 'mtg-1' }],
+            nextSyncToken: syncToken
+          })!
+        }
+        return read({ items })!
+      }
+    }
+    let state = { accounts: {}, listeners: {} }
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        {
+          id: 'auto-cal',
+          enabled: true,
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+          on: [{ source: 'calendar', event: 'starting_soon', id: 'r1', minutesBefore: 0 }]
+        }
+      ],
+      bots: () => [{ id: 'b1', google: true }],
+      accounts: () => ['a@x.com'],
+      defaultAccount: async () => ({ email: 'a@x.com' }),
+      api: () => api,
+      runForEvent: async (_automationId, event) => {
+        runs.push(event.key)
+      },
+      readState: () => state,
+      writeState: (next) => {
+        state = next
+      },
+      now: () => now,
+      tickMs: 60_000,
+      setTimer: (run) => {
+        const entry = { run, cleared: false }
+        scheduled.push(entry)
+        return Object.assign(entry, { unref: () => {} }) as unknown as ReturnType<typeof setTimeout>
+      },
+      clearTimer: (timer) => {
+        ;(timer as unknown as { cleared: boolean }).cleared = true
+      }
+    })
+
+    // First tick schedules the timer for 10:00:30.
+    await checker.tick()
+    expect(scheduled).toHaveLength(1)
+    expect(scheduled[0]!.cleared).toBe(false)
+
+    // Meeting is canceled before the timer fires; next tick clears the timer.
+    now = Date.parse('2026-06-01T10:00:10Z')
+    syncToken = 'tok-2'
+    items = [
+      {
+        id: 'mtg-1',
+        summary: 'Standup',
+        status: 'cancelled',
+        start: { dateTime: new Date(startMs).toISOString() }
+      }
+    ]
+    await checker.tick()
+    expect(scheduled[0]!.cleared).toBe(true)
+
+    // Even if the timer callback was already queued, it must not fire.
+    now = startMs
+    await scheduled[0]!.run()
+    expect(runs).toEqual([])
+
+    // Rescheduling removes the old timer when the new time is outside the tick window.
+    const rescheduledStartMs = Date.parse('2026-06-01T10:00:45Z')
+    now = Date.parse('2026-06-01T10:00:15Z')
+    syncToken = 'tok-3'
+    items = [
+      {
+        id: 'mtg-1',
+        summary: 'Standup',
+        start: { dateTime: new Date(rescheduledStartMs).toISOString() }
+      }
+    ]
+    await checker.tick()
+    expect(scheduled).toHaveLength(2)
+    expect(scheduled[1]!.cleared).toBe(false)
+
+    now = Date.parse('2026-06-01T10:00:25Z')
+    syncToken = 'tok-4'
+    items = [
+      {
+        id: 'mtg-1',
+        summary: 'Standup',
+        start: { dateTime: new Date(Date.parse('2026-06-01T11:00:00Z')).toISOString() }
+      }
+    ]
+    await checker.tick()
+    expect(scheduled[1]!.cleared).toBe(true)
+    now = rescheduledStartMs
+    await scheduled[1]!.run()
+    expect(runs).toEqual([])
+
+    checker.stop()
+  })
+})

@@ -54,10 +54,16 @@ export class GoogleTriggerChecker {
   private stopped = false
   private readonly backoff = new Map<string, { until: number; failures: number }>()
   private readonly schedules = new GoogleCalendarSchedules()
-  /** Each pending Calendar timer, with the rule and account it was set for. */
-  private readonly timers = new Map<string, { timer: Timer; target: string }>()
+  /** Each pending Calendar timer, with the rule, account and start time it was set for. */
+  private readonly timers = new Map<
+    string,
+    { timer: Timer; target: string; startMs: number; cancelled: boolean }
+  >()
   private readonly fired = new Set<string>()
-  private readonly calendarEventsSeenBeforeStart = new Map<string, string>()
+  private readonly calendarEventsSeenBeforeStart = new Map<
+    string,
+    { target: string; startMs: number }
+  >()
   private warnedUnreadableDefault = false
 
   constructor(private readonly deps: GoogleTriggerCheckerDeps) {}
@@ -80,8 +86,9 @@ export class GoogleTriggerChecker {
 
   stop(): void {
     this.stopped = true
-    for (const { timer } of this.timers.values()) {
-      ;(this.deps.clearTimer ?? clearTimeout)(timer)
+    for (const entry of this.timers.values()) {
+      entry.cancelled = true
+      ;(this.deps.clearTimer ?? clearTimeout)(entry.timer)
     }
     this.timers.clear()
     if (!this.checking) {
@@ -143,12 +150,47 @@ export class GoogleTriggerChecker {
     const current = new Set(targets.filter(isCalendarTarget).map(timerTarget))
     for (const [id, entry] of this.timers) {
       if (!current.has(entry.target)) {
-        ;(this.deps.clearTimer ?? clearTimeout)(entry.timer)
-        this.timers.delete(id)
+        this.cancelTimer(id, entry)
       }
     }
-    for (const [id, seenFor] of this.calendarEventsSeenBeforeStart) {
-      if (!current.has(seenFor)) {
+    for (const [id, seen] of this.calendarEventsSeenBeforeStart) {
+      if (!current.has(seen.target)) {
+        this.calendarEventsSeenBeforeStart.delete(id)
+      }
+    }
+  }
+
+  private cancelTimer(
+    id: string,
+    entry: { timer: Timer; target: string; startMs: number; cancelled: boolean }
+  ): void {
+    entry.cancelled = true
+    ;(this.deps.clearTimer ?? clearTimeout)(entry.timer)
+    this.timers.delete(id)
+  }
+
+  // Cancel timers for meetings that disappeared (canceled, declined or rescheduled) before starting.
+  private dropRemovedEventTimers(
+    targets: GoogleRuleTarget<Extract<GoogleRuleTarget['rule'], { source: 'calendar' }>>[],
+    events: UpcomingEvent[],
+    now: number
+  ): void {
+    const targetKeys = new Set(targets.map(timerTarget))
+    const activeIds = new Set<string>()
+    for (const target of targets) {
+      for (const event of events) {
+        activeIds.add(
+          `${target.automationId} ${target.rule.id} ${calendarRunEvent(target, event).key}`
+        )
+      }
+    }
+    for (const [id, entry] of this.timers) {
+      if (targetKeys.has(entry.target) && entry.startMs > now && !activeIds.has(id)) {
+        this.cancelTimer(id, entry)
+      }
+    }
+    for (const [id, seen] of this.calendarEventsSeenBeforeStart) {
+      if (targetKeys.has(seen.target) && seen.startMs > now && !activeIds.has(id)) {
         this.calendarEventsSeenBeforeStart.delete(id)
       }
     }
@@ -280,6 +322,7 @@ export class GoogleTriggerChecker {
         (calendars[calendarId] ??= {}),
         now
       )
+      this.dropRemovedEventTimers(mine, events, now)
       for (const target of mine) {
         for (const event of events) {
           await this.fireWhenDue(target, event, now)
@@ -302,7 +345,10 @@ export class GoogleTriggerChecker {
         return
       }
     } else if (target.rule.minutesBefore === 0) {
-      this.calendarEventsSeenBeforeStart.set(id, timerTarget(target))
+      this.calendarEventsSeenBeforeStart.set(id, {
+        target: timerTarget(target),
+        startMs: event.startMs
+      })
       if (this.calendarEventsSeenBeforeStart.size > MAX_REMEMBERED_FIRES) {
         this.calendarEventsSeenBeforeStart.delete(
           this.calendarEventsSeenBeforeStart.keys().next().value ?? ''
@@ -325,14 +371,27 @@ export class GoogleTriggerChecker {
       return
     }
     const expected = timerTarget(target)
+    const entry = {
+      timer: undefined as unknown as Timer,
+      target: expected,
+      startMs: event.startMs,
+      cancelled: false
+    }
     const timer = (this.deps.setTimer ?? setTimeout)(() => {
-      this.timers.delete(id)
+      if (entry.cancelled) {
+        return
+      }
       return runCurrentCalendarTimer(this.deps, expected, () =>
-        this.stopped ? undefined : fireUnlessStarted()
-      )
+        this.stopped || entry.cancelled ? undefined : fireUnlessStarted()
+      ).finally(() => {
+        if (this.timers.get(id) === entry) {
+          this.timers.delete(id)
+        }
+      })
     }, wait)
     timer.unref?.()
-    this.timers.set(id, { timer, target: expected })
+    entry.timer = timer
+    this.timers.set(id, entry)
   }
 
   /** False when the run path failed, so the caller keeps its cursor and the next check retries. */
