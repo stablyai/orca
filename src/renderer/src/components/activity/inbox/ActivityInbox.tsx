@@ -59,10 +59,14 @@ import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { ActivityWindowToggle } from './ActivityWindowToggle'
 
 type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
 
 const NO_BOTS: readonly Bot[] = []
+// A browser tab can't keep a window of its own above Orca.
+const desktop = !isWebClientLocation()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
@@ -75,12 +79,15 @@ export default function ActivityInbox({
   actionsTarget,
   countTarget,
   readFilter,
-  setReadFilter
+  setReadFilter,
+  listOnly = false
 }: {
   actionsTarget?: HTMLElement | null
   countTarget?: HTMLElement | null
   readFilter: ThreadReadFilter
   setReadFilter: (filter: ThreadReadFilter) => void
+  /** The Activity window draws rows only: items open in the main window, not in a card here. */
+  listOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { storeData, allThreads } = useAllAgentPaneThreads({ inbox: true })
@@ -302,7 +309,10 @@ export default function ActivityInbox({
   const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
-        <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />,
+        <>
+          {desktop && <ActivityWindowToggle />}
+          <ActivityInboxMarkAllRead disabled={!hasUnread} onMarkAllRead={actions.markAllRead} />
+        </>,
         actionsTarget
       )
     : null
@@ -337,9 +347,11 @@ export default function ActivityInbox({
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
         onOpenThread={threadActions.selectThread}
+        listOnly={listOnly}
       />
     ),
     [
+      listOnly,
       firstRowKey,
       selectedKey,
       popoverItemKey,
@@ -356,7 +368,8 @@ export default function ActivityInbox({
       actions.bulk(action)
       // Clearing every row takes the toolbar with it: keep focus in Activity.
       requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) {
+        const doc = scrollRef.current?.ownerDocument
+        if (doc && (!doc.activeElement || doc.activeElement === doc.body)) {
           scrollRef.current?.focus({ preventScroll: true })
         }
       })

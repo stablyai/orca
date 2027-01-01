@@ -2,7 +2,8 @@ import { getVisibleOverlays, isVisibleOverlay } from './visible-overlay'
 
 const NON_OWNING_SURFACES =
   '[data-focus-behavior="page"], [data-focus-behavior="composer-suggestions"]'
-const overlayParents = new WeakMap<HTMLElement, () => HTMLElement | null>()
+// Keyed by Element: a node of the Activity window fails `instanceof HTMLElement` here.
+const overlayParents = new WeakMap<Element, () => HTMLElement | null>()
 const dismissedOwners = new WeakSet<HTMLElement>()
 const listeners = new Set<() => void>()
 
@@ -29,9 +30,7 @@ export function overlayFocusContains(owner: HTMLElement, target: Element): boole
     if (owner.contains(scope)) {
       return true
     }
-    scope =
-      (scope instanceof HTMLElement ? overlayParents.get(scope)?.() : undefined) ??
-      scope.parentElement
+    scope = overlayParents.get(scope)?.() ?? scope.parentElement
   }
   return false
 }

@@ -6,6 +6,8 @@ import {
   floatingDragRowSupported
 } from '../ownership/floating-drag-row-window'
 import { isRendererDocumentNavigation } from './renderer-document-navigation'
+import { activityWindowOpenResponse, adoptActivityWindow } from '../activity-window'
+import { ACTIVITY_WINDOW_FRAME_NAME } from '#shared/app-lifecycle/windows/activity-window-frame'
 
 // Allow only Orca's plain support address (no query string, headers, or other recipients).
 const ALLOWED_PRIVILEGED_MAILTO_URLS = new Set(['mailto:help@stably.ai'])
@@ -25,6 +27,10 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     if (floatingRow) {
       return floatingRow
     }
+    const activityWindow = activityWindowOpenResponse(contents, details)
+    if (activityWindow) {
+      return activityWindow
+    }
     const { url } = details
     const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
@@ -33,12 +39,14 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     return { action: 'deny' }
   })
 
-  if (floatingDragRowSupported()) {
-    // Every other open is denied above, so any created window is the floating row.
-    contents.on('did-create-window', (window, { frameName }) =>
+  // Every other open is denied above, so any created window is the Activity window or the floating row.
+  contents.on('did-create-window', (window, { frameName }) => {
+    if (frameName === ACTIVITY_WINDOW_FRAME_NAME) {
+      adoptActivityWindow(contents, window)
+    } else if (floatingDragRowSupported()) {
       adoptFloatingDragRow(contents, window, frameName)
-    )
-  }
+    }
+  })
 
   contents.on('will-navigate', (event, url) => {
     // Allow own-document reloads or lazy-chunk recovery silently fails without an unload-prevented signal.

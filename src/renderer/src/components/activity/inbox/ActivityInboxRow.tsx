@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { Checkbox } from '@/components/ui/checkbox'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale } from '@/i18n/use-translate'
+import { isDomNode } from '@/lib/dom/blank-window'
 import { formatAbsoluteDate } from '../threads/activity-thread-presentation'
 
 export type ActivityInboxRowPick = {
@@ -188,7 +189,7 @@ export function ActivityInboxRow({
         hasActions && !isFirst
           ? (event) => {
               if (
-                event.relatedTarget instanceof Node &&
+                isDomNode(event.relatedTarget) &&
                 event.currentTarget.contains(event.relatedTarget)
               ) {
                 return

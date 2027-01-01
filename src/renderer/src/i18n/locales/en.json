@@ -37355,7 +37355,9 @@
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
-    "rowCount_other": "{{count}} items"
+    "rowCount_other": "{{count}} items",
+    "closeWindow": "Close Activity window",
+    "openWindow": "Open Activity in a window"
   },
   "orchestration": {
     "progressNote": {
