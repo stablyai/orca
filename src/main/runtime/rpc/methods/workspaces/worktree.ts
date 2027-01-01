@@ -1,4 +1,5 @@
 import { notPendingMessage } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -283,8 +284,18 @@ export const WORKTREE_METHODS = [
           params.worktree,
           resolvedHostId,
           params,
-          () =>
-            runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          async () => {
+            const target = await runtime.parts.workspaces.resolveWorktreeRemovalTarget(
+              params.worktree,
+              resolvedHostId
+            )
+            const requestedId = params.worktreeInstanceId
+            // A target without an id is refused too: it can't be shown to be the one requested.
+            if (requestedId !== undefined && requestedId !== target.instanceId) {
+              throw differentCheckoutAtPathError(target.path)
+            }
+            return target
+          },
           (target, removal) => {
             const options = {
               ...removal,

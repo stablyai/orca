@@ -20,6 +20,7 @@ on:
       - 'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs'
       - 'config/scripts/orcad-distribution/server-bundle/check-renewed-orcad.mjs'
       - 'config/scripts/orcad-distribution/server-bundle/orcad-aot*'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-bun-build-config.mjs'
       - 'config/scripts/orcad-distribution/server-bundle/orcad-private-server.mjs'
       - 'config/scripts/orcad-distribution/template/build-orcad-template.mjs'
 

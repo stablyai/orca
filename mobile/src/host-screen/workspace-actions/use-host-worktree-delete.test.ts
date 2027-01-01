@@ -100,7 +100,16 @@ const settle = (step: () => void) =>
   })
 const reply = (index: number, result: unknown) =>
   settle(() => fake.requests[index].resolve(rpcSuccess(String(index), result)))
-const pressDelete = () => settle(() => void deletes.handleDeleteWorktree(row, true))
+const pressDelete = (item = row, force = true) =>
+  settle(() => void deletes.handleDeleteWorktree(item, force))
+const refuseForScript = (index: number) =>
+  settle(() =>
+    fake.requests[index].resolve({
+      id: String(index),
+      ok: false,
+      error: { code: 'worktree_archive_hook_failed', message: 'exited 1' }
+    })
+  )
 
 function expectNothingDeleted(): void {
   expect(sent()).not.toContain('worktree.rm')
@@ -172,14 +181,47 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
       error: { code: 'worktree_archive_hook_failed', message: 'exited 1' }
     })
   )
-  expect(deletes.archiveHookFailure?.message).toBe('exited 1')
-  await settle(() => deletes.deleteDespiteArchiveHookFailure())
+  const failure = deletes.deleteFailure
+  expect(failure?.message).toBe('exited 1')
+  await settle(() => {
+    if (failure) {
+      deletes.deleteDespiteArchiveHookFailure(failure)
+      // As the sheet's Delete does.
+      deletes.dismissDeleteFailure(failure)
+    }
+  })
   connectedAt = 2
   await reply(3, { archiveTrust: null })
   await reply(4, { ui: { trustedOrcaHooks: {} } })
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'worktree.rm', 'repo.hooks', 'ui.get'])
   expect(listed()).toEqual([row])
   expect(deletes.deleteFailure?.message).toBe(UNREACHABLE)
+})
+
+// Data loss: Delete on a message may not lose changes the confirm never named, nor reach another workspace.
+it('deletes despite its script only the workspace asked about, and still keeps unshown changes', async () => {
+  const other = { ...row, worktreeId: 'repo-1::/w/other' }
+  await pressDelete({ ...row, worktreeInstanceId: 'seen' }, false)
+  await reply(0, { archiveTrust: null })
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  expect(fake.requests[2].args[1]).toMatchObject({ worktreeInstanceId: 'seen' })
+  await refuseForScript(2)
+  await pressDelete(other)
+  await reply(3, { archiveTrust: null })
+  await reply(4, { ui: { trustedOrcaHooks: {} } })
+  await refuseForScript(5)
+  const failure = deletes.deleteFailure
+  await settle(() => failure && deletes.dismissDeleteFailure(failure))
+  expect(deletes.deleteFailure?.item).toEqual(other)
+  await settle(() => failure && deletes.deleteDespiteArchiveHookFailure(failure))
+  await reply(6, { archiveTrust: null })
+  await reply(7, { ui: { trustedOrcaHooks: {} } })
+  expect(fake.requests[8].args[1]).toMatchObject({
+    worktree: `id:${row.worktreeId}`,
+    worktreeInstanceId: 'seen',
+    keepUncommittedChanges: true,
+    allowFailedArchiveHook: true
+  })
 })
 
 it('gives the row back when the computer refuses the delete', async () => {
@@ -287,7 +329,7 @@ it.each([
   ['the approved version', false, 'hash-1'],
   ['no version once every later one is trusted', true, undefined]
 ])('names %s in the delete', async (_case, alwaysTrust, approvedArchiveHash) => {
-  await pressDelete()
+  await pressDelete({ ...row, worktreeInstanceId: 'seen' })
   await reply(0, SCRIPT)
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await settle(() => void deletes.approveArchiveTrust(alwaysTrust))
@@ -298,6 +340,7 @@ it.each([
   expect(sent().at(-1)).toBe('worktree.rm')
   expect(fake.requests.at(-1)?.args[1]).toEqual({
     worktree: 'id:repo-1::/w/feature',
+    worktreeInstanceId: 'seen',
     force: true,
     runHooks: true,
     approvedArchiveHash

@@ -34,7 +34,6 @@ import {
 } from '../grants/codex-managed-trust-reconciliation'
 import type { CodexTrustGrantLedgerHome } from '../grants/codex-trust-grant-ledger'
 import type { CodexHookHashes } from './codex-hook-trust-derivation'
-import type { CodexWslRuntimeHookInstallPlan } from '../../hooks/installation/codex-wsl-hook-install-plan'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function collectManagedTrustEntries(
@@ -160,24 +159,6 @@ export function removeRuntimeManagedHookTrustEntries(
   } catch (error) {
     // Stale trust is inert once hooks.json no longer references the hook.
     console.warn('[codex-hook-service] failed to clean trust entries', error)
-  }
-}
-
-export function removeWslRuntimeManagedHookTrustEntries(
-  plan: CodexWslRuntimeHookInstallPlan
-): void {
-  try {
-    removeCodexManagedHookTrustEntries({
-      tomlPath: plan.tomlPath,
-      runtimeHomePath: pathWin32.dirname(plan.tomlPath),
-      sourcePaths: [plan.trustConfigPath],
-      command: wrapReadablePosixHookCommand(plan.commandScriptPath),
-      managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
-      timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS
-    })
-  } catch (error) {
-    // Stale trust is inert once hooks.json no longer references the hook.
-    console.warn('[codex-hook-service] failed to clean WSL trust entries', error)
   }
 }
 

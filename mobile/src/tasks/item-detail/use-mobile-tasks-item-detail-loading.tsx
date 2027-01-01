@@ -146,7 +146,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
               commentsLoaded: details.commentsLoaded,
               labels: details.item?.labels ?? actionItem.source.labels,
               assignees: details.assignees ?? [],
-              headSha: details.headSha,
+              // A host that lost its second read names the commit only on the item.
+              headSha: details.headSha ?? details.item.headSha,
               mergeMethodSettings: details.item.mergeMethodSettings,
               checks: details.checks ?? []
             },

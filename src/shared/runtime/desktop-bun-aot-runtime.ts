@@ -16,6 +16,7 @@ type GlobalWithBunAotSlots = {
   __orcaInstalledBunAotPath?: string | null
   __orcaStagedBunAotHelperResolver?: StagedHelperResolver | null
   __orcaBunAotHelpersHeld?: boolean
+  __orcaBunAotProvenPath?: string | null
   __orcaBunAotRuntimeChanged?: () => void
 }
 
@@ -63,6 +64,27 @@ export function resolveDesktopBunAotRuntimePath(
 export function setBunAotHelpersHeld(held: boolean): void {
   bunAotGlobals.__orcaBunAotHelpersHeld = held
   bunAotGlobals.__orcaBunAotRuntimeChanged?.()
+}
+
+/** The binary whose run during the hold succeeded; a helper in use never leaves Electron without it. */
+export function setProvenBunAotRuntimePath(binaryPath: string | null): void {
+  bunAotGlobals.__orcaBunAotProvenPath = binaryPath
+}
+
+/** Applies what the backend process, which ran the scan, knows about the runtime. */
+export function applyBunAotRuntimeState(state: {
+  path: string | null
+  held: boolean
+  proven?: boolean
+}): void {
+  setProvenBunAotRuntimePath(state.proven ? state.path : null)
+  setBunAotHelpersHeld(state.held)
+  setInstalledBunAotRuntimePath(state.path)
+}
+
+export function bunAotRuntimeProvenReady(): boolean {
+  const ready = resolveReadyDesktopBunAotRuntimePath()
+  return ready !== null && ready === bunAotGlobals.__orcaBunAotProvenPath
 }
 
 /** For short-lived helpers someone may be waiting on: null while macOS has yet to scan the binary. */

@@ -7,8 +7,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isHostWindowDocument } from '../host-window-document'
-import { ipcMain, type WebContents } from 'electron'
+import {
+  isAppWindowDocument,
+  isFullTrustDocument,
+  isHostWindowDocument
+} from '../host-window-document'
+import {
+  registerAppWindow,
+  resetAppWindowRegistryForTests,
+  type AppWindowKind
+} from '../../../window/app-window-registry'
+import { ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import {
@@ -91,6 +100,7 @@ const Response = z.looseObject({
 type Response = z.infer<typeof Response>
 
 afterEach(async () => {
+  resetAppWindowRegistryForTests()
   clearPairedTeammateViews()
   setTeammateViewHost(null)
   setRuntimeBrowserCommandsFactory(null)
@@ -107,6 +117,7 @@ function window(
     nullSenderFrame?: boolean
     nullBothFrames?: boolean
     destroyed?: boolean
+    appWindow?: AppWindowKind
   } = {}
 ) {
   const heard = new EventEmitter()
@@ -124,6 +135,17 @@ function window(
     windowByContents.set(contents, { webContents: { id: -1 } })
   } else if (options.isWindow !== false) {
     windowByContents.set(contents, { webContents: contents })
+  }
+  if (options.appWindow) {
+    const appWindow = Object.assign(new EventEmitter(), {
+      webContents: contents,
+      isDestroyed: () => false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registry reads only webContents, isDestroyed and the emitter methods.
+    registerAppWindow(appWindow as unknown as BrowserWindow, {
+      kind: options.appWindow,
+      restore: 'none'
+    })
   }
   const event = {
     sender: contents,
@@ -147,7 +169,7 @@ function window(
 function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMMATE) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'teammate-view-'))
   const invalidated: string[] = []
-  const host = { ipc: ipcMain, isHostWindowDocument }
+  const host = { ipc: ipcMain, isHostWindowDocument, isFullTrustDocument, isAppWindowDocument }
   registerRuntimeEnvironmentConnectivityHandlers(
     {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view and paired tests here do not invoke store-backed list/remove handlers.
@@ -266,13 +288,16 @@ it('opens no view for a stranger, a declined share, an agent hosted elsewhere or
       selector: view.selector
     })
   ).toMatchObject({ ok: true, result: { deviceScope: 'runtime' } })
-  // Any other host goes the paired path, as before.
+  // Any other host goes the paired path, as before. The Space window deletes paired worktrees this way.
+  const pairedCall = { selector: 'env-unknown', method: 'status.get' }
+  for (const appWindow of ['main', 'space'] as const) {
+    await expect(
+      handlers.get('runtimeEnvironments:call')!(window({ appWindow }).event, pairedCall)
+    ).rejects.toThrow('Unknown environment')
+  }
   await expect(
-    handlers.get('runtimeEnvironments:call')!(window().event, {
-      selector: 'env-unknown',
-      method: 'status.get'
-    })
-  ).rejects.toThrow('Unknown environment')
+    handlers.get('runtimeEnvironments:call')!(window().event, pairedCall)
+  ).rejects.toThrow('requires an Orca window')
 
   const open = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
   await vi.waitFor(() => expect(open.frames[0]).toMatchObject({ ok: true }), { timeout: 10_000 })
@@ -302,8 +327,10 @@ it('refuses a view whose paired server was removed, so its window leaves it', as
 
 it('keeps a view through a dropped server, and refuses it once the user disconnects that server', async () => {
   const view = openView(await rig())
-  const invoke = (channel: string, args: unknown) =>
-    handlers.get(`runtimeEnvironments:${channel}`)!({}, args)
+  const main = window({ appWindow: 'main' })
+  const space = window({ appWindow: 'space' })
+  const invoke = (channel: string, args: unknown, from = main) =>
+    handlers.get(`runtimeEnvironments:${channel}`)!(from.event, args)
   const added = z.object({ environment: z.object({ id: z.string() }) }).parse(
     await invoke('addFromPairingCode', {
       name: 'Server',
@@ -321,6 +348,10 @@ it('keeps a view through a dropped server, and refuses it once the user disconne
 
   await expect(subscribe()).rejects.toThrow()
 
+  await expect(invoke('disconnect', { selector: server }, space)).rejects.toThrow(
+    'requires a full Orca window'
+  )
+  expect(view.invalidated).toEqual([])
   await invoke('disconnect', { selector: server })
   expect(view.invalidated).toEqual([server, view.selector])
   const gone = await subscribe()

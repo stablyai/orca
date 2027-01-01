@@ -11,14 +11,13 @@ import {
   missingBotResultsPlace
 } from '#shared/automations/bot-automation-target-edit'
 import type { BotAgent } from '#shared/bot-types'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { loadDurableDraftFields } from '../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../drafts/durable-draft-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -40,9 +39,16 @@ import {
 } from './bot-automation-edit-draft'
 import { BotAutomationRunsOnRows } from './BotAutomationRunsOnRows'
 import {
+  replacesOtherText,
+  textStarts,
+  useTextStarts,
+  type AutomationTextField
+} from './automation-text-starts'
+import {
   forgetBotAutomationText,
   keepBotAutomationText,
   keptBotAutomationText,
+  loadBotAutomationText,
   runningBotAutomationSave,
   startBotAutomationSave
 } from './bot-automation-kept-text'
@@ -98,7 +104,10 @@ export function BotAutomationEditor(props: {
   const automationStyles = useThemedStyles(automationStylesSheet)
   const t = useMobileTranslation()
   const [saved, setSaved] = useState<MobileAutomation | null>(null)
+  // As last read, where `saved` stays what the edits are measured from.
+  const [stored, setStored] = useState<MobileAutomation | null>(null)
   const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
+  const [starts, setStarts] = useTextStarts(draft, stored)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
@@ -131,7 +140,7 @@ export function BotAutomationEditor(props: {
             id: automationId,
             ...(expectedOwner ? { expectedOwner } : {})
           }),
-          loadDurableDraftFields(textKey)
+          loadBotAutomationText(textKey)
         ])
       )
       .then(([reply]) => {
@@ -140,8 +149,10 @@ export function BotAutomationEditor(props: {
           // A new connection re-reads it; the edits and the record they are measured from both stay,
           // so a save sends only what was edited here.
           setSaved((current) => current ?? automation)
-          const typed = keptBotAutomationText(textKey, automation)
-          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...typed })
+          setStored(automation)
+          const kept = keptBotAutomationText(textKey, automation)
+          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...kept.typed })
+          setStarts((current) => ({ ...kept.starts, ...current }))
           setError(null)
         }
       })
@@ -200,11 +211,30 @@ export function BotAutomationEditor(props: {
 
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
-    if (saved) {
-      keepBotAutomationText(textKey, saved, patch)
+    if (saved && stored && draft) {
+      keepBotAutomationText(
+        textKey,
+        saved,
+        patch,
+        textStarts({ ...draft, ...patch }, stored, starts)
+      )
     }
     setError(null)
   }
+
+  const changedElsewhere = (field: AutomationTextField) =>
+    saved && stored && draft && replacesOtherText(field, draft, saved, stored, starts) ? (
+      <ChangedSinceTyped
+        disabled={disabled}
+        onUseStored={() => {
+          const text = { [field]: stored[field] }
+          setSaved((current) => current && { ...current, ...text })
+          setDraft((current) => current && { ...current, ...text })
+          keepBotAutomationText(textKey, stored, text, {})
+          setError(null)
+        }}
+      />
+    ) : null
 
   const save = async () => {
     if (!client || !saved || !draft) {
@@ -367,6 +397,7 @@ export function BotAutomationEditor(props: {
           editable={!disabled}
           accessibilityLabel={t('automations.mobile.name', 'Name')}
         />
+        {changedElsewhere('name')}
         <SectionHeader title={t('automations.botTarget.prompt', 'What should it do?')} />
         <FieldTextInput
           style={[automationStyles.input, automationStyles.multiline]}
@@ -376,6 +407,7 @@ export function BotAutomationEditor(props: {
           editable={!disabled}
           accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
         />
+        {changedElsewhere('prompt')}
         <SectionHeader title={t('automations.botTarget.when', 'When')} />
         <BotAutomationWhenRows
           draft={form}
@@ -469,6 +501,32 @@ export function BotAutomationEditor(props: {
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  content: { gap: spacing.sm, paddingBottom: spacing.xl }
+/** Shown under typed text whose stored copy is no longer the one it started from. */
+function ChangedSinceTyped(props: { disabled: boolean; onUseStored: () => void }) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const automationStyles = useThemedStyles(automationStylesSheet)
+  return (
+    <>
+      <Text accessibilityLiveRegion="polite" style={[automationStyles.meta, styles.changed]}>
+        {t(
+          'automations.botTarget.changedSinceTyped',
+          'The saved text has changed since you typed this. Saving replaces it.'
+        )}
+      </Text>
+      <ListGroup>
+        <ListRow
+          title={t('automations.botTarget.useStoredText', 'Use the saved text')}
+          accent
+          disabled={props.disabled}
+          onPress={props.onUseStored}
+        />
+      </ListGroup>
+    </>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  content: { gap: spacing.sm, paddingBottom: spacing.xl },
+  changed: { color: colors.statusAmberText, paddingHorizontal: LIST_ROW_PADDING }
 }))
