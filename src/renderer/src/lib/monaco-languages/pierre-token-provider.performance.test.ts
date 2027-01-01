@@ -378,3 +378,43 @@ it('splice_error_disposes_and_unregisters_active_tokenizer_before_rehydrating', 
   const fresh1 = fresh.tokenize('const int x = 1', fresh0.endState)
   expect(rehydrated1.tokens).toEqual(fresh1.tokens)
 })
+
+it('idle_sweep_and_finalization_share_cleanup_and_timer_lifecycle', async () => {
+  vi.useFakeTimers()
+  try {
+    const weakHooks = installWeakHooks()
+    const { provider, created } = await createIsolatedTrackedProvider()
+
+    provider.tokenize('int idle = 1', provider.getInitialState())
+    expect(created).toHaveLength(1)
+    expect(weakHooks.registrations).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(1)
+
+    const [firstReg] = weakHooks.registrations
+    vi.advanceTimersByTime(60_000)
+
+    expect(created[0].disposeCount).toBe(1)
+    expect(weakHooks.unregistered).toEqual([firstReg.unregisterToken])
+    expect(weakHooks.registrations).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+
+    firstReg.finalize()
+    expect(created[0].disposeCount).toBe(1)
+
+    provider.tokenize('int finalized = 1', provider.getInitialState())
+    expect(created).toHaveLength(2)
+    expect(weakHooks.registrations).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(1)
+
+    const [secondReg] = weakHooks.registrations
+    weakHooks.markDead(secondReg.target)
+    secondReg.finalize()
+
+    expect(created[1].disposeCount).toBe(1)
+    expect(weakHooks.unregistered).toEqual([firstReg.unregisterToken, secondReg.unregisterToken])
+    expect(weakHooks.registrations).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
