@@ -3,8 +3,7 @@ import {
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_CTRL_BACKSPACE_INPUT,
   TERMINAL_KITTY_ALT_ENTER_INPUT,
-  TERMINAL_KITTY_SHIFT_ENTER_INPUT,
-  type ModifiedEnterModifier
+  TERMINAL_KITTY_SHIFT_ENTER_INPUT
 } from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import { SPECIAL_KEY_LABELS } from './terminal-key-definitions'
 
@@ -191,7 +190,7 @@ function buildShortcutBytes(key: string, modifiers: TerminalShortcutModifier[]):
     }
     const modifier = csiModifierParameter(modifiers)
     if (modifier > 1) {
-      return encodeKittyModifiedEnter(modifier as ModifiedEnterModifier)
+      return encodeKittyModifiedEnter(modifier)
     }
     return '\r'
   }
