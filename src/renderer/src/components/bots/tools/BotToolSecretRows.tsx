@@ -16,7 +16,8 @@ export function BotToolSecretRows({
   kind,
   onChange,
   locked = false,
-  dense = false
+  dense = false,
+  configKeepsLines = false
 }: {
   rows: SecretDraft[]
   kind: 'header' | 'variable'
@@ -25,6 +26,8 @@ export function BotToolSecretRows({
   locked?: boolean
   /** 28 px fields, as a settings card's launch fields. */
   dense?: boolean
+  /** The form also takes a JSON config; naming one elsewhere would change who can use the key. */
+  configKeepsLines?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const secretKind = kind === 'header' ? 'header' : 'env'
@@ -169,10 +172,15 @@ export function BotToolSecretRows({
             </Button>
             {kind === 'variable' && joinedPaste && row.value.includes(joinedPaste) ? (
               <p role="status" className="text-xs text-muted-foreground sm:col-span-3">
-                {t(
-                  'settings.bots.tools.details.pasteJoined',
-                  'Line breaks were replaced with spaces. A server added from a JSON config in Settings keeps them.'
-                )}
+                {configKeepsLines
+                  ? t(
+                      'settings.bots.tools.details.pasteJoinedUseConfig',
+                      'Line breaks were replaced with spaces. A server added from a JSON config in Settings keeps them.'
+                    )
+                  : t(
+                      'settings.bots.tools.details.pasteJoined',
+                      'Line breaks were replaced with spaces.'
+                    )}
               </p>
             ) : null}
           </div>

@@ -184,6 +184,7 @@ export function BotToolDetailsFields({
               rows={draft.env}
               onChange={(env) => patch({ env })}
               locked={!forBot}
+              configKeepsLines={!forBot}
             />
           </div>
         </>
