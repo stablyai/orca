@@ -46,7 +46,7 @@ import {
   type EditorSaveResult,
   type EditorSaveTrigger
 } from './editor-save-disk-precondition'
-import { reloadOtherViewsAfterSave } from '../../external-changes/reload-from-disk/editor-reload-tab-state'
+import { reloadOtherViewsAfterSave } from '@/components/editor/external-changes/reload-from-disk/editor-reload-tab-state'
 import { editorSaveTransform } from '../transforms/editor-save-transform-pipeline'
 import { withEditorFileWriteLock } from './editor-file-write-lock'
 import {
