@@ -3,6 +3,7 @@ import type {
   NativeChatBlock,
   NativeChatMessage
 } from '../../src/shared/native-chat/native-chat-types'
+import type { NativeChatTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
 
 // PR #71605: the page fell up to 33 px each time text or a call took the live line's place.
 // Allowed to move down, so left out: the fold and Stop at a turn's end, a retry as it clears, a
@@ -20,6 +21,8 @@ type Step =
         | 'roster'
         | 'task'
         | 'image'
+        | 'compact'
+        | 'compacted'
         | 'open-run'
         | 'scroll-away'
         | 'queue'
@@ -77,7 +80,40 @@ const SHORT_REPLIES: Step[] = [
   shortReply('Done.'),
   { play: 'end' }
 ]
+// A list, heading, quote, table or code block has its own margin below it, which the gap must take in, not add to.
+const ENDINGS: { words: string; gap: number }[] = [
+  { words: 'Plain words.', gap: 8 },
+  { words: '- one\n- two', gap: 10 },
+  { words: '1. one\n2. two', gap: 10 },
+  { words: '# Title', gap: 10 },
+  { words: '> A quote.', gap: 12 },
+  { words: '| a | b |\n|---|---|\n| 1 | 2 |', gap: 12 },
+  { words: CODE, gap: 12 }
+]
+// In two turns, so that every row of an opened one is mounted.
+const ENDING_TURNS = [ENDINGS.slice(0, 4), ENDINGS.slice(4)].map((endings) => ({
+  gaps: endings.map(({ gap }) => gap),
+  steps: [
+    ...endings.flatMap(({ words }) => [shortReply(words), tool]),
+    { play: 'end' }
+  ] satisfies Step[]
+}))
+const compact: Step = { play: 'compact' }
+const compacted: Step = { play: 'compacted' }
 const TURNS: Record<string, Step[]> = {
+  'plain, list and heading endings': ENDING_TURNS[0]!.steps,
+  'quote, table and code endings': ENDING_TURNS[1]!.steps,
+  // A compaction can end with no finished row before the next command.
+  'compacting under a reply': [
+    say(),
+    shortReply('Checking.'),
+    compact,
+    tool,
+    shortReply('- one\n- two'),
+    compact,
+    compacted,
+    tool
+  ],
   'one-line replies above commands': SHORT_REPLIES,
   'mixed turn': TURN,
   'a thought, then one-line replies': [
@@ -115,7 +151,7 @@ const TURNS: Record<string, Step[]> = {
 }
 
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
-async function playTurn(steps: Step[]): Promise<{
+async function playTurn({ steps, opensFold }: { steps: Step[]; opensFold: boolean }): Promise<{
   comparedFrames: number
   emptySamples: number
   unsharedTransitions: number
@@ -126,16 +162,19 @@ async function playTurn(steps: Step[]): Promise<{
   workingSpace: number
   restingSpace: number
   lostThoughtFrames: number
-  /** From the middle of a reply's last line to the middle of the command under it, as the agent works. */
+  /** From the end of each reply's last block to the command under it, as the agent works. */
   commandGaps: number[]
+  /** The same once the turn ends, with its fold opened. */
+  settledGaps: number[]
 }> {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const rows: NativeChatMessage[] = []
   let isWorking = true
+  let turnActivity: NativeChatTurnActivity | null = null
   const show = (working = isWorking) => {
     const showTurn: unknown = Reflect.get(window, 'showTurn')
     if (typeof showTurn === 'function') {
-      showTurn({ messages: [...rows], isWorking: working })
+      showTurn({ messages: [...rows], isWorking: working, turnActivity })
     }
   }
   const put = (
@@ -186,6 +225,8 @@ async function playTurn(steps: Step[]): Promise<{
   const drops: string[] = []
   let before: Map<string, number> | null = null
   let tops: Map<string, number> | null = null
+  let foldsBefore = 0
+  let folds = 0
   let ticks = 0
   let comparedFrames = 0
   let emptySamples = 0
@@ -197,15 +238,16 @@ async function playTurn(steps: Step[]): Promise<{
   let readsThought = false
   let waiting = ''
   let lostThoughtFrames = 0
+  const replies: string[] = []
   const commandGaps: number[] = []
   const commandGap = (reply: string) => {
-    const row = scroller.querySelector(`[data-native-chat-row-key="${reply}"]`)!
-    const range = document.createRange()
-    range.selectNodeContents(row.querySelector('p')!)
-    const line = [...range.getClientRects()].at(-1)!
-    const command = [...column.querySelectorAll('[data-native-chat-tool-run-state]')].at(-1)!
-    const { top, height } = command.getBoundingClientRect()
-    return top + height / 2 - (line.top + line.height / 2)
+    const lastBlock = scroller.querySelector(
+      `[data-native-chat-find-entry="${reply}"] > :last-child`
+    )!
+    const command = [...column.querySelectorAll('[data-native-chat-tool-run-state]')].find(
+      (each) => lastBlock.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING
+    )!
+    return command.getBoundingClientRect().top - lastBlock.getBoundingClientRect().bottom
   }
   const THOUGHT = 'Look at the reader first.'
   const column = document.querySelector('[data-native-chat-transcript-column]')!
@@ -234,6 +276,9 @@ async function playTurn(steps: Step[]): Promise<{
       }
     }
     tops = next
+    folds = column.querySelectorAll(
+      'button[data-native-chat-turn-status="settled"][aria-expanded="false"]'
+    ).length
     if (readsThought && !column.textContent.includes(THOUGHT)) {
       lostThoughtFrames += 1
     }
@@ -273,8 +318,7 @@ async function playTurn(steps: Step[]): Promise<{
         } else {
           comparedFrames += 1
           // The fold takes rows out; only that may bring the page down once the turn ends.
-          const folded = !isWorking && [...before.keys()].some((key) => !tops!.has(key))
-          if (fell > 0.6 && !folded) {
+          if (fell > 0.6 && folds === foldsBefore) {
             drops.push(`${fell.toFixed(1)} px at ${step}`)
           }
           if (rose > 0.6) {
@@ -283,6 +327,7 @@ async function playTurn(steps: Step[]): Promise<{
         }
       }
       before = tops
+      foldsBefore = folds
       tops = null
     }
     ticks += 1
@@ -342,7 +387,14 @@ async function playTurn(steps: Step[]): Promise<{
     } else if (played.play === 'task') {
       const task = { taskId: id, kind: 'command', label: 'dev server', state: 'working' } as const
       put(id, 'assistant', [{ type: 'background-task', ...task }])
+    } else if (played.play === 'compact') {
+      turnActivity = { kind: 'description', text: 'Compacting the conversation' }
+      show()
+    } else if (played.play === 'compacted') {
+      turnActivity = null
+      put(id, 'system', [{ type: 'text', text: 'Context compacted', presentation: 'compaction' }])
     } else if (played.play === 'tool') {
+      turnActivity = null
       await call(id, 300)
     } else if (played.play === 'quick') {
       for (let part = 0; part < (played.calls ?? 3); part += 1) {
@@ -367,9 +419,10 @@ async function playTurn(steps: Step[]): Promise<{
       await wait(60)
     }
     workingSpace = Math.max(workingSpace, isWorking ? space : 0)
-    const earlier = steps[index - 1]
-    if (played.play === 'tool' && earlier?.play === 'say' && !earlier.words.includes('```')) {
-      commandGaps.push(commandGap(`step-${index - 1}`))
+    const above = steps[index - 1]?.play === 'think' ? index - 2 : index - 1
+    if (played.play === 'tool' && steps[above]?.play === 'say') {
+      replies.push(`step-${above}`)
+      commandGaps.push(commandGap(`step-${above}`))
     }
   }
   isWorking = false
@@ -377,6 +430,12 @@ async function playTurn(steps: Step[]): Promise<{
   recording = false
   await wait(600)
   restingSpace = spaceBelow()
+  if (opensFold) {
+    const bars = [...column.querySelectorAll<HTMLElement>('button[data-native-chat-turn-status]')]
+    bars.at(-1)!.click()
+    await wait(600)
+  }
+  const settledGaps = opensFold ? replies.map(commandGap) : []
   observer.disconnect()
   probe.remove()
   return {
@@ -389,7 +448,8 @@ async function playTurn(steps: Step[]): Promise<{
     workingSpace,
     restingSpace,
     lostThoughtFrames,
-    commandGaps
+    commandGaps,
+    settledGaps
   }
 }
 
@@ -405,7 +465,7 @@ for (const [name, steps] of Object.entries(TURNS)) {
     // Reduced motion folds a turn without the snapshot that otherwise holds it open.
     settings.push(...SETTINGS.map((each) => ({ ...each, reducedMotion: 'reduce' as const })))
   }
-  if (name === 'a thought, then one-line replies') {
+  if (name === 'a thought, then one-line replies' || name === 'compacting under a reply') {
     // Above 20px, message text outgrows the spacing around it.
     settings.push({ width: 320, fontSize: 18 }, { width: 320, fontSize: 28 })
   }
@@ -428,7 +488,8 @@ for (const [name, steps] of Object.entries(TURNS)) {
           }
         }, setting.fontSize)
       }
-      const played = await page.evaluate(playTurn, steps)
+      const endings = ENDING_TURNS.find((turn) => turn.steps === steps)
+      const played = await page.evaluate(playTurn, { steps, opensFold: endings !== undefined })
       expect(played.emptySamples).toBe(0)
       expect(played.unsharedTransitions).toBe(0)
       expect(played.comparedFrames).toBeGreaterThan(40)
@@ -439,10 +500,15 @@ for (const [name, steps] of Object.entries(TURNS)) {
       expect(played.drops).toEqual([])
       expect(played.lostThoughtFrames).toBe(0)
       expect(played.workingSpace).toBeLessThanOrEqual(played.restingSpace + 0.6)
-      // A reply of any length stands equally far above its command.
-      expect(Math.max(...played.commandGaps) - Math.min(...played.commandGaps)).toBeLessThan(0.6)
+      if (endings) {
+        expect(played.commandGaps).toEqual(endings.gaps)
+        expect(played.settledGaps).toEqual(endings.gaps)
+      } else if (!steps.some((step) => step.play === 'say' && step.words.includes('```'))) {
+        // A reply of any length stands equally far above its command.
+        expect(Math.max(...played.commandGaps) - Math.min(...played.commandGaps)).toBeLessThan(0.6)
+      }
       if (steps === SHORT_REPLIES) {
-        expect(played.commandGaps).toHaveLength(4)
+        expect(played.commandGaps).toHaveLength(5)
       }
     })
   }

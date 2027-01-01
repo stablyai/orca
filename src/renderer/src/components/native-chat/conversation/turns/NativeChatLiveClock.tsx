@@ -131,6 +131,7 @@ export function NativeChatRunClock({
   callStartedAt: number | null
   pause: NativeChatPause | undefined
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const { shownPauses } = useContext(NativeChatLiveStepContext)
   const startedAt = pause ? pause.startedAt : callStartedAt
   const seconds = useNativeChatElapsedSeconds(startedAt, startedAt !== null)
@@ -148,6 +149,8 @@ export function NativeChatRunClock({
   }
   return seconds >= LONG_PAUSE_SECONDS ? (
     <span className="relative shrink-0 text-sm tabular-nums text-muted-foreground duration-150 animate-in fade-in-0 motion-reduce:animate-none">
+      {/* Announced once: the visible words change every second. */}
+      <span className="sr-only">{t('components.native-chat.status.thinking', 'Thinking')}</span>
       <NativeChatThinkingLabel startedAt={pause.startedAt} thoughtId={thoughtId} />
     </span>
   ) : null

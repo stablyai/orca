@@ -104,9 +104,7 @@ export function NativeChatToolRun({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // A run that opens on a thought has only that folded thought above its first call.
-  // A working turn pads, which a code block's own margin can't swallow: its gap is then the live line's.
-  const gap = activeTurnIsWorking ? 'pt-2' : 'mt-2'
-  const spacing = followsProse && !asides?.before.has(blocks[0]!) ? gap : undefined
+  const spacing = followsProse && !asides?.before.has(blocks[0]!) ? 'mt-2' : undefined
   // Key reader overrides by controlling disclosure state so returning restores them without mid-render store writes.
   const runKey =
     disclosureId === undefined

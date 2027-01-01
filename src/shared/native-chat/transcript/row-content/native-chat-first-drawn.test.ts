@@ -14,7 +14,9 @@ it.each([
   '```ts',
   '```ts\n',
   '~~~\n  ',
-  '> ```\n'
+  '> ```\n',
+  '**\\',
+  '\\\n'
 ])('finds nothing drawn in %j', (text) => {
   expect(nativeChatFirstDrawnEnd(text)).toBe(0)
 })
@@ -25,6 +27,9 @@ it.each([
   ['**Done.** Next', '**Done.**'],
   ['> - `a b`', '> - `a'],
   ['1. First', '1.'],
+  ['\\*', '\\*'],
+  ['\\# Not a title', '\\#'],
+  ['> **\\!important', '> **\\!important'],
   ['```ts\nconst a = 1', '```ts\nconst'],
   ['```ts\n\n  }', '```ts\n\n  }'],
   ['```md\n# Title', '```md\n#'],

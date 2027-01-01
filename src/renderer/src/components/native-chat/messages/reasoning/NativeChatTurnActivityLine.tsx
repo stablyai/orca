@@ -277,13 +277,16 @@ export function NativeChatTurnActivityLine({
   // The body unmounts when collapsed; this line outlives it, so its reveal resumes on reopening.
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
 
+  const joinsAbove = joinsRowAbove(above)
   if (resolved.source === 'compacting') {
     return (
       <div
+        className={cn(joinsAbove && '-mt-2')}
         aria-live="polite"
         aria-atomic="true"
         data-native-chat-activity-line=""
         data-native-chat-turn-activity="true"
+        data-state="closed"
       >
         <NativeChatCompactionRow state="running" label={label} />
       </div>
@@ -292,7 +295,6 @@ export function NativeChatTurnActivityLine({
   const headline =
     resolved.source === 'activity' && isNativeChatThoughtHeadline(line.thinking, resolved.text)
   const thinking = headline || (resolved.source === 'status' && resolved.key !== 'stopping')
-  const joinsAbove = joinsRowAbove(above)
   const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
   // Nothing stands below text still appearing, except what stops or holds up the turn. An open
   // thought's own words count too, but they are the line's.
