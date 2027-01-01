@@ -24,7 +24,6 @@ import type {
   JournalShutdownCutInput,
   JournalCommandSettlementInput,
   JournalCommandOpenInput,
-  JournalHandoverClaimInput,
   JournalHandoverInput,
   JournalSubmissionConsume,
   JournalSubmissionInput,
@@ -55,6 +54,16 @@ import type { JournalRewindCut } from '../rewind/journal-domain-rewind-cut'
 export type JournalOpenRecovery = { fence: number } | 'keptWriter'
 
 export type JournalWriterTarget = { sessionId: string; epoch: string; ownerToken: string }
+
+export type JournalHandoverClaimInput = Pick<
+  Required<Extract<ResolveDispatchInput, { state: 'pending' }>>,
+  'clientMessageId' | 'fence' | 'turnScope' | 'carries' | 'handedOverAt'
+> & {
+  /** Names the attempt: a later one can reuse the message id. */
+  acceptedSequence: number | undefined
+  /** The same owner's claim, moved to its new agent process. */
+  renew: boolean
+}
 
 type JournalWriterCoreOperation =
   | ({ kind: 'item' } & JournalItemAppendInput)
