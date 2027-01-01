@@ -23,6 +23,7 @@ import {
   type ConversationSwitchRecord
 } from './external-conversation-chat'
 import { notePostsInChat } from './connector-post-note'
+import { wasDeliveryReworded } from '../native-chat/agent-session-wire/delivery/reworded-deliveries'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
@@ -188,7 +189,8 @@ export class ChatDeliveries {
 
   /**
    * The delivery a turn that began at `turnAt` answers: the one sent by then, taken once. None when
-   * several were (it answers them all), or the turn began before any (a message joining it).
+   * several were (it answers them all), the turn began before any (a message joining it), or the
+   * message was reworded in Orca.
    */
   started(sessionId: string, turnAt: number): string | undefined {
     // A start seen before the last turn's end (status rows and turn ends arrive apart) can't tell a
@@ -209,7 +211,8 @@ export class ChatDeliveries {
     } else {
       this.unstarted.delete(sessionId)
     }
-    return sent.length === 1 ? sent[0]?.deliveryId : undefined
+    const only = sent.length === 1 ? sent[0]?.deliveryId : undefined
+    return only && !wasDeliveryReworded(sessionId, only) ? only : undefined
   }
 
   /** A chat that already took its message elsewhere (an automation run): its turn is the conversation's. */

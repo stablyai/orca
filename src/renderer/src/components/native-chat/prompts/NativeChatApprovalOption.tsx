@@ -1,3 +1,4 @@
+import type React from 'react'
 import { CornerDownLeft, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 
@@ -16,7 +17,7 @@ type NativeChatApprovalOptionProps = {
   quiet: boolean
   disabled: boolean
   sending: boolean
-  onClick: () => void
+  onClick: (event: React.MouseEvent) => void
 }
 
 export function NativeChatApprovalOption({

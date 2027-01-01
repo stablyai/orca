@@ -25,6 +25,26 @@ const emptySecond = (doc: PMNode) =>
 const nodeDeco = (from: number, to: number, cls: string, hint?: string) =>
   Decoration.node(from, to, hint ? { class: cls, 'data-placeholder': hint } : { class: cls })
 
+function isPageTitleInput(previous: EditorState, next: EditorState): boolean {
+  const { doc, selection } = previous
+  const first = doc.firstChild
+  if (first?.type.name !== 'paragraph') {
+    return false
+  }
+  const prefix = flatText(first).trimStart()
+  const edited = next.doc.firstChild
+  return (
+    !prefix ||
+    (/^#{1,6}$/.test(prefix) &&
+      edited?.type.name === 'paragraph' &&
+      selection.empty &&
+      selection.from === first.content.size + 1 &&
+      doc.childCount === next.doc.childCount &&
+      /^\s*#{1,6}[^\s#\0]/.test(flatText(edited)) &&
+      doc.content.findDiffStart(next.doc.content) === selection.from)
+  )
+}
+
 // Let `/` open the slash menu and `#` trigger TipTap's heading rule without literal `#` in H1.
 function promoteTitleTr(state: EditorState, p?: PromoteMeta | null) {
   const h = state.schema.nodes.heading
@@ -166,7 +186,7 @@ export const RichMarkdownPlaceholder = Extension.create<RichMarkdownPlaceholderO
                 ? first?.type.name === 'paragraph' &&
                   first.content.size > 0 &&
                   Boolean(compMeta || editor.view?.composing) &&
-                  Boolean(prevP || isWsP(oldState.doc.firstChild))
+                  Boolean(prevP || isPageTitleInput(oldState, state))
                 : Boolean(prevP)
             const promote = !keep
               ? null
@@ -185,7 +205,7 @@ export const RichMarkdownPlaceholder = Extension.create<RichMarkdownPlaceholderO
                 t.getMeta('addToHistory') !== false &&
                 !t.getMeta('preventUpdate')
               return !editor.view?.composing &&
-                (isWsP(oldState.doc.firstChild) || Boolean(oldP)) &&
+                (isPageTitleInput(oldState, newState) || Boolean(oldP)) &&
                 !trs.some((t) => Boolean(t.getMeta('composition'))) &&
                 trs.some(isEdit)
                 ? promoteTitleTr(newState, oldP)

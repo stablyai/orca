@@ -110,6 +110,9 @@ export function buildMobileSourceControlActions(
     hint: item.disabled && item.kind === 'force_push' ? item.title : undefined,
     loading: args.busyAction === actionId,
     skipAutoClose: true,
+    // Its confirm presents only after the menu has closed.
+    closeBeforePress:
+      item.kind === 'force_push' || (item.kind === 'commit_push' && ctx.shouldForcePushWithLease),
     onPress
   })
 

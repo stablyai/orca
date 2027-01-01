@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
-import type { CustomChatPicker } from './custom-chat-picker'
+import { customChatFoldedWordsMatch, type CustomChatPicker } from './custom-chat-picker'
 import { Check } from 'lucide-react'
 import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -104,7 +104,6 @@ export function useAgentPickerSearch(
     : []
   const matches: string[] = []
   if (searching && search?.chatTabs && selectCustom) {
-    const words = query.toLowerCase().trim().split(/\s+/)
     for (const tab of search.chatTabs) {
       const chat = tab.customChat
       const before = choiceResults.length
@@ -121,8 +120,7 @@ export function useAgentPickerSearch(
           break
         }
         const title = `${model.label} · ${tab.label}`
-        const text = `${title} ${chat.agent} ${model.id}`.toLowerCase()
-        if (words.every((word) => text.includes(word))) {
+        if (customChatFoldedWordsMatch(`${title} ${chat.agent} ${model.id}`, query)) {
           choiceResults.push({
             id: `${tab.id}\u0000${model.id}`,
             icon: tab.icon,
@@ -170,12 +168,7 @@ export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
   if (choice.matches) {
     return choice.matches(query)
   }
-  const label = choice.label.toLowerCase()
-  return query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => label.includes(word))
+  return customChatFoldedWordsMatch(choice.label, query)
 }
 
 export const setupRowKey = (setup: AgentPickerSetup) =>

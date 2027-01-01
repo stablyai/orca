@@ -44,7 +44,11 @@ import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
-import { applyCustomCliHookPresetEnv, expandCustomCliHomeEnv } from './custom-cli-hook-env'
+import {
+  applyCustomCliHookPresetEnv,
+  customCliNamesCodexHome,
+  expandCustomCliHomeEnv
+} from './custom-cli-hook-env'
 
 function ensureMuseManagedHooksForPty(
   museConfigHome: string | undefined,
@@ -313,7 +317,12 @@ export function buildPtyHostEnv(
       delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
     }
   } else if (opts.stripInheritedOrcaCodexHome) {
-    stripInheritedOrcaCodexHomeOverride(baseEnv)
+    if (customCliNamesCodexHome(opts.explicitEnv)) {
+      // A matching inherited marker does not own the profile's explicit folder.
+      delete baseEnv.ORCA_CODEX_HOME
+    } else {
+      stripInheritedOrcaCodexHomeOverride(baseEnv)
+    }
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   } else {
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT

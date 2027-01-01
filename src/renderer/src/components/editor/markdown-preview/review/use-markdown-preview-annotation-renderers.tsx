@@ -11,6 +11,7 @@ import {
   formatMarkdownReviewCardQuote,
   getMarkdownReviewCardQuote,
   getMarkdownReviewHighlightedText,
+  getMarkdownReviewCardText,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import {
@@ -188,7 +189,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                   label={null}
                   quote={
                     (comment.selectedText === blockText ? annotationQuote?.cardText : undefined) ??
-                    formatMarkdownReviewCardQuote(comment.selectedText) ??
+                    formatMarkdownReviewCardQuote(getMarkdownReviewCardText(content, comment)) ??
                     annotationQuote?.cardText ??
                     getMarkdownReviewCardQuote(content, comment)
                   }

@@ -1,3 +1,5 @@
+import { mkdir } from 'node:fs/promises'
+import { customCliNamesCodexHome } from '../../../pty/host-env/custom-cli-hook-env'
 import { pinManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import {
   managedDataProviderOf,
@@ -78,6 +80,70 @@ async function prepareDataAccount(args: PtySpawnHostEnvArgs, baseEnv: PtySpawnHo
   return { baseEnv, dataAccountId }
 }
 
+export function prepareAgentEnv(
+  env: Record<string, string>,
+  target: PtySpawnHostEnvArgs['codexSelectionTarget']
+): Record<string, string> {
+  // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
+  if (target.runtime === 'wsl') {
+    return env
+  }
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [
+      name,
+      name.startsWith('ORCA_') ? value : expandHomePrefix(value)
+    ])
+  )
+}
+
+function customCodexProfileHome(args: PtySpawnHostEnvArgs): string | null {
+  if (
+    args.isRemote ||
+    args.codexSelectionTarget.runtime !== 'host' ||
+    args.launchAgent ||
+    args.resumeProviderSession ||
+    !args.env?.CODEX_HOME ||
+    !customCliNamesCodexHome(args.env)
+  ) {
+    return null
+  }
+  return expandHomePrefix(args.env.CODEX_HOME)
+}
+
+async function prepareCustomCodexProfile(args: PtySpawnHostEnvArgs, home: string): Promise<void> {
+  if (
+    args.preAdopted ||
+    args.attachOnlyView ||
+    args.savedRestore ||
+    !args.command?.trim() ||
+    (await reattachesLivePty(args)) ||
+    (await blockedWslDistroForPath(home))
+  ) {
+    return
+  }
+  // Codex refuses an explicit home that does not exist. Leave its contents to the CLI.
+  await mkdir(home, { recursive: true, mode: 0o700 })
+}
+
+function daemonHostSessionId(args: PtySpawnHostEnvArgs): string | undefined {
+  const sessionId = args.sessionId
+  if (
+    !args.isDaemonHostSpawn ||
+    args.preAdopted ||
+    (args.emptySessionIdSkipsHostEnv && !sessionId)
+  ) {
+    return undefined
+  }
+  if (sessionId === undefined) {
+    throw new Error('Invariant violation: daemon spawn without sessionId')
+  }
+  // Session IDs reach filesystem paths; reject traversal before any writes.
+  if (!isSafePtySessionId(sessionId, getAppEnvironment().getPath('userData'))) {
+    throw new Error('Invalid PTY session id')
+  }
+  return sessionId
+}
+
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
@@ -101,23 +167,16 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
   const launchEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
-  // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
-  const expanded =
-    launchEnv && args.launchAgent && target.runtime !== 'wsl'
-      ? Object.fromEntries(
-          Object.entries(launchEnv).map(([name, value]) => [
-            name,
-            name.startsWith('ORCA_') ? value : expandHomePrefix(value)
-          ])
-        )
-      : launchEnv
+  const expanded = launchEnv && args.launchAgent ? prepareAgentEnv(launchEnv, target) : launchEnv
   const account = await prepareDataAccount(args, expanded)
   const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
   const selectedBefore = selectedCodexAccountId(deps.getSettings?.(), target)
-  let selectedCodexHomePath = !args.preAdopted
+  const profileHome = customCodexProfileHome(args)
+  const useCodexAccount = !args.preAdopted && !profileHome
+  let selectedCodexHomePath = useCodexAccount
     ? getCompatibleSelectedCodexHomePath(
         target,
         codexResumeHome
@@ -152,7 +211,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const codexResumeHomeSelected = Boolean(
     codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
   )
-  const codexLaunchAccount = args.preAdopted
+  const codexLaunchAccount = !useCodexAccount
     ? null
     : codexAccountOfLaunchHome({
         launchCodexHomePath: selectedCodexHomePath,
@@ -204,21 +263,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       codexResumePreparation?.providerSession.transcriptPath
     )
   }
-  const sessionId = args.sessionId
-  if (
-    !args.isDaemonHostSpawn ||
-    args.preAdopted ||
-    (args.emptySessionIdSkipsHostEnv && !sessionId)
-  ) {
-    return hostEnv
+  const sessionId = daemonHostSessionId(args)
+  if (profileHome && !isWsl && (!args.isDaemonHostSpawn || sessionId !== undefined)) {
+    await prepareCustomCodexProfile(args, profileHome)
   }
   if (sessionId === undefined) {
-    // Daemon spawns require an ID before environment preparation.
-    throw new Error('Invariant violation: daemon spawn without sessionId')
-  }
-  // Session IDs reach filesystem paths; reject traversal before any writes.
-  if (!isSafePtySessionId(sessionId, getAppEnvironment().getPath('userData'))) {
-    throw new Error('Invalid PTY session id')
+    return hostEnv
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.
