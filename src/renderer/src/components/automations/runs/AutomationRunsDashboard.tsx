@@ -126,6 +126,8 @@ export function AutomationRunsDashboard({
     scopedRows.length > 0 &&
     hostEntries.length === 0 &&
     scopedRows.every((row) => failedRowKeys.has(row.key))
+  // A refresh starts from nothing, so its zeros are unchecked too.
+  const countsUnknown = historyUnavailable || (loading && entries.length === 0)
   const activeFilterCount = (status === 'all' ? 0 : 1) + (hostKeys.length > 0 ? 1 : 0)
 
   const toggleHost = (host: { key: string; label: string }): void => {
@@ -261,25 +263,25 @@ export function AutomationRunsDashboard({
               'auto.components.automations.AutomationRunsDashboard.successful24h',
               'Successful · 24h'
             )}
-            value={historyUnavailable ? null : counts.successful24h}
+            value={countsUnknown ? null : counts.successful24h}
           />
           <SummaryCard
             label={t(
               'auto.components.automations.AutomationRunsDashboard.failed24h',
               'Failed · 24h'
             )}
-            value={historyUnavailable ? null : counts.failed24h}
+            value={countsUnknown ? null : counts.failed24h}
           />
           <SummaryCard
             label={t(
               'auto.components.automations.AutomationRunsDashboard.successful7d',
               'Successful · 7d'
             )}
-            value={historyUnavailable ? null : counts.successful7d}
+            value={countsUnknown ? null : counts.successful7d}
           />
           <SummaryCard
             label={t('auto.components.automations.AutomationRunsDashboard.failed7d', 'Failed · 7d')}
-            value={historyUnavailable ? null : counts.failed7d}
+            value={countsUnknown ? null : counts.failed7d}
           />
         </div>
 
