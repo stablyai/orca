@@ -858,6 +858,12 @@
       "signInForModels": "Kullanabileceğiniz modelleri görmek için oturum açın."
     },
     "sessionOptionPickers": {
+      "methodUnavailable": "Bu bilgisayarda kullanılamıyor",
+      "signInScope": "Bu bilgisayardaki tüm Antigravity sohbetleri için giriş",
+      "retrySignInMethod": "Giriş yöntemi doğrulanamadı. Tekrar denemek için dokunun.",
+      "gateway": "Yapılandırılmış ağ geçidi",
+      "googleAccount": "Google hesabı",
+      "geminiApiKey": "Gemini API anahtarı",
       "dispatchUnconfirmed": "Ajana gönderildi, onaylanmadı",
       "modelFullAccessLabel": "Model, {{value}}, tam erişim",
       "modelLabel": "Model, {{value}}",

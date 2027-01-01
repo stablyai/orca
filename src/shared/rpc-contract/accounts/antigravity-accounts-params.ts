@@ -2,6 +2,23 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AntigravityChatAuthConfig } from '../../agent-accounts/antigravity/antigravity-chat-auth-config'
 
+export const AntigravityChatMethodParams = lazyZodSchema(() =>
+  z.strictObject({ method: z.enum(['oauth-personal', 'gemini-api-key']).optional() })
+)
+
+export const AntigravityChatMethodStateSchema = lazyZodSchema(() =>
+  z
+    .object({
+      method: z.enum(['oauth-personal', 'gemini-api-key']),
+      google: z.boolean(),
+      apiKey: z.boolean(),
+      gateway: z.boolean()
+    })
+    .nullable()
+)
+
+export type AntigravityChatMethodState = z.infer<typeof AntigravityChatMethodStateSchema>
+
 export const AntigravityAccountTargetParams = lazyZodSchema(() =>
   z
     .object({

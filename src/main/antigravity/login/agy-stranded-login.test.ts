@@ -114,6 +114,9 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await startChat('chat-d')
     await agyStrandsLoginIn('chat-c')
 
+    expect(await agyCredentialPresence(home, { recoverStrandedLogin: false })).toBe('absent')
+    expect(await present(agyLogin())).toBe(false)
+
     // Orca's sign-in check, as at the next chat start: two at once.
     expect(await Promise.all([agyCredentialPresence(home), agyCredentialPresence(home)])).toEqual([
       'present',

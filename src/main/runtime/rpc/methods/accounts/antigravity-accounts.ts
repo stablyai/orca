@@ -6,6 +6,7 @@ import { AntigravityChatAuthConfigSchema } from '#shared/agent-accounts/antigrav
 import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import { antigravityLoginIsDead } from '../../../../antigravity/accounts/native-account-state'
+import { createVaultMutationLock } from '../../../../antigravity/accounts/native-account-rename'
 import * as chatBackend from './antigravity-chat-backend'
 import * as chatRoute from '../../../../antigravity/chat/antigravity-chat-route'
 import { readyAntigravityHostAcpVersion } from '../../../../antigravity/acp/antigravity-host-acp'
@@ -42,17 +43,48 @@ const chatLaunchEnv = (runtime: OrcaRuntimeService) => () =>
 const apiKeyStatus = (runtime: OrcaRuntimeService) =>
   chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime))
 
-function detectChatAuth(runtime: OrcaRuntimeService) {
+function detectChatAuth(runtime: OrcaRuntimeService, mobile?: { verifySavedKey: boolean }) {
   // One environment read serves the key check and the ADC lookup.
   const env = chatLaunchEnv(runtime)()
   const launchEnv = () => env
   return detectAntigravityChatAuth({
     config: () => chatAuth.readAntigravityChatAuthConfig(runtime.parts.host.requireStore()),
     launchEnv,
-    apiKeyStatus: () => chatApiKey.readAntigravityChatApiKeyStatus(launchEnv),
+    recoverStrandedLogin: !mobile,
+    apiKeyStatus: () =>
+      chatApiKey.readAntigravityChatApiKeyStatus(launchEnv, mobile?.verifySavedKey),
     agyVersion: readyAntigravityHostAcpVersion,
     agySignedOut: chatRoute.lastAntigravityAgySignedOut
   })
+}
+
+function mobileAvailability(detected: paramsSchema.AntigravityChatAuthDetection) {
+  const gateway = detected.gateway?.available === true
+  return {
+    google: gateway || detected.googleSignIn.personal,
+    apiKey: detected.apiKey.available,
+    gateway
+  }
+}
+
+async function mobileRouteStillAvailable(
+  runtime: OrcaRuntimeService,
+  detected: paramsSchema.AntigravityChatAuthDetection,
+  keyRevision: number | null
+): Promise<boolean> {
+  if (keyRevision !== null) {
+    const key = await apiKeyStatus(runtime)
+    // An unreadable file must not stand in for a vanished environment fallback.
+    return (
+      keyRevision === chatRoute.antigravityAgyOrcaHomeRevision() &&
+      (key.inEnvironment || (detected.apiKey.source === 'saved' && key.saved))
+    )
+  }
+  const fresh = await detectChatAuth(runtime, { verifySavedKey: false })
+  const gateway = fresh.gateway?.available === true
+  return (
+    gateway === Boolean(detected.gateway?.available) && (gateway || fresh.googleSignIn.personal)
+  )
 }
 
 const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
@@ -127,13 +159,18 @@ const accountsAnswer =
     return reduced ? state : chatBackend.withAntigravityChatBackend(ctx.runtime, target, state)
   }
 
+// Hold the same lock from key mutation through revision publication, or from recheck through flush.
+const withGeminiKey = createVaultMutationLock()
+
 async function applyApiKeyChange(
   runtime: OrcaRuntimeService,
   mutate: () => Promise<void>,
   saved: boolean
 ): ReturnType<typeof apiKeyStatus> {
-  await mutate()
-  chatRoute.onAntigravityChatApiKeyChanged()
+  await withGeminiKey(async () => {
+    await mutate()
+    chatRoute.onAntigravityChatApiKeyChanged()
+  })
   agentModelCatalogStore.expireAgent('antigravity')
   const current = antigravityChatSignIn.get().value
   if (saved) {
@@ -292,6 +329,56 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['accounts.antigravityChatSignInComplete']> =>
       chatSignIn.completeAntigravityChatSignIn(signInOwner(ctx), flowId, callbackUrl)
+  }),
+  defineMethod({
+    name: 'accounts.antigravityChatMethod',
+    ...notShared('accounts-admin'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: paramsSchema.AntigravityChatMethodParams,
+    handler: async (
+      { method },
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.antigravityChatMethod']> => {
+      const store = runtime.parts.host.requireStore()
+      const current = chatAuth.readAntigravityChatAuthConfig(store)
+      // Reject desktop-only configurations before any request can prompt the keychain.
+      if (current?.method !== 'oauth-personal' && current?.method !== 'gemini-api-key') {
+        return null
+      }
+      const keyMode = method === 'gemini-api-key'
+      const keyRevision = keyMode ? chatRoute.antigravityAgyOrcaHomeRevision() : null
+      const detected = await detectChatAuth(runtime, { verifySavedKey: keyMode })
+      const state = { method: current.method, ...mobileAvailability(detected) }
+      const finish = async (): Promise<paramsSchema.AntigravityChatMethodState> => {
+        const saved = chatAuth.readAntigravityChatAuthConfig(store)
+        if (saved?.method !== current.method) {
+          throw new Error('Antigravity sign-in changed. Try again.')
+        }
+        if (!method || method === current.method || !(keyMode ? state.apiKey : state.google)) {
+          return state
+        }
+        await chatAuth.applyAntigravityChatAuthConfig(
+          store,
+          { ...saved, method },
+          releaseIdleAuthChats,
+          {
+            usingEnvironmentKey: keyMode && detected.apiKey.source === 'environment',
+            validate: async () => {
+              const available = await mobileRouteStillAvailable(runtime, detected, keyRevision)
+              if (
+                !available ||
+                chatAuth.readAntigravityChatAuthConfig(store)?.method !== current.method
+              ) {
+                throw new Error('Antigravity sign-in changed. Try again.')
+              }
+            }
+          }
+        )
+        const fresh = await detectChatAuth(runtime, { verifySavedKey: false })
+        return { method, ...mobileAvailability(fresh) }
+      }
+      return keyMode ? withGeminiKey(finish) : finish()
+    }
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthGet',

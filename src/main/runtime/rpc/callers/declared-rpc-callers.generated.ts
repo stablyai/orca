@@ -131,6 +131,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'accounts.antigravityChatAuthApply': CALLERS_0,
   'accounts.antigravityChatAuthDetect': CALLERS_0,
   'accounts.antigravityChatAuthGet': CALLERS_0,
+  'accounts.antigravityChatMethod': CALLERS_1,
   'accounts.antigravityChatSignInCancel': CALLERS_0,
   'accounts.antigravityChatSignInComplete': CALLERS_0,
   'accounts.antigravityChatSignInStart': CALLERS_0,

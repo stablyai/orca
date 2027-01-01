@@ -9,6 +9,23 @@ afterEach(async () => {
 })
 
 describe('AcpLaunchGate startup windows', () => {
+  it('refuses a non-interrupting switch without canceling a pending launch', async () => {
+    const gate = new AcpLaunchGate('Antigravity')
+    const start = gate.enter(undefined)
+    try {
+      await expect(
+        gate.run(
+          async () => {},
+          async () => {},
+          { refuseIfStarting: true }
+        )
+      ).rejects.toThrow('Antigravity is starting a chat')
+      expect(start.signal.aborted).toBe(false)
+    } finally {
+      start.leave()
+    }
+  })
+
   it('serializes same-account starts in FIFO order while keeping other accounts and agents concurrent', async () => {
     const gate = new AcpLaunchGate('Antigravity')
     const otherGate = new AcpLaunchGate('Other')

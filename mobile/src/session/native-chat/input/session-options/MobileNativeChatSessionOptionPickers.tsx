@@ -1,5 +1,9 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
+import {
+  MobileAntigravityChatMethod,
+  type AntigravityChatHost
+} from './MobileAntigravityChatMethod'
 import { Clock } from 'lucide-react-native'
 import type { StructuredAgentSessionOptionWriteOptions } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
@@ -76,6 +80,7 @@ const SESSION_OPTIONS_HOME = '\u0000options'
 const SESSION_OPTIONS_CONTEXT = '\u0000context'
 
 export type MobileNativeChatSessionOptionPickersProps = {
+  antigravityHost?: AntigravityChatHost | null
   controller: MobileNativeChatSessionOptionsController
   scopeKey?: string | null
   // Mid-turn terminal model commands would interleave with agent output.
@@ -440,6 +445,13 @@ function PickersBody(
                       />
                     ) : null}
                   </ListGroup>
+                ) : null}
+                {homeView && !v.switchingTarget && props.antigravityHost ? (
+                  <MobileAntigravityChatMethod
+                    key={props.antigravityHost.hostId}
+                    host={props.antigravityHost}
+                    disabled={busy}
+                  />
                 ) : null}
                 <MobileNativeChatHarnessSwitchFooter harnessSwitch={harnessSwitch} />
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}

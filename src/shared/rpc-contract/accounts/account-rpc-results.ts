@@ -24,6 +24,7 @@ import type {
 } from '../../agent-usage/rate-limits/rate-limit-types'
 import type {
   AntigravityChatApiKeyStatus,
+  AntigravityChatMethodState,
   AntigravityChatAuthDetection
 } from './antigravity-accounts-params'
 
@@ -48,6 +49,7 @@ export type AccountRpcResults = {
   'accounts.antigravityChatAuthApply': AntigravityChatAuthConfig | null
   'accounts.antigravityChatAuthDetect': AntigravityChatAuthDetection
   'accounts.antigravityChatAuthGet': AntigravityChatAuthConfig | null
+  'accounts.antigravityChatMethod': AntigravityChatMethodState
   'accounts.antigravityChatSignInCancel': AntigravityChatSignInState | null
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInState | null
   'accounts.antigravityChatSignInStart': AntigravityChatSignInStartResult

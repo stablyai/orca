@@ -234,13 +234,15 @@ describe.skipIf(process.platform === 'win32')('POSIX Antigravity token-file cras
       readFileSync(join(copiedHome, 'antigravity-cli', 'antigravity-oauth-token'), 'utf8')
     ).toBe(expected)
 
-    // 4) Credential presence probe heals instead of staying locked.
+    // 4) Passive detection leaves the abandoned switch for a launch probe to heal.
     const presenceHome = cloneCrashedHome(snapshotDir)
+    const env = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
     expect(
-      await agyCredentialPresence(presenceHome.userHome, {
-        env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
-      })
-    ).toBe('present')
+      await agyCredentialPresence(presenceHome.userHome, { env, recoverStrandedLogin: false })
+    ).toBe('locked')
+    expect(existsSync(presenceHome.tokenPath)).toBe(false)
+    expect(readdirSync(presenceHome.stageDir).sort()).toEqual(readdirSync(snapshotDir).sort())
+    expect(await agyCredentialPresence(presenceHome.userHome, { env })).toBe('present')
     expect(readFileSync(presenceHome.tokenPath, 'utf8')).toBe(expected)
 
     // 5) Mismatch restore (restoreHeldAtomic) keeps `.held` + `.tmp` paired until atomic rename restores canonical path.
