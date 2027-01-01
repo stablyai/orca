@@ -12,8 +12,6 @@ export type ClaudeRateLimitFetchOptions = {
   requestedAt?: number
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
-  /** Read-only stop check for background requests (the profile lookup); unlike shouldCancelBeforeSend it must not change the caller's state. */
-  shouldSkipBackgroundSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
   onFreshDenial?: (retryAtMs?: number) => void
   signal?: AbortSignal
@@ -29,8 +27,6 @@ export type ClaudeManagedAccountUsageOptions = {
   requestedAt?: number
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
-  /** Read-only stop check for background requests (the profile lookup); unlike shouldCancelBeforeSend it must not change the caller's state. */
-  shouldSkipBackgroundSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
   onFreshDenial?: (retryAtMs?: number) => void
   signal?: AbortSignal

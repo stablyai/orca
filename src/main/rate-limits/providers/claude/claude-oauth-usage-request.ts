@@ -4,10 +4,7 @@ import type {
   RateLimitWindow
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { errorMessage } from '#shared/errors/error-message'
-import {
-  ensureElectronProxyFromEnvironment,
-  isProxySessionApplicationReady
-} from '../../../network/proxy-settings'
+import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import type { MainHttpFetchInit } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -26,7 +23,6 @@ import {
   type ClaudeOAuthSpend
 } from './claude-usage-credits'
 
-export const PROXY_NOT_SETTLED = 'ProxyNotSettledError'
 const OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const API_TIMEOUT_MS = 10_000
 
@@ -75,13 +71,7 @@ function mapFableWeeklyWindow(data: OAuthUsageResponse): RateLimitWindow | null 
   )
 }
 
-type ClaudeOAuthRequestOptions = {
-  timeoutMs?: number
-  /** Keeps an optional side lookup's failure from blocking the account's usage requests. */
-  skipProxyBackoff?: boolean
-  /** Optional lookups never start proxy preparation: they throw PROXY_NOT_SETTLED unless the app-wide policy is already settled. */
-  requireSettledProxy?: boolean
-  shouldAbortBeforeSend?: () => boolean
+type ClaudeOAuthRequestHooks = {
   checkBeforeSend?: () => void
   onBeforeDispatch?: () => void
 }
@@ -89,8 +79,7 @@ type ClaudeOAuthRequestOptions = {
 function oauthRequestInit(
   token: string,
   signal: AbortSignal | undefined,
-  beforeSend: () => void,
-  timeoutMs = API_TIMEOUT_MS
+  beforeSend: () => void
 ): MainHttpFetchInit {
   return {
     method: 'GET',
@@ -99,7 +88,7 @@ function oauthRequestInit(
       'anthropic-beta': 'oauth-2025-04-20',
       Accept: 'application/json'
     },
-    signal: abortSignalWithTimeout(signal, timeoutMs),
+    signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS),
     beforeSend
   }
 }
@@ -135,10 +124,10 @@ function recordFailedAccountProxy(proxyUrl: string, error: unknown, now: number)
   failedAccountProxyBackoff.set(proxyUrl, { until: now + FAILED_PROXY_BACKOFF_MS, message })
 }
 
-export async function requestClaudeOAuthEndpoint(
+export async function requestClaudeOAuth(
   url: string,
   token: string,
-  options: ClaudeOAuthRequestOptions | undefined,
+  hooks: ClaudeOAuthRequestHooks | undefined,
   signal: AbortSignal | undefined,
   account: ClaudeUsageAccount | undefined
 ): Promise<Response> {
@@ -151,13 +140,13 @@ export async function requestClaudeOAuthEndpoint(
       })
     : null
   const abortIf = (): void => {
-    if (signal?.aborted || options?.shouldAbortBeforeSend?.()) {
+    if (signal?.aborted) {
       throw new DOMException('Request aborted before send', 'AbortError')
     }
   }
   const guard = (dispatch?: () => void) =>
-    void (abortIf(), options?.checkBeforeSend?.(), dispatch?.())
-  const beforeSend = (): void => guard(options?.onBeforeDispatch)
+    void (abortIf(), hooks?.checkBeforeSend?.(), dispatch?.())
+  const beforeSend = (): void => guard(hooks?.onBeforeDispatch)
   if (accountProxy?.httpProxyUrl) {
     abortIf()
     // Fail closed: a resolved Claude proxy must never leak tokens onto the app-wide route.
@@ -165,7 +154,7 @@ export async function requestClaudeOAuthEndpoint(
       throw new Error('Claude configures a proxy that this host cannot enforce for usage checks.')
     }
     const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}`
-    const failed = options?.skipProxyBackoff ? undefined : failedAccountProxyBackoff.get(proxyKey)
+    const failed = failedAccountProxyBackoff.get(proxyKey)
     if (failed && failed.until > Date.now()) {
       throw new Error(failed.message)
     }
@@ -174,38 +163,29 @@ export async function requestClaudeOAuthEndpoint(
       const response = await client.fetchThroughProxy(
         accountProxy,
         url,
-        oauthRequestInit(token, signal, beforeSend, options?.timeoutMs)
+        oauthRequestInit(token, signal, beforeSend)
       )
-      if (!options?.skipProxyBackoff) {
-        failedAccountProxyBackoff.delete(proxyKey)
-      }
+      failedAccountProxyBackoff.delete(proxyKey)
       return response
     } catch (error) {
       const skip =
         error instanceof ClaudeAdmissionHeldError || error instanceof ClaudeDispatchCancelledError
-      if (!skip && !signal?.aborted && !options?.skipProxyBackoff) {
+      if (!skip && !signal?.aborted) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error
     }
   }
-  if (options?.requireSettledProxy) {
-    const session = client.proxySession()
-    if (session && !isProxySessionApplicationReady(session)) {
-      throw Object.assign(new Error('Proxy policy is not settled'), { name: PROXY_NOT_SETTLED })
-    }
-  } else {
-    await ensureProxyFromEnvironment()
-  }
+  await ensureProxyFromEnvironment()
   guard()
-  return client.fetch(url, oauthRequestInit(token, signal, beforeSend, options?.timeoutMs))
+  return client.fetch(url, oauthRequestInit(token, signal, beforeSend))
 }
 
 export async function fetchClaudeOAuthUsage(
   token: string,
   signal?: AbortSignal,
   account?: ClaudeUsageAccount,
-  hooks?: ClaudeOAuthRequestOptions & {
+  hooks?: ClaudeOAuthRequestHooks & {
     onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
   },
   planType?: string | null
@@ -216,13 +196,7 @@ export async function fetchClaudeOAuthUsage(
 
   let data: OAuthUsageResponse
   try {
-    const response = await requestClaudeOAuthEndpoint(
-      OAUTH_USAGE_URL,
-      token,
-      hooks,
-      signal,
-      account
-    )
+    const response = await requestClaudeOAuth(OAUTH_USAGE_URL, token, hooks, signal, account)
     if (!response.ok) {
       const onParsedError = hooks?.onHttpErrorResponse?.(response)
       const error = await createOAuthUsageError(response)

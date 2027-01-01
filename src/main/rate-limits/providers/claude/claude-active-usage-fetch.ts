@@ -8,7 +8,7 @@ import {
   type ClaudeOAuthCredentialReadResult,
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
-import { readClaudeProfilePlanType } from './claude-oauth-profile-plan'
+import { currentClaudePlan } from './claude-oauth-profile-plan'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
@@ -203,20 +203,8 @@ async function readActiveClaudeRateLimits(
   if (usage.status !== 'ok') {
     return usage
   }
-  // Optional profile request: same proxy settings, and never sent once cancelled, while rate
-  // limited, or once a 401 or 403 holds this token.
-  // It runs after this read settles, so it only asks whether to stop and never marks the caller stopped.
-  const skipProfile = options?.shouldSkipBackgroundSend
-  // The refresh token names the login, so an access token refresh keeps the plan already confirmed.
-  const planType =
-    readClaudeProfilePlanType(
-      tok,
-      proxy,
-      credentials.planType,
-      sig,
-      () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, true)),
-      credentials.refreshTokenHash
-    ) ?? credentials.planType
+  const loginKey = credentials.refreshTokenHash ?? dig
+  const planType = currentClaudePlan(loginKey, credentials.planType, tok, proxy, sig)
   return {
     ...usage,
     ...(planType ? { planType } : {}),
