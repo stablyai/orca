@@ -41,6 +41,8 @@ import { runningTurnItems } from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import { openerOf, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
 import { workerMailIsFor } from '../messaging/bot-request-record'
+import { storePulledPeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
+import { sharedHostOwner } from '../../../../orchestration/federation/paired-server-asks/paired-server-display-name'
 import { readPairedBotRosters } from '../../../../../bots/hosts/paired-bot-rosters'
 import { formatBotRosterEntry } from '#shared/bot-roster'
 import { queuePeerMailReply } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
@@ -432,6 +434,20 @@ describe("a teammate's bots and the agent shared with them", () => {
     await reply(dana, DOCS_HOME, answer, 'Thanks')
     await reply(owner, ranger, await newest(owner, ranger, 'Thanks'), 'Ship it too')
     expect(workerMailIsFor(dana.db, await newest(dana, DOCS_HOME, 'Ship it too'))).toEqual(maya)
+
+    // An older Orca names no request: in a thread whose question is settled, that is no answer.
+    const { conversation_id: conversationId } = dana.db.peerMail.getPeerMailMessage(answer)!
+    const payload = JSON.stringify({
+      senderLabel: 'Ranger',
+      fromAddress: ranger,
+      subject: 'One more',
+      body: 'And tag it',
+      threadId: sent.id
+    })
+    const late = { conversationId, messageId: 'msg_eeeeeeeeeeee', payload }
+    const teammate = sharedHostOwner(SHARED_ENVIRONMENT)
+    storePulledPeerReply(dana.runtime, dana.db, SHARED_ENVIRONMENT, late, { teammate })
+    expect(workerMailIsFor(dana.db, late.messageId)).toEqual(maya)
 
     await setSwitch(SHARED_ENVIRONMENT, true)
     await danaListens()

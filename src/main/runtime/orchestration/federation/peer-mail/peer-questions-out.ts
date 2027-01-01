@@ -48,7 +48,7 @@ export function forgetPeerQuestionOut(db: OrchestrationDb, messageId: string): v
 /** A reply came back on this conversation: the question it names, by its answer, notice or reply,
  *  is settled, and no other. An older paired Orca names none, so its reply settles the oldest
  *  question still open in its thread. Call it once per stored reply, so a replay settles nothing.
- *  Returns whether the reply is about a question or handoff kept here. */
+ *  Returns whether it answers one: a question or handoff it names, or one that was still open. */
 export function settlePeerQuestionsOut(
   db: OrchestrationDb,
   conversationId: string,
@@ -80,14 +80,12 @@ export function settlePeerQuestionsOut(
 
 // awaiting: 1 while open, NULL once settled, 0 once a reply that named no question settled it.
 export const HANDOFF = 2
-// idx_peer_questions_out_thread keys (conversation_id, thread key, awaiting), so both read one thread only.
-// With none open it rewrites another row of the thread as it is, so `changes` says the thread is kept here.
-const SETTLE_OLDEST_IN_THREAD_SQL = `UPDATE peer_questions_out
-  SET awaiting = CASE awaiting WHEN 1 THEN 0 ELSE awaiting END
+// idx_peer_questions_out_thread keys (conversation_id, thread key, awaiting), so both read one seek.
+const SETTLE_OLDEST_IN_THREAD_SQL = `UPDATE peer_questions_out SET awaiting = 0
   WHERE rowid = (
     SELECT rowid FROM peer_questions_out
-    WHERE conversation_id = ?1 AND COALESCE(thread_id, message_id) = ?2
-    ORDER BY awaiting IS 1 DESC, rowid LIMIT 1
+    WHERE conversation_id = ?1 AND COALESCE(thread_id, message_id) = ?2 AND awaiting = 1
+    ORDER BY rowid LIMIT 1
   )`
 const THREAD_SETTLED_UNNAMED_SQL = `SELECT 1 FROM peer_questions_out
   WHERE conversation_id = ?1 AND COALESCE(thread_id, message_id) = ?2 AND awaiting = 0 LIMIT 1`

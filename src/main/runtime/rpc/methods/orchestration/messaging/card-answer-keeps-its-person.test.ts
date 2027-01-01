@@ -10,7 +10,7 @@ import {
   whomBotTurnIsFor,
   whomReadIsFor
 } from '../../../../../bots/turns/bot-read-for'
-import { botTurnFor, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
+import { botTurnFor, runningTurnOf, turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { registerLocalChatActions } from '../../../../../local-connectors/chat-actions'
 import { hearingNotes } from '../../automations/automation-trigger-omissions'
@@ -75,8 +75,11 @@ const DANA: BotRequestAsker = {
 const typed = { typedBy: { by: 'host' } }
 const fromDana = askedBy('U_DANA', 'Dana')
 const digest: AutomationBotTarget = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
-const mailed = (messageId: string) => ({
-  from: { sessionId: WORKER, orchestration: { message: 'mail-notice', messages: [{ messageId }] } }
+const mailed = (...ids: string[]) => ({
+  from: {
+    sessionId: WORKER,
+    orchestration: { message: 'mail-notice', messages: ids.map((messageId) => ({ messageId })) }
+  }
 })
 
 describe('a card’s answer', () => {
@@ -298,6 +301,51 @@ describe('a card’s answer', () => {
     expect(await whom(RANGER_THREAD)).toMatchObject({ userId: 'U_DANA', relayed: true })
     expect(await changesFor()).toMatchObject(danasLogin)
   })
+
+  it.each(['in one delivery with the owner’s request', 'into a turn the owner typed'])(
+    'never acts for the owner alone once a teammate’s mail came %s',
+    async (how) => {
+      mail.db.botConversationActsFor.recordBotConversationActsFor(DOCS_CHAT, { actsFor: [OWNER] })
+      const dana = { userId: 'acct_dana', name: 'Dana', role: 'member' } as const
+      const { message: followUp } = mail.db.peerMail.insertPeerMailMessage({
+        conversationId: 'peerconv_dddddddddddd',
+        peerFingerprint: 'dana',
+        remoteParty: 'bot:scout',
+        teammateAsker: {
+          kind: 'person',
+          source: 'orca',
+          workspaceId: null,
+          relayed: true,
+          ...dana
+        },
+        message: {
+          id: 'msg_dddddddddddd',
+          from: 'bot:scout',
+          to: `orca_session_id:${DOCS_CHAT}`,
+          subject: 'Ship it too'
+        }
+      })
+      if (how.startsWith('in one')) {
+        turns(RANGER_THREAD, typed)
+        const { message: request } = await mail.sent(RANGER_THREAD, {
+          to: 'bot:Docs',
+          type: 'question'
+        })
+        turns(DOCS_CHAT, mailed(request.id, followUp!.id))
+      } else {
+        turns(DOCS_CHAT, typed)
+        journals[DOCS_CHAT]!.push({
+          ...message('joined', mailed(followUp!.id)),
+          turnScope: { kind: 'turn', turnItemId: `${DOCS_CHAT}-t0` }
+        })
+      }
+      expect(await says(DOCS_CHAT)).toBe('someone_else')
+      const turn = await runningTurnOf(mail.runtime, DOCS_CHAT)
+      for (const people of [turn.askers, turnsWorkIsFor(turn), turn.wrote]) {
+        expect(people).toContainEqual(expect.objectContaining(dana))
+      }
+    }
+  )
 
   it('says why a refused read isn’t the person’s own, when it is saved and when it runs', async () => {
     const why =

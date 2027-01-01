@@ -14,7 +14,6 @@ import {
   type DispatchAsker
 } from '#shared/bots/access/bot-acts-for'
 import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
-import { isBotItemMailSource } from '#shared/bots/items/bot-item-owner'
 import { runActsFor } from '#shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
@@ -148,9 +147,10 @@ function turnIsFor(
   if (!opening) {
     return {}
   }
+  const teammates = readings.flatMap(({ item }) => teammatesIn(item, lookups))
   // The host's stamp is enough here: a message queued while a turn runs keeps it, not who sent it.
   if (asking.every(({ item }) => typedAtHostAsStamped(item))) {
-    return { isFor: { people: OWNER_ACTS_FOR, asked: OWNER_ACTS_FOR } }
+    return { isFor: { people: [...OWNER_ACTS_FOR, ...teammates], asked: OWNER_ACTS_FOR } }
   }
   const { item, reading } = opening
   const { body } = item
@@ -187,7 +187,7 @@ function turnIsFor(
   const chatIsFor = run || reading.kind === 'asker' || actsForOwner(chat) ? [] : chat
   return {
     isFor: {
-      people: distinctAskers([...chatIsFor, ...from, ...carried]),
+      people: distinctAskers([...chatIsFor, ...from, ...carried, ...teammates]),
       asked: [...(reading.kind === 'request' ? whoAsked(from) : from), ...carried],
       ...(notOwner ? { notOwner: true as const } : {})
     }
@@ -221,15 +221,16 @@ export function reportIsFor(
   return { reportFor: known.length < workers.length && others ? [...people, beside] : people }
 }
 
-/** Someone Orca can't name, when a card's mail that joined the turn isn't the owner's alone. */
-function teammatesCard(
-  item: AgentJournalRenderItem,
+/** If anything delivered in a turn comes from a teammate, the turn does not act for the owner alone:
+ *  the people a message's mail, other than a request, adds to it. */
+function teammatesIn(
+  { body }: AgentJournalRenderItem,
   lookups: BotActingTurnLookups
 ): BotRequestAsker[] {
-  const { body } = item
-  const card = body.kind === 'message' && isBotItemMailSource(body.from)
-  const { reportFor } = card ? reportIsFor([item], lookups) : {}
-  return reportFor && !actsForOwner(reportFor) ? [{ kind: 'unknown' }] : []
+  return mailIdsOf(body)
+    .filter((id) => lookups.requestIdsOf(id).length === 0)
+    .flatMap((id) => lookups.workerMailIsFor?.(id) ?? [])
+    .filter((one) => !actsForOwner([one]))
 }
 
 /** Whose another bot's request is. An automation asks as whose it is, so whom the work was started for
@@ -284,6 +285,7 @@ export function turnWriters(
         ? { ...by, withOthers: true as const }
         : by
     ),
+    ...(readItem(item.body, lookups).kind === 'request' ? teammatesIn(item, lookups) : []),
     ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   ])
 }
@@ -299,7 +301,7 @@ export function readTurnWindow(
   const readings = window.map((item) => ({ item, reading: readItem(item.body, lookups) }))
   const carried = window.flatMap((item) => [
     ...carriedAskersOf(item.body, lookups.conversationWorkspaceId),
-    ...teammatesCard(item, lookups)
+    ...teammatesIn(item, lookups)
   ])
   const fromOtherDevices = readings.filter(({ item }) => typedOnAnotherDevice(item))
   const typedByAnother = fromOtherDevices.length > 0
