@@ -1,7 +1,13 @@
 import { z } from 'zod'
 import { GITHUB_WORK_ITEMS_BATCH_MAX } from '../../github/work-items/work-item-types'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalGhAccountExpectation, RepoSelector, SlugRepo } from './github-repo-target-params'
+import {
+  OptionalGhAccountExpectation,
+  RepoSelector,
+  RepoWithHost,
+  SlugRepo
+} from './github-repo-target-params'
+import { MAX_TIMER_DELAY_MS } from '../../concurrency/timer-delay'
 import {
   OptionalBoolean,
   OptionalFiniteNumber,
@@ -46,7 +52,7 @@ export const WorkItem = lazyZodSchema(() =>
 )
 
 export const WorkItemByOwnerRepo = lazyZodSchema(() =>
-  RepoSelector.extend({
+  RepoWithHost.extend({
     owner: requiredString('Missing owner'),
     ownerRepo: requiredString('Missing repo'),
     // Preserve Enterprise host through parsing for host-qualified gh requests.
@@ -56,6 +62,7 @@ export const WorkItemByOwnerRepo = lazyZodSchema(() =>
     // Older hosts strip it and answer with the full lookup.
     preview: z.boolean().optional(),
     speculative: z.boolean().optional(),
+    previewTimeoutMs: z.number().int().positive().max(MAX_TIMER_DELAY_MS).optional(),
     omitMergeSettings: z.boolean().optional()
   })
 )

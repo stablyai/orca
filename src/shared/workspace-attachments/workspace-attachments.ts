@@ -112,7 +112,8 @@ export function getWorkspaceAttachments(
 function synchronizeSelection(
   meta: WorkspaceAttachmentMetadata,
   items: WorkspaceAttachment[],
-  updates: WorkspaceAttachmentMetadata
+  updates: WorkspaceAttachmentMetadata,
+  current: WorkspaceAttachment[]
 ): WorkspaceAttachmentMetadata {
   const result: WorkspaceAttachmentMetadata = { linkedItems: items }
   const reviews = items.filter((item) => item.type !== 'issue')
@@ -163,9 +164,20 @@ function synchronizeSelection(
     linkedWorkItem: meta.linkedWorkItem,
     linkedTaskSourceContext: meta.linkedTaskSourceContext
   })[0]
+  // Only a new or explicitly chosen PR may become the task. An unrelated edit can arrive
+  // after the user cleared the task while keeping the review attached.
+  const reviewTask =
+    updates.linkedWorkItem !== null &&
+    selectedReview?.taskSourceContext?.provider === 'github' &&
+    (updates.linkedPR === selectedReview.number ||
+      !current.some((item) => matchesLegacyWorkspaceAttachment(selectedReview, item))) &&
+    toWorkspaceLinkedItem(selectedReview)
+      ? selectedReview
+      : undefined
   const rich =
     (previous && items.find((item) => matchesWorkspaceAttachmentIdentity(item, previous))) ??
-    items.find((item) => item.type === 'issue' && toWorkspaceLinkedItem(item))
+    items.find((item) => item.type === 'issue' && toWorkspaceLinkedItem(item)) ??
+    reviewTask
   result.linkedWorkItem = toWorkspaceLinkedItem(rich)
   result.linkedTaskSourceContext = rich?.taskSourceContext ?? null
   return result
@@ -200,17 +212,14 @@ export function normalizeWorkspaceAttachmentUpdate(
     ...Object.fromEntries(Object.entries(requested).filter(([, value]) => value !== undefined))
   }
   if (updates.linkedItems !== undefined) {
+    const current = getWorkspaceAttachments(existing)
     const items =
       linkedItemsBase === undefined
         ? normalizeWorkspaceAttachments(updates.linkedItems)
-        : mergeWorkspaceAttachmentMutation(
-            linkedItemsBase,
-            getWorkspaceAttachments(existing),
-            updates.linkedItems
-          )
+        : mergeWorkspaceAttachmentMutation(linkedItemsBase, current, updates.linkedItems)
     const normalized = {
       ...requested,
-      ...synchronizeSelection(merged, items, requested)
+      ...synchronizeSelection(merged, items, requested, current)
     }
     if (
       preserveSelection &&

@@ -1,8 +1,9 @@
-import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { pickApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import type { z } from 'zod'
-import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { resolveRuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
+import type { RuntimeGitHubRepositoryQuerySurface } from '../../../repositories/lazy-runtime-repository-review-commands'
 import type { RuntimeCommands } from '../../../construction/runtime-commands-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../../../workspaces/creation/runtime-managed-worktree-create-types'
 import {
@@ -10,7 +11,10 @@ import {
   type RuntimeRepoSelector
 } from '../../../workspaces/catalog/runtime-repo-selector'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
-import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
+import type { WorktreeCreate } from '#shared/rpc-contract/workspaces/worktree-create-params'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveGitHubReferences } from '#shared/workspace-attachments/github-reference'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
 type CreateProvenance = Pick<
@@ -23,6 +27,32 @@ export function worktreeCreateRepoSelector(
   params: Pick<WorktreeCreateParams, 'repo' | 'repoHostId'>
 ): RuntimeRepoSelector {
   return hostQualifiedRepoSelector(params.repo, params.repoHostId)
+}
+
+// Resolve after both create and agent-launch replay checks. Titles can change between attempts.
+export async function resolveCliCreateReferences(
+  params: WorktreeCreateParams,
+  repo: Repo,
+  runtime: Pick<RuntimeGitHubRepositoryQuerySurface, 'getRepoWorkItemByOwnerRepo'>
+): Promise<WorktreeCreateParams> {
+  if (
+    !params.cliProvenanceRequest ||
+    !params.linkedItems?.some((item) => item.provider === 'github')
+  ) {
+    return params
+  }
+  const selector = hostQualifiedRepoSelector(`id:${repo.id}`, getRepoExecutionHostId(repo))
+  const linkedItems = await resolveGitHubReferences(
+    repo,
+    params.linkedItems,
+    async ({ repository, type, number }, timeoutMs) =>
+      runtime.getRepoWorkItemByOwnerRepo(selector, repository, number, type, {
+        preview: true,
+        speculative: true,
+        previewSignal: AbortSignal.timeout(timeoutMs)
+      })
+  )
+  return { ...params, linkedItems }
 }
 
 export function buildManagedWorktreeCreateArgs(
