@@ -10,7 +10,7 @@ import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import {
   isLiveBrowserWebContentsId,
-  rejectTabRegistrationWaiters,
+  noteBrowserPageDropped,
   resolveTabRegistrationWaiters
 } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
@@ -232,10 +232,7 @@ export function registerBrowserHandlers(
         void agentBrowserBridgeRef.onPageClosed(args.browserPageId).catch(() => {})
       }
       if (!args.replacement) {
-        rejectTabRegistrationWaiters(
-          args.browserPageId,
-          windowOfSender(event.sender)?.windowKey ?? null
-        )
+        noteBrowserPageDropped(args.browserPageId, windowOfSender(event.sender)?.windowKey ?? null)
       }
       cancelBrowserWebAuthnAccountRequests(args.browserPageId)
       browserManager.unregisterGuest(

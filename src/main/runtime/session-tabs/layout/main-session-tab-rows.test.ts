@@ -24,7 +24,7 @@ it('refuses pages gone or run elsewhere, not one the window has yet to report', 
       activeGroupId: null,
       activeTabId: null,
       activeTabType: null,
-      tabs: [row('reported'), row('opening'), row('on a paired server')]
+      tabs: [row('reported'), row('opening'), row('on a paired server'), row('closed')]
     },
     {
       windowView: {
@@ -45,6 +45,7 @@ it('refuses pages gone or run elsewhere, not one the window has yet to report', 
       held: undefined,
       keepsRuntimePage: () => false,
       runtimePageIds: () => new Set(),
+      layoutHasPage: (page) => page !== 'closed',
       livePage: () => ({ certificateFailure: null })
     }
   )

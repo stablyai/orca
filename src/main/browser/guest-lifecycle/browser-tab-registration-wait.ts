@@ -1,20 +1,30 @@
 import { webContents } from 'electron'
-import { BrowserPageDroppedError } from '../browser-error'
 import { browserManager } from './manager/browser-manager'
 import { onWorkspaceDocGuestRegistered } from '../document-preview/doc-preview-guest-policy'
 
 // 3 s deferred profile init + 5 s extension startup + 3 s guest attach headroom.
 const DEFAULT_TAB_REGISTRATION_TIMEOUT_MS = 11_000
 
-type SettleRegistration = (closed?: Error) => void
-
 // CLI commands wait for mounted guest registration; multiple startup callers may wait on one page.
-const pendingTabRegistrations = new Map<string, Set<SettleRegistration>>()
-const pendingWorktreeTabRegistrations = new Map<string, Set<SettleRegistration>>()
-const pendingAnyTabRegistrations = new Set<SettleRegistration>()
+const pendingTabRegistrations = new Map<string, Set<() => void>>()
+const pendingWorktreeTabRegistrations = new Map<string, Set<() => void>>()
+const pendingAnyTabRegistrations = new Set<() => void>()
+
+type DropListener = (browserPageId: string, windowKey: string | null) => void
+const dropListeners = new Set<DropListener>()
+
+/** Calls back when a window drops a page: closed, or moved to another window. Registration waits go on. */
+export function onBrowserPageDropped(listener: DropListener): () => void {
+  dropListeners.add(listener)
+  return () => void dropListeners.delete(listener)
+}
+
+export function noteBrowserPageDropped(browserPageId: string, windowKey: string | null): void {
+  dropListeners.forEach((listener) => listener(browserPageId, windowKey))
+}
 
 function waitForRegistrationSet(
-  registrationResolvers: Set<SettleRegistration>,
+  registrationResolvers: Set<() => void>,
   timeoutMs: number,
   onEmpty: () => void,
   signal?: AbortSignal
@@ -26,18 +36,14 @@ function waitForRegistrationSet(
     const cleanup = (): void => {
       clearTimeout(timer)
       signal?.removeEventListener('abort', abort)
-      registrationResolvers.delete(settleRegistration)
+      registrationResolvers.delete(resolveRegistration)
       if (registrationResolvers.size === 0) {
         onEmpty()
       }
     }
-    const settleRegistration: SettleRegistration = (closed) => {
+    const resolveRegistration = (): void => {
       cleanup()
-      if (closed) {
-        reject(closed)
-      } else {
-        resolve()
-      }
+      resolve()
     }
     const abort = (): void => {
       cleanup()
@@ -47,20 +53,17 @@ function waitForRegistrationSet(
       cleanup()
       reject(new Error('Tab registration timed out'))
     }, timeoutMs)
-    registrationResolvers.add(settleRegistration)
+    registrationResolvers.add(resolveRegistration)
     signal?.addEventListener('abort', abort, { once: true })
   })
 }
 
-function resolvePendingRegistrations(
-  registrationResolvers: Set<SettleRegistration> | undefined,
-  closed?: Error
-): void {
+function resolvePendingRegistrations(registrationResolvers: Set<() => void> | undefined): void {
   if (!registrationResolvers) {
     return
   }
-  for (const settle of registrationResolvers) {
-    settle(closed)
+  for (const pendingResolve of registrationResolvers) {
+    pendingResolve()
   }
 }
 
@@ -86,12 +89,13 @@ function hasRegisteredTabForWorktree(worktreeId: string): boolean {
 
 export function waitForTabRegistration(
   browserPageId: string,
-  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS
+  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS,
+  signal?: AbortSignal
 ): Promise<void> {
   if (isLiveBrowserWebContentsId(browserManager.getGuestWebContentsId(browserPageId))) {
     return Promise.resolve()
   }
-  return waitForNextTabRegistration(browserPageId, timeoutMs)
+  return waitForNextTabRegistration(browserPageId, timeoutMs, signal)
 }
 
 export function waitForNextTabRegistration(
@@ -162,17 +166,6 @@ export function resolveTabRegistrationWaiters(browserPageId: string, worktreeId?
   const pendingAnyResolves = new Set(pendingAnyTabRegistrations)
   pendingAnyTabRegistrations.clear()
   resolvePendingRegistrations(pendingAnyResolves)
-}
-
-/** The window dropped the page before it registered, so waiters need not run out their time. */
-export function rejectTabRegistrationWaiters(
-  browserPageId: string,
-  windowKey: string | null
-): void {
-  resolvePendingRegistrations(
-    pendingTabRegistrations.get(browserPageId),
-    new BrowserPageDroppedError(browserPageId, windowKey)
-  )
 }
 
 /** Resolves once a registered page's first navigation stops, or after the timeout; never rejects. */

@@ -1,6 +1,9 @@
 import { BrowserPageDroppedError } from '../../../browser/browser-error'
 import { onBrowserWindowReload } from '../../../browser/guest-lifecycle/browser-main-window-readiness'
-import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
+import {
+  onBrowserPageDropped,
+  waitForTabRegistration
+} from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -144,21 +147,29 @@ export async function waitForWindowTabRegistration(
   mount?: () => Promise<void>
 ): Promise<void> {
   for (;;) {
-    const stopWatching = mount && onBrowserWindowReload(() => void mount().catch(() => {}))
+    const drop = new AbortController()
+    const stopWatchingDrops = onBrowserPageDropped((pageId, windowKey) => {
+      if (pageId === browserPageId) {
+        drop.abort(new BrowserPageDroppedError(pageId, windowKey))
+      }
+    })
+    const stopWatchingReloads = mount && onBrowserWindowReload(() => void mount().catch(() => {}))
     try {
-      return await waitForTabRegistration(browserPageId)
+      return await waitForTabRegistration(browserPageId, undefined, drop.signal)
     } catch (error) {
-      if (!(error instanceof BrowserPageDroppedError)) {
+      const dropped: unknown = drop.signal.reason
+      if (!(dropped instanceof BrowserPageDroppedError)) {
         throw error
       }
       const target = { browserPageId, onlyListed: true }
       const windowKey = (await host.ownerWindowKeyForBrowserTarget?.(target)) ?? null
-      if (windowKey === null || windowKey === error.windowKey) {
-        throw error
+      if (windowKey === null || windowKey === dropped.windowKey) {
+        throw dropped
       }
       await mount?.()
     } finally {
-      stopWatching?.()
+      stopWatchingDrops()
+      stopWatchingReloads?.()
     }
   }
 }

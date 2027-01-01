@@ -31,6 +31,8 @@ type MainRowFacts = {
   keepsRuntimePage: (row: BrowserRow) => boolean
   /** Pages the runtime runs (client-hosted, offscreen, or saved and not started): held rows have their live state. */
   runtimePageIds: () => ReadonlySet<string>
+  /** Whether main's layout has the page now; a row can still name the closed page it showed last. */
+  layoutHasPage: (browserPageId: string) => boolean
   /** A browser tab's live fields from the guests main holds for its pages. */
   livePage: (row: BrowserRow) => BrowserTabLiveRowFields
 }
@@ -133,10 +135,14 @@ export function withMainRowFacts(
       facts.keepsRuntimePage(row)
   )
   const reported = facts.windowView?.browserPageInventory
-  const elsewhere = new Set<string | null>(facts.windowView?.browserPagesElsewhere)
+  const elsewhere = new Set(facts.windowView?.browserPagesElsewhere)
   const inventory =
     reported &&
-    withOpeningPages(reported, tabs, (row) => elsewhere.has(row.browserPageId) || runtimeRuns(row))
+    withOpeningPages(
+      reported,
+      tabs,
+      (row, pageId) => facts.layoutHasPage(pageId) && !elsewhere.has(pageId) && !runtimeRuns(row)
+    )
   const rows = { ...projected, tabs, ...(inventory ? { browserPageInventory: inventory } : {}) }
   return kept.length > 0 && facts.held ? withRuntimePages(rows, facts.held, kept) : rows
 }
@@ -145,14 +151,14 @@ export function withMainRowFacts(
 function withOpeningPages(
   reported: BrowserPageInventoryEntry[],
   tabs: readonly RuntimeMobileSessionSnapshotTab[],
-  runsElsewhere: (row: BrowserRow) => boolean
+  opensHere: (row: BrowserRow, browserPageId: string) => boolean
 ): BrowserPageInventoryEntry[] {
   const known = new Set(reported.map((page) => page.browserPageId))
   const opening = tabs.flatMap((row) =>
     row.type === 'browser' &&
     row.browserPageId &&
     !known.has(row.browserPageId) &&
-    !runsElsewhere(row)
+    opensHere(row, row.browserPageId)
       ? [
           {
             browserPageId: row.browserPageId,
