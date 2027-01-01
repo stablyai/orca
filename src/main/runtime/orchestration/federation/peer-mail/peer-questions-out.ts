@@ -45,19 +45,16 @@ export function forgetPeerQuestionOut(db: OrchestrationDb, messageId: string): v
   db.db.prepare('DELETE FROM peer_questions_out WHERE message_id = ?').run(messageId)
 }
 
-const requestOf = (
-  reply: Pick<z.infer<typeof PeerMailRelayPayload>, 'botAnswer' | 'notice' | 'replyTo'>
-) => reply.botAnswer?.requestId ?? reply.notice?.requestId ?? reply.replyTo
-
 /** A reply came back on this conversation: the question it names, by its answer, notice or reply,
  *  is settled, and no other. An older paired Orca names none, so its reply settles the oldest
- *  question still open in its thread. Call it once per stored reply, so a replay settles nothing. */
+ *  question still open in its thread. Call it once per stored reply, so a replay settles nothing.
+ *  Returns whether the reply is about a question or handoff kept here. */
 export function settlePeerQuestionsOut(
   db: OrchestrationDb,
   conversationId: string,
   reply: Pick<z.infer<typeof PeerMailRelayPayload>, 'botAnswer' | 'notice' | 'replyTo' | 'threadId'>
-): void {
-  const named = requestOf(reply)
+): boolean {
+  const named = reply.botAnswer?.requestId ?? reply.notice?.requestId ?? reply.replyTo
   if (named) {
     if (botRequestRecord(db, named)?.peerConversation === conversationId) {
       if (reply.notice) {
@@ -66,42 +63,31 @@ export function settlePeerQuestionsOut(
         db.botRequestOutcomes.recordBotAnswer(named)
       }
     }
-    db.db
+    const kept = db.db
       .prepare(
-        `UPDATE peer_questions_out SET awaiting = NULL
-         WHERE conversation_id = ? AND message_id = ? AND awaiting = 1`
+        `UPDATE peer_questions_out SET awaiting = NULLIF(awaiting, 1)
+         WHERE conversation_id = ? AND message_id = ?`
       )
       .run(conversationId, named)
-  } else if (reply.threadId) {
-    db.db.prepare(SETTLE_OLDEST_IN_THREAD_SQL).run(conversationId, reply.threadId)
+    return kept.changes > 0
   }
-}
-
-/** Whether a reply is about a question or handoff kept here, by the request or thread it names. */
-export function answersPeerRequestOut(
-  db: OrchestrationDb,
-  conversationId: string,
-  reply: Parameters<typeof settlePeerQuestionsOut>[2]
-): boolean {
-  const named = requestOf(reply)
-  return (
-    db.db
-      .prepare(
-        `SELECT 1 FROM peer_questions_out WHERE conversation_id = ?1
-         AND ${named ? 'message_id' : 'COALESCE(thread_id, message_id)'} = ?2 LIMIT 1`
-      )
-      .get(conversationId, named ?? reply.threadId ?? null) !== undefined
-  )
+  if (!reply.threadId) {
+    return false
+  }
+  const kept = db.db.prepare(SETTLE_OLDEST_IN_THREAD_SQL).run(conversationId, reply.threadId)
+  return kept.changes > 0
 }
 
 // awaiting: 1 while open, NULL once settled, 0 once a reply that named no question settled it.
 export const HANDOFF = 2
-// idx_peer_questions_out_thread keys (conversation_id, thread key, awaiting), so both read one seek.
-const SETTLE_OLDEST_IN_THREAD_SQL = `UPDATE peer_questions_out SET awaiting = 0
+// idx_peer_questions_out_thread keys (conversation_id, thread key, awaiting), so both read one thread only.
+// With none open it rewrites another row of the thread as it is, so `changes` says the thread is kept here.
+const SETTLE_OLDEST_IN_THREAD_SQL = `UPDATE peer_questions_out
+  SET awaiting = CASE awaiting WHEN 1 THEN 0 ELSE awaiting END
   WHERE rowid = (
     SELECT rowid FROM peer_questions_out
-    WHERE conversation_id = ?1 AND COALESCE(thread_id, message_id) = ?2 AND awaiting = 1
-    ORDER BY rowid LIMIT 1
+    WHERE conversation_id = ?1 AND COALESCE(thread_id, message_id) = ?2
+    ORDER BY awaiting IS 1 DESC, rowid LIMIT 1
   )`
 const THREAD_SETTLED_UNNAMED_SQL = `SELECT 1 FROM peer_questions_out
   WHERE conversation_id = ?1 AND COALESCE(thread_id, message_id) = ?2 AND awaiting = 0 LIMIT 1`

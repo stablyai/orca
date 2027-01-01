@@ -18,7 +18,7 @@ import {
   botRequestNoticePayload,
   retireBotRequestNotice
 } from '../../db/bot-requests/bot-request-outcomes'
-import { answersPeerRequestOut, settlePeerQuestionsOut } from './peer-questions-out'
+import { settlePeerQuestionsOut } from './peer-questions-out'
 
 /** `teammate`: whose computer it came from, when that is not one's own. */
 export type PeerReplySource = { verifiedHostId?: string | null; teammate?: BotRequestPerson }
@@ -56,13 +56,11 @@ export function storePeerReply(
     to: recipient.ok ? recipient.to : handle,
     runId: recipient.ok ? recipient.runId : undefined
   }
-  // An answer goes on with the work that asked, whoever's that is; anything else is the teammate's.
-  const teammateAsker = answersPeerRequestOut(db, conversation.conversation_id, payload)
-    ? undefined
-    : options?.teammate
+  let answersRequest = false
   const stored = db.peerMail.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
-    ...(teammateAsker ? { teammateAsker } : {}),
+    // An answer goes on with the work that asked, whoever's that is; anything else is the teammate's.
+    teammateAsker: () => (answersRequest ? undefined : options?.teammate),
     remoteParty: payload.fromAddress,
     message: {
       id: messageId,
@@ -77,7 +75,7 @@ export function storePeerReply(
     },
     // The reply and the question it settles commit together, so a replay finds both done.
     onFirstStore: () => {
-      settlePeerQuestionsOut(db, conversation.conversation_id, payload)
+      answersRequest = settlePeerQuestionsOut(db, conversation.conversation_id, payload)
       if (!payload.botAnswer || payload.notice || !payload.threadId) {
         return undefined
       }
