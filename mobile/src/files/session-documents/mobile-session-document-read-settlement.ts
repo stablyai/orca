@@ -150,15 +150,31 @@ export function settleMarkdownRead(
 export function settleFileRead(
   current: FileDocState,
   loading: FileDocState,
-  nextDoc: FileDocState
+  nextDoc: FileDocState,
+  refreshSeq?: number
 ): FileDocState | undefined {
-  if (current.status === 'ready') {
-    if (nextDoc.status !== 'ready' || readyFileDocsMatch(current, nextDoc)) {
+  if (current.status !== 'ready' && current !== loading) {
+    return undefined
+  }
+  if (
+    refreshSeq !== undefined &&
+    nextDoc.status === 'ready' &&
+    nextDoc.kind === 'media' &&
+    (nextDoc.media.mimeType.startsWith('audio/') || nextDoc.media.mimeType.startsWith('video/'))
+  ) {
+    if (
+      current.status === 'ready' &&
+      current.kind === 'media' &&
+      (current.refreshSeq ?? 0) >= refreshSeq
+    ) {
       return undefined
     }
-    return nextDoc
+    return { ...nextDoc, refreshSeq }
   }
-  if (current !== loading) {
+  if (
+    current.status === 'ready' &&
+    (nextDoc.status !== 'ready' || readyFileDocsMatch(current, nextDoc))
+  ) {
     return undefined
   }
   return nextDoc
