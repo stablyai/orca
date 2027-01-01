@@ -1,5 +1,5 @@
 // Whose name a bot's commit carries: a mistake here publishes the computer's user name.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -8,6 +8,10 @@ import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 
 const APP = { login: 'orca-bots[bot]', userId: '349' }
 const APP_AUTHOR = 'orca-bots[bot] <349+orca-bots[bot]@users.noreply.github.com>'
+const gitNamesItsSystemSettings = () =>
+  spawnSync('git', ['var', 'GIT_CONFIG_SYSTEM'], {
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: '0' }
+  }).status === 0
 const MAYA = '[user]\n\tname = Maya\n\temail = maya@example.com\n'
 
 describe.skipIf(process.platform === 'win32')("the name on a bot's commit", () => {
@@ -38,7 +42,9 @@ describe.skipIf(process.platform === 'win32')("the name on a bot's commit", () =
     return git('log', '-1', '--format=%an <%ae>').toString().trim()
   }
 
-  it("is the app's where nobody has set one", async () => {
+  it("is the app's where nobody has set one", async ({ skip }) => {
+    // Older ones refuse instead, as below.
+    skip(!gitNamesItsSystemSettings(), 'needs Git 2.41')
     expect(await author()).toBe(APP_AUTHOR)
   })
 
