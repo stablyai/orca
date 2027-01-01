@@ -134,7 +134,10 @@ export async function showFederatedWorker(args: {
       (observationProjected ? remote.runtimeEpoch : null),
     terminal: observationProjected ? remote.terminal : null,
     observation,
-    autoReleaseAt
+    autoReleaseAt,
+    // The label the execution host's GUI shows; navigation stays on that host.
+    guiLabel: remote.guiLabel ?? null,
+    guiTarget: null
   }
 }
 

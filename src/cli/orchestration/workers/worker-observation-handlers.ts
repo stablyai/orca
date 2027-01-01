@@ -38,6 +38,15 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (progress) {
         lines.push(`Progress: ${progress}`)
       }
+      // The label the GUI shows for the worker's tab or chat now, not its task title.
+      lines.push(`GUI label: ${value.guiLabel ?? 'none'}`)
+      if (value.guiTarget) {
+        lines.push(
+          value.guiTarget.kind === 'terminal'
+            ? `GUI target: terminal ${value.guiTarget.handle}`
+            : `GUI target: chat ${value.guiTarget.sessionId} (${value.guiTarget.worktreeId})`
+        )
+      }
       // With `asOf`, this Orca's record; without it, the server answered.
       if (value.server) {
         lines.push(

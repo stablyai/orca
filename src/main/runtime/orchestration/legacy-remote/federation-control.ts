@@ -76,7 +76,9 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
               ? ({ released: true } satisfies FleetAdds<'released'>)
               : {}),
             ...(autoReleaseAt ? ({ autoReleaseAt } satisfies FleetAdds<'autoReleaseAt'>) : {}),
-            ...(modelWait ? ({ modelWait } satisfies FleetAdds<'modelWait'>) : {})
+            ...(modelWait ? ({ modelWait } satisfies FleetAdds<'modelWait'>) : {}),
+            // This host's GUI label; the home has no tab to open for it.
+            guiLabel: runtime.parts.mail.orchestrationSenderNames.workerGui(dispatchId).label
           }
         }
       })
@@ -155,6 +157,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           params.dispatchId
         ),
         terminal: observation.exact ? observation.terminal : null,
+        // This host's GUI label for the worker's tab; the home opens no tab on this host.
+        guiLabel: runtime.parts.mail.orchestrationSenderNames.workerGui(params.dispatchId).label,
         observation: {
           status: observation.status,
           exactWorker: observation.exact,

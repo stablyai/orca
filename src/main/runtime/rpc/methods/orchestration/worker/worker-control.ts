@@ -18,7 +18,8 @@ import {
   inspectWorkerTerminal,
   projectFleetWorker,
   readShownWorkerStatuses,
-  showContextOnlyWorker
+  showContextOnlyWorkerWithGui,
+  workerGuiFields
 } from './observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import {
@@ -71,7 +72,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         })
       }
       if (!worker) {
-        return showContextOnlyWorker(runtime, db, dispatch)
+        return showContextOnlyWorkerWithGui(runtime, db, dispatch)
       }
       if (worker.state === 'starting') {
         worker = settleRestartCutStart(db, params.dispatch, runtime, runtime.parts.mail) ?? worker
@@ -99,7 +100,8 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),
         autoReleaseAt: liveWorkerTerminalAutoReleaseAt(resource),
-        coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label ?? null
+        coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label ?? null,
+        ...workerGuiFields(runtime, params.dispatch)
       }
     }
   }),

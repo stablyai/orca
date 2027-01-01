@@ -82,10 +82,14 @@ export async function readWorkers(
     // As in the chat tree, an open ask takes precedence over the background wait.
     const waitsOnBackground = resting && Boolean(read.backgroundWait) && !read.pendingQuestion
     const phaseKey = linkedPhaseKey(read)
+    // Runtimes and test stubs that predate the GUI label answer none.
+    const gui = runtime.parts.mail?.orchestrationSenderNames?.workerGui?.(latest.id)
     workers.set(dispatchId, {
       dispatchId: latest.id,
       taskId: latest.task_id,
       title: read?.title ?? latest.task_id,
+      guiLabel: gui?.label ?? null,
+      guiTarget: gui?.target ?? null,
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
       idle: resting && !waitsOnBackground,
