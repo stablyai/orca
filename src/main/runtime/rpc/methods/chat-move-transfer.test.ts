@@ -75,7 +75,9 @@ it('cancelling after the last write but before the lock leaves neither computer 
           case 'release':
             await discardChatFile(dir, file)
             return { ok: true }
-          default:
+          case 'prepare':
+          case 'pack-bot':
+          case 'unpack-bot':
             throw new Error(`unexpected ${step.action}`)
         }
       },
@@ -164,8 +166,14 @@ describe('files of a move on this computer', () => {
     const memory = 'I know this. '.repeat(50_000)
     await mkdir(join(bots, 'scout'), { recursive: true })
     await writeFile(join(bots, 'scout', 'MEMORY.md'), memory)
+    for (const name of ['SOUL.md', 'bot.json']) {
+      await writeFile(join(bots, 'scout', name), '{}')
+    }
     const taken: unknown[] = []
     const keepHome = async (input: unknown, copy: number, unpack: (to: string) => unknown) => {
+      if (taken.length) {
+        throw new Error('bot_move_changed')
+      }
       taken.push(input, copy)
       return unpack(join(root, 'arrived'))
     }
@@ -179,22 +187,26 @@ describe('files of a move on this computer', () => {
     // Another copy of the module, as the other computer has.
     vi.resetModules()
     const source = await import('./chat-move-transfer')
-    const sent = await sendBotFolder(
-      async (params, signal) => {
-        const there = params.installationId === here
-        const stateDirectory = join(root, there ? 'target' : 'source')
-        await mkdir(join(stateDirectory, 'chat-moves'), { recursive: true })
-        mocks.host.mockResolvedValue({ deps: { journalDatabase: { stateDirectory } } })
-        const run = there ? transferStep : source.transferStep
-        return run(withBots, { ...params, installationId: here }, signal)
-      },
-      { move, copy: 3 },
-      { from: null, to: null },
-      new AbortController().signal
-    )
-    expect(sent).toEqual({ leftOut: [] })
+    const send = (copy: number) =>
+      sendBotFolder(
+        async (params, signal) => {
+          const there = params.installationId === here
+          const stateDirectory = join(root, there ? 'target' : 'source')
+          await mkdir(join(stateDirectory, 'chat-moves'), { recursive: true })
+          mocks.host.mockResolvedValue({ deps: { journalDatabase: { stateDirectory } } })
+          const run = there ? transferStep : source.transferStep
+          return run(withBots, { ...params, installationId: here }, signal)
+        },
+        { move, copy },
+        { from: null, to: null },
+        new AbortController().signal
+      )
+    expect(await send(3)).toEqual({ leftOut: [] })
     expect(taken).toEqual([move, 3])
     expect(await readFile(join(root, 'arrived', 'MEMORY.md'), 'utf8')).toBe(memory)
+    expect(await send(3)).toEqual({ reason: 'changed' })
+    await rm(join(bots, 'scout', 'SOUL.md'))
+    expect(await send(4)).toEqual({ reason: 'changed', path: 'SOUL.md' })
     for (const side of ['source', 'target']) {
       expect(await readdir(join(root, side, 'chat-moves'))).toEqual([])
     }

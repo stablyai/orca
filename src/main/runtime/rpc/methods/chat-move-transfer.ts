@@ -1,7 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { composeWorktreeId } from '#shared/worktree/id'
@@ -28,6 +26,7 @@ import {
   holdTransfer,
   packChat,
   readChatChunk,
+  removeUnusedTransfers,
   stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import {
@@ -131,10 +130,12 @@ async function packBot(
   const id = randomUUID()
   files.add(id)
   const path = chatMovePath(root, { id }, 'out')
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-  const { leftOut, ...file } = await holdTransfer(path, () =>
-    packBotFolder(botHomeFolder(bot), path)
-  )
+  await removeUnusedTransfers(root)
+  const packing = holdTransfer(path, () => packBotFolder(botHomeFolder(bot), path))
+  const { leftOut, ...file } = await packing.catch(async (error: unknown) => {
+    await discardChatFile(root, { id })
+    throw error
+  })
   return { file: { id, ...file }, leftOut }
 }
 
@@ -146,7 +147,10 @@ async function unpackBot(
   const path = chatMovePath(root, file, 'in')
   const { arrivals } = ctx.runtime.parts.bots.records
   const leftOut = await holdTransfer(path, () =>
-    arrivals.keepHome(move, copy, (to) => unpackBotFolder(path, file, to))
+    arrivals.keepHome(move, copy, async (to) => {
+      await requireMoveSpace([{ path: to, bytes: file.byteLength }])
+      return unpackBotFolder(path, file, to)
+    })
   )
   return { leftOut }
 }
@@ -252,8 +256,11 @@ export async function transferStep(
       return { reason: error.reason, path: error.path }
     }
     const message = error instanceof Error ? error.message : ''
-    if (message === 'chat_move_too_large' || message === 'chat_move_busy') {
-      return { reason: message === 'chat_move_busy' ? 'changed' : 'size' }
+    if (message === 'chat_move_too_large') {
+      return { reason: 'size' }
+    }
+    if (message === 'chat_move_busy' || message === 'bot_move_changed') {
+      return { reason: 'changed' }
     }
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
   }
@@ -329,7 +336,12 @@ type Failure = Extract<ChatMoveTransferReply, { reason: string }>
 type Ends = Pick<ChatMoveIdentity, 'installationId' | 'targetInstallationId'> & { id: string }
 type Local = (params: ChatMoveTransferParams, signal: AbortSignal) => Promise<ChatMoveTransferReply>
 type Call = (source: boolean, step: Step, active?: AbortSignal) => Promise<ChatMoveTransferReply>
-type Sent = { file: ChatMoveFile; bundle?: Packed['bundle'] }
+type Sent = {
+  file: ChatMoveFile
+  bundle?: Packed['bundle']
+  /** What is unpacked beside the files. A home is unpacked elsewhere, and checks the room there. */
+  beside: number
+}
 
 /** Packs there and sends here, in pieces. What is made of it runs inside commit, while both hosts still
  *  have their files and holds. */
@@ -364,8 +376,7 @@ async function withTransfer<P extends Sent, T>(
     }
     const files = [packed.file, ...(packed.bundle ? [packed.bundle.file] : [])]
     const space = {
-      // The first file twice: on arrival what it holds is unpacked beside it.
-      files: files.reduce((sum, { byteLength }) => sum + byteLength, packed.file.byteLength),
+      files: files.reduce((sum, { byteLength }) => sum + byteLength, packed.beside),
       workspace: packed.bundle?.workspaceBytes ?? 0,
       repoId
     }
@@ -440,7 +451,8 @@ export function withChatTransfer<T>(
       requireMove(
         Boolean(project) === Boolean(reply.bundle) && Boolean(project) === Boolean(repoId)
       )
-      return reply
+      // On arrival its pictures are unpacked beside it.
+      return { ...reply, beside: reply.file.byteLength }
     },
     signal,
     async (packed, call) => {
@@ -471,7 +483,8 @@ export const sendBotFolder = (
     { ...move, id: randomUUID() },
     { ...route, repoId: null },
     { action: 'pack-bot', botId: move.botId },
-    (reply) => ('leftOut' in reply && reply.file ? { ...reply, file: reply.file } : null),
+    (reply) =>
+      'leftOut' in reply && reply.file ? { ...reply, file: reply.file, beside: 0 } : null,
     signal,
     async ({ file, leftOut }, call) => {
       const reply = await call(false, { action: 'unpack-bot', file, move, copy })

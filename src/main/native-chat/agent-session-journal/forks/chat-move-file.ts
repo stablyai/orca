@@ -40,7 +40,7 @@ export async function holdTransfer<T>(path: string, run: () => Promise<T>): Prom
   }
 }
 
-async function removeUnusedTransfers(root: string): Promise<void> {
+export async function removeUnusedTransfers(root: string): Promise<void> {
   const folder = directory(root)
   await mkdir(folder, { recursive: true, mode: 0o700 })
   const files = (await readdir(folder)).map((name) => join(folder, name))

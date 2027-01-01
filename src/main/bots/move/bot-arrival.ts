@@ -306,10 +306,17 @@ export function botArrivals(
         // What an earlier, cut try left.
         await filesystem.removeTree(to)
         await filesystem.makeDirectory(path)
-        const unpacked = await unpack(to)
-        // The save switches to the new folder; the older one goes with the move's.
-        await queue((store) => save(store, { ...row!, home: next }))
-        return unpacked
+        try {
+          const unpacked = await unpack(to)
+          // The save switches to the new folder.
+          await queue((store) => save(store, { ...row!, home: next }))
+          const older = homeIn(path, home)
+          await (older && filesystem.removeTree(older).catch(() => undefined))
+          return unpacked
+        } catch (error) {
+          await filesystem.removeTree(to).catch(() => undefined)
+          throw error
+        }
       }),
     /** Takes a chat or its newer copy, whose file `take` puts where it is told; once the bot is here,
      *  only the same copy of a chat still missing, whose file may be lost or damaged. */
