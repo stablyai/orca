@@ -5,6 +5,7 @@ import type {
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
+import { startsWithAcpCommand } from '../options/acp-session-slash-command'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import {
   acpPromptRequestedRenameTitle,
@@ -156,8 +157,7 @@ export class AcpStructuredTurns {
   /** The running prompt is this command as the person sent it, whatever follows its name. */
   typed(command: string): boolean {
     const block = this.activePrompt?.prompt.find(({ type }) => type === 'text')
-    const text = block?.type === 'text' ? block.text.trimStart() : ''
-    return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
+    return block?.type === 'text' && startsWithAcpCommand(block.text, command)
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
@@ -339,14 +339,18 @@ export class AcpStructuredTurns {
   }
 
   /** An earlier app's prompt to a kept agent: its answer ends the open turn; its send settles here. */
-  adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening) {
+  adoptEarlier(
+    send: Pick<Send, 'clientMessageId' | 'prompt'>,
+    answered: AcpEarlierPromptAnswer,
+    ...opening: AcpPromptOpening
+  ) {
     if (
       (!this.running || this.flight.canAdoptSteer()) &&
       !this.ended &&
       !this.steerCancel.is('recycling')
     ) {
-      this.steers.unsettled.add(id)
-      this.flight.adoptEarlier(id, answered, ...opening)
+      this.steers.unsettled.add(send.clientMessageId)
+      this.flight.adoptEarlier(send, answered, ...opening)
     }
   }
 
