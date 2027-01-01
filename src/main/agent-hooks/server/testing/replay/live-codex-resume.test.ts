@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { liveResumeRecord } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { resumeStatusFromHookRow } from '../../../../runtime/terminal/stop/hook-status-resume-records'
 import { AgentHookServer } from '../../agent-hook-server'
 import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../server.test-fixtures'
 
@@ -211,4 +213,37 @@ it('keeps the resumed session when a recap ends after a restart', async () => {
   await restart()
   await hook('Stop', { session_id: OTHER_SESSION, transcript_path: null })
   expect(server.getStatusSnapshot()[0]?.providerSession?.id).toBe(SESSION)
+})
+
+it('keeps exact stateStartedAt when a launch restores a retired row from its resume record', async () => {
+  let clock = 1_760_000_000_000
+  const spy = vi.spyOn(Date, 'now').mockImplementation(() => ++clock)
+  try {
+    await hook('UserPromptSubmit', { prompt: 'work' })
+    await hook('Stop', { last_assistant_message: 'done' })
+    const [before] = server.getStatusSnapshot()
+    expect(before.mainAgent?.stateStartedAt).toBeLessThan(before.stateStartedAt)
+    const entry = resumeStatusFromHookRow(before, undefined)!
+    const saved = liveResumeRecord({
+      entry,
+      retainsResumableIdentity: true,
+      worktreeIdOf: () => 'wt-1',
+      tabOf: () => ({ id: 'tab-1' }),
+      capturedAt: before.receivedAt
+    })!
+    server.setTerminalPaneLifecycle({
+      readSavedRecord: (paneKey) => (paneKey === PANE ? saved : undefined),
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => false,
+      isPlaced: () => true
+    })
+    server.retireProcessAuthority(PANE, { confirmedExit: true })
+    server.clearPaneState(PANE, { forgetAgentExit: true })
+    relaunch(before.receivedAt + 5)
+    const [restored] = server.getStatusSnapshotForPane(PANE)
+    expect(restored.stateStartedAt).toBe(before.stateStartedAt)
+  } finally {
+    spy.mockRestore()
+  }
 })

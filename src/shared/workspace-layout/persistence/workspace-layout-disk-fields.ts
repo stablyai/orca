@@ -247,6 +247,7 @@ const SLEEPING = {
   state: resumeRecord('state'),
   capturedAt: resumeRecord('capturedAt'),
   updatedAt: resumeRecord('updatedAt'),
+  stateStartedAt: resumeRecord('stateStartedAt'),
   terminalTitle: resumeRecord('terminalTitle'),
   lastAssistantMessage: resumeRecord('lastAssistantMessage'),
   interrupted: resumeRecord('interrupted'),

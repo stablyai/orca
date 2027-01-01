@@ -1,6 +1,7 @@
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isTerminalPanePlaced } from '../../../pty/pane/terminal-pane-status-lifecycle'
 import { onHostShutdown } from '../../../host/host-shutdown-state'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { PhoneAlerts, PhoneAlertsDeps } from './phone-alerts-contract'
@@ -22,6 +23,9 @@ export class PhoneAlertsPart implements PhoneAlerts {
       isWorkspaceMuted: (worktreeId) => catalog.isWorkspaceNotificationMuted(worktreeId),
       readBotWorkspacePlace: (id, hostId) => bots.readBotWorkspacePlace(id, hostId),
       readOrchestration: (paneKey) => agents.getAgentStatusOrchestrationContextForPaneKey(paneKey),
+      isPanePlaced: (row) =>
+        isTerminalPanePlaced(host.store ?? undefined, row) ??
+        records.getPtyRecordForPaneKey(row.paneKey) !== null,
       readTerminalTitle: (paneKey) => {
         const pty = records.getPtyRecordForPaneKey(paneKey)
         return pty?.titleDisplayClear?.title ?? pty?.lastOscTitle ?? null

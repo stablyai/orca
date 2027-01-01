@@ -126,6 +126,7 @@ export const sleepingAgentSessionRecordSchema = lazyZodSchema(() =>
       state: z.enum(['working', 'blocked', 'waiting', 'done']),
       capturedAt: z.number().finite().positive(),
       updatedAt: z.number().finite().positive(),
+      stateStartedAt: z.number().finite().positive().optional(),
       terminalTitle: z.string().optional(),
       lastAssistantMessage: z.string().optional(),
       terminalHandle: z.string().min(1).max(200).optional(),

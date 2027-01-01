@@ -112,6 +112,7 @@ export function resumeStatusFromHookRow(
     state: row.state,
     prompt: row.prompt,
     updatedAt: row.receivedAt,
+    stateStartedAt: row.stateStartedAt,
     ...(providerSession ? { providerSession } : {}),
     ...(launchToken ? { launchToken } : {}),
     // Why: the SSH host boundary keeps the id; a WSL relay tag is local transport.

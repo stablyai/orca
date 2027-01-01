@@ -25,8 +25,9 @@ export function promoteSavedLiveResumeRecord(args: {
   if (record.origin !== 'live') {
     return record
   }
+  const { stateStartedAt: _stateStartedAt, ...rest } = record
   return {
-    ...record,
+    ...rest,
     state: 'working',
     capturedAt,
     updatedAt: capturedAt,

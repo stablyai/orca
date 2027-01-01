@@ -83,7 +83,7 @@ export function paneAgentIdentity(args: {
       worktreeId: saved.worktreeId,
       connectionId: saved.connectionId ?? null,
       receivedAt: saved.updatedAt,
-      stateStartedAt: saved.mainAgent?.stateStartedAt ?? saved.updatedAt,
+      stateStartedAt: saved.stateStartedAt ?? saved.mainAgent?.stateStartedAt ?? saved.updatedAt,
       providerSession: saved.providerSession,
       state: saved.state,
       ...(saved.state === 'done' && agentMainAgentVerdict(saved) === null
