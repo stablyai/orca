@@ -1,23 +1,12 @@
 {
+ "group": "quit-trial",
  "jobs": [
   {
-   "cases": "start trace",
+   "cases": "start",
    "round": 1,
-   "defender": "on",
+   "defender": "off",
    "trial": "1",
    "tag": "start"
-  },
-  {
-   "cases": "memory",
-   "round": 1,
-   "defender": "on",
-   "tag": "memory"
-  },
-  {
-   "cases": "typing",
-   "round": 1,
-   "defender": "on",
-   "tag": "typing"
   }
  ]
 }

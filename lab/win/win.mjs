@@ -27,7 +27,7 @@ const sig = (p) => { const s = fs.statSync(p, { bigint: true }); return [s.dev, 
 const span = (l) => { let sum = 0, to = 0; for (const r of l.toSorted((a, b) => a.at - b.at)) { sum += Math.max(0, r.end - Math.max(r.at, to)); to = Math.max(to, r.end) } return sum }
 const oneStart = async (o, arm, step, memo) => {
   await o.openTimed(HOOK.replace('MEMO', () => JSON.stringify(memo ?? null)))
-  const t = await o.create('powershell.exe', 120000), end = Date.now() - 0
+  const t = await o.create('cmd.exe', 120000)
   const second = (await o.create('powershell.exe', 120000)).promptMs
   const { marks, reads } = await o.ev('globalThis.__lab')
   const d = right(o, arm), at = Object.fromEntries(marks.map(([n, k]) => [k, n]))
@@ -38,7 +38,7 @@ const oneStart = async (o, arm, step, memo) => {
     bunHash: span(big.filter((r) => !r.how)), bunCopy: span(big.filter((r) => r.how)), hostFiles: span(host), hostCount: host.length,
     beforeSpawn: at.spawn - o.runningAt, spawnCall: at.spawned - at.spawn, spawnToReady: at.ready - at.spawned, readyToPrompt: t.askedAt + t.promptMs - at.ready, second, pid: d.pid, memo: done.filter((r) => r.memo).length
   }
-  need(end > 0 && !markers(o).some((m) => /windows-daemon/.test(m)), `marker ${j(markers(o))}`)
+  need(!markers(o).some((m) => /windows-daemon/.test(m)), `marker ${j(markers(o))}`)
   keep('start', v)
   if (rows.start.length <= 8) say(j(v), 'READS', j(done.toSorted((a, b) => b.end - b.at - a.end + a.at).slice(0, 14).map((r) => [r.how ?? (r.memo ? 'known' : 'hash'), r.p.slice(-60), Math.round(r.at - o.runningAt), Math.round(r.end - r.at), r.size]), 6000))
   need(!(await o.quit()).forced, 'the app had to be killed')

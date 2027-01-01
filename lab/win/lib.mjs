@@ -242,8 +242,14 @@ export class Orca {
   async quit() {
     const pid = this.main
     if (this.dbg) {
-      // Node waits at exit for an attached inspector, so it is let go first.
-      need((await this.ev(`(() => { const { app } = process.mainModule.require('electron'); setTimeout(() => app.quit(), 300); return 'quitting' })()`)) === 'quitting', 'quit')
+      // Driven this way the page never confirms its window's close, so after the normal request the windows are destroyed; then the inspector is let go, because Node waits for it at exit.
+      const e = `process.mainModule.require('electron')`, gone = () => !alive(pid)
+      await this.ev(`setTimeout(() => ${e}.app.quit(), 100); 1`)
+      await until('exit', gone, 3000, 100).catch(async () => {
+        const state = await this.ev(`JSON.stringify(${e}.BrowserWindow.getAllWindows().map((w) => [w.isVisible(), w.webContents.isLoading(), w.webContents.getURL().slice(-40)]))`).catch((x) => x.message)
+        if (!this.constructor.told) { this.constructor.told = 1; say('QUIT waits', state, j(this.log.slice(-2500), 3000)) }
+        await this.ev(`setTimeout(() => { for (const w of ${e}.BrowserWindow.getAllWindows()) w.destroy(); ${e}.app.quit() }, 300); 1`).catch(() => {})
+      })
       this.dbg.close()
     }
     else this.app.evaluate(({ app }) => app.quit()).catch(() => {})
