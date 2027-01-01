@@ -102,6 +102,39 @@ describe('ConnectorPollClient', () => {
     client.stop()
   })
 
+  it.each([
+    [426, 'client_too_old'],
+    [403, 'host_proof_required']
+  ])('expects no first answer once the cloud stopped it for good: %i %s', async (status, error) => {
+    const seam = fakeSeam()
+    let isRefused = true
+    const cloud = new ConnectorCloud({
+      userDataPath: h.userDataPath,
+      machine: fakeMachine(() => seam),
+      origin: h.fake.origin,
+      account: () => 'ada',
+      isFenced: () => false,
+      mintFor: (account) => h.fake.mintFor(account),
+      fetchImpl: async (input, init) =>
+        isRefused && String(input).endsWith(CONNECTOR_PATHS.hello)
+          ? Response.json({ error }, { status })
+          : h.fake.fetch(input, init)
+    })
+    cloud.connect()
+    expect(cloud.awaitsFirstAnswer()).toBe(true)
+    await settle(1_000)
+    expect(cloud.cloudFeatures()).toBeNull()
+    expect(cloud.awaitsFirstAnswer()).toBe(false)
+    // A new sign-in starts a client that asks again.
+    isRefused = false
+    cloud.accountChanged()
+    expect(cloud.awaitsFirstAnswer()).toBe(true)
+    await settle(1_000)
+    expect(cloud.cloudFeatures()).not.toBeNull()
+    expect(cloud.awaitsFirstAnswer()).toBe(false)
+    cloud.signOutStarted()
+  })
+
   describe('a call that moved a bot here', () => {
     const MOVED = { status: 200, body: {}, headers: { 'x-orca-bot-moved': '1' } }
     const slackOf = (bot: string) => `/v1/connector/bots/${bot}/slack`
