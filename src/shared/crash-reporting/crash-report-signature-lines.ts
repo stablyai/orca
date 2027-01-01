@@ -101,6 +101,10 @@ function appendMinidumpSignatureLines(
     const suffix = typeof offset === 'string' ? `+${offset}` : ''
     lines.push(`Faulting module: ${details.minidumpFaultingModule}${suffix}`)
   }
+  const callerStack = cleanSignatureToken(details.minidumpCallerStack)
+  if (callerStack) {
+    lines.push(`Caller stack: ${callerStack}`)
+  }
 }
 
 export function appendCrashReportSignatureLines(
