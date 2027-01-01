@@ -95,9 +95,9 @@ it('clears a permission wait when the person approves it', async () => {
   expect(row()?.state).toBe('done')
 })
 
-// The row keeps only the start of a plan's JSON, so its title must survive the cut.
+// The row keeps only the start of a plan's JSON, and a code comment is not its title.
 it('names a waiting plan by its title', async () => {
-  const plan = `# Rename "old" to C:\\new\n\n## Context\n\n${'Step. '.repeat(400)}`
+  const plan = `${'Words first. '.repeat(20)}\n\n\`\`\`sh\n# install\n\`\`\`\n\n# Rename "old" to C:\\new\n\n## Context\n\n${'Step. '.repeat(400)}`
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'plan it' })
   await hook({
     hook_event_name: 'PermissionRequest',
@@ -117,7 +117,10 @@ it('names a plan a chat waits on by its title', () => {
     resolvedBy: null,
     resolvedAt: null
   } as const
-  const subject = { kind: 'plan', text: '# Add a toggle\n\n## Context\n\nStep.' } as const
+  const subject = {
+    kind: 'plan',
+    text: '```sh\n# install\n```\n\n# Add a toggle\n\n## Context\n\nStep.'
+  } as const
   const body = { kind: 'approval', title: 'Plan', subject, detail: null, resolution } as const
   const summary = structuredAgentSessionAwaitedPrompt([
     { itemId: 'i', revision: 1, sequence: 1, observedAt: 1, body: { ...body, options: [] } }

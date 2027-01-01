@@ -4,6 +4,7 @@ import { isUnlabeledDiffDetail } from '../requests/prompts/agent-session-approva
 import { isPlanApprovalSubject } from '../requests/prompts/agent-session-approval-subject'
 import { approvalRecordTool } from '../requests/prompts/agent-session-approval-tool'
 import { sayNativeChatApprovalEnglish } from '../../native-chat/input/native-chat-interactive-prompt'
+import { markdownFirstHeading } from '../../markdown/markdown-first-heading'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
@@ -37,7 +38,7 @@ export function structuredAgentSessionAwaitedPrompt(
   // Cut the title from the plan itself: folded to one line, it no longer shows where the title ends.
   if (isPlanApprovalSubject(body.subject)) {
     const input = normalizeOptionalField(
-      /^#{1,6} (.+)/m.exec(body.subject.text)?.[1],
+      markdownFirstHeading(body.subject.text),
       AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
     )
     const tool = sayNativeChatApprovalEnglish('planReviewTitle')

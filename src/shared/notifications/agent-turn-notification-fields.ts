@@ -94,11 +94,7 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
     return undefined
   }
   if (approval.tool === 'ExitPlanMode') {
-    // The summary is the tool input as JSON cut short, so it can't be parsed; the first heading is near its start.
-    const heading = /(?:"plan":"|\\n)#{1,6} +((?:[^"\\]|\\["\\])+)/.exec(
-      approval.summary ?? ''
-    )?.[1]
-    return { plan: heading?.replace(/\\(.)/g, '$1') ?? '' }
+    return { plan: approval.planTitle ?? '' }
   }
   return row.toolInput ? { approval: true } : undefined
 }
