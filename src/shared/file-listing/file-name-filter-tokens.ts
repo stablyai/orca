@@ -27,11 +27,16 @@ export function splitFileNameFilterTokens(query: string): string[] {
       continue
     }
     if (tokenStart !== -1) {
-      tokens.push(lowerFileNameFilterText(query.slice(tokenStart, index)))
+      tokens.push(lowerFileNameFilterText(withoutLeadingDotSlash(query.slice(tokenStart, index))))
       tokenStart = -1
     }
   }
   return tokens
+}
+
+// Why: listed paths are root-relative (`src/app.ts`), so a typed `./src/` must drop its `./` to match them.
+function withoutLeadingDotSlash(token: string): string {
+  return token.replace(/^(?:\.\/)+(?=.)/, '')
 }
 
 // Why: toLowerCase picks ς or σ by position in the word; fold both to σ so query and path agree.

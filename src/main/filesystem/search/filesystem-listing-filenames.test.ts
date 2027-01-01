@@ -9,7 +9,10 @@ it.each([
   ['docs/οδηγιες.md', 'ΟΔΗΓΙΕΣ', true],
   ['src/notes.md', 'ΟΔΗΓΙΕΣ', false],
   ['docs/İstanbul.md', 'istanbul', true],
-  ['docs/ışık.md', 'IŞIK', true]
+  ['docs/ışık.md', 'IŞIK', true],
+  // Why: a typed `./src/` kept its `./`, which no root-relative listed path contains.
+  ['src/app.ts', './src/', true],
+  ['src/app.ts', './src/app.ts', true]
 ])('filters %s by the query %s', (path, query, expected) => {
   const matcher = createListingNameMatcher(splitFileNameFilterTokens(query))
   expect(
