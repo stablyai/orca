@@ -195,6 +195,11 @@ export function MobileBotMemoryHistory(props: {
     })
 
   if (loaded === null) {
+    if (failed && !soul) {
+      return (
+        <SettingsNote>{t('bots.errors.generic', 'Something went wrong. Try again.')}</SettingsNote>
+      )
+    }
     return failed ? (
       <MobileStateView
         title={t('bots.homeFile.readFailed', 'Couldn’t read {{name}}', {

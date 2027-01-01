@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, RotateCcw, Sparkles, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -128,7 +128,9 @@ export function BotMemoryHistory({
   // Days are named as of the load.
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  /** Why the soul's first read failed; any other failure is a passing message. */
   const [failed, setFailed] = useState<string | null>(null)
+  const wasRead = useRef(false)
   // An Undo writes a row even when the file it reads back is byte for byte the same.
   const [again, setAgain] = useState(0)
 
@@ -137,27 +139,23 @@ export function BotMemoryHistory({
     load().then(
       (rows) => {
         if (current) {
+          wasRead.current = true
           setLoaded({ rows, now: new Date() })
           setFailed(null)
         }
       },
       (error: unknown) => {
-        if (current) {
+        if (current && soul && !wasRead.current) {
           setFailed(botErrorMessage(error))
+        } else if (current) {
+          toast.error(botErrorMessage(error))
         }
       }
     )
     return () => {
       current = false
     }
-  }, [load, version, again])
-
-  const shown = loaded !== null
-  useEffect(() => {
-    if (shown && failed !== null) {
-      toast.error(failed)
-    }
-  }, [shown, failed])
+  }, [load, soul, version, again])
 
   const undoRow = async (id: string): Promise<void> => {
     try {
