@@ -74,16 +74,16 @@ export function botChatItemMatcher(
   query: string,
   folds: BotSearchFolds = new Map()
 ): (items: readonly BotChatTreeItem[] | undefined) => BotChatTreeItem | undefined {
-  const needle = query.trim().toLocaleLowerCase()
-  const number = queriedItemNumber(needle)
+  const number = queriedItemNumber(query.trim())
+  const hasPhrase = botSearchPhraseMatcher(query, folds)
   const hasWords = botSearchTextMatcher(query, folds)
   return (items) => {
-    if (!needle || !items) {
+    if (!hasPhrase || !items) {
       return undefined
     }
     return (
       (number === undefined ? undefined : items.find((item) => String(item.number) === number)) ??
-      items.find((item) => item.title.toLocaleLowerCase().includes(needle)) ??
+      items.find((item) => hasPhrase(item.title)) ??
       items.find((item) => hasWords(item.title))
     )
   }
@@ -113,7 +113,7 @@ export async function matchBotChats(
   if (!hasPhrase) {
     return { matches: [], more: 0 }
   }
-  const number = queriedItemNumber(needle)
+  const number = queriedItemNumber(query.trim())
   // A group room session is its room's, not one of the bot's chats: only its workers match.
   const chatHit = (chat: BotChatSearchChat, hit: TextHit): boolean =>
     !isBotGroupMemberSession(chat.chatId) &&
