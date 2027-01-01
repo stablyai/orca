@@ -3,6 +3,7 @@
 // where the owner may hear them, and a teammate's turn is told who is asking.
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
+import type { BotIdleDigestState } from '../items/bot-idle-items-digest'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import type { ReadStoppedItem, readStoppedItem } from '../items/bot-stopped-item'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
@@ -17,11 +18,17 @@ import type { BotRecentChatsSection } from '../chats/bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '#shared/bot-types'
+import { botSystemWakeThrottleMs } from '#shared/bots/settings/bot-system-wake-policy'
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
-import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
+import { botContextSizeHint } from './bot-context-size-hint'
+import {
+  type BotPersonTurnsState,
+  botNeedsYouInChatNote,
+  botUnansweredQuestionNote
+} from './bot-unanswered-question-note'
 
 type BotTurnNoteSources = {
   audience: (sessionId: string) => BotTurnAudience
@@ -37,23 +44,28 @@ type BotTurnNoteSources = {
     scope: BotActiveWorkScope,
     turn: BotActiveWorkTurn
   ) => Promise<BotActiveWorkSection>
-  /** The agent, for who typed a turn's message (`botMessageTypist`). */
-  bot: (botId: string) => Pick<Bot, 'shares'> | null
+  /** The agent, for who typed a turn's message (`botMessageTypist`) and wake throttle policy. */
+  bot: (botId: string) => Pick<Bot, 'shares' | 'systemWakeThrottle'> | null
   /** How the bot works now, the host's default included. */
   choices: (botId: string) => BotWorkChoices
-  /** The chat's longest stopped item, for a turn Orca started (`readStoppedItem`). */
+  /** The chat's eligible stale In-progress items, for a turn Orca started (`readStoppedItem`). */
   stoppedItem: (turn: Parameters<typeof readStoppedItem>[1]) => ReadStoppedItem
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
+  /** In-memory latest context tokens for `sessionId` when known (zero I/O). */
+  contextTokens?: (sessionId: string) => number | null
+  /** Clock for deterministic throttling tests; defaults to `Date.now`. */
+  now?: () => number
 }
 
 export type BotTurnNotes = {
   /** What the bot's other chats did lately (the owner's chats only), with the live work of the
    *  turn's person. */
   recentChats: (botId: string, sessionId: string) => Promise<BotTurnLists | null>
-  /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
+  /** Who is asking, when it isn't the owner; the throttled note on questions the owner left
    *  unanswered; and the notes on an owner chat's own Needs you items (once per chat until
-   *  they change) and, in a turn Orca started, on one item with nothing behind it. */
+   *  they change), a periodic context-size hint, and, in a turn Orca started, a batched digest
+   *  of stale In-progress items. */
   turnNote: BotTurnNoteRead
 }
 
@@ -82,9 +94,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       BOT_WORK_NOTE_TIMEOUT_MS,
       undefined
     )
-  const personTurns = new Map<string, number>()
-  const idleSaid = new Map<string, readonly number[]>()
+  const personTurns = new Map<string, BotPersonTurnsState>()
+  const idleSaid = new Map<string, BotIdleDigestState>()
   const needsYouSaid = new Map<string, string>()
+  const contextHinted = new Map<string, number>()
+  const clock = sources.now ?? Date.now
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     recentChats: async (botId, sessionId) => {
@@ -108,10 +122,13 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
     turnNote: async (sessionId, botId, message, clientMessageId, recorded) => {
+      const now = clock()
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const agent = sources.agent(botId, sessionId)
       const cliCommand = botSessionCliCommand(sessionId)
+      const bot = sources.bot(botId)
+      const cooldownMs = botSystemWakeThrottleMs(bot?.systemWakeThrottle)
       const { questions } = botWorkChoiceTexts(sources.choices(botId))
       const automationRun = Boolean(message?.automationRun)
       const personTurn = Boolean(message && !message.from && !automationRun && !message.command)
@@ -121,7 +138,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             sessionId,
             personTurn,
             recorded?.personTurns,
-            questions.unanswered(cliCommand)
+            questions.unanswered(cliCommand),
+            { now, cooldownMs }
           )
         : null
       const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
@@ -136,11 +154,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             )
           : null
       // Who asks: this message's typist when that isn't whom the chat is for, else the chat's person.
-      const asker = botTurnAskerLine(
-        audience,
-        botMessageTypist(sources.bot(botId), message?.typedBy),
-        agent
-      )
+      const asker = botTurnAskerLine(audience, botMessageTypist(bot, message?.typedBy), agent)
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
       const idle = startedByOrca(message)
         ? await withTimeout(
@@ -153,22 +167,30 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
                 sessionId,
                 access: turnItems(audience),
                 agent,
-                from: message?.from
-              })
+                from: message?.from,
+                now: clock,
+                cooldownMs: cooldownMs ?? 0
+              }),
+              { now, cooldownMs, cliCommand }
             ),
             BOT_WORK_NOTE_TIMEOUT_MS,
             null
           ).catch(() => null)
         : null
+      const contextHint = botContextSizeHint(
+        contextHinted,
+        sessionId,
+        sources.contextTokens?.(sessionId)
+      )
       const lookFacts =
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
           : null
-      if (!unanswered && !needsYou && !idle && !lookFacts && !asker) {
+      if (!unanswered && !needsYou && !idle && !contextHint && !lookFacts && !asker) {
         return null
       }
       return {
-        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
+        text: [unanswered?.text, needsYou?.text, idle?.text, contextHint?.text, lookFacts, asker]
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
@@ -177,9 +199,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           unanswered?.given()
           needsYou?.given()
           idle?.given()
+          contextHint?.given()
         },
         unsay: () => {
           needsYou?.unsay?.()
+          contextHint?.unsay?.()
           return idle?.unsay?.()
         }
       }

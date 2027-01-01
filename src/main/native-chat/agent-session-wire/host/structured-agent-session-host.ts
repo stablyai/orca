@@ -427,6 +427,7 @@ export class StructuredAgentSessionHost {
   hasChildWorkOpen = this.clientDelivery.childWorkOpen
   publishPromptSuggestion: StructuredAgentSessionClientDelivery['subscribers']['promptSuggestions']['publish'] =
     (id, s) => this.clientDelivery.subscribers.promptSuggestions.publish(id, s)
+  latestContextUsage = (id: string) => this.clientDelivery.subscribers.contextUsage.latest(id)
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
 
   subscribeStatus = this.clientDelivery.subscribeStatus

@@ -35245,6 +35245,16 @@
         "never": "Nunca",
         "title": "Marcar itens como parados após"
       },
+      "systemWakeContext": {
+        "description": "Mantém verificações rotineiras de 3 dias fora de chats principais longos.",
+        "title": "Executar verificações rotineiras em um novo chat"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} horas",
+        "never": "Nunca",
+        "oneHour": "1 hora",
+        "title": "Agrupar avisos de itens a cada"
+      },
       "lookAroundShort": {
         "every2h": "2h",
         "every4h": "4h",

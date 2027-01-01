@@ -35297,6 +35297,16 @@
         "never": "永不",
         "title": "項目無活動多久後標為停滯"
       },
+      "systemWakeContext": {
+        "description": "避免讓常規的 3 天項目回訪喚醒過長的主聊天。",
+        "title": "在新聊天中執行常規回訪"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} 小時",
+        "never": "永不",
+        "oneHour": "1 小時",
+        "title": "合併項目提醒的間隔"
+      },
       "memoryFiles_one": "{{count}} 個檔案",
       "memoryFiles_other": "{{count}} 個檔案",
       "lookAroundShort": {

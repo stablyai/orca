@@ -1,7 +1,8 @@
 // Note-only Waiting items past 3 days with nothing set to wake the bot: one Orca check-back
-// comment per Waiting episode, driven on the automation minute tick at most once per 15 minutes
-// and sleeping in memory whenever nothing is due.
+// comment per Waiting episode, batched per bot per throttle window, driven on the automation
+// minute tick at most once per 15 minutes and sleeping in memory whenever nothing is due.
 import type { Bot } from '#shared/bot-types'
+import { botWaitingCheckBackThrottleMs } from '#shared/bots/settings/bot-system-wake-policy'
 import type { BotItemAutomations } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
@@ -15,7 +16,7 @@ export const BOT_ITEM_WAITING_CHECK_BACK_MS = 3 * 24 * 60 * 60 * 1000
 const WAITING_CHECK_BACK_TICK_MS = 15 * 60 * 1000
 
 export type BotItemWaitingCheckBackDeps = {
-  bots: () => readonly Pick<Bot, 'id' | 'paused'>[]
+  bots: () => readonly Pick<Bot, 'id' | 'paused' | 'systemWakeThrottle'>[]
   automations: BotItemAutomations
   existingStore: () => Promise<Pick<
     BotItemsRemote,
@@ -52,18 +53,23 @@ export class BotItemWaitingCheckBacks {
     if (this.running) {
       return
     }
-    const activeBotIds = this.deps
-      .bots()
-      .filter((bot) => !bot.paused)
-      .map((bot) => bot.id)
-    if (activeBotIds.length === 0) {
+    const activeBots = this.deps.bots().filter((bot) => !bot.paused)
+    if (activeBots.length === 0) {
       return
     }
+    const activeBotIds = activeBots.map((bot) => bot.id)
+    const throttleMsByBot = Object.fromEntries(
+      activeBots.map((bot) => [bot.id, botWaitingCheckBackThrottleMs(bot.systemWakeThrottle)])
+    )
     const activeAutomationIds = this.deps
       .automations()
       .filter((entry) => entry.enabled)
       .map((entry) => entry.id)
-    const inputsKey = `${activeBotIds.toSorted().join(',')}|${activeAutomationIds.toSorted().join(',')}`
+    const botsKey = activeBots
+      .map((bot) => `${bot.id}:${throttleMsByBot[bot.id]}`)
+      .toSorted()
+      .join(',')
+    const inputsKey = `${botsKey}|${activeAutomationIds.toSorted().join(',')}`
     if (inputsKey !== this.lastInputsKey) {
       this.lastInputsKey = inputsKey
       this.generation += 1
@@ -90,20 +96,20 @@ export class BotItemWaitingCheckBacks {
         activeAutomationIds.length > 0
           ? await store.itemsLinking('automation', activeAutomationIds)
           : []
-      const nextAt = await store.nextWaitingCheckBackAt(activeBotIds, skipUids)
+      const nextAt = await store.nextWaitingCheckBackAt(activeBotIds, skipUids, throttleMsByBot)
       if (nextAt === null || nextAt > now) {
         if (this.generation === gen) {
           this.nextCheckAt = nextAt ?? Number.POSITIVE_INFINITY
         }
         return
       }
-      const changed = await store.waitingCheckBacks(now, activeBotIds, skipUids)
+      const changed = await store.waitingCheckBacks(now, activeBotIds, skipUids, throttleMsByBot)
       if (changed.length > 0) {
         this.deps.changed(changed)
         await this.deps.sendOwedMail()
       }
       const afterGen = this.generation
-      const nextAfter = await store.nextWaitingCheckBackAt(activeBotIds, skipUids)
+      const nextAfter = await store.nextWaitingCheckBackAt(activeBotIds, skipUids, throttleMsByBot)
       if (this.generation === afterGen) {
         this.nextCheckAt = nextAfter ?? Number.POSITIVE_INFINITY
       }

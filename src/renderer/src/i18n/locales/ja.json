@@ -35485,6 +35485,16 @@
         "never": "なし",
         "title": "項目を停滞とみなすまでの期間"
       },
+      "systemWakeContext": {
+        "description": "定期的な3日ごとの項目確認を長いホームチャットから分離します。",
+        "title": "定期確認を新しいチャットで実行"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} 時間",
+        "never": "なし",
+        "oneHour": "1 時間",
+        "title": "項目のリマインダーをまとめる間隔"
+      },
       "memoryFiles_one": "{{count}} ファイル",
       "memoryFiles_other": "{{count}} ファイル",
       "lookAroundShort": {

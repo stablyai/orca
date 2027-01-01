@@ -48,22 +48,35 @@ export function ownerStatusShouldWake(
   if (hasComment) {
     return true
   }
-  const closing = input.to === 'done' || input.to === 'canceled'
-  if (closing) {
+  const passiveTarget =
+    input.to === 'done' ||
+    input.to === 'canceled' ||
+    input.to === 'waiting' ||
+    input.to === 'needs_you'
+  if (passiveTarget) {
+    if (isWait && item.status === 'waiting') {
+      return false
+    }
     return hasActiveWorkLink(links(), input.inactiveWorkLinks?.[uid])
   }
   if (item.assigneeKind === 'owner') {
     return false
   }
-  return !(isWait && item.status === 'waiting')
+  return true
 }
 
-/** Whether an owner status move is a commentless close that must check linked work before staying quiet. */
+/** Whether an owner status move is a commentless passive move that must check linked work first. */
 function needsOwnerCloseWorkLinkCheck(params: {
   status: BotItemStatus
   comment?: string
 }): boolean {
-  return (params.status === 'done' || params.status === 'canceled') && !params.comment?.trim()
+  return (
+    (params.status === 'done' ||
+      params.status === 'canceled' ||
+      params.status === 'waiting' ||
+      params.status === 'needs_you') &&
+    !params.comment?.trim()
+  )
 }
 
 /** Resolves owner-status targets and (for commentless closes) checks any linked work in one store read. */

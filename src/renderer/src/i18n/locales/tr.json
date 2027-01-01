@@ -33872,6 +33872,16 @@
         "never": "Hiçbir zaman",
         "title": "Öğeleri şu süreden sonra eskimiş say"
       },
+      "systemWakeContext": {
+        "description": "Rutin 3 günlük öğe kontrollerini uzun Ana Sohbetlerin dışında tutar.",
+        "title": "Rutin kontrolleri yeni bir sohbette çalıştır"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} saat",
+        "never": "Hiçbir zaman",
+        "oneHour": "1 saat",
+        "title": "Öğe hatırlatmalarını şu aralıkla grupla"
+      },
       "lookAroundShort": {
         "every2h": "2 sa",
         "every4h": "4 sa",

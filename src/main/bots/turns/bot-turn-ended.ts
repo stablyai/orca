@@ -10,6 +10,7 @@ import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { isRegisteredLookOpening } from '../look-around/bot-look-around-runtime'
 import { type BotWriterLines, createBotWriterLines } from './bot-writer-line'
 import { createBotTurnAudience } from './bot-turn-audience'
+import { extractContextTokens } from './bot-context-size-hint'
 import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../../shared/bot-types'
 import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
@@ -181,7 +182,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
           : undefined
       }),
     isLookOpening: (botId, sessionId, clientMessageId) =>
-      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
+      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId),
+    contextTokens: (sessionId) =>
+      extractContextTokens(getStructuredAgentSessionHost()?.latestContextUsage(sessionId))
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),

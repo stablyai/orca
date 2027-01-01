@@ -35295,6 +35295,16 @@
         "never": "Never",
         "title": "Mark items stale after"
       },
+      "systemWakeContext": {
+        "description": "Keeps routine 3-day item check-backs out of long Home Chats.",
+        "title": "Run routine check-backs in a new chat"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} hours",
+        "never": "Never",
+        "oneHour": "1 hour",
+        "title": "Batch item nudges every"
+      },
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
       "lookAroundShort": {

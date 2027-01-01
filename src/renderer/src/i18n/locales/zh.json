@@ -34496,6 +34496,16 @@
         "never": "从不",
         "title": "多久后将事项标记为长期无活动"
       },
+      "systemWakeContext": {
+        "description": "避免让常规的 3 天事项回访唤醒过长的主聊天。",
+        "title": "在新聊天中运行常规回访"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} 小时",
+        "never": "从不",
+        "oneHour": "1 小时",
+        "title": "合并事项提醒的间隔"
+      },
       "memoryFiles_other": "{{count}} 个文件",
       "lookAroundShort": {
         "every4h": "4 小时",

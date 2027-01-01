@@ -49,6 +49,11 @@ export class AgentSessionContextUsageDelivery {
     }
   }
 
+  /** Latest in-memory context reading for `sessionId`, or null when none has been published. */
+  latest(sessionId: string): AgentSessionContextUsage | null {
+    return this.bySession.get(sessionId) ?? null
+  }
+
   /** Restates the retained value after opening frames; a resumed reader may hold a stale one. */
   opened(subscriber: Subscriber): void {
     this.port.send(subscriber, this.bySession.get(subscriber.sessionId) ?? null, this.port.now())

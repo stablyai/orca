@@ -35441,6 +35441,16 @@
         "never": "안 함",
         "title": "항목을 오래됨으로 표시하는 기간"
       },
+      "systemWakeContext": {
+        "description": "정기적인 3일 항목 재확인을 긴 홈 채팅에서 분리합니다.",
+        "title": "정기 재확인을 새 채팅에서 실행"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}}시간",
+        "never": "안 함",
+        "oneHour": "1시간",
+        "title": "항목 알림 묶음 간격"
+      },
       "memoryFiles_one": "파일 {{count}}개",
       "memoryFiles_other": "파일 {{count}}개",
       "lookAroundShort": {

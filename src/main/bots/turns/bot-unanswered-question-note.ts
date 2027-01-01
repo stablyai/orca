@@ -1,6 +1,8 @@
-// Every few person turns of a chat acting for the bot's owner: put a question they left unanswered on an item.
-// And the reverse: when the chat's own Needs you items change, list them so an answer in chat clears them.
+// Every few person turns of a chat acting for the bot's owner (throttled by cooldown): put a question
+// they left unanswered on an item. And the reverse: when the chat's own Needs you items change, list
+// them so an answer in chat clears them.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { BOT_SYSTEM_WAKE_THROTTLE_DEFAULT_MS } from '#shared/bots/settings/bot-system-wake-policy'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { BOT_ORCA_CLI } from './bot-orca-cli-command'
 import { fenceQuotedText } from '#shared/quoted-text-fence'
@@ -10,31 +12,79 @@ import type { BotTurnNote } from '../items/bot-idle-items-note'
 // From transcripts: 91% of the owner's replies come within 2 other turns of a question.
 const UNANSWERED_QUESTION_NOTE_EVERY_TURNS = 5
 
+export type BotPersonTurnsState = {
+  turns: number
+  lastRemindedAt: number | null
+  lastRemindedTurn: number
+}
+
+/** Parses `personTurns` (`"5"`, `"5@<base36>"`, or `"7@<base36>:5"`). */
+export function parsePersonTurnsState(saved: string | null | undefined): BotPersonTurnsState {
+  if (!saved) {
+    return { turns: 0, lastRemindedAt: null, lastRemindedTurn: 0 }
+  }
+  const match = /^(\d+)(?:@([0-9a-z]+)(?::(\d+))?)?$/.exec(saved)
+  if (!match) {
+    return { turns: 0, lastRemindedAt: null, lastRemindedTurn: 0 }
+  }
+  const turns = Number(match[1])
+  if (!Number.isSafeInteger(turns) || turns <= 0) {
+    return { turns: 0, lastRemindedAt: null, lastRemindedTurn: 0 }
+  }
+  const rawAt = match[2] ? Number.parseInt(match[2], 36) : null
+  const lastRemindedAt = rawAt !== null && Number.isSafeInteger(rawAt) && rawAt > 0 ? rawAt : null
+  const parsedTurn = match[3] ? Number(match[3]) : lastRemindedAt !== null ? turns : 0
+  const lastRemindedTurn = Number.isSafeInteger(parsedTurn) && parsedTurn >= 0 ? parsedTurn : 0
+  return { turns, lastRemindedAt, lastRemindedTurn }
+}
+
+function encodePersonTurnsState(state: BotPersonTurnsState): string {
+  if (state.lastRemindedAt === null) {
+    return String(state.turns)
+  }
+  const ts = state.lastRemindedAt.toString(36)
+  return state.lastRemindedTurn === state.turns
+    ? `${state.turns}@${ts}`
+    : `${state.turns}@${ts}:${state.lastRemindedTurn}`
+}
+
 /** The id items name a chat by: its /clear root. */
 function chatRoot(sessionId: string): string {
   return isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
 }
 
-/** Counts only person-started turns in an owner chat; fires on every fifth once delivered. */
+/** Counts only person-started turns in an owner chat; fires at most once every 5 turns AND outside
+ *  the configured throttle cooldown window. */
 export function botUnansweredQuestionNote(
-  counts: Map<string, number>,
+  counts: Map<string, BotPersonTurnsState>,
   sessionId: string,
   personTurn: boolean,
   recordedCount: string | null | undefined,
-  noteText: string
+  noteText: string,
+  options?: { now?: number; cooldownMs?: number | null }
 ): BotTurnNote | null {
   if (!personTurn) {
     return null
   }
-  const saved = recordedCount ? Number(recordedCount) : 0
-  const base = counts.get(sessionId) ?? (Number.isSafeInteger(saved) && saved > 0 ? saved : 0)
-  const next = base + 1
+  const now = options?.now ?? Date.now()
+  const cooldownMs =
+    options?.cooldownMs === undefined ? BOT_SYSTEM_WAKE_THROTTLE_DEFAULT_MS : options.cooldownMs
+  const before = counts.get(sessionId) ?? parsePersonTurnsState(recordedCount)
+  const nextTurns = before.turns + 1
+  const turnsDue = nextTurns - before.lastRemindedTurn >= UNANSWERED_QUESTION_NOTE_EVERY_TURNS
+  const cooldownReady =
+    cooldownMs !== null &&
+    (before.lastRemindedAt === null || cooldownMs <= 0 || now - before.lastRemindedAt >= cooldownMs)
+  const emit = turnsDue && cooldownReady
+  const nextState: BotPersonTurnsState = emit
+    ? { turns: nextTurns, lastRemindedAt: now, lastRemindedTurn: nextTurns }
+    : { ...before, turns: nextTurns }
   return {
-    text: next % UNANSWERED_QUESTION_NOTE_EVERY_TURNS === 0 ? noteText : '',
-    turns: String(next),
+    text: emit ? noteText : '',
+    turns: encodePersonTurnsState(nextState),
     given: () => {
       counts.delete(sessionId)
-      counts.set(sessionId, next)
+      counts.set(sessionId, nextState)
       if (counts.size > NEEDS_YOU_MEMO_MAX) {
         counts.delete(counts.keys().next().value ?? '')
       }

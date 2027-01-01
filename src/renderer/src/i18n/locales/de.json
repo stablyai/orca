@@ -35303,6 +35303,16 @@
         "never": "Nie",
         "title": "Elemente als veraltet markieren nach"
       },
+      "systemWakeContext": {
+        "description": "Hält routinemäßige 3-Tage-Rückfragen aus langen Hauptchats fern.",
+        "title": "Routinemäßige Rückfragen in neuem Chat ausführen"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} Stunden",
+        "never": "Nie",
+        "oneHour": "1 Stunde",
+        "title": "Element-Erinnerungen bündeln alle"
+      },
       "memoryFiles_one": "{{count}} Datei",
       "memoryFiles_other": "{{count}} Dateien",
       "lookAroundShort": {

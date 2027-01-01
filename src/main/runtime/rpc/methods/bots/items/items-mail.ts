@@ -35,6 +35,12 @@ import {
   botItemMailPayloadChanges,
   botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
+import {
+  isRoutineItemCheckBack,
+  sendRoutineItemWakeInFreshContext,
+  shouldRouteItemWakeToFreshContext,
+  wasFreshItemWakeSent
+} from '../../../../../bots/items/bot-item-fresh-wake'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemMail } from '../../../../../bots/items/bot-items-schema'
 import {
@@ -242,7 +248,11 @@ async function mailBotItemChanges(
 ): Promise<boolean> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = botItemMailId(owed.id)
-  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
+  if (
+    db.inbox.getMessageById(id) ||
+    notedSelfEchoes.get(db)?.has(owed.id) ||
+    wasFreshItemWakeSent(db, owed.id)
+  ) {
     return true
   }
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
@@ -253,6 +263,9 @@ async function mailBotItemChanges(
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
     return true
+  }
+  if (shouldRouteItemWakeToFreshContext(bot, owed.changes)) {
+    return sendRoutineItemWakeInFreshContext(runtime, db, bot, owed, mail, id, isFor)
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
@@ -325,6 +338,7 @@ async function mailBotItemChanges(
     const ownerSourced = owed.changes.every(
       ({ event }) => event.actor.kind === 'owner' && !event.actor.person
     )
+    const routineSystemWake = isRoutineItemCheckBack(owed.changes)
     const payload = JSON.stringify({
       botItems: botItemMailPayloadChanges(owed.changes).map(({ event, item }) => ({
         uid: item.uid,
@@ -336,6 +350,7 @@ async function mailBotItemChanges(
       })),
       ...(itemOwner ? { itemOwner } : {}),
       ...(ownerSourced ? { ownerSourced: true } : {}),
+      ...(routineSystemWake ? { routineSystemWake: true } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader

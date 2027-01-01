@@ -36103,6 +36103,16 @@
         "never": "Nunca",
         "title": "Marcar elementos como inactivos después de"
       },
+      "systemWakeContext": {
+        "description": "Mantiene las revisiones rutinarias de 3 días fuera de los chats principales largos.",
+        "title": "Ejecutar revisiones rutinarias en un chat nuevo"
+      },
+      "systemWakeThrottle": {
+        "hours": "{{hours}} horas",
+        "never": "Nunca",
+        "oneHour": "1 hora",
+        "title": "Agrupar avisos de elementos cada"
+      },
       "memoryFiles_one": "{{count}} archivo",
       "memoryFiles_other": "{{count}} archivos",
       "memoryFiles_many": "{{count}} archivos",

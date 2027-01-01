@@ -415,7 +415,8 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
           }
         }
       }
-      return (await readStoppedItem(rig.runtime, turn, () => (chatId) => chatId)([])).next?.title
+      return (await readStoppedItem(rig.runtime, turn, () => (chatId) => chatId)([])).items[0]
+        ?.title
     }
     expect(await stoppedIn(botItemMailId(owed!.id))).toBeUndefined()
     // Left for a later turn.

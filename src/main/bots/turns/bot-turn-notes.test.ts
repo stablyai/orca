@@ -72,7 +72,8 @@ beforeEach(() => {
         status: 'working',
         links: []
       },
-      { kind: 'bot', botId: BOT, chatId }
+      { kind: 'bot', botId: BOT, chatId },
+      NOW
     )
   }
 })
@@ -199,8 +200,10 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it('says each stop once, the oldest first, through comments, a restart and a turn taken back', async () => {
+it('batches stale In progress items once per cooldown window, excluding Waiting and recent items', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const hour = 60 * 60 * 1000
+  const staleNow = NOW + 5 * hour
   const [item] = items.list({
     botId: BOT,
     statuses: ['working'],
@@ -208,33 +211,37 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
     limit: 1
   }).items
   // As after a restart: only what the chat's record saved is known.
-  const read = stoppedItemOf({
-    botId: BOT,
-    sessionId: OWNER_CHAT,
-    access: { kind: 'people', accounts: null },
-    agent: undefined,
-    from: undefined
-  })
-  const noteAfter = (saved: string | undefined) =>
-    botIdleItemsNote(new Map(), OWNER_CHAT, saved, read)
+  const readAt = (at: number) =>
+    readStoppedItem(
+      runtime(),
+      {
+        botId: BOT,
+        sessionId: OWNER_CHAT,
+        access: { kind: 'people', accounts: null },
+        agent: undefined,
+        from: undefined,
+        now: () => at
+      },
+      () => (chatId) => chatId
+    )
+  const noteAfter = (saved: string | undefined, at: number) =>
+    botIdleItemsNote(new Map(), OWNER_CHAT, saved, readAt(at), { now: at })
   // What the chat's record holds from the build before reads as nothing said.
-  const first = await noteAfter('[[7,"e10"]]')
+  const first = await noteAfter('[[7,"e10"]]', staleNow)
   expect(first?.text).toBe(
     '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked.]'
   )
-  items.comment(item.uid, 'Still on it', actor)
-  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
-  expect(await noteAfter(first?.idleKey)).toBeNull()
-  items.set(item.uid, { status: 'working' }, actor)
-  items.link(item.uid, [{ kind: 'url', ref: 'https://example.com' }], actor)
-  expect(await noteAfter(first?.idleKey)).toBeNull()
+  // Inside cooldown window: no repeat nudge.
+  expect(await noteAfter(first?.idleKey, staleNow + hour)).toBeNull()
+  // Waiting items are never nudged even after cooldown.
+  items.comment(item.uid, 'Still on it', actor, [], staleNow)
+  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor, staleNow)
+  expect(await noteAfter(first?.idleKey, staleNow + 5 * hour)).toBeNull()
 
-  items.link(item.uid, [{ kind: 'dispatch', ref: 'ctx_ended' }], actor)
-  const second = await noteAfter(first?.idleKey)
-  expect(second?.text).toContain('Item 1')
-  expect(await noteAfter(second?.idleKey)).toBeNull()
-
-  for (const title of ['Part 1', 'Part 2', 'Part 3']) {
+  // Multiple stale In progress items batch into ONE digest after cooldown, and unsay restores prior key.
+  const backAt = staleNow + 5 * hour
+  items.set(item.uid, { status: 'working' }, actor, backAt)
+  for (const title of ['Part 1', 'Part 2']) {
     items.add(
       {
         ownerBotId: BOT,
@@ -245,17 +252,17 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
         status: 'working',
         links: []
       },
-      actor
+      actor,
+      backAt
     )
   }
-  const part1 = await noteAfter(second?.idleKey)
-  expect(part1?.text).toContain('Part 1')
-  expect((await noteAfter(part1?.unsay?.()))?.text).toContain('Part 1')
-  const [part2] = items.list({ botId: BOT, statuses: ['working'], limit: 2 }).items.slice(-1)
-  items.set(part2.uid, { status: 'planned' }, actor)
-  const part3 = await noteAfter(part1?.idleKey)
-  expect(part3?.text).toContain('Part 3')
-  expect(await noteAfter(part3?.idleKey)).toBeNull()
+  const digestAt = backAt + 5 * hour
+  const digest = await noteAfter(first?.idleKey, digestAt)
+  expect(digest?.text).toContain('3 items are In progress')
+  expect(digest?.text).toContain('Part 1')
+  expect(digest?.text).toContain('Part 2')
+  expect((await noteAfter(digest?.unsay?.(), digestAt))?.text).toContain('3 items are In progress')
+  expect(await noteAfter(digest?.idleKey, digestAt + hour)).toBeNull()
 })
 
 it.each(['worker', 'automation'])(
@@ -289,18 +296,20 @@ it.each(['worker', 'automation'])(
         ? { kind: 'dispatch' as const, ref: worker }
         : { kind: 'automation' as const, ref: 'daily' }
     for (let n = 0; n < 120; n++) {
-      items.add({ ...item, title: `Live ${n}`, links: [link] }, actor)
+      items.add({ ...item, title: `Live ${n}`, links: [link] }, actor, NOW - 10 * 60 * 60 * 1000)
     }
     items.add(
       { ...item, title: 'Stopped', links: [{ kind: 'automation', ref: 'switched-off' }] },
-      actor
+      actor,
+      NOW - 10 * 60 * 60 * 1000
     )
     const turn = {
       botId: BOT,
       sessionId: OWNER_CHAT,
       access: { kind: 'people' as const, accounts: null },
       agent: undefined,
-      from: undefined
+      from: undefined,
+      now: () => NOW
     }
     const automations = [
       { id: 'daily', enabled: true },
@@ -308,13 +317,13 @@ it.each(['worker', 'automation'])(
     ]
     const route = () => (chatId: string) => chatId
     const read = readStoppedItem(runtime(worker, automations), turn, route)
-    expect((await read([])).next?.title).toBe('"Stopped"')
+    expect((await read([])).items[0]?.title).toBe('"Stopped"')
     for (let n = 0; n < 48; n++) {
-      items.add({ ...item, title: `Free ${n}`, links: [] }, actor)
+      items.add({ ...item, title: `Free ${n}`, links: [] }, actor, NOW - 10 * 60 * 60 * 1000)
     }
     // The worker's Dispatch is still open, but it has gone quiet.
     const idle = readStoppedItem(runtime(), turn, route)
-    expect((await idle([])).next?.title).toBe('"Live 0"')
+    expect((await idle([])).items[0]?.title).toBe('"Live 0"')
   }
 )
 
