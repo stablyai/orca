@@ -1,4 +1,4 @@
-import { hostWindowEvent } from './host-window-event'
+import { hostWindowEvent } from '../host-window-event'
 
 const accountOrderChanged = hostWindowEvent('orca:provider-account-order-changed')
 

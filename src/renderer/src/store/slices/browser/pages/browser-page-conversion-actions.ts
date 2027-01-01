@@ -2,7 +2,7 @@ import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import {
   discardKagiPrivateInitialNavigation,
   queueKagiPrivateInitialNavigation
-} from '@/lib/kagi-private-initial-navigation'
+} from '@/lib/browser/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { planBrowserPageConversion } from './browser-page-conversion'
 import { findPage, findWorkspace, mirrorWorkspaceFromActivePage } from './browser-page-records'
