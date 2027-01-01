@@ -8,6 +8,7 @@ import { USER_MESSAGE_SOURCE } from '#shared/agent-session/journal/agent-session
 import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { isAgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalOutgrownChild } from '../../agent-session-journal/item-lifecycle/journal-lifecycle-reads'
 import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
@@ -37,8 +38,12 @@ type OutgrownChildReading = Pick<
 /** The saved refusals join the agent's own marks, which outlast the turn that was refused. */
 export function noteRefusedModels(
   child: NonNullable<OutgrownChildReading['child']>,
-  refused: readonly string[] | undefined
+  {
+    refusedModels: refused,
+    refusedCliVersion
+  }: Pick<JournalOutgrownChild, 'refusedModels' | 'refusedCliVersion'>
 ): void {
+  child.refusedCliVersion ??= refusedCliVersion
   const all = refused && [...(child.refusedModels ?? []), ...refused]
   child.refusedModels = all ? [...new Set(all)] : child.refusedModels
 }
@@ -162,7 +167,12 @@ function canReuseLimitAgent(
   )
 }
 
-export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred'
+export type OutgrownAccountSwitchOutcome =
+  | 'current'
+  | 'retired'
+  | 'deferred'
+  | 'retry-cli'
+  | 'hold-cli'
 
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
@@ -257,10 +267,10 @@ export async function retireOutgrownStructuredAgentSessionChild(
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
   })
   const running = child.phase !== 'starting' && !child.close
-  noteRefusedModels(child, facts.refusedModels)
+  noteRefusedModels(child, facts)
   const refusedCli = running ? await deps.refusedCliRefresh?.() : 'not-due'
   if (refusedCli === 'pending') {
-    return 'deferred'
+    return 'hold-cli'
   }
   const reason =
     refusedCli === 'due'
@@ -333,20 +343,31 @@ export async function retireOutgrownStructuredAgentSessionChild(
     (!spentAccount &&
       structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
+    return refusedCli === 'due' ? 'hold-cli' : 'deferred'
+  }
+  // A wake-up or provider write after the work read is new work the stop must not cut.
+  const onlyIf = () => unchanged() && !owes()
+  if (refusedCli === 'due') {
+    // A veto leaves the submission pending. A failed stop must not spin retrying it.
+    await deps.stopAgent(sessionId, onlyIf)
+    if (session.child === child && !child.close) {
+      return 'retry-cli'
+    }
+  } else {
+    await stopOutgrown(
+      sessionId,
+      deps,
+      onlyIf,
+      reason === 'account' || switchedSpentAccount
+        ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
+        : undefined
+    )
+  }
+  if (session.child === child) {
     return 'deferred'
   }
-  // Says why, so an agent replaced instead of changed live can be traced.
-  deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
-  // A wake-up or provider write after the work read is new work the stop must not cut.
-  await stopOutgrown(
-    sessionId,
-    deps,
-    () => unchanged() && !owes(),
-    reason === 'account' || switchedSpentAccount
-      ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
-      : undefined
-  )
-  return session.child === child ? 'deferred' : 'retired'
+  deps.logger.warn('replaced an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
+  return 'retired'
 }
 
 function stopOutgrown(

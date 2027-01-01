@@ -115,6 +115,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   phase: Provider.StructuredAgentSessionProviderChildPhase
   /** Models the live agent's CLI is too old for, as their refusals name them. */
   refusedModels?: readonly string[]
+  /** The version those saved before a reattach name. */
+  refusedCliVersion?: string
   /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
   startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */

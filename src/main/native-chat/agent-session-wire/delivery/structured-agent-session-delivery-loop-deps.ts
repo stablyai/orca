@@ -1,4 +1,7 @@
-import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
+import {
+  structuredAgentSessionChildOwesWakeUp,
+  type OutgrownAccountSwitchOutcome
+} from '../recovery/structured-agent-session-outgrown-child'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -48,7 +51,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     sessionId: string,
     continuingId?: string,
     next?: AgentJournalSubmission
-  ) => Promise<unknown>
+  ) => Promise<OutgrownAccountSwitchOutcome>
+  waitForIngress: (sessionId: string) => Promise<boolean>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
   childOnOtherAccount?: (sessionId: string, next: AgentJournalSubmission) => Promise<boolean>
   /** Switches the chat to a submission's picked agent before handing it over. */
@@ -158,16 +162,22 @@ export async function refusedCliRefresh(
   { adapter, sessions }: Pick<StructuredAgentSessionDeliveryLoopDeps, 'adapter' | 'sessions'>,
   sessionId: string,
   options: AgentJournalSubmission['options'],
-  owesWork: () => Promise<boolean>
+  owesWork: () => Promise<boolean>,
+  onReplay?: (replay: Promise<void>) => void
 ): Promise<LaunchToolsRefresh> {
-  const child = sessions.get(sessionId)?.child
-  if (
-    !child ||
-    child.close ||
-    !asksRefusedModel(child.refusedModels, options) ||
-    !(await adapter.newerCliInstalled?.(sessionId))
-  ) {
+  const { child, params } = sessions.get(sessionId) ?? {}
+  if (!child || !params || child.close || !asksRefusedModel(child.refusedModels, options)) {
     return 'not-due'
+  }
+  const chat = { sessionId, provider: params.provider }
+  const newer = await adapter.newerCliInstalled?.(chat, { version: child.refusedCliVersion })
+  if (!newer || (newer === 'unknown' && (await owesWork()))) {
+    return 'not-due'
+  }
+  const replay = adapter.pendingReplay?.(sessionId)
+  if (replay) {
+    onReplay?.(replay)
+    return 'pending'
   }
   const kept = await adapter.keptLaunchOutgrown?.(sessionId, true, owesWork)
   return kept === 'pending' || kept === false || (await owesWork()) ? 'pending' : 'due'
